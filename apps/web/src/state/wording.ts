@@ -131,6 +131,17 @@ export function checkSummary(s: { building: boolean; errors: number; warnings: n
   return s.warnings ? `${plural(s.warnings, 'thing')} to look at` : 'No problems found';
 }
 
+/** The check's list in simple mode. */
+export const CHECK_WORDS = {
+  working: 'Still working on your cookie cutter…',
+  working_sr: 'Checking your parts…',
+  clean: 'No problems found. Print one set first and try it on dough before you print more.',
+  error: 'This part cannot be made as it is. Change it, or undo your last step.',
+  warning: 'You can print this, but look at it first.',
+  /** The full modeller: the same check in its own words. */
+  building: 'The geometry is still being built.',
+} as const;
+
 /** Always shown with a clean check: looking at the shapes is not a print test. */
 export const CHECK_LIMIT = 'This looks at the shapes only. It is not a test print.';
 

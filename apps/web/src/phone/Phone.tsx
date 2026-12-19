@@ -152,7 +152,7 @@ export function Phone({ computer }: { computer: () => void }) {
       </section>
       <section ref={save}><h2>Save for printing</h2>
         <p>{NOT_TESTED.hold}</p>
-        <p>The 3MF files come in a ZIP. These files contain the shapes only. Choose your printer and material in Bambu Studio and check the layers before printing.</p>
+        <p>The 3MF file has Fine detail print settings for your printer. It has not been sliced: open it in Bambu Studio and check the layers before printing.</p>
         <button className="phone-primary" disabled={!ready || saving} onClick={() => { setSaving(true); void exportBambu().finally(() => setSaving(false)); }}>Save 3MF</button>
         <button disabled={!ready || saving} onClick={() => { setSaving(true); void A.exportStl(false).finally(() => setSaving(false)); }}>Save STL</button>
       </section>

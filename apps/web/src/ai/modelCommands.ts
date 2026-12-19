@@ -6,8 +6,8 @@
  * Parts are m1, m2, … in the order of the project's top-level list; parts an operation adds are
  * new1, new2, … so later operations in the same edit can use them.
  */
-import type { Aabb, Vec3 } from '@charm-studio/core';
-import { commands, DocumentStore, isEffectivelyLocked, primitiveDefs, type NodeId, type PrimitiveKind, type Project } from '@charm-studio/document';
+import { aabb, type Aabb, type Vec3 } from '@charm-studio/core';
+import { commands, DocumentStore, isEffectivelyLocked, primitiveDefs, profileBounds, worldMatrix, type NodeId, type PrimitiveKind, type Project } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
 import { MODEL_LIMIT_MM, MODEL_MAX_OPS, MODEL_OPS, MODEL_SHAPES, type ModelOp, type ModelOpName, type ModelShape } from './modelContract';
 
@@ -125,7 +125,20 @@ function outlineCentre(regions: readonly Region[]): [number, number] {
   return xs.length ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] : [0, 0];
 }
 
-/** Beside everything else on the plate, along +X, as the editor's Add does. */
+/** Kernel boxes describe the original project. Rebuild changed parts in their current frame. */
+function groupBounds(p: Project, before: Project, live: Bounds, id: NodeId): Aabb | undefined {
+  const n = p.nodes[id]!;
+  if (n === before.nodes[id]) return live(id);
+  if (n.kind === 'primitive') {
+    const [w, d, h] = primitiveDefs[n.primitive].size(n.params);
+    return aabb.transform({ min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }, worldMatrix(p, id));
+  }
+  if (n.kind === 'text' || n.kind === 'profile') {
+    return aabb.transform(profileBounds(n.regions, n.kind === 'text' ? n.heightMm : n.height), worldMatrix(p, id));
+  }
+  return undefined;
+}
+
 /** Beside everything already on the plate and everything this edit placed there so far. */
 function freeSpot(p: Project, bounds: Bounds, width: number, edge: { right: number }): Vec3 {
   let right = edge.right;
@@ -259,7 +272,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
       case 'combine': {
         const list = names(ids);
         if (o.combine === 'subtract') commands.setRole(draft, ids.slice(1), 'hole');
-        const id = commands.group(draft, ids, (x) => bounds(x) ?? undefined, o.combine === 'intersect' ? 'intersect' : 'union');
+        const id = commands.group(draft, ids, (x) => groupBounds(draft.project, before, bounds, x), o.combine === 'intersect' ? 'intersect' : 'union');
         added.push(id);
         placed.add(id);
         lines.push(o.combine === 'union' ? `Join ${list}` : o.combine === 'intersect' ? `Keep only where ${list} overlap` : `Cut ${names(ids.slice(1))} out of ${name(ids[0]!)}`);

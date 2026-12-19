@@ -9,7 +9,8 @@ import { presetFor, printerById } from '@charm-studio/catalog';
 import { BAMBU_STUDIO_VERSION } from '@charm-studio/bambu3mf/version';
 import { STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
-import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, usePrinting } from '../printing/printing';
+import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
+import { QualityPicker } from './save/QualityPicker';
 import { useSimple } from '../state/uiMode';
 import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
@@ -33,13 +34,17 @@ export function ExportDialog() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
-  const rep = useMemo(() => (open ? exportReport(project, results, current, cat) : null), [open, project, results, current, cat]);
+  const quality = usePrinting((s) => s.exportQuality);
+  // The quality changes the plan (read inside exportReport), so the report follows it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rep = useMemo(() => (open ? exportReport(project, results, current, cat) : null), [open, project, results, current, cat, quality]);
   const check = useMemo(() => (open && cat ? checkProject(project, results, cat) : null), [open, project, results, cat]);
   if (!open || !rep) return null;
   const apart = !!project.printing.apart;
   const close = () => usePrinting.setState({ exportOpen: false });
   if (simple) return <SimpleExport rep={rep} close={close} />;
-  if (requiresGeometryOnly(project)) {
+  const picksQuality = requiresGeometryOnly(project) && !savesHandles(project);
+  if (savesShapesOnly(project, quality)) {
     const solids = project.rootIds.filter((id) => project.nodes[id]!.visible && project.nodes[id]!.role === 'solid');
     const failed = solids.some((id) => results.get(id)?.error);
     const ready = current && !failed && solids.length > 0 && solids.length === rep.parts;
@@ -51,6 +56,7 @@ export function ExportDialog() {
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         <div className="page-narrow">
+        {picksQuality && <QualityPicker disabled={exporting} />}
         {current && !failed && <SaveExtras />}
         {apart ? <p>Download two 3MF files: one with the stamps, one with the cutters. Lock parts and other solids go with the stamps.</p> : <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>}
         <p>V7 and V7.1 handles get a project file of their own with print settings: 0.4 mm nozzle, Bambu PLA Tough+, 0.08 mm layers up to the stamp’s back and 0.20 mm above. A design of handles only is saved as that one file.</p>
@@ -119,6 +125,7 @@ export function ExportDialog() {
                 </tr>
               </tbody>
             </table>
+            {picksQuality && <QualityPicker disabled={exporting} />}
             {current && !errors.length && <SaveExtras />}
             <p className="hint">Exact geometry, tessellated to 0.005 mm. Checked by loading and slicing exports in Bambu Studio {BAMBU_STUDIO_VERSION}.</p>
           </div>

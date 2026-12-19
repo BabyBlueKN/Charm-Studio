@@ -72,11 +72,11 @@ for (const theme of ['light', 'dark'] as const) {
     const file = await download;
     const bytes = readFileSync(await file.path());
     if (format === '3MF') {
-      expect(file.suggestedFilename()).toMatch(/GeometryOnly[.]zip$/);
+      // Fine detail print settings by default (owner, 2026-12-19).
+      expect(file.suggestedFilename()).toMatch(/-FineDetail-NotSliced[.]3mf$/);
       const zip = unzipSync(bytes);
-      const models = Object.keys(zip).filter(k => k.endsWith('.3mf'));
-      expect(models.length).toBeGreaterThan(0);
-      for (const key of models) expect(unzipSync(zip[key]!)['3D/3dmodel.model']).toBeDefined();
+      expect(zip['3D/3dmodel.model']).toBeDefined();
+      expect(zip['Metadata/project_settings.config']).toBeDefined();
     } else {
       expect(file.suggestedFilename()).toMatch(/[.]stl$/i);
       expect(bytes.length).toBeGreaterThan(84);
@@ -98,4 +98,50 @@ test('phone breakpoint and remembered computer layout', async ({ page }) => {
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('welcome')).toBeVisible();
+});
+
+for (const name of ['Mia', 'Emma', 'Bao', 'Ánh', 'Nguyễn']) {
+  test('phone name strokes ' + name, async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Type a name' }).tap();
+    const start = Date.now();
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await expect(page.getByRole('img', { name: /cookie$/ })).toBeVisible();
+    await page.getByRole('button', { name: 'See in 3D' }).tap();
+    await expect(page.getByTestId('viewport').locator(':scope > canvas')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save 3MF' })).toBeEnabled();
+    console.log(name, Date.now() - start, 'ms to 3D');
+    // Run the pieces panel's check against the actual phone stamp.
+    const thin = await page.evaluate(async () => {
+      const state = (file: string) => import('/src/state/' + file + '.ts');
+      const { docStore } = await state('app');
+      const stamp = Object.values(docStore.project.nodes as Record<string, { kind: string }>).find(n => n.kind === 'stamp');
+      return (await state('artworkSources')).designChecks().thinPieces((await state('artwork')).designOf(stamp));
+    });
+    expect(thin).toEqual([]);
+  });
+}
+
+test('chat name cookie is one undo step and retains the warning when growth is blocked', async ({ page }) => {
+  await page.goto('/');
+  for (const sizeMm of [65, 30]) {
+    const result = await page.evaluate(async sizeMm => {
+      const load = (path: string) => import('/src/' + path + '.ts');
+      const { draftCookie } = await load('ai/makeCookie');
+      const { docStore } = await load('state/app');
+      const { designChecks, textRegions } = await load('state/artworkSources');
+      const { designOf } = await load('state/artwork');
+      const before = docStore.project.rootIds;
+      const draft = await draftCookie(docStore, docStore.revision, { shape: null, text: 'Mia', sizeMm }, textRegions);
+      const { stampId } = draft.commit();
+      const stamp = docStore.project.nodes[stampId];
+      const thin = await designChecks().thinPieces(designOf(stamp));
+      docStore.undo();
+      return { before, after: docStore.project.rootIds, thin: thin.length, thickened: stamp.artwork.text.thicken.enabled };
+    }, sizeMm);
+    expect(result.after).toEqual(result.before);
+    expect(result.thickened).toBe(sizeMm === 65);
+    if (sizeMm === 65) expect(result.thin).toBe(0);
+    else expect(result.thin).toBeGreaterThan(0);
+  }
 });

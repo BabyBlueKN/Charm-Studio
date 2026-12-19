@@ -184,10 +184,46 @@ export function editableSelection(): NodeId[] {
   });
 }
 
+/** The last copy made, so "Copy again" can repeat the step the copy was moved by (W-39). */
+let lastCopy: { from: NodeId[]; to: NodeId[] } | null = null;
+
 export function duplicateSelection(): void {
   const ids = editableSelection();
   if (ids.length === 0) return;
-  run('Copy', () => setSelection(commands.duplicate(docStore, ids)));
+  run('Copy', () => {
+    const made = commands.duplicate(docStore, ids);
+    lastCopy = { from: topLevelSelection(project(), ids), to: made };
+    setSelection(made);
+  });
+}
+
+/** How far the last copy is from its original, when the copies are what is selected now. */
+export function copyStep(): Vec3 | null {
+  const p = project();
+  const sel = topLevelSelection(p, editableSelection());
+  if (!lastCopy || !sel.length || sel.length !== lastCopy.to.length || !sel.every((id) => lastCopy!.to.includes(id))) return null;
+  const a = p.nodes[lastCopy.from[0]!], b = p.nodes[lastCopy.to[0]!];
+  if (!a || !b) return null;
+  const d = vec3.sub(b.transform.position, a.transform.position);
+  return d.every((v) => Math.abs(v) < 1e-6) ? null : d;
+}
+
+/** Copy the copies again, moved by the same step as last time: one undo step. */
+export function repeatCopy(): void {
+  const step = copyStep();
+  if (!step) return toast('Copy a part and move the copy first. Copy again then repeats that move.', 'warning');
+  const ids = lastCopy!.to;
+  run('Copy again', () => {
+    const made = commands.duplicate(docStore, ids, step);
+    lastCopy = { from: ids, to: made };
+    setSelection(made);
+  });
+}
+
+/** Move the selected parts by a typed distance (W-39). */
+export function moveBy(delta: Vec3): void {
+  if (delta.every((v) => v === 0)) return;
+  nudge(delta);
 }
 
 export async function groupSelection(): Promise<void> {

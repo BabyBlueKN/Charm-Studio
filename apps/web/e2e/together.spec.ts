@@ -131,6 +131,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     const got: Download[] = [];
     page.on('download', (d) => got.push(d));
+    await page.evaluate(() => (window as unknown as { __charmStudio: { printing: { setExportQuality: (q: string) => void } } }).__charmStudio.printing.setExportQuality('shapes'));
     await page.getByTestId('flow-export').click();
     await expect(page.getByTestId('export-title')).toContainText('ready to save');
     await expect(page.getByTestId('export-dialog')).toContainText('two files');

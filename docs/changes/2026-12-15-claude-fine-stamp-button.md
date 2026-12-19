@@ -4,7 +4,7 @@
 
 - Save for printing, More options: "Stamp for a Bambu Lab X2D with two nozzle sizes" saves the visible stamps with the R23.5 recipe (0.2 mm on MAIN for the picture, 0.4 mm on AUX for the rest) as `<cookie>-X2D-TwoNozzles-NotSliced.3mf`. The same button is on the all-tools export page. When a stamp does not fit the recipe, the page says why in plain words.
 - The file is a starting point for the separate two-nozzle slicer, and the page and the message after saving say so. The main button still saves shapes only, and no gate is marked as passed.
-- Waits for the owner: the decision of 2026-12-12 keeps unverified exports geometry-only, and this file has print settings in it.
+- Allowed by the owner decision of 2026-12-19 (saved files may carry print settings). The file is not verified until printed.
 
 ## Test results
 

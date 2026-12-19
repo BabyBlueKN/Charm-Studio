@@ -3,7 +3,7 @@
  * offer the same actions with the same shortcuts. Every action works on the objects the menu was
  * opened for: they are made the selection again first, and nothing happens if one of them is gone.
  */
-import { AlignCenter, AlignHorizontalSpaceAround, Copy, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
+import { AlignCenter, AlignHorizontalSpaceAround, Copy, CopyPlus, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
 import { commands, isPiece, type NodeId } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
@@ -46,6 +46,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
     stamp && 'separator',
     opts.rename && !many && { label: 'Rename', icon: TextCursorInput, keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
     { label: 'Copy', icon: Copy, keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
+    A.copyStep() && { label: 'Copy again', hint: 'Another copy, moved as far as the last one', icon: CopyPlus, disabled: locked, testId: 'menu-copy-again', run: on(() => A.repeatCopy()) },
     !many && { label: 'Pick up and place', icon: Hand, keys: keyLabel('pickUp'), disabled: locked, testId: 'menu-pick-up', run: on(() => void pickUpSelection()) },
     { label: 'Colour', icon: Palette, disabled: locked, testId: 'menu-colour', items: colourEntries(ids, on) },
     many && { label: 'Line up', icon: AlignCenter, disabled: locked, testId: 'menu-line-up', items: lineUpEntries(on) },

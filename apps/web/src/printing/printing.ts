@@ -37,6 +37,7 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { handPlaced } from '../state/placement';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
+import { qualitySuffix, savedQuality, saveQuality, strategyFor, withStandardSettings, type ExportQuality } from './exportQuality';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -54,6 +55,8 @@ export interface PrintingUiState {
   spoolsOpen: boolean;
   /** An export is being built. */
   exporting: boolean;
+  /** Print settings in saved cookie files, and their quality (owner, 2026-12-19). */
+  exportQuality: ExportQuality;
   /** Summary of the last export made in this session. */
   lastExport: { file: string; summary: BambuExportSummary; issues: ExportIssue[] } | null;
 }
@@ -69,8 +72,21 @@ export const usePrinting = create<PrintingUiState>(() => ({
   exportOpen: false,
   spoolsOpen: false,
   exporting: false,
+  exportQuality: savedQuality(),
   lastExport: null,
 }));
+
+/** Choose the quality of saved files; remembered in this browser. */
+export function setExportQuality(q: ExportQuality): void {
+  saveQuality(q);
+  usePrinting.setState({ exportQuality: q });
+}
+
+/** Cookie parts are saved as shapes only when the user chose that (owner, 2026-12-19; before, always). */
+export const savesShapesOnly = (p: Project, q: ExportQuality = usePrinting.getState().exportQuality): boolean =>
+  // A design of handles only keeps its own handle settings (owner, 2026-12-16), whatever the quality. With no
+  // printer chosen there is nothing to make settings for.
+  requiresGeometryOnly(p) && (q === 'shapes' || savesHandles(p) || !p.printing.printer);
 
 export const library = new PrintingLibrary();
 
@@ -231,7 +247,14 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const bounds = new Map(parts.map((q) => [q.id, q.bounds]));
   const features = projectFeatures(p, (id) => bounds.get(id) ?? null);
   const o = p.printing.optimisation;
-  return planPrint(cat, p.printing.printer, features, o.strategy, o.custom, sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf)));
+  const shared = sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
+  const q = usePrinting.getState().exportQuality;
+  if (!requiresGeometryOnly(p) || q === 'shapes') return planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared);
+  // Cookie parts: the chosen quality, with the standard's settings on every part (R23.5 section 4).
+  const mp = checkSetup(cat, p.printing.printer).preset;
+  // Fine detail is the project's own plan (Intelligent unless changed on the Optimise page).
+  const st = q === 'fine' || !mp ? { kind: o.strategy, custom: o.custom } : strategyFor(q, mp.nozzleMm, mp.layerHeightMm);
+  return withStandardSettings(planPrint(cat, p.printing.printer, features, st.kind, st.custom, shared));
 }
 
 /**
@@ -288,7 +311,8 @@ interface MadeFile { file: string; bytes: Uint8Array }
 
 /** Stamps and cutters apart: a file for each (and one for handles). Everything is made before anything is saved, so there is never half a set. */
 async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, only?: PrintSide): Promise<string[] | null> {
-  const shapesOnly = requiresGeometryOnly(p);
+  const shapesOnly = savesShapesOnly(p);
+  const quality = requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality) : '';
   // A long name is cut here, so that what tells the files apart is never cut off.
   const design = fileNameFor(p).slice(0, 70);
   const made: MadeFile[] = [];
@@ -312,7 +336,7 @@ async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: Ba
       const check = checkProject(v, results, cat);
       const r = await buildInWorker({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
       if (!r.ok) throw new Error(r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.');
-      made.push({ file: safeFileName(name, '.3mf'), bytes: r.bytes });
+      made.push({ file: safeFileName(name + quality, '.3mf'), bytes: r.bytes });
     }
     if (!made.length) throw new Error('There are no parts to save.');
     for (const [i, m] of made.entries()) {
@@ -401,7 +425,7 @@ export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
   if (!snap) return null;
   const { project: p, results } = snap;
   if (p.printing.apart) return exportApart(p, results, cat, only);
-  if (requiresGeometryOnly(p)) return exportGeometry(p, results, cat).then((f) => (f ? [f] : null));
+  if (savesShapesOnly(p)) return exportGeometry(p, results, cat).then((f) => (f ? [f] : null));
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
     toast(didNotWork('Saving for printing', rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.'), 'error', 8000);
@@ -423,7 +447,7 @@ export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
       toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
       return null;
     }
-    const file = safeFileName(fileNameFor(p), '.3mf');
+    const file = safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality) : ''), '.3mf');
     downloadBytes(r.bytes, file, 'model/3mf');
     usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });
     toast(`Saved ${file} for Bambu Studio with ${plural(r.summary.objects, 'part')} on ${plural(r.summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');

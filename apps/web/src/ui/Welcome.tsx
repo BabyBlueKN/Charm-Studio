@@ -209,6 +209,7 @@ export function Welcome() {
             </button>
           ))}
         </div>
+        <a className="link-btn" href="?stickers" target="_blank" rel="noopener">Photo &amp; Stickers</a>
         <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty workspace</button>
       </section>
     );
@@ -283,6 +284,7 @@ export function Welcome() {
               )}
               <button type="button" className="btn welcome-open" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a saved project</button>
               {input}
+              <a className="link-btn" href="?stickers" target="_blank" rel="noopener">Photo &amp; Stickers</a>
               <button type="button" className="link-btn" data-testid="welcome-handles" onClick={() => goToTab('handles')}>Make handles only</button>
               <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty workspace</button>
             </section>

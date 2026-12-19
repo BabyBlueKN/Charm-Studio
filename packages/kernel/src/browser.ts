@@ -3,3 +3,7 @@ export { KernelClient, type KernelSnapshot, type KernelStatus } from './client';
 export * from './types';
 export type { CookiePreviewRegions } from './occt/stampNodes';
 export { solveSize, type FinishedSize } from './sizing';
+
+export function createStampPreviewWorker() {
+  return new Worker(new URL('./stampPreview.worker.ts', import.meta.url), { type: 'module' });
+}

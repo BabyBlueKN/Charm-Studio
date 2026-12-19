@@ -98,6 +98,7 @@ for (const theme of ['light', 'dark'] as const) {
     const count = (id: string) => r.parts.filter((p) => p.part === id).length;
     expect([count('lever'), count('receiver'), count('pinHalf'), count('clip')]).toEqual([4, 4, 8, 4]);
     await shot(page, `locks-made-${theme}`);
+    await page.evaluate(() => (window as unknown as { __charmStudio: { printing: { setExportQuality: (q: string) => void } } }).__charmStudio.printing.setExportQuality('shapes'));
     await page.getByTestId('export-menu').click();
     await shot(page, `locks-save-${theme}`);
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('export-3mf').click()]);

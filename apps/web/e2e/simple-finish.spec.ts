@@ -96,6 +96,9 @@ test('a first-time user chooses a printer, saves the set and sees what to do nex
   await makeSet(page);
   await openExport(page);
   await expect(page.getByTestId('export-title')).toContainText('Your cookie set is ready to save');
+  // Fine detail print settings are the first choice; this test saves shapes only.
+  await expect(page.getByTestId('export-quality-fine')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('export-quality-shapes').click();
   const parts = page.getByTestId('export-parts').getByRole('listitem');
   await expect(parts).toHaveCount(3);
   await expect(parts.nth(0)).toContainText('mm tall');

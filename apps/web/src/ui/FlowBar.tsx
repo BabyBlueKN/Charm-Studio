@@ -5,6 +5,7 @@
  * mode it reads as progress in plain words: what is done, where you are and what comes next.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CHECK_WORDS, checkSummary } from '../state/wording';
 import { AlertTriangle, Check, ChevronRight, CircleAlert, Loader, Minus } from 'lucide-react';
 import { handleRevision } from '@charm-studio/document';
 import { useApp } from '../state/app';
@@ -30,10 +31,7 @@ const STATE_WORDS: Record<FlowState, string> = { todo: 'to do', done: 'done', wa
 const PLAIN_LABELS: Record<FlowStepId, string> = { start: 'Choose a cookie', artwork: 'Picture', cutter: 'Cutter', check: 'Check', export: 'Save for printing' };
 
 /** What the check found, in plain words. */
-export function problemWords(errors: number, warnings: number): string {
-  const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
-  return errors ? `${things(errors)} to fix` : warnings ? `${things(warnings)} to look at` : 'No problems found';
-}
+export const problemWords = (errors: number, warnings: number): string => checkSummary({ building: false, errors, warnings });
 
 /** The small line under a step in simple mode. */
 function plainHint(id: FlowStepId, state: FlowState, errors: number, warnings: number, set: boolean, next: boolean): string {
@@ -162,13 +160,13 @@ export function FlowBar() {
           );
         })}
       </ol>
-      <span className="sr-only" role="status">{checking ? current ? problemWords(errors, warnings) : 'Checking your parts...' : null}</span>
+      <span className="sr-only" role="status">{checking ? current ? problemWords(errors, warnings) : CHECK_WORDS.working_sr : null}</span>
       {checking && simple && (
         <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
           {!current ? (
-            <p className="hint">Still working on your cookie cutter…</p>
+            <p className="hint">{CHECK_WORDS.working}</p>
           ) : flow.issues.length === 0 ? (
-            <p className="hint">No problems found. Print one set first and try it on dough before you print more.</p>
+            <p className="hint">{CHECK_WORDS.clean}</p>
           ) : (
             <ul>
               {flow.issues.map((i, k) => (
@@ -176,7 +174,7 @@ export function FlowBar() {
                   {i.severity === 'error' ? <CircleAlert aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
                   <div>
                     <strong>{i.name}</strong>
-                    <span>{i.severity === 'error' ? 'This part cannot be made as it is. Change it, or undo your last step.' : 'You can print this, but look at it first.'}</span>
+                    <span>{i.severity === 'error' ? CHECK_WORDS.error : CHECK_WORDS.warning}</span>
                     <details><summary>Details</summary><p>{i.message}</p></details>
                   </div>
                   <button type="button" className="btn" onClick={() => show(i)}>Show me</button>
@@ -190,7 +188,7 @@ export function FlowBar() {
       {checking && !simple && (
         <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
           {!current ? (
-            <p className="hint">The geometry is still being built.</p>
+            <p className="hint">{CHECK_WORDS.building}</p>
           ) : flow.issues.length === 0 ? (
             <p className="hint">No problems found in the stamp{cutterId ? ', the cutter' : ''}{handleIds.length ? ' or the handle' : ''}. This checks the geometry; a sliced file is still the proof for printing.</p>
           ) : (
