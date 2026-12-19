@@ -90,7 +90,10 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
     try { return designContext(project, designId, pieceSel.stampId === designId ? pieceSel.ids : [], library); } catch { return null; }
   }, [designMode, connection.available, project, designId, pieceSel, library]);
   const selected = id ? context(project, id, region) : undefined;
-  const kind = pieces ? 'design' : selected?.kind;
+  // The API-key and paired-app paths keep their own rule: piece edits only for a selected stamp that
+  // already has editable pieces; otherwise they share dimensions, as before.
+  const apiPieces = pieces && designId === id && node?.kind === 'stamp' && node.artwork.design ? pieces : null;
+  const kind = apiPieces ? 'design' : selected?.kind;
   // In Cookie Cutter the chat can also start a new cookie set.
   const creating = workspace === 'cookie' && !split;
   // In the 3D Editor the chat can add and change any top-level part.
@@ -152,7 +155,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
           project, ids, pieceSel.ids, key => app.resultsProject === project ? app.results.get(key)?.bounds : undefined, region, splitState),
           ...(modelling && { model: modelContext(project, selection, key => app.resultsProject === project ? app.results.get(key)?.bounds ?? undefined : undefined) }) },
       } : review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind, summary: evidence }
-        : { ...(external ? (hold ? { hold: true } : {}) : { prompt, model, provider }), kind, summary: JSON.stringify(pieces ?? selected) }, abort.signal);
+        : { ...(external ? (hold ? { hold: true } : {}) : { prompt, model, provider }), kind, summary: JSON.stringify(apiPieces ?? selected) }, abort.signal);
       if (chat && !r.ok) throw new Error(r.status === 429 ? 'Another chat is busy. Try again shortly.' : r.status === 413 ? 'Choose fewer pieces and try again.' : 'Could not get an answer. Check your sign-in in Settings and try again.');
       if (!r.ok) throw new Error(({ 400: 'Check model allowlist and input.', 403: 'Check pairing code and local origin.', 408: 'Session expired.', 409: 'Another selection is being shared.',
         429: 'Rate or session limit reached.' } as Record<number, string>)[r.status] ?? 'Provider or companion unavailable.');
@@ -176,7 +179,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
       if (!chat && !external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
-      const designing = !!pieces && (!chat || result.tool === 'edit_design');
+      const designing = chat ? !!pieces && result.tool === 'edit_design' : !!apiPieces;
       if (chat && result.tool === COOKIE_TOOL) setStatus('Making the cookie…');
       if (chat && result.tool === MODEL_TOOL) setStatus('Preparing the change…');
       const cookie = chat && result.tool === COOKIE_TOOL ? await draftCookie(docStore, rev, result.args, textRegions)
@@ -202,7 +205,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
       if (region === undefined && (!external || now.current.connected) && now.current.live && !warnings.length) apply(proposal);
       else {
         const measured = results.get(target ?? '') ?? { bounds: null, volume: null, info: null };
-        if (!chat && !external) setEvidence(JSON.stringify({ selected: pieces ? { designSize: pieces.designSize, pieces: pieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
+        if (!chat && !external) setEvidence(JSON.stringify({ selected: apiPieces ? { designSize: apiPieces.designSize, pieces: apiPieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
           volumeMm3: measured.volume, measurements: measured.info, warnings: warnings.slice(0, 5).map((w) => w.code) }));
         setDraft(proposal);
         setStatus(['Draft rebuilt. Review dimensions before applying.', ...warnings.map((w) => w.message)].join(' '));
@@ -244,14 +247,14 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
     </>}
     {sharing && <p className="hint" data-testid="assistant-connected">Connected and waiting for an edit from Claude or Codex</p>}
     {selected && <fieldset disabled={busy}>
-      {connection.mcp && !connected && !draft && <button className="btn" onClick={() => void request(true)}>Share {pieces ? 'design' : 'dimensions'} with paired apps for 45 seconds</button>}
+      {connection.mcp && !connected && !draft && <button className="btn" onClick={() => void request(true)}>Share {apiPieces ? 'design' : 'dimensions'} with paired apps for 45 seconds</button>}
       {provider && <>
-      <p className="hint">{pieces ? <>Sends your request and a list of the design's pieces (position, size, holes, height), its size and the standard to {provider}. API charges may apply.</> : <>Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</>}</p>
+      <p className="hint">{apiPieces ? <>Sends your request and a list of the design's pieces (position, size, holes, height), its size and the standard to {provider}. API charges may apply.</> : <>Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</>}</p>
       <select aria-label="Provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setDraft(undefined); setStatus(''); }}>
         {connection.providers.map(name => <option key={name}>{name}</option>)}
       </select>
       <input aria-label="Model" placeholder="Allowed model ID" value={model} onChange={(e) => setModel(e.target.value)} />
-      <textarea aria-label="Request" placeholder={pieces ? 'Describe an edit, e.g. make the selected buttons solid' : 'Describe a dimension change'} maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      <textarea aria-label="Request" placeholder={apiPieces ? 'Describe an edit, e.g. make the selected buttons solid' : 'Describe a dimension change'} maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       {region !== undefined ? <p className="hint">Region {region + 1} · Review required. Overlapping details can merge.</p> : <label><input type="checkbox" checked={live} onChange={(e) => useHelper.setState({ live: e.target.checked })} /> Live edit · automatically apply if no warnings</label>}
       <button className="btn" disabled={!model || !prompt.trim()} onClick={() => void request()}>Send to {provider}</button>
       </>}
