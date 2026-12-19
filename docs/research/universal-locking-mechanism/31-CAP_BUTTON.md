@@ -28,3 +28,12 @@ Plate 24's slide ([29-SLIDE_V5.md](29-SLIDE_V5.md)) unchanged except the button'
 - **Plate 24's cover snap in PLA Tough+:** its end walls bend about 3.2 % once going in [E, estimated for PETG]. PLA Tough+ is stiffer; if a wall whitens or cracks, that is the cause, and the walls need lengthening or a smaller hook.
 - The glue joint holds the cap; how well depends on the glue and on clean, dry parts. It cannot be taken apart afterwards.
 - The upside-down button stands on its post's top (1.4 by 8): it needs its brim.
+
+
+## Owner's result (18 December 2026, printed in yellow PLA Tough+) [M]
+
+- The housing cover held better than before, but still printed poorly: its two short walls were joined to only one long wall. The owner wants the cover one solid piece.
+- The click that holds the button open or shut seemed gone: the button slid freely with nothing stopping it. (Cause found afterwards: plate 24's bump reaches only 0.13 into the button's notches after the 0.1 gap [C], against 0.3 on plate 17, which clicked.)
+- The cap could be 1 mm thicker.
+
+Fixed in [plate 27](32-GLUED_COVER.md).

@@ -32,3 +32,12 @@ No supports. The buttons print upside down with a small brim: peel it off.
 | Does the cover stay in now? Any white marks on its short walls? | | |
 | Does the glued cap stay on when you push, pull and lift it? | | |
 | Does the nose pull fully clear and come fully out? | | |
+
+
+## Owner's result (18 December 2026, printed in yellow PLA Tough+) [M]
+
+- The housing cover held better than before, but still printed poorly: its two short walls were joined to only one long wall. The owner wants the cover one solid piece.
+- The click that holds the button open or shut seemed gone: the button slid freely with nothing stopping it. (Cause found afterwards: plate 24's bump reaches only 0.13 into the button's notches after the 0.1 gap [C], against 0.3 on plate 17, which clicked.)
+- The cap could be 1 mm thicker.
+
+Fixed in [plate 27](32-GLUED_COVER.md).
