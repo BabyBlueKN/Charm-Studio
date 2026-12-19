@@ -1,0 +1,34 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
+import { png } from '../src/stickers/formats';
+
+test('photo to approved sheet and portable project, with local recovery', async ({ page }) => {
+  const data = new Uint8Array(200*120*4);
+  for (let y = 20; y < 100; y++) for (let x = 30; x < 170; x++) data.set([184,40,80,255],4*(y*200+x));
+  const buffer = Buffer.from(await png({ width: 200,height: 120,data }));
+  await page.goto('/?stickers');
+  await expect(page.getByRole('status')).toHaveText('Saved locally');
+  await page.getByLabel('Add photos').setInputFiles({ name: 'reference.png',mimeType: 'image/png',buffer });
+  await expect(page.getByAltText('Original reference')).toHaveJSProperty('naturalWidth',200);
+  await page.locator('.st-photo svg').click();
+  await expect(page.getByRole('button',{ name: 'Extract another' })).toBeVisible();
+  await page.getByRole('button',{ name: '4 · Review' }).click();
+  await page.getByRole('button',{ name: 'Approve artwork' }).click();
+  await expect(page.getByText(/1 approved/)).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Saved locally');
+  await page.reload();
+  await expect(page.getByText(/1 approved/)).toBeVisible();
+  await page.getByRole('button',{ name: '8 · Print & Cut' }).click();
+  await expect(page.getByRole('button',{ name: 'Sheet PDF' })).toBeEnabled();
+  const event = page.waitForEvent('download');
+  await page.getByRole('button',{ name: 'Project folder ZIP' }).click();
+  const files = unzipSync(await readFile(await (await event).path()));
+  const root = 'CharmStudio/Projects/Customer_Project/';
+  const names = Object.keys(files);
+  expect(Buffer.from(files[names.find(n => n.startsWith(root+'References/1-'))!]!)).toEqual(buffer);
+  expect(names.some(n => n.startsWith(root+'Approved/1-') && n.endsWith('.png'))).toBeTruthy();
+  expect(names).toContain(root+'PrintSheets/sheet-001.pdf');
+  expect(names).toContain(root+'CutFiles/sheet-001.svg');
+  expect(JSON.parse(new TextDecoder().decode(files[root+'project.json'])).layout).toHaveLength(1);
+});
