@@ -40,6 +40,7 @@ import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
 import { CookieStudio } from './ui/CookieStudio';
 import * as P from './printing/printing';
+import { Phone, usePhone } from './phone/Phone';
 
 // Button-based radio groups need the same arrow keys as native radio inputs.
 // Handle these before a dialog or a modelling shortcut can consume the key.
@@ -154,6 +155,9 @@ export function App() {
     // Test and benchmark hooks. They expose read-only state and actions; no secrets.
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
+
+  const computer = usePhone();
+  if (computer) return <Phone computer={computer} />;
 
   return (
     <div
