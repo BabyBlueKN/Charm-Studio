@@ -14,7 +14,8 @@ import { openPage } from '../state/pages';
 import { showAllTools } from '../state/tabs';
 import { useLengths } from '../state/units';
 import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
-import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, slotOf, usePrinting, type ExportReport } from '../printing/printing';
+import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, savesShapesOnly, slotOf, usePrinting, type ExportReport } from '../printing/printing';
+import { QualityPicker } from './save/QualityPicker';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
 import { SaveExtras } from './save/SaveExtras';
@@ -48,7 +49,10 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const exporting = usePrinting((s) => s.exporting);
   /** The file saved from this page, for the design as it was then. */
   const [saved, setSaved] = useState<{ files: string[]; project: typeof project } | null>(null);
-  const shapesOnly = requiresGeometryOnly(project);
+  const quality = usePrinting((s) => s.exportQuality);
+  const shapesOnly = savesShapesOnly(project, quality);
+  /** Cookie parts: the user picks shapes only or a quality of print settings. */
+  const picksQuality = requiresGeometryOnly(project) && !savesHandles(project);
   /** Handles alone are saved with their print settings. */
   const handlesOnly = savesHandles(project);
   const check = useMemo(() => (cat ? checkProject(project, results, cat) : null), [project, results, cat]);
@@ -139,6 +143,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             ) : (
               <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
             ))}
+            {picksQuality && !done && parts.length > 0 && <QualityPicker disabled={exporting} />}
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (

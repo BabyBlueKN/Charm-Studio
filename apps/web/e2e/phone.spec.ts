@@ -72,11 +72,11 @@ for (const theme of ['light', 'dark'] as const) {
     const file = await download;
     const bytes = readFileSync(await file.path());
     if (format === '3MF') {
-      expect(file.suggestedFilename()).toMatch(/GeometryOnly[.]zip$/);
+      // Fine detail print settings by default (owner, 2026-12-19).
+      expect(file.suggestedFilename()).toMatch(/-FineDetail-NotSliced[.]3mf$/);
       const zip = unzipSync(bytes);
-      const models = Object.keys(zip).filter(k => k.endsWith('.3mf'));
-      expect(models.length).toBeGreaterThan(0);
-      for (const key of models) expect(unzipSync(zip[key]!)['3D/3dmodel.model']).toBeDefined();
+      expect(zip['3D/3dmodel.model']).toBeDefined();
+      expect(zip['Metadata/project_settings.config']).toBeDefined();
     } else {
       expect(file.suggestedFilename()).toMatch(/[.]stl$/i);
       expect(bytes.length).toBeGreaterThan(84);

@@ -1,0 +1,76 @@
+/**
+ * Print settings in saved files, with a choice of quality (owner, 2026-12-19: "exports should have the
+ * option to carry print settings, with multiple options to pick such as fast, fine detail, ultra fine
+ * detail"). Every choice prints in zones: walls and backing at one layer height, raised detail and the
+ * cutter's last 5 mm finer (R23.5 section 4.1: "keep the last 5 mm fine"). The standard's settings for
+ * every cookie part are put on top of the chosen profiles (R23.5 section 4). Files with settings are not
+ * sliced or tested by the program, and say so in their name.
+ */
+import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
+import type { PlanResult, Settings } from '@charm-studio/printopt';
+
+export type ExportQuality = 'shapes' | 'fast' | 'fine' | 'ultra';
+
+export const EXPORT_QUALITIES: readonly { id: ExportQuality; name: string; description: string }[] = [
+  { id: 'fast', name: 'Fast', description: 'Thicker layers. Quickest to print; fine lines show their layers more.' },
+  { id: 'fine', name: 'Fine detail', description: 'Fast for the backing and walls, fine layers for the picture and the cutting edge. Follows the Optimise page when you change it there.' },
+  { id: 'ultra', name: 'Ultra fine detail', description: 'Thin layers everywhere, the finest picture. Takes much longer.' },
+  { id: 'shapes', name: 'Shapes only', description: 'No print settings: you choose them in Bambu Studio.' },
+];
+
+/** Layer heights as a share of the nozzle: [walls and backing, picture and cutting edge]. Fine detail is the Intelligent recipe. */
+const RATIOS: Record<Exclude<ExportQuality, 'shapes' | 'fine'>, [number, number]> = { fast: [0.7, 0.4], ultra: [0.4, 0.2] };
+
+/** The planner strategy for a quality, kept inside what the printer can print. */
+export function strategyFor(q: Exclude<ExportQuality, 'shapes'>, nozzleMm: number, layer: { min: number; max: number }): { kind: StrategyKind; custom: CustomStrategy | null } {
+  if (q === 'fine') return { kind: 'intelligent', custom: null };
+  const clamp = (h: number) => Math.round(Math.min(layer.max, Math.max(layer.min, h)) * 100) / 100;
+  const [s, d] = RATIOS[q];
+  return { kind: 'custom', custom: { structuralLayerMm: clamp(s * nozzleMm), precisionLayerMm: clamp(d * nozzleMm) } };
+}
+
+/**
+ * R23.5 section 4 for every cookie part, whatever the quality: 100 % zig-zag fill, three walls, Arachne,
+ * no supports, no extra XY clearance, 0.004 mm resolution and 0.010 mm gap closing.
+ */
+export const STANDARD_PART_SETTINGS: Settings = {
+  sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', wall_loops: '3', wall_generator: 'arachne',
+  enable_support: '0', xy_hole_compensation: '0', xy_contour_compensation: '0', resolution: '0.004', slice_closing_radius: '0.010',
+};
+
+const COOKIE_ROLES = new Set(['stamp', 'cutter', 'handle', 'detail', 'text']);
+
+/** The plan with the standard's settings on every cookie part. A new plan; the old one is unchanged. */
+export function withStandardSettings(plan: PlanResult): PlanResult {
+  if (!plan.ok) return plan;
+  return {
+    ...plan,
+    plan: {
+      ...plan.plan,
+      objects: plan.plan.objects.map((o) => (COOKIE_ROLES.has(o.role) ? { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS } } : o)),
+    },
+  };
+}
+
+const KEY = 'charm-studio:export-quality';
+
+export function savedQuality(): ExportQuality {
+  try {
+    const v = localStorage.getItem(KEY);
+    return EXPORT_QUALITIES.some((q) => q.id === v) ? (v as ExportQuality) : 'fine';
+  } catch {
+    return 'fine';
+  }
+}
+
+export function saveQuality(q: ExportQuality): void {
+  try {
+    localStorage.setItem(KEY, q);
+  } catch {
+    // Private mode: the choice lasts for this page only.
+  }
+}
+
+/** What a saved file with settings is called: the quality, and that it is not sliced or tested. */
+export const qualitySuffix = (q: ExportQuality): string =>
+  q === 'shapes' ? '-GeometryOnly' : `-${EXPORT_QUALITIES.find((x) => x.id === q)!.name.split(/\s+/).map((w) => w[0]!.toUpperCase() + w.slice(1)).join('')}-NotSliced`;

@@ -91,6 +91,7 @@ test('P1 exports only geometry and native preset instructions', async ({ page })
     w.commands.addCookieSet!(w.docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     await w.kernel.whenIdle();
   });
+  await page.evaluate(() => (window as unknown as { __charmStudio: { printing: { setExportQuality: (q: string) => void } } }).__charmStudio.printing.setExportQuality('shapes'));
   await page.getByTestId('export-menu').click();
   await page.getByTestId('export-bambu').click();
   await expect(page.getByTestId('export-dialog')).toContainText('Native preset required');

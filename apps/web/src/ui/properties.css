@@ -274,3 +274,6 @@
 .inspector .part-title h2 > span { overflow-wrap: anywhere; }
 .inspector .part-title h2 > .tag { flex-shrink: 1; white-space: normal; }
 .inspector .name-input:not(:focus) { text-transform: capitalize; }
+.quality-picker { display: grid; gap: 6px; margin: 10px 0; }
+.quality-picker h4 { margin: 0; }
+.quality-picker .segmented { flex-wrap: wrap; }
