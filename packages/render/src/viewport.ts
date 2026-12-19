@@ -1,3 +1,4 @@
+import { decorateSpool, type SpoolPattern } from './spool';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { distanceFor, halfHeightAt } from './flatView';
@@ -46,6 +47,7 @@ export interface ViewItem {
   error: boolean;
   /** Surface finish (from the filament); standard when absent. */
   finish?: MaterialFinish;
+  pattern?: SpoolPattern;
 }
 
 /** A plain 2D region (outer ring plus holes), in mm. */
@@ -481,7 +483,7 @@ export class Viewport {
 
   /** Everything a picture shows: the view, its size and the parts. */
   private pictureOf(): string {
-    const parts = [...this.entries.values()].map(({ item, group }) => [item.id, item.meshKey, item.color, item.finish, item.role, item.error, group.visible, ...item.matrix]);
+    const parts = [...this.entries.values()].map(({ item, group }) => [item.id, item.meshKey, item.color, item.finish, item.pattern, item.role, item.error, group.visible, ...item.matrix]);
     const c = this.camera;
     // The size of the view is left out: a panel opening beside it makes the same picture again at the new size.
     return JSON.stringify([...c.position.toArray(), ...c.quaternion.toArray(), c.zoom, 'fov' in c ? c.fov : this.flatCamera.top, parts, [...this.cookieKeys.keys()]]);
@@ -1052,7 +1054,7 @@ export class Viewport {
       }
       if (!e) {
         const g = this.acquireGeometry(item.meshKey, item.mesh);
-        const mesh = new THREE.Mesh(g.tri, this.makeMaterial(item));
+        const mesh = new THREE.Mesh(g.tri, this.makeMaterial(item, g.tri));
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         const edges = new THREE.LineSegments(g.edges, new THREE.LineBasicMaterial({ color: EDGE_COLOR }));
@@ -1120,17 +1122,23 @@ export class Viewport {
   }
 
   private materialKey(item: ViewItem): string {
-    return `${this.look}:${item.finish ?? 'basic'}`;
+    return JSON.stringify([this.look, item.finish, item.role, item.pattern]);
   }
 
-  private makeMaterial(item: ViewItem): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
+  private makeMaterial(item: ViewItem, geometry: THREE.BufferGeometry) {
+    const material = this.baseMaterial(item);
+    if (item.role !== 'hole' && geometry.boundingBox) decorateSpool(material, geometry.boundingBox, item.pattern, item.finish);
+    return material;
+  }
+
+  private baseMaterial(item: ViewItem): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
     const f = FINISHES[item.finish ?? 'basic'];
     const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-    if (this.look === 'performance') return new THREE.MeshLambertMaterial(common);
-    if (this.look === 'quality') {
+    if (this.look === 'performance' && !f.metalness && !f.sheen) return new THREE.MeshLambertMaterial(common);
+    if (this.look !== 'photoreal') {
       // A plain plastic sheen would lay white over the chosen colour; shiny finishes keep theirs.
       const shiny = f.metalness > 0 || f.sheen > 0 || f.clearcoat > 0.2;
-      return new THREE.MeshPhysicalMaterial({ ...common, roughness: f.roughness, metalness: f.metalness, specularIntensity: shiny ? 1 : 0.1 });
+      return new THREE.MeshPhysicalMaterial({ ...common, roughness: f.roughness, metalness: f.metalness, sheen: item.finish === 'silk' ? f.sheen : 0, sheenRoughness: 0.5, specularIntensity: shiny ? 1 : 0.1 });
     }
     return new THREE.MeshPhysicalMaterial({
       ...common,
@@ -1170,7 +1178,7 @@ export class Viewport {
     const key = this.materialKey(e.item);
     if (key !== e.materialKey) {
       (e.mesh.material as THREE.Material).dispose();
-      e.mesh.material = this.makeMaterial(e.item);
+      e.mesh.material = this.makeMaterial(e.item, e.mesh.geometry);
       e.materialKey = key;
     }
     const m = e.mesh.material as THREE.MeshStandardMaterial;
@@ -1189,7 +1197,7 @@ export class Viewport {
       m.transparent = seeThrough;
       m.opacity = seeThrough ? f.opacity : 1;
       m.depthWrite = true;
-      if (photo) (m as unknown as THREE.MeshPhysicalMaterial).sheenColor?.set(item.color);
+      if (photo || item.finish === 'silk') (m as THREE.MeshPhysicalMaterial).sheenColor?.set(item.pattern ? '#ffffff' : item.color);
     }
     e.mesh.castShadow = item.role !== 'hole';
     e.edges.visible = !photo && this.detail.edges;

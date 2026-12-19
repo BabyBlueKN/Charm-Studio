@@ -55,3 +55,12 @@
 .segmented.mine-switch button { height: auto; min-height: 34px; padding: 2px 4px; line-height: 1.2; white-space: normal; }
 .inspector .mine-switch button { font-size: var(--fs-md); }
 .filament-search > .lucide { width: 16px; height: 16px; }
+.filament-finish { width: 100%; height: 32px; margin: 4px 0 8px; }
+.filament-colour:has([data-finish]) { height: 42px; }
+.filament-colour-name[data-finish]::after { content: attr(data-finish); display: block; color: var(--text-2); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.swatch[data-finish] { position: relative; }
+.swatch[data-finish]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.swatch:is([data-finish^="Silk"], [data-finish="Metal"])::after { background: linear-gradient(45deg, var(--scrim), transparent 32%, color-mix(in srgb, var(--panel) 65%, transparent) 48%, transparent 65%, var(--scrim)); }
+.swatch:is([data-finish="Galaxy"], [data-finish="Sparkle"])::after { background: radial-gradient(circle, var(--panel) 0.8px, transparent 1px) 0 0 / 5px 4px; }
+.swatch[data-finish="Translucent"] { opacity: 0.6; }
+.swatch[data-finish="Matte"]::after { background: color-mix(in srgb, var(--text-2) 12%, transparent); }

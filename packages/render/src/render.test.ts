@@ -14,6 +14,8 @@ describe('filament finishes', () => {
     expect(finishFromFilament('PETG', 'Bambu PETG-CF')).toBe('carbon');
     expect(finishFromFilament('PLA', 'Bambu PLA Wood')).toBe('wood');
     expect(finishFromFilament('PLA', 'Bambu PLA Galaxy')).toBe('sparkle');
+    expect(finishFromFilament('PLA', 'Bambu PLA Glow')).toBe('glow');
+    expect(finishFromFilament('PLA', 'Bambu PLA Marble')).toBe('marble');
     expect(finishFromFilament('PLA', 'My custom filament')).toBe('basic');
   });
 

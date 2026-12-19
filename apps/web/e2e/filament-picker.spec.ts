@@ -97,3 +97,12 @@ for (const theme of ['light', 'dark'] as const)
     expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).slice(0, 2).join(' ')}`)).toEqual([]);
     await page.screenshot({ path: info.outputPath(`picker-${theme}.png`) });
   });
+
+test('filter by finish before adding a colour', async ({ page }) => {
+  await openPicker(page);
+  const picker = page.getByTestId('filament-picker');
+  await picker.getByRole('combobox', { name: 'Finish', exact: true }).selectOption('Matte');
+  await picker.getByTestId('filament-search').fill('Bambu PLA');
+  await expect(picker.getByTestId('filament-row')).toContainText('Bambu PLA Matte');
+  await expect(picker.locator('.filament-colours .swatch').first()).toHaveAttribute('data-finish', 'Matte');
+});

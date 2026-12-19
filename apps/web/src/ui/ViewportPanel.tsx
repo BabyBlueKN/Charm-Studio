@@ -1,3 +1,4 @@
+import { filamentById } from '@charm-studio/catalog';
 import { useStampPreview } from './useStampPreview';
 import { pointInRing } from '@charm-studio/contours';
 import { showStamp } from '../state/artwork';
@@ -318,6 +319,8 @@ export function ViewportPanel() {
       if (!key || !mesh) continue;
       if (!provisional) shownMeshKey.set(id, key);
       const slot = slotOf(project, id);
+      const product = catalog && slot?.productId ? filamentById(catalog, slot.productId) : undefined;
+      const colour = product?.colours.find((c) => c.name === slot?.colourName && (!slot.colourCode || c.code === slot.colourCode));
       items.push({
         id,
         meshKey: key,
@@ -325,7 +328,8 @@ export function ViewportPanel() {
         matrix: transformToMatrix(n.transform),
         // Parts show their filament's colour once the project lists filaments (spec §14.2).
         color: slot?.hex ?? n.color,
-        finish: slot ? finishFromFilament(slot.type, slot.name) : 'basic',
+        ...(colour && colour.kind !== 'single' && colour.hex.length > 1 ? { pattern: { kind: colour.kind, hex: colour.hex } } : {}),
+        finish: colour?.translucent ? 'translucent' : slot ? finishFromFilament(slot.type, slot.name + ' ' + (product?.finish ?? '')) : 'basic',
         role: n.role,
         selected: selRoots.has(id),
         locked: n.locked,
@@ -333,7 +337,7 @@ export function ViewportPanel() {
       });
     }
     vp.setItems(items);
-  }, [project, results, meshes, selection, side, preview]);
+  }, [project, results, meshes, selection, side, preview, catalog]);
 
   // Plates: size from the printer, one per project plate, with excluded zones.
   useEffect(() => {
