@@ -1,6 +1,6 @@
 # Current Charm cookie-cutter manufacturing standard
 
-**R23.5 with Handle V7.1 WedgeLock, glued in, and the flat DuoLock lip** is the current design standard for new matched sets. The V7.1 supplement, then V7, takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the handle fit has been chosen by the owner's print test; the first full set and owner print approval remain open.
+**R23.5 with Handle V7.1 WedgeLock, glued in, and the flat DuoLock lip** is the current design standard for new matched sets. The V7.1 supplement, then V7, takes precedence for the handle, seat, backing and orientation. Files carry print settings only when the user picks a quality (19 December 2026, below). **Hold printing:** the handle fit has been chosen by the owner's print test; the first full set and owner print approval remain open.
 
 - [V7.1 WedgeLock supplement](V7.1/STANDARD.md): current for new sets. The V7 handle in a recess 0.10 mm tighter, glued in, one handle for each stamp. New sets come without a handle: handles are printed many to a plate. A stamp with no recess takes the flat handle V7.1F, glued on. Both kinds come in whole sizes from 12 to 30 mm, 15 being the standard and the only one printed.
 - [V7 WedgeLock handle and seat supplement](V7/STANDARD.md): the base that V7.1 changes; saved V7 projects keep and rebuild their V7 parts. A Ø15 × 2.5 recess with a quarter-turn wedge lock that tightens toward its 45° stop, a flush tapered base and no springs or boss. The [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) carry over and take precedence over other layout choices: the handle sits on the stamp's pressing balance point so force is spread evenly, its standard lock is horizontal, and the vertical lock remains an option.
@@ -13,6 +13,10 @@
 Explicit owner job instructions take priority. Apply R23.5 for geometry, approval, plate assignment and slicing, and retain P1 verification requirements. The historical V3 master prompt and older archived targets are superseded. Migrate application defaults, schema and regression tests explicitly. Preserve saved projects.
 
 Maintain future standard and specification revisions in the public [Charm-Studio repository](https://github.com/BabyBlueKN/Charm-Studio) and update this index when the active revision changes. Apply every revision to the program and its regression tests in the same pull request as required by AGENTS.md. See [implementation status](../../docs/CHARM_TRACE.md).
+
+## Print settings in saved files • 19 December 2026
+
+The owner allows saved files to carry print settings, with a choice of quality: **Fast**, **Fine detail** (the default) and **Ultra fine detail**, or **Shapes only** as before. Every choice keeps section 4 of R23.5 on each cookie part: 100% zig-zag fill, three walls, Arachne, supports off, zero extra XY clearance, 0.004 mm resolution and 0.010 mm gap closing. The cutter's last 5 mm and raised detail print finer than the walls and backing. The program does not slice these files: they are named *NotSliced* and are not verified under P1. The section 6 slicing and release steps still apply before a set is released. Designs of handles only keep the [handle settings](V7.1/STANDARD.md#printing-handles).
 
 ## Filament • 16 December 2026
 
