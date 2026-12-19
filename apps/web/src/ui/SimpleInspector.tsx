@@ -179,10 +179,10 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {stamp && (
         <Section kind="picture" title="Picture" id="simple-picture">
           <div className="simple-stack">
-            <button type="button" className={`btn btn-main${n.kind === 'stamp' ? ' btn-primary' : ''}`} data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}><PenLine aria-hidden /> Edit the picture</button>
+            {n.kind !== 'stamp' && <button type="button" className="btn btn-main" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>{n.kind === 'handle' ? <Image aria-hidden /> : <PenLine aria-hidden />} Edit the picture</button>}
             {n.kind === 'stamp' && (n.artwork.text
               ? <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}><Type aria-hidden /> Change the words</button>
-              : <button type="button" className="btn" disabled={locked} data-testid="stamp-replace-artwork" title="Put another picture on this stamp. The cutter and the handle stay." onClick={() => openPage('picture', n.id)}><Image aria-hidden /> Use another picture</button>)}
+              : null)}
           </div>
           {n.kind === 'stamp' && <Depth stamp={n} locked={locked} />}
           {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
@@ -191,7 +191,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {n.kind !== 'handle' && (stamp || n.kind === 'cutter') && (
         <Section kind="size" title="Size" id="simple-size">
           {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
-          {stamp && <button type="button" className="btn" data-testid="set-more-sizes" title="Make this cookie small, medium or large as well. This one stays as it is." onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> Make more sizes</button>}
+          {stamp && n.kind !== 'stamp' && <button type="button" className="btn" data-testid="set-more-sizes" title="Make this cookie small, medium or large as well. This one stays as it is." onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> Make more sizes</button>}
           {n.kind === 'cutter' && <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />}
         </Section>
       )}
