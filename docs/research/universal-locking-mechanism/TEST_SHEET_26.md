@@ -10,7 +10,7 @@ See [what it is](31-CAP_BUTTON.md). Not printed yet.
 | Material | PLA Tough+ (yellow, AMS slot 3) |
 | File | `Capped slide test plate 26 - A1 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts cap6` |
 | On the plate | A straight piece of rim with two housings; 3 covers, 3 buttons, 3 caps, 3 bolts (one spare of each) |
-| Bambu Studio predicts | 26 minutes, 4.19 g [C] |
+| Bambu Studio predicts | 26 minutes, 4.19 g [C]; sent to the A1 on 18 December, slot A3 (yellow PLA Tough+) |
 
 No supports. The buttons print upside down with a small brim: peel it off.
 
