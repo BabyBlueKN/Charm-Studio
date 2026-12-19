@@ -52,14 +52,9 @@
 .inspector .check small { color: var(--text-2); font-size: var(--fs-sm); }
 .inspector .mirror-flags > span { flex: 1 1 100%; }
 .inspector .mirror-flags { flex-wrap: wrap; gap: 4px 14px; color: var(--text); font-size: 15px; font-weight: 600; }
-/* The list of pieces keeps its compact rows. */
-.inspector .design-pieces .field { grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; margin: 0; }
-.inspector .design-pieces :where(.field) .field-input { height: 28px; }
-.inspector .design-pieces .field-input input { font-size: var(--fs-sm); }
-.inspector .design-pieces .check { min-height: 0; gap: 8px; font-size: var(--fs-sm); }
 .number-hint { margin: 6px 2px 2px; }
 
-.field-slider { --fill: 0%; grid-column: 1 / -1; appearance: none; height: 20px; background: transparent; cursor: pointer; }
+.field-slider { --fill: 0%; grid-column: 1 / -1; appearance: none; height: 32px; background: transparent; cursor: pointer; }
 .field-slider::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--sec) var(--fill), var(--sec-line) var(--fill)); }
 .field-slider::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--sec) var(--fill), var(--sec-line) var(--fill)); }
 .field-slider::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border: 3px solid var(--sec); border-radius: 50%; background: var(--field); }
@@ -143,11 +138,11 @@
 .simple-set { display: grid; gap: 6px; }
 
 /* Every on/off setting in the panel is a switch; ticking rows of a list stays a tick box. */
-.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)) { appearance: none; position: relative; width: 44px; height: 24px; border: 2px solid var(--text-3); border-radius: 12px; background: var(--field); cursor: pointer; transition: background 0.14s, border-color 0.14s; }
-.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *))::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-3); transition: transform 0.14s, background 0.14s; }
-.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)):checked { border-color: var(--sec); background: var(--sec); }
-.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)):checked::after { transform: translateX(20px); background: var(--panel); }
-.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)):disabled { opacity: 0.5; cursor: default; }
+.inspector :is(.switch, .check > input[type='checkbox']) { appearance: none; position: relative; width: 44px; height: 24px; border: 2px solid var(--text-3); border-radius: 12px; background: var(--field); cursor: pointer; transition: background 0.14s, border-color 0.14s; }
+.inspector :is(.switch, .check > input[type='checkbox'])::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-3); transition: transform 0.14s, background 0.14s; }
+.inspector :is(.switch, .check > input[type='checkbox']):checked { border-color: var(--sec); background: var(--sec); }
+.inspector :is(.switch, .check > input[type='checkbox']):checked::after { transform: translateX(20px); background: var(--panel); }
+.inspector :is(.switch, .check > input[type='checkbox']):disabled { opacity: 0.5; cursor: default; }
 
 /* ---------------------------------------------------------------- simple mode: list of parts */
 .tree.simple .tree-head { margin-bottom: 6px; }
@@ -206,7 +201,7 @@
 @container art (max-width: 560px) { .art-banner { width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; padding: 10px; white-space: normal; text-align: center; } }
 .art-empty-title { font-size: var(--fs-lg); }
 
-@media (prefers-reduced-motion: reduce) { .inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)), .inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *))::after, .section-chevron { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .inspector :is(.switch, .check > input[type='checkbox']), .inspector :is(.switch, .check > input[type='checkbox'])::after, .section-chevron { transition: none; } }
 
 /* Line up and space the chosen pieces, at the foot of the parts list. */
 .arrange-pieces { flex: none; display: grid; gap: 4px; margin: 0; padding-top: 8px; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
@@ -237,3 +232,45 @@
 /* Cookie Cutter names are longer words: they share the line with the slider. */
 .inspector.simple .field.has-slider { grid-template-columns: minmax(0, 1.2fr) minmax(48px, 1fr) var(--field-w, 88px); }
 .inspector .check small, .inspector .check .hint { font-size: var(--fs-xs); line-height: 1.35; }
+
+/* The piece name gets a line of its own, even at the narrowest list width. */
+.tree .tree-row.piece-row { flex-wrap: wrap; height: auto; gap: 3px; padding-block: 4px; }
+.tree .piece-row .tree-name { flex: 1 1 50%; }
+.tree .piece-row .tree-label { white-space: normal; overflow-wrap: anywhere; }
+.piece-controls { display: grid; grid-template-columns: minmax(0, 1fr) 32px 32px; flex: 1 0 100%; order: 1; gap: 2px; cursor: default; }
+.piece-controls .field { display: block; min-width: 0; margin: 0; }
+.piece-controls .field-label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.piece-controls .field-input { height: 32px; }
+.piece-controls .icon-btn, .tree .piece-row .icon-btn { width: 32px; height: 32px; }
+.part-title h2 { display: flex; gap: 4px; align-items: center; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
+.part-title .name-input { field-sizing: content; width: auto; min-width: 0; max-width: 100%; height: 32px; font: inherit; padding-right: 0; }
+.part-title p { margin: 0; }
+.inspector .section-toggle { min-height: 32px; font-size: 14px; padding-block: 2px; }
+.inspector .section-body { padding-bottom: 4px; }
+.inspector.simple, .inspector.simple .section-body, .inspector .simple-stack { gap: 4px; }
+.inspector .part-list.rows .part-pick { padding-block: 2px; font-size: 13px; }
+.inspector .check, .inspector .btn { min-height: 32px; font-size: 13px; }
+.inspector .handle-words small { display: none; }
+.inspector .picture-looks > label { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.inspector .picture-looks select { flex: 1; }
+
+.inspector .set-card, .inspector .handle-choices, .inspector .simple-set { gap: 2px; }
+.inspector .set-actions { gap: 4px; }
+.inspector .set-actions .btn { font-size: 12px; padding-inline: 5px; }
+.inspector .handle-select { grid-template-columns: 36px minmax(0, 1fr) auto; font-size: 13px; padding: 1px 5px; }
+.inspector .handle-pic { width: 36px; height: 30px; }
+.inspector .stepper { gap: 2px; }
+.inspector .stepper .field { width: 68px; }
+.inspector .stepper .btn { width: 32px; height: 32px; }
+.inspector .lock-choices { grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); }
+.inspector .handle-choices .check, .inspector .set-parts .check { font-size: 12px; margin: 0; gap: 4px; }
+.inspector .picture-looks > .btn { padding-inline: 5px; }
+.inspector .field.has-slider { column-gap: 4px; }
+.inspector .section { margin-block: 4px; }
+.inspector .simple-stack { grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); }
+.inspector .simple-stack .btn { font-size: 12px; padding: 2px 4px; white-space: normal; line-height: 1.15; }
+
+.tree .tree-actions .btn, .tree .tree-row > .tree-rename { min-height: 32px; }
+.inspector .part-title h2 > span { overflow-wrap: anywhere; }
+.inspector .part-title h2 > .tag { flex-shrink: 1; white-space: normal; }
+.inspector .name-input:not(:focus) { text-transform: capitalize; }

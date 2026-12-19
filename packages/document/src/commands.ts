@@ -771,7 +771,7 @@ export const commands = {
    * heights in the same step, so every consumer of the outlines follows the design. Returns issues
    * instead of throwing; nothing changes when any is returned. `expectRevision` rejects stale edits.
    */
-  setStampDesign(store: DocumentStore, id: NodeId, design: CookieDesign | null, opts: { label?: string; expectRevision?: number; coalesceKey?: string; generated?: { detail: ProfileRegion[]; silhouette: ProfileRegion[]; detailHeights: number[] } } = {}): DesignIssue[] {
+  setStampDesign(store: DocumentStore, id: NodeId, design: CookieDesign | null, opts: { label?: string; expectRevision?: number; coalesceKey?: string; amendLast?: boolean; generated?: { detail: ProfileRegion[]; silhouette: ProfileRegion[]; detailHeights: number[] } } = {}): DesignIssue[] {
     if (opts.expectRevision !== undefined && opts.expectRevision !== store.revision) return [{ code: 'stale', message: 'The project changed since this edit was prepared.' }];
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'stamp') return [{ code: 'invalid', message: 'Not a stamp.' }];
@@ -799,7 +799,7 @@ export const commands = {
         dn.artwork.silhouette = copyRegions(gen.silhouette);
         dn.artwork.detailHeights = [...gen.detailHeights];
       }
-    }, opts.coalesceKey ? { coalesceKey: opts.coalesceKey } : {});
+    }, opts.amendLast ? { amendLast: true } : opts.coalesceKey ? { coalesceKey: opts.coalesceKey } : {});
     return [];
   },
 

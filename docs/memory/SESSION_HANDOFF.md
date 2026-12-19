@@ -1,5 +1,12 @@
 # Session handoff
 
+**Session 2026-12-18 (Claude, lead), AI chat fixes and more edits** — PR 141 merged (Claude Code found on Windows); branch `claude/chat-more-edits`.
+
+- Chat failures were Claude Code not being installed as a command-line tool; the desktop app's bundled copy is not signed in outside the app. The owner installed it natively (`%USERPROFILE%\.local\bin\claude.exe`); Claude and Codex both answer live. [V]
+- Chat now edits picture stamps (split on apply), sends piece edits to the set's stamp from the cutter or with nothing selected, starts cookies in an empty project (`make_cookie`) and edits the 3D Editor (`edit_model`, one undo step). Tried live with Claude. [V]
+- The API-key and paired-app paths keep the old rule (pieces only for already-split stamps). [V]
+- Known: name-only cookies from the phone builder show a thin-letter warning; the 3D Editor tool cannot edit sketches/profiles or round edges yet. [P]
+
 **Session 2026-12-17 (Claude, lead), Claude link for the Splitter** — branch `claude/splitter-link`, on top of `claude/splitter-auto`.
 
 - Done: five MCP tools for the 3D Splitter (`splitContract.ts`, `splitterBridge.ts`, `split/link.ts`, `AssistantSection.tsx`). The assistant sees pictures, points at things, splits off, repairs, turns, compares colours and shows a buying list. Steps are done at once, each can be undone; saving and buying stay with the user. [V]

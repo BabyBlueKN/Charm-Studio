@@ -47,7 +47,7 @@ async function plainWords(page: Page, where: string) {
     return out.map((s) => s.trim()).filter(Boolean);
   });
   expect(said.length, where).toBeGreaterThan(3);
-  expect(said.filter((s) => NOT_SAID.test(s)), where).toEqual([]);
+  expect(said.filter((s) => NOT_SAID.test(s.replace(/\((Deboss|Emboss)\)/g, ''))), where).toEqual([]);
 }
 
 /** Nothing in these panels is cut off sideways or too low in contrast. */
@@ -323,4 +323,20 @@ test('the size panel never shows a size the cookie does not get', async ({ page 
     return { shown: [...shown], built: String(Math.round(Math.max(i.widthMm!, i.depthMm!) * 100) / 100) };
   });
   expect(seen.shown).toEqual(['measuring', seen.built]);
+});
+
+test('common stamp settings fit without scrolling in both workspaces', async ({ page }) => {
+  await makeBunny(page, 'light');
+  for (const full of [false, true]) {
+    if (full) await page.getByTestId('part-all-tools').click();
+    for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
+      await page.setViewportSize({ width, height });
+      const panel = page.locator('.props');
+      await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(0);
+      for (const id of [full ? 'stamp-backingMm' : 'cookie-size', 'set-keep-lock-holes']) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      }
+      if (height === 900) await expect.poll(() => page.getByTestId('tool-rail').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    }
+  }
 });

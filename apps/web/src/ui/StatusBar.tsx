@@ -46,7 +46,7 @@ function SimpleStatus() {
   return (
     <footer className="statusbar simple" aria-label="Status">
       {!empty && (
-        <span className="sb-item" data-testid="save-status" title={autosavedAt ? `Saved by itself at ${new Date(autosavedAt).toLocaleTimeString()}. Use Save to keep it as a file.` : undefined}>
+        <span className="sb-item" role="status" data-testid="save-status" title={autosavedAt ? `Saved by itself at ${new Date(autosavedAt).toLocaleTimeString()}. Use Save to keep it as a file.` : undefined}>
           {autosavedAt ? <><CloudCheck aria-hidden /> Saved on this computer</> : dirty ? 'Not saved yet' : <><CloudCheck aria-hidden /> Saved</>}
         </span>
       )}
@@ -58,7 +58,7 @@ function SimpleStatus() {
       {size && <span className="sb-item" data-testid="selection-size">Selected: {L.size(size, 1)}</span>}
       <span className="sb-spacer" />
       {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Working on your picture…</span>}
-      <span className={`sb-item kernel-${status}`} data-testid="kernel-status" title={kernelError ?? undefined}>
+      <span className={`sb-item kernel-${status}`} role="status" data-testid="kernel-status" title={kernelError ?? undefined}>
         <span className="dot" />
         {status === 'loading' ? 'Getting ready…' : status === 'busy' ? 'Working…' : status === 'ready' ? 'Ready' : 'Something went wrong. Reload this page; your work is kept.'}
       </span>
@@ -146,10 +146,10 @@ function FullStatus() {
         {errors.length ? `${errors.length} geometry problem${errors.length > 1 ? 's' : ''}` : 'Geometry valid'}
       </span>
       <span className="sb-spacer" />
-      <span className="sb-item" title="Autosaved to this browser (IndexedDB)">
+      <span className="sb-item" role="status" title="Autosaved to this browser (IndexedDB)">
         {autosavedAt ? `Autosaved ${new Date(autosavedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not yet autosaved'}
       </span>
-      <span className={`sb-item kernel-${kernelStatus}`} data-testid="kernel-status" title={kernelError ?? undefined}>
+      <span className={`sb-item kernel-${kernelStatus}`} role="status" data-testid="kernel-status" title={kernelError ?? undefined}>
         <span className="dot" />
         {kernelStatus === 'loading' && 'Loading geometry kernel…'}
         {kernelStatus === 'busy' && 'Computing geometry…'}

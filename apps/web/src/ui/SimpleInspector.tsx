@@ -6,7 +6,6 @@
 import { LockChoices } from './LockChoices';
 import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
-import { aabb } from '@charm-studio/core';
 import { StampTypePicker } from './StampTypePicker';
 import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { Copy, Image, PenLine, Ruler, Trash2, Type } from 'lucide-react';
@@ -28,11 +27,12 @@ import { HistorySection } from './FeatureInspector';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { PartHead } from './PartHead';
 import { partPicture } from './PartPicture';
+import { PictureLooks } from './PictureLooks';
 import { Section } from './Section';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, holeNote } from './handleWords';
 import { HandleChoices } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
-import { artworkLongest, changedSettings, pictureDepth, plainKind, plainPurpose } from './simpleParts';
+import { artworkLongest, changedSettings, pictureDepth } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
 import { fmt } from './expr';
 import { useLengths } from '../state/units';
@@ -109,7 +109,7 @@ function Several({ ids }: { ids: readonly NodeId[] }) {
 
 /* ---------------------------------------------------------------- the top of every part */
 
-const Head = ({ n, locked }: { n: SceneNode; locked: boolean }) => <PartHead n={n} locked={locked} kind={plainKind(n)} purpose={plainPurpose(n)} />;
+const Head = ({ n, locked }: { n: SceneNode; locked: boolean }) => <PartHead n={n} locked={locked} />;
 
 function Locked({ n }: { n: SceneNode }) {
   return (
@@ -179,18 +179,19 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {stamp && (
         <Section kind="picture" title="Picture" id="simple-picture">
           <div className="simple-stack">
-            <button type="button" className={`btn btn-main${n.kind === 'stamp' ? ' btn-primary' : ''}`} data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}><PenLine aria-hidden /> Edit the picture</button>
+            {n.kind !== 'stamp' && <button type="button" className="btn btn-main" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>{n.kind === 'handle' ? <Image aria-hidden /> : <PenLine aria-hidden />} Edit the picture</button>}
             {n.kind === 'stamp' && (n.artwork.text
               ? <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}><Type aria-hidden /> Change the words</button>
-              : <button type="button" className="btn" disabled={locked} data-testid="stamp-replace-artwork" title="Put another picture on this stamp. The cutter and the handle stay." onClick={() => openPage('picture', n.id)}><Image aria-hidden /> Use another picture</button>)}
+              : null)}
           </div>
           {n.kind === 'stamp' && <Depth stamp={n} locked={locked} />}
+          {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
         </Section>
       )}
       {n.kind !== 'handle' && (stamp || n.kind === 'cutter') && (
         <Section kind="size" title="Size" id="simple-size">
           {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
-          {stamp && <button type="button" className="btn" data-testid="set-more-sizes" title="Make this cookie small, medium or large as well. This one stays as it is." onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> Make more sizes</button>}
+          {stamp && n.kind !== 'stamp' && <button type="button" className="btn" data-testid="set-more-sizes" title="Make this cookie small, medium or large as well. This one stays as it is." onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> Make more sizes</button>}
           {n.kind === 'cutter' && <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />}
         </Section>
       )}
@@ -243,11 +244,10 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
         ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-measuring">Measuring…</b></p>
         : fixed
         ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-fixed">{L.len(size, 1)}</b></p>
-        : <NumberField label="Cookie size" value={size} min={5} slider={[30, 150]} disabled={locked} testId="cookie-size" onCommit={resize} />}
-      <p className="hint">
-        {built && <span data-testid="stamp-info">{L.size([built.w, built.d], 1)}. </span>}
-        {fixed === 'words' ? 'The size follows your letters: use Change the words.' : fixed === 'shape' ? 'This stamp has a shape of its own, set in all tools.' : `This is the longer way across.${hasCutter ? ' The cutter changes with it.' : ''}`}
-      </p>
+        : <NumberField label="Cookie size" description={hasCutter ? "This is the longer way across. The cutter changes with it." : "This is the longer way across."} value={size} min={5} slider={[30, 150]} disabled={locked} testId="cookie-size" onCommit={resize} />}
+      {fixed && <p className="hint">
+        {fixed === 'words' ? 'The size follows your letters: use Change the words.' : 'This stamp has a shape of its own, set in all tools.'}
+      </p>}
     </div>
   );
 }
@@ -256,7 +256,8 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
 function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const L = useLengths();
   const { min, max } = pictureDepth(stamp);
-  const label = stamp.settings.mode === 'emboss' ? 'How far the picture stands out' : 'How deep the picture presses';
+  const label = stamp.settings.mode === 'emboss' ? 'Height' : 'Depth';
+  const description = stamp.settings.mode === 'emboss' ? 'How far the picture stands out on the cookie.' : 'How deep the picture presses into the dough.';
   if (max - min > 1e-9) {
     return (
       <div className="simple-setting">
@@ -272,7 +273,7 @@ function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
     const r = editDesign(stamp, `Picture ${fmt(v)} mm deep`, (x) => setPieceHeight(x, ids, v));
     return r.ok ? undefined : r.message;
   };
-  return <NumberField label={label} value={max} min={0.1} step={0.5} slider={[0.5, 6]} disabled={locked} testId="picture-depth" onCommit={set} />;
+  return <NumberField label={label} description={description} value={max} min={0.1} step={0.5} slider={[0.5, 6]} disabled={locked} testId="picture-depth" onCommit={set} />;
 }
 
 function StampMore({ n, locked }: { n: StampNode; locked: boolean }) {
@@ -282,8 +283,8 @@ function StampMore({ n, locked }: { n: StampNode; locked: boolean }) {
     <>
       <StampTypePicker value={s.mode} disabled={locked} testId="stamp-mode" onChange={(mode) => warn(set({ mode }))} />
       <NumberField label="Stamp thickness" value={s.backingMm} min={0} step={0.5} slider={[2, 12]} disabled={locked} testId="stamp-backingMm" onCommit={(v) => set({ backingMm: v })} />
-      <label className="check">
-        <input type="checkbox" checked={s.mirror} disabled={locked} data-testid="stamp-mirror" onChange={(e) => warn(set({ mirror: e.target.checked }))} /> Flip the picture on the stamp, so the cookie reads the right way round
+      <label className="check" title="Flip the picture on the stamp, so the cookie reads the right way round">
+        <input type="checkbox" aria-description="Flip the picture on the stamp, so the cookie reads the right way round" checked={s.mirror} disabled={locked} data-testid="stamp-mirror" onChange={(e) => warn(set({ mirror: e.target.checked }))} /> Flip picture
       </label>
     </>
   );
@@ -335,10 +336,8 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
 /* ---------------------------------------------------------------- everything else */
 
 function OtherPart({ n }: { n: SceneNode }) {
-  const L = useLengths();
   const locked = useApp((s) => isEffectivelyLocked(s.project, n.id));
   const result = useApp((s) => (s.resultsProject === s.project ? s.results.get(n.id) : undefined));
-  const size = result?.bounds ? aabb.size(result.bounds) : null;
   return (
     <Panel label="Properties">
       <Head n={n} locked={locked} />
@@ -362,7 +361,6 @@ function OtherPart({ n }: { n: SceneNode }) {
           );
         })()}
         {n.kind === 'text' && <NumberField label="Height" value={n.heightMm} min={0.1} max={1000} step={0.5} slider={[0.5, 50]} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />}
-        {size && <p className="simple-fact"><span>Size</span><b data-testid="part-size">{L.size(size, 1)}</b></p>}
       </Section>
       <Section kind="shape" title="Solid or cut-out" id="simple-role" defaultOpen={n.role === 'hole'}>
         <div className="segmented" role="radiogroup" aria-label="Solid or cut-out">

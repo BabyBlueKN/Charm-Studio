@@ -17,6 +17,7 @@ import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps,
 import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, slotOf, usePrinting, type ExportReport } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
+import { SaveExtras } from './save/SaveExtras';
 import { Problem } from './Problem';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { PrinterPicture } from './PrinterPicture';
@@ -127,8 +128,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
         <div className="finish-body">
           <div className="finish-main">
             <div role="status" data-testid="export-title">
-              <h3 className="finish-title">{done && <CircleCheck size={26} aria-hidden="true" />}{title}</h3>
-              {done && <p className="finish-lead">{files!.length > 1 ? 'Your files are' : 'Your file is'} <strong>{done}</strong>. Look in your Downloads folder, unless your browser asked you for another place.{files!.length > 1 && ' If your browser asks whether this page may save several files, choose Allow.'}</p>}
+              <h3 className="finish-title">{!exporting && done && <CircleCheck size={26} aria-hidden="true" />}{exporting ? 'Saving...' : title}</h3>
+              {!exporting && done && <p className="finish-lead">{files!.length > 1 ? 'Your files are' : 'Your file is'} <strong>{done}</strong>. Look in your Downloads folder, unless your browser asked you for another place.{files!.length > 1 && ' If your browser asks whether this page may save several files, choose Allow.'}</p>}
             </div>
             {!done && (parts.length ? (
               <p className="finish-lead">
@@ -183,6 +184,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 {notes.map((i, k) => <Problem key={k} severity="warning" message={i.message}><button type="button" className="btn btn-small" onClick={() => showPart(i.nodeId)}>Show {i.name}</button></Problem>)}
               </details>
             )}
+            {current && !failed.length && isSet && <SaveExtras />}
             {parts.length > 0 && !done && (
               <details className="disclosure finish-more" data-testid="export-more">
                 <summary>More options</summary>

@@ -3,6 +3,7 @@
  * viewport stays mounted in every mode (hidden behind the 2D view when that fills the centre), so
  * switching views never rebuilds geometry or loses the camera.
  */
+import { workspaceDefaults } from '@charm-studio/defaults';
 import { useRef } from 'react';
 import { useApp } from '../state/app';
 import { useAppTab } from '../state/uiMode';
@@ -27,7 +28,7 @@ export function Workspace({ children }: { children?: React.ReactNode }) {
         </div>
       )}
       {view === 'split' && (
-        <Divider label="Resize the 2D and 3D views" testId="split-divider" onDrag={(x) => {
+        <Divider pref="split" label="Resize the 2D and 3D views" testId="split-divider" onDrag={(x) => {
           const r = host.current!.getBoundingClientRect();
           setPrefs({ split: (x - r.left) / r.width });
         }} />
@@ -42,12 +43,29 @@ export function Workspace({ children }: { children?: React.ReactNode }) {
   );
 }
 
-/** A thin bar that reports where the pointer is while it is dragged. */
-export function Divider({ label, onDrag, testId, className = '' }: { label: string; onDrag: (clientX: number) => void; testId?: string; className?: string }) {
+/** Drag or use the arrows. A left edge moves right as its panel gets narrower. */
+export function Divider({ pref, label, onDrag, testId, className = '' }: { pref: 'leftWidth' | 'rightWidth' | 'listWidth' | 'split'; label: string; onDrag: (clientX: number) => void; testId?: string; className?: string }) {
+  const size = useWorkspace(s => s[pref]);
+  const split = pref === 'split';
+  const range = split ? workspaceDefaults.splitRange : pref === 'listWidth' ? workspaceDefaults.listWidthRangePx : workspaceDefaults.panelWidthRangePx;
+  const display = (n: number) => Math.round(split ? n * 100 : n);
   return (
     <div
       className={`divider ${className}`}
       role="separator"
+      tabIndex={0}
+      aria-valuemin={display(range[0])}
+      aria-valuemax={display(range[1])}
+      aria-valuenow={display(size)}
+      aria-valuetext={split ? `${display(size)}% for the picture` : `${display(size)} pixels wide`}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const direction = e.key === 'ArrowLeft' ? -1 : 1;
+        const step = split ? 0.02 : className === 'edge-left' ? -8 : 8;
+        setPrefs({ [pref]: size + direction * step });
+      }}
       aria-orientation="vertical"
       aria-label={label}
       title={label}

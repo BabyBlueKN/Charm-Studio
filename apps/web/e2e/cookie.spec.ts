@@ -120,7 +120,7 @@ test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all
   expect(after[0]!.error).toBeUndefined();
   expect(height(after[0]!)).toBeCloseTo(7, 6);
   expect(after[0]!.info!.minRemainingMm).toBeGreaterThanOrEqual(1.5 - 1e-6);
-  await expect(page.getByTestId('stamp-info')).toContainText('left under the engravings');
+  await expect(page.getByTestId('stamp-remaining')).toContainText('left under the engravings');
   // A configuration that leaves too little material is refused, with the reason shown.
   await mark(page);
   await setField(page, 'stamp-backingMm', '5.5');
@@ -373,16 +373,27 @@ test('artwork pieces (owner\'s goat): each piece gets its own height on the exac
   // Make the pieces editable: same solids, same cutter size.
   await mark(page);
   await page.getByTestId('design-make-pieces').click();
-  const pieces = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const pieces = page.locator('.piece-row');
   const count = await pieces.count();
   expect(count).toBeGreaterThan(2);
   let ps = await parts(page);
   expect(height(ps[0]!)).toBeCloseTo(7, 6);
   expect(width(ps[1]!)).toBeCloseTo(width(cutter0), 3);
 
+  // Inline changes are per row and leave the selection alone.
+  const heightField = page.getByTestId('design-height-0');
+  await heightField.press('ArrowUp');
+  await expect(heightField).toHaveValue('3.1');
+  await expect(page.getByTestId('design-height-1')).toHaveValue('3');
+  await expect(pieces.first()).toHaveAttribute('aria-selected', 'false');
+  await heightField.press('ArrowDown');
+  await expect(heightField).toHaveValue('3');
+  await heightField.blur();
+
   // Two pieces at 4 mm: the stamp is now backing 4 + 4 tall; the rest stay at 3 mm.
-  await pieces.nth(0).getByRole('checkbox').check();
-  await pieces.nth(1).getByRole('checkbox').check();
+  await pieces.nth(0).locator('.tree-name').click();
+  await pieces.nth(1).locator('.tree-name').click({ modifiers: ['Shift'] });
   await mark(page);
   await setField(page, 'design-selected-height', '4');
   ps = await parts(page);
@@ -419,6 +430,8 @@ test('artwork pieces: a hollow button is filled solid in one undoable step', asy
     return st.artwork!.design!.entities.reduce((a, e) => a + (e.holes?.length ?? 0), 0);
   });
   expect(await holes()).toBe(1);
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  await page.getByTestId('tree-piece-0').locator('.tree-name').click();
   const fill = page.locator('[data-testid^="design-fill-"]');
   await expect(fill).toHaveCount(1);
   await mark(page);

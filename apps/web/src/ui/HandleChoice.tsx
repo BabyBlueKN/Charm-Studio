@@ -31,7 +31,7 @@ export function HandleTypeSelect({ value, onChange, testId, disabled, plateOnly 
   const t = handleType(value);
   return (
     <MenuButton className="handle-select" menu="Handle design" title="Choose the handle design" testId={testId} disabled={disabled}
-      label={<><HandleThumb type={value} /><span className="handle-words"><span className="sr-only">Handle design: </span><b>{t.name}</b><small>{t.text}</small></span><ChevronDown size={18} aria-hidden /></>}
+      label={<><HandleThumb type={value} /><span className="handle-words" title={t.text} aria-description={t.text}><span className="sr-only">Handle design: </span><b>{t.name}</b><small>{t.text}</small></span><ChevronDown size={18} aria-hidden /></>}
       entries={() => handleTypes.filter((h) => h.plate || !plateOnly).map((h) => ({ label: h.name, hint: h.text, icon: ICONS[h.id], checked: h.id === value, testId: `handle-type-${h.id}`, run: () => { if (h.id !== value) onChange(h.id); } }))} />
   );
 }
@@ -69,9 +69,9 @@ export function HandleChoices({ value, onChange, prefix, disabled, holeNote }: {
   const note = type === 'pin' ? null : sizeNote(value.sizeMm);
   return (
     <div className="handle-choices">
-      <label className="check">
-        <input type="checkbox" checked={value.hole} disabled={disabled} onChange={(e) => onChange({ hole: e.target.checked })} data-testid={`${prefix}-with-hole`} />
-        <span>Hole for the handle<small>{holeNote}</small></span>
+      <label className="check" title={holeNote}>
+        <input type="checkbox" aria-description={holeNote} checked={value.hole} disabled={disabled} onChange={(e) => onChange({ hole: e.target.checked })} data-testid={`${prefix}-with-hole`} />
+        <span>{prefix === 'set' ? 'Hole for the handle' : <>Hole for the handle<small>{holeNote}</small></>}</span>
       </label>
       <HandleTypeSelect value={type} disabled={disabled} testId={`${prefix}-handle-type`} onChange={(id) => onChange(id === 'flat' ? { hole: false } : { hole: true, lock: id === 'twist' })} />
       {type !== 'pin' && <HandleSize value={value.sizeMm} disabled={disabled} testId={`${prefix}-handle-size`} onChange={(sizeMm) => onChange({ sizeMm })} />}

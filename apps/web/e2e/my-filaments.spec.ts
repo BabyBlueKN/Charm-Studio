@@ -168,3 +168,36 @@ test('the 3D Editor: the same choice for a part, and the switch in the printing 
   await page.getByTestId('filament-picker').getByTestId('filaments-all').click();
   await expect(page.getByTestId('filament-status')).toContainText(/^\d{2,} filaments/, { timeout: 20_000 });
 });
+
+test('opening a list makes it available on an unassigned part', async ({ page }) => {
+  await goat(page);
+  await select(page, 'stamp');
+  await page.getByTestId('section-simple-colour').click();
+  await page.getByTestId('colour-filament').click();
+  await page.getByTestId('filaments-mine').click();
+  await page.getByTestId('mine-file').setInputFiles({ name: 'order.txt', mimeType: 'text/plain', buffer: Buffer.from(ORDER) });
+  await expect(page.getByTestId('mine-count')).toContainText('3 colours');
+  await select(page, 'cutter');
+  await expect(page.getByTestId('filament-groups').getByRole('button')).toHaveCount(3);
+  await expect(page.getByTestId('filament-groups')).toContainText('Plum');
+  expect((await seen(page)).slots).toEqual([]);
+});
+
+test('a list opened in Printing also populates the Properties picker', async ({ page }) => {
+  await goat(page);
+  await page.getByRole('tab', { name: '3D Editor' }).click();
+  await select(page, 'stamp');
+  await page.getByTestId('section-part-filament').click();
+  await page.getByTestId('choice-search').fill('does not match');
+  await page.getByTestId('open-printing').click();
+  const dialog = page.getByTestId('printing-dialog');
+  await dialog.getByText('Filaments', { exact: true }).first().click();
+  await dialog.getByTestId('filaments-mine').click();
+  await dialog.getByTestId('mine-file').setInputFiles({ name: 'order.txt', mimeType: 'text/plain', buffer: Buffer.from(ORDER) });
+  await expect(dialog.getByTestId('mine-count')).toContainText('3 colours');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  const groups = page.getByTestId('filament-groups');
+  await expect(groups.getByRole('button')).toHaveCount(3);
+  await expect(groups).toContainText('G-Flex');
+  expect((await seen(page)).slots).toEqual([]);
+});
