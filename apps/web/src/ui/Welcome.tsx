@@ -61,17 +61,19 @@ export const STARTS: readonly { id: 'shape' | 'picture' | 'photo' | 'name'; titl
 /** A hidden file field for saved projects, and the function that opens it. */
 export function useOpenProject(testId: string): [React.ReactNode, () => void] {
   const input = useRef<HTMLInputElement>(null);
+  const editor = useAppTab() === 'editor';
   return [
     <input
       key="open-project"
       ref={input}
       type="file"
-      accept=".wcad,application/json"
+      accept={editor ? '.wcad,application/json,.stl,.obj,.3mf' : '.wcad,application/json'}
       hidden
       data-testid={testId}
       onChange={(e) => {
         const f = e.target.files?.[0];
-        if (f) void A.openProjectFile(f);
+        if (editor && f && /\.(stl|obj|3mf)$/i.test(f.name)) window.dispatchEvent(new CustomEvent('open-shapes', { detail: f }));
+        else if (f) void A.openProjectFile(f);
         e.target.value = '';
       }}
     />,

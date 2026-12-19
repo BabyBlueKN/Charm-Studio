@@ -118,7 +118,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       {(n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && <SetCard n={n} result={result} locked={locked} />}
 
       {/* Solid or hole matters for modelling; a cookie set's parts are always solid parts. */}
-      {n.kind !== 'stamp' && n.kind !== 'cutter' && n.kind !== 'handle' && <div className="segmented" role="radiogroup" aria-label="Role">
+      {n.kind !== 'mesh' && n.kind !== 'stamp' && n.kind !== 'cutter' && n.kind !== 'handle' && <div className="segmented" role="radiogroup" aria-label="Role">
         <button type="button" role="radio" aria-checked={n.role === 'solid'} className={n.role === 'solid' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'solid'))}>Solid</button>
         <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
       </div>}
@@ -133,7 +133,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       {n.kind === 'sketch' && <SketchSection n={n} locked={locked} />}
       {n.kind === 'loft' && <LoftSection n={n} locked={locked} />}
       {n.kind === 'sweep' && <SweepSection n={n} locked={locked} />}
-      <HistorySection n={n} locked={locked} />
+      {n.kind !== 'mesh' && <HistorySection n={n} locked={locked} />}
 
       {n.kind === 'primitive' && (
         <Section kind="size" title="Dimensions">
@@ -237,7 +237,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </div>
       </Section>
 
-      <Section kind="size" title="Measured (exact B-rep)" id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
+      <Section kind="size" title={n.kind === 'mesh' ? 'Measured (mesh)' : 'Measured (exact B-rep)'} id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
         {size ? (
           <>
             <p className="readout" data-testid="measured-size">{L.size(size)}</p>
@@ -248,7 +248,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         )}
       </Section>
 
-      {n.parentId === null && <MeasureSection count={1} />}
+      {n.kind !== 'mesh' && n.parentId === null && <MeasureSection count={1} />}
       <ColorRow ids={[n.id]} disabled={locked} fold={part} />
       {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} fold={part} />}
       <NumberHint />

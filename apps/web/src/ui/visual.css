@@ -394,3 +394,9 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
     scroll-behavior: auto !important;
   }
 }
+
+.shape-open { width: min(420px, 94vw); padding: 22px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.shape-open::backdrop { background: var(--scrim); }
+.shape-open h2 { margin: 0; }
+.shape-open footer, .shape-open [role=group] { display: flex; gap: 8px; flex-wrap: wrap; }
+.shape-open footer { justify-content: flex-end; margin-top: 20px; }

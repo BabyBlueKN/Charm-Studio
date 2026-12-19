@@ -1,9 +1,10 @@
 import { lockPart } from './duolock';
 import { duolockParts } from './duolockParts';
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
+import { importedDisplay } from './importedDisplay';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
-import { faceAxes, matrixToTransform, transformToMatrix, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
+import { faceAxes, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
@@ -378,6 +379,8 @@ export class Evaluator {
   }
   private shapes = new ShapeCache(400);
   private meshes = new Map<string, MeshData>();
+  /** Imported mesh parts: the key of the triangle strings they had last time. */
+  private meshKeys = new Map<NodeId, { p: string; i: string; key: string }>();
   /** World bounds of rotated/mirrored placements, keyed by geometry key + transform chain. */
   private boundsMemo = new Map<string, Aabb>();
   private latestGeneration = -1;
@@ -436,6 +439,7 @@ export class Evaluator {
       } else if (n.kind === 'sweep') {
         key = 'w' + hashString(stableStringify({ p: n.profile, q: n.path }));
       } else {
+        if (n.kind === 'mesh') return null;
         const parts = n.childIds
           .map((c) => {
             const cn = nodes[c];
@@ -509,6 +513,8 @@ export class Evaluator {
         shape = buildLoft(n);
       } else if (n.kind === 'sweep') {
         shape = buildSweep(n);
+      } else if (n.kind === 'mesh') {
+        throw Error('Imported triangles are not exact solids.');
       } else {
         // Every OCCT shape this group owns is in `owned` from the moment it exists until it is
         // handed on; `finally` frees whatever is left after a failure or cancellation.
@@ -676,6 +682,18 @@ export class Evaluator {
       const n = req.nodes[id];
       if (!n) return;
       if (superseded()) throw new CancelledError();
+      if (n.kind === 'mesh') {
+        // Hashing tens of megabytes on every change is slow: the same strings keep their key.
+        const seen = this.meshKeys.get(id);
+        const key = seen && seen.p === n.positions && seen.i === n.indices ? seen.key : 'mesh-' + hashString(n.positions) + '-' + hashString(n.indices);
+        this.meshKeys.set(id, { p: n.positions, i: n.indices, key });
+        const meshKey = key + ':triangles';
+        const { mesh, bounds, localBounds } = importedDisplay(n, this.meshes.get(meshKey));
+        this.meshes.set(meshKey, mesh);
+        results.push({ id, geomKey: key, meshKey, bounds, localBounds, volume: null, ...(!known.has(meshKey) && { mesh }) });
+        await cp();
+        return;
+      }
       const key = this.geomKey(req.nodes, id, memo);
       const myChain = [...chain, n.transform];
       if (!key) {
@@ -761,6 +779,13 @@ export class Evaluator {
       for (const id of ids) {
         const n = req.nodes[id];
         if (!n || !n.visible || n.role === 'hole' || n.parentId) continue;
+        if (n.kind === 'mesh') {
+          // Imported triangles go out as they are, placed by the part's transform (W-26a).
+          if (!faceted) throw new Error(`Cannot save "${n.name}" as STEP: it is an imported mesh, not an exact solid. Save it as 3MF or STL instead.`);
+          const { positions, indices } = triangles(n);
+          out.push({ id, name: n.name, color: n.color, display: () => ({ positions, indices }) as never, matrix: transformToMatrix(n.transform) });
+          continue;
+        }
         const key = this.geomKey(req.nodes, id, memo);
         if (!key) continue;
         const entry = await this.build(req.nodes, id, key, memo, stats);

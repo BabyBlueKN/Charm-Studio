@@ -144,7 +144,14 @@ export interface SweepNode extends NodeBase {
   path: SketchData;
 }
 
-export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;
+/** Packed local millimetre coordinates and triangle indices. No B-rep. */
+export interface MeshNode extends NodeBase {
+  kind: 'mesh';
+  positions: string;
+  indices: string;
+}
+
+export type SceneNode = MeshNode | PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

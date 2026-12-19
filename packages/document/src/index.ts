@@ -1,4 +1,5 @@
 export * from './types';
+export * from './mesh';
 export * from './primitives';
 export * from './transform';
 export * from './project';

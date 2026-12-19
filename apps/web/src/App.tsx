@@ -33,6 +33,7 @@ import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
 import { HandlesStart } from './ui/HandlesStart';
 import { MoreSizesPage } from './ui/MoreSizes';
+import { OpenShapes } from './ui/OpenShapes';
 import { MyDesignsPage } from './ui/MyDesigns';
 import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
@@ -207,6 +208,7 @@ export function App() {
       <TextEditorDialog />
       <MoreSizesPage />
       <MyDesignsPage />
+      {editor && <OpenShapes />}
       <PrintingDialog />
       <ExportDialog />
       <SketchDialog />

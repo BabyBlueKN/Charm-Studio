@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { distanceFor, halfHeightAt } from './flatView';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
+import { MeshBVH, type SerializedBVH, acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import type { Vec3 } from '@charm-studio/core';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
@@ -235,6 +235,7 @@ export class Viewport {
   private readonly pivot = new THREE.Object3D();
   private readonly objects = new THREE.Group();
   private readonly entries = new Map<string, Entry>();
+  private readonly buildingTrees = new Map<THREE.BufferGeometry, Worker>();
   private readonly geometryCache = new Map<string, { tri: THREE.BufferGeometry; edges: THREE.BufferGeometry; refs: number }>();
   private plate: THREE.Group;
   private plateKey = '';
@@ -1020,7 +1021,18 @@ export class Viewport {
       vertexFaces(m);
       tri.computeBoundingSphere();
       tri.computeBoundingBox();
-      (tri as unknown as { computeBoundsTree: () => void }).computeBoundsTree();
+      if (key.startsWith('mesh-') && m.indices.length > 300000) {
+        // Keep rendering while the worker builds the picking tree, without reordering the source.
+        const worker = new Worker(new URL('./picking.worker.ts', import.meta.url), { type: 'module' });
+        this.buildingTrees.set(tri, worker);
+        worker.onmessage = ({ data }: MessageEvent<SerializedBVH>) => {
+          if (!this.buildingTrees.delete(tri)) return;
+          worker.terminate();
+          tri.boundsTree = MeshBVH.deserialize(data, tri, { setIndex: false });
+        };
+        worker.onerror = () => { this.buildingTrees.delete(tri); worker.terminate(); };
+        worker.postMessage({ positions: m.positions, indices: m.indices });
+      } else (tri as unknown as { computeBoundsTree: () => void }).computeBoundsTree();
       const edges = new THREE.BufferGeometry();
       edges.setAttribute('position', new THREE.BufferAttribute(m.edges, 3));
       g = { tri, edges, refs: 0 };
@@ -1035,6 +1047,8 @@ export class Viewport {
     if (!g) return;
     g.refs--;
     if (g.refs <= 0) {
+      this.buildingTrees.get(g.tri)?.terminate();
+      this.buildingTrees.delete(g.tri);
       (g.tri as unknown as { disposeBoundsTree: () => void }).disposeBoundsTree();
       g.tri.dispose();
       g.edges.dispose();
@@ -1133,7 +1147,7 @@ export class Viewport {
 
   private baseMaterial(item: ViewItem): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
     const f = FINISHES[item.finish ?? 'basic'];
-    const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+    const common = { flatShading: item.meshKey.startsWith('mesh-'), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
     if (this.look === 'performance' && !f.metalness && !f.sheen) return new THREE.MeshLambertMaterial(common);
     if (this.look !== 'photoreal') {
       // A plain plastic sheen would lay white over the chosen colour; shiny finishes keep theirs.
