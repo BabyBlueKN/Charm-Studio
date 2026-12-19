@@ -16,9 +16,17 @@ import { designContext, draftDesignEdit } from './designCommands';
 import { useWorkspace } from '../state/workspace';
 import { useShapeLibrary } from '../state/shapeLibrary';
 import { textRegions } from '../state/artworkSources';
+import { draftCookie } from './makeCookie';
+import { draftModelEdit, modelContext } from './modelCommands';
+import { MODEL_TOOL } from './modelContract';
+import { addedTextSpec } from '../state/artworkSources';
+import { boundsOf } from '../state/app';
+import { handPlaced } from '../state/placement';
+import { COOKIE_TOOL } from './cookieContract';
+import { setSelection } from '../state/actions';
 
 type DimensionDraft = ReturnType<typeof draftEdit>;
-type DesignDraft = Awaited<ReturnType<typeof draftDesignEdit>>;
+type DesignDraft = Awaited<ReturnType<typeof draftDesignEdit>> | Awaited<ReturnType<typeof draftCookie>> | Awaited<ReturnType<typeof draftModelEdit>>;
 type Draft = DimensionDraft | DesignDraft;
 const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
 /**
@@ -38,8 +46,8 @@ function useTyped(k: keyof typeof typed) {
   const v = useSyncExternalStore(subscribeTyped, () => typed[k]);
   return [v, (x: string) => { typed[k] = x; for (const f of typedListeners) f(); }] as const;
 }
-export function Assistant({ id, region, workspace, view, split, turns, append }: {
-  id: string; region?: number; workspace: WorkspaceId; view: WorkspaceView; split: boolean;
+export function Assistant({ id, designId = '', region, workspace, view, split, turns, append }: {
+  id: string; designId?: string; region?: number; workspace: WorkspaceId; view: WorkspaceView; split: boolean;
   turns: Turn[]; append: (turn: Turn) => void;
 }) {
   const connection = useHelper();
@@ -73,14 +81,23 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
   const project = useApp((s) => s.project);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const node = project.nodes[id];
-  // A stamp with editable pieces gets piece edits (delete, heights, move, solid, add shapes, ...).
-  const designMode = region === undefined && node?.kind === 'stamp' && !!node.artwork.design;
+  // Every stamp gets piece edits (delete, heights, move, solid, add shapes, ...). A picture stamp is
+  // offered the pieces it would split into, and applying an edit splits it in the same undo step.
+  const designMode = region === undefined && project.nodes[designId]?.kind === 'stamp';
   const library = useShapeLibrary((s) => s.shapes);
-  const pieces = useMemo(() => designMode && connection.available
-    ? designContext(project, id, pieceSel.stampId === id ? pieceSel.ids : [], library) : null,
-  [designMode, connection.available, project, id, pieceSel, library]);
+  const pieces = useMemo(() => {
+    if (!designMode || !connection.available) return null;
+    try { return designContext(project, designId, pieceSel.stampId === designId ? pieceSel.ids : [], library); } catch { return null; }
+  }, [designMode, connection.available, project, designId, pieceSel, library]);
   const selected = id ? context(project, id, region) : undefined;
-  const kind = pieces ? 'design' : selected?.kind;
+  // The API-key and paired-app paths keep their own rule: piece edits only for a selected stamp that
+  // already has editable pieces; otherwise they share dimensions, as before.
+  const apiPieces = pieces && designId === id && node?.kind === 'stamp' && node.artwork.design ? pieces : null;
+  const kind = apiPieces ? 'design' : selected?.kind;
+  // In Cookie Cutter the chat can also start a new cookie set.
+  const creating = workspace === 'cookie' && !split;
+  // In the 3D Editor the chat can add and change any top-level part.
+  const modelling = workspace === 'editor' && !split;
   useEffect(() => {
     const unsubscribe = docStore.subscribe(() => {
       active.current?.abort();
@@ -99,8 +116,14 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
   }, [connected, sharing]);
   function apply(change: Draft) {
     try {
-      change.commit();
-      setStatus('Applied. Use Undo to revert this edit.');
+      const made = change.commit();
+      if (made && 'stampId' in made) setSelection([made.stampId]);
+      if (made && 'placed' in made) for (const placedId of made.placed) handPlaced.add(placedId);
+      // Selecting what was made remounts this panel, so the confirmation goes into the conversation.
+      const selects = !!made && ('stampId' in made || ('selection' in made && made.selection.length > 0));
+      if (made && 'selection' in made && made.selection.length) setSelection(made.selection);
+      if (selects) append({ by: 'Charm', text: 'Applied. Use Undo to revert this edit.' });
+      else setStatus('Applied. Use Undo to revert this edit.');
     } catch (e) { setStatus(String(e)); }
     setDraft(undefined);
   }
@@ -122,7 +145,7 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
     try {
       const snapshot = useModel.getState();
       const app = useApp.getState();
-      const ids = id && pieceSel.ids.length ? [id] : selection;
+      const ids = [...new Set([...(id && pieceSel.ids.length ? [id] : selection), ...(pieces ? [designId] : [])])];
       const splitState = split ? {
         model: snapshot.name, selected: snapshot.selected, canCut: !!snapshot.health?.ready,
         cuts: snapshot.now.cuts.length, turned: snapshot.lay.on, pegs: snapshot.pegs.on, choice: snapshot.choice?.part,
@@ -130,11 +153,12 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
           sizeMm: p.max.map((v, i) => v - p.min[i]!), hidden: snapshot.hidden.includes(p.key) })),
       } : undefined;
       const r = await post(chat ? '/__charm_chat' : external ? '/__charm_mcp' : '/__charm', chat ? {
-        message: message.trim(), agent, history: turns.slice(-10), kind: selected?.kind, design: !!pieces, split,
+        message: message.trim(), agent, history: turns.slice(-10), kind: selected?.kind, design: !!pieces, create: creating, model: modelling, split,
         context: { ...(workspace === 'splitter' && !split && { cut: useSplit.getState() }), ...chatContext(workspace, view, document.querySelector('.flowbar [aria-current=step]')?.getAttribute('data-testid')?.slice(5),
-          project, ids, pieceSel.ids, key => app.resultsProject === project ? app.results.get(key)?.bounds : undefined, region, splitState) },
+          project, ids, pieceSel.ids, key => app.resultsProject === project ? app.results.get(key)?.bounds : undefined, region, splitState),
+          ...(modelling && { model: modelContext(project, selection, key => app.resultsProject === project ? app.results.get(key)?.bounds ?? undefined : undefined) }) },
       } : review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind, summary: evidence }
-        : { ...(external ? (hold ? { hold: true } : {}) : { prompt, model, provider }), kind, summary: JSON.stringify(pieces ?? selected) }, abort.signal);
+        : { ...(external ? (hold ? { hold: true } : {}) : { prompt, model, provider }), kind, summary: JSON.stringify(apiPieces ?? selected) }, abort.signal);
       if (chat && !r.ok) throw new Error(r.status === 429 ? 'Another chat is busy. Try again shortly.' : r.status === 413 ? 'Choose fewer pieces and try again.' : 'Could not get an answer. Check your sign-in in Settings and try again.');
       if (!r.ok) throw new Error(({ 400: 'Check model allowlist and input.', 403: 'Check pairing code and local origin.', 408: 'Session expired.', 409: 'Another selection is being shared.',
         429: 'Rate or session limit reached.' } as Record<number, string>)[r.status] ?? 'Provider or companion unavailable.');
@@ -153,12 +177,19 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
           append({ by: 'Charm', text: outcome.ok ? 'Step sent to the Splitter. Check the model or use Undo.' : outcome.text });
           return;
         }
-        if (!id || !(result.tool === 'set_dimensions' || (pieces && result.tool === 'edit_design')) || !result.args) throw new Error('This edit is unavailable.');
+        if (!((id && result.tool === 'set_dimensions') || (pieces && result.tool === 'edit_design') || (creating && result.tool === COOKIE_TOOL) || (modelling && result.tool === MODEL_TOOL)) || !result.args) throw new Error('This edit is unavailable.');
       }
       if (!chat && !external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
-      const proposal: Draft = pieces && (!chat || result.tool === 'edit_design') ? await draftDesignEdit(docStore, rev, id, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region);
+      const designing = chat ? !!pieces && result.tool === 'edit_design' : !!apiPieces;
+      if (chat && result.tool === COOKIE_TOOL) setStatus('Making the cookie…');
+      if (chat && result.tool === MODEL_TOOL) setStatus('Preparing the change…');
+      const cookie = chat && result.tool === COOKIE_TOOL ? await draftCookie(docStore, rev, result.args, textRegions)
+        : chat && result.tool === MODEL_TOOL ? await draftModelEdit(docStore, rev, result.args, boundsOf,
+          async (text, cap) => ({ regions: await textRegions(text, cap), spec: addedTextSpec(text, cap) })) : null;
+      const target = cookie ? cookie.target : designing ? designId : id;
+      const proposal: Draft = cookie ?? (designing ? await draftDesignEdit(docStore, rev, designId, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region));
       setStatus('Checking the new shape and sizes…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {
@@ -171,13 +202,13 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
       abort.signal.throwIfAborted();
       const nodes = [...results.values()];
       const failed = nodes.find((n) => n.error);
-      if (failed || !results.get(id)?.bounds) throw new Error(failed?.error || 'Draft has no measured bounds');
+      if (failed || (target && !results.get(target)?.bounds)) throw new Error(failed?.error || 'Draft has no measured bounds');
       const warnings = nodes.flatMap((n) => n.issues ?? []).filter((x) => x.severity !== 'info');
       active.current = null;
       if (region === undefined && (!external || now.current.connected) && now.current.live && !warnings.length) apply(proposal);
       else {
-        const measured = results.get(id)!;
-        if (!chat && !external) setEvidence(JSON.stringify({ selected: pieces ? { designSize: pieces.designSize, pieces: pieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
+        const measured = results.get(target ?? '') ?? { bounds: null, volume: null, info: null };
+        if (!chat && !external) setEvidence(JSON.stringify({ selected: apiPieces ? { designSize: apiPieces.designSize, pieces: apiPieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
           volumeMm3: measured.volume, measurements: measured.info, warnings: warnings.slice(0, 5).map((w) => w.code) }));
         setDraft(proposal);
         setStatus(['Draft rebuilt. Review dimensions before applying.', ...warnings.map((w) => w.message)].join(' '));
@@ -219,14 +250,14 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
     </>}
     {sharing && <p className="hint" data-testid="assistant-connected">Connected and waiting for an edit from Claude or Codex</p>}
     {selected && <fieldset disabled={busy}>
-      {connection.mcp && !connected && !draft && <button className="btn" onClick={() => void request(true)}>Share {pieces ? 'design' : 'dimensions'} with paired apps for 45 seconds</button>}
+      {connection.mcp && !connected && !draft && <button className="btn" onClick={() => void request(true)}>Share {apiPieces ? 'design' : 'dimensions'} with paired apps for 45 seconds</button>}
       {provider && <>
-      <p className="hint">{pieces ? <>Sends your request and a list of the design's pieces (position, size, holes, height), its size and the standard to {provider}. API charges may apply.</> : <>Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</>}</p>
+      <p className="hint">{apiPieces ? <>Sends your request and a list of the design's pieces (position, size, holes, height), its size and the standard to {provider}. API charges may apply.</> : <>Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</>}</p>
       <select aria-label="Provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setDraft(undefined); setStatus(''); }}>
         {connection.providers.map(name => <option key={name}>{name}</option>)}
       </select>
       <input aria-label="Model" placeholder="Allowed model ID" value={model} onChange={(e) => setModel(e.target.value)} />
-      <textarea aria-label="Request" placeholder={pieces ? 'Describe an edit, e.g. make the selected buttons solid' : 'Describe a dimension change'} maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      <textarea aria-label="Request" placeholder={apiPieces ? 'Describe an edit, e.g. make the selected buttons solid' : 'Describe a dimension change'} maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       {region !== undefined ? <p className="hint">Region {region + 1} · Review required. Overlapping details can merge.</p> : <label><input type="checkbox" checked={live} onChange={(e) => useHelper.setState({ live: e.target.checked })} /> Live edit · automatically apply if no warnings</label>}
       <button className="btn" disabled={!model || !prompt.trim()} onClick={() => void request()}>Send to {provider}</button>
       </>}

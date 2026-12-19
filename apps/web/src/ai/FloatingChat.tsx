@@ -65,6 +65,12 @@ export function FloatingChat({ hidden }: { hidden: boolean }) {
   const id = split ? '' : pieces.ids.length && pieces.stampId ? pieces.stampId : selection.length === 1 ? selection[0]! : '';
   const node = project.nodes[id];
   const editable = node && (node.kind === 'stamp' || node.kind === 'cutter') && !isEffectivelyLocked(project, id) && !(region.id === id && region.blocked);
+  // Design edits go to the set's stamp: the stamp itself, the stamp of a selected cutter or handle,
+  // or with nothing selected the project's only stamp.
+  const stampOf = (key: string) => { const n = project.nodes[key]; return n?.kind === 'stamp' ? key : (n?.kind === 'cutter' || n?.kind === 'handle') && n.stampId ? n.stampId : ''; };
+  const stamps = Object.values(project.nodes).filter(n => n.kind === 'stamp');
+  const designTarget = split ? '' : id ? stampOf(id) : !selection.length && stamps.length === 1 ? stamps[0]!.id : '';
+  const designId = designTarget && !isEffectivelyLocked(project, designTarget) ? designTarget : '';
   const index = region.id === id && node?.kind === 'stamp' && node.artwork.detail[region.index ?? -1] ? region.index : undefined;
   const design = split ? model : tab + ':' + project.id;
   const [history, setHistory] = useState(new Map<string, Turn[]>());
@@ -110,8 +116,8 @@ export function FloatingChat({ hidden }: { hidden: boolean }) {
         }}><GripHorizontal size={18} aria-hidden /> Design assistant</div>
         <button className="icon-btn" aria-label="Close chat" onClick={close}><X size={18} /></button>
       </header>
-      <Assistant key={JSON.stringify([design, workspace, id, index, pieces.ids, selection, !!editable])}
-        id={editable ? id : ''} region={index} workspace={workspace} view={view} split={split} turns={turns} append={append} />
+      <Assistant key={JSON.stringify([design, workspace, id, designId, index, pieces.ids, selection, !!editable])}
+        id={editable ? id : ''} designId={index === undefined ? designId : ''} region={index} workspace={workspace} view={view} split={split} turns={turns} append={append} />
     </div>
   </div>;
 }

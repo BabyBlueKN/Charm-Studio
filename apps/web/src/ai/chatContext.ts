@@ -19,7 +19,7 @@ export function chatContext(workspace: WorkspaceId, view: WorkspaceView, step: s
     const n = project.nodes[id];
     if (!n) return [];
     const dimensions = n.kind === 'stamp' || n.kind === 'cutter' ? context(project, id, region) : undefined;
-    const design = n.kind === 'stamp' && n.artwork.design ? designContext(project, id, pieceIds) : undefined;
+    const design = n.kind === 'stamp' && region === undefined ? (() => { try { return designContext(project, id, pieceIds); } catch { return undefined; } })() : undefined;
     return [{ name: n.name, kind: n.kind, boundsMm: bounds(id), dimensions,
       designSizeMm: design?.designSize, pieces: design?.pieces.map(p => ({
         ref: p.ref, name: p.name, kind: p.kind, sizeMm: p.size, centerMm: p.center, raisedMm: p.raisedMm,
