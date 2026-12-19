@@ -45,7 +45,11 @@ function useChatArea() {
     const observer = new ResizeObserver(place);
     document.querySelectorAll('main.center,.model-view,.welcome,.art-bar,.model-fit,.view-cube-corner,.props-window,.ws-3d').forEach(node => observer.observe(node));
     window.addEventListener('resize', place);
-    return () => { observer.disconnect(); window.removeEventListener('resize', place); };
+    // Bars such as the Splitter's "Show the whole model" appear after this runs: place again when the page changes.
+    let frame = 0;
+    const later = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); }); });
+    later.observe(document.querySelector('.app') ?? document.body, { childList: true, subtree: true });
+    return () => { observer.disconnect(); later.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('resize', place); };
   });
   return host;
 }
@@ -91,7 +95,7 @@ export function FloatingChat({ hidden }: { hidden: boolean }) {
       aria-expanded={open} aria-controls="design-assistant" data-testid="open-assistant" onClick={() => open ? close() : show(true)}>
       <Sparkles size={18} aria-hidden /> AI
     </button>
-    <div id="design-assistant" className="assistant" role="dialog" aria-label="Charm design assistant" tabIndex={-1} hidden={!open}
+    <div id="design-assistant" className="assistant" role={open ? 'dialog' : undefined} aria-label="Charm design assistant" tabIndex={-1} hidden={!open}
       ref={panel} style={position && { left: 'clamp(0px,' + position.x + 'px,100% - var(--w))', top: 'clamp(0px,' + position.y + 'px,100% - var(--h))' }}
       onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); close(); } else trapTab(e, e.currentTarget); }}>
       <header>
