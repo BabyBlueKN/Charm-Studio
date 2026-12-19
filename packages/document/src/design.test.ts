@@ -63,6 +63,15 @@ describe('setStampDesign', () => {
     expect(designOf(s, stampId)?.treatments.map((t) => t.heightMm)).toEqual([4, 2.5, 1.5]);
   });
 
+  it('can fold into the previous undo step, so a new set and its pieces undo together', () => {
+    const { s, stampId } = setup();
+    const steps = s.stepsSince(undefined);
+    expect(commands.setStampDesign(s, stampId, design(), { generated: gen, amendLast: true })).toEqual([]);
+    expect(s.stepsSince(undefined)).toBe(steps);
+    s.undo();
+    expect(s.project.nodes[stampId]).toBeUndefined();
+  });
+
   it('refuses a design without generated outlines, or with misaligned heights', () => {
     const { s, stampId } = setup();
     expect(commands.setStampDesign(s, stampId, design())[0]?.code).toBe('invalid');

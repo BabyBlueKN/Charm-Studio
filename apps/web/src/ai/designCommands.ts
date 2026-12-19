@@ -265,7 +265,7 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
  * Check a proposal and build it on a copy of the project. `commit` applies it to the real document
  * as one undo step, only if nothing changed meanwhile.
  */
-const textKey = (text: string, capMm: number) => `${capMm}|${text.trim()}`;
+export const textKey = (text: string, capMm: number) => `${capMm}|${text.trim()}`;
 
 /** Makes lettering outlines at a capital height (the text worker in the app). */
 export type MakeText = (text: string, capMm: number) => Promise<Region[]>;
