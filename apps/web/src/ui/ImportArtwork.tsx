@@ -373,9 +373,11 @@ function ImportArtworkBody() {
     let active = true;
     setBusy(true);
     let latest: ProcessResult | null = null;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
       void processArtwork({
         client: source.client,
+        ...(source.loaded.kind === 'png' ? { signal: controller.signal } : {}),
         settings: s,
         edits,
         stampSettings: targetSettings,
@@ -405,6 +407,7 @@ function ImportArtworkBody() {
     }, 200);
     return () => {
       active = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [source, s, edits, targetSettings, cutterSettings, basis, seed]);

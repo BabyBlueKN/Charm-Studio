@@ -6,8 +6,8 @@
 import { contourDefaults, stampDefaults, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
-import type { AreaEdit, ContourOptions } from '@charm-studio/contours';
-import type { ContourClient, ProcessResult } from '../contours/client';
+import type { AreaEdit, ContourOptions, Region } from '@charm-studio/contours';
+import { ContourClient, type ProcessResult } from '../contours/client';
 import { kernel } from '../state/app';
 
 export type Use = 'detail' | 'silhouette';
@@ -102,6 +102,8 @@ export function toOptions(s: ArtworkSettings): ContourOptions {
 
 export interface ProcessArtwork {
   client: ContourClient;
+  /** Picture page only. Cancel the parallel size trial on a new selection or edit. */
+  signal?: AbortSignal;
   settings: ArtworkSettings;
   edits?: AreaEdit[];
   /** An existing stamp's own settings, when its picture is replaced: the size shown is the size it will have. */
@@ -116,8 +118,8 @@ export interface ProcessArtwork {
   onTrial?: (r: ProcessResult) => void;
 }
 
-export async function processArtwork({ client, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onQuick, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
-  const trace = (longestMm: number, traceOnly = false) => client.process({ ...toOptions({ ...s, longestMm }), edits }, {
+export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onQuick, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
+  const trace = (longestMm: number, traceOnly = false, worker = client, hint?: MessagePort) => worker.process({ ...toOptions({ ...s, longestMm }), edits }, {
     minFeatureWidthMm: s.minFeatureWidthMm,
     minGapMm: s.minGapMm,
     autoThicken: s.autoThicken,
@@ -125,7 +127,7 @@ export async function processArtwork({ client, settings: s, edits = [], stampSet
     extraOutlineMm: s.extraOutlineMm,
     stepMm: contourDefaults.thickenStepMm,
     traceOnly,
-  });
+  }, hint);
   // Thickening a detailed picture takes seconds (twice when the size is solved): show the
   // plain trace first, marked as updating, so the outline appears within about a second.
   if (s.autoThicken || s.extraOutlineMm > 0) {
@@ -138,8 +140,40 @@ export async function processArtwork({ client, settings: s, edits = [], stampSet
     return result && { result, size: null };
   }
   const settings = stampSettings ?? stampSettingsForMount(s.create, mountOf(s.withHole, s.withLock), undefined, s.handleSizeMm);
+  // The outer edge often settles before the last thin strokes do. Start the likely
+  // second trial in parallel, but only solveSize can choose the actual next size.
+  let spare: ContourClient | undefined;
+  let channel: MessageChannel | undefined;
+  let predicted: { mm: number; result: Promise<ProcessResult | null> } | undefined;
+  const stop = () => {
+    channel?.port1.close();
+    spare?.dispose();
+    spare = undefined;
+  };
+  if (signal && basis === 'stamp' && s.keepAspect && s.autoThicken && s.use === 'detail' && !s.removeThin) {
+    const worker = spare = new ContourClient();
+    const ready = client.copyTraceTo(worker).catch(() => false);
+    channel = new MessageChannel();
+    signal?.addEventListener('abort', stop, { once: true });
+    channel.port1.onmessage = ({ data }: MessageEvent<{ detail: Region[]; silhouette: Region[] }>) => {
+      if (!live()) return;
+      void kernel.stampSpan(data, settings).then((span) => {
+        const mm = s.longestMm - (span - s.longestMm);
+        if (!live() || !firstPending || mm <= 0 || mm === s.longestMm) return;
+        const result = ready.then((ok) => ok && live() && spare === worker ? trace(mm, false, worker) : null);
+        predicted = { mm, result: result.catch(() => null) };
+      }).catch(() => { /* A hint can fail. The ordinary trial still checks the finished artwork. */ });
+    };
+  }
+  let firstPending = true;
   const trial = async (mm: number) => {
-    const r = await trace(mm);
+    const pending = predicted;
+    predicted = undefined;
+    if (pending && pending.mm !== mm) stop();
+    const hit = pending?.mm === mm ? await pending.result : null;
+    if (!live()) return null;
+    const r = hit ?? await trace(mm, false, client, firstPending ? channel?.port2 : undefined);
+    firstPending = false;
     if (!live() || !r) return null;
     onTrial?.(r);
     const silhouette = r.artwork.silhouette;
@@ -148,5 +182,11 @@ export async function processArtwork({ client, settings: s, edits = [], stampSet
     const size = await kernel.measureSet({ detail, silhouette }, settings, cutterSettings);
     return live() ? { result: r, size } : null;
   };
-  return s.keepAspect ? solveSize(basis, s.longestMm, trial) : trial(s.longestMm);
+  try {
+    return await (s.keepAspect ? solveSize(basis, s.longestMm, trial) : trial(s.longestMm));
+  } finally {
+    firstPending = false;
+    signal?.removeEventListener('abort', stop);
+    stop();
+  }
 }

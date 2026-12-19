@@ -32,6 +32,8 @@ export interface ThickenOptions {
    * grow what is left step by step. Default true; false = step growth only (before 1.1.3).
    */
   centreLine?: boolean;
+  /** Read-only sizing hint. Step growth and spacing checks can still change the outline. */
+  onCentreLine?: (regions: Region[]) => void;
 }
 
 export interface Alternative {
@@ -392,6 +394,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : []);
     r = res.r;
     if (res.grew) iterations++;
+    o.onCentreLine?.(r);
     pockets += res.pockets;
   }
   if (w > 0) {

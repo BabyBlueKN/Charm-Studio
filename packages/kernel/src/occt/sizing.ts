@@ -1,18 +1,18 @@
 import { bounds, cookieShape, cookieShapeBox, difference, draftProfile, offset, silhouetteCutter, stampBackingFit, type CookieShape, type Region } from '@charm-studio/contours';
 import { studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
-import { stampParams } from './stampNodes';
+import { measureCutter, stampParams } from './stampNodes';
 import type { FinishedSize } from '../sizing';
 
 type Artwork = { detail: Region[]; silhouette: Region[]; detailHeights?: number[] };
 
 /** Use the same planar boundaries as buildStampNode and buildCutterNode, including
  * balance-point growth and the cutter's chord/simplification compensation. */
-function boundaries(art: Artwork, settings: StampSettings, cutterSettings = defaultCutterSettings()) {
+function boundaries(art: Artwork, settings: StampSettings, cutterSettings = defaultCutterSettings(), reuse = false) {
   const fit = stampBackingFit(art.detail, art.silhouette, stampParams(settings, art));
   const problem = fit.issues.find((i) => i.severity === 'error');
   if (problem) throw new Error(problem.message);
-  const cutter = silhouetteCutter(fit.backing, cutterSettings);
+  const cutter = reuse ? measureCutter(fit.backing, cutterSettings) : silhouetteCutter(fit.backing, cutterSettings);
   const b = bounds(cutter.inner)!;
   const size = {
     stamp: Math.max(fit.widthMm, fit.heightMm),
@@ -28,7 +28,13 @@ function boundaries(art: Artwork, settings: StampSettings, cutterSettings = defa
  * apply.
  */
 export function measureSet(art: Artwork, settings: StampSettings, cutterSettings?: CutterSettings): FinishedSize {
-  return boundaries(art, settings, cutterSettings).size;
+  return boundaries(art, settings, cutterSettings, true).size;
+}
+
+/** Estimate the next stamp-size trial without constructing a speculative cutter. */
+export function stampSpan(art: Artwork, settings: StampSettings): number {
+  const fit = stampBackingFit(art.detail, art.silhouette, stampParams(settings, art));
+  return Math.max(fit.widthMm, fit.heightMm);
 }
 
 /**

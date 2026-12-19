@@ -9,7 +9,7 @@ export { thicken, type ThickenOptions, type ThickenResult, type Alternative } fr
 export { thinDough, thinDoughWidth, widenDough } from './dough';
 export { validateRegions, type ValidationReport } from './validate';
 export { applyAreaEdits, polygonCoverage, type AreaEdit } from './edits';
-export { traceRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
+export { traceRaster, tracePixels, sizeRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
 export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';
 export { backingInputs, backingMarginMm, debossStamp, mergeOverlaps, stampBacking, stampBackingFit, type StampBackingResult, recessFits, placeRecess, balancePoint, recessRing, recessInset, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';
 export { placeLocks, lockFits, lockEar, lockFootprint, lockPoint, duoLockSpec, type LockSite, type LockOptions, type LockPlacement, type LockFailure } from './locks';

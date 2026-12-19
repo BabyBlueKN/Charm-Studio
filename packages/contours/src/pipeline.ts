@@ -185,10 +185,21 @@ function ringBounds(rings: Ring[]): Bounds2 | null {
 
 /** Trace a decoded raster image (RGBA). */
 export function traceRaster(img: Raster, o: ContourOptions): Artwork {
+  return sizeRaster(tracePixels(img, o), o);
+}
+
+/** Pixel-space rings are independent of physical size. Keep noise filtering in sizeRaster. */
+export function tracePixels(img: Raster, o: ContourOptions) {
   const limit = contourDefaults.limits.maxPixels;
   if (img.width * img.height > limit) throw new Error(`The image has ${(img.width * img.height / 1e6).toFixed(1)} megapixels; the limit is ${limit / 1e6}. Reduce its resolution first.`);
   const f = computeFields(img, o);
   if (o.edits?.length) applyAreaEdits(f, o.edits);
+  const detail = marchingSquares(f.detail, f.width, f.height, f.detailIso);
+  const silhouette = f.singleColour ? detail : marchingSquares(f.silhouette, f.width, f.height, f.silhouetteIso);
+  return { detail, silhouette, singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold };
+}
+
+export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions): Artwork {
   const issues = [...f.issues];
   const iterations = Math.round(Math.max(0, Math.min(1, o.smoothing)) * 8);
 
@@ -198,8 +209,8 @@ export function traceRaster(img: Raster, o: ContourOptions): Artwork {
       const sm = iterations > 0 && r.length >= 8 ? taubin(r, iterations, new Set(c.zone)) : r;
       return { ring: sm, corners: c.anchors };
     });
-  let rawDet = marchingSquares(f.detail, f.width, f.height, f.detailIso);
-  let rawSil = f.singleColour ? rawDet : marchingSquares(f.silhouette, f.width, f.height, f.silhouetteIso);
+  let rawDet = f.detail;
+  let rawSil = f.silhouette;
   // Specks outside the artwork would enlarge the footprint used for sizing: drop them first, at
   // the provisional scale, then size from what remains.
   const b0 = ringBounds(rawSil) ?? ringBounds(rawDet);

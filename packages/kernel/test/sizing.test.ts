@@ -7,11 +7,31 @@ import { commands, createProject, defaultStampSettings, defaultTextSpec, Documen
 import { loadFont, textArtwork } from '@charm-studio/typography';
 import { decodePng } from '../../contours/test/png';
 import { buildCutterNode, buildStampNode } from '../src/occt/stampNodes';
-import { measureSet, shapeTrial } from '../src/occt/sizing';
+import { measureSet, shapeTrial, stampSpan } from '../src/occt/sizing';
 import { solveSize } from '../src/sizing';
 import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
+
+it('reuses only a matching measured cutter and consumes it once', () => {
+  const detail = cookieShape('egg', 66, 52);
+  const art = { detail, silhouette: detail };
+  const store = new DocumentStore(createProject());
+  const ids = commands.addCookieSet(store, { name: 'egg', artwork: { ...art, source: null, text: null } });
+  const nodes = structuredClone(store.project.nodes);
+  const stamp = nodes[ids.stampId] as StampNode, cutter = nodes[ids.cutterId!] as CutterNode;
+  const build = () => buildCutterNode(cutter, nodes).faces;
+  const expected = build();
+  expect(expected?.length).toBeGreaterThan(0);
+  const size = measureSet(art, stamp.settings, cutter.settings);
+  expect(stampSpan(art, stamp.settings)).toBe(size.stamp);
+  expect(build()).toEqual(expected);
+  measureSet(art, stamp.settings, { ...cutter.settings, clearanceMm: 1.3 });
+  expect(build()).toEqual(expected);
+  const circle = cookieShape('circle', 70, 70);
+  measureSet({ detail: circle, silhouette: circle }, stamp.settings, cutter.settings);
+  expect(build()).toEqual(expected);
+});
 const svg = readFileSync('fixtures/artwork/goat.svg', 'utf8');
 const png = decodePng(readFileSync('fixtures/artwork/goat.png'));
 
