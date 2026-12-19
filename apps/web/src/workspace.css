@@ -557,3 +557,7 @@
   .carry-tools { gap: 6px; }
   .carry-tools > span { display: none; }
 }
+
+.art-node { fill: var(--panel); stroke: var(--accent); stroke-width: 2px; cursor: move; }
+.art-node[aria-pressed="true"] { fill: var(--accent); stroke: var(--panel); r: 7px; }
+.art-node:focus-visible, .art-node:hover { stroke: var(--text); stroke-width: 3px; }

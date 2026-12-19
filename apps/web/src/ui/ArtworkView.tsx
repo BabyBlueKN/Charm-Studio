@@ -1,3 +1,6 @@
+import { newId } from '@charm-studio/core';
+import { nearestOnPath } from '@charm-studio/contours';
+import { changePoints, handles, pointPaths, type PointAction } from '../state/points';
 import { PictureActions, PieceSliders } from './PieceSliders';
 /**
  * 2D artwork view: an orthographic editor aligned to the stamp's artwork face. It edits the same
@@ -16,12 +19,12 @@ import { PictureActions, PieceSliders } from './PieceSliders';
  * Push (P), which bends whatever lies around the pointer, or only the selected pieces.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BoxSelect, Check, CircleDot, Cookie, Copy, Eraser, Eye, EyeOff, Group, Hand, Image, Maximize, MousePointer2, PaintBucket, Plus, Repeat2, Scissors, SquareSplitHorizontal, SquaresUnite, Trash2, Type, Ungroup, X } from 'lucide-react';
+import { PenTool, BoxSelect, Check, CircleDot, Cookie, Copy, Eraser, Eye, EyeOff, Group, Hand, Image, Maximize, MousePointer2, PaintBucket, Plus, Repeat2, Scissors, SquareSplitHorizontal, SquaresUnite, Trash2, Type, Ungroup, X } from 'lucide-react';
 import type { CookieShape, CutLine } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHeight, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
+import { editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHeight, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
 import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type WaitingCuts } from '../state/design';
 import { pushedPieces } from '../state/designOps';
 import { entityFeatures } from '../state/artSnap';
@@ -89,6 +92,7 @@ interface View {
 }
 
 type Drag =
+  | { kind: 'nodes'; a: XY; b: XY; moved: boolean; piece: string; ids: string[]; anchors: string[] }
   | { kind: 'move'; start: XY; box: Box; dx: number; dy: number; guides: SnapGuides; moved: boolean; pick: { id: string; add: boolean } | null }
   | { kind: 'scale'; box: Box; anchor: XY; from: number; k: number; guides: SnapGuides }
   | { kind: 'rotate'; c: XY; from: number; deg: number }
@@ -101,7 +105,7 @@ type Drag =
 
 /** The width the tools at the left edge cover; Fit keeps the picture clear of them. */
 const TOOLS_PX = 68;
-type Tool = 'select' | 'cut' | 'erase' | 'push';
+type Tool = 'points' | 'select' | 'cut' | 'erase' | 'push';
 const SIZE_WORDS = ['Small', 'Medium', 'Large'] as const;
 
 export function ArtworkView() {
@@ -180,6 +184,38 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const [chosenTool, setTool] = useState<Tool>('select');
   // Without pieces (an undo can take the split back) and during a line cut there is nothing for the tools to work on.
   const tool: Tool = d && !cut ? chosenTool : 'select';
+  const [pointPick, setPointPick] = useState({ piece: '', ids: [] as string[], pinned: [] as string[] });
+  const targetId = picked.includes(pointPick.piece) ? pointPick.piece : picked[0];
+  const target = tool === 'points' && !locked ? d?.entities.find(e => !e.locked && e.id === targetId) : undefined;
+  const allNodes = useMemo(() => target ? pointPaths(target).flatMap((path, ring) =>
+    handles(path, pointPick.piece === target.id ? pointPick.pinned : []).map(i => ({ id: path.ids[i]!, at: path.points[i]!, ring, i }))) : [], [target, pointPick]);
+  const anchors = allNodes.map(p => p.id);
+  // Keep nearby rings legible at Fit. Zoom reveals the other handles. The full
+  // anchor set still bounds a drag, so zoom never changes the shape of an edit.
+  const nodes = useMemo(() => {
+    const cells = new Set<string>();
+    const s = (view?.s ?? 1) / 20;
+    return allNodes.filter(p => {
+      const cell = Math.round(p.at[0] * s) + ',' + Math.round(p.at[1] * s);
+      if (cells.has(cell) && !pointPick.ids.includes(p.id)) return false;
+      cells.add(cell);
+      return true;
+    });
+  }, [allNodes, view, pointPick]);
+  const selected = target?.id === pointPick.piece ? pointPick.ids.filter(id => anchors.includes(id)) : [];
+  const selectNodes = (ids: string[]) => {
+    if (target) setPointPick({ piece: target.id, ids, pinned: anchors });
+  };
+  const savePoints = (action: PointAction) => {
+    if (!target || !editPoints(stamp.id, target.id, action)) return;
+    if (action.kind === 'add') setPointPick({ piece: target.id, ids: [action.id], pinned: [action.id, ...anchors] });
+    else selectNodes(action.kind === 'delete' ? [] : action.ids);
+  };
+  const nodeMove = (g: Extract<Drag, { kind: 'nodes' }>): PointAction => ({
+    kind: 'move', ids: g.ids, anchors: g.anchors, dx: g.b[0] - g.a[0], dy: g.b[1] - g.a[1],
+  });
+  const moving = target && drag?.kind === 'nodes' && drag.moved && drag.piece === target.id ? changePoints(target, nodeMove(drag)) : null;
+  const movingPaths = moving && pointPaths(moving);
   /** Cuts through one side of a loop, waiting for a second one; good for the design they were drawn on. */
   const [half, setHalf] = useState<{ design: CookieDesign; cuts: WaitingCuts } | null>(null);
   const waiting: WaitingCuts = tool === 'cut' && half && half.design === d ? half.cuts : {};
@@ -198,6 +234,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     }
     showStamp(stamp.id);
     setHalf(null);
+    setPointPick({ piece: '', ids: [], pinned: [] });
     setTool(next);
   };
   const choose = (ids: readonly string[], add: boolean) => {
@@ -385,6 +422,37 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       return;
     }
     const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    if (d && tool === 'points') {
+      // Resolve overlapping touch targets by distance, independent of SVG paint order.
+      const reach = ev.pointerType === 'mouse' ? 8 : 22;
+      const near = nodes.map(p => ({ ...p, distance: Math.hypot(at[0] - p.at[0], at[1] - p.at[1]) * view.s }))
+        .filter(p => p.distance <= reach).sort((a, b) => a.distance - b.distance)[0];
+      if (target && near) {
+        const ids = add ? selected.includes(near.id) ? selected.filter(id => id !== near.id) : [...selected, near.id]
+          : selected.includes(near.id) ? selected : [near.id];
+        selectNodes(ids);
+        if (!ids.includes(near.id)) return endGesture();
+        return setDragBoth({ kind: 'nodes', piece: target.id, ids, anchors, a: at, b: at, moved: false });
+      }
+      endGesture();
+      if (target) {
+        const hit = pointPaths(target).map((path, ring) => ({ ...nearestOnPath(path, at), ring }))
+          .sort((a, b) => a.distance - b.distance)[0]!;
+        if (hit.distance * view.s <= reach) {
+          if (hit.pos.t === 0 || hit.pos.t === 1) {
+            const path = pointPaths(target)[hit.ring]!;
+            const id = path.ids[(hit.pos.seg + hit.pos.t) % path.ids.length]!;
+            setPointPick({ piece: target.id, ids: [id], pinned: [id, ...anchors] });
+            return;
+          }
+          return savePoints({ kind: 'add', ring: hit.ring, after: hit.pos.seg, at: [hit.point[0], hit.point[1]], id: newId('p') });
+        }
+      }
+      const id = pieceAt(ev);
+      if (id && d.entities.find(e => e.id === id)?.locked) return toast('Unlock this piece to change its points.', 'info');
+      setPointPick({ piece: id ?? '', ids: [], pinned: [] });
+      return choose(id ? [id] : [], false);
+    }
     if (d && tool === 'cut') return setDragBoth({ kind: 'cut', a: at, b: at, moved: false, pick: { id: pieceAt(ev), add } });
     if (d && tool === 'erase') return setDragBoth({ kind: 'erase', pts: [at] });
     if (d && tool === 'push') return setDragBoth({ kind: 'push', a: at, b: at, moved: false, pick: { id: pieceAt(ev), add } });
@@ -438,7 +506,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       const b: XY = ev.shiftKey ? [g.a[0] + len * Math.cos(angle), g.a[1] + len * Math.sin(angle)] : at;
       return setDragBoth({ ...g, b, moved: g.moved || len * view.s > workspaceDefaults.dragStartPx });
     }
-    if (g.kind === 'push') return setDragBoth({ ...g, b: at, moved: g.moved || Math.hypot(at[0] - g.a[0], at[1] - g.a[1]) * view.s > workspaceDefaults.dragStartPx });
+    if (g.kind === 'push' || g.kind === 'nodes') return setDragBoth({ ...g, b: at, moved: g.moved || Math.hypot(at[0] - g.a[0], at[1] - g.a[1]) * view.s > workspaceDefaults.dragStartPx });
     if (g.kind === 'erase') {
       const last = g.pts[g.pts.length - 1]!;
       if (Math.hypot(at[0] - last[0], at[1] - last[1]) > eraserMm / 10) setDragBoth({ ...g, pts: [...g.pts, at] });
@@ -479,6 +547,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const old = stale(g);
     endGesture();
     if (g.kind === 'pan' || old) return;
+    if (g.kind === 'nodes') {
+      if (g.moved && target?.id === g.piece && (g.a[0] !== g.b[0] || g.a[1] !== g.b[1])) savePoints(nodeMove(g));
+      return;
+    }
     if (g.kind === 'point') {
       if (g.moved) moveLinePoint(stamp.id, g.id, g.k, g.at);
       return;
@@ -553,6 +625,35 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       else if (k === 'o' && cutLine?.kind === 'stroke' && cutLine.path.closed) flipCutSide(cut);
       else if (k === 'f' || k === 'home') fit();
       // Other keys do nothing while cutting, so the line is not moved or deleted by accident.
+      ev.preventDefault();
+      return;
+    }
+    if (tool === 'points' && d) {
+      const focus = (ev.target as Element).getAttribute('data-node');
+      const ids = focus && !selected.includes(focus) ? [focus] : selected;
+      const step = ev.shiftKey ? 1 : 0.1;
+      const arrows: Record<string, XY> = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, step], arrowdown: [0, -step] };
+      const delta = arrows[k];
+      if (focus && (k === 'enter' || k === ' ')) selectNodes(ev.shiftKey ? [...new Set([...selected, focus])] : [focus]);
+      else if (k === 'delete' || k === 'backspace') {
+        if (ids.length) { svg.current?.focus(); savePoints({ kind: 'delete', ids }); }
+      } else if (delta) {
+        if (ids.length) savePoints({ kind: 'move', ids, anchors, dx: delta[0], dy: delta[1] });
+      } else if (k === 'insert' && target && ids.length) {
+        const node = allNodes.find(p => p.id === ids[0])!;
+        const path = pointPaths(target)[node.ring]!;
+        const after = !path.closed && node.i === path.points.length - 1 ? node.i - 1 : node.i;
+        const a = path.points[after]!, b = path.points[(after + 1) % path.points.length]!;
+        svg.current?.focus();
+        savePoints({ kind: 'add', ring: node.ring, after, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], id: newId('p') });
+      } else if (k === ']' || k === '[') {
+        const choices = d.entities.filter(e => !e.locked);
+        const index = choices.findIndex(e => e.id === target?.id);
+        const next = choices[(Math.max(0, index) + (index < 0 ? 0 : k === ']' ? 1 : -1) + choices.length) % choices.length];
+        if (next) { svg.current?.focus(); choose([next.id], false); setPointPick({ piece: next.id, ids: [], pinned: [] }); }
+      } else if (k === 'escape') pickTool('select');
+      else if (k === 'f') fit();
+      else return;
       ev.preventDefault();
       return;
     }
@@ -675,7 +776,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             {!d && stamp.artwork.detail.map((g, i) => <path key={i} className="art-piece fixed" d={regionPath(g)} />)}
             {pieces.filter((p) => !picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={pushed?.get(p.e.id) ?? p.path} on={false} />)}
             <g transform={previewTransform}>
-              {pieces.filter((p) => picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={pushed?.get(p.e.id) ?? p.path} on />)}
+              {pieces.filter((p) => picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={moving?.id === p.e.id ? entityPath(moving) : pushed?.get(p.e.id) ?? p.path} on />)}
             </g>
             {span && <polyline className="art-cut" data-testid="artwork-cut-preview" points={span.map((q) => `${q[0]},${q[1]}`).join(' ')} style={{ strokeWidth: (cutLine?.kind === 'stroke' ? cutLine.widthMm : 1) + 4 / v.s }} />}
             {cut?.pts.map((q, k) => q[0] !== undefined && q[1] !== undefined && (
@@ -700,7 +801,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             )}
           </g>
         )}
-        {frame && liveBox && !pushed && (
+        {v && nodes.map((p, i) => {
+          const [x, y] = toPx(movingPaths?.[p.ring]?.points[p.i] ?? p.at);
+          return <circle key={p.id} data-node={p.id} role="button" aria-label={`Point ${i + 1}`} aria-pressed={selected.includes(p.id)}
+            tabIndex={0} className="art-node" cx={x} cy={y} r={5} />;
+        })}
+        {frame && liveBox && !pushed && tool !== 'points' && (
           <g className="art-frame" data-testid="artwork-frame">
             <rect x={frame.a[0]} y={frame.a[1]} width={Math.max(0, frame.b[0] - frame.a[0])} height={Math.max(0, frame.b[1] - frame.a[1])} />
             {!locked && !preview && !cut && tool === 'select' && (
@@ -765,7 +871,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       )}
 
       <div className="art-tools" role="toolbar" aria-orientation="vertical" aria-label="Picture tools" data-testid="artwork-tools" style={{ maxHeight: "calc(100% - 110px)", overflowY: "auto" }}>
-        {([['select', 'Select', MousePointer2, 'Click a piece to choose it, drag to move it'], ['cut', 'Cut', Scissors, tip('Draw a line across a piece to cut it in two', 'artCut')], ['erase', 'Eraser', Eraser, tip('Rub out part of the picture', 'artErase')], ['push', 'Push', Hand, tip('Drag an edge to bend it', 'artPush')]] as const).map(([id, word, Icon, title]) => (
+        {([['select', 'Select', MousePointer2, 'Click a piece to choose it, drag to move it'], ['cut', 'Cut', Scissors, tip('Draw a line across a piece to cut it in two', 'artCut')], ['erase', 'Eraser', Eraser, tip('Rub out part of the picture', 'artErase')], ['push', 'Push', Hand, tip('Drag an edge to bend it', 'artPush')], ['points', 'Points', PenTool, 'Move, add or remove points on a piece']] as const).map(([id, word, Icon, title]) => (
           <button key={id} type="button" style={{ fontSize: 12 }} className={`art-tool${tool === id ? ' on' : ''}`} aria-pressed={tool === id} disabled={locked && id !== 'select'} title={title} data-testid={`artwork-tool-${id}`} onClick={() => pickTool(id)}>
             <Icon aria-hidden /> <span>{word}</span>
           </button>
@@ -775,7 +881,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
       {d && tool !== 'select' && (
         <div className="art-tip" data-testid="artwork-tip">
-          <span>{waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : tool === 'cut' ? 'Draw a line across a piece. Then click the part you do not want.' : tool === 'push' ? (picked.length ? 'Drag to bend the chosen piece.' : 'Drag an edge or a line to bend it.') : 'Drag over what you want to rub out.'}</span>
+          {tool === 'points' && selected.length > 0 && <button className="btn btn-small" type="button" onClick={() => { svg.current?.focus(); savePoints({ kind: 'delete', ids: selected }); }}>Delete {selected.length === 1 ? 'point' : 'points'}</button>}
+          <span>{tool === 'points' ? target ? 'Drag a point. Tap an edge to add one. Zoom for detail. Shift-click selects more. Arrows move, Insert adds.' : 'Choose a piece to see its points. Use [ or ] to browse pieces, then Tab to a point.' : waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : tool === 'cut' ? 'Draw a line across a piece. Then click the part you do not want.' : tool === 'push' ? (picked.length ? 'Drag to bend the chosen piece.' : 'Drag an edge or a line to bend it.') : 'Drag over what you want to rub out.'}</span>
           {(tool === 'erase' || tool === 'push') && (
             <span className="art-sizes" role="group" aria-label={tool === 'erase' ? 'Eraser size' : 'Push size'}>
               {(tool === 'erase' ? workspaceDefaults.eraserMm : workspaceDefaults.pushMm).map((mm, i) => {
@@ -803,7 +910,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       {d && frame && first && !preview && !cut && (tool === 'select' || tool === 'cut') && !drag && (
         <PieceSliders stamp={stamp} ids={picked} x={(frame.a[0] + frame.b[0]) / 2} y={sliderTop} />
       )}
-      {d && frame && first && !preview && tool !== 'erase' && tool !== 'push' && drag?.kind !== 'cut' && (
+      {d && frame && first && !preview && tool !== 'erase' && tool !== 'points' && tool !== 'push' && drag?.kind !== 'cut' && (
         <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
           style={{ left: Math.min(Math.max(inset, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(inset, size[0] - contextWidth - 8)), top: contextTop }}>
           {cut ? (

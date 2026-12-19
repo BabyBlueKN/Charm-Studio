@@ -7,7 +7,7 @@ export { importSvg, SvgError, type SvgOptions, type SvgResult } from './svg';
 export { analyzeWidths, cornerTips, crowdedGaps, thinLines, thinParts, removeThinParts, narrowGaps, typicalWidth, type WidthAnalysis, type WidthAnalysisOptions } from './analysis';
 export { thicken, type ThickenOptions, type ThickenResult, type Alternative } from './thicken';
 export { thinDough, thinDoughWidth, widenDough } from './dough';
-export { validateRegions, type ValidationReport } from './validate';
+export { nestedHoles, simpleStroke, validateRegions, type ValidationReport } from './validate';
 export { applyAreaEdits, polygonCoverage, type AreaEdit } from './edits';
 export { traceRaster, tracePixels, sizeRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
 export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';

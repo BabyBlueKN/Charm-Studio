@@ -1,3 +1,4 @@
+import { changePoints, checkPoints, type PointAction } from './points';
 /**
  * Artwork actions shared by the 2D view, the properties panel and face-aware drops in 3D. Each one
  * edits a copy of the stamp's design through state/design (one undo step, outlines regenerated,
@@ -74,6 +75,17 @@ function edit(stampId: NodeId, label: string, change: (d: CookieDesign) => void)
     return report({ ok: false, message: e instanceof Error ? e.message : String(e) });
   }
   return report(commitDesign(n.id, d, label));
+}
+
+export function editPoints(stampId: NodeId, piece: string, action: PointAction): boolean {
+  return edit(stampId, action.kind === 'add' ? 'Add point' : action.kind === 'move' ? 'Move points' : 'Delete points', (d) => {
+    const i = d.entities.findIndex((e) => e.id === piece);
+    const e = d.entities[i];
+    if (!e || e.locked) throw new Error('Unlock this piece to change its points.');
+    const next = changePoints(e, action);
+    checkPoints(next);
+    d.entities[i] = next;
+  });
 }
 
 const count = (ids: readonly string[], one: string) => (ids.length > 1 ? `${ids.length} pieces` : one);

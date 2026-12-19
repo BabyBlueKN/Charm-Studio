@@ -271,8 +271,15 @@ test('the tools fit a narrow view and can be read', async ({ page }) => {
   await openSet(page);
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    for (const t of ['select', 'cut', 'erase', 'push'] as const) {
+    for (const t of ['select', 'cut', 'erase', 'push', 'points'] as const) {
       await page.getByTestId(`artwork-tool-${t}`).click();
+      if (t === 'points') {
+        await page.keyboard.press(']');
+        await page.keyboard.press('Tab');
+        await expect(page.locator('[data-node]').first()).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('[data-node]').first()).toHaveAttribute('aria-pressed', 'true');
+      }
       // Colours fade from one theme to the other; they are judged once they have arrived.
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
       const out = await page.evaluate(() => {
@@ -492,4 +499,78 @@ test('pushing the goat stays quick', async ({ page }) => {
   const s = await state(page);
   expect(s.errors).toEqual([]);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/push-goat-after.png` });
+});
+
+test('goat points: move, add and delete with one undo each and a rebuilt stamp', async ({ page }) => {
+  await openGoat(page);
+  await page.getByTestId('artwork-tool-points').click();
+  const before = await state(page);
+  const edge = await page.evaluate(() => {
+    const cs = (window as unknown as W).__charmStudio;
+    const pieces = Object.values(cs.docStore.project.nodes).find(n => n.kind === 'stamp')!.artwork.design!.entities;
+    return pieces.flatMap(e => e.outer.segments.map(({ start: a }, i, all) => {
+      const b = all[(i + 1) % all.length]!.start;
+      return { id: e.id, a, b, length: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+    })).sort((a, b) => b.length - a.length)[0]!;
+  });
+  const middle: XY = [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
+  await click(page, ...middle);
+  const nodes = page.locator('[data-node]');
+  await expect(nodes.first()).toBeVisible();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/goat-points-' + theme + '.png', animations: 'disabled' });
+  }
+  const original = await page.locator('[data-piece="' + edge.id + '"]').getAttribute('d');
+  const segmentCount = () => page.evaluate(id => {
+    const cs = (window as unknown as W).__charmStudio;
+    const stamp = Object.values(cs.docStore.project.nodes).find(n => n.kind === 'stamp')!;
+    return stamp.artwork.design!.entities.find(e => e.id === id)!.outer.segments.length;
+  }, edge.id);
+  const count = await segmentCount();
+  const check = async (difference: number) => {
+    const edited = await state(page);
+    expect(edited.errors).toEqual([]);
+    expect(edited.undo).toBe(before.undo + 1);
+    expect(await segmentCount()).toBe(count + difference);
+    if (difference !== 1) expect(edited.volume).not.toBeCloseTo(before.volume, 5);
+    await page.keyboard.press('Control+z');
+    const restored = await state(page);
+    expect(restored.undo).toBe(before.undo);
+    expect(restored.volume).toBeCloseTo(before.volume, 5);
+    await expect(page.locator('[data-piece="' + edge.id + '"]')).toHaveAttribute('d', original!);
+  };
+  const node = await nodes.first().boundingBox();
+  const x = node!.x + node!.width / 2, y = node!.y + node!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 5, y + 2, { steps: 4 });
+  await page.mouse.up();
+  await check(0);
+  await click(page, ...middle);
+  await expect(page.locator('[data-node][aria-pressed=true]')).toHaveCount(1);
+  await check(1);
+  await page.mouse.click(x, y);
+  await page.keyboard.press('Delete');
+  await check(-1);
+});
+
+test('points refuse a crossing and nudge a pair together', async ({ page }) => {
+  await openSet(page);
+  await page.getByTestId('artwork-tool-points').click();
+  await click(page, 0, -13);
+  const before = await state(page);
+  await drag(page, [-18, -14], [0, -10]);
+  await expect(page.getByText(/outline would cross/).first()).toBeVisible();
+  expect((await state(page)).undo).toBe(before.undo);
+  await click(page, -18, -14);
+  await page.keyboard.down('Shift');
+  await click(page, 18, -14);
+  await page.keyboard.up('Shift');
+  await expect(page.locator('[data-node][aria-pressed=true]')).toHaveCount(2);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  const after = await state(page);
+  expect(after.undo).toBe(before.undo + 2);
+  expect(Math.min(...after.pieces.map(p => p.min[1]))).toBeCloseTo(-15.1, 4);
 });
