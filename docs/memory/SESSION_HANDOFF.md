@@ -1,5 +1,14 @@
 # Session handoff
 
+**Session 2026-12-19 afternoon (Claude, lead), roadmap quick items and print settings**
+
+- Owner decision 2026-12-19: saved cookie files may carry print settings. The save page offers Fast, Fine detail (default), Ultra fine detail and Shapes only (`printing/exportQuality.ts`, `ui/save/QualityPicker.tsx`). Fine detail follows the Optimise page. R23.5 section 4 settings go on every cookie part. Files are named `-<Quality>-NotSliced`. PR 150. [V]
+- All three qualities slice in Bambu Studio 02.09 (Cross set, A1 0.2): 218, 234 and 294 min (`tools/bambu/slice-quality.ts`, after `export-quality.spec.ts` saves the files). Other printers, the P1 audit and printing: NOT RUN. [V]
+- Merged today: 145 (CX-26 name cookies), 147 (CX-27 quick stamp preview), 148 (W-39 Move by / Copy again, W-16d wording), 149 (afternoon queue `docs/management/AFTERNOON_2026-12-19.md`), 150, 151 (CX-28 save page extras). PR 93 (X2D two-nozzle stamp file) is now allowed and was brought up to date with main. [V]
+- Codex account 2: CX-29, picture import under 15 s, running in `../Charm-Studio-cx29`. [P]
+- Known flake: `text.spec.ts` Bút Lụa "edit never reached the document" (KNOWN_ISSUES). Vitest kernel and contour tests time out when Codex runs alongside; they pass alone. [V]
+- Next: review CX-29; the heavy list in AFTERNOON_2026-12-19.md (W-28 library first). [P]
+
 **Session 2026-12-18 (Claude, lead), AI chat fixes and more edits** — PR 141 merged (Claude Code found on Windows); branch `claude/chat-more-edits`.
 
 - Chat failures were Claude Code not being installed as a command-line tool; the desktop app's bundled copy is not signed in outside the app. The owner installed it natively (`%USERPROFILE%\.local\bin\claude.exe`); Claude and Codex both answer live. [V]
