@@ -1,3 +1,4 @@
+import { FloatingChat } from './ai/FloatingChat';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
@@ -196,6 +197,7 @@ export function App() {
       {model && <ModelSplit />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
+      <FloatingChat hidden={page || sketch || handles} />
       <StatusBar />
       <Toasts />
       <ContextMenu />

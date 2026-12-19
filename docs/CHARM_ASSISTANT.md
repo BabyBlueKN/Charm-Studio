@@ -1,10 +1,24 @@
-# Local dimension assistant
+# Chat with Claude or Codex
 
-## Start Claude or Codex MCP
+Sign in to Claude Code or Codex on this computer. Run `npm run mcp` in the Charm Studio folder with Node 26. The helper opens Charm Studio and connects it to your signed-in app. In a development window, save your design and open it in the window the helper opens. Each address has its own local designs.
 
-Run `npm run mcp` from the repository root with Node 26 in a private terminal. This builds the app, starts the loopback preview and opens the browser. Merge the printed client settings into your private Codex TOML or Claude MCP JSON configuration and restart the client. Keep the terminal output private. The generated client token changes on restart unless you supply CHARM_MCP_TOKEN from your secret manager. The browser pairing code always changes.
+Choose **AI** near the upper right of Cookie Cutter, 3D Editor or 3D Splitter. Drag the title to move the window. Close it with **×** or Escape. Reopening it brings back the conversation for this design until you reload. Closing the window lets an answer finish. Use **Cancel** to stop waiting. Anything already sent may have reached the provider.
 
-Select an unlocked stamp or cutter, expand **Charm design assistant**, enter the browser pairing code and choose **Share dimensions with local MCP**. Ask the paired client to inspect the selection and propose one change. Review the result in Charm Studio. The bridge status reports server availability only. No provider key or URL flag is required. Stop the preview with Ctrl+C.
+**Settings → Claude and Codex** shows the connection and lets you pick a signed-in app. If both are available, Codex is selected first unless you chose Claude. Use **Check again** after signing in. The pairing code is a private introduction between this browser and the helper on the same computer. Normally they exchange it automatically. Only use **Connect by hand** if you were given a private helper code. Never put it in a message.
+
+Each send shares your message, up to ten recent conversation entries, the workspace, view, selected part names and sizes, and relevant piece, cookie step or Splitter details with the chosen provider. The **Sees** line summarizes the current selection. Chat sends no pictures. The separate Splitter link below has its own picture permission. Avoid typing private information or putting it in part names.
+
+Ask for one change at a time. For example, select a stamp and ask “Make the raised detail 2 mm high.” Charm checks the draft, then offers **Apply** and **Reject**. Automatic application is off by default, lasts only for this session and requires a warning-free draft. Region moves always need review. Splitter steps run immediately as in the existing link. Use Undo to take a step back.
+
+**Stay connected** separately shares the current editable stamp or cutter with paired external clients after each change. It is optional for chat. The helper prints setup instructions for these clients. You can also share once for 45 seconds. Stop the helper with Ctrl+C.
+
+### How the helper works
+
+The launcher enables chat only on the loopback preview. An exact-origin JSON POST obtains a random code valid once for 30 seconds. A second POST exchanges it for a browser session held in memory. Reloading pairs again. The existing external MCP adapter uses its own separate credential. Only use a trusted computer and trusted browser extensions.
+
+The helper checks subscription sign-in locally and starts a fresh CLI process for each message in an empty temporary folder. Prompts travel over standard input. Codex runs ephemeral and read-only with search disabled and user configuration ignored. Claude Code runs without built-in tools, extra MCP servers or session persistence. The helper accepts a text answer with at most one structured Charm proposal. The browser checks the target and uses the existing dimension, artwork or Splitter commands. Large messages or unsupported CLI versions can fail. There is no automatic retry with another provider.
+
+## Older provider setup
 
 Build with `npm run build`. Use a private terminal on the same machine. Provide the following process environment variables from a local secret manager. Do not use VITE_ variables, store keys in this repository or paste provider keys in the browser.
 
