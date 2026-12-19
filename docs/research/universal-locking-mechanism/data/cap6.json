@@ -1,0 +1,173 @@
+{
+  "note": "Calculated from the nominal CAD unless marked estimated. Nothing printed.",
+  "checks": {
+    "button_valid": {
+      "value": true,
+      "passed": true
+    },
+    "cap_valid": {
+      "value": true,
+      "passed": true
+    },
+    "bent_cap_valid": {
+      "value": true,
+      "passed": true
+    },
+    "cap_and_button_assembled": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.05
+      },
+      "passed": true
+    },
+    "cap_over_the_cutter": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.2
+      },
+      "passed": true
+    },
+    "cap_over_the_cover": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.2
+      },
+      "passed": true
+    },
+    "cap_over_the_bolt": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 2.74
+      },
+      "passed": true
+    },
+    "button_in_the_cutter": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.1
+      },
+      "passed": true
+    },
+    "button_and_bolt": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.099
+      },
+      "passed": true
+    },
+    "button_in_the_cover_except_the_click": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.078
+      },
+      "passed": true
+    },
+    "only_the_click_presses_mm3": {
+      "value": [
+        0,
+        0.019,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.025,
+        0.019,
+        0
+      ],
+      "passed": true
+    },
+    "cover_and_button_go_in_over_the_bolt": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.0
+      },
+      "passed": true
+    },
+    "cap_pressed_on_with_its_tongues_bent": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.041
+      },
+      "passed": true
+    },
+    "cap_held_when_lifted_0_2_mm3": {
+      "value": 0.0561,
+      "passed": true
+    },
+    "cap_drives_the_button_pushed_0_2_mm3": {
+      "value": 0.1563,
+      "passed": true
+    },
+    "cap_pressed_down_0_15_rests_on_the_shoulder_mm3": {
+      "value": 0.24,
+      "passed": true
+    },
+    "cap_pressed_down_0_15_clear_of_the_cover": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.05
+      },
+      "passed": true
+    },
+    "cap_within_the_housing_along_the_rim_mm": {
+      "value": {
+        "cap": [
+          -8.9,
+          8.9
+        ],
+        "housing": [
+          -10.03,
+          10.03
+        ]
+      },
+      "passed": true
+    },
+    "tongue_bend_at_its_barb_mm": {
+      "value": {
+        "needed_mm": 0.2,
+        "bent_at_the_barb_mm": 0.33,
+        "bent_at_the_end_of_the_barb_nearest_the_root_mm": 0.241
+      },
+      "passed": true
+    },
+    "button_one_valid_solid_closed_mesh_size_mm": {
+      "value": [
+        4.2,
+        8.0,
+        5.05
+      ],
+      "passed": true
+    },
+    "cap_one_valid_solid_closed_mesh_size_mm": {
+      "value": [
+        9.1,
+        11.0,
+        1.55
+      ],
+      "passed": true
+    }
+  },
+  "estimated": {
+    "tongue_strain_once_pct": 1.89,
+    "cover_snap_strain_once_pct_from_plate_24": 3.17,
+    "note": "Simple beam estimates. Plate 24's cover snap strain (about 3.2 %) was estimated for PETG; PLA Tough+ is stiffer and may whiten or crack there."
+  },
+  "size_mm": {
+    "cap": [
+      9.1,
+      11.0,
+      1.2
+    ],
+    "cap_top_with_ribs": 7.65,
+    "along_the_rim": 20.06,
+    "beyond_the_5_mm_rim": 5.2
+  }
+}

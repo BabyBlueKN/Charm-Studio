@@ -2,10 +2,21 @@
   "status": "Research proposal of 16 December 2026. Not a standard, not used by the program, nothing printed.",
   "units": "mm",
   "lock6": {
-    "tip": -2.1, "travel": 3.6, "width": 3.2, "play": 0.28,
-    "floor": 1.56, "top": 2.88, "roofGap": 0.36,
-    "stop": 7.05, "leaf": 0.68, "root": 0.8, "rise": 0.72,
-    "ramp": 1.25, "preload": 0.24, "pitch": 20, "follower": 8.45
+    "tip": -2.1,
+    "travel": 3.6,
+    "width": 3.2,
+    "play": 0.28,
+    "floor": 1.56,
+    "top": 2.88,
+    "roofGap": 0.36,
+    "stop": 7.05,
+    "leaf": 0.68,
+    "root": 0.8,
+    "rise": 0.72,
+    "ramp": 1.25,
+    "preload": 0.24,
+    "pitch": 20,
+    "follower": 8.45
   },
   "notch": {
     "depth": 0.7,
@@ -1057,5 +1068,30 @@
     "crossTaper": 0.15,
     "sunk": 0.2,
     "floorGap": 0.1
+  },
+  "cap6": {
+    "note": "Plate 26: plate 24's slide (cartridge5) with a wide cap that snaps onto the button's post. Assumed design values, mm.",
+    "capGap": 0.2,
+    "capThick": 1.2,
+    "capLong": 11.0,
+    "capInset": 0.2,
+    "capEdge": 0.8,
+    "shoulder": 0.1,
+    "post": 1.4,
+    "postTop": 7.2,
+    "holeGap": 0.1,
+    "tongue": 0.7,
+    "slit": 0.6,
+    "tongueRoot": -1.0,
+    "endGap": 0.45,
+    "barb": 0.3,
+    "barbHigh": 0.35,
+    "barbFrom": 2.4,
+    "barbTo": 3.8,
+    "barbGap": 0.05,
+    "pocketGap": 0.15,
+    "rib": 0.6,
+    "ribHigh": 0.35,
+    "flex": 0.45
   }
 }

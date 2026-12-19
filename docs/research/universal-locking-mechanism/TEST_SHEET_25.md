@@ -1,5 +1,7 @@
 # Plate 25 | Push the bolt straight in
 
+> **Dropped on 18 December 2026; do not print.**
+
 See [what it is](30-ROBUST_LOCK.md). Bench test only. No dough. Not printed yet. Bambu Studio predicts **18 minutes and 1.36 g** of Bambu PETG HF [C].
 
 ![Plate 25](figures/lock6.png)

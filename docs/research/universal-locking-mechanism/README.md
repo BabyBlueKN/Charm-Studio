@@ -12,9 +12,9 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **Plate 23 tried on 18 December ([results](TEST_SHEET_23.md)):** the knob failed (hard to print, turns past its stop and draws the bolt back; weak cover) and is dropped. The slide's cover barely stays in: its short end walls need to be thicker and its catch bigger. The lower bolt window works great. Codex is reviewing and optimizing the slide (LK-03).
 
-**Print next: [plate 24](29-SLIDE_V5.md)**, Codex's stronger slide (LK-03): cover end walls 0.75 → 1.10, hooks 0.28 → 0.52 deep with a flat catching top, catch 0.18 → 0.42, travel about 3.1 after play; 20.1 along the rim. A straight test rim with two housings and one spare of each part: 25 minutes, 3.9 g of PETG. [Test sheet 24](TEST_SHEET_24.md).
+**Print next: [plate 26](31-CAP_BUTTON.md)**: plate 24's stronger slide with a wide cap (9.1 by 11) snapped onto the button, riding over the cover, so the thumb gets a big grip without a wider housing (the owner's idea). Straight test rim, two housings, one spare of each part: 26 minutes, 4.15 g of PLA Tough+. [Test sheet 26](TEST_SHEET_26.md). Plate 24 ([Codex's stronger slide](29-SLIDE_V5.md)) is the same slide without the cap.
 
-**Also ready: [plate 25](30-ROBUST_LOCK.md)**, Codex's push bolt (LK-04): one loose part, the click and holding springs built into the rim, no cover or glue; 20 along the rim, 5.2 beyond it when open. Its click is light and its first fit fiddly (see the review). 18 minutes, 1.36 g of PETG. [Test sheet 25](TEST_SHEET_25.md).
+**Dropped: [plate 25](30-ROBUST_LOCK.md)**, Codex's push bolt (LK-04), set aside by the owner before printing in favour of a wide cap on plate 24's button.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
