@@ -60,6 +60,11 @@ function pointInRing(p: Vec2, r: Ring): boolean {
   return inside;
 }
 
+/** After edge validation, containment is the only way two holes can overlap. */
+export function nestedHoles(holes: Ring[]): boolean {
+  return holes.some((h, i) => holes.some((other, j) => i !== j && pointInRing(h[0]!, other)));
+}
+
 export interface ValidationReport {
   valid: boolean;
   crossings: number;
@@ -90,11 +95,21 @@ export function validateRegions(rs: Region[]): ValidationReport {
   });
   if (bad) issues.push({ severity: 'error', code: 'degenerate', message: `${bad} ring${bad === 1 ? ' is' : 's are'} degenerate (fewer than 3 points, zero area, or invalid numbers).` });
 
+  return validateEdges(rings, issues, true);
+}
+
+/** A stroke has no winding requirement and may have two free ends. */
+export function simpleStroke(points: Ring, closed: boolean): boolean {
+  const report = validateEdges([points], [], closed);
+  return report.valid && !report.touchings;
+}
+
+function validateEdges(rings: Ring[], issues: Issue[], closed: boolean): ValidationReport {
   // Segments, bucketed on a grid sized to the mean segment length.
   const segs: Seg[] = [];
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, total = 0;
   rings.forEach((r, ri) => {
-    for (let i = 0; i < r.length; i++) {
+    for (let i = 0; i < r.length - (closed ? 0 : 1); i++) {
       const a = r[i]!, b = r[(i + 1) % r.length]!;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       segs.push({ ax: a[0], ay: a[1], bx: b[0], by: b[1], ring: ri, idx: i, len });
@@ -129,7 +144,7 @@ export function validateRegions(rs: Region[]): ValidationReport {
           const s = segs[i]!, t = segs[j]!;
           if (s.ring === t.ring) {
             const n = rings[s.ring]!.length;
-            const adjacent = Math.abs(s.idx - t.idx) === 1 || Math.abs(s.idx - t.idx) === n - 1;
+            const adjacent = Math.abs(s.idx - t.idx) === 1 || (closed && Math.abs(s.idx - t.idx) === n - 1);
             if (adjacent) continue;
           }
           const key = i < j ? `${i},${j}` : `${j},${i}`;
