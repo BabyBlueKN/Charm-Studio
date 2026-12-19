@@ -1,7 +1,8 @@
+import { join } from 'node:path';
 import type { IncomingMessage } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { expect, it } from 'vitest';
-import { chatCommand, devChatEnabled, localDevRequest } from '../../chatServer';
+import { chatCommand, claudeCommand, devChatEnabled, localDevRequest } from '../../chatServer';
 import { codexCommand } from '../../redrawServer';
 
 it('defaults to chat only on a loopback listener and respects explicit overrides', () => {
@@ -60,4 +61,22 @@ it.skipIf(!installed)('also checks installed Codex exec help for CLI drift', ({ 
   if ((result.error as NodeJS.ErrnoException)?.code === 'ENOENT') skip();
   expect(result.status).toBe(0);
   checkFlags(result.stdout);
+});
+
+it('finds Claude Code on Windows without a shell', () => {
+  const env = { USERPROFILE: 'C:\\Users\\me', APPDATA: 'C:\\Users\\me\\AppData\\Roaming' };
+  const native = join(env.USERPROFILE, '.local', 'bin', 'claude.exe');
+  const js = join(env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');
+  expect(claudeCommand(env, 'win32', p => p === native)).toEqual({ command: native, args: [] });
+  expect(claudeCommand(env, 'win32', p => p === js)).toEqual({ command: process.execPath, args: [js] });
+  expect(claudeCommand(env, 'win32', () => false)).toEqual({ command: 'claude', args: [] });
+  expect(claudeCommand(env, 'linux', () => true)).toEqual({ command: 'claude', args: [] });
+  expect(claudeCommand({ ...env, CHARM_CLAUDE: 'D:\\c\\cli.js' }, 'win32', () => true)).toEqual({ command: process.execPath, args: ['D:\\c\\cli.js'] });
+  expect(claudeCommand({ CHARM_CLAUDE: 'D:\\c\\claude.exe' }, 'win32')).toEqual({ command: 'D:\\c\\claude.exe', args: [] });
+  // The chosen path reaches the chat command, which still passes no credentials through.
+  const probe = chatCommand('Claude', true, { ...env, CHARM_CLAUDE: 'D:\\c\\claude.exe', ANTHROPIC_API_KEY: 'private' });
+  expect(probe.command).toBe('D:\\c\\claude.exe');
+  expect(probe.args).toEqual(['auth', 'status', '--json']);
+  expect(probe.env).not.toHaveProperty('ANTHROPIC_API_KEY');
+  expect(probe.env).not.toHaveProperty('CHARM_CLAUDE');
 });
