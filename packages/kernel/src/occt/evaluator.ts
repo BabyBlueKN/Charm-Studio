@@ -1,3 +1,4 @@
+import { buildFitCoupon } from './fitCoupon';
 import { lockPart } from './duolock';
 import { duolockParts } from './duolockParts';
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
@@ -409,7 +410,7 @@ export class Evaluator {
     let key: string | null = null;
     if (n) {
       if (n.kind === 'primitive') {
-        key = 'p' + hashString(stableStringify({ k: n.primitive, p: n.params }));
+        key = 'p' + hashString(stableStringify({ k: n.primitive, p: n.params, fit: n.fitStep }));
       } else if (n.kind === 'profile') {
         key = 'o' + regionsHash(n.regions) + ':' + n.height;
       } else if (n.kind === 'stamp') {
@@ -490,7 +491,7 @@ export class Evaluator {
     try {
       let shape!: Shape3D;
       if (n.kind === 'primitive') {
-        shape = buildPrimitive(n.primitive, n.params);
+        shape = n.fitStep === undefined ? buildPrimitive(n.primitive, n.params) : buildFitCoupon(n.fitStep);
       } else if (n.kind === 'profile') {
         shape = buildProfile(n.regions, n.height);
       } else if (n.kind === 'text') {
