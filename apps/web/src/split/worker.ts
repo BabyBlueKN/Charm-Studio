@@ -66,6 +66,8 @@ export interface ObjectCutData {
   /** Of filling and connecting: objects left as they were cut, as they lie in the surface; why nothing could be changed, in words. */
   unfilled?: number;
   failed?: string | null;
+  /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
+  skipped?: { index: number; why: string }[];
 }
 /** `room`: the other parts that were changed, by the name they had. */
 export interface RepairData { part: PartData; addedMm3: number; room: { from: string; part: PartData; removedMm3: number }[] }
@@ -413,7 +415,8 @@ const api = {
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+    const skipped: { index: number; why: string }[] = [];
+    const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
     const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
@@ -425,7 +428,7 @@ const api = {
         ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down } }),
       };
     });
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }) }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */

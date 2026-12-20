@@ -16,7 +16,7 @@ import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import { cleanWords } from './clean';
+import { cleanWords, skippedWords } from './clean';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
@@ -630,13 +630,18 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const also = new Map<string, ModelPart>();
   if ('object' in step) {
     const clean = step.fill !== undefined || step.connector ? { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm } : null;
-    const { parts, blocked, unfilled, failed } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage)));
+    const { parts, blocked, unfilled, failed, skipped } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
     stored = step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
     if (clean) {
       said = cleanWords(parts.filter((p) => p.chosen).map((p) => p.clean), clean.fill, clean.kind !== 'none', unfilled ?? 0, failed ?? null);
       warn = !!failed;
+    }
+    if (skipped?.length) {
+      // The others are made; the ones that could not be cut stay with the rest, and that is said.
+      said = `${said ?? 'Split off.'} ${skippedWords(skipped, Array.isArray(step.object) ? step.object.length : 1)}`;
+      warn = true;
     }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
     const base = parts.find((p) => !p.chosen)!;

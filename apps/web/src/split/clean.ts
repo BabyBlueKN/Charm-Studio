@@ -12,6 +12,12 @@ export function connectorLine(c: PartClean): string {
   return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}`;
 }
 
+/** Colours of a split by colour that could not be cut out. `asked`: how many were asked for. */
+export function skippedWords(skipped: readonly { index: number; why: string }[], asked: number): string {
+  const which = skipped.map((s) => s.index + 1).join(', ').replace(/, (\d+)$/, ' and $1'), one = skipped.length === 1;
+  return `${one ? `Colour ${which}` : `Colours ${which}`} of ${asked} could not be cut out, so ${one ? 'it stays' : 'they stay'} with the rest: ${skipped[0]!.why.replace(/, so nothing was cut\./, '.').replace(/ Choose a little more or less and try again\./, '')}`;
+}
+
 const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;
 /** What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. */
 export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null): string {

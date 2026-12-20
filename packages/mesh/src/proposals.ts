@@ -153,15 +153,27 @@ function separate(engine: Engine, mesh: Local, on: Uint8Array, stage?: (stage: O
 }
 
 /** Keep each colour together even if it occurs on opposite sides. Every
- * cut is checked before its remainder can be used in the next cut. */
-export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void): ObjectPart[] {
-  const parts: ObjectPart[] = [];
+ * cut is checked before its remainder can be used in the next cut.
+ * A colour that cannot be cut out stays with the rest and the others are
+ * still made: `skipped` (when given) gets its place in `masks` and why.
+ * Without `skipped`, or when no colour can be cut, the first reason is thrown. */
+export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void, skipped?: { index: number; why: string }[]): ObjectPart[] {
+  const parts: ObjectPart[] = [], failed: { index: number; why: string }[] = [];
   let rest = mesh;
-  for (const text of masks) {
-    const cut = separate(engine, rest, unpackChoice(rest, text), stage);
+  for (const [index, text] of masks.entries()) {
+    let cut: ObjectPart[];
+    try {
+      cut = separate(engine, rest, unpackChoice(rest, text), stage);
+    } catch (e) {
+      if (!(e instanceof MeshError) || !skipped) throw e;
+      failed.push({ index, why: e.message });
+      continue;
+    }
     const group = concat(cut.filter((p) => p.chosen).map((p) => p.mesh));
     rest = concat(cut.filter((p) => !p.chosen).map((p) => p.mesh));
     parts.push({ mesh: group, chosen: true, volumeMm3: volume(group) });
   }
+  if (!parts.length && failed.length) throw new MeshError('cut-failed', failed[0]!.why);
+  skipped?.push(...failed);
   return [{ mesh: rest, chosen: false, volumeMm3: volume(rest) }, ...parts];
 }

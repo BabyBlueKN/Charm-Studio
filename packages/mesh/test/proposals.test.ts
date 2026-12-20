@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, colourGroups, connect, cutColours, jointPicks, loadEngine, regionTree } from '../src/index';
+import { checkMesh, colourGroups, connect, cutColours, jointPicks, loadEngine, packChoice, regionTree } from '../src/index';
 import { sphere } from './shapes';
 
 function figure(n: number) {
@@ -53,4 +53,20 @@ it('keeps a thin stripe with its surroundings even when it has a large area', ()
   });
   expect(colourGroups(mesh, rgb, 6, 2, 0.2)).toHaveLength(2);
   expect(colourGroups(mesh, rgb, 6, 2, 0.4)).toHaveLength(1);
+});
+
+it('still makes the other colours when one cannot be cut out, and says which', async () => {
+  const engine = await loadEngine(), mesh = connect(sphere(20, 36));
+  const top = Uint8Array.from(mesh.source, (_, t) => Number([0, 1, 2].reduce((v, k) => v + mesh.positions[3 * mesh.indices[3 * t + k]! + 2]! / 3, 0) > 10));
+  // One triangle alone is nothing that can be cut out.
+  const speck = Uint8Array.from(mesh.source, (_, t) => Number(t === top.indexOf(0)));
+  const skipped: { index: number; why: string }[] = [];
+  const parts = cutColours(engine, mesh, [packChoice(mesh, speck), packChoice(mesh, top)], undefined, skipped);
+  expect(parts.map((p) => p.chosen)).toEqual([false, true]);
+  expect(skipped.map((s) => s.index)).toEqual([0]);
+  expect(skipped[0]!.why.length).toBeGreaterThan(10);
+  for (const { mesh: part } of parts) expect(checkMesh(engine, part).issues).toEqual([]);
+  // As before for a caller that does not ask: the reason is thrown. And when nothing can be cut, also for one that does.
+  expect(() => cutColours(engine, mesh, [packChoice(mesh, speck), packChoice(mesh, top)])).toThrow();
+  expect(() => cutColours(engine, mesh, [packChoice(mesh, speck)], undefined, [])).toThrow();
 });

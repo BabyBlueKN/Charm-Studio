@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, connectorLine } from './clean';
+import { cleanWords, connectorLine, skippedWords } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -22,5 +22,11 @@ describe('words for a clean split', () => {
     expect(cleanWords([plug], true, false, 0, null)).toBe('Split off. The hidden sides are filled.');
     expect(cleanWords([{ filled: false, connectors: [], why: 'small', supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got no connector: too small for one.');
     expect(cleanWords([plug], true, true, 0, 'There is nothing to fill here.')).toBe('Split off, but it could not be filled and connected: There is nothing to fill here.');
+  });
+
+  it('says which colours could not be cut out', () => {
+    const why = 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.';
+    expect(skippedWords([{ index: 2, why }], 6)).toBe('Colour 3 of 6 could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
+    expect(skippedWords([{ index: 0, why }, { index: 2, why }, { index: 4, why }], 6)).toMatch(/^Colours 1, 3 and 5 of 6 could not be cut out, so they stay with the rest: /);
   });
 });

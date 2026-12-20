@@ -272,6 +272,9 @@ function holds({ sure, island, areaMm2 }: Skin, mine: Uint8Array, mesh: Local, c
 }
 
 /** Whether every island of the choice ended up on its own side, but for a little. */
+/** An island of the object smaller than this share of it is a speck. */
+const SPECK = 0.01;
+
 function matches({ sure, island, islands }: Skin, mine: Uint8Array, parts: readonly { mesh: Local; chosen: boolean }[]): boolean {
   const right = new Float64Array(islands), wrong = new Float64Array(islands);
   for (const { mesh, chosen } of parts) mesh.source.forEach((s, t) => {
@@ -280,8 +283,14 @@ function matches({ sure, island, islands }: Skin, mine: Uint8Array, parts: reado
   const side = new Uint8Array(islands);
   mine.forEach((yes, t) => { side[island[t]!] = yes; });
   const all = side.reduce((sum, yes, i) => sum + (yes ? right[i]! + wrong[i]! : 0), 0);
-  // The rest of a model is large: what is taken along from it is measured against the object.
-  return side.every((yes, i) => wrong[i]! <= (yes ? 0.1 * (right[i]! + wrong[i]!) : 0.05 * all));
+  // The rest of a model is large: what is taken along from it is measured against the object. So are specks of the object, together: on a
+  // painted model a colour has many, of a few mm2, and one that stays with the rest is no reason to refuse the whole cut.
+  let specks = 0;
+  return side.every((yes, i) => {
+    const size = right[i]! + wrong[i]!;
+    if (yes && size < SPECK * all) return (specks += wrong[i]!) <= 0.05 * all;
+    return wrong[i]! <= (yes ? 0.1 * size : 0.05 * all);
+  });
 }
 
 const areaOf = ({ positions, indices }: TriMesh): number => {
