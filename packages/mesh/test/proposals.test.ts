@@ -79,13 +79,14 @@ it('leaves a small eye of several colours with the rest, keeps a large one as on
     const front = y! < 0;
     rgb.set(front && eye < 1.2 ? [255, 255, 255] : front && eye < 3 ? [10, 10, 10] : front && eye < 6 ? [250, 250, 250] : front && cheek < 5 ? [220, 40, 40] : front && speck < 1.6 ? [220, 40, 40] : [40, 90, 220], 3 * t);
   });
-  const plain = colourGroups(mesh, rgb, 6, 2, 0.4), notes = { nested: 0, merged: 0, ignored: 0 }, small = { nested: 0, merged: 0, ignored: 0 };
-  // The eye is about 110 mm2: below 400 it is not split; below 50 it counts as large and comes off as one part.
-  const left = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, small);
-  expect(left).toHaveLength(2);
-  expect(small.ignored).toBe(1);
-  const inRest = unpackChoice(mesh, left[0]!.object);
-  mesh.source.forEach((_, t) => { const [x, y, z] = at(t); if (y! < 0 && Math.hypot(x! - 8, z! - 6) < 5.5) expect(inRest[t]).toBe(1); });
+  const plain = colourGroups(mesh, rgb, 6, 2, 0.4), notes = { nested: 0, merged: 0, whole: 0 }, small = { nested: 0, merged: 0, whole: 0 };
+  // The eye is about 110 mm2: below 400 it is not split by its colours and comes off whole, last; below 50 it is a part of its colour.
+  const whole = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, small);
+  expect(whole).toHaveLength(3);
+  expect(small.whole).toBe(1);
+  expect(whole.at(-1)!.whole).toBe(true);
+  const inWhole = unpackChoice(mesh, whole.at(-1)!.object);
+  mesh.source.forEach((_, t) => { const [x, y, z] = at(t); if (y! < 0 && Math.hypot(x! - 8, z! - 6) < 5.5) expect(inWhole[t]).toBe(1); });
   const made = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 50 }, notes);
   // As colours: blue, white, black and red. As parts: blue (the rest), the eye (white, with its pupil and light), the cheek.
   expect(plain).toHaveLength(4);
@@ -110,7 +111,7 @@ it('joins two small patches side by side once, rather than letting them swap col
     const x = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]!]! / 3, 0), y = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 1]! / 3, 0);
     rgb.set(x < 30 ? [40, 90, 220] : y < 0 ? [220, 40, 40] : [40, 200, 60], 3 * t);
   });
-  const notes = { nested: 0, merged: 0, ignored: 0 }, made = colourGroups(mesh, rgb, 6, 0.1, 0.1, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
+  const notes = { nested: 0, merged: 0, whole: 0 }, made = colourGroups(mesh, rgb, 6, 0.1, 0.1, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
   // The small ball is one colour now, as one part: it touches nothing else, so it cannot go with the rest.
   expect(notes.merged).toBe(1);
   expect(made).toHaveLength(2);
@@ -141,7 +142,7 @@ it('puts the colour that covers the most once the specks are gone first, as the 
 it('keeps two small patches that together are large enough as one part, instead of letting both go', () => {
   // A red disc, too small alone, with a green one half on its edge: together they are large enough to be a part.
   const { mesh, rgb, at } = painted(192, (x, y, z) => (y < 0 && Math.hypot(x - 0.8, z) < 2 ? GREEN : y < 0 && Math.hypot(x + 1, z) < 3 ? RED : BLUE));
-  const notes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 1 }, notes);
+  const notes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 1 }, notes);
   expect(groups).toHaveLength(2);
   const part = unpackChoice(mesh, groups[1]!.object);
   mesh.source.forEach((_, t) => { const [x, y, z] = at(t); if (y < 0 && Math.hypot(x + 1, z) < 2.4) expect(part[t]).toBe(1); });
@@ -150,10 +151,28 @@ it('keeps two small patches that together are large enough as one part, instead 
 it('still finds an eye on a part that was cut, where faces of the cut touch its pupil', () => {
   const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6);
   const { mesh, rgb, at } = painted(96, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : BLUE), (x, y, z) => y < 0 && x > 8 && Math.abs(z - 6) < 0.5);
-  const notes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
+  const notes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
   expect(notes.nested).toBeGreaterThanOrEqual(1);
-  expect(notes.ignored).toBe(1);
-  expect(groups).toHaveLength(1);
-  const rest = unpackChoice(mesh, groups[0]!.object);
-  mesh.source.forEach((s, t) => { const [x, y, z] = at(t); if (s >= 0 && y < 0 && eye(x, z) < 5.5) expect(rest[t]).toBe(1); });
+  expect(notes.whole).toBe(1);
+  expect(groups).toHaveLength(2);
+  const inEye = unpackChoice(mesh, groups[1]!.object);
+  mesh.source.forEach((s, t) => { const [x, y, z] = at(t); if (s >= 0 && y < 0 && eye(x, z) < 5.5) expect(inEye[t]).toBe(1); });
+});
+
+it('takes two eyes off together as one part, each with all its colours, apart from a large patch of the same white', () => {
+  const eye = (x: number, z: number, cx: number) => Math.hypot(x - cx, z - 8);
+  // Two eyes (white, black pupil) on the front, and a large white band on the back: the band is a part of its own, not with the eyes.
+  const { mesh, rgb, at } = painted(160, (x, y, z) => {
+    const e = y < 0 ? Math.min(eye(x, z, -6), eye(x, z, 6)) : 99;
+    return e < 1.8 ? [10, 10, 10] : e < 4 ? [250, 250, 250] : y > 8 ? [250, 250, 250] : BLUE;
+  });
+  const notes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
+  expect(notes.whole).toBe(2);
+  expect(groups.map((g) => !!g.whole)).toEqual([false, false, true]);
+  const eyes = unpackChoice(mesh, groups[2]!.object), band = unpackChoice(mesh, groups[1]!.object);
+  mesh.source.forEach((_, t) => {
+    const [x, y, z] = at(t), e = Math.min(eye(x, z, -6), eye(x, z, 6));
+    if (y < 0 && e < 3.5) expect(eyes[t]).toBe(1);
+    if (y > 9) { expect(band[t]).toBe(1); expect(eyes[t]).toBe(0); }
+  });
 });

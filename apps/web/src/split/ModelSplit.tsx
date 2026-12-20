@@ -305,10 +305,11 @@ function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: Conne
  * The owner's review of a split by colour, before anything is cut: each colour part can stay on the body, and several can be joined as
  * one part (the eyes and the mouth) and split apart again. Part 1, the largest colour, is the body.
  */
-function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[] }[]; plan?: { leave: number[]; joins: number[][] }; blocked: boolean }) {
+function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[]; whole?: boolean }[]; plan?: { leave: number[]; joins: number[][] }; blocked: boolean }) {
   const [picked, setPicked] = useState<number[]>([]), units = unitsOf(groups.length, plan);
   const swatch = (i: number) => <span key={i} className="swatch" style={{ background: `rgb(${groups[i]!.rgb.join(',')})` }} aria-hidden />;
   const named = (m: number[]) => (m.length === 1 ? `Part ${m[0]! + 1}` : `Parts ${m.slice(0, -1).map((i) => i + 1).join(', ')} and ${m.at(-1)! + 1}, as one`);
+  const about = (m: number[]) => (m.some((i) => groups[i]!.whole) ? <small>small things of several colours, such as the eyes, each whole</small> : null);
   const chosen = picked.filter((i) => units.some((u) => u.members[0] === i && !u.left));
   return (
     <>
@@ -318,7 +319,7 @@ function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[] }[]; 
           const first = u.members[0]!, name = named(u.members);
           return (
             <li key={u.members.join('+')} data-testid="colour-part" className={u.left ? 'left' : ''}>
-              <label className="check"><input type="checkbox" checked={chosen.includes(first)} disabled={blocked || u.left} aria-label={`Choose ${name} to join`} data-testid="colour-pick" onChange={(e) => setPicked(e.target.checked ? [...picked, first] : picked.filter((i) => i !== first))} />{u.members.map(swatch)}<span>{name}{u.left && <small>stays on the body</small>}</span></label>
+              <label className="check"><input type="checkbox" checked={chosen.includes(first)} disabled={blocked || u.left} aria-label={`Choose ${name} to join`} data-testid="colour-pick" onChange={(e) => setPicked(e.target.checked ? [...picked, first] : picked.filter((i) => i !== first))} />{u.members.map(swatch)}<span>{name}{about(u.members)}{u.left && <small>stays on the body</small>}</span></label>
               {u.members.length > 1 && <button type="button" className="btn" disabled={blocked} aria-label={`Split ${name} apart`} data-testid="colour-split" onClick={() => splitColours(first)}>Split apart</button>}
               <button type="button" className="btn" disabled={blocked} aria-pressed={u.left} aria-label={u.left ? `Cut off ${name} after all` : `Leave ${name} on the body`} data-testid="colour-leave" onClick={() => { leaveColour(first, !u.left); setPicked(picked.filter((i) => i !== first)); }}>{u.left ? 'Cut off' : 'Leave on body'}</button>
             </li>

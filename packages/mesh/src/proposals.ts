@@ -99,13 +99,16 @@ export interface PartSizes {
   /** A patch smaller than this, or narrower than `widthMm` on average, is too small to be a part of its own: it joins its neighbour. */
   leastMm2: number;
   widthMm: number;
-  /** A thing of several colours close together (one patch with others inside it) smaller than this is not split: it stays with the rest. */
+  /**
+   * A thing of several colours close together (one patch with others inside it) smaller than this is not split by its colours: all such
+   * things together, as the eyes, come off as one part, each with all its colours.
+   */
   clusterMm2: number;
 }
 export interface GroupNotes {
-  /** Small things of several colours that are not split by colour, as an eye: they stay with the rest. */
-  ignored: number;
-  /** Patches that lie inside another patch: with a small one they stay with the rest (`ignored`), with a large one they come off with it. */
+  /** Small things of several colours that are not split by colour, as an eye: together they come off as one part, each whole. */
+  whole: number;
+  /** Patches that lie inside another patch: they come off with it. */
   nested: number;
   /** Patches too small to be a part: they come off with the colour around them. */
   merged: number;
@@ -162,7 +165,7 @@ function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
  * be a part joins the patch it shares the most edge with. Changes `of`; gives back how many patches each rule moved.
  */
 function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes): GroupNotes {
-  const notes = { nested: 0, merged: 0, ignored: 0 }, several = new Uint8Array(of.length);
+  const notes = { nested: 0, merged: 0, whole: 0 }, several = new Uint8Array(of.length);
   for (let round = 0; round < 6; round++) {
     const { patch, list } = patchesOf(mesh, of);
     // Inside out: the smallest first, so a light in a pupil in an eye ends with the eye.
@@ -197,12 +200,13 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
       } else if (taker[i]) several[t] = 1;
     }
   }
-  // A small thing of several colours close together, such as an eye, is not split by its colours: it stays with the rest, all of it.
+  // A small thing of several colours close together, such as an eye, is not split by its colours: all such things come off together as
+  // one part (both eyes), each with all its colours. They are marked WHOLE, apart from every colour, and are never taken in elsewhere.
   {
     const { patch, list } = patchesOf(mesh, of), small = list.map((me) => me.colour !== main && me.area < sizes.clusterMm2), has = new Uint8Array(list.length);
     for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && several[t]) has[patch[t]!] = 1;
-    notes.ignored = list.filter((_, i) => small[i] && has[i]).length;
-    for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && small[patch[t]!] && has[patch[t]!]) of[t] = main;
+    notes.whole = list.filter((_, i) => small[i] && has[i]).length;
+    for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && small[patch[t]!] && has[patch[t]!]) of[t] = WHOLE;
   }
   // Too small to be a part. Not the main colour's patches: they stay, as the rest.
   // One after another, the smallest first: two small patches side by side join once, rather than both taking the other's colour.
@@ -214,7 +218,7 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
     let joined = 0;
     for (const i of order) {
       const me = list[i]!;
-      if (me.colour === main || root(i) !== i) continue;
+      if (me.colour === main || me.colour === WHOLE || root(i) !== i) continue;
       if (area[i]! >= sizes.leastMm2 && 2 * area[i]! >= sizes.widthMm * edge[i]!) continue;
       const to = [...next[i]!].map(([j, l]) => [root(j), l] as const).filter(([k]) => k !== i), by = new Map<number, number>();
       for (const [k, l] of to) by.set(k, (by.get(k) ?? 0) + l);
@@ -234,6 +238,13 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
   return notes;
 }
 
+/** In `of`: the small things of several colours, as the eyes, that come off together as one part. Not a colour of the palette. */
+const WHOLE = 254;
+
+/**
+ * The parts of a split by colour: the main colour first (the rest), then one per colour, then, `whole`, the small things of several
+ * colours together, shown in the colour that covers the most of them.
+ */
 export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
   // A cut face has no paint. Give it no vote in the palette, and let
   // unpackChoice fill it from the surrounding rim when the cut is replayed.
@@ -250,13 +261,20 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
     const made = asParts(mesh, of, main, parts);
     if (notes) Object.assign(notes, made);
   }
-  return [main, ...colours.map((_, i) => i).filter((i) => i !== main)].flatMap((i) => {
+  const groups: { rgb: [number, number, number]; object: string; whole?: true }[] = [main, ...colours.map((_, i) => i).filter((i) => i !== main)].flatMap((i) => {
     const { rgb } = colours[i]!;
     if (!of.includes(i)) return [];
     const mask = of.map((c) => Number(c === i));
     if (!mesh.source.some((s, t) => s >= 0 && mask[t])) return [];
     return [{ rgb, object: packChoice(mesh, mask) }];
   });
+  if (of.includes(WHOLE)) {
+    const mask = of.map((c) => Number(c === WHOLE)), seen = new Float64Array(colours.length);
+    let k = 0;
+    mesh.source.forEach((s, t) => { if (s === -1) return; if (mask[t]) seen[palette.of[k]!]! += triangleArea(mesh.positions, mesh.indices, t); k++; });
+    groups.push({ rgb: colours[seen.indexOf(Math.max(...seen))]!.rgb, object: packChoice(mesh, mask), whole: true });
+  }
+  return groups;
 }
 
 /** A planar colour boundary can be capped directly if the whole skin on

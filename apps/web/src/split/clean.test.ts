@@ -38,8 +38,8 @@ describe('words for a clean split', () => {
 
   it('says what the grouping by colour did', () => {
     expect(groupWords(undefined)).toBe('');
-    expect(groupWords({ nested: 0, merged: 0, ignored: 0 })).toBe('');
-    expect(groupWords({ nested: 4, merged: 1, ignored: 2 })).toBe(' 2 small things of several colours, such as an eye, are not split and stay with the rest. One patch is too small to be a part and goes with the colour around it.');
+    expect(groupWords({ nested: 0, merged: 0, whole: 0 })).toBe('');
+    expect(groupWords({ nested: 4, merged: 1, whole: 2 })).toBe(' 2 small things of several colours, such as the eyes, are not split by their colours: they come off together as one part, each whole. One patch is too small to be a part and goes with the colour around it.');
   });
 });
 
