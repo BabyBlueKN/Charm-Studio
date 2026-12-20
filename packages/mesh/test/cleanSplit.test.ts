@@ -4,6 +4,7 @@ import type { Manifold } from 'manifold-3d';
 import { checkMesh, cleanSplit, connect, cutObject, hollowPart, loadEngine, pegParts, volume, wayOf, type CleanSizes, type CleanSplit, type Engine, type ObjectPart, type TriMesh } from '../src/index';
 import { triangleArea } from '../src/topology';
 import { overlapping } from '../src/cleanSplit';
+import { concat } from '../src/cut';
 import { TriTree } from '../src/tree';
 
 let engine: Engine;
@@ -254,43 +255,25 @@ describe('a clean split', () => {
   });
 });
 
-it('finds parts that lie in one another, but not a film of rounding along a seam', () => {
-  const cube = (x: number, size = 10): Local => meshOf(engine.Manifold.cube([size, size, size]).translate([x, 0, 0]), 2.5);
-  // Side by side, touching: nothing shared.
-  expect(overlapping(engine, [cube(0), cube(10)])).toBeNull();
-  // One 1 mm into the other: 100 mm3 shared.
-  expect(overlapping(engine, [cube(0), cube(20), cube(9)])).toEqual([0, 2]);
-  // 0.004 mm into each other over a whole 10 by 10 mm side: 0.4 mm3, far over the limit of volume, but a film no thicker than rounding.
-  expect(overlapping(engine, [cube(0), cube(9.996)])).toBeNull();
-  // The same film with a 1 by 1 mm peg going 1 mm deep from it, all one lump: thin on the whole, but the peg is real.
-  const low = meshOf(engine.Manifold.cube([50, 50, 10]), 2.5);
-  const high = (peg: boolean): Local => meshOf((peg ? engine.Manifold.cube([48, 48, 10]).add(engine.Manifold.cube([1, 1, 1.1]).translate([24, 24, -1])) : engine.Manifold.cube([48, 48, 10])).translate([1, 1, 9.996]), 2.5);
-  expect(overlapping(engine, [low, high(false)])).toBeNull();
-  expect(overlapping(engine, [low, high(true)])).toEqual([0, 1]);
-  // Two pegs, one on each, nearly in one place: their faces lie close to both parts, but they share 0.97 mm3 under the film.
+it('finds parts that a cut made lie in one another, not what the shells of the model already shared', () => {
   const box = (at: [number, number, number], size: [number, number, number]) => engine.Manifold.cube(size).translate(at);
-  const film = box([0, 0, 9.996], [53, 50, 0.004]);
-  const a = meshOf(box([0, 0, 0], [50, 50, 10]).add(film).add(box([51, 24, 9], [1, 1, 1])), 2.5);
-  const b = meshOf(box([1, 1, 9.996], [48, 48, 10]).add(film).add(box([51.015, 24, 9.015], [1, 1, 1])), 2.5);
-  expect(overlapping(engine, [a, b])).toEqual([0, 1]);
-  // Shallow and coarse: a pyramid 0.1 mm high on a film, two of them nearly in one place, and a thin rib, each as few triangles as can be.
   const plain = (m: Manifold): Local => { const q = m.getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
-  const pyramid = (x: number) => engine.Manifold.cylinder(0.1, 6, 0, 4).translate([25 + x, 25, 9.896]);
-  expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10])), plain(box([1, 1, 9.996], [48, 48, 10]).add(pyramid(0)))])).toEqual([0, 1]);
-  expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10]).add(film).add(pyramid(0))), plain(box([1, 1, 9.996], [48, 48, 10]).add(film).add(pyramid(0.01)))])).toEqual([0, 1]);
-  expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10])), plain(box([1, 1, 9.996], [48, 48, 10]).add(box([5, 5, 9], [0.03, 10, 1])))])).toEqual([0, 1]);
-  // A rib 0.03 mm thick turned to lie along the slant of the cube that takes the faces in: still found.
-  const turn = (m: Manifold) => m.rotate([0, -35.26438968, 45]);
-  expect(overlapping(engine, [plain(turn(box([0, 0, 0], [50, 50, 10]))), plain(turn(box([1, 1, 9.996], [48, 48, 10]).add(box([5, 5, 9], [0.03, 10, 1]))))])).toEqual([0, 1]);
-  // A curved film of very many triangles cannot be shown to be only a film in a moment: taken as parts in one another, quickly.
-  const bowl = (lift: number) => engine.Manifold.cube([40, 40, 10]).refineToLength(0.8).warp((v) => { v[2] += (v[2] > 5 ? lift : 0) + 0.006 * ((v[0] - 20) ** 2 + (v[1] - 20) ** 2); });
+  const both = (a: Local, b: Local): Local => concat([a, b]);
+  // One shell, cut in two: nothing shared.
+  const ball = engine.Manifold.sphere(20, 96), half = box([-30, -30, 0], [60, 60, 30]);
+  const top = meshOf(ball.intersect(half)), bottom = meshOf(ball.subtract(half));
+  expect(overlapping(engine, meshOf(ball), [bottom, top])).toBe(false);
+  // The top half with a 1 by 1 by 1 mm peg into the bottom one: made by the cut, found.
+  expect(overlapping(engine, meshOf(ball), [bottom, meshOf(ball.intersect(half).add(box([0, 0, -1], [1, 1, 1.5])))])).toBe(true);
+  // Two painted shells meeting on a curved seam, 0.004 mm into each other over the whole of it: as they were, so not the cut's doing.
+  const bowl = (lift: number) => engine.Manifold.cube([40, 40, 10]).refineToLength(0.8).warp((v) => { v[2] += lift + 0.006 * ((v[0] - 20) ** 2 + (v[1] - 20) ** 2); });
+  const low = plain(bowl(0)), high = plain(bowl(9.996)), whole = both(low, high);
   const started = performance.now();
-  expect(overlapping(engine, [plain(bowl(0)), plain(bowl(0).translate([0, 0, 9.996]))])).toEqual([0, 1]);
-  expect(performance.now() - started).toBeLessThan(20_000);
-  // A film with a round hole and a slant, many triangles: still only a film.
-  const holed = (m: Manifold) => m.subtract(engine.Manifold.cylinder(30, 8, 8, 48).translate([25, 25, 0]));
-  expect(overlapping(engine, [meshOf(holed(box([0, 0, 0], [50, 50, 10]))), meshOf(holed(box([1, 1, 9.99999], [48, 48, 10])).warp((v) => { v[2] += 1e-4 * v[0]; }))])).toBeNull();
+  expect(overlapping(engine, whole, [low, high])).toBe(false);
+  expect(performance.now() - started).toBeLessThan(10_000);
+  // The same, with a peg going 1 mm from the upper shell into the lower: found.
+  expect(overlapping(engine, whole, [low, plain(bowl(9.996).add(box([20, 20, 9], [1, 1, 1.5])))])).toBe(true);
   // A part that cannot be made a solid cannot be measured: never taken as fine.
-  const open = { ...cube(30), indices: cube(30).indices.slice(3) };
-  expect(() => overlapping(engine, [cube(0), open])).toThrow(/could not be checked/);
+  const open = { ...top, indices: top.indices.slice(3) };
+  expect(() => overlapping(engine, meshOf(ball), [bottom, open])).toThrow(/could not be checked/);
 });

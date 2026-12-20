@@ -9,7 +9,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
 import type { Local, Own } from './cut';
-import { withSolids, type Engine } from './engine';
+import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
 import { connect, edges, triangleArea, volume, volumes } from './topology';
@@ -126,6 +126,7 @@ export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectP
         const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours, leave));
         return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
       } catch (e) {
+        if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
         // Whatever went wrong, the split itself stays.
         why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
         if (--tries <= 0) return plain(why);
@@ -378,28 +379,43 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   if (done.some((p) => !(p.volumeMm3 > 0))) throw new MeshError('cut-failed', 'Filling and connecting would leave nothing of a part.');
 
   /* ---- no two parts in one place ---- */
-  // Each part may be closed and still lie in another: then they would not go together. As they were cut they do not, so only a pair
-  // of which one was changed is looked at, and only where their boxes meet: one more cut for each such pair of bodies.
+  // Filling and connecting may not make two parts share more space than they did as they were cut: then they would not go together.
+  // What they shared as cut (a film of rounding where the model's own shells meet) stays as it was. Only a pair of which one was
+  // changed is looked at, and only where their boxes meet.
   const kept = new Map<number, Manifold[]>(), bodies = (i: number): Manifold[] => {
     let s = kept.get(i);
     if (!s) {
       const mine = objects.filter((o) => o.part === i).map((o) => o.now);
       try {
         s = i === rest ? [base] : mine.length ? mine : others[i] ? [others[i].solid] : [reserved.get(i) ?? solidOf(engine, own, parts[i]!.mesh, [])];
-      } catch {
+      } catch (e) {
+        if (isFatal(e)) throw e;
         s = []; // a part that the cut left with a flaw, and that was not touched here
       }
       kept.set(i, s);
     }
     return s;
   };
+  const cut = new Map<number, Manifold | null>(), asCut = (i: number): Manifold | null => {
+    if (!cut.has(i)) {
+      try {
+        cut.set(i, i === rest ? B0 : solidOf(engine, own, parts[i]!.mesh, []));
+      } catch (e) {
+        if (isFatal(e)) throw e;
+        cut.set(i, null);
+      }
+    }
+    return cut.get(i)!;
+  };
   const touched = parts.map((p, i) => (i === rest ? base !== B0 : p.chosen ? objects.some((o) => o.part === i && o.now !== o.was) : !!others[i]));
   for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
     if (!touched[i] && !touched[k]) continue;
     let shared = 0;
+    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += own(a.intersect(b)).volume();
     const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3));
-    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += sharedMm3(engine, own, a, b, most - shared);
     if (shared <= most) continue;
+    const a = asCut(i), b = asCut(k), was = a && b && meet(a.boundingBox(), b.boundingBox()) ? own(a.intersect(b)).volume() : 0;
+    if (shared - was <= most) continue;
     // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
     const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
     throw new PartFailed(blame ?? null);
@@ -520,65 +536,25 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
 
 /** Whether two boxes have room in common. */
 /**
- * What two solids share that would keep them from going together, mm3: only lumps thicker than `FILM_MM`. A film along a seam, left by
- * rounding where both were cut, is no thicker than that, however long the seam, and does not count.
+ * Do parts cut from `whole` share more space than the shells of `whole` did, by more than rounding: then the cut made two parts lie in
+ * one another, and they would not go together. Shells of the model that already met or overlapped (a film of rounding where painted
+ * pieces touch) are as they were, and are not the cut's doing: the check of the model on opening says so when they do more than touch.
+ * A part that cannot be made a solid cannot be measured, and is never taken as fine: that throws.
  */
-function sharedMm3(engine: Engine, own: Own, a: Manifold, b: Manifold, budget: number): number {
-  let mm3 = 0;
-  const thin: Manifold[] = [];
-  for (const l of own(a.intersect(b)).decompose().map(own)) {
-    if (2 * l.volume() > FILM_MM * l.surfaceArea()) mm3 += l.volume();
-    else thin.push(l);
-  }
-  // Thin on the whole is not thin everywhere: a wide film with a point that goes deep is one lump. Looked at only when it could matter.
-  if (mm3 > budget || mm3 + thin.reduce((n, l) => n + l.volume(), 0) <= budget) return mm3;
-  for (const l of thin.sort((p, q) => q.volume() - p.volume())) {
-    if (mm3 > budget) break;
-    if (deepIn(engine, own, l)) mm3 += l.volume();
-  }
-  return mm3;
-}
-
-/** A thin lump with more triangles than this, made lighter, is not taken in face by face (that can take minutes): it is not taken as a film. */
-const MOST_FILM_TRIANGLES = 2000;
-
-/**
- * Is a lump deeper than a film anywhere: what is left of it when every face goes in by half of `FILM_MM`. A film is gone then, however
- * wide, bent or holed; a peg or a rib is not, however its faces are cut into triangles. The cube that takes the faces in reaches half of
- * `FILM_MM` along its slant, so in every direction anything as thick as `FILM_MM` stays (along an axis a film counts as one up to 0.58 of
- * that). The lump is first made lighter by a twentieth of a film, so the answer is sure to that much. A lump too large to work out this
- * way in a moment is taken as deep: cut from one sound model, parts share no such film, and a split that cannot be shown to fit is not made.
- */
-function deepIn(engine: Engine, own: Own, lump: Manifold): boolean {
-  // As a solid of its own (without what each triangle came from, which would keep every one of them), made lighter.
-  const light = own(own(lump.asOriginal()).simplify(FILM_MM / 20));
-  if (light.numTri() > MOST_FILM_TRIANGLES) return true;
-  const side = FILM_MM / Math.sqrt(3), tool = own(engine.Manifold.cube([side, side, side], true));
-  return !own(light.minkowskiDifference(tool)).isEmpty();
-}
-
-/**
- * Of parts cut from one model: the first two that lie in one another more than rounding along a seam, or null. A part that cannot be
- * made a solid cannot be measured, and is never taken as fine: that throws.
- */
-export function overlapping(engine: Engine, parts: readonly Local[]): [number, number] | null {
+export function overlapping(engine: Engine, whole: Local, parts: readonly Local[]): boolean {
   return withSolids((own) => {
-    const solids = parts.map((p) => {
+    const solid = (m: Local): Manifold => {
       try {
-        return solidOf(engine, own, p, []);
+        return solidOf(engine, own, m, []);
       } catch (e) {
-        // The cutting library itself failing (out of memory) is said as it is, so the app can start it again.
-        if (e instanceof Error && /unreachable|aborted\(|memory|allocation/i.test(e.message)) throw e;
+        if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
         throw new MeshError('cut-failed', 'The parts could not be checked against each other. Split the model another way.');
       }
-    });
-    for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
-      const a = solids[i]!, b = solids[k]!;
-      if (!meet(a.boundingBox(), b.boundingBox())) continue;
-      const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(a.volume(), b.volume()));
-      if (sharedMm3(engine, own, a, b, most) > most) return [i, k];
-    }
-    return null;
+    };
+    // Space shared among solids: all of them on their own, less all of them together.
+    const shared = (list: Manifold[]): number => list.reduce((n, q) => n + q.volume(), 0) - (list.length > 1 ? own(engine.Manifold.union(list)).volume() : list[0]?.volume() ?? 0);
+    const before = shared(solid(whole).decompose().map(own)), after = shared(parts.map(solid));
+    return after - before > OVERLAP_MM3;
   });
 }
 

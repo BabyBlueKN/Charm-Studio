@@ -161,7 +161,8 @@ const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promi
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
 /** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
-const BROKEN = /unreachable|aborted\(|memory access out of bounds|allocation failed|out of memory/i;
+// The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
+const BROKEN = /unreachable|aborted\(|memory access out of bounds|table index is out of bounds|allocation failed|out of memory/i;
 const fatal = (e: unknown): boolean => e instanceof Lost || (e instanceof Error && BROKEN.test(e.message));
 const words = (e: unknown): string => (e instanceof Error ? (OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
 function fail(e: unknown): void {
@@ -256,6 +257,11 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (get().phase === 'opening') {
       giveUp();
       toast(words(e), 'error', 8000);
+    } else if (fatal(e)) {
+      // Broken while the model was being made ready (its check, its kept cuts): closed, so nothing can change what is stored.
+      remaking = 0;
+      toast(`${words(e)} The model was closed; its cuts stay stored. Open it again, perhaps after closing other tabs.`, 'error', 10000);
+      giveUp();
     } else fail(e);
   }
 }
@@ -297,12 +303,14 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
 
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
 export async function resizeModel(tallMm: number, turns: number): Promise<void> {
-  if (get().busy || get().now.cuts.length) return;
+  if (get().busy || get().now.cuts.length || !desk) return;
   const me = session;
-  // Cuts that could not be made again belong to the old size.
-  set({ rest: [] });
   try {
-    if (await settle(tallMm, turns)) keep();
+    // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
+    if (await settle(tallMm, turns)) {
+      set({ rest: [] });
+      keep();
+    }
   } catch (e) {
     if (me === session) fail(e);
   }
