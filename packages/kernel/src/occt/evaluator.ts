@@ -860,8 +860,10 @@ export class Evaluator {
           for (const v of raw.positions) far = Math.max(far, Math.abs(v));
           tooFar(name, far);
         }
-        // A mesh used again was welded already.
-        const welded = like || req.nodes[id]?.kind === 'mesh' ? raw : weldMesh(raw.positions, raw.indices);
+        // A mesh used again was welded already. A painted mesh keeps its triangles exactly, one colour each
+        // (welded when it was opened); every other mesh is welded here as before.
+        const painted = ((n) => n?.kind === 'mesh' && !!n.paint)(req.nodes[id]);
+        const welded = like || painted ? raw : weldMesh(raw.positions, raw.indices);
         if (reused.has(item)) meshed.set(item, welded);
         if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
         return { id, name, color, positions: welded.positions, indices: welded.indices };

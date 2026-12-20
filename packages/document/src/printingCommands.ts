@@ -137,7 +137,11 @@ export const printingCommands = {
         if (n?.kind === 'mesh' && n.paint && colour !== undefined) {
           n.paint.colours[colour]!.filamentId = target.id;
           n.filamentId = n.paint.colours[0]!.filamentId;
-        } else if (n) n.filamentId = target.id;
+        } else if (n) {
+          // One filament for the whole part: every colour of a painted mesh prints in it.
+          for (const c of n.kind === 'mesh' ? n.paint?.colours ?? [] : []) c.filamentId = target.id;
+          n.filamentId = target.id;
+        }
       }
     });
     return target.id;

@@ -50,3 +50,20 @@ test('Bambu whole triangle paint follows reversed triangle order on reflection',
   });
   expect(read3mf(data).shapes[0]!.rgb).toEqual(Uint8Array.of(17,34,51,204,221,255,17,34,51));
 });
+
+const bambu = (extruders: Record<string, number>, objects: string, items: string) => zipSync({
+  'Metadata/project_settings.config': strToU8(JSON.stringify({ filament_colour: ['#FFFFFF', '#FF0000'] })),
+  'Metadata/model_settings.config': strToU8(Object.entries(extruders).map(([id, e]) => `<object id="${id}"><metadata key="extruder" value="${e}"/></object>`).join('')),
+  '3D/3dmodel.model': strToU8(`<model><resources>${objects}</resources><build>${items}</build></model>`),
+});
+const tri = (id: number) => `<object id="${id}"><mesh><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><triangle v1="0" v2="1" v3="2"/></mesh></object>`;
+
+test('a Bambu file in one filament with nothing painted opens without colours, as before', () => {
+  const { shapes } = read3mf(bambu({ 1: 1, 2: 1 }, tri(1) + tri(2), '<item objectid="1"/><item objectid="2"/>'));
+  expect(shapes.map((s) => s.rgb)).toEqual([undefined, undefined]);
+});
+
+test('a Bambu file with parts in two filaments keeps each part\'s filament colour', () => {
+  const { shapes } = read3mf(bambu({ 1: 1, 2: 2 }, tri(1) + tri(2), '<item objectid="1"/><item objectid="2"/>'));
+  expect(shapes.map((s) => [...s.rgb!])).toEqual([[255, 255, 255], [255, 0, 0]]);
+});

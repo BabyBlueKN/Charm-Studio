@@ -139,6 +139,8 @@ export function read3mf(bytes: Uint8Array) {
   const main = models.get(root);
   if (!main?.items.length) throw Error('No build items in 3D/3dmodel.model.');
   const shapes: Shape[] = [];
+  let ownColours = false;
+  const slotsUsed = new Set<number>();
   let triangles = 0, vertices = 0, visits = 0;
   function visit(a: Attr, path: string, parent: Matrix4, depth: number, owner = a.objectid!) {
     if (++visits > 100000 || depth > 64) throw Error('Too many nested 3MF parts.');
@@ -161,6 +163,8 @@ export function read3mf(bytes: Uint8Array) {
     const shape: Shape = { name: obj.name, positions, indices };
     const slot = assigned.get(owner + '/' + a.objectid) ?? assigned.get(owner + '/') ?? 1;
     const fallback = rgb(spools[slot-1]);
+    if (obj.rgb.length) ownColours = true;
+    slotsUsed.add(slot);
     if (obj.rgb.length || fallback !== undefined) {
       const out = new Uint8Array(indices.length);
       for (let t = 0; t < indices.length/3; t++) {
@@ -175,5 +179,7 @@ export function read3mf(bytes: Uint8Array) {
     shapes.push(shape);
   }
   for (const item of main.items) visit(item, root, new Matrix4(), 0);
+  // A file in one filament with nothing painted opens as before, without colours.
+  if (!ownColours && slotsUsed.size < 2) for (const s of shapes) delete s.rgb;
   return { shapes, ignored };
 }
