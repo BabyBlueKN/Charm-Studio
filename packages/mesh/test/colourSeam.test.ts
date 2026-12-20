@@ -1,6 +1,6 @@
 /** The seam of a cut along a painted edge: a round patch on a ball, painted triangle by triangle, so that its edge is a line of steps. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkMesh, connect, cutColours, cutObject, loadEngine, packChoice, triangleArea, volume, type Engine, type ObjectPart, type TriMesh } from '../src/index';
+import { checkMesh, cleanSplit, connect, cutColours, cutObject, loadEngine, packChoice, triangleArea, volume, type CleanSizes, type Engine, type ObjectPart, type TriMesh } from '../src/index';
 import { sphere } from './shapes';
 
 let engine: Engine;
@@ -69,6 +69,12 @@ function slivers(parts: readonly ObjectPart[], on: Uint8Array): number {
   for (const { mesh, chosen } of parts) mesh.source.forEach((s, t) => { if (s >= 0 && (on[s] === 1) !== chosen) area += triangleArea(mesh.positions, mesh.indices, t); });
   return area;
 }
+/** Skin on all parts that shows as chosen (1) or as the rest (0), mm2. */
+function shown(parts: readonly ObjectPart[], on: Uint8Array, yes: number): number {
+  let area = 0;
+  for (const { mesh } of parts) mesh.source.forEach((s, t) => { if (s >= 0 && on[s] === yes) area += triangleArea(mesh.positions, mesh.indices, t); });
+  return area;
+}
 const solid = (m: TriMesh) => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
 /** Closed parts that make up the model again and do not run into each other. */
 function expectSound(m: Local, parts: readonly ObjectPart[]): void {
@@ -102,16 +108,38 @@ describe('a smooth seam', () => {
     // Never more than a triangle from the edge that was chosen.
     const { lines, longestMm } = edgeOf(m, on);
     for (const [a, b] of seamOf(smooth[0]!.mesh)) for (const q of [a, b]) expect(Math.min(...lines.map((l) => toLine(q, l)))).toBeLessThan(longestMm);
-    // Triangles keep the colour they had, so where the line cuts a step off, a sliver of the other colour stays: a little of the patch in all.
-    const all = on.reduce((sum, yes, t) => sum + (yes ? triangleArea(m.positions, m.indices, t) : 0), 0);
-    expect(slivers(smooth, on)).toBeLessThan(0.15 * all);
+    // The skin on each side of the seam shows the colour of its part: no sliver of the other colour between the steps and the line. Along
+    // the steps, as before, the cut leaves some.
+    expect(slivers(steps, on)).toBeGreaterThan(0.3);
+    expect(slivers(smooth, on)).toBe(0);
     expect(smooth.every((p) => p.mesh.source.every((s) => s >= -1 && s < on.length))).toBe(true);
+    // What a piece of skin is shown as is the triangle it lies on, or one beside it, no further than two triangles away.
+    for (const { mesh } of smooth) mesh.source.forEach((s, t) => {
+      if (s >= 0) expect(Math.hypot(...middle(mesh, t).map((v, k) => v - middle(m, s)[k]!))).toBeLessThan(2 * longestMm);
+    });
+    // And all of the skin is still there, each colour with the area that was painted, but for what the line moved.
+    const painted = (yes: number): number => on.reduce((sum, v, t) => sum + (v === yes ? triangleArea(m.positions, m.indices, t) : 0), 0);
+    expect(Math.abs(shown(smooth, on, 1) - painted(1))).toBeLessThan(0.02 * painted(1));
+    expect(Math.abs(shown(smooth, on, 0) - painted(0))).toBeLessThan(0.02 * painted(1));
   });
 
   it('gives the same parts every time', () => {
     const m = connect(sphere(R, 24)), on = patch(m, 0.6), a = cutObject(engine, m, on, undefined, null, true).parts, b = cutObject(engine, m, on, undefined, null, true).parts;
     expect(b.map((p) => [...p.mesh.positions])).toEqual(a.map((p) => [...p.mesh.positions]));
     expect(b.map((p) => [...p.mesh.indices])).toEqual(a.map((p) => [...p.mesh.indices]));
+    // With the same colours: a split made again from what was kept shows as it did.
+    expect(b.map((p) => [...p.mesh.source])).toEqual(a.map((p) => [...p.mesh.source]));
+  });
+
+  it('shows nothing otherwise when the seam is not asked to be smooth', () => {
+    // Every piece of skin is still shown as the triangle it was cut from: it lies on it.
+    const m = connect(sphere(R, 24)), on = patch(m, 0.6), x = m.indices;
+    for (const { mesh } of cutObject(engine, m, on).parts) mesh.source.forEach((s, t) => {
+      if (s < 0) return;
+      const c = middle(mesh, t), a = point(m, x[3 * s]!), u = point(m, x[3 * s + 1]!).map((v, k) => v - a[k]!), w = point(m, x[3 * s + 2]!).map((v, k) => v - a[k]!), d = c.map((v, k) => v - a[k]!);
+      const dot = (q: number[], r: number[]): number => q[0]! * r[0]! + q[1]! * r[1]! + q[2]! * r[2]!, det = dot(u, u) * dot(w, w) - dot(u, w) ** 2, g = (dot(d, u) * dot(w, w) - dot(d, w) * dot(u, w)) / det, h = (dot(d, w) * dot(u, u) - dot(d, u) * dot(u, w)) / det;
+      expect(Math.min(g, h, 1 - g - h)).toBeGreaterThan(-1e-3);
+    });
   });
 
   it('leaves a seam that was smooth already where it was', () => {
@@ -143,6 +171,10 @@ describe('a smooth seam', () => {
     expect(parts).toHaveLength(3);
     expectSound(m, parts);
     expect(roughness(parts[1]!.mesh, 0.5).lengthMm).toBeLessThan(1.04 * 2 * Math.PI * R * Math.sin(0.5));
+    // Each part shows its own colour and no other: the rest first, then the colours as they were asked for.
+    parts.forEach(({ mesh }, i) => mesh.source.forEach((s, t) => {
+      if (s >= 0 && masks.findIndex((on) => on[s]) + 1 !== i) throw new Error(`part ${i} shows triangle ${t} in the colour of part ${masks.findIndex((on) => on[s]) + 1}`);
+    }));
   });
 
   it('takes no longer on 400,000 triangles in three colours', () => {
@@ -154,4 +186,31 @@ describe('a smooth seam', () => {
     for (const p of parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
     expect(after).toBeLessThan(1.25 * before);
   }, 240000);
+});
+
+describe('filling and connecting after a cut', () => {
+  const SIZES: CleanSizes = { fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] };
+  /** A body with a strip on its belly that stands out a little: so wide, so long and so high, of triangles with sides so long. */
+  const strip = (wide: number, long: number, high: number, edge: number): Local => {
+    const body = engine.Manifold.sphere(1, 96).scale([18, 18, 30]), q = body.add(body.intersect(engine.Manifold.cube([40, wide, long], true).translate([20, 0, 0])).translate([high, 0, 0])).refineToLength(edge).getMesh();
+    return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+  };
+  // Along the foot of the strip the seam runs a hair beside the crease, onto the skin of the body. Each of these left something without
+  // thickness there before: the strip a film of skin, the rest a crack along the old seam, or a wall between two pieces of the slant. Then
+  // nothing was filled and the strip got no connector. The first three with a smooth seam, the last without.
+  it.each([[5, 30, 1.2, 1.5, true], [8, 36, 1.5, 1.5, true], [5, 30, 1.5, 1.5, true], [5, 30, 0.8, 1.2, false]] as const)('fills under a raised strip %i wide, %i long, %f high and connects it', (wide, long, high, edge, smooth) => {
+    const m = strip(wide, long, high, edge), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => { const c = middle(m, t); return Number((c[0]! / 18) ** 2 + (c[1]! / 18) ** 2 + (c[2]! / 30) ** 2 > 1.004 && c[0]! > 0); });
+    const cut = cutObject(engine, m, on, undefined, null, smooth).parts, clean = cleanSplit(engine, m, cut, SIZES);
+    expect(clean.failed).toBeNull();
+    expect(clean.parts.map((p) => p.filled)).toEqual([true, true]);
+    expect(clean.parts[0]!.why).toBeNull();
+    expect(clean.parts[0]!.connectors.map((c) => c.kind)).toEqual(['bars']);
+    for (const p of clean.parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
+    // Together they are the model again, but for the gap around the connector, and do not run into each other.
+    const solids = clean.parts.map((p) => solid(p.mesh)), both = solids[0]!.intersect(solids[1]!);
+    expect(both.volume()).toBeLessThan(0.5);
+    expect(clean.parts.reduce((sum, p) => sum + p.volumeMm3, 0)).toBeGreaterThan(volume(m) - 0.01 * volume(m));
+    expect(clean.parts.reduce((sum, p) => sum + p.volumeMm3, 0)).toBeLessThan(volume(m) + 0.5);
+    for (const q of [...solids, both]) q.delete();
+  }, 60000);
 });

@@ -11,7 +11,7 @@ import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
-import { TriTree } from './tree';
+import { toTriangle, TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface ObjectPart { mesh: Local; volumeMm3: number; /** Belongs to what was chosen. */ chosen: boolean }
@@ -201,9 +201,11 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
     throw new MeshError('cut-failed', 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.');
   }
   if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Choose a little more or less and try again.`);
+  // Along a smooth seam the skin shows the colour of the part it is on: the seam is where the colours meet, not the steps beside it.
+  const shown = smooth ? shownAs(model, mine, hollow, skin, done, (t) => !source || source[model.source[t]!] !== -1) : null;
   return {
     parts: done
-      .map(({ mesh, chosen }) => ({ mesh: { ...mesh, source: mesh.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(mesh), chosen }))
+      .map(({ mesh, chosen }, i) => ({ mesh: { ...mesh, source: (shown?.[i] ?? mesh.source).map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(mesh), chosen }))
       .sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.volumeMm3 - a.volumeMm3),
     gates,
     blocked: false,
@@ -297,6 +299,60 @@ function matches({ sure, island, islands }: Skin, mine: Uint8Array, parts: reado
     const size = right[i]! + wrong[i]!;
     if (yes && size < SPECK * all) return (specks += wrong[i]!) <= 0.05 * all;
     return wrong[i]! <= (yes ? 0.1 * size : 0.05 * all);
+  });
+}
+
+/** So many triangles away from the one it was cut from, a piece of skin looks for one of its own side. */
+const SHOWN_RINGS = 12;
+
+/**
+ * For each part, what each of its triangles is shown as: the triangle of the model it was cut from, or, for skin that the seam left on the
+ * other side of the edge that was chosen, the nearest triangle of the side it is on now. So a sliver between the steps and the seam has
+ * the colour of its part. An island that went to the other side as a whole, such as a speck that stays with the rest, stays as it was
+ * painted. `real`: whether a triangle of the model can be shown as: not a face made by an earlier cut, which has no colour.
+ */
+function shownAs(model: Local, mine: Uint8Array, hollow: Uint8Array, { island, islands }: Skin, parts: readonly { mesh: Local; chosen: boolean }[], real: (t: number) => boolean): Int32Array[] {
+  const { positions: p, indices: x } = model, right = new Float64Array(islands), wrong = new Float64Array(islands);
+  for (const { mesh, chosen } of parts) mesh.source.forEach((s, t) => {
+    if (s >= 0 && !hollow[s]) ((mine[s] === 1) === chosen ? right : wrong)[island[s]!]! += triangleArea(mesh.positions, mesh.indices, t);
+  });
+  let near: Int32Array | undefined;
+  // Around a triangle of the model, ring by ring: the first triangles of the other side, and those one ring further.
+  const found = new Map<number, number[]>(), seen = new Int32Array(mine.length).fill(-1), others = (s: number): number[] => {
+    let list = found.get(s);
+    if (list) return list;
+    near ??= neighboursOf(x, p.length / 3);
+    found.set(s, (list = []));
+    seen[s] = s;
+    let ring = [s], last = SHOWN_RINGS;
+    for (let round = 0; round < last && ring.length; round++) {
+      const next: number[] = [];
+      for (const t of ring) for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0 || seen[o] === s) continue;
+        seen[o] = s;
+        next.push(o);
+        if (mine[o] !== mine[s] && !hollow[o] && real(o)) list.push(o);
+      }
+      if (list.length) last = Math.min(last, round + 2);
+      ring = next;
+    }
+    return list;
+  };
+  return parts.map(({ mesh, chosen }) => {
+    const { positions: q, indices: y } = mesh;
+    let out: Int32Array | undefined;
+    mesh.source.forEach((s, t) => {
+      if (s < 0 || hollow[s] || (mine[s] === 1) === chosen || wrong[island[s]!]! > right[island[s]!]!) return;
+      const a = 3 * y[3 * t]!, b = 3 * y[3 * t + 1]!, c = 3 * y[3 * t + 2]!, cx = (q[a]! + q[b]! + q[c]!) / 3, cy = (q[a + 1]! + q[b + 1]! + q[c + 1]!) / 3, cz = (q[a + 2]! + q[b + 2]! + q[c + 2]!) / 3;
+      let best = -1, least = Infinity;
+      for (const o of others(s)) {
+        const d = toTriangle(p, x[3 * o]!, x[3 * o + 1]!, x[3 * o + 2]!, cx, cy, cz);
+        if (d < least) [best, least] = [o, d];
+      }
+      if (best >= 0) (out ??= mesh.source.slice())[t] = best;
+    });
+    return out ?? mesh.source;
   });
 }
 
