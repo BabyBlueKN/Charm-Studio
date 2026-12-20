@@ -45,3 +45,21 @@
   .st-layout main { min-height: 260px; }
   .st-layout aside:first-child { max-height: 180px; }
 }
+.st-studio details { padding: 8px 0; overflow-wrap: anywhere; }
+.st-studio summary { cursor: pointer; font-weight: 600; }
+.st-studio textarea, .st-studio fieldset { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); }
+.st-studio textarea { min-height: 100px; color: inherit; background: var(--bg); }
+.st-studio pre { white-space: pre-wrap; font-size: 12px; }
+.st-layout main { justify-content: safe center; }
+.st-editor { width: 100%; max-width: 960px; }
+.st-strip, .st-tools { display: flex; align-items: center; gap: 8px 16px; justify-content: center; flex-wrap: wrap; }
+.st-strip figure { width: 20%; margin: 4px 0; font-size: 12px; }
+.st-strip img { width: 100%; height: 8vh; object-fit: contain; }
+.st-compare { width: 100%; height: 32vh; touch-action: none; }
+.st-tools label { margin: 0; font-size: 13px; }
+.st-tools label input:not([type=checkbox]), .st-tools select { width: auto; max-width: 215px; }
+.st-tools label input[type=number] { width: 86px; }
+.st-tools button.st-primary { width: auto; margin: 2px; }
+.st-layout [data-status] { font-size: 13px; margin: 6px 0; }
+.st-layout [data-status=fail] b { color: #d85446; }
+.st-layout [data-status=warn] b { color: #b17c19; }

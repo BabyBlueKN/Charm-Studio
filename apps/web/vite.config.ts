@@ -11,9 +11,10 @@ function productionCsp(): Plugin {
     name: 'charm-studio-production-csp',
     apply: 'build',
     transformIndexHtml(html) {
-      const dev = "connect-src 'self' ws: http://localhost:*";
+      const dev = "connect-src 'self' ws: http://localhost:* https://api.runpod.ai https://*.proxy.runpod.net";
       if (!html.includes(dev)) throw new Error('index.html CSP changed: update the production CSP plugin');
-      return html.replace(dev, "connect-src 'self'");
+      // RunPod direct mode (local use) and Pod gateways are the only remote GPU origins.
+      return html.replace(dev, "connect-src 'self' https://api.runpod.ai https://*.proxy.runpod.net");
     },
   };
 }
