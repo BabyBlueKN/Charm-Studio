@@ -102,6 +102,34 @@ class Gateway(unittest.TestCase):
         self.assertIn("RuntimeError", error)
         self.assertNotIn("secret", error)
 
+    def test_box_is_off_unless_set_and_takes_only_plain_names(self):
+        import os
+        import tempfile
+
+        def put(name, data, token=TOKEN):
+            request = urllib.request.Request(self.base + "/box/" + name, data=data, method="PUT")
+            request.add_header("Authorization", "Bearer " + token)
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                return error.code
+
+        os.environ.pop("CHARM_BOX", None)
+        self.assertEqual(put("a.jpg", b"x"), 404)
+        with tempfile.TemporaryDirectory() as box:
+            os.environ["CHARM_BOX"] = box
+            try:
+                self.assertEqual(put("a.jpg", b"x", token="u" * 40), 401)
+                self.assertEqual(put("a.jpg", b"picture"), 201)
+                self.assertEqual(self.call("/box/a.jpg"), (200, b"picture"))
+                self.assertEqual(self.call("/box/a.jpg", token=None)[0], 401)
+                for name in ("..%2Fa.jpg", ".hidden.glb", "a.sh", "A.glb"):
+                    self.assertEqual(put(name, b"x"), 404, name)
+                self.assertEqual(os.listdir(box), ["a.jpg"])
+            finally:
+                os.environ.pop("CHARM_BOX", None)
+
     def test_options_are_bounded_and_unknown_ones_refused(self):
         self.assertEqual(pipeline.check_options({})["heightMm"], 60)
         best, fast = pipeline.check_options({"quality": "best"}), pipeline.check_options({"quality": "fast"})

@@ -8,6 +8,8 @@ bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_T
     GET  /jobs/<id>           -> {"status": "queued|working|done|failed", ...}
     GET  /jobs/<id>/model.glb -> the model once; it is deleted after it is sent
     GET  /health              -> {"model", "revision", "loaded", "busy"}
+    PUT  /box/<name>          -> stores a file in CHARM_BOX (model comparisons only; off when unset)
+    GET  /box/<name>          -> sends it back
 
 Every request needs "Authorization: Bearer <CHARM_GATEWAY_TOKEN>". Pictures and models live only
 in memory, are never logged, and are dropped after download or after RESULT_TTL seconds. One job
@@ -22,6 +24,7 @@ import hmac
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -31,6 +34,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 21_000_000  # 15 MB picture as base64 plus room for options
+BOX_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]{0,80}\.(glb|png|jpg|json|txt)$")
 RESULT_TTL = 1800
 MAX_JOBS = 8
 
@@ -111,6 +115,15 @@ def remove_this_pod():
         print("idle: cannot remove the Pod by itself (no runpodctl or RUNPOD_POD_ID); remove it in RunPod", flush=True)
 
 
+def box_path(name: str) -> str | None:
+    """A file in the comparison box, or None when the box is off or the name is not allowed."""
+    box = os.environ.get("CHARM_BOX")
+    if not box or not BOX_NAME.match(name):
+        return None
+    os.makedirs(box, exist_ok=True)
+    return os.path.join(box, name)
+
+
 def make_handler(state: State):
     class Handler(BaseHTTPRequestHandler):
         server_version = "charm-image-to-3d"
@@ -141,6 +154,12 @@ def make_handler(state: State):
             parts = [p for p in self.path.split("?")[0].split("/") if p]
             if parts == ["health"]:
                 return self.reply(200, {**state.generator.info(), "busy": state.busy()})
+            if len(parts) == 2 and parts[0] == "box":
+                path = box_path(parts[1])
+                if not path or not os.path.isfile(path):
+                    return self.reply(404, {"error": "no such file"})
+                with open(path, "rb") as file:
+                    return self.reply(200, file.read(), "application/octet-stream")
             if len(parts) in (2, 3) and parts[0] == "jobs":
                 with state.lock:
                     job = state.jobs.get(parts[1])
@@ -155,6 +174,24 @@ def make_handler(state: State):
                     del state.jobs[parts[1]]
                 return self.reply(200, glb, "model/gltf-binary")
             self.reply(404, {"error": "not found"})
+
+        def do_PUT(self):
+            if not self.gate():
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            if not 0 < length <= MAX_BODY:
+                return self.reply(413, {"error": "too large"})
+            data = self.rfile.read(length)
+            parts = [p for p in self.path.split("?")[0].split("/") if p]
+            path = box_path(parts[1]) if len(parts) == 2 and parts[0] == "box" else None
+            if not path:
+                return self.reply(404, {"error": "not found"})
+            with open(path, "wb") as file:
+                file.write(data)
+            self.reply(201, {"stored": parts[1]})
 
         def do_POST(self):
             if not self.gate():
@@ -192,8 +229,10 @@ def main():
 
     generator = Generator()
     state = State(generator, token, float(os.environ.get("CHARM_IDLE_MINUTES", "20")))
-    # Load the models now, so the first picture does not wait for them.
-    threading.Thread(target=generator.load, daemon=True).start()
+    # Load the models now, so the first picture does not wait for them. CHARM_PRELOAD=0 keeps the
+    # GPU free for the model comparison scripts in compare/.
+    if os.environ.get("CHARM_PRELOAD", "1") != "0":
+        threading.Thread(target=generator.load, daemon=True).start()
     port = int(os.environ.get("CHARM_PORT", "8000"))
     print(f"charm image-to-3d gateway on port {port}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), make_handler(state)).serve_forever()
