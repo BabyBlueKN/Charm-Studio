@@ -41,6 +41,23 @@ if os.environ.get("DINOV3_DIR"):  # Meta's checkpoint, converted; not the gated 
             return hub_model.from_pretrained(os.environ["DINOV3_DIR"], *args, **kwargs)
 
     features.DINOv3ViTModel = LocalDinoV3
+
+
+def extract_features(self, image):
+    """TRELLIS.2's feature extraction with the names transformers 5 uses (rotary_emb, model.layer);
+    the repo's own code uses the transformers 4 names (rope_embeddings, layer)."""
+    import torch.nn.functional as F
+
+    model = self.model
+    image = image.to(model.embeddings.patch_embeddings.weight.dtype)
+    hidden = model.embeddings(image, bool_masked_pos=None)
+    position = (model.rotary_emb if hasattr(model, "rotary_emb") else model.rope_embeddings)(image)
+    for layer in (model.model.layer if hasattr(model, "model") else model.layer):
+        hidden = layer(hidden, position_embeddings=position)
+    return F.layer_norm(hidden, hidden.shape[-1:])
+
+
+features.DinoV3FeatureExtractor.extract_features = extract_features
 picture, out = sys.argv[1], sys.argv[2]
 image = Image.open(picture)
 if image.mode != "RGBA" or image.getchannel("A").getextrema()[0] == 255:
