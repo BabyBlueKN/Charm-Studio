@@ -35,6 +35,7 @@ import { designs, keepBeforeLeaving, openedDesign } from './designs';
 import { fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
+import { turnedDown, wayUpWorker } from './wayUp';
 import { lengths } from './units';
 
 const sel = () => useApp.getState().selection;
@@ -349,6 +350,38 @@ export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; norma
   if (!n) return;
   const t = placementOnFace(exact.point, exact.normal, lb, [...n.transform.mirror]);
   run('Place on face', () => commands.setTransform(docStore, id, t));
+}
+
+/** Turn one part so it needs the least support and set it on the plate (W-24a). Cookie parts keep the standard's positions. */
+export async function bestWayUpSelection(): Promise<void> {
+  const label = 'Best way up';
+  const ids = topLevelSelection(project(), editableSelection());
+  if (ids.length !== 1) return toast('Select one part first.', 'warning');
+  const id = ids[0]!;
+  const kind = project().nodes[id]?.kind;
+  if (kind === 'stamp' || kind === 'cutter' || kind === 'handle' || kind === 'lockPart') {
+    return toast('Cookie cutters, stamps and handles keep the way up from the Charm standard.', 'info');
+  }
+  const here = staysHere(label);
+  const ok = await kernel.whenIdle();
+  if (!here()) return;
+  if (!ok || !resultsAreCurrent()) return toast(partsNotReady(label, kernel.lastError), 'error', 7000);
+  const before = project();
+  try {
+    const [m] = await kernel.exportMeshes(before, [id]);
+    if (!m) return;
+    const { now, best } = await wayUpWorker().best(m.positions, m.indices);
+    if (!here() || project() !== before) return toast('The design changed meanwhile. Please try again.', 'warning');
+    const mm3 = (v: number) => `${Math.round(v).toLocaleString()} mm³`;
+    const same = now.down[0] * best.down[0] + now.down[1] * best.down[1] + now.down[2] * best.down[2] > 0.9999;
+    if (same) return toast(now.supportMm3 < 1 ? 'This part already prints without support this way up.' : `This is already the best way up: about ${mm3(now.supportMm3)} of support.`, 'info', 6000);
+    const n = project().nodes[id]!;
+    const t = turnedDown(n.transform, best.down, m.positions);
+    run(label, () => commands.setTransform(docStore, id, t));
+    toast(`Turned so it needs about ${mm3(best.supportMm3)} of support instead of ${mm3(now.supportMm3)}. An estimate: your printing program makes the supports. Undo puts it back.`, 'success', 8000);
+  } catch (e) {
+    toast(didNotWork(label, e), 'error');
+  }
 }
 
 /** Commit a gizmo drag as document commands. */
