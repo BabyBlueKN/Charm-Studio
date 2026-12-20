@@ -4,6 +4,7 @@
 # non-commercial research licences: comparison only.
 source "$(dirname "$0")/common.sh"
 REV=193e0502b5cb3eb5997ec457d5340e95d09b158e
+apt-get install -y -q libegl1 libgl1 libusb-1.0-0 > /dev/null  # open3d needs them
 cd "$CMP"
 [ -d TRELLIS ] || git clone -q --recurse-submodules https://github.com/microsoft/TRELLIS.git
 git -C TRELLIS checkout -q $REV

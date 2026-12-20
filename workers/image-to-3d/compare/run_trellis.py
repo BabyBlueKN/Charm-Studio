@@ -4,6 +4,10 @@ import json, os, sys, time
 os.environ.setdefault("ATTN_BACKEND", "xformers")
 os.environ.setdefault("SPCONV_ALGO", "native")
 sys.path.insert(0, "/workspace/charm-image-to-3d/compare/TRELLIS")
+import xformers.ops.fmha as fmha  # TRELLIS expects BlockDiagonalMask where older xformers kept it
+from xformers.ops.fmha.attn_bias import BlockDiagonalMask
+
+fmha.BlockDiagonalMask = BlockDiagonalMask
 from PIL import Image
 from trellis.pipelines import TrellisImageTo3DPipeline
 from trellis.utils import postprocessing_utils
