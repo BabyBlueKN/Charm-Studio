@@ -279,6 +279,14 @@ it('finds parts that lie in one another, but not a film of rounding along a seam
   expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10])), plain(box([1, 1, 9.996], [48, 48, 10]).add(pyramid(0)))])).toEqual([0, 1]);
   expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10]).add(film).add(pyramid(0))), plain(box([1, 1, 9.996], [48, 48, 10]).add(film).add(pyramid(0.01)))])).toEqual([0, 1]);
   expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10])), plain(box([1, 1, 9.996], [48, 48, 10]).add(box([5, 5, 9], [0.03, 10, 1])))])).toEqual([0, 1]);
+  // A rib 0.03 mm thick turned to lie along the slant of the cube that takes the faces in: still found.
+  const turn = (m: Manifold) => m.rotate([0, -35.26438968, 45]);
+  expect(overlapping(engine, [plain(turn(box([0, 0, 0], [50, 50, 10]))), plain(turn(box([1, 1, 9.996], [48, 48, 10]).add(box([5, 5, 9], [0.03, 10, 1]))))])).toEqual([0, 1]);
+  // A curved film of very many triangles cannot be shown to be only a film in a moment: taken as parts in one another, quickly.
+  const bowl = (lift: number) => engine.Manifold.cube([40, 40, 10]).refineToLength(0.8).warp((v) => { v[2] += (v[2] > 5 ? lift : 0) + 0.006 * ((v[0] - 20) ** 2 + (v[1] - 20) ** 2); });
+  const started = performance.now();
+  expect(overlapping(engine, [plain(bowl(0)), plain(bowl(0).translate([0, 0, 9.996]))])).toEqual([0, 1]);
+  expect(performance.now() - started).toBeLessThan(20_000);
   // A film with a round hole and a slant, many triangles: still only a film.
   const holed = (m: Manifold) => m.subtract(engine.Manifold.cylinder(30, 8, 8, 48).translate([25, 25, 0]));
   expect(overlapping(engine, [meshOf(holed(box([0, 0, 0], [50, 50, 10]))), meshOf(holed(box([1, 1, 9.99999], [48, 48, 10])).warp((v) => { v[2] += 1e-4 * v[0]; }))])).toBeNull();

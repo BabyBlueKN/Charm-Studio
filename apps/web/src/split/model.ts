@@ -143,25 +143,30 @@ let session = 0, lastSession = 0;
 /** The model that was open when another file was chosen. It comes back when that file cannot be opened. */
 let before: { desk: Desk; session: number; state: ModelState } | null = null;
 
+/** The model's worker is gone: closed, or stopped by the browser. */
+class Lost extends Error {}
 function newDesk(): Desk {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'model' });
   let fails!: (e: Error) => void;
   const lost = new Promise<never>((_, reject) => { fails = reject; });
   lost.catch(() => undefined);
-  const end = (why = new Error('This model was closed.')): void => {
+  const end = (why: Error = new Lost('This model was closed.')): void => {
     worker.terminate();
     fails(why);
   };
-  worker.onerror = () => end(new Error('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
+  worker.onerror = () => end(new Lost('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
   return { api: Comlink.wrap<ModelWorkerApi>(worker), lost, end };
 }
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
+/** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
+const BROKEN = /unreachable|aborted\(|memory access out of bounds|allocation failed|out of memory/i;
+const fatal = (e: unknown): boolean => e instanceof Lost || (e instanceof Error && BROKEN.test(e.message));
 const words = (e: unknown): string => (e instanceof Error ? (OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
 function fail(e: unknown): void {
   // After that the cutting library cannot be used again.
-  if (e instanceof Error && /unreachable|aborted\(/i.test(e.message)) desk?.end(new Error(`${words(e)} Close it and open it again.`));
+  if (fatal(e) && !(e instanceof Lost)) desk?.end(new Lost(`${words(e)} Close it and open it again.`));
   set({ busy: null, problem: words(e) });
 }
 
@@ -224,10 +229,13 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       try {
         made = !(await make(step, 0));
       } catch (e) {
-        // The cutting library itself failed (out of memory): it is started again, and the steps stay stored as they were.
-        if (e instanceof Error && /unreachable|aborted\(/i.test(e.message)) {
+        // The cutting library itself failed (out of memory) or its worker is gone: the model is closed, so nothing can change what is
+        // stored, and all its steps stay stored as they were for the next time it is opened.
+        if (fatal(e)) {
+          if (!mine()) return;
           remaking = 0;
-          return fail(e);
+          toast(`${words(e)} The model was closed; its cuts stay stored. Open it again, perhaps after closing other tabs.`, 'error', 10000);
+          return giveUp();
         }
         console.warn('A kept cut could not be made again:', e);
       }

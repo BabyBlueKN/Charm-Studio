@@ -25,11 +25,11 @@
   - A loop is read back by the same rule the geometry used to make it smooth.
   - While a drawn loop is worked out, the panel says "Finding the place…".
 - **Review 4 fixes.**
-  - A film along a seam is only let pass when it is thin everywhere: what two parts share is taken in by 0.01 mm from every face (Manifold's Minkowski difference with a 0.02 mm cube), and nothing may be left. A film goes, however wide, bent, holed or coarsely cut into triangles; a peg, a rib or a low pyramid stays and is found. Along a slant a film counts as thin up to 1.7 times as thick.
+  - A film along a seam is only let pass when it is thin everywhere: what two parts share is taken in by 0.01 mm from every face (Manifold's Minkowski difference with a cube whose half-diagonal is 0.01 mm), and nothing may be left. A film goes, however wide, bent, holed or coarsely cut into triangles; a peg, a rib or a low pyramid as thick as 0.02 mm in any direction stays and is found. Along an axis a film counts as thin up to 0.012 mm. The answer is sure to 0.001 mm (the shared lump is made lighter first). A thin lump that still has over 2,000 triangles is not worked out (that can take minutes) and stops the split: parts cut from one sound model share no such film.
   - A part that cannot be made a solid stops the check with a plain message, instead of being left out of it.
   - "Finding the place…" goes when the answer for the loop is not taken, as during a save.
   - The message for parts in one another names what to do: Cancel, then split the model another way (Choose an object, or cut it straight).
-  - The cutting library running out of memory while kept steps are made again on opening starts it again; the steps stay stored.
+  - The cutting library failing (out of memory, a trap of its own) or its worker stopping while kept steps are made again on opening closes the model with a message; all its steps stay stored for the next time.
   - "Finding the place…" also goes for a loop drawn while another was still worked out, and when a model left during it is opened again. The cutting library running out of memory during the check is said as it is, so the app starts it again.
 
 ## Test results
@@ -92,3 +92,10 @@
 - PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests. New in the overlap test: on coarse triangles a pyramid 0.1 mm high on a film, two pyramids nearly in one place and a 0.03 mm rib are found; a film with a round hole and a slant (many triangles, 0.00001 mm) passes.
 - Measured: the check of one lump takes 0.3 to 0.4 s, from 240 to 46,500 triangles (a 240 by 240 mm film with a hole, a slant and a pyramid or rib).
 - PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 8.9 min. Eye split 5.6 s, patch 4.0 s.
+
+### 2026-12-20 - CX-35b review 7 fixes, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests. New in the overlap test: a 0.03 mm rib turned along the cube's slant is found; a curved film of many triangles stops the split in under 20 s (the whole overlap test takes about 1 s).
+- PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 8.9 min. Eye split 5.5 s, patch 3.9 s.
+- Measured before the limit: taking a curved 80 by 80 mm film of 49,936 triangles in face by face took 91 s whole and 83 to 196 s in cells.
+- NOT TESTED: the model closing when the cutting library fails during reopening.

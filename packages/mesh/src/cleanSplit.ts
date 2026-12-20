@@ -539,15 +539,22 @@ function sharedMm3(engine: Engine, own: Own, a: Manifold, b: Manifold, budget: n
   return mm3;
 }
 
+/** A thin lump with more triangles than this, made lighter, is not taken in face by face (that can take minutes): it is not taken as a film. */
+const MOST_FILM_TRIANGLES = 2000;
+
 /**
  * Is a lump deeper than a film anywhere: what is left of it when every face goes in by half of `FILM_MM`. A film is gone then, however
- * wide, bent or holed; a peg or a rib is not, however its faces are cut into triangles. The lump is first made lighter by a twentieth of
- * a film, which takes nothing from what is deep (and keeps the work small: a seam film can have many thousand triangles). The cube that
- * takes the faces in reaches further along a slant, so a film lying slant counts as one up to 1.7 times as thick.
+ * wide, bent or holed; a peg or a rib is not, however its faces are cut into triangles. The cube that takes the faces in reaches half of
+ * `FILM_MM` along its slant, so in every direction anything as thick as `FILM_MM` stays (along an axis a film counts as one up to 0.58 of
+ * that). The lump is first made lighter by a twentieth of a film, so the answer is sure to that much. A lump too large to work out this
+ * way in a moment is taken as deep: cut from one sound model, parts share no such film, and a split that cannot be shown to fit is not made.
  */
 function deepIn(engine: Engine, own: Own, lump: Manifold): boolean {
-  const tool = own(engine.Manifold.cube([FILM_MM, FILM_MM, FILM_MM], true));
-  return !own(own(lump.simplify(FILM_MM / 20)).minkowskiDifference(tool)).isEmpty();
+  // As a solid of its own (without what each triangle came from, which would keep every one of them), made lighter.
+  const light = own(own(lump.asOriginal()).simplify(FILM_MM / 20));
+  if (light.numTri() > MOST_FILM_TRIANGLES) return true;
+  const side = FILM_MM / Math.sqrt(3), tool = own(engine.Manifold.cube([side, side, side], true));
+  return !own(light.minkowskiDifference(tool)).isEmpty();
 }
 
 /**
