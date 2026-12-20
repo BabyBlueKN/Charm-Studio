@@ -60,7 +60,8 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.connector === undefined || ((CONNECTORS as readonly unknown[]).includes(c.connector?.kind) && Number.isFinite(c.connector.gapMm) && c.connector.gapMm >= gapLeast && c.connector.gapMm <= gapMost))
     && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)); // a deeper cut is its own way: never with these
   const object = (c: ObjectStep): boolean => {
-    if (!clean(c)) return false;
+    // A split made on a lighter copy (a trial that was taken out) cannot be made again the same: the steps after it would land elsewhere.
+    if (!clean(c) || 'lighter' in c) return false;
     if (Array.isArray(c.object)) return c.object.length > 0 && c.object.length < splitterDefaults.autoSplit.mostRange[1] && c.object.every(mask) && c.deeper === undefined;
     return mask(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
   };
@@ -70,9 +71,10 @@ export function readRecipe(raw: unknown): Recipe | null {
   // A way is a direction: one of no length points nowhere.
   const way = (v: unknown): boolean => three(v) && Math.hypot(...(v as number[])) > 1e-6;
   // All ways of a loop look the same way from the eye: one turned back could not be seen on the screen, so the loop is damaged.
+  // The same rule as the geometry's (DrawnLoop in packages/mesh/src/loop.ts), so a loop that was made smooth is read back.
   const facing = (ways: number[][]): boolean => {
     const unit = ways.map((w) => w.map((v) => v / Math.hypot(...w))), mid = [0, 1, 2].map((k) => unit.reduce((n, w) => n + w[k]!, 0)), l = Math.hypot(...mid);
-    return l > 1e-6 && unit.every((w) => w.reduce((n, v, k) => n + v * mid[k]!, 0) / l > 0.05);
+    return l > 1e-6 && unit.every((w) => w.reduce((n, v, k) => n + v * mid[k]!, 0) / l > 1e-9);
   };
   const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(way) && facing(a.ways));
   const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isSafeInteger(i) && i >= 0));

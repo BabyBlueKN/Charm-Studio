@@ -86,7 +86,8 @@ export interface ModelState {
   /** Spots being chosen to be made smooth: a click adds one. They are the `places`. */
   spots: { triangle: number; radiusMm: number }[] | null;
   /** While choosing spots: a loop is drawn around the place instead (`drawing around`), and the place it went around (`area`, the one place). */
-  around: { area: DrawnArea | null } | null;
+  /** `finding`: a loop was drawn and what it goes around is still being worked out. */
+  around: { area: DrawnArea | null; finding?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. */
   marking: MeshIssueKind | 'rough' | null;
   /** Rough places of the model as it was opened, worst first; null while they are looked for. */
@@ -619,14 +620,14 @@ export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
   if (!get().around || get().busy) return;
   // The last loop goes at once: until the new one is worked out nothing can be made smooth, and an answer for the last one is not taken.
   const me = session, turn = ++asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways };
-  set({ around: { area: null }, places: [], kept: [], problem: null });
+  set({ around: { area: null, finding: true }, places: [], kept: [], problem: null });
   spotLine = spotLine.then(async () => {
     if (!still()) return;
     try {
       const r = await ask((a) => a.area(part, area));
       if (still()) set({ selected: part, places: r.places, kept: [], around: { area }, problem: null });
     } catch (e) {
-      if (still()) set({ problem: words(e) });
+      if (still()) set({ around: { area: null }, problem: words(e) });
     }
   });
 }

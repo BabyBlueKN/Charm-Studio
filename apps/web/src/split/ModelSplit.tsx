@@ -473,7 +473,7 @@ function SpotSection() {
           {around ? (
             <>
               <p className="hint">{drawn ? 'Draw again to choose another place instead, or click the coloured place to start over.' : 'Hold the mouse button and draw a loop around the rough place. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.'}</p>
-              <p className="spot-count" role="status" data-testid="spot-count">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : 'Nothing chosen'}</p>
+              <p className="spot-count" role="status" data-testid="spot-count">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : around.finding ? 'Finding the place…' : 'Nothing chosen'}</p>
             </>
           ) : (
             <>

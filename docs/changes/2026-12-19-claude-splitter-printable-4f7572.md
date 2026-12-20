@@ -19,6 +19,12 @@
   - A skipped colour is named by its number in the list of parts, each with its own reason.
   - Rough-surface finding no longer slows down sharply where many triangles meet at one point.
 
+- **Review 3 fixes.**
+  - A saved split made on the lighter copy (only in builds of this branch) is no longer read: the steps after it would land elsewhere. The model opens without its cuts, as for any damaged step.
+  - After a split by colour all parts are checked together: two that lie in one another, by more than a film of rounding along a seam (thinner than 0.02 mm), stop the split with a plain message. This holds also when nothing is filled.
+  - A loop is read back by the same rule the geometry used to make it smooth.
+  - While a drawn loop is worked out, the panel says "Finding the place…".
+
 ## Test results
 
 ### 2026-12-19 - CX-35b part 1, Windows, Chrome
@@ -54,3 +60,9 @@
   - A loop with a way turned back, at the start, middle or end, is refused by the geometry and by the recipe.
   - Preview of a 10 mm loop on 401,408 triangles: 283 to 478 ms.
 - PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 8.9 min.
+
+### 2026-12-20 - CX-35b review 3 fixes, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests. New: parts in one another are found (cubes 1 mm into each other), touching or a 0.004 mm film over a whole side is not; a wide loop drawn close (one way 0.038 forward) reads back; a lighter split step is refused.
+- PASS - Chrome `model-split clean-split a11y tabs`: 43 of 44 passed in the full run; the drawn-loop test failed because a 4 px loop now chooses a 2.1 mm place (the finer preview). The test now draws its empty loop off the model and passes on its own (18 s), with a new check that a loop drawn again around nothing leaves nothing to be made smooth.
+- Measured in the e2e figures, with the check of all parts together: eye split 6.0 s (5.5 s before), patch 4.0 s (3.5 s before). On a 400,000-triangle model: NOT RUN.

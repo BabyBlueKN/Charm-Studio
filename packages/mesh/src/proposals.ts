@@ -1,4 +1,5 @@
 import { concat, cutAtPlane, type Local, type Plane } from './cut';
+import { overlapping } from './cleanSplit';
 import { cutObject, type ObjectPart, type ObjectStage } from './object';
 import { packChoice, unpackChoice } from './choice';
 import type { Engine } from './engine';
@@ -312,5 +313,8 @@ export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?:
   }
   if (!parts.length && failed.length) throw new MeshError('cut-failed', failed[0]!.why);
   skipped?.push(...failed);
-  return [{ mesh: rest, chosen: false, volumeMm3: volume(rest) }, ...parts];
+  const all = [{ mesh: rest, chosen: false, volumeMm3: volume(rest) }, ...parts];
+  // Each cut was checked for itself; all together they must still not lie in one another, or the parts would not go together.
+  if (overlapping(engine, all.map((p) => p.mesh))) throw new MeshError('cut-failed', 'The colours could not be cut apart cleanly: two parts would lie in one another. Try fewer colours, or Repair the model first.');
+  return all;
 }

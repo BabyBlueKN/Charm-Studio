@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { checkMesh, cleanSplit, connect, cutObject, hollowPart, loadEngine, pegParts, volume, wayOf, type CleanSizes, type CleanSplit, type Engine, type ObjectPart, type TriMesh } from '../src/index';
 import { triangleArea } from '../src/topology';
+import { overlapping } from '../src/cleanSplit';
 import { TriTree } from '../src/tree';
 
 let engine: Engine;
@@ -251,4 +252,14 @@ describe('a clean split', () => {
     for (const p of pegged.parts) expect(sound(p)).toBe(true);
     expect(volume(pegged.parts[0]!)).toBeGreaterThan(0);
   });
+});
+
+it('finds parts that lie in one another, but not a film of rounding along a seam', () => {
+  const cube = (x: number, size = 10): Local => meshOf(engine.Manifold.cube([size, size, size]).translate([x, 0, 0]), 2.5);
+  // Side by side, touching: nothing shared.
+  expect(overlapping(engine, [cube(0), cube(10)])).toBeNull();
+  // One 1 mm into the other: 100 mm3 shared.
+  expect(overlapping(engine, [cube(0), cube(20), cube(9)])).toEqual([0, 2]);
+  // 0.004 mm into each other over a whole 10 by 10 mm side: 0.4 mm3, far over the limit of volume, but a film no thicker than rounding.
+  expect(overlapping(engine, [cube(0), cube(9.996)])).toBeNull();
 });

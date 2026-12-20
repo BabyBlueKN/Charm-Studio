@@ -46,6 +46,11 @@ it('reads back a part made whole', () => {
   const loop = { eye: [0, -100, 5], ways: [[0, 1, 0], [0.1, 1, 0], [0.1, 1, 0.1]] }, drawn = { spots: [], area: loop, keepColours: false }, found = { spots: [], triangles: [0, 7, 9], keepColours: true };
   expect((smoothed(drawn) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: drawn });
   expect((smoothed(found) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: found });
+  // A wide loop drawn close, one way of it far out to the side (looking forward only 0.038 of it): the geometry takes it, and so is it read back.
+  const wide = { spots: [], area: { eye: [0, -10, 0], ways: [[-0.9993, 0.038, 0], [0, 1, 0.1], [0.9993, 0.038, 0], [0, 1, -0.1]] }, keepColours: true };
+  expect(smoothed(wide)).not.toBeNull();
+  // A split made on a lighter copy (a trial taken out again) cannot be made again the same, so it is not read.
+  expect(readRecipe({ ...r, cuts: [{ part: '0', object: ['BQo='], lighter: { toleranceMm: 0.05, version: 1 } }] })).toBeNull();
   for (const bad of [
     { spots: [], area: { eye: [0, 0, 0], ways: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }, keepColours: true },
     { spots: [], area: { eye: [0, 0], ways: loop.ways }, keepColours: true },

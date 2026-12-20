@@ -945,16 +945,23 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
     return mid;
   }, `data:image/png;base64,${png.toString('base64')}`));
   /** A loop of `r` px around the middle of the red ball, as a hand would draw it. */
-  const loop = async (r: number) => {
-    const at = (a: number) => [box.x + red[0]! + r * Math.cos(a), box.y + red[1]! + r * Math.sin(a)] as const;
+  const loop = async (r: number, from: number[] = red) => {
+    const at = (a: number) => [box.x + from[0]! + r * Math.cos(a), box.y + from[1]! + r * Math.sin(a)] as const;
     await page.mouse.move(...at(0));
     await page.mouse.down();
     for (let k = 1; k <= 40; k++) await page.mouse.move(...at((2 * Math.PI * k) / 40));
     await page.mouse.up();
   };
-  // Too small a loop is nothing.
-  await loop(4);
+  // A loop around nothing of the model chooses nothing.
+  const empty = [40, box.height - 130];
+  await loop(25, empty);
   await expect(count).toHaveText('Nothing chosen');
+  await loop(25);
+  await expect(count).toHaveText(/A place about .* wide chosen/);
+  // A loop drawn again around nothing takes the last one away: nothing is left to be made smooth.
+  await loop(25, empty);
+  await expect(count).toHaveText('Nothing chosen');
+  await expect(page.getByTestId('spot-go')).toBeDisabled();
   await loop(25);
   await expect(count).toHaveText(/A place about .* wide chosen/);
   const first = await count.textContent();

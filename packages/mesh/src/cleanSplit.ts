@@ -397,7 +397,7 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
     if (!touched[i] && !touched[k]) continue;
     let shared = 0;
-    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += own(a.intersect(b)).volume();
+    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += sharedMm3(own, a, b);
     if (shared <= Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3))) continue;
     // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
     const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
@@ -518,6 +518,33 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
 }
 
 /** Whether two boxes have room in common. */
+/**
+ * What two solids share that would keep them from going together, mm3: only lumps thicker than `FILM_MM`. A film along a seam, left by
+ * rounding where both were cut, is no thicker than that, however long the seam, and does not count.
+ */
+function sharedMm3(own: Own, a: Manifold, b: Manifold): number {
+  let mm3 = 0;
+  for (const l of own(a.intersect(b)).decompose().map(own)) if (2 * l.volume() > FILM_MM * l.surfaceArea()) mm3 += l.volume();
+  return mm3;
+}
+
+/**
+ * Of parts cut from one model: the first two that lie in one another more than rounding along a seam, or null. Each is a closed solid
+ * here (a part that is not is left out: it cannot be measured, and the cut said what is wrong with it).
+ */
+export function overlapping(engine: Engine, parts: readonly Local[]): [number, number] | null {
+  return withSolids((own) => {
+    const solids = parts.map((p) => { try { return solidOf(engine, own, p, []); } catch { return null; } });
+    for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
+      const a = solids[i], b = solids[k];
+      if (!a || !b || !meet(a.boundingBox(), b.boundingBox())) continue;
+      const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(a.volume(), b.volume()));
+      if (sharedMm3(own, a, b) > most) return [i, k];
+    }
+    return null;
+  });
+}
+
 function meet(a: { min: ArrayLike<number>; max: ArrayLike<number> }, b: { min: ArrayLike<number>; max: ArrayLike<number> }): boolean {
   return [0, 1, 2].every((k) => a.min[k]! < b.max[k]! && b.min[k]! < a.max[k]!);
 }
