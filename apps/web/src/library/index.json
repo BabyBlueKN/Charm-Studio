@@ -31,6 +31,241 @@
  ],
  "shapes": [
   {
+   "id": "christmas-tree",
+   "name": "Christmas tree",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "tree",
+    "winter"
+   ],
+   "widthMm": 52.45,
+   "heightMm": 74.95
+  },
+  {
+   "id": "snowflake",
+   "name": "Snowflake",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "winter",
+    "snow"
+   ],
+   "widthMm": 68.7,
+   "heightMm": 74.96
+  },
+  {
+   "id": "snowman",
+   "name": "Snowman",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "winter"
+   ],
+   "widthMm": 43.18,
+   "heightMm": 74.93
+  },
+  {
+   "id": "mitten",
+   "name": "Mitten",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "winter"
+   ],
+   "widthMm": 58.81,
+   "heightMm": 74.92
+  },
+  {
+   "id": "candy-cane",
+   "name": "Candy cane",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "sweet"
+   ],
+   "widthMm": 39.86,
+   "heightMm": 74.9
+  },
+  {
+   "id": "reindeer",
+   "name": "Reindeer",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "animal"
+   ],
+   "widthMm": 74.94,
+   "heightMm": 71.77
+  },
+  {
+   "id": "stocking",
+   "name": "Christmas stocking",
+   "group": "holidays",
+   "tags": [
+    "christmas"
+   ],
+   "widthMm": 65.46,
+   "heightMm": 74.97
+  },
+  {
+   "id": "ornament",
+   "name": "Ornament",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "bauble"
+   ],
+   "widthMm": 62.16,
+   "heightMm": 74.9
+  },
+  {
+   "id": "bell",
+   "name": "Bell",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "wedding"
+   ],
+   "widthMm": 62.67,
+   "heightMm": 74.9
+  },
+  {
+   "id": "holly",
+   "name": "Holly",
+   "group": "holidays",
+   "tags": [
+    "christmas",
+    "plant"
+   ],
+   "widthMm": 74.9,
+   "heightMm": 63.72
+  },
+  {
+   "id": "ghost",
+   "name": "Ghost",
+   "group": "holidays",
+   "tags": [
+    "halloween"
+   ],
+   "widthMm": 72.06,
+   "heightMm": 74.89
+  },
+  {
+   "id": "bat",
+   "name": "Bat",
+   "group": "holidays",
+   "tags": [
+    "halloween",
+    "animal"
+   ],
+   "widthMm": 74.97,
+   "heightMm": 56.04
+  },
+  {
+   "id": "black-cat",
+   "name": "Halloween cat",
+   "group": "holidays",
+   "tags": [
+    "halloween",
+    "cat",
+    "animal"
+   ],
+   "widthMm": 60.93,
+   "heightMm": 74.9
+  },
+  {
+   "id": "easter-egg",
+   "name": "Easter egg",
+   "group": "holidays",
+   "tags": [
+    "easter",
+    "egg"
+   ],
+   "widthMm": 58.36,
+   "heightMm": 74.98
+  },
+  {
+   "id": "chick",
+   "name": "Chick",
+   "group": "holidays",
+   "tags": [
+    "easter",
+    "bird",
+    "animal",
+    "baby"
+   ],
+   "widthMm": 70.69,
+   "heightMm": 74.92
+  },
+  {
+   "id": "carrot",
+   "name": "Carrot",
+   "group": "holidays",
+   "tags": [
+    "easter",
+    "vegetable"
+   ],
+   "widthMm": 43.75,
+   "heightMm": 74.96
+  },
+  {
+   "id": "lamb",
+   "name": "Lamb",
+   "group": "holidays",
+   "tags": [
+    "easter",
+    "animal"
+   ],
+   "widthMm": 72.82,
+   "heightMm": 74.9
+  },
+  {
+   "id": "easter-basket",
+   "name": "Easter basket",
+   "group": "holidays",
+   "tags": [
+    "easter"
+   ],
+   "widthMm": 68.64,
+   "heightMm": 74.96
+  },
+  {
+   "id": "bunny-face",
+   "name": "Bunny face",
+   "group": "holidays",
+   "tags": [
+    "easter",
+    "rabbit",
+    "animal"
+   ],
+   "widthMm": 64.88,
+   "heightMm": 74.97
+  },
+  {
+   "id": "love-heart-arrow",
+   "name": "Heart with arrow",
+   "group": "holidays",
+   "tags": [
+    "valentine",
+    "love",
+    "wedding"
+   ],
+   "widthMm": 74.96,
+   "heightMm": 61.61
+  },
+  {
+   "id": "shamrock",
+   "name": "Shamrock",
+   "group": "holidays",
+   "tags": [
+    "st patrick",
+    "plant"
+   ],
+   "widthMm": 74.95,
+   "heightMm": 72.65
+  },
+  {
    "id": "bunny",
    "name": "Bunny",
    "group": "animals",
@@ -40,6 +275,210 @@
    ],
    "widthMm": 58.88,
    "heightMm": 74.97
+  },
+  {
+   "id": "butterfly",
+   "name": "Butterfly",
+   "group": "animals",
+   "tags": [
+    "insect",
+    "spring"
+   ],
+   "widthMm": 74.92,
+   "heightMm": 64.77
+  },
+  {
+   "id": "bird",
+   "name": "Bird",
+   "group": "animals",
+   "tags": [
+    "spring"
+   ],
+   "widthMm": 74.93,
+   "heightMm": 71.74
+  },
+  {
+   "id": "owl",
+   "name": "Owl",
+   "group": "animals",
+   "tags": [
+    "bird",
+    "autumn"
+   ],
+   "widthMm": 63.49,
+   "heightMm": 74.96
+  },
+  {
+   "id": "cat",
+   "name": "Cat",
+   "group": "animals",
+   "tags": [
+    "pet"
+   ],
+   "widthMm": 74.94,
+   "heightMm": 72.08
+  },
+  {
+   "id": "dog",
+   "name": "Dog",
+   "group": "animals",
+   "tags": [
+    "pet",
+    "puppy"
+   ],
+   "widthMm": 74.97,
+   "heightMm": 60.6
+  },
+  {
+   "id": "bone",
+   "name": "Dog bone",
+   "group": "animals",
+   "tags": [
+    "dog",
+    "pet"
+   ],
+   "widthMm": 43.39,
+   "heightMm": 74.91
+  },
+  {
+   "id": "paw",
+   "name": "Paw print",
+   "group": "animals",
+   "tags": [
+    "dog",
+    "cat",
+    "pet"
+   ],
+   "widthMm": 74.96,
+   "heightMm": 71.57
+  },
+  {
+   "id": "teddy-bear",
+   "name": "Teddy bear",
+   "group": "animals",
+   "tags": [
+    "bear",
+    "baby"
+   ],
+   "widthMm": 59.45,
+   "heightMm": 74.94
+  },
+  {
+   "id": "elephant",
+   "name": "Elephant",
+   "group": "animals",
+   "tags": [
+    "baby",
+    "zoo"
+   ],
+   "widthMm": 74.92,
+   "heightMm": 68.18
+  },
+  {
+   "id": "giraffe",
+   "name": "Giraffe",
+   "group": "animals",
+   "tags": [
+    "zoo"
+   ],
+   "widthMm": 59.97,
+   "heightMm": 74.92
+  },
+  {
+   "id": "lion",
+   "name": "Lion",
+   "group": "animals",
+   "tags": [
+    "zoo"
+   ],
+   "widthMm": 74.93,
+   "heightMm": 73.62
+  },
+  {
+   "id": "dinosaur",
+   "name": "Dinosaur",
+   "group": "animals",
+   "tags": [
+    "dino",
+    "kids"
+   ],
+   "widthMm": 74.88,
+   "heightMm": 69.11
+  },
+  {
+   "id": "t-rex",
+   "name": "T-rex",
+   "group": "animals",
+   "tags": [
+    "dinosaur",
+    "dino",
+    "kids"
+   ],
+   "widthMm": 72.26,
+   "heightMm": 74.9
+  },
+  {
+   "id": "whale",
+   "name": "Whale",
+   "group": "animals",
+   "tags": [
+    "sea"
+   ],
+   "widthMm": 74.95,
+   "heightMm": 73.85
+  },
+  {
+   "id": "fish",
+   "name": "Fish",
+   "group": "animals",
+   "tags": [
+    "sea"
+   ],
+   "widthMm": 74.98,
+   "heightMm": 64.74
+  },
+  {
+   "id": "turtle",
+   "name": "Turtle",
+   "group": "animals",
+   "tags": [
+    "sea"
+   ],
+   "widthMm": 64.5,
+   "heightMm": 74.92
+  },
+  {
+   "id": "octopus",
+   "name": "Octopus",
+   "group": "animals",
+   "tags": [
+    "sea"
+   ],
+   "widthMm": 71.41,
+   "heightMm": 74.94
+  },
+  {
+   "id": "crab",
+   "name": "Crab",
+   "group": "animals",
+   "tags": [
+    "sea",
+    "beach"
+   ],
+   "widthMm": 74.9,
+   "heightMm": 65.93
+  },
+  {
+   "id": "unicorn",
+   "name": "Unicorn",
+   "group": "animals",
+   "tags": [
+    "fantasy",
+    "kids",
+    "birthday"
+   ],
+   "widthMm": 70.34,
+   "heightMm": 74.86
   },
   {
    "id": "pumpkin",
