@@ -15,6 +15,7 @@ export { joinsOf, pegMesh, pegParts, pegsToPrint, pegTestPiece, type NoPeg, type
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
 export { insideLoop } from './loop';
+export { placesAround } from './marks';
 export { findScars, smoothArea, smoothSpots, spotAround, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, wayOf, type WaySizes, type WayUp } from './wayUp';

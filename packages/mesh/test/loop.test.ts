@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, connect, insideLoop, loadEngine, smoothArea, type Vec3 } from '../src/index';
+import { checkMesh, connect, insideLoop, loadEngine, placesAround, smoothArea, type Vec3 } from '../src/index';
 
 it('chooses what is seen inside a loop drawn around a rough crease, and makes only that smooth', async () => {
   const engine = await loadEngine(), q = engine.Manifold.sphere(20, 160).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
@@ -41,4 +41,15 @@ it('chooses nothing hidden behind the part, nor what is turned away', async () =
   const chosen = insideLoop(m, eye, ways);
   m.indices.forEach((_, i) => { if (i % 3 === 0 && chosen[i / 3]) expect(m.positions[3 * m.indices[i]! + 1]!).toBeLessThan(2); });
   expect(chosen.reduce((a, b) => a + b, 0)).toBeGreaterThan(0.3 * chosen.length);
+});
+
+it('shows the surface around the points a check found, near points as one place', async () => {
+  const engine = await loadEngine(), q = engine.Manifold.cube([40, 40, 20]).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+  // Two points on one edge of the top 3 mm apart, one far away on a corner of the bottom.
+  const places = placesAround(m, [[10, 0, 20], [13, 0, 20], [40, 40, 0]], 1.5);
+  expect(places).toHaveLength(2);
+  // A big box has big triangles: what is near the point is chosen though its middle is far.
+  for (const list of places) expect(list.length).toBeGreaterThan(0);
+  expect(placesAround(m, [], 1.5)).toEqual([]);
+  expect(placesAround(m, [[20, 20, 60]], 1.5)).toEqual([]);
 });

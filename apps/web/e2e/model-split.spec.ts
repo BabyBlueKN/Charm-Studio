@@ -225,9 +225,18 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await page.getByTestId('model-input').setInputFiles({ name: 'open box.obj', mimeType: 'model/obj', buffer: Buffer.from(boxObj(true)) });
   await expect(page.getByTestId('model-faults')).toContainText('holes');
   await expect(page.getByTestId('model-cut-flat')).toHaveCount(0);
+  // Checked as it opened: the hole is listed and shown on the model, and hidden again.
+  await expect(page.getByTestId('check-issue').first()).toContainText('Holes or gaps in the surface');
+  await page.getByTestId('check-show').first().click();
+  await expect(page.getByTestId('check-show').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('check-shown')).toHaveText(/Shown in red on the model: \d+ places?, seen through it/);
   await shot(page, 'faults');
+  await fits(page);
+  await page.getByTestId('check-show').first().click();
+  await expect(page.getByTestId('check-shown')).toHaveCount(0);
   await page.getByTestId('model-close').click();
   await open(page, 'box.obj', Buffer.from(boxObj()));
+  await expect(page.getByTestId('check-fine')).toHaveText('No holes, gaps or broken surface found.');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
   // Turned on its side it keeps its size.
   await page.getByTestId('model-turn').click();

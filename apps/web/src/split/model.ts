@@ -14,7 +14,7 @@ import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
-import type { NoPeg } from '@charm-studio/mesh';
+import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, skippedWords } from './clean';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
@@ -87,6 +87,8 @@ export interface ModelState {
   spots: { triangle: number; radiusMm: number }[] | null;
   /** While choosing spots: a loop is drawn around the place instead (`drawing around`), and the place it went around (`area`, the one place). */
   around: { area: DrawnArea | null } | null;
+  /** Where the check found one kind of fault, shown on the model: they are the `places`. */
+  marking: MeshIssueKind | null;
   /** How far around the next click, mm. */
   spotMm: number;
   /** Pegs that join the parts again, as the user wants them. */
@@ -112,7 +114,7 @@ export interface ModelState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
@@ -377,7 +379,8 @@ useModel.subscribe((s, was) => {
 });
 
 export function togglePlace(id: number): void {
-  const { kept, places, busy, spots, selected, around } = get();
+  const { kept, places, busy, spots, selected, around, marking } = get();
+  if (marking) return;
   if (around) return void (busy || set({ around: { area: null }, places: [] }));
   if (spots && selected) return void showSpots(selected, spots.filter((_, i) => i !== id), null);
   if (!places || (places.length < 2 && !get().mend) || busy) return;
@@ -580,6 +583,16 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
       if (still()) set({ problem: words(e) });
     }
   });
+}
+/** Shows where the check found one kind of fault, or nothing again. */
+export function showMarks(kind: MeshIssueKind | null): void {
+  const s = get(), me = session, turn = ++asked;
+  if (s.busy) return;
+  if (!kind || s.marking === kind) return void set({ ...IDLE });
+  set({ ...IDLE, marking: kind, places: [] });
+  void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm)).then((places) => {
+    if (me === session && turn === asked && get().marking === kind) set({ places });
+  }, (e: unknown) => { if (me === session && turn === asked) set({ marking: null, places: null, problem: words(e) }); });
 }
 /** Draws a loop around the place to be made smooth, instead of clicking spots; or clicks spots again. What was chosen goes. */
 export function drawAround(on: boolean): void {

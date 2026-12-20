@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Box, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut } from '@charm-studio/render';
@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, drawAround, loopAround, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, drawAround, loopAround, showMarks, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -37,7 +37,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
+        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -49,7 +49,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around } = useModel(), clicking = choosing || (!!spots && !around);
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking } = useModel(), clicking = choosing || (!!spots && !around);
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -114,7 +114,7 @@ function View() {
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
   useEffect(() => view.current?.setPlane(selected, plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base]);
-  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }) }))), [places, kept, spots]);
+  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }) }))), [places, kept, spots, marking]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
   useEffect(() => view.current?.setLooping(!!around), [around]);
@@ -190,6 +190,46 @@ function Problem() {
         </div>
       )}
     </>
+  );
+}
+
+/** What each fault is, for someone who does not know the words, and whether the app gets past it. */
+const CHECKS: Record<Health['issues'][number]['kind'], { what: string; blocks: boolean }> = {
+  'bad-numbers': { what: 'Damaged numbers in the file', blocks: true },
+  open: { what: 'Holes or gaps in the surface', blocks: true },
+  'non-manifold': { what: 'Surfaces that meet in a way no real object can', blocks: true },
+  flipped: { what: 'Surface turned inside out', blocks: true },
+  duplicates: { what: 'Surface that is there twice', blocks: true },
+  'inside-out': { what: 'Pieces that are inside out', blocks: true },
+  flat: { what: 'Pieces with no thickness', blocks: true },
+  'overlapping-shells': { what: 'Pieces that run into each other', blocks: true },
+  'self-intersecting': { what: 'Surface that passes through itself', blocks: false },
+};
+
+/** Checked as it is opened: what is wrong with the model, and where. */
+function CheckSection() {
+  const { health, marking, busy, places } = useModel();
+  if (!health) return null;
+  const issues = health.issues.filter((i) => i.count > 0);
+  return (
+    <Section kind="shape" icon={ScanSearch} title="Check the model" id="model-check">
+      {!issues.length ? (
+        <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> No holes, gaps or broken surface found.</p>
+      ) : (
+        <>
+          <p className="hint">{health.ready ? 'It can be cut. These places may still print badly:' : 'These have to be repaired before it can be cut:'}</p>
+          <ul className="check-list" data-testid="check-list">
+            {issues.map((i) => (
+              <li key={i.kind} data-testid="check-issue">
+                <span>{CHECKS[i.kind].what}<small>{i.count === 1 ? 'in 1 place' : `${i.count} found`}{!CHECKS[i.kind].blocks && ' · it can still be cut'}</small></span>
+                {i.shown > 0 && <button type="button" className={marking === i.kind ? 'btn on' : 'btn'} aria-pressed={marking === i.kind} disabled={!!busy} data-testid="check-show" onClick={() => showMarks(i.kind)}>{marking === i.kind ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {marking === i.kind ? 'Hide' : 'Show where'}</button>}
+              </li>
+            ))}
+          </ul>
+          {marking && <p className="hint" role="status" data-testid="check-shown">{places?.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'Finding the places…'}</p>}
+        </>
+      )}
+    </Section>
   );
 }
 

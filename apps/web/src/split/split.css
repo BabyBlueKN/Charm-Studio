@@ -89,3 +89,9 @@
 /* Choices with long names, such as printers. */
 .field.long-choice { --field-w: 68%; }
 .choice-list .swatch { width: 24px; height: 24px; border-radius: 50%; flex: none; border: 1px solid var(--border); }
+
+.check-list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.check-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.check-list li > span { display: grid; }
+.check-list small { color: var(--text-2); font-size: var(--fs-sm); }
+.check-ok { width: 16px; height: 16px; vertical-align: -3px; color: var(--ok); }

@@ -9,7 +9,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
-import { cleanSplit, colourGroups, lighter, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, insideLoop, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cleanSplit, colourGroups, lighter, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, insideLoop, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -29,7 +29,8 @@ export interface Opened {
 export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array }
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
-export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number }[] }
+/** `shown`: how many points of each fault can be shown on the model (at most 200). */
+export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
 export interface Choice { at: Spot[]; of: number }
 export interface CutData {
@@ -123,6 +124,8 @@ async function cutterOf(key: string): Promise<Cutter> {
 }
 
 /** The objects on the part being looked at. Worked out once, the first time one is asked for. */
+/** Where the check found each kind of fault, as it was opened. */
+let found = new Map<MeshIssueKind, Vec3[]>();
 interface Objects { mesh: Mesh; tree: RegionTree; /** Regions with their edge made smooth, as they were asked for. */ tidy: Map<number, Uint8Array> }
 let objects: Objects | null = null;
 async function objectsOf(key: string): Promise<Objects> {
@@ -304,7 +307,17 @@ const api = {
 
   async check(): Promise<Health> {
     const h = checkMesh(await ready(), part('0'));
-    return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count })) };
+    found = new Map(h.issues.map((i) => [i.kind, i.at]));
+    return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count, at }) => ({ kind, count, shown: at.length })) };
+  },
+  /** Where the check found one kind of fault on the model as it was opened: the surface around each point, near points as one place. */
+  marks(kind: MeshIssueKind, aroundMm: number): PlaceData[] {
+    const mesh = part('0'), { positions: q, indices: x } = mesh;
+    return placesAround(mesh, found.get(kind) ?? [], aroundMm).map((triangles, id) => {
+      const positions = new Float32Array(9 * triangles.length), centre: Vec3 = [0, 0, 0];
+      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) { const v = 3 * x[3 * t + c]!; positions.set(q.subarray(v, v + 3), 9 * i + 3 * c); for (let k = 0; k < 3; k++) centre[k]! += q[v + k]! / (3 * triangles.length); } });
+      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(q, x, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
+    });
   },
 
   /** The places the plane goes through, largest first: quick, to follow the slider. The cut looks for itself. */
