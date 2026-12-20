@@ -261,7 +261,7 @@ test('the section cards: one colour each, in both modes, and selecting opens the
     await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
     for (const kind of ['stamp', 'cutter', 'handle']) {
       await select(page, kind);
-      if (await page.getByTestId('part-all-tools').isVisible()) await page.getByTestId('part-all-tools').click();
+      await page.getByTestId('tab-editor').click();
       await expect.poll(() => page.locator('.props').evaluate((el) => el.scrollTop)).toBe(0);
       while (await page.locator('.inspector .section-toggle[aria-expanded="false"]').count()) await page.locator('.inspector .section-toggle[aria-expanded="false"]').first().click();
       await fitsAndReads(page, `all tools, ${kind}, ${theme}`);
@@ -292,7 +292,8 @@ test('a setting changed in all tools is named in simple mode, and its value stay
   await idle(page);
   await expect(page.getByTestId('part-changed')).toContainText(`stamp thickness ${was + 1} mm`);
   await plainWords(page, 'changed setting');
-  await page.getByTestId('part-all-tools').click();
+  await expect(page.getByTestId('part-changed')).toContainText('under All settings below');
+  await page.getByTestId('tab-editor').click();
   await expect(page.getByTestId('part-changed')).toHaveCount(0);
   expect(await page.evaluate(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === 'stamp')!.settings.backingMm)).toBe(was + 1);
 });
@@ -328,7 +329,7 @@ test('the size panel never shows a size the cookie does not get', async ({ page 
 test('common stamp settings fit without scrolling in both workspaces', async ({ page }) => {
   await makeBunny(page, 'light');
   for (const full of [false, true]) {
-    if (full) await page.getByTestId('part-all-tools').click();
+    if (full) await page.getByTestId('tab-editor').click();
     for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
       await page.setViewportSize({ width, height });
       const panel = page.locator('.props');
@@ -338,5 +339,22 @@ test('common stamp settings fit without scrolling in both workspaces', async ({ 
       }
       if (height === 900) await expect.poll(() => page.getByTestId('tool-rail').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
     }
+  }
+});
+
+test('Cookie Cutter shows every setting of a part, the rarer ones folded at the bottom', async ({ page }) => {
+  await makeBunny(page, 'light');
+  for (const [kind, group] of [['stamp', 'all-stamp'], ['cutter', 'all-cutter']] as const) {
+    await select(page, kind);
+    const all = page.getByTestId('part-all-settings');
+    await expect(all).toBeVisible();
+    await expect(page.getByTestId('part-all-tools')).toHaveCount(0);
+    // Folded at first; an opened section stays open, as everywhere else in the panel.
+    const folded = kind === 'stamp' ? [group, 'part-position', 'part-rotation', 'part-measured'] : [group];
+    for (const id of folded) await expect(page.getByTestId(`section-${id}`)).toHaveAttribute('aria-expanded', 'false');
+    await page.getByTestId(`section-${group}`).click();
+    await expect(all.getByTestId(kind === 'stamp' ? 'stamp-mode-emboss' : 'section-cutter-advanced')).toBeVisible();
+    if (kind === 'stamp') await page.getByTestId('section-part-position').click();
+    await expect(all.getByTestId('pos-x')).toBeVisible();
   }
 });

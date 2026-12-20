@@ -6,7 +6,8 @@ import { NumberField } from './NumberField';
 
 export const useRegion = create<{ id?: string; index?: number; blocked?: boolean }>(() => ({}));
 
-export function PartTools({ node }: { node: StampNode | CutterNode }) {
+/** `plain`: Cookie Cutter's panel, which names it in everyday words. */
+export function PartTools({ node, plain = false }: { node: StampNode | CutterNode; plain?: boolean }) {
   const [open, setOpen] = useState(false);
   const [selection, choose] = useState<number>();
   const detail = node.kind === 'stamp' && !node.artwork.text ? node.artwork.detail : undefined;
@@ -33,7 +34,7 @@ export function PartTools({ node }: { node: StampNode | CutterNode }) {
 
   return <>
     {detail && <details className="disclosure" data-kind="picture" onToggle={(e) => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) choose(undefined); }}>
-      <summary>Artwork regions · {detail.length}</summary>
+      <summary>{plain ? 'Move one shape of the picture' : 'Artwork regions'} · {detail.length}</summary>
       <p className="hint">Select a shape in the readable impression. Positive X moves right and positive Y moves up. The dashed original silhouette stays fixed. Overlapping details can merge.</p>
       {open && drawing && drawing.source === detail && <svg className="region-map" width="100%" height="180" viewBox={drawing.viewBox} aria-label="Readable artwork">
         {drawing.paths.map((path, i) => <path key={i} fillRule="evenodd" d={path} className={`region-piece${i === selection ? ' on' : ''}`} onClick={() => choose(i)} />)}

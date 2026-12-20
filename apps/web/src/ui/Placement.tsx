@@ -1,0 +1,114 @@
+/**
+ * Where a part sits and how big it measures: Position (with Move by), Rotation and the measured size.
+ * Shared by the full properties panel and Cookie Cutter's panel, where they are folded at the bottom.
+ */
+import { useState } from 'react';
+import { aabb, type Vec3 } from '@charm-studio/core';
+import { commands, type SceneNode } from '@charm-studio/document';
+import type { NodeResult } from '@charm-studio/kernel/browser';
+import { docStore, toast, useApp } from '../state/app';
+import * as A from '../state/actions';
+import { NumberField } from './NumberField';
+import { fmt } from './expr';
+import { Section } from './Section';
+import { useLengths } from '../state/units';
+
+const tryCommit = (fn: () => void): string | void => {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+};
+const act = (fn: () => void) => () => {
+  const err = tryCommit(fn);
+  if (err) toast(err, 'warning');
+};
+
+/** `fold`: a cookie set's part, whose placement is folded away by default. */
+/** `plain`: Cookie Cutter's panel, in its everyday words (Turn, Measured size). */
+export function PlacementSections({ n, result, locked, fold, plain = false }: { n: SceneNode; result: NodeResult | undefined; locked: boolean; fold: boolean; plain?: boolean }) {
+  const L = useLengths();
+  const kernelStatus = useApp((s) => s.kernelStatus);
+  const t = n.transform;
+  const setPos = (axis: number) => (v: number) =>
+    tryCommit(() => {
+      const p: Vec3 = [...t.position];
+      p[axis] = v;
+      commands.setTransform(docStore, n.id, { position: p });
+    });
+  const setRot = (axis: number) => (v: number) =>
+    tryCommit(() => {
+      const r: Vec3 = [...t.rotation];
+      r[axis] = v;
+      commands.setTransform(docStore, n.id, { rotation: r });
+    });
+  const size = result?.bounds ? aabb.size(result.bounds) : null;
+  return (
+    <>
+      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={fold ? 'part-position' : 'Position'} defaultOpen={!fold} hint={fold ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
+        <div className="xyz axes">
+          {[0, 1, 2].map((a) => (
+            <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
+          ))}
+        </div>
+        {!n.parentId && <MoveBy disabled={locked} />}
+      </Section>
+      <Section kind="turn" title={plain ? 'Turn' : 'Rotation'} id={fold ? 'part-rotation' : 'Rotation'} defaultOpen={!fold}>
+        <div className="xyz axes">
+          {[0, 1, 2].map((a) => (
+            <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} slider={[-180, 180]} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
+          ))}
+        </div>
+        <div className="mirror-flags">
+          <span>Mirrored</span>
+          {[0, 1, 2].map((a) => (
+            <label key={a} className="check">
+              <input
+                type="checkbox"
+                checked={t.mirror[a]}
+                disabled={locked}
+                onChange={(e) => {
+                  const m: [boolean, boolean, boolean] = [...t.mirror];
+                  m[a] = e.target.checked;
+                  act(() => commands.setTransform(docStore, n.id, { mirror: m }))();
+                }}
+              />
+              {'XYZ'[a]}
+            </label>
+          ))}
+        </div>
+      </Section>
+
+      <Section kind="size" title={plain ? 'Measured size' : n.kind === 'mesh' ? 'Measured (mesh)' : 'Measured (exact B-rep)'} id={fold ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!fold}>
+        {size ? (
+          <>
+            <p className="readout" data-testid="measured-size">{L.size(size)}</p>
+            <p className="readout">Min Z {L.len(result!.bounds!.min[2])} · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
+          </>
+        ) : (
+          <p className="readout dim">{kernelStatus === 'error' ? 'Exact geometry unavailable (kernel error)' : 'Computing…'}</p>
+        )}
+      </Section>
+    </>
+  );
+}
+
+/** Type how far to move the selected parts (W-39). Each Move is one undo step; the distances stay for the next one. */
+function MoveBy({ disabled }: { disabled: boolean }) {
+  const [d, setD] = useState<Vec3>([0, 0, 0]);
+  const L = useLengths();
+  return (
+    <div className="move-by" data-testid="move-by">
+      <span className="hint">Move by</span>
+      <div className="xyz axes">
+        {[0, 1, 2].map((a) => (
+          <NumberField key={a} label={'XYZ'[a]!} value={d[a]!} disabled={disabled} testId={`move-by-${'xyz'[a]}`} step={1}
+            onCommit={(v) => setD((old) => { const next: Vec3 = [...old]; next[a] = v; return next; })} />
+        ))}
+      </div>
+      <button type="button" className="btn" disabled={disabled || d.every((v) => v === 0)} data-testid="move-by-go"
+        title={`Move by ${L.num(d[0])}, ${L.num(d[1])}, ${L.len(d[2])}`} onClick={() => A.moveBy(d)}>Move</button>
+    </div>
+  );
+}
