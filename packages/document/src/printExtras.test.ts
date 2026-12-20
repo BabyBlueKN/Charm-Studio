@@ -6,9 +6,9 @@ describe('brim and seam', () => {
   it('sets, keeps through save and reopen, clears, and undoes in one step', () => {
     const s = new DocumentStore(createProject());
     const a = commands.addPrimitive(s, 'box');
-    commands.setPrintExtras(s, a, { brim: 'ears', seam: 'back' });
-    expect(s.project.nodes[a]).toMatchObject({ brim: 'ears', seam: 'back' });
-    expect(parseProject(serializeProject(s.project)).nodes[a]).toMatchObject({ brim: 'ears', seam: 'back' });
+    commands.setPrintExtras(s, a, { brim: 'ears', seam: 'back', ironing: 'top' });
+    expect(s.project.nodes[a]).toMatchObject({ brim: 'ears', seam: 'back', ironing: 'top' });
+    expect(parseProject(serializeProject(s.project)).nodes[a]).toMatchObject({ brim: 'ears', seam: 'back', ironing: 'top' });
     commands.setPrintExtras(s, a, { brim: null });
     expect(s.project.nodes[a]!.brim).toBeUndefined();
     expect(s.project.nodes[a]!.seam).toBe('back');
@@ -22,7 +22,8 @@ describe('brim and seam', () => {
     const raw = JSON.parse(serializeProject(s.project));
     raw.schemaVersion = 21;
     const p = parseProject(JSON.stringify(raw));
-    expect(p.schemaVersion).toBe(22);
+    expect(p.schemaVersion).toBe(23);
+    expect(p.nodes[a]!.ironing).toBeUndefined();
     expect(p.nodes[a]!.brim).toBeUndefined();
     expect(p.nodes[a]!.seam).toBeUndefined();
   });

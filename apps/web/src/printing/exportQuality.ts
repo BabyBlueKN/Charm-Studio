@@ -7,7 +7,7 @@
  * sliced or tested by the program, and say so in their name.
  */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { brimFixed, hasFixedPrintPart, type PartBrim, type Project, type SceneNode } from '@charm-studio/document';
+import { brimFixed, hasFixedPrintPart, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { PlanResult, Settings } from '@charm-studio/printopt';
 
@@ -55,6 +55,7 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
 }
 
 const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'brim_ears', full: 'outer_only' };
+const IRONING: Record<PartIroning, string> = { off: 'no ironing', topmost: 'topmost', top: 'top' };
 
 /**
  * Brim and seam chosen on a part (Orca research items 1 and 3). Nothing chosen writes nothing, so the
@@ -64,6 +65,7 @@ export function printExtras(node: SceneNode): Settings {
   const out: Settings = {};
   if (node.brim && !brimFixed(node.kind)) out.brim_type = BRIM[node.brim];
   if (node.seam) out.seam_position = node.seam;
+  if (node.ironing) out.ironing_type = IRONING[node.ironing];
   return out;
 }
 

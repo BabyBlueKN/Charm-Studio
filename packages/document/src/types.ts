@@ -40,6 +40,8 @@ export type PartSupport = 'off' | 'normal' | 'tree';
 export type PartBrim = 'none' | 'ears' | 'full';
 /** Where each layer's line starts. Absent: the slicer's preset (lined up). */
 export type PartSeam = 'aligned' | 'nearest' | 'back' | 'random';
+/** Smoothing the top with the hot nozzle. Absent: the slicer's preset (off). */
+export type PartIroning = 'off' | 'topmost' | 'top';
 /** The standard prints handles and lock parts with no brim. */
 export const brimFixed = (kind: SceneNode['kind']) => ['handle', 'lockPart'].includes(kind);
 export const fixedPrintPart = (kind: SceneNode['kind']) => ['stamp', 'cutter', 'handle', 'lockPart'].includes(kind);
@@ -51,6 +53,8 @@ interface NodeBase {
   brim?: PartBrim;
   /** Schema 22. Absent: as the slicer decides. */
   seam?: PartSeam;
+  /** Schema 23. Absent: as the slicer decides. */
+  ironing?: PartIroning;
   id: NodeId;
   name: string;
   parentId: NodeId | null;

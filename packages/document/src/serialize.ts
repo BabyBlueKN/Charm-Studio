@@ -195,6 +195,8 @@ export const migrations: Record<number, Migration> = {
   20: (raw) => ({ ...raw, schemaVersion: 21 }),
   // No brim or seam choice in older projects: the slicer decides, as before.
   21: (raw) => ({ ...raw, schemaVersion: 22 }),
+  // No ironing choice in older projects: the slicer decides, as before.
+  22: (raw) => ({ ...raw, schemaVersion: 23 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -313,6 +315,7 @@ export function validateProject(raw: unknown): Project {
   for (const id of ids) {
     const node = nodes[id] as SceneNode;
     if (node.brim !== undefined && (!['none', 'ears', 'full'].includes(node.brim) || brimFixed(node.kind))) fail('Invalid part brim');
+    if (node.ironing !== undefined && !['off', 'topmost', 'top'].includes(node.ironing)) fail('Invalid part ironing');
     if (node.seam !== undefined && !['aligned', 'nearest', 'back', 'random'].includes(node.seam)) fail('Invalid part seam');
     if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
     if (node.kind === 'mesh' && node.paint !== undefined) {
