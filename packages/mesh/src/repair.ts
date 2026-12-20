@@ -146,7 +146,7 @@ export interface SmoothLoop { eye: Vec3; ways: readonly Vec3[] }
 export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean }, colours?: Uint8Array | null): RepairResult {
   // Cut faces stay as they are, under a loop too.
   const marked = loop ? underLoop(part, loop) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 ? KEEP : chosen?.[t] ? FILL : 0)) };
-  if (!marked.mark.includes(FILL)) throw new MeshError('bad-pick', 'Draw around a place on the surface of the model itself, not on a face made by a cut.');
+  if (!marked.mark.includes(FILL)) throw new MeshError('bad-pick', loop ? 'Draw around a place on the surface of the model itself, not on a face made by a cut.' : 'None of these places is on the surface of the model itself any more, so nothing was made smooth.');
   const areaMm2 = filled(marked), around = stripAround(areaMm2);
   return { ...renew(engine, part, finer(marked, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this area'), areaMm2 };
 }

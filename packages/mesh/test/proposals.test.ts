@@ -117,3 +117,43 @@ it('joins two small patches side by side once, rather than letting them swap col
   const ball = unpackChoice(mesh, made[1]!.object);
   mesh.source.forEach((_, t) => expect(ball[t]).toBe(t >= big.indices.length / 3 ? 1 : 0));
 });
+
+/** A painted ball for the tests below: `paint` gives the colour of the triangle around a point; `cut`: triangles that are faces of a cut. */
+function painted(n: number, paint: (x: number, y: number, z: number, t: number) => number[], cut?: (x: number, y: number, z: number) => boolean) {
+  const mesh = connect(sphere(20, n)), rgb = new Uint8Array(mesh.indices.length);
+  const at = (t: number) => [0, 1, 2].map((k) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0)) as [number, number, number];
+  mesh.source.forEach((_, t) => {
+    const [x, y, z] = at(t);
+    rgb.set(paint(x, y, z, t), 3 * t);
+    if (cut?.(x, y, z)) mesh.source[t] = -1;
+  });
+  return { mesh, rgb, at };
+}
+const BLUE = [40, 90, 220], RED = [220, 40, 40], GREEN = [40, 200, 60];
+
+it('puts the colour that covers the most once the specks are gone first, as the rest', () => {
+  // Red covers a little more than blue, but blue is full of green specks that go with it: then blue covers the most.
+  const { mesh, rgb } = painted(96, (_x, _y, z, t) => (z > 0.4 ? RED : t % 7 === 0 ? GREEN : BLUE));
+  const groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 });
+  expect(groups.map((g) => g.rgb)).toEqual([BLUE, RED]);
+});
+
+it('keeps two small patches that together are large enough as one part, instead of letting both go', () => {
+  // A red disc, too small alone, with a green one half on its edge: together they are large enough to be a part.
+  const { mesh, rgb, at } = painted(192, (x, y, z) => (y < 0 && Math.hypot(x - 0.8, z) < 2 ? GREEN : y < 0 && Math.hypot(x + 1, z) < 3 ? RED : BLUE));
+  const notes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 1 }, notes);
+  expect(groups).toHaveLength(2);
+  const part = unpackChoice(mesh, groups[1]!.object);
+  mesh.source.forEach((_, t) => { const [x, y, z] = at(t); if (y < 0 && Math.hypot(x + 1, z) < 2.4) expect(part[t]).toBe(1); });
+});
+
+it('still finds an eye on a part that was cut, where faces of the cut touch its pupil', () => {
+  const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6);
+  const { mesh, rgb, at } = painted(96, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : BLUE), (x, y, z) => y < 0 && x > 8 && Math.abs(z - 6) < 0.5);
+  const notes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
+  expect(notes.nested).toBeGreaterThanOrEqual(1);
+  expect(notes.ignored).toBe(1);
+  expect(groups).toHaveLength(1);
+  const rest = unpackChoice(mesh, groups[0]!.object);
+  mesh.source.forEach((s, t) => { const [x, y, z] = at(t); if (s >= 0 && y < 0 && eye(x, z) < 5.5) expect(rest[t]).toBe(1); });
+});

@@ -276,6 +276,11 @@ it('finds parts that a cut made lie in one another, not what the shells of the m
   // The film the shells shared goes and a peg as large takes its place: as much shared as before, but in a new place, so found.
   const under = plain(box([0, 0, 0], [50, 50, 10])), filmed = plain(box([1, 1, 9.996], [48, 48, 10]));
   expect(overlapping(engine, both(under, filmed), [under, plain(box([1, 1, 10], [48, 48, 10]).add(box([20, 20, 8.976], [3, 3, 1.1])))])).toBe(true);
+  // Four blocks in a row, each 0.00008 mm into the next where the cut made them: 0.008 mm3 at each of three seams. Each pair is judged
+  // by itself, as after filling, so rounding along many seams does not add up to a collision; one seam twice as deep is found.
+  const row = plain(box([0, 0, 0], [40, 10, 10])), blocks = (deep: number[]) => [0, 1, 2, 3].map((i) => plain(box([10 * i, 0, 0], [10 + (deep[i] ?? 0), 10, 10])));
+  expect(overlapping(engine, row, blocks([0.00008, 0.00008, 0.00008]))).toBe(false);
+  expect(overlapping(engine, row, blocks([0.00008, 0.00012, 0.00008]))).toBe(true);
   // A part that cannot be made a solid cannot be measured: never taken as fine.
   const open = { ...top, indices: top.indices.slice(3) };
   expect(() => overlapping(engine, meshOf(ball), [bottom, open])).toThrow(/could not be checked/);

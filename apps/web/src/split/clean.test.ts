@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, connectorLine, groupWords, skippedWords } from './clean';
+import { cleanWords, colourName, connectorLine, groupWords, skippedWords } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -26,9 +26,14 @@ describe('words for a clean split', () => {
 
   it('says which colours could not be cut out', () => {
     const why = 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.';
-    // The list of parts shows the rest as Part 1: the first colour asked for is Part 2.
-    expect(skippedWords([{ index: 2, why }])).toBe('Part 4 could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
-    expect(skippedWords([{ index: 0, why }, { index: 3, why: 'It is too thin.' }])).toBe('Part 2 could not be cut out, so it stays with the rest: The parts would not have been what you chose. Part 5 could not be cut out, so it stays with the rest: It is too thin.');
+    // Named by colour, not by a number: once the parts are made they are numbered again.
+    expect(skippedWords([{ index: 2, why, rgb: [230, 120, 30] }])).toBe('The orange part could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
+    expect(skippedWords([{ index: 0, why, rgb: [20, 20, 20] }, { index: 3, why: 'It is too thin.' }])).toBe('The black part could not be cut out, so it stays with the rest: The parts would not have been what you chose. One colour could not be cut out, so it stays with the rest: It is too thin.');
+  });
+
+  it('names colours as people say them', () => {
+    const names = [[220, 40, 40], [230, 120, 30], [240, 220, 40], [40, 200, 60], [40, 90, 220], [120, 60, 200], [240, 120, 180], [110, 70, 30], [10, 10, 10], [128, 128, 128], [250, 250, 250], [40, 190, 200]].map(colourName);
+    expect(names).toEqual(['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'black', 'grey', 'white', 'turquoise']);
   });
 
   it('says what the grouping by colour did', () => {

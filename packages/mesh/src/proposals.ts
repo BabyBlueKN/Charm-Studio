@@ -117,7 +117,8 @@ export interface GroupNotes {
  */
 function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
   const n = x.length / 3, near = neighboursOf(x, p.length / 3), patch = new Int32Array(n).fill(-1);
-  const list: { colour: number; area: number; edge: number; next: Map<number, number> }[] = [];
+  /** `edge`: all of its edge; `cut`: the part of it along faces of a cut, which have no colour. */
+  const list: { colour: number; area: number; edge: number; cut: number; next: Map<number, number> }[] = [];
   const side = (t: number, k: number): number => {
     const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + (k + 1) % 3]!;
     return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
@@ -126,7 +127,7 @@ function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
     if (patch[t]! >= 0 || of[t] === 255) continue;
     const id = list.length, todo = [t];
     patch[t] = id;
-    list.push({ colour: of[t]!, area: 0, edge: 0, next: new Map() });
+    list.push({ colour: of[t]!, area: 0, edge: 0, cut: 0, next: new Map() });
     for (let i = 0; i < todo.length; i++) {
       const u = todo[i]!;
       list[id]!.area += triangleArea(p, x, u);
@@ -147,6 +148,7 @@ function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
         const l = side(t, k);
         me.edge += l;
         if (patch[o]! >= 0) me.next.set(patch[o]!, (me.next.get(patch[o]!) ?? 0) + l);
+        else me.cut += l;
       }
     }
   }
@@ -170,7 +172,7 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
       if (me.colour === main || me.next.size !== 1) continue;
       const [j] = [...me.next.keys()], around = list[j!]!;
       // Only when the edge touches nothing else (cut faces aside) and the patch around is larger and not the main colour.
-      if (around.colour === main || around.area <= me.area || me.next.get(j!)! < 0.98 * me.edge) continue;
+      if (around.colour === main || around.area <= me.area || me.next.get(j!)! < 0.98 * (me.edge - me.cut)) continue;
       let k = j!;
       while (to[k]! >= 0) k = to[k]!;
       to[i] = k;
@@ -207,14 +209,22 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
   for (let round = 0; round < 6; round++) {
     const { patch, list } = patchesOf(mesh, of), up = Int32Array.from(list, (_, i) => i), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; };
     const order = list.map((_, i) => i).sort((a, b) => list[a]!.area - list[b]!.area || a - b);
+    // What each root holds so far: a patch that took a smaller one in is judged with it, so two that together are a part stay one.
+    const area = Float64Array.from(list, (q) => q.area), edge = Float64Array.from(list, (q) => q.edge), next = list.map((q) => new Map(q.next));
     let joined = 0;
     for (const i of order) {
       const me = list[i]!;
-      if (me.colour === main || me.next.size === 0 || root(i) !== i) continue;
-      if (me.area >= sizes.leastMm2 && 2 * me.area >= sizes.widthMm * me.edge) continue;
-      const j = [...me.next].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0], k = root(j);
-      if (k === i) continue;
+      if (me.colour === main || root(i) !== i) continue;
+      if (area[i]! >= sizes.leastMm2 && 2 * area[i]! >= sizes.widthMm * edge[i]!) continue;
+      const to = [...next[i]!].map(([j, l]) => [root(j), l] as const).filter(([k]) => k !== i), by = new Map<number, number>();
+      for (const [k, l] of to) by.set(k, (by.get(k) ?? 0) + l);
+      const best = [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+      if (!best) continue;
+      const [k, shared] = best;
       up[i] = k;
+      area[k]! += area[i]!;
+      edge[k] = edge[k]! + edge[i]! - 2 * shared;
+      for (const [j, l] of next[i]!) if (root(j) !== k) next[k]!.set(j, (next[k]!.get(j) ?? 0) + l);
       joined++;
     }
     for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0) of[t] = list[root(patch[t]!)]!.colour;
@@ -232,14 +242,16 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   let next = 0;
   const { colours } = palette, of = Uint8Array.from(mesh.source, (s) => s === -1 ? 255 : palette.of[next++]!);
   withoutSpecks(mesh, of, leastMm2, widthMm);
+  // The main colour is the rest: the one that covers the most once the specks are gone. It is first in the list, as the rest.
+  const area = new Float64Array(colours.length);
+  of.forEach((c, t) => { if (c !== 255) area[c]! += triangleArea(mesh.positions, mesh.indices, t); });
+  const main = area.indexOf(Math.max(...area));
   if (parts) {
-    // The main colour is the rest: the one that covers the most.
-    const area = new Float64Array(colours.length);
-    of.forEach((c, t) => { if (c !== 255) area[c]! += triangleArea(mesh.positions, mesh.indices, t); });
-    const made = asParts(mesh, of, area.indexOf(Math.max(...area)), parts);
+    const made = asParts(mesh, of, main, parts);
     if (notes) Object.assign(notes, made);
   }
-  return colours.flatMap(({ rgb }, i) => {
+  return [main, ...colours.map((_, i) => i).filter((i) => i !== main)].flatMap((i) => {
+    const { rgb } = colours[i]!;
     if (!of.includes(i)) return [];
     const mask = of.map((c) => Number(c === i));
     if (!mesh.source.some((s, t) => s >= 0 && mask[t])) return [];
