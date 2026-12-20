@@ -24,7 +24,7 @@ import {
   type PlateGeometry,
 } from '@charm-studio/catalog';
 import { handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
-import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
+import { commands, hasFitRings, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
@@ -261,7 +261,21 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const mp = checkSetup(cat, p.printing.printer).preset;
   // Fine detail is the project's own plan (Intelligent unless changed on the Optimise page).
   const st = q === 'fine' || !mp ? { kind: o.strategy, custom: o.custom } : strategyFor(q, mp.nozzleMm, mp.layerHeightMm);
-  return withPartSupports(withStandardSettings(planPrint(cat, p.printing.printer, features, st.kind, st.custom, shared)), p);
+  const plan = withPartSupports(withStandardSettings(planPrint(cat, p.printing.printer, features, st.kind, st.custom, shared)), p);
+  // Quality may vary on the rings. Keep the upright test handle on its released schedule.
+  if (plan.ok && mp?.nozzleMm === handlePrintDefaults.nozzleMm && hasFitRings(p)) {
+    const recipe = planPrint(cat, p.printing.printer, features, 'custom', {
+      structuralLayerMm: handlePrintDefaults.normalLayerMm, precisionLayerMm: handlePrintDefaults.fineLayerMm,
+    });
+    if (!recipe.ok) return recipe;
+    for (const obj of plan.plan.objects) {
+      if (obj.role !== 'handle') continue;
+      const handle = recipe.plan.objects.find(h => h.id === obj.id);
+      if (handle) Object.assign(obj, handle, { settings: { ...obj.settings, ...handle.settings,
+        ...handlePrintDefaults.settings, layer_height: String(handle.layerHeightMm) } });
+    }
+  }
+  return plan;
 }
 
 /**
@@ -301,7 +315,7 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
 }
 
 export function requiresGeometryOnly(p: Project) {
-  return Object.values(p.nodes).some((n) => n.kind === 'lockPart' || (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
+  return Object.values(p.nodes).some((n) => (n.kind === 'primitive' && n.fitStep !== undefined) || n.kind === 'lockPart' || (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
 }
 
 /** A design of handles only is saved as one project with its print settings (owner, 2026-12-16). */
