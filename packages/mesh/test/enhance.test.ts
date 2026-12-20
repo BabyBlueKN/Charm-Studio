@@ -261,7 +261,9 @@ describe('Enhance', () => {
     // The work it takes, not the wait: other tests run at the same time, and then the clock says more than twice as much.
     let work = Infinity, clock = Infinity;
     for (let i = 0; i < 3; i++) {
-      const start = performance.now(), from = process.cpuUsage(), e = enhance(s, app), used = process.cpuUsage(from);
+      // The work of this thread only: tests in other threads of the same process would count in `process.cpuUsage`.
+      const cpu = (from?: NodeJS.CpuUsage): NodeJS.CpuUsage => ('threadCpuUsage' in process ? (process as unknown as { threadCpuUsage: (p?: NodeJS.CpuUsage) => NodeJS.CpuUsage }).threadCpuUsage(from) : process.cpuUsage(from));
+      const start = performance.now(), from = cpu(), e = enhance(s, app), used = cpu(from);
       clock = Math.min(clock, performance.now() - start);
       work = Math.min(work, (used.user + used.system) / 1000);
       expect(e.after).toBe(4 * 89400);

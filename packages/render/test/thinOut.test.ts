@@ -24,3 +24,13 @@ it('looks closely along a line where it crosses a narrow part, not only at place
   // A line that misses the part looks only along itself.
   expect(lookAlong([[25, 100], [1129, 100]], rect).length).toBe(25);
 });
+
+it('looks along the skin and the faces of cuts each on its own, so a wide one does not thin out a narrow crossing', () => {
+  // A narrow upright (its skin) on a wide base (faces of cuts): 25 places along the wide base alone would miss the upright.
+  const skin = { x0: 513, y0: 100, x1: 526, y1: 600 }, cut = { x0: 195, y0: 300, x1: 822, y1: 400 }, line: [number, number][] = Array.from({ length: 185 }, (_, i) => [40 + 5 * i, 350]);
+  const on = (r: typeof skin) => (q: [number, number]): boolean => q[0] >= r.x0 && q[0] <= r.x1 && q[1] >= r.y0 && q[1] <= r.y1;
+  expect(lookAlong(line, cut).filter(on(skin)).length).toBeLessThan(2);
+  const looked = lookAlong(line, skin, cut);
+  expect(looked.filter(on(skin)).length).toBeGreaterThanOrEqual(25);
+  expect(looked.length).toBe(75);
+});

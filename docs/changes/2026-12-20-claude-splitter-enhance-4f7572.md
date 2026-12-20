@@ -32,6 +32,10 @@
   - **A line across a part that is mostly faces of cuts is seen:** where the part lies on the screen counts its cut faces too.
   - **The save check names the right place** for a triangle whose corners meet.
 
+- **Review 5 fixes (Codex, REVISE).**
+  - **However small the part, it is never swapped for its connector:** what may be left behind is at most a tenth of the part, as well as at most 0.05 mm³ plus 0.5 % of it. A piece of 0.048 mm³ was swapped for its plug.
+  - **The skin and the faces of cuts are each looked along on their own** when finding what a line crosses (25 places each), so a wide base of cut faces does not thin out the places on a narrow upright.
+
 ## Test results
 
 ### 2026-12-20 - CX-36, Windows, Chrome
@@ -69,3 +73,8 @@
 - New: a peg that would stand apart from a thin piece (the plate with a slot) is left out and the piece is kept, up to 11 mm and at least 60 x 60 x 0.019 mm (fails without the fix).
 - Measured on a figure made from an owner's file (eyes, nose, buttons and a bow, each split off with connectors): the first form of the check, which also refused any other loose piece over 0.02 mm³, refused the nose plug; the check now refuses only when more than 0.05 mm³ plus 0.5 % of the part is left behind, and all five keep their connectors.
 - NOT TESTED by an automated test: where the part lies on the screen including its cut faces (needs the 3D view), and the place named for a collapsed triangle (the place is not given out).
+
+### 2026-12-20 - CX-36 review 5 fixes, Windows
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 38 files, 292 tests; tsc and eslint clean; Chrome `model-split -g "CX-36"` 2 passed. The timing test of Enhance on 90 000 triangles now counts the work of its own thread only: in a full run it also counted the tests of other threads and failed at 5.3 s.
+- New: a peg larger than a piece of 0.048 mm³ is left out (fails without the fix); a narrow upright on a wide base of cut faces gets its 25 places (75 in all).

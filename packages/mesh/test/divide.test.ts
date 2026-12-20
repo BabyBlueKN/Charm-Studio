@@ -123,3 +123,16 @@ describe('a peg that would stand apart from a thin piece', () => {
     expect(volume(top!)).toBeGreaterThan(60 * 60 * 0.019 - 1);
   });
 });
+
+describe('a peg larger than a tiny piece', () => {
+  it('is left out however small the piece: none of it may be swapped for the peg', () => {
+    const post = engine.Manifold.cube([1.2, 1.2, 2.4], true).translate([0, 0, 1.2]), plate = engine.Manifold.cube([1.42, 1.42, 0.6], true).translate([0, 0, 2.7]);
+    const slot = engine.Manifold.cube([1.42, 1.26, 0.01], true).translate([0, 0, 2.526]);
+    const u = post.add(plate).subtract(slot).getMesh();
+    const m = connect({ positions: Float32Array.from(u.vertProperties), indices: u.triVerts }), part = { ...m, source: m.source.map((_, t) => t) };
+    expect(checkMesh(engine, part).ready).toBe(true);
+    const made = dividePart(engine, part, [[-5, 0, 2.976], [5, 0, 2.976]], [0, 1, 0], { ...SIZES, kind: 'plug', gapMm: 0.15 });
+    const top = made.parts.map((p) => p.mesh).find((q) => Math.max(...Array.from(q.positions).filter((_, i) => i % 3 === 2)) > 2.99);
+    expect(top).toBeDefined();
+  });
+});

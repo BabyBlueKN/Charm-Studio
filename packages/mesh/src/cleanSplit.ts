@@ -341,7 +341,8 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
       const bodies = bodiesOf(own, own(engine.Manifold.union([o.now, peg, ...slabs]))).sort((a, b) => b.volume() - a.volume()), made = bodies[0]!;
       // The body kept has to be the part with its connector on: none of the part may be left behind in a piece that comes loose (a peg
       // larger than a thin part, standing apart from it, would otherwise be kept instead of the part).
-      if (own(o.now.subtract(made)).volume() > 0.05 + 0.005 * o.now.volume()) return { connector: null, why: 'unsafe', supportMm3: null };
+      const was = o.now.volume(), lost = own(o.now.subtract(made)).volume();
+      if (!Number.isFinite(lost) || lost > Math.min(0.05 + 0.005 * was, 0.1 * was)) return { connector: null, why: 'unsafe', supportMm3: null };
       if (!strict || sealed(stitched(read(tidy(made), o.tag)))) fit = { hole, made };
       else if (!reach) return { connector: null, why: 'unsafe', supportMm3: null };
     }
