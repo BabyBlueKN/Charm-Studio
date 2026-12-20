@@ -6,7 +6,8 @@
  * already drawn are skipped, so the run can stop and resume. Before each shape the Codex usage is
  * read (tools/agents/usage.ps1) and the run stops when the 5-hour or weekly limit is close.
  *
- * Usage: node tools/library/generate.mjs [--only id,id] [--max N] [--out dir] [--account 1|2]
+ * Usage: node tools/library/generate.mjs [--only id,id] [--max N] [--out dir] [--account 1|2] [--max-five %] [--max-week %]
+ * The caps default to 90 % of the 5-hour window and 99 % of the week; account 1 is run with 70 and 60 (owner).
  */
 import { spawnSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,6 +19,8 @@ const out = arg('--out', join(homedir(), '.charm-studio', 'library-src'));
 const only = arg('--only', '')?.split(',').filter(Boolean) ?? [];
 const max = Number(arg('--max', '999'));
 const account = arg('--account', '1');
+const maxFive = Number(arg('--max-five', '90'));
+const maxWeek = Number(arg('--max-week', '99'));
 mkdirSync(out, { recursive: true });
 
 const catalog = JSON.parse(readFileSync(new URL('./catalog.json', import.meta.url), 'utf8'));
@@ -57,7 +60,7 @@ const todo = catalog.groups.flatMap((g) => g.shapes).filter((s) => (!only.length
 console.log(`${todo.length} to draw into ${out}`);
 for (const s of todo) {
   const u = usage();
-  if (!(u.five < 90 && u.week < 99)) { console.log(`stop: usage 5h ${u.five}% week ${u.week}%`); break; }
+  if (!(u.five < maxFive && u.week < maxWeek)) { console.log(`stop: usage 5h ${u.five}% week ${u.week}%`); break; }
   const t0 = Date.now();
   const code = await new Promise((done) => {
     const c = spawn(existsSync(codexJs) ? process.execPath : 'codex', [...(existsSync(codexJs) ? [codexJs] : []), 'exec', '--skip-git-repo-check', '-C', out, '-s', 'workspace-write', '-'], { env, stdio: ['pipe', 'ignore', 'ignore'] });
