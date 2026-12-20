@@ -71,6 +71,8 @@ interface NodeBase {
 }
 
 export interface PrimitiveNode extends NodeBase {
+  /** Fixed V7.1 receiver cut into a box blank. */
+  fitStep?: number;
   kind: 'primitive';
   primitive: PrimitiveKind;
   params: PrimitiveParams;
@@ -188,7 +190,16 @@ export interface ProjectSettings {
   workplane: Workplane | null;
 }
 
+export interface FitResult {
+  printer: string;
+  filament: string;
+  colour: string;
+  step: number;
+  date: string;
+}
+
 export interface Project {
+  fitResults?: FitResult[];
   schemaVersion: number;
   id: string;
   name: string;

@@ -1,6 +1,6 @@
 import { FloatingChat } from './ai/FloatingChat';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { commands } from '@charm-studio/document';
+import { commands, hasFitRings } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
@@ -70,7 +70,8 @@ export function App() {
   const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles';
   // Properties slide out beside the parts list when something is chosen. Only the 3D Editor can keep them closed.
   const propsPref = useWorkspace((s) => s.rightOpen), chosen = useApp((s) => s.selection.some((id) => s.project.nodes[id]));
-  const propsOpen = chosen && (propsPref || !editor);
+  const testingFit = useApp(s => cookie && hasFitRings(s.project));
+  const propsOpen = testingFit || (chosen && (propsPref || !editor));
   const flowPref = useWorkspace((s) => s.flowOpen);
   const flowOpen = cookie || (flowPref && editor);
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;

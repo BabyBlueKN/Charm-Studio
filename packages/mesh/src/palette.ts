@@ -77,7 +77,11 @@ export function coloursOfPart(mesh: TriMesh, like: (t: number) => number, { colo
   return area.map((a) => (all ? a / all : 0));
 }
 
-/** Patches of one colour smaller than `leastMm2` take the colour they share most of their edge with. Changes `paint`, one value per triangle. */
+const NO_PAINT = 255;
+/**
+ * Patches of one colour smaller than `leastMm2` take the colour they share most of their edge with. Changes `paint`, one value per
+ * triangle. 255 is no colour (a face of a cut): it is never changed and never given to another patch, however thin.
+ */
 export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0): Uint8Array {
   const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   const side = (i: number): number => {
@@ -88,7 +92,7 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
   for (let round = 0; round < 8; round++) {
     const seen = new Uint8Array(n), small: { area: number; list: number[] }[] = [];
     for (let t = 0; t < n; t++) {
-      if (seen[t]) continue;
+      if (seen[t] || paint[t] === NO_PAINT) continue;
       const list = [t];
       let area = 0, perimeter = 0;
       seen[t] = 1;
@@ -110,7 +114,7 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
       const was = paint[list[0]!]!, edge = new Map<number, number>();
       for (const t of list) for (let k = 0; k < 3; k++) {
         const o = near[3 * t + k]!;
-        if (o >= 0 && paint[o] !== was) edge.set(paint[o]!, (edge.get(paint[o]!) ?? 0) + side(3 * t + k));
+        if (o >= 0 && paint[o] !== was && paint[o] !== NO_PAINT) edge.set(paint[o]!, (edge.get(paint[o]!) ?? 0) + side(3 * t + k));
       }
       const to = [...edge].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
       if (!to) continue; // a piece of its own

@@ -176,3 +176,52 @@ it('takes two eyes off together as one part, each with all its colours, apart fr
     if (y > 9) { expect(band[t]).toBe(1); expect(eyes[t]).toBe(0); }
   });
 });
+
+it('refuses colours that would be cut otherwise than shown, as one mostly on places repaired since the model was opened', () => {
+  // Red on top covers the most, but it is all on repaired places (no triangle of the model as opened): read again, it would be shared
+  // out between green and blue. A small repaired place inside the blue is no matter.
+  const { mesh, rgb } = painted(96, (x, _y, z) => (z > 4 ? RED : x > 0 ? GREEN : BLUE));
+  const repaired = (t: number) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 2]! / 3, 0) > 4;
+  const top = { ...mesh, source: mesh.source.map((s, t) => (repaired(t) ? -2 : s)) };
+  expect(() => colourGroups(top, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 })).toThrow(/repaired or made smooth/);
+  const spot = { ...mesh, source: mesh.source.map((s, t) => { const z = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 2]! / 3, 0); return z < -19 ? -2 : s; }) };
+  expect(colourGroups(spot, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 })).toHaveLength(3);
+});
+
+it('groups an eye the same whether the face of a cut across it is thin or wide', () => {
+  const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6), paint = (x: number, y: number, z: number) => (y < 0 && eye(x, z) < 3 ? GREEN : y < 0 && eye(x, z) < 7 ? RED : BLUE);
+  const seen = [0.25, 1].map((w) => {
+    const { mesh, rgb } = painted(192, paint, (x, y, z) => y < 0 && x > 6 && Math.abs(z - 6) < w);
+    const notes = { whole: 0, nested: 0, merged: 0 }, groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
+    return { groups: groups.length, whole: notes.whole, cut: mesh.source.filter((s) => s === -1).length };
+  });
+  expect(seen[0]!.cut).toBeGreaterThan(0);
+  expect(seen[0]!.groups).toBe(seen[1]!.groups);
+  expect(seen[0]!.whole).toBe(1);
+  expect(seen[1]!.whole).toBe(1);
+});
+
+it('gives no colours for a part that is all faces of cuts', () => {
+  const { mesh, rgb } = painted(32, () => BLUE, () => true);
+  expect(colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 })).toEqual([]);
+});
+
+it('leaves out a colour that reads back as nothing, so that every colour given can be saved and cut', () => {
+  // A tiny red spot at the top (the triangles around its point), on a place repaired since the model was opened, with only faces of
+  // cuts around it: small enough to pass the check, but nothing of it would be cut. Before, it came back with an empty choice that a
+  // saved file could not hold.
+  const { mesh, rgb, at } = painted(96, () => BLUE);
+  let pole = 0;
+  for (let v = 0; v < mesh.positions.length / 3; v++) if (mesh.positions[3 * v + 2]! > mesh.positions[3 * pole + 2]!) pole = v;
+  const red = new Set(mesh.source.map((_, t) => t).filter((t) => [0, 1, 2].some((c) => mesh.indices[3 * t + c] === pole) && at(t)[0] > 0));
+  const corners = new Set([...red].flatMap((t) => [0, 1, 2].map((c) => mesh.indices[3 * t + c]!)));
+  mesh.source.forEach((_, t) => {
+    if (red.has(t)) { mesh.source[t] = -2; rgb.set(RED, 3 * t); return; }
+    rgb.set(BLUE, 3 * t);
+    // Most of the ball is cut away: only a cap is left of its skin, so the red is not too small a share to be a colour of its own.
+    if (at(t)[2] < 19.6 || [0, 1, 2].some((c) => corners.has(mesh.indices[3 * t + c]!))) mesh.source[t] = -1;
+  });
+  const groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 });
+  expect(groups.map((g) => g.rgb)).toEqual([BLUE]);
+  expect(groups.every((g) => g.object !== '')).toBe(true);
+});
