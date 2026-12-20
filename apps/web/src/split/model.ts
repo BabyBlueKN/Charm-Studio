@@ -484,7 +484,7 @@ export function cancelModel(): void {
  * `depthMm`: how much of the inside goes along behind the object, 0 for only as much as it needs. `clean`: fill what was hidden and give each
  * object a connector, with the gap of the pegs; then it takes no more of the inside than it needs.
  */
-export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice }, light = false): Promise<void> {
+export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice }): Promise<void> {
   const s = get(), me = session;
   if (!s.choice || s.busy || s.finding) return;
   const { part } = s.choice, picks = picksNow();
@@ -495,8 +495,7 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
     const masks = s.choice.groups?.slice(1).map((g) => g.object);
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
     const more = clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm: s.pegs.gapMm } } : depthMm > 0 ? { deeper: { depthMm, gapMm: s.pegs.gapMm } } : {};
-    const lighterStep = masks && light ? { lighter: { toleranceMm: splitterDefaults.clean.lighter.toleranceMm, version: 1 as const } } : {};
-    await make({ part, object, ...more, ...lighterStep }, 0, (stage, attempt) => {
+    await make({ part, object, ...more }, 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
     }, s.choice.limit);
     if (me !== session) return;
@@ -609,6 +608,12 @@ export function drawAround(on: boolean): void {
   asked++;
   set({ spots: [], places: [], kept: [], around: on ? { area: null } : null, problem: null });
 }
+/** A new loop was drawn: the last place no longer counts, and an answer for it that comes later is not taken. */
+export function loopStarted(): void {
+  if (!get().around || get().busy) return;
+  asked++;
+  set({ around: { area: null }, places: [], kept: [], problem: null });
+}
 /** What a loop drawn around a place of a part goes around. A new loop takes the place of the last. */
 export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
   if (!get().around || get().busy) return;
@@ -693,7 +698,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const also = new Map<string, ModelPart>();
   if ('object' in step) {
     const clean = step.fill !== undefined || step.connector ? { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm } : null;
-    const { parts, blocked, unfilled, failed, skipped } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage), step.lighter ?? null));
+    const { parts, blocked, unfilled, failed, skipped } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
     stored = step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';

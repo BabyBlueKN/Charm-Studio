@@ -9,7 +9,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
-import { cleanSplit, colourGroups, lighter, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, insideLoop, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, insideLoop, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -48,8 +48,6 @@ export interface ChoiceData {
   groups?: ReturnType<typeof colourGroups>;
   /** Of a split by colour: patches that come off with the part around them, and patches too small to be a part. */
   notes?: GroupNotes;
-  /** Of a split by colour: so many triangles that it could be split on a lighter copy, faster. */
-  dense?: boolean;
   tint?: Float32Array;
   picks: (Pick & { steps: number; wideMm: number })[];
   positions: Float32Array;
@@ -400,8 +398,7 @@ const api = {
         if (yes) for (let i = 0; i < 3; i++) tint.set(linear, 9 * t + 3 * i);
       });
     }
-    const dense = mesh.indices.length / 3 > splitterDefaults.clean.lighter.aboveTriangles;
-    return Comlink.transfer({ groups, notes, dense, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
+    return Comlink.transfer({ groups, notes, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
   },
 
   /** Changes what is chosen on a part. A click on something chosen takes it away again. */
@@ -449,23 +446,9 @@ const api = {
 
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
   /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
-  /** `lighter`: split by colour on a lighter copy, as the step asked for (older steps did not, and stay as they were). */
-  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void, lighterStep?: { toleranceMm: number } | null): Promise<ObjectCutData> {
-    const engine = await ready(), full = part(key);
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+    const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    // A dense part can be split by colour on a lighter copy, when the user chose it: the colour edges are kept, every step costs less.
-    let mesh = full;
-    if (Array.isArray(object) && lighterStep) {
-      const group = new Uint8Array(full.indices.length / 3).fill(255);
-      object.forEach((text, i) => unpackChoice(full, text).forEach((yes, t) => { if (yes) group[t] = i; }));
-      // Every colour the user sees stays, also inside a part (the pupil of an eye that stays with the rest). The colours as they were
-      // grouped, specks gone: raw colours of a painted model differ from triangle to triangle, and then nothing could be made lighter.
-      // Worked out here, the same on every replay of the step.
-      const rgb = await (triangleColours ??= coloursByTriangle()), { project, filaments } = splitterDefaults;
-      let paint: Uint8Array | undefined;
-      if (rgb) colourGroups(full, localColours(full, rgb), filaments.most, project.leastPatchMm2, project.nozzleMm, undefined, undefined, (of) => { paint = of; });
-      mesh = lighter(engine, full, group, lighterStep.toleranceMm, paint).mesh;
-    }
     const skipped: { index: number; why: string }[] = [];
     const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');

@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, drawAround, loopAround, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -61,6 +61,7 @@ function View() {
         onPlace: togglePlace,
         onSpot: (id, from, way) => chooseAt(id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
+        onLoopStart: loopStarted,
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -240,7 +241,7 @@ function CheckSection() {
               </li>
             )}
           </ul>
-          {health.ready && whole && !rough && <p className="hint">Looking for rough surface…</p>}
+          {health.ready && whole && (!rough ? <p className="hint">Looking for rough surface…</p> : rough.failed && <p className="hint" data-testid="check-rough-failed">Rough surface could not be checked.</p>)}
           {marking && <p className="hint" role="status" data-testid="check-shown">{places?.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'Finding the places…'}</p>}
           {bumps > 0 && <button type="button" className="btn btn-main" disabled={!!busy} data-testid="check-smooth" onClick={() => void smoothRough(true)}><Eraser aria-hidden /> Smooth the rough places</button>}
         </>
@@ -302,7 +303,7 @@ function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: Conne
 
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
-  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector }), [light, setLight] = useState(true);
+  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector });
   const cleanAsk = clean.on ? { fill: true, connector: clean.kind } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} blocked={blocked} onChange={(on, kind) => setClean({ on, kind })} />;
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -331,13 +332,7 @@ function ObjectSection({ most }: { most: number }) {
             {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
           </ul>
           {cleanChoice(blocked)}
-          {choice.dense && (
-            <>
-              <label className="check"><input type="checkbox" checked={light} disabled={blocked} data-testid="colour-lighter" onChange={(e) => setLight(e.target.checked)} /> Work on a lighter copy, faster</label>
-              <p className="hint">This model has very many triangles. The copy keeps every colour edge and strays from the surface by at most {L.len(splitterDefaults.clean.lighter.toleranceMm, 2)}; the parts have fewer triangles.</p>
-            </>
-          )}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, !!choice.dense && light); }}>Make parts</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (

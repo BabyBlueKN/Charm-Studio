@@ -109,11 +109,9 @@ export const splitterDefaults = {
      * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
      * and glue as a part of its own and comes off with the colour around it (NOT TESTED in print: about a 5 by 5 mm patch). A thing of
      * several colours close together (an eye: a patch with others inside it) smaller than `clusterMm2`, about 20 by 20 mm, is not split
-     * by colour at all and stays with the rest. `lighter`: a part
-     * with more than `aboveTriangles` is first made lighter, the surface moving at most `toleranceMm` and every colour edge kept.
+     * by colour at all and stays with the rest.
      */
     part: { leastMm2: 25, widthMm: 2, clusterMm2: 400 },
-    lighter: { aboveTriangles: 150_000, toleranceMm: 0.05 },
   },
   /** A spot of the surface made smooth: how far around a click. */
   spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },

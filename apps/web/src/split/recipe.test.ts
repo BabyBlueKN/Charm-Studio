@@ -50,6 +50,7 @@ it('reads back a part made whole', () => {
     { spots: [], area: { eye: [0, 0, 0], ways: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }, keepColours: true },
     { spots: [], area: { eye: [0, 0], ways: loop.ways }, keepColours: true },
     { spots: [], area: { eye: loop.eye, ways: loop.ways.slice(0, 2) }, keepColours: true },
+    { spots: [], area: { eye: loop.eye, ways: [...loop.ways, [0, -1, 0]] }, keepColours: true },
     { spots: [], triangles: [0, 1e30], keepColours: true },
     { spots: [], triangles: [0, -1], keepColours: true },
     { spots: [], triangles: [], keepColours: true },
@@ -91,11 +92,6 @@ it('replays all colour masks as one step and rejects incomplete lists', () => {
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: ['BQo=', 'BA=='] }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   for (const object of [[], ['BA==', null], ['BQo=', '']]) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
-  // Made on a lighter copy, as chosen: kept with the step. Without it (older steps) the full part is used.
-  const light = { ...r, cuts: [{ part: '0', object: ['BQo='], lighter: { toleranceMm: 0.05, version: 1 } }] };
-  expect(readRecipe(structuredClone(light))).toEqual(light);
-  for (const lighter of [null, {}, { toleranceMm: 0, version: 1 }, { toleranceMm: 0.05, version: 2 }, { toleranceMm: Infinity, version: 1 }]) expect(readRecipe({ ...r, cuts: [{ part: '0', object: ['BQo='], lighter }] })).toBeNull();
-  expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', lighter: { toleranceMm: 0.05, version: 1 } }] })).toBeNull();
 });
 
 it('reads back a split that was filled and connected, and an old one without that as it was', () => {

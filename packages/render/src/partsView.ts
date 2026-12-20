@@ -40,6 +40,8 @@ export interface PartsViewEvents {
   onSpot(id: string, from: Vec3, way: Vec3): void;
   /** While looping: a loop drawn around a place of a part, as the eye and the ways from it through the loop, in the part's own place. */
   onLoop?(id: string, eye: Vec3, ways: Vec3[]): void;
+  /** While looping: a new loop is being drawn, so the last one no longer counts, whatever comes of the new one. */
+  onLoopStart?(): void;
 }
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
@@ -658,6 +660,8 @@ export class PartsView {
         if (hit && 'place' in hit) this.events.onPlace(hit.place);
         return;
       }
+      // A loop was drawn: the last one goes, even when this one turns out too small or around nothing.
+      this.events.onLoopStart?.();
       this.finishLoop(points);
       return;
     }
