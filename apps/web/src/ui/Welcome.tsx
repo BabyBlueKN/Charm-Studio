@@ -10,7 +10,7 @@ import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/con
 import type { XY } from '../state/artworkFrame';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
-import { libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
+import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { openImport, openPage, usePage } from '../state/pages';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
@@ -260,7 +260,7 @@ export function Welcome() {
                 {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={() => { leave(); openAddPanel(); }}>See all {libraryShapes.length}</button>}
               </div>
               <div className={`welcome-shapes${libraryShapes.length <= 3 ? ' few' : ''}`}>
-                {libraryShapes.slice(0, SHOWN).map((s: LibraryShape) => (
+                {featuredShapes.slice(0, SHOWN).map((s: LibraryShape) => (
                   <button key={s.id} type="button" className="welcome-shape" data-testid={`welcome-shape-${s.id}`} onClick={() => void newSetFromLibrary(s)}>
                     <ShapeCookie id={s.id} />
                     <span>{s.name}</span>

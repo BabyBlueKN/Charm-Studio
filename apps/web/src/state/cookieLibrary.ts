@@ -13,6 +13,12 @@ export interface LibraryGroup { id: string; name: string }
 
 export const libraryGroups: readonly LibraryGroup[] = index.groups;
 export const libraryShapes: readonly LibraryShape[] = index.shapes;
+/** The shapes the welcome screen shows first: a mix across the year and the groups, then the rest in list order. */
+const FEATURED = ['bunny', 'pumpkin', 'christmas-tree', 'teddy-bear', 'butterfly', 'snowman', 'love-heart-arrow', 'dinosaur'];
+export const featuredShapes: readonly LibraryShape[] = [
+  ...FEATURED.flatMap((id) => libraryShapes.filter((s) => s.id === id)),
+  ...libraryShapes.filter((s) => !FEATURED.includes(s.id)),
+];
 /** Drag data for a library shape: its id. */
 export const ART_LIBRARY_MIME = 'application/x-charm-studio-library';
 
