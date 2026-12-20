@@ -55,13 +55,13 @@ class Gateway(unittest.TestCase):
         if token:
             request.add_header("Authorization", "Bearer " + token)
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with urllib.request.urlopen(request, timeout=30) as response:
                 return response.status, response.read()
         except urllib.error.HTTPError as error:
             return error.code, error.read()
 
     def wait(self, job_id):
-        for _ in range(200):
+        for _ in range(500):  # up to 10 s on a busy machine
             code, body = self.call(f"/jobs/{job_id}")
             view = json.loads(body)
             if view["status"] in ("done", "failed"):

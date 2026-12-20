@@ -10,6 +10,7 @@ A picture becomes a coloured GLB (metres, Y up, standing on the ground, as tall 
 | `install.sh` | Installs Hunyuan3D-2 at a pinned commit and builds its two CUDA parts |
 | `start.sh` | Pod start command on the stock `runpod/pytorch` image: fetches this folder at one commit, installs once into `/workspace`, runs the gateway |
 | `Dockerfile` | Image for Serverless or a Pod, when an image can be built |
+| `requirements.txt`, `requirements.lock` | Pinned main libraries; the full list measured on the test Pod |
 | `make_fixture.py` | Writes `tools/fixtures/image-to-3d-box.glb`, a box we made, exported like a real model, for the client test |
 | `test_server.py` | Gateway contract with a stand-in generator: `python -I -m unittest discover -s workers/image-to-3d -p "test_*.py"` |
 

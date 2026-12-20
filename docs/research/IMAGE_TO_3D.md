@@ -2,7 +2,7 @@
 
 Owner request, 2026-12-20: a photo or picture becomes a 3D model that opens in the 3D Editor, with the GPU work on RunPod. The owner reaches RunPod only through the RunPod MCP tools (OAuth sign-in, no API key) and uses AI only through MCP.
 
-Status: the comparison and choice below are research. The worker, gateway and client are in the repo with tests that run without a GPU. The owner approved the test run on 2026-12-20, but RunPod refused to create the Pod because the account balance is USD 0 (prepaid). **No GPU run has happened yet**: install, quality, time and cost per model are unmeasured until the account has credit.
+Status: measured once, end to end, on 2026-12-20 with the owner's test picture (a character render, kept out of the repo): picture to GLB on a RunPod A40 in 114 s, opened in the 3D Editor in 4 s at 44.02 × 62.4 × 60 mm with its colours, saved as a Bambu 3MF. Whole test, including the install and two fixes, cost USD 0.21. See "Measured" below. One picture is not a quality study; printing the result is untested.
 
 ## Models compared
 
@@ -21,8 +21,8 @@ Sources: [Hunyuan3D-2 licence](https://github.com/Tencent-Hunyuan/Hunyuan3D-2/bl
 ## Choice: Hunyuan3D-2, turbo shape and turbo paint
 
 - **Coloured and printable.** It makes a closed shape first and paints it from the picture; the 3D Editor reads GLB textures (CX-38), so the colours come in.
-- **Licence fits the owner:** personal and commercial use, the outputs belong to the user ("Tencent claims no rights in Outputs"), no non-commercial parts in its own pipeline (it has its own rasteriser, not nvdiffrast). The limit is the territory: it is not licensed in the EU, the UK or South Korea, so the GPU is placed in a US data centre and the owner must not use it from those regions.
-- **Fits a 24 GB GPU**, the cheapest class RunPod has in stock (RTX 4090, L4).
+- **Licence fits the owner:** personal and commercial use, the outputs belong to the user ("Tencent claims no rights in Outputs"), no non-commercial parts in its own pipeline (it has its own rasteriser, not nvdiffrast). The limit is the territory: it is not licensed in the EU, the UK or South Korea, so the GPU is placed outside them (the test ran in Canada, CA-MTL-1) and the owner must not use it from those regions.
+- **Fits a 24 GB GPU** (16 GB published). The owner chose 48 GB for headroom (2026-12-20): an A40 at USD 0.59/h is also cheaper than a 24 GB RTX 4090 at USD 0.89/h on Secure Cloud.
 - **Installs on RunPod's stock PyTorch image** with no image build: we have no Docker on this computer, and RunPod builds images only from a connected GitHub account.
 - No account, token or gated download is needed for the weights (TRELLIS.2 needs a Hugging Face token for DINOv3).
 
@@ -36,7 +36,7 @@ A Pod has an HTTPS proxy (`https://<pod id>-8000.proxy.runpod.net`) that needs n
 
 The flow:
 
-1. Claude creates the Pod with the RunPod MCP `create-pod` tool: the stock image `runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04`, a US data centre, port `8000/http`, the token and the commit to run in its environment. Its start command fetches `workers/image-to-3d/start.sh` from this repository at that commit; the first start installs and downloads into `/workspace`.
+1. Claude creates the Pod with the RunPod MCP `create-pod` tool: the stock image `runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04`, an A40 (48 GB) on Secure Cloud outside the EU, UK and South Korea (CA-MTL-1 in the test), a 30 GB container disk and 50 GB at `/workspace`, port `8000/http`, the token and the commit to run in its environment. Its start command fetches `workers/image-to-3d/start.sh` from this repository at that commit; the first start installs and downloads into `/workspace`.
 2. `node tools/image-to-3d.mjs connect <pod id> <token>`, then `node tools/image-to-3d.mjs make <picture> <model.glb> --height 60`: the picture goes to the Pod, the GLB comes back, in metres, Y up, standing on the ground, as tall as asked.
 3. The model opens in the 3D Editor with Open (the Splitter's "Open a 3D model" too). The charm_studio MCP tools have no "open a file" tool, and adding one would give the MCP adapter file access it is built without, so this stays the owner's click.
 4. Claude deletes the Pod with `delete-pod`. If that is forgotten, the gateway removes its own Pod after 20 minutes with no request (`CHARM_IDLE_MINUTES`; it uses `runpodctl` inside the Pod), and the Pod is created with `stopAt` two hours ahead as a last stop that does not depend on our code (a stopped Pod bills only its disk, cents a day, until it is deleted).
@@ -47,20 +47,29 @@ The flow:
 
 - Pictures and models stay in the gateway's memory only, are never logged, and are dropped once the model is downloaded or after 30 minutes. The token is compared in constant time; every route needs it.
 - Pictures are bounded (15 MB, 4096 px, PNG/JPEG/WebP); options are bounded and unknown options refused.
-- Secure Cloud GPUs only, in a US data centre (licence territory, and the owner's pictures do not go to community hosts).
+- Secure Cloud GPUs only, in a data centre outside the EU, UK and South Korea (licence territory), so the owner's pictures do not go to community hosts.
 - The worker code fetches Hunyuan3D-2 from Tencent's GitHub at a pinned commit and the weights from Tencent's Hugging Face page; nothing third-party is run from an unknown image.
 
 ## Cost
 
-Prices from the RunPod catalogue read of 2026-12-20 (`list-gpu-types`): RTX 4090, 24 GB, Secure Cloud **USD 0.89 per hour** (Community 0.34, Serverless 1.34), in stock HIGH in US-IL-1. The Pod bills from creation to deletion; there is no charge while it does not exist.
+Prices from the RunPod catalogue read of 2026-12-20 (`list-gpu-types`, Secure Cloud): A40 48 GB **USD 0.59 per hour** (in stock LOW in CA-MTL-1 and EU-SE-1); RTX 4090 24 GB USD 0.89; L40S 48 GB USD 1.09. The Pod bills from creation to deletion; nothing bills when it does not exist.
 
-| | Estimate (not measured) |
+| | Measured 2026-12-20 on an A40 |
 |---|---|
-| First start on a new Pod: install and about 15 GB of weights | about 15 minutes, USD 0.22 |
-| Each picture after that | about 1 minute, USD 0.015 |
-| Disk while the Pod exists (30 GB container, 50 GB /workspace) | under USD 0.01 per hour |
-| Idle | nothing once deleted; at most 20 minutes (USD 0.30) if Claude forgets |
+| First start on a new Pod: pip install, two CUDA builds, 28 GB of weights, models on the GPU | about 13 minutes including one restart for a bug in the install check (fixed); about 8 minutes without it |
+| One picture, models loaded | 114 s on the Pod (background cut 2 s, shape 7 s, painting 69 s, the rest export), 117 s from this computer; about USD 0.02 |
+| Opening in the 3D Editor | 4.0 s (Chrome, this computer) |
+| The whole test: a 4090 Pod for 40 s, then the A40 Pod for 22 minutes | **USD 0.21** (balance 20.00 to 19.79) |
+| Idle | nothing after deletion; the Pod removes itself after 20 idle minutes and stops at a fixed time |
 
-The first start repeats on every new Pod. If the owner uses it often, a 40 GB network volume in the same data centre keeps the install and weights (about USD 2.80 a month at USD 0.07 per GB) and later starts take about two minutes.
+The first start repeats on every new Pod (USD 0.08 to 0.13 of A40 time). If the owner uses it often, a 40 GB network volume in the same data centre keeps the install and weights (about USD 2.80 a month at USD 0.07 per GB) and later starts take about two minutes.
 
-Measured results go in `docs/changes/2026-12-20-claude-image-to-3d-55845c.md` once the first run has happened.
+## Measured
+
+Owner's test picture (1212 × 1212 JPEG, character render on a plain background), defaults (`--height 60`, 60 000 faces, detail 256, seed 1234):
+
+- GLB 3.95 MB: 60 000 triangles, one 2.5 MB PNG texture with UVs, 44.02 × 60 × 62.40 mm, standing on y = 0.
+- The 3D Editor opened it as one imported mesh in 4.0 s, showed "Colours in this file" with 10 filament matches (greens, red, grey, black, pink), and saved a Bambu 3MF (0.99 MB).
+- Limits seen: the Editor shows Volume "—", so the mesh is probably not closed everywhere; the face and eyes are painted with patches where the picture's flat colours meet; nothing was sliced or printed.
+
+Problems found and fixed on the Pod: the install check imported a CUDA part before PyTorch (container restart loop); pymeshlab 2025.7 cannot read PLY, which Hunyuan3D-2 uses to reduce faces, so it is pinned to 2023.12.post3. `requirements.lock` is the full package list measured on the Pod.

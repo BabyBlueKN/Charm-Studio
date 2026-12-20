@@ -9,7 +9,8 @@ numpy==1.26.4
 einops>=0.8
 omegaconf>=2.3
 trimesh>=4.5
-pymeshlab>=2023.12
+# 2025.x cannot read PLY, which Hunyuan3D-2 uses to reduce faces (measured on the test Pod).
+pymeshlab==2023.12.post3
 pygltflib>=1.16
 xatlas==0.0.9
 opencv-python-headless>=4.10,<4.12
