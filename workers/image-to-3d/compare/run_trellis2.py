@@ -1,5 +1,6 @@
 """TRELLIS.2-4B: picture -> textured GLB. Usage: run_trellis2.py <cut-out RGBA picture> <out.glb>.
-Needs HF_TOKEN from an account Meta has let into facebook/dinov3-vitl16-pretrain-lvd1689m.
+Needs either HF_TOKEN from an account Meta has let into facebook/dinov3-vitl16-pretrain-lvd1689m,
+or DINOV3_DIR: Meta's own checkpoint converted by convert_dinov3.py.
 Its own background remover (BRIA RMBG-2.0: gated, CC BY-NC 4.0) is replaced by a stub, so the
 picture must already be cut out (cutout.py, rembg, in the worker's venv): TRELLIS.2 then uses
 the picture's own transparency."""
@@ -12,6 +13,7 @@ sys.path.insert(0, ROOT)
 import o_voxel
 from PIL import Image
 import trellis2.pipelines.rembg as rembg
+import trellis2.modules.image_feature_extractor as features
 from trellis2.pipelines import Trellis2ImageTo3DPipeline
 
 
@@ -30,6 +32,15 @@ class NoRemover:
 
 
 rembg.BiRefNet = NoRemover
+if os.environ.get("DINOV3_DIR"):  # Meta's checkpoint, converted; not the gated Hugging Face repo
+    hub_model = features.DINOv3ViTModel
+
+    class LocalDinoV3:
+        @staticmethod
+        def from_pretrained(name, *args, **kwargs):
+            return hub_model.from_pretrained(os.environ["DINOV3_DIR"], *args, **kwargs)
+
+    features.DINOv3ViTModel = LocalDinoV3
 picture, out = sys.argv[1], sys.argv[2]
 image = Image.open(picture)
 if image.mode != "RGBA" or image.getchannel("A").getextrema()[0] == 255:
