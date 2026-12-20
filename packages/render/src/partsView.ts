@@ -61,6 +61,8 @@ const FRONT: Vec3 = [0.28, -1, 0.22];
 const CUT = '#e02424', LEFT = '#8a94a6';
 /** Fewer triangles than this: a technical shape, shown with hard edges. */
 const FLAT_BELOW = 20000;
+/** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
+const PICKS = 25;
 
 interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> }
 
@@ -93,6 +95,7 @@ export class PartsView {
   private looping = false;
   /** While looping: the line drawn is open (a stroke across a part), not a loop around a place. */
   private stroking = false;
+  private strokeMost = 2000;
   private loop: { points: [number, number][]; svg: SVGSVGElement } | null = null;
   private readonly choice = new THREE.Group();
   private choiceOf: string | null = null;
@@ -246,10 +249,14 @@ export class PartsView {
     if (!on) this.stopLine();
   }
 
-  /** While on, a drag draws a loop around a place (`onLoop`) instead of turning the view; with `open`, a line across a part (`onStroke`). */
-  setLooping(on: boolean, open = false): void {
+  /**
+   * While on, a drag draws a loop around a place (`onLoop`) instead of turning the view; with `open`, a line across a part (`onStroke`)
+   * of at most `most` points: more are thinned out evenly, both ends kept.
+   */
+  setLooping(on: boolean, open = false, most = 2000): void {
     this.looping = on;
     this.stroking = on && open;
+    this.strokeMost = Math.max(2, Math.floor(most));
     this.controls.enabled = !on && !this.drawing;
     this.renderer.domElement.style.cursor = on ? 'crosshair' : this.choosing ? 'pointer' : '';
     if (!on) this.stopLoop();
@@ -700,16 +707,27 @@ export class PartsView {
    * apart. The part is the selected one when the line crosses it, else the one most of its points lie on. At most 2,000 points are kept.
    */
   private finishStroke(drawn: [number, number][]): void {
-    const length = drawn.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - drawn[i - 1]![0], q[1] - drawn[i - 1]![1]) : 0), 0);
+    const along = [0];
+    for (let i = 1; i < drawn.length; i++) along.push(along[i - 1]! + Math.hypot(drawn[i]![0] - drawn[i - 1]![0], drawn[i]![1] - drawn[i - 1]![1]));
+    const length = along.at(-1)!;
     if (drawn.length < 2 || length < 12) return void this.events.onStrokeMissed?.();
-    const step = Math.ceil(drawn.length / 2000), points = drawn.filter((_, i) => i % step === 0 || i === drawn.length - 1);
-    const on = points.map((q) => { const hit = this.pick(q[0], q[1]); return hit && 'part' in hit ? hit.part : hit ? this.selected : null; });
+    // Kept: at most `strokeMost` points, both ends among them, evenly by their order.
+    const kept = thinOut(drawn, this.strokeMost);
+    // Looked at: the two ends and places evenly along the line, however few points it has (a quick line has two), at most PICKS in all.
+    const at = (d: number): [number, number] => {
+      let i = 1;
+      while (i < along.length - 1 && along[i]! < d) i++;
+      const s = (d - along[i - 1]!) / Math.max(1e-9, along[i]! - along[i - 1]!);
+      return [drawn[i - 1]![0] + s * (drawn[i]![0] - drawn[i - 1]![0]), drawn[i - 1]![1] + s * (drawn[i]![1] - drawn[i - 1]![1])];
+    };
+    const looked = Array.from({ length: PICKS }, (_, i) => at((i * length) / (PICKS - 1)));
+    const on = looked.map((q) => { const hit = this.pick(q[0], q[1]); return hit && 'part' in hit ? hit.part : hit ? this.selected : null; });
     const count = new Map<string, number>();
     for (const p of on) if (p) count.set(p, (count.get(p) ?? 0) + 1);
     const id = this.selected && count.has(this.selected) ? this.selected : [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (!id || on[0] === id || on.at(-1) === id) return void this.events.onStrokeMissed?.();
     const off = this.offsetOf(id), eye = this.camera.position;
-    this.events.onStroke?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], points.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
+    this.events.onStroke?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], kept.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
   }
   /** The part the loop goes around: the one most of its points lie on, or the one in its middle. Too small a loop is nothing. */
   private finishLoop(points: [number, number][]): void {
@@ -753,6 +771,12 @@ export class PartsView {
     if (lead < 0) n.negate();
     return { normal: [n.x, n.y, n.z], point: [eye.x, eye.y, eye.z] };
   }
+}
+
+/** At most `most` of the points, evenly by their order, both ends among them. */
+export function thinOut<T>(points: readonly T[], most: number): T[] {
+  if (points.length <= most) return [...points];
+  return Array.from({ length: most }, (_, i) => points[Math.round((i * (points.length - 1)) / (most - 1))]!);
 }
 
 const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {

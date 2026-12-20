@@ -412,6 +412,13 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
     throw new PartFailed(blame ?? null);
   }
+  /* ---- no part comes apart ---- */
+  // A connector or a fill may not cut a part into more pieces than it was as cut: a ring left loose around a plug is a piece of its own.
+  const lumps = (m: Manifold | null): number => (m ? m.decompose().map(own).filter((q) => q.volume() > 0 && 2 * q.volume() > FILM_MM * q.surfaceArea()).length : 0);
+  for (let i = 0; i < parts.length; i++) {
+    if (!touched[i] || lumps(solidAt(now, i, done[i]!.mesh)) <= lumps(solidAt(asCut, i, parts[i]!.mesh))) continue;
+    throw new PartFailed(parts[i]!.chosen && !leave.has(i) ? i : null);
+  }
   return { parts: done, unfilled, failed: null };
 }
 
@@ -681,7 +688,7 @@ function stitched(mesh: Local): Local {
  * Whether a part is still a closed solid once it is saved: an STL keeps only where the corners of each triangle are, so points at one
  * place become one point. No triangle may have two corners at one place, and every edge must be used once each way.
  */
-function sealed(mesh: TriMesh): boolean {
+export function sealed(mesh: TriMesh): boolean {
   return !unsealedAt(mesh);
 }
 

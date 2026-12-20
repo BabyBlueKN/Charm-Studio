@@ -1344,4 +1344,11 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await fits(page);
   await page.getByTestId('undo').click();
   await expect(page.getByTestId('model-part')).toHaveCount(0);
+  // A quick line, one move from one side to the other (two points), crosses the part as well.
+  await page.getByTestId('model-divide').click();
+  await page.mouse.move(box.x + 60, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 60, y);
+  await page.mouse.up();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
 });

@@ -12,7 +12,7 @@ import {
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
-import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
+import { CONNECTORS, LINE_MOST, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -121,7 +121,7 @@ function View() {
   useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }) }))), [places, kept, spots, marking]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
-  useEffect(() => view.current?.setLooping(!!around || !!dividing, !!dividing), [around, dividing]);
+  useEffect(() => view.current?.setLooping(!!around || !!dividing, !!dividing, LINE_MOST), [around, dividing]);
   useEffect(() => view.current?.setChoice(choice?.part ?? null, choice, splitterDefaults.choiceColour), [choice]);
   // Another size or way up: show all of it again.
   useEffect(() => {

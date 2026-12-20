@@ -10,7 +10,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DivideSizes, DrawnArea } from './recipe';
-import { type CleanSplit, dividePart, enhance, growsInto, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CleanSplit, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -432,7 +432,8 @@ const api = {
     dropCutter(); // its memory is needed
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
     const used: DivideSizes = sizes ?? { endGapMm, aroundMm, widthsMm: [...widthsMm], overhangDeg, ...splitterDefaults.clean.sizes, insetsMm: [...splitterDefaults.clean.sizes.insetsMm] };
-    const c = dividePart(engine, mesh, line, along, { fill: false, kind, gapMm, ...used });
+    // The kind and the room around it as chosen, whatever else the sizes say.
+    const c = dividePart(engine, mesh, line, along, { fill: false, ...used, kind, gapMm });
     if (c.parts.some((p) => !checkMesh(engine, p.mesh).ready)) throw new Error('Divided there, a piece would not be a closed solid, so nothing was cut. Draw the line a little elsewhere.');
     const made = handOn(key, c.parts, c);
     return Comlink.transfer({ parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed, sizes: used }, made.flatMap(buffersOf));
@@ -448,7 +449,8 @@ const api = {
     if (!r.mesh) throw new Error(`Enhancing would give this part ${r.after.toLocaleString('en')} triangles, more than the ${splitterDefaults.enhance.maxTriangles.toLocaleString('en')} it may have. Cut it into smaller parts first, then enhance each.`);
     // Sound means no fault that the part did not have before, not only that it can be cut.
     const was = new Set(checkMesh(engine, mesh).issues.map((i) => i.kind)), health = checkMesh(engine, r.mesh);
-    if (!health.ready || health.issues.some((i) => !was.has(i.kind))) throw new Error('Enhancing did not give a sound part, so nothing was changed.');
+    // A file keeps only where each corner is: two points at one place become one. The part must stay closed when saved, as it was.
+    if (!health.ready || health.issues.some((i) => !was.has(i.kind)) || (sealed(mesh) && !sealed(r.mesh))) throw new Error('Enhancing did not give a sound part, so nothing was changed.');
     if (others.length && growsInto(engine, mesh, r.mesh, others.map(part))) throw new Error('Enhanced, this part would grow into a part next to it, so nothing was changed. Enhance the model before cutting it, or this part alone after splitting it off.');
     parts.set(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);

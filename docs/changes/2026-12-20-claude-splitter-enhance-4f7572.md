@@ -13,6 +13,15 @@
   - Both steps keep the settings they were made with (Enhance: how many steps of finer triangles it took; Divide: the connector sizes), so a saved model is made again the same. Saved steps are checked more strictly: numbers must be numbers, one kind of step each, a line must go somewhere seen along the cut, at most 2,000 points.
   - The hint under Divide says what joins the pieces (or that nothing does), the room around the connector, that the fit is not print-tested, and what to do without a mouse.
 
+- **Review 2 fixes (Codex, REVISE).**
+  - **Enhance checks the part as it will be saved.** A file keeps only where each corner is, so two points at one place become one. A part that was closed must stay closed that way, or Enhance changes nothing. A cube and a bar touching along an edge were closed in the app but broken in the saved file.
+  - **A connector or a fill never cuts a part into more pieces than it had.** Fill and connect (every split, not only Divide) counts the pieces of each part again at the end and tries again without the connector when one came loose. A plug in a thin layer left a 12.6 mm³ ring loose.
+  - **A saved Divide keeps only the connector sizes it names,** each checked as a number or a list as meant. The connector kind and the room around it always come from the step itself.
+  - **Saved steps are read with fixed limits,** not the settings of the day.
+  - **A long line keeps both of its ends.** It is thinned to at most 2,000 points, so a saved model with one always opens again.
+  - **A quick line of two points works.** What a line crosses is found at 25 places evenly along it (one picture of the parts each), however many or few points it has. Before, a long line read 2,000 pictures.
+  - **Keyboard:** Divide still needs a pointer. The hint gives Cut straight plus pegs as the way without one; it cannot make a curved division.
+
 ## Test results
 
 ### 2026-12-20 - CX-36, Windows, Chrome
@@ -27,3 +36,12 @@
 - PASS - `npx vitest run packages/mesh apps/web/src/split`: 27 files, 255 tests. New: Enhance on a box with an extra section near one end (was 1.831 mm outside the box, now on it within 0.0001 mm), a box with a 0.1 mm ridge (was 6 self-intersections, now none, volume +0.04 %), a cut ball enhanced (was 9 and 8 self-intersections, now none); a part grown into its neighbour is found; a line across both arms of a U is refused; damaged enhance and divide steps refused.
 - Measured: Enhance of a 89,400-triangle ball 0.51 s (was 0.22 s before the safety checks).
 - Changed: steps saved by builds of this branch before this fix are made again differently (never released).
+
+### 2026-12-20 - CX-36 review 2 fixes, Windows
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 34 files, 283 tests. New:
+  - a plug that would leave a ring loose is left out, so each divided piece is one body (fails without the fix);
+  - an enhanced cube and bar that touch along an edge is seen as no longer closed when saved;
+  - divide sizes of the wrong kind are refused, and others they carry are left out;
+  - a line of 2 to 4,000 points is thinned to 2,000 at most, both ends kept.
+- PASS - Chrome, CX-36 tests: Divide with a line beside the part (refused, said), a drawn line, and a quick two-point line.

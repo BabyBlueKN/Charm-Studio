@@ -270,3 +270,30 @@ describe('Enhance', () => {
     expect(work).toBeLessThan(1500);
   });
 });
+
+it('gives a part that the save check can see is no longer closed when saved, as for a cube and a bar touching along an edge', async () => {
+  const { sealed } = await import('../src/cleanSplit');
+  const { connect } = await import('../src/topology');
+  // A 20 mm cube, and a 20 by 20 mm bar beside it at x = y = 20, with corners at z = 10, 30 and 40: the two share part of an edge.
+  const p: number[] = [], x: number[] = [];
+  const box = (lo: number[], hi: number[], zs: number[]) => {
+    const o = p.length / 3, ring = (z: number) => [[lo[0]!, lo[1]!, z], [hi[0]!, lo[1]!, z], [hi[0]!, hi[1]!, z], [lo[0]!, hi[1]!, z]];
+    for (const z of zs) for (const q of ring(z)) p.push(...q);
+    const k = zs.length;
+    x.push(o, o + 2, o + 1, o, o + 3, o + 2);
+    const t = o + 4 * (k - 1);
+    x.push(t, t + 1, t + 2, t, t + 2, t + 3);
+    for (let j = 0; j + 1 < k; j++) for (let s = 0; s < 4; s++) {
+      const a = o + 4 * j + s, b = o + 4 * j + ((s + 1) % 4), c = b + 4, d = a + 4;
+      x.push(a, b, c, a, c, d);
+    }
+  };
+  box([0, 0], [20, 20], [0, 20]);
+  box([20, 20], [40, 40], [10, 30, 40]);
+  const m = connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) }), part: Local = { ...m, source: Int32Array.from(m.source, (_, t) => t) };
+  const r = enhance(part, { creaseDeg: 40, smoothDeg: 8, maxLevels: 2, fits: 5, maxTriangles: 2_000_000 });
+  // Closed as given; enhanced, its points on the shared edge meet where the file would make them one: the worker refuses that.
+  expect(checkMesh(engine, part).ready).toBe(true);
+  expect(sealed(part)).toBe(true);
+  expect(r.mesh && sealed(r.mesh)).toBe(false);
+});

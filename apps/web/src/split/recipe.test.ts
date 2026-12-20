@@ -142,3 +142,18 @@ it('refuses enhance and divide steps that are damaged in subtler ways', () => {
   expect(one({ part: '0', object: 'BQo=', divide: null })).toBeNull();
   expect(one({ part: '0', enhance, smooth: { spots: [], keepColours: true } })).toBeNull();
 });
+
+it('keeps only the connector sizes a divide names, each of its own kind, and reads saved steps whatever the settings are now', () => {
+  const sizes = { endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5] };
+  const divide = { line: [[1, 2, 3], [4, 5, 6]], along: [0, 0, -1], connector: { kind: 'none', gapMm: 0.15 } };
+  const one = (z: unknown): unknown => readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', divide: { ...divide, sizes: z } }], names: {} });
+  // A number where a list is meant, or a list where a number is, is damage.
+  expect(one({ ...sizes, widthsMm: 6 })).toBeNull();
+  expect(one({ ...sizes, insetsMm: 0 })).toBeNull();
+  expect(one({ ...sizes, deepMm: [2] })).toBeNull();
+  // Anything else it carries is left out: it cannot change the connector chosen.
+  const read = one({ ...sizes, kind: 'peg', gapMm: 0.7 }) as { cuts: { divide: { sizes: Record<string, unknown> } }[] };
+  expect(read.cuts[0]!.divide.sizes).toEqual(sizes);
+  // An Enhance saved with three steps is read even with other settings now.
+  expect(readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', enhance: { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, fits: 5, levels: 2 } }], names: {} })).not.toBeNull();
+});

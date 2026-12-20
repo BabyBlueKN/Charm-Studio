@@ -77,3 +77,18 @@ describe('a line that crosses a part more than once', () => {
     expect(dividePart(engine, part, [[-5, -5, 1], [35, -5, 1]], [0, 1, 0], { ...SIZES, kind: 'none' }).parts).toHaveLength(2);
   });
 });
+
+describe('a connector that would cut a ring off', () => {
+  it('is left out, so that each piece stays one piece', () => {
+    // A narrower cylinder under a wider one, divided just above where they meet: a plug in the thin layer would leave a ring loose.
+    const lower = engine.Manifold.cylinder(11, 9.794, 9.794, 64), upper = engine.Manifold.cylinder(9, 10, 10, 64).translate([0, 0, 11]);
+    const u = lower.add(upper).getMesh();
+    const m = connect({ positions: Float32Array.from(u.vertProperties), indices: u.triVerts }), part = { ...m, source: m.source.map((_, t) => t) };
+    expect(checkMesh(engine, part).ready).toBe(true);
+    const made = dividePart(engine, part, [[-15, 0, 12], [15, 0, 12]], [0, 1, 0], { ...SIZES, kind: 'plug', gapMm: 0.15 });
+    for (const p of made.parts) {
+      const q = p.mesh, s = new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: Float32Array.from(q.positions), triVerts: Uint32Array.from(q.indices) }));
+      expect(s.decompose().filter((b) => b.volume() > 1e-3).length).toBe(1);
+    }
+  });
+});
