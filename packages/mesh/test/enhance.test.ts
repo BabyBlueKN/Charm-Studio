@@ -4,8 +4,9 @@ import type { Local } from '../src/cut';
 import { enhance, type EnhanceSizes } from '../src/enhance';
 import { loadEngine, type Engine } from '../src/engine';
 import { volume } from '../src/topology';
+import { TriTree } from '../src/tree';
 import type { TriMesh } from '../src/types';
-import { box, sphere } from './shapes';
+import { box, join, sphere } from './shapes';
 
 const sizes: EnhanceSizes = { creaseDeg: 45, smoothDeg: 8, maxLevels: 3, maxTriangles: 1_000_000, fits: 5 };
 const local = (m: TriMesh, source?: (t: number) => number): Local => ({ ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => (source ? source(t) : t)) });
@@ -22,10 +23,55 @@ function drum(r: number, h: number, n: number): TriMesh {
   return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
 }
 
+/** A bar 20 wide along x, with a cross-section at each of `xs`, as high there as `top` says. */
+function bar(xs: number[], top: number[]): TriMesh {
+  const positions: number[] = [], indices: number[] = [];
+  xs.forEach((x, i) => positions.push(x, 0, 0, x, 20, 0, x, 20, top[i]!, x, 0, top[i]!));
+  for (let s = 0; s + 1 < xs.length; s++) for (let j = 0; j < 4; j++) {
+    const a = 4 * s + j, b = 4 * s + ((j + 1) % 4);
+    indices.push(a, b + 4, a + 4, a, b, b + 4);
+  }
+  const e = 4 * (xs.length - 1);
+  indices.push(0, 2, 1, 0, 3, 2, e, e + 1, e + 2, e, e + 2, e + 3);
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+}
+const normal = (m: TriMesh, t: number): number[] => {
+  const [a, b, c] = [0, 1, 2].map((k) => at(m, m.indices[3 * t + k]!));
+  const u = b!.map((v, k) => v - a![k]!), w = c!.map((v, k) => v - a![k]!);
+  return [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!];
+};
+/** How many pieces face the other way than the triangle of the model they come from. */
+function turned(model: TriMesh, fine: TriMesh): number {
+  const each = fine.indices.length / model.indices.length;
+  let count = 0;
+  for (let t = 0; t < fine.indices.length / 3; t++) {
+    const n = normal(fine, t), o = normal(model, Math.floor(t / each));
+    if (n[0]! * o[0]! + n[1]! * o[1]! + n[2]! * o[2]! < 0) count++;
+  }
+  return count;
+}
+/** How far the finer mesh gets from the surface of the model at most, mm. */
+function away(model: TriMesh, fine: TriMesh): number {
+  const tree = new TriTree(model.positions, model.indices);
+  let far = 0;
+  for (let i = 0; i < fine.positions.length / 3; i++) far = Math.max(far, tree.nearest(...at(fine, i)));
+  return far;
+}
+
 let engine: Engine;
 beforeAll(async () => {
   engine = await loadEngine();
 });
+/** The part of a ball of 20 mm on the far side of a plane, the cut marked as one. */
+function cutBall(n: number, way: [number, number, number], offset: number): { part: Local; onCut: (p: readonly number[]) => number } {
+  const s = sphere(20, n), l = Math.hypot(...way), unit = way.map((v) => v / l) as [number, number, number];
+  const whole = new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: s.positions, triVerts: s.indices })), piece = whole.trimByPlane(unit, offset), m = piece.getMesh();
+  const mesh: TriMesh = { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) };
+  whole.delete();
+  piece.delete();
+  const onCut = (p: readonly number[]): number => p[0]! * unit[0] + p[1]! * unit[1] + p[2]! * unit[2] - offset;
+  return { part: local(mesh, (t) => ([0, 1, 2].every((k) => Math.abs(onCut(at(mesh, mesh.indices[3 * t + k]!))) < 1e-3) ? -1 : t)), onCut };
+}
 
 describe('Enhance', () => {
   it('makes a ball with facets round without making it smaller', () => {
@@ -36,9 +82,11 @@ describe('Enhance', () => {
     expect(checkMesh(engine, fine).issues).toEqual([]);
     let far = 0;
     for (let i = 0; i < fine.positions.length / 3; i++) far = Math.max(far, Math.abs(Math.hypot(...at(fine, i)) - r));
-    expect(far).toBeLessThan(0.01 * r); // every point within 1 % of the ball
-    const ball = (4 / 3) * Math.PI * r ** 3;
-    expect(Math.abs(volume(fine) - ball) / ball).toBeLessThan(0.01);
+    expect(far).toBeLessThan(0.005 * r); // every point within 0.5 % of the ball
+    // As much as a ball holds that has so many triangles, all their corners on it: that is 1 % short of the round one itself.
+    const ball = (4 / 3) * Math.PI * r ** 3, best = volume(sphere(r, 22));
+    expect(Math.abs(volume(fine) - best) / best).toBeLessThan(0.005);
+    expect(Math.abs(volume(fine) - ball) / ball).toBeLessThan(0.015);
     expect(Math.abs(volume(coarse) - ball) / ball).toBeGreaterThan(0.08); // the facets were 8 % short of it
     expect(e.offMm).toBeLessThan(0.05);
   });
@@ -109,7 +157,116 @@ describe('Enhance', () => {
 
   it('refuses when it would make too many triangles, and takes fewer steps to stay under the limit', () => {
     const s = local(sphere(20, 6)), n = s.source.length;
-    expect(enhance(s, { ...sizes, maxTriangles: 4 * n - 1 })).toEqual({ mesh: null, before: n, after: 4 * n, levels: 0, offMm: 0 });
+    expect(enhance(s, { ...sizes, maxTriangles: 4 * n - 1 })).toEqual({ mesh: null, before: n, after: 4 * n, levels: 0, offMm: 0, reason: 'budget' });
     expect(enhance(s, { ...sizes, maxTriangles: 4 * n }).levels).toBe(1);
+  });
+
+  // What the app asks for. The three models below are sound before (checkMesh finds nothing), and each came out folded.
+  const app: EnhanceSizes = { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, maxTriangles: 1_500_000, fits: 5 };
+
+  it('keeps a straight sharp edge straight when its points are unevenly spaced (it ran 1.8 mm out of the box and back)', () => {
+    const b = local(bar([0, 1, 30], [10, 10, 10])), e = enhance(b, app), fine = e.mesh!;
+    expect(checkMesh(engine, b).issues).toEqual([]);
+    expect(checkMesh(engine, fine).issues).toEqual([]);
+    expect(turned(b, fine)).toBe(0);
+    expect(away(b, fine)).toBeLessThan(1e-4); // every point still on the box, its edges among them
+    for (let i = 0; i < fine.positions.length / 3; i++) at(fine, i).forEach((v, k) => expect(Math.min(v, [30, 20, 10][k]! - v)).toBeGreaterThanOrEqual(0));
+    expect(volume(fine)).toBeCloseTo(6000, 2);
+    expect(e.offMm).toBeLessThan(1e-4);
+  });
+
+  it('keeps a low ridge on a box: nothing folds, the edges beside it stay straight', () => {
+    const b = local(bar([0, 10, 10.5, 11, 30], [10, 10, 10.1, 10, 10])), e = enhance(b, app), fine = e.mesh!;
+    expect(volume(b)).toBeCloseTo(6001, 3);
+    expect(checkMesh(engine, fine).issues).toEqual([]); // it passed through itself in six places
+    expect(turned(b, fine)).toBe(0);
+    expect(Math.abs(volume(fine) - 6001) / 6001).toBeLessThan(0.001); // it was 5995.4
+    expect(away(b, fine)).toBeLessThan(0.05); // the foot of the ridge is rounded, by less than half its height
+    for (let i = 0; i < fine.positions.length / 3; i++) {
+      const [x, y, z] = at(fine, i);
+      expect(Math.min(x, 30 - x, y, 20 - y, z)).toBeGreaterThan(-1e-4);
+      expect(z).toBeLessThan(10.1 + 1e-4); // no higher than the ridge
+      // The long edges: the lower ones whole, the upper ones away from the ridge.
+      if ((y === 0 || y === 20) && z < 1) expect(z).toBeCloseTo(0, 4);
+      if ((y === 0 || y === 20) && z > 9 && (x < 9 || x > 12)) expect(Math.abs(z - 10)).toBeLessThan(0.01);
+    }
+  });
+
+  it.each([[[0, 0, 1], 5.9], [[1, 0.3, 0.2], 6.1], [[0.2, 0.1, 1], 12.3]] as [[number, number, number], number][])('rounds a piece cut off a ball without folding it at the rim of the cut: across %j at %d mm', (way, offset) => {
+    const { part, onCut } = cutBall(10, way, offset), e = enhance(part, app), fine = e.mesh!;
+    expect(checkMesh(engine, part).issues).toEqual([]);
+    expect(checkMesh(engine, fine).issues).toEqual([]); // nine and eight places where it passed through itself, 320 pieces turned over
+    expect(turned(part, fine)).toBe(0);
+    expect(e.levels).toBe(2);
+    const h = 20 - offset, cap = (Math.PI * h * h * (60 - h)) / 3; // what the round ball has on that side
+    expect(volume(fine)).toBeGreaterThan(volume(part));
+    expect(Math.abs(volume(fine) - cap) / cap).toBeLessThan(0.03); // the facets were 5 to 6 % short
+    for (let i = 0; i < fine.positions.length / 3; i++) {
+      expect(onCut(at(fine, i))).toBeGreaterThan(-1e-4); // nothing dips under the cut
+      expect(Math.hypot(...at(fine, i))).toBeLessThan(20.05);
+    }
+    for (let i = 0; i < part.positions.length / 3; i++) if (Math.abs(onCut(at(part, i))) < 1e-3) expect(at(fine, i)).toEqual(at(part, i));
+  });
+
+  it('gives a sound mesh or none: rough models, and pieces cut at any place', () => {
+    let seed = 777;
+    const random = (): number => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+    const models: Local[] = [];
+    for (let i = 0; i < 24; i++) {
+      const s = sphere(20, 8 + Math.floor(random() * 20)), rough = random() * 1.5;
+      for (let k = 0; k < s.positions.length; k++) s.positions[k]! += (random() - 0.5) * rough;
+      models.push(local(s));
+    }
+    for (let i = 0; i < 24; i++) models.push(cutBall(6 + Math.floor(random() * 12), [random() - 0.5, random() - 0.5, random() - 0.5], random() * 19).part);
+    let made = 0;
+    for (const m of models) {
+      if (checkMesh(engine, m).issues.length) continue; // so rough that it passes through itself: not sound to begin with
+      const e = enhance(m, app);
+      if (!e.mesh) {
+        expect(e).toEqual({ mesh: null, before: m.source.length, after: 4 * m.source.length, levels: 0, offMm: 0, reason: 'unsafe' });
+        continue;
+      }
+      made++;
+      expect(checkMesh(engine, e.mesh).issues).toEqual([]);
+      expect(e.after).toBe(e.before * 4 ** e.levels);
+    }
+    expect(made).toBeGreaterThan(30);
+  });
+
+  it('does not refuse a model for passing through itself where it did before', () => {
+    const two = local(join(sphere(20, 8), sphere(20, 8, [25, 3, 1]))), e = enhance(two, app);
+    expect(checkMesh(engine, two).issues.map((i) => i.kind)).toEqual(['overlapping-shells']);
+    expect(e.mesh).not.toBeNull();
+    expect(checkMesh(engine, e.mesh!).issues.map((i) => i.kind)).toEqual(['overlapping-shells']);
+  });
+
+  it('makes exactly the steps asked for, so a saved step gives the same again', () => {
+    const s = local(sphere(20, 6)), n = s.source.length, found = enhance(s, sizes);
+    expect(found.levels).toBe(2);
+    for (const levels of [1, 2, 3]) {
+      const e = enhance(s, { ...sizes, maxLevels: 1, levels }); // `maxLevels` is for when it chooses itself
+      expect(e.levels).toBe(levels);
+      expect(e.after).toBe(n * 4 ** levels);
+      expect(e.mesh!.source.length).toBe(e.after);
+      expect(checkMesh(engine, e.mesh!).issues).toEqual([]);
+      if (levels === found.levels) expect(e.mesh!.positions).toEqual(found.mesh!.positions);
+    }
+    // Still not more than a part may have, and then none rather than fewer.
+    expect(enhance(s, { ...sizes, levels: 3, maxTriangles: 64 * n - 1 })).toEqual({ mesh: null, before: n, after: 64 * n, levels: 0, offMm: 0, reason: 'budget' });
+  });
+
+  it('enhances a ball of 90 000 triangles in under a second and a half', () => {
+    const s = local(sphere(20, 150), () => 0);
+    expect(s.source.length).toBe(89400);
+    // The work it takes, not the wait: other tests run at the same time, and then the clock says more than twice as much.
+    let work = Infinity, clock = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const start = performance.now(), from = process.cpuUsage(), e = enhance(s, app), used = process.cpuUsage(from);
+      clock = Math.min(clock, performance.now() - start);
+      work = Math.min(work, (used.user + used.system) / 1000);
+      expect(e.after).toBe(4 * 89400);
+    }
+    console.log(`enhance, 89 400 triangles to 357 600: ${clock.toFixed(0)} ms (${work.toFixed(0)} ms of work)`);
+    expect(work).toBeLessThan(1500);
   });
 });
