@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, drawAround, loopAround, showMarks, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, drawAround, loopAround, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -19,6 +19,7 @@ import { AssistantSection } from './AssistantSection';
 import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
+import type { MeshIssueKind } from '@charm-studio/mesh';
 import { CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
 import './split.css';
 
@@ -206,27 +207,41 @@ const CHECKS: Record<Health['issues'][number]['kind'], { what: string; blocks: b
   'self-intersecting': { what: 'Surface that passes through itself', blocks: false },
 };
 
-/** Checked as it is opened: what is wrong with the model, and where. */
+/** Checked as it is opened: what is wrong with the model, and where. Rough surface comes a moment later and can be made smooth at once. */
 function CheckSection() {
-  const { health, marking, busy, places } = useModel();
+  const L = useLengths(), { health, marking, busy, places, rough, now } = useModel();
   if (!health) return null;
-  const issues = health.issues.filter((i) => i.count > 0);
+  // Rough places belong to the model as it was opened: once it is cut or made smooth, Smooth a spot is the way.
+  const issues = health.issues.filter((i) => i.count > 0), whole = now.parts.length === 1 && now.parts[0]!.key === '0', bumps = whole ? (rough?.places.length ?? 0) : 0;
+  const show = (kind: MeshIssueKind | 'rough') => (
+    <button type="button" className={marking === kind ? 'btn on' : 'btn'} aria-pressed={marking === kind} disabled={!!busy} data-testid={kind === 'rough' ? 'check-show-rough' : 'check-show'} onClick={() => showMarks(kind)}>
+      {marking === kind ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {marking === kind ? 'Hide' : 'Show where'}
+    </button>
+  );
   return (
     <Section kind="shape" icon={ScanSearch} title="Check the model" id="model-check">
-      {!issues.length ? (
-        <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> No holes, gaps or broken surface found.</p>
+      {!issues.length && !bumps ? (
+        <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> No holes, gaps or broken surface found.{health.ready && whole && (rough ? ' No rough surface either.' : ' Looking for rough surface…')}</p>
       ) : (
         <>
-          <p className="hint">{health.ready ? 'It can be cut. These places may still print badly:' : 'These have to be repaired before it can be cut:'}</p>
+          <p className="hint">{!health.ready ? 'These have to be repaired before it can be cut:' : 'It can be cut. These places may still print badly:'}</p>
           <ul className="check-list" data-testid="check-list">
             {issues.map((i) => (
               <li key={i.kind} data-testid="check-issue">
                 <span>{CHECKS[i.kind].what}<small>{i.count === 1 ? 'in 1 place' : `${i.count} found`}{!CHECKS[i.kind].blocks && ' · it can still be cut'}</small></span>
-                {i.shown > 0 && <button type="button" className={marking === i.kind ? 'btn on' : 'btn'} aria-pressed={marking === i.kind} disabled={!!busy} data-testid="check-show" onClick={() => showMarks(i.kind)}>{marking === i.kind ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {marking === i.kind ? 'Hide' : 'Show where'}</button>}
+                {i.shown > 0 && show(i.kind)}
               </li>
             ))}
+            {bumps > 0 && (
+              <li data-testid="check-rough">
+                <span>Rough surface<small>{bumps === 1 ? '1 place' : `${bumps} places`}, bumps up to {L.len(Math.max(...rough!.roughMm), 2)}{Math.max(...rough!.roughMm) < splitterDefaults.check.printMm && ' · too shallow to show in a print'}</small></span>
+                {show('rough')}
+              </li>
+            )}
           </ul>
+          {health.ready && whole && !rough && <p className="hint">Looking for rough surface…</p>}
           {marking && <p className="hint" role="status" data-testid="check-shown">{places?.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'Finding the places…'}</p>}
+          {bumps > 0 && <button type="button" className="btn btn-main" disabled={!!busy} data-testid="check-smooth" onClick={() => void smoothRough(true)}><Eraser aria-hidden /> Smooth the rough places</button>}
         </>
       )}
     </Section>

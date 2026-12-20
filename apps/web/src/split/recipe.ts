@@ -29,7 +29,7 @@ export interface DrawnArea { eye: [number, number, number]; ways: [number, numbe
  * Spots of a part made smooth, each around the middle of one of its triangles, or the place a loop was drawn around (`area`, then no
  * spots). `keepColours`: what was painted there stays.
  */
-export interface SmoothStep { part: string; smooth: { spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; keepColours: boolean } }
+export interface SmoothStep { part: string; smooth: { spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; /** Found rough by the check: these triangles of the part. */ triangles?: number[]; keepColours: boolean } }
 /** Pegs that join the parts again. They are not a step: they follow from the parts. */
 export interface PegChoice { on: boolean; gapMm: number }
 /** Parts made hollow inside, by part. Not a step either: cuts always go through solid parts, and the rooms are made at the end. */
@@ -68,7 +68,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const repair = (c: RepairStep): boolean => c.repair?.aroundMm > 0 && Number.isFinite(c.repair.aroundMm) && typeof c.repair.fit === 'boolean' && Array.isArray(c.repair.places) && c.repair.places.length > 0 && c.repair.places.every((i) => Number.isInteger(i) && i >= 0);
   const three = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
   const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(three));
-  const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && (c.smooth.spots.length > 0) !== !!c.smooth.area && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
+  const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isInteger(i) && i >= 0));
+  const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;

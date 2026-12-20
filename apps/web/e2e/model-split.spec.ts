@@ -236,7 +236,7 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await expect(page.getByTestId('check-shown')).toHaveCount(0);
   await page.getByTestId('model-close').click();
   await open(page, 'box.obj', Buffer.from(boxObj()));
-  await expect(page.getByTestId('check-fine')).toHaveText('No holes, gaps or broken surface found.');
+  await expect(page.getByTestId('check-fine')).toHaveText('No holes, gaps or broken surface found. No rough surface either.');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
   // Turned on its side it keeps its size.
   await page.getByTestId('model-turn').click();
@@ -982,6 +982,44 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   await page.getByRole('button', { name: /balls/ }).first().click();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   await expect(page.getByTestId('undo')).toBeEnabled();
+});
+
+/** A ball of 30 mm with a rough patch on its front: points pushed out and in by up to 0.4 mm, as an AI model can leave them. */
+function roughBallObj(): string {
+  const rows = 90, cols = 180, v: string[] = [], f: string[] = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) {
+    const a = (Math.PI * i) / rows, b = (2 * Math.PI * j) / cols, x = Math.sin(a) * Math.cos(b), y = Math.sin(a) * Math.sin(b), z = Math.cos(a);
+    const near = Math.hypot(x, y + 1, z) * 30 < 9 && i > 0 && i < rows, r = 30 + (near ? 0.4 * Math.sin(12.9898 * i + 78.233 * j) * Math.cos(4.1 * i * j) : 0);
+    v.push(`v ${(r * x).toFixed(4)} ${(r * y).toFixed(4)} ${(r * z).toFixed(4)}`);
+  }
+  const at = (i: number, j: number) => (i === 0 ? 1 : i === rows ? rows * cols + 1 : i * cols + (j % cols) + 1);
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+    if (i > 0) f.push(`f ${a} ${b} ${d}`);
+    if (i < rows - 1) f.push(`f ${d} ${b} ${c}`);
+  }
+  // The poles are one point each: the others of their rows are not used.
+  return `${v.join('\n')}\n${f.join('\n')}\n`;
+}
+
+test('rough surface is found as the model opens, shown, and made smooth in one go', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'rough ball.obj', Buffer.from(roughBallObj()));
+  const rough = page.getByTestId('check-rough');
+  await expect(rough).toContainText('Rough surface');
+  await expect(rough).not.toContainText('too shallow');
+  await page.getByTestId('check-show-rough').click();
+  await expect(page.getByTestId('check-shown')).toHaveText(/Shown in red on the model: \d+ places?/);
+  await shot(page, 'check-rough');
+  await fits(page);
+  await page.getByTestId('check-smooth').click();
+  await expect(page.getByText(/The rough places are smooth now/)).toBeVisible();
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(rough).toHaveCount(0);
+  // Undone, the rough places are there again.
+  await page.getByTestId('undo').click();
+  await expect(rough).toBeVisible();
 });
 
 /** Narrow below and wide above: 20 x 20 at the bottom, 60 x 60 at the top, 10 high. */

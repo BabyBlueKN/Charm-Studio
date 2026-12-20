@@ -57,8 +57,11 @@ export const splitterDefaults = {
   apartAfterCut: 0.25,
   /** Colour over what is chosen to be split off: one that figures seldom have. */
   choiceColour: '#8b2cf5',
-  /** Colour over a place the check found wrong, and how far around each point of it, mm. */
-  check: { colour: '#e02424', aroundMm: 1.5 },
+  /**
+   * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
+   * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
+   */
+  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
   /** Colours of the parts, light enough for the shape to show. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
   /**

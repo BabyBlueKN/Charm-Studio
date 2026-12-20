@@ -88,7 +88,9 @@ export interface ModelState {
   /** While choosing spots: a loop is drawn around the place instead (`drawing around`), and the place it went around (`area`, the one place). */
   around: { area: DrawnArea | null } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. */
-  marking: MeshIssueKind | null;
+  marking: MeshIssueKind | 'rough' | null;
+  /** Rough places of the model as it was opened, worst first; null while they are looked for. */
+  rough: { places: PlaceData[]; triangles: number[][]; roughMm: number[] } | null;
   /** How far around the next click, mm. */
   spotMm: number;
   /** Pegs that join the parts again, as the user wants them. */
@@ -117,7 +119,7 @@ export interface ModelState {
 const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
@@ -273,7 +275,9 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   set({ phase: 'open', tallMm, turns, now: { parts: [partOf(d, [0, 0, 0], 1)], cuts: [] }, past: [], future: [], hidden: [], selected: d.key, kept: [], busy: 'Looking for faults…' });
   const health = await ask((a) => a.check());
   if (me !== session) return false;
-  set({ health, busy: null });
+  set({ health, busy: null, rough: null });
+  // Rough surface takes longer to find: it comes when it is found, and the model can be used meanwhile.
+  if (health.ready) void ask((a) => a.rough()).then((rough) => { if (me === session && get().health === health) set({ rough }); }, () => { if (me === session && get().health === health) set({ rough: { places: [], triangles: [], roughMm: [] } }); });
   return true;
 }
 
@@ -585,10 +589,11 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
   });
 }
 /** Shows where the check found one kind of fault, or nothing again. */
-export function showMarks(kind: MeshIssueKind | null): void {
+export function showMarks(kind: MeshIssueKind | 'rough' | null): void {
   const s = get(), me = session, turn = ++asked;
   if (s.busy) return;
   if (!kind || s.marking === kind) return void set({ ...IDLE });
+  if (kind === 'rough') return void set({ ...IDLE, marking: kind, places: s.rough?.places ?? [] });
   set({ ...IDLE, marking: kind, places: [] });
   void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm)).then((places) => {
     if (me === session && turn === asked && get().marking === kind) set({ places });
@@ -619,6 +624,21 @@ export function setSpotSize(radiusMm: number): void {
   const { spots, selected } = get();
   set({ spotMm: radiusMm });
   if (spots?.length && selected) showSpots(selected, spots.map((s) => ({ ...s, radiusMm })), null);
+}
+/** Makes all the rough places the check found smooth. Only on the model as it was opened: a cut makes other triangles. */
+export async function smoothRough(keepColours: boolean): Promise<void> {
+  const s = get(), me = session, triangles = [...new Set(s.rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
+  if (!triangles.length || s.busy || s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
+  cutting = me;
+  set({ ...IDLE, busy: 'Making it smooth…', problem: null });
+  try {
+    await make({ part: '0', smooth: { spots: [], triangles, keepColours } }, 0);
+    if (me === session) done('0');
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
 }
 export async function smoothModel(keepColours: boolean): Promise<void> {
   const s = get(), me = session;
@@ -695,11 +715,11 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     said = more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`;
     made = [partOf(r.part, old.way, old.number)];
   } else if ('smooth' in step) {
-    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area));
+    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles));
     if (me !== session) return null;
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
-    said = `${step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
+    said = `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
   } else if ('repair' in step) {
     const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
     if (me !== session) return null;
