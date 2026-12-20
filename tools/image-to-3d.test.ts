@@ -77,6 +77,8 @@ describe('image-to-3d client', () => {
     expect(() => readOptions(['--colour'])).toThrow(/Unknown option/);
     expect(readOptions(['--quality', 'fast'])).toEqual({ quality: 'fast' });
     expect(() => readOptions(['--quality', 'ultra'])).toThrow(/fast or best/);
+    expect(readOptions(['--tries', '3'])).toEqual({ tries: 3 });
+    expect(() => readOptions(['--tries', '9'])).toThrow(/1 to 8/);
   });
 });
 

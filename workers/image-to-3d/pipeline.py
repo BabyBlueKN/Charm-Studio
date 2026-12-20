@@ -19,8 +19,8 @@ MODEL = "tencent/Hunyuan3D-2"
 # "best": the full shape model (50 steps) and the full paint model; "fast": the distilled turbo
 # models (5 steps). Measured on an A40, 2026-12-20: see docs/research/IMAGE_TO_3D.md.
 QUALITY = {
-    "fast": {"shape": "hunyuan3d-dit-v2-0-turbo", "paint": "hunyuan3d-paint-v2-0-turbo", "steps": 5, "detail": 256, "faces": 60000},
-    "best": {"shape": "hunyuan3d-dit-v2-0", "paint": "hunyuan3d-paint-v2-0", "steps": 50, "detail": 384, "faces": 150000},
+    "fast": {"shape": "hunyuan3d-dit-v2-0-turbo", "paint": "hunyuan3d-paint-v2-0-turbo", "steps": 5, "detail": 256, "faces": 60000, "tries": 1},
+    "best": {"shape": "hunyuan3d-dit-v2-0", "paint": "hunyuan3d-paint-v2-0", "steps": 50, "detail": 384, "faces": 150000, "tries": 1},
 }
 DEFAULT_QUALITY = os.environ.get("CHARM_QUALITY", "best")
 CODE_REVISION = os.environ.get("CHARM_HUNYUAN_REV", "f8db63096c8282cb27354314d896feba5ba6ff8a")
@@ -35,7 +35,7 @@ class PictureError(ValueError):
 
 def check_options(options: dict) -> dict:
     """Bounded, typed options. Unknown keys are refused so a typo is not silently ignored."""
-    allowed = {"heightMm", "texture", "seed", "faces", "detail", "quality"}
+    allowed = {"heightMm", "texture", "seed", "faces", "detail", "quality", "tries"}
     unknown = set(options) - allowed
     if unknown:
         raise PictureError("Unknown option: " + ", ".join(sorted(unknown)))
@@ -52,11 +52,14 @@ def check_options(options: dict) -> dict:
     detail = int(options.get("detail", preset["detail"]))
     if detail not in (128, 192, 256, 320, 384):
         raise PictureError("detail must be 128, 192, 256, 320 or 384")
+    tries = int(options.get("tries", preset["tries"]))
+    if not 1 <= tries <= 8:
+        raise PictureError("tries must be 1 to 8")
     seed = int(options.get("seed", 1234))
     if not 0 <= seed < 2**31:
         raise PictureError("seed must be 0 to 2^31")
     return {"heightMm": height, "texture": bool(options.get("texture", True)), "seed": seed, "faces": faces, "detail": detail,
-            "quality": quality, "steps": preset["steps"]}
+            "quality": quality, "steps": preset["steps"], "tries": tries}
 
 
 def open_picture(data: bytes):
@@ -94,6 +97,55 @@ def place(mesh, height_mm: float):
     move[:3, 3] = -scale * np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2])
     mesh.apply_transform(move)
     return mesh
+
+
+def fit(rgba, size: int = 256):
+    """Crops an RGBA float image (0 to 1) to what is opaque, pads it square and resizes it."""
+    import numpy as np
+    from PIL import Image
+
+    alpha = rgba[..., 3] > 0.5
+    rows, cols = np.where(alpha)
+    if not len(rows):
+        return np.zeros((size, size, 4), np.float32)
+    crop = rgba[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+    side = max(crop.shape[:2])
+    square = np.zeros((side, side, 4), np.float32)
+    top, left = (side - crop.shape[0]) // 2, (side - crop.shape[1]) // 2
+    square[top:top + crop.shape[0], left:left + crop.shape[1]] = crop
+    image = Image.fromarray((square * 255).astype(np.uint8), "RGBA").resize((size, size), Image.BILINEAR)
+    return np.asarray(image, np.float32) / 255
+
+
+def likeness(picture, view) -> dict:
+    """How closely the model seen from the front matches the picture: outline overlap (IoU)
+    and mean colour difference where both are opaque. score = IoU - colour difference."""
+    import numpy as np
+
+    a, b = fit(picture), fit(view)
+    ma, mb = a[..., 3] > 0.5, b[..., 3] > 0.5
+    both = ma & mb
+    iou = float(both.sum() / max(1, (ma | mb).sum()))
+    colour = float(np.abs(a[..., :3] - b[..., :3])[both].mean()) if both.any() else 1.0
+    return {"outline": round(iou, 4), "colourError": round(colour, 4), "score": round(iou - colour, 4)}
+
+
+def front_view(render, size: int = 512):
+    """The painted model as the paint pipeline's renderer holds it, seen from the front (the
+    picture's own view), as an RGBA float image. Hunyuan's own render() does not run in this
+    revision, so the rasteriser is called directly and the texture sampled here."""
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+    from hy3dgen.texgen.differentiable_renderer.camera_utils import get_mv_matrix, transform_pos
+
+    mvp = np.matmul(render.camera_proj_mat, get_mv_matrix(elev=0, azim=0, camera_distance=render.camera_distance)).astype(np.float32)
+    rast, _ = render.raster_rasterize(transform_pos(mvp, render.vtx_pos), render.pos_idx, resolution=[size, size])
+    uv, _ = render.raster_interpolate(render.vtx_uv[None, ...], rast, render.uv_idx)
+    texture = render.tex.permute(2, 0, 1)[None].float()
+    colour = F.grid_sample(texture, (uv.reshape(1, size, size, 2) * 2 - 1).float(), align_corners=False)[0].permute(1, 2, 0)
+    alpha = torch.clamp(rast[0, ..., -1:], 0, 1)
+    return torch.cat([colour * alpha, alpha], -1).cpu().numpy()
 
 
 class Generator:
@@ -147,20 +199,34 @@ class Generator:
             if alpha.getextrema()[0] == 255:
                 picture = self.cutout(picture.convert("RGB"))
             times["cutoutSeconds"] = round(time.monotonic() - began, 2)
-            began = time.monotonic()
-            generator = torch.Generator(self.device).manual_seed(settings["seed"])
-            mesh = self.shapes[quality](image=picture, num_inference_steps=settings["steps"], octree_resolution=settings["detail"],
-                                        guidance_scale=5.0, generator=generator, mc_algo="mc")[0]
-            times["shapeSeconds"] = round(time.monotonic() - began, 2)
-            began = time.monotonic()
-            mesh = FloaterRemover()(mesh)
-            mesh = DegenerateFaceRemover()(mesh)
-            mesh = FaceReducer()(mesh, max_facenum=settings["faces"])
-            times["cleanSeconds"] = round(time.monotonic() - began, 2)
-            began = time.monotonic()
-            if settings["texture"]:
+            tries, best = [], None
+            for attempt in range(settings["tries"]):
+                seed = settings["seed"] + attempt
+                began = time.monotonic()
+                generator = torch.Generator(self.device).manual_seed(seed)
+                mesh = self.shapes[quality](image=picture, num_inference_steps=settings["steps"], octree_resolution=settings["detail"],
+                                            guidance_scale=5.0, generator=generator, mc_algo="mc")[0]
+                times["shapeSeconds"] = times.get("shapeSeconds", 0) + round(time.monotonic() - began, 2)
+                began = time.monotonic()
+                mesh = FloaterRemover()(mesh)
+                mesh = DegenerateFaceRemover()(mesh)
+                mesh = FaceReducer()(mesh, max_facenum=settings["faces"])
+                times["cleanSeconds"] = times.get("cleanSeconds", 0) + round(time.monotonic() - began, 2)
+                if not settings["texture"]:
+                    best = (None, mesh)
+                    break
+                began = time.monotonic()
                 mesh = self.paints[quality](mesh, image=picture)
-            times["paintSeconds"] = round(time.monotonic() - began, 2)
+                times["paintSeconds"] = times.get("paintSeconds", 0) + round(time.monotonic() - began, 2)
+                view = front_view(self.paints[quality].render)
+                import numpy as np
+                variants = {"plain": view, "flipV": view[::-1], "flipH": view[:, ::-1], "flipVH": view[::-1, ::-1]}
+                marks = {k: likeness(np.asarray(picture, np.float32) / 255, v)["score"] for k, v in variants.items()}
+                mark = {**likeness(np.asarray(picture, np.float32) / 255, view), "seed": seed, "orientations": marks}
+                tries.append(mark)
+                if best is None or mark["score"] > best[0]["score"]:
+                    best = (mark, mesh)
+            mesh = best[1]
             began = time.monotonic()
             mesh = place(mesh, settings["heightMm"])
             out = io.BytesIO()
@@ -169,4 +235,5 @@ class Generator:
             torch.cuda.empty_cache()
         glb = out.getvalue()
         return glb, {**self.info(), **times, "quality": quality, "triangles": int(len(mesh.faces)), "bytes": len(glb),
-                     "heightMm": settings["heightMm"], "detail": settings["detail"], "steps": settings["steps"]}
+                     "heightMm": settings["heightMm"], "detail": settings["detail"], "steps": settings["steps"],
+                     "tries": tries, "chosen": best[0]}

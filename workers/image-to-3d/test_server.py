@@ -7,6 +7,7 @@ import os
 import sys
 import threading
 import time
+import importlib.util
 import unittest
 import urllib.error
 import urllib.request
@@ -107,7 +108,8 @@ class Gateway(unittest.TestCase):
         self.assertEqual((best["steps"], best["detail"], best["faces"]), (50, 384, 150000))
         self.assertEqual((fast["steps"], fast["detail"], fast["faces"]), (5, 256, 60000))
         self.assertEqual(pipeline.check_options({"quality": "fast", "faces": 90000})["faces"], 90000)
-        for bad in ({"heightMm": 600}, {"faces": 10}, {"detail": 100}, {"seed": -1}, {"colour": True}, {"quality": "ultra"}):
+        self.assertEqual(pipeline.check_options({"tries": 3})["tries"], 3)
+        for bad in ({"heightMm": 600}, {"faces": 10}, {"detail": 100}, {"seed": -1}, {"colour": True}, {"quality": "ultra"}, {"tries": 0}, {"tries": 9}):
             with self.assertRaises(pipeline.PictureError):
                 pipeline.check_options(bad)
 
@@ -118,6 +120,24 @@ class Gateway(unittest.TestCase):
         self.assertTrue(self.state.busy())
         del self.state.jobs["busy"]
         self.assertFalse(self.state.busy())
+
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy") and importlib.util.find_spec("PIL"), "needs numpy and Pillow")
+class LikenessTest(unittest.TestCase):
+    def test_same_picture_scores_highest(self):
+        import numpy as np
+
+        picture = np.zeros((100, 80, 4), np.float32)
+        picture[20:80, 10:70] = (0.2, 0.8, 0.4, 1)
+        same = np.zeros((300, 300, 4), np.float32)  # other size and margin: fit() crops and scales
+        same[30:210, 50:230] = (0.2, 0.8, 0.4, 1)
+        other = np.zeros((100, 100, 4), np.float32)
+        other[10:90, 45:55] = (0.9, 0.1, 0.1, 1)
+        good, bad = pipeline.likeness(picture, same), pipeline.likeness(picture, other)
+        self.assertGreater(good["outline"], 0.95)
+        self.assertLess(good["colourError"], 0.02)
+        self.assertGreater(good["score"], bad["score"])
 
 
 if __name__ == "__main__":
