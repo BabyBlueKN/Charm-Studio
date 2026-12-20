@@ -1,3 +1,4 @@
+import { triangles } from './mesh';
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
@@ -186,6 +187,8 @@ export const migrations: Record<number, Migration> = {
   16: (raw) => ({ ...raw, schemaVersion: 17 }),
   // Pieces of a part that was cut in two (`cut` on a group). Saved designs have none.
   17: (raw) => ({ ...raw, schemaVersion: 18 }),
+  // Imported triangle parts. Existing shapes retain their dimensions.
+  18: (raw) => ({ ...raw, schemaVersion: 19 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -231,6 +234,9 @@ export function validateProject(raw: unknown): Project {
       for (const v of Object.values(params)) if (!isNum(v)) fail(`node ${id} has a non-numeric parameter`);
       const err = validatePrimitiveParams(n.primitive as PrimitiveKind, params as Record<string, number>);
       if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'mesh') {
+      if (n.parentId !== null) fail('Imported meshes must be top-level parts');
+      try { triangles(n as unknown as SceneNode & { kind: 'mesh' }); } catch { fail('Invalid mesh triangles'); }
     } else if (n.kind === 'profile') {
       const err = validateProfile(n.regions, n.height);
       if (err) fail(`node ${id}: ${err}`);

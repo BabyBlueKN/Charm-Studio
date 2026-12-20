@@ -16,6 +16,7 @@ export interface ModelMaterial {
 }
 
 export interface ModelFile {
+  objects?: { name: string; start: number }[];
   format: ModelFormat;
   /** x, y, z for each point, in the file's own units. */
   positions: Float32Array;
@@ -354,6 +355,7 @@ class Collector {
 function readObj(bytes: Uint8Array): ModelFile {
   const text = new TextDecoder().decode(bytes);
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
+  const objects: { name: string; start: number }[] = [];
   let materials = false;
   for (let from = 0; from < text.length; ) {
     let to = text.indexOf('\n', from);
@@ -387,12 +389,14 @@ function readObj(bytes: Uint8Array): ModelFile {
         for (const i of polygon(at, positions)) indices.push(i);
         if (indices.length > 3 * MODEL_LIMITS.triangles) tooMany(indices.length / 3);
       }
+    } else if (c === 111 && (next === 32 || next === 9)) {
+      objects.push({ name: text.slice(from + 2, to).trim(), start: indices.length });
     } else if (c === 117 && text.startsWith('usemtl', from)) materials = true;
     from = to + 1;
   }
   while (colours.length && colours.length < positions.length) colours.push(1);
   return {
-    format: 'obj', positions: Float32Array.from(positions), indices: Uint32Array.from(indices), material: new Uint16Array(indices.length / 3), materials: [{ colour: [1, 1, 1] }],
+    format: 'obj', objects, positions: Float32Array.from(positions), indices: Uint32Array.from(indices), material: new Uint16Array(indices.length / 3), materials: [{ colour: [1, 1, 1] }],
     pictures: [], up: 'y', unitMm: 1, coloured: colours.length > 0, coloursElsewhere: materials && !colours.length, ...(colours.length ? { colours: Float32Array.from(colours) } : {}),
   };
 }

@@ -573,6 +573,16 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
   }
 }
 
+export function openShapes(p: Project): void {
+  closePages();
+  leaveModel();
+  roomForDesign();
+  docStore.load(p);
+  openedDesign(null, false);
+  useApp.setState({ selection: [], fileName: null });
+  void fitWhenReady();
+}
+
 export async function openProjectFile(file: File): Promise<void> {
   const epoch = docStore.loadEpoch;
   try {

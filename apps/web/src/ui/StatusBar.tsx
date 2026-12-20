@@ -85,6 +85,7 @@ function FullStatus() {
   const autosavedAt = useApp((s) => s.autosavedAt);
   // Exact measurements are shown only when they describe the current document state.
   const current = useApp((s) => s.resultsProject === s.project);
+  const mesh = useApp(s => s.project.rootIds.some(id => s.project.nodes[id]?.kind === 'mesh'));
   const errors = [...results.values()].filter((r) => r.error);
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
@@ -143,7 +144,7 @@ function FullStatus() {
       )}
       {view !== '3d' && cursor && <span className="sb-item sb-cursor" data-testid="cursor-mm">X {L.num(cursor[0])} · Y {L.num(cursor[1])}</span>}
       <span className={`sb-item ${errors.length ? 'sb-error' : 'sb-ok'}`} title={errors.map((e) => e.error).join('\n')}>
-        {errors.length ? `${errors.length} geometry problem${errors.length > 1 ? 's' : ''}` : 'Geometry valid'}
+        {errors.length ? `${errors.length} geometry problem${errors.length > 1 ? 's' : ''}` : mesh ? 'Imported mesh' : 'Geometry valid'}
       </span>
       <span className="sb-spacer" />
       <span className="sb-item" role="status" title="Autosaved to this browser (IndexedDB)">
