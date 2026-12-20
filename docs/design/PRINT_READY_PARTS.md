@@ -59,6 +59,37 @@ Layerling (AGPL-3.0-only, credit as in THIRD_PARTY_LICENSES), commit 84ab646b, `
 
 Done when: pieces are closed solids, their volumes add up to the original within tolerance, joints do not collide when assembled and keep their gap, every piece fits the plate, and a saved project reopens the same.
 
+### Owner requirements for the 3D Splitter (2026-12-19)
+
+The owner showed two cartoon figures as examples: a four-legged figure with a large bulb on its back, and a standing figure with a belly patch, a tail with a flame, an open mouth and big eyes. **The goal (owner): save filament, print faster, and avoid support.** These were the owner's own models, used as examples only; they and their likenesses never go into the repository or its tests, which use figures we model ourselves.
+
+Wanted, all in the 3D Splitter:
+
+| # | Feature | What it means |
+|---|---|---|
+| S1 | **Repair** | As now (Make it whole again), plus repair offered right after opening. |
+| S2 | **Enhance** | Smooth a faceted or low-detail model: finer triangles and a smooth surface, keeping sharp edges, small details and colours. |
+| S3 | **One click: split at joints** | Built in CX-34. |
+| S4 | **One click: split by colour** | Built in CX-34. |
+| S5 | **AI split** | The assistant (MCP, as the owner uses it) plans the whole figure from pictures and runs it: which objects to split off, which to keep together, cuts within one colour, connectors, hollowing, pegs and the way up for each part. It shows the result with support and print time before and after. |
+| S6 | **Clean seams** | Once split, the edges are smooth and the parts mate back into a tight seam that can be seen from outside. |
+| S7 | **Fill what was hidden** | A part that was attached to another gets its hidden side filled, and so does the part it came off. Example: the bulb gets a whole underside, and the back under it is made whole. |
+| S8 | **Connectors that are also supports** | Every split part gets a connector. It also holds the part up while printing, so the part prints with no support: an eye gets a plug almost as large as the eye; a belly patch gets rectangles built into it; a tail end gets a peg. Connectors are loose, not tight, to forgive printing errors. The visible seam stays tight. |
+| S9 | **Several objects as one part** | For example the white claws of one paw stay together: one cut on the back of the paw. Exists already as choosing several objects. |
+| S10 | **One area in two pieces** | For example a belly patch split into the main belly and the strip that runs on to the tail, joined by the built-in rectangles. |
+| S11 | **Hollow a split part** | For example the tail flame, hollowed, with a peg at the end of the tail. Hollow and pegs exist; they must work on a part that was split off. |
+| S12 | **Whole features** | For example the whole mouth with the tongue, as one part. |
+
+Done when, on our own test figures:
+- every part is a closed solid;
+- the parts, put back together, show no gap wider than the connector gap at the visible seam;
+- every part has a way up that needs no support;
+- the slicer's print time and filament for all parts together are both lower than for the figure printed whole with support.
+
+Connector sizes start from the peg values in `splitterDefaults.pegs` (0.15 mm gap). They are labelled NOT TESTED until printed and measured.
+
+Order: S7 and S8 together (clean split: fill, connector, way up), then S2 and S10, then S5 using all of them.
+
 ## 4. Order
 
 | Step | Work | Needs |
