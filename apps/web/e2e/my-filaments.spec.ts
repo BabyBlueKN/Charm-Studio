@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 860 } });
 test.setTimeout(180_000);
@@ -264,4 +265,55 @@ test('finish filter and silk gradient on the goat', async ({ page }) => {
     await page.waitForTimeout(500);
     await shot(page, 'silk-' + theme);
   }
+});
+
+// Owner, 2026-12-20: a filament picked from the own list is the colour in the saved file; none picked, no colour.
+test('Save for printing carries the picked filament, with print settings and as shapes only', async ({ page }) => {
+  await goat(page);
+  const save = async () => {
+    await page.getByRole('button', { name: /Save for printing/ }).first().click();
+    await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+  };
+  const download = async () => {
+    const d = page.waitForEvent('download');
+    await page.getByTestId('export-3mf').click();
+    const file = await d;
+    return { name: file.suggestedFilename(), zip: unzipSync(readFileSync(await file.path())) };
+  };
+  const model = (zip: Record<string, Uint8Array>) => Object.entries(zip).filter(([k]) => k.endsWith('-GeometryOnly.3mf')).map(([, v]) => strFromU8(unzipSync(v)['3D/3dmodel.model']!)).join('');
+
+  // Nothing picked: shapes only has no colour.
+  await save();
+  await page.getByTestId('export-quality-shapes').click();
+  const plain = await download();
+  expect(plain.name).toMatch(/GeometryOnly\.zip$/);
+  expect(model(plain.zip)).not.toContain('displaycolor');
+  await page.keyboard.press('Escape');
+
+  await select(page, 'stamp');
+  await page.getByTestId('section-simple-colour').click();
+  await page.getByTestId('colour-filament').click();
+  await page.getByTestId('filaments-mine').click();
+  await page.getByTestId('mine-text').fill(ORDER);
+  await page.getByTestId('mine-add').click();
+  await expect(page.getByTestId('mine-count')).toHaveText('You have 3 colours, 4 rolls.', { timeout: 20_000 });
+  await page.getByTestId('filament-groups').getByRole('button', { name: 'Bambu PLA Matte Plum' }).click();
+
+  // Shapes only: both parts carry Plum, as they show on screen.
+  await save();
+  await page.getByTestId('export-quality-shapes').click();
+  const shapes = await download();
+  expect(model(shapes.zip).match(/displaycolor="#[0-9A-F]{8}"/g)).toEqual(['displaycolor="#950051FF"', 'displaycolor="#950051FF"']);
+  expect(JSON.parse(strFromU8(shapes.zip['Targets.json']!)).colours).toContain('Bambu PLA Matte Plum #950051');
+
+  // With print settings: the project's filament is Plum, with its Bambu settings.
+  await page.keyboard.press('Escape');
+  await save();
+  await page.getByTestId('export-quality-fine').click();
+  await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+  const fine = await download();
+  expect(fine.name).toMatch(/\.3mf$/);
+  const cfg = JSON.parse(strFromU8(fine.zip['Metadata/project_settings.config']!)) as Record<string, string[]>;
+  expect(cfg.filament_colour).toEqual(['#950051']);
+  expect(cfg.filament_settings_id![0]).toMatch(/^Bambu PLA Matte @BBL/);
 });
