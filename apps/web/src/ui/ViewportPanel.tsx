@@ -328,7 +328,7 @@ export function ViewportPanel() {
         matrix: transformToMatrix(n.transform),
         // Parts show their filament's colour once the project lists filaments (spec §14.2).
         color: slot?.hex ?? n.color,
-        ...(colour && colour.kind !== 'single' && colour.hex.length > 1 ? { pattern: { kind: colour.kind, hex: colour.hex } } : {}),
+        ...(!mesh.colours && colour && colour.kind !== 'single' && colour.hex.length > 1 ? { pattern: { kind: colour.kind, hex: colour.hex } } : {}),
         finish: colour?.translucent ? 'translucent' : slot ? finishFromFilament(slot.type, slot.name + ' ' + (product?.finish ?? '')) : 'basic',
         role: n.role,
         selected: selRoots.has(id),

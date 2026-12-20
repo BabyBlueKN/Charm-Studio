@@ -14,8 +14,8 @@ export const FILE_FORMAT = 'charm-studio-project';
 /** Files saved before the rename to Charm Studio (v1.0.0 and earlier) still open. */
 export const LEGACY_FILE_FORMATS: readonly string[] = ['web-cad-project'];
 export const FILE_EXTENSION = '.wcad';
-/** Refuse absurdly large inputs before parsing (64 MB). */
-export const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
+/** Four million unshared triangles need 256 million base64 characters plus 4 million paint digits. */
+export const MAX_PROJECT_BYTES = 256 * 1024 * 1024;
 
 export interface ProjectFile {
   format: typeof FILE_FORMAT;
@@ -191,6 +191,8 @@ export const migrations: Record<number, Migration> = {
   18: (raw) => ({ ...raw, schemaVersion: 19 }),
   // No support field in older projects. Its absence means Off.
   19: (raw) => ({ ...raw, schemaVersion: 20 }),
+  // Existing meshes have no paint. Their original geometry and filament stay unchanged.
+  20: (raw) => ({ ...raw, schemaVersion: 21 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -309,6 +311,14 @@ export function validateProject(raw: unknown): Project {
   for (const id of ids) {
     const node = nodes[id] as SceneNode;
     if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
+    if (node.kind === 'mesh' && node.paint !== undefined) {
+      const paint = node.paint;
+      if (!paint || !Array.isArray(paint.colours) || !paint.colours.length || paint.colours.length > 16 ||
+          paint.colours.some(c => !c || typeof c.hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(c.hex) ||
+            (c.filamentId !== null && !slots.has(c.filamentId))) ||
+          typeof paint.of !== 'string' || paint.of.length !== node.indices.length / 16 ||
+          new RegExp('[^' + '0123456789abcdef'.slice(0, paint.colours.length) + ']').test(paint.of)) fail('Invalid mesh paint');
+    }
     const f = (nodes[id] as { filamentId?: unknown }).filamentId;
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }
@@ -318,7 +328,8 @@ export function validateProject(raw: unknown): Project {
 
 /** Parse, migrate and validate a project file. Throws CadError with a readable message. */
 export function parseProject(text: string): Project {
-  if (text.length > MAX_PROJECT_BYTES) throw new CadError('Project file is too large', 'project/too-large');
+  if (text.length > MAX_PROJECT_BYTES ||
+      (text.length > 64 * 1024 * 1024 && !/"kind"\s*:\s*"mesh"/.test(text))) throw new CadError('Project file is too large', 'project/too-large');
   let data: unknown;
   try {
     data = JSON.parse(text);

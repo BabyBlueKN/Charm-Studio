@@ -202,7 +202,7 @@ export class KernelClient {
         try {
           const res = await this.call(
             'Geometry evaluation',
-            (api) => api.evaluate({ generation, nodes: project.nodes, rootIds: project.rootIds, quality, knownMeshKeys: [...this.meshes.keys()] }),
+            (api) => api.evaluate({ generation, filamentColours: Object.fromEntries(project.printing.filaments.map(f => [f.id, f.hex])), nodes: project.nodes, rootIds: project.rootIds, quality, knownMeshKeys: [...this.meshes.keys()] }),
             this.hangTimeoutMs,
           );
           // A reply from a replaced worker, or after a fatal error, is never published.

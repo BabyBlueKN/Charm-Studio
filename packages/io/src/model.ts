@@ -23,6 +23,8 @@ export interface ModelFile {
   indices: Uint32Array;
   /** Place in the picture for each point, from the top left. */
   uv?: Float32Array;
+  /** OBJ can give the same point different UVs on adjacent faces. */
+  cornerUv?: Float32Array;
   /** Colour for each point, 0 to 1, linear light. */
   colours?: Float32Array;
   /** For each triangle, the number of its material. */
@@ -54,12 +56,12 @@ export function modelFormat(name: string): ModelFormat | null {
   return ext === 'glb' || ext === 'obj' || ext === 'stl' ? ext : null;
 }
 
-export function readModel(name: string, bytes: Uint8Array): ModelFile {
+export function readModel(name: string, bytes: Uint8Array, mtl = '', images: ReadonlyMap<string, ModelPicture> = new Map()): ModelFile {
   const format = modelFormat(name) ?? bad('Choose a GLB, OBJ or STL file.');
   if (bytes.length > MODEL_LIMITS.bytes) bad(`This file is ${Math.round(bytes.length / 1e6)} MB. Files up to ${MODEL_LIMITS.bytes / 1e6} MB can be opened.`);
   let m: ModelFile;
   try {
-    m = format === 'glb' ? readGlb(bytes) : format === 'obj' ? readObj(bytes) : readStl(bytes);
+    m = format === 'glb' ? readGlb(bytes) : format === 'obj' ? readObj(bytes, mtl, images) : readStl(bytes);
   } catch (e) {
     if (e instanceof ModelFileError) throw e;
     throw new ModelFileError(DAMAGED, { cause: e }); // reading past the end, broken JSON and the like
@@ -351,8 +353,33 @@ class Collector {
 
 /* ------------------------------------------------------------------ OBJ */
 
-/** Shape, and colours written beside the points. Colours in a separate MTL file cannot be reached from here; `coloursElsewhere` says so. */
-function readObj(bytes: Uint8Array): ModelFile {
+/** Resolve only materials supplied alongside the OBJ. Never fetch external files. */
+function readObj(bytes: Uint8Array, mtl: string, images: ReadonlyMap<string, ModelPicture>): ModelFile {
+  const library: ModelMaterial[] = [{ colour: [1, 1, 1] }];
+  const names = new Map<string, number>(), faces: number[] = [];
+  const pictures: ModelPicture[] = [], coords: number[] = [], corners: number[] = [];
+  let current = '', active = 0, missing = false;
+  for (const line of mtl.split(/\r?\n/)) {
+    const [key, ...words] = line.split('#')[0]!.trim().split(/\s+/);
+    if (key === 'newmtl') {
+      current = words.join(' ');
+      if (library.length >= 65536) bad(DAMAGED);
+      names.set(current, library.length);
+      library.push({ colour: [1,1,1] });
+    }
+    const material = library[names.get(current) ?? -1];
+    if (!material) continue;
+    if (key === 'Kd' && words.length >= 3 && words.slice(0,3).every(x => Number.isFinite(Number(x)))) {
+      material.colour = [Number(words[0]), Number(words[1]), Number(words[2])];
+    } else if (key === 'map_Kd') {
+      const image = images.get(words.join(' ').split(/[\\/]/).pop()!.toLowerCase());
+      if (!image) missing = true;
+      else {
+        if (!pictures.includes(image)) pictures.push(image);
+        material.picture = pictures.indexOf(image);
+      }
+    }
+  }
   const text = new TextDecoder().decode(bytes);
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
   const objects: { name: string; start: number }[] = [];
@@ -386,18 +413,40 @@ function readObj(bytes: Uint8Array): ModelFile {
           const n = parseInt(s, 10), i = n < 0 ? points + n : n - 1;
           return i >= 0 && Number.isInteger(i) ? i : bad(DAMAGED);
         });
-        for (const i of polygon(at, positions)) indices.push(i);
+        const triangles = polygon(at, positions);
+        if (pictures.length) {
+          const uv = new Map(at.map((id,k) => {
+            const n = Number(w[k]!.split('/')[1]);
+            return [id,n < 0 ? coords.length/2+n : n-1];
+          }));
+          for (const id of triangles) {
+            const offset = 2*uv.get(id)!;
+            if (!Number.isFinite(coords[offset]) || !Number.isFinite(coords[offset+1])) {
+              if (library[active]?.picture !== undefined) missing = true;
+              corners.push(0,0);
+            } else corners.push(coords[offset]!,coords[offset+1]!);
+          }
+        }
+        for (const i of triangles) indices.push(i);
+        while (faces.length < indices.length / 3) faces.push(active);
         if (indices.length > 3 * MODEL_LIMITS.triangles) tooMany(indices.length / 3);
       }
+    } else if (pictures.length && c === 118 && next === 116) {
+      const [u,v] = text.slice(from+2,to).trim().split(/\s+/).map(Number);
+      coords.push(u!,1-v!);
     } else if (c === 111 && (next === 32 || next === 9)) {
       objects.push({ name: text.slice(from + 2, to).trim(), start: indices.length });
-    } else if (c === 117 && text.startsWith('usemtl', from)) materials = true;
+    } else if (c === 117 && text.startsWith('usemtl', from)) {
+      active = names.get(text.slice(from+6,to).split('#')[0]!.trim()) ?? 0;
+      missing ||= !active;
+      materials ||= !!active;
+    }
     from = to + 1;
   }
   while (colours.length && colours.length < positions.length) colours.push(1);
   return {
-    format: 'obj', objects, positions: Float32Array.from(positions), indices: Uint32Array.from(indices), material: new Uint16Array(indices.length / 3), materials: [{ colour: [1, 1, 1] }],
-    pictures: [], up: 'y', unitMm: 1, coloured: colours.length > 0, coloursElsewhere: materials && !colours.length, ...(colours.length ? { colours: Float32Array.from(colours) } : {}),
+    format: 'obj', objects, positions: Float32Array.from(positions), indices: Uint32Array.from(indices), material: Uint16Array.from(faces), materials: library,
+    pictures, ...(corners.length ? { cornerUv: Float32Array.from(corners) } : {}), up: 'y', unitMm: 1, coloured: materials || colours.length > 0, coloursElsewhere: missing, ...(colours.length ? { colours: Float32Array.from(colours) } : {}),
   };
 }
 

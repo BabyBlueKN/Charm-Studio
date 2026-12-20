@@ -154,6 +154,8 @@ export interface MeshNode extends NodeBase {
   kind: 'mesh';
   positions: string;
   indices: string;
+  /** One hexadecimal palette digit per triangle, in source order. */
+  paint?: { of: string; colours: { hex: string; filamentId: string | null }[] };
 }
 
 export type SceneNode = MeshNode | PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;

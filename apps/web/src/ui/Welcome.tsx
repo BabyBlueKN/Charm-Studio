@@ -67,12 +67,14 @@ export function useOpenProject(testId: string): [React.ReactNode, () => void] {
       key="open-project"
       ref={input}
       type="file"
-      accept={editor ? '.wcad,application/json,.stl,.obj,.3mf' : '.wcad,application/json'}
+      accept={editor ? '.wcad,application/json,.stl,.obj,.glb,.mtl,.png,.jpg,.jpeg,.webp,.3mf' : '.wcad,application/json'}
       hidden
+      multiple={editor}
       data-testid={testId}
       onChange={(e) => {
-        const f = e.target.files?.[0];
-        if (editor && f && /\.(stl|obj|3mf)$/i.test(f.name)) window.dispatchEvent(new CustomEvent('open-shapes', { detail: f }));
+        const files = Array.from(e.target.files ?? []);
+        const f = files.find(x => /\.(wcad|json|glb|obj|3mf|stl)$/i.test(x.name)) ?? files[0];
+        if (editor && f && /\.(stl|obj|glb|mtl|png|jpe?g|webp|3mf)$/i.test(f.name)) window.dispatchEvent(new CustomEvent('open-shapes', { detail: files }));
         else if (f) void A.openProjectFile(f);
         e.target.value = '';
       }}
