@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, connectorLine, skippedWords } from './clean';
+import { cleanWords, connectorLine, groupWords, skippedWords } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -28,5 +28,11 @@ describe('words for a clean split', () => {
     const why = 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.';
     expect(skippedWords([{ index: 2, why }], 6)).toBe('Colour 3 of 6 could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
     expect(skippedWords([{ index: 0, why }, { index: 2, why }, { index: 4, why }], 6)).toMatch(/^Colours 1, 3 and 5 of 6 could not be cut out, so they stay with the rest: /);
+  });
+
+  it('says what the grouping by colour did', () => {
+    expect(groupWords(undefined)).toBe('');
+    expect(groupWords({ nested: 0, merged: 0 })).toBe('');
+    expect(groupWords({ nested: 2, merged: 1 })).toBe(' 2 patches lie inside another and come off with it, as an eye with its pupil. One patch is too small to be a part and goes with the colour around it.');
   });
 });

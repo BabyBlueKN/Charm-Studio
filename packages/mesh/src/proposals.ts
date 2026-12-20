@@ -4,7 +4,7 @@ import { packChoice, unpackChoice } from './choice';
 import type { Engine } from './engine';
 import { paletteOf, withoutSpecks } from './palette';
 import { inRegion, neighboursOf, regionsAt, type RegionTree } from './regions';
-import { volume } from './topology';
+import { triangleArea, volume } from './topology';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
 /** Fraction of a triangle above a plane, given sorted vertex heights. */
@@ -93,7 +93,115 @@ export function jointPicks(mesh: TriMesh, tree: RegionTree, limit: number) {
   return picks;
 }
 
-export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number) {
+/** Sizes for the parts of a split by colour, and what the grouping did to reach them. */
+export interface PartSizes {
+  /** A patch smaller than this, or narrower than `widthMm` on average, is too small to be a part of its own: it joins its neighbour. */
+  leastMm2: number;
+  widthMm: number;
+}
+export interface GroupNotes {
+  /** Patches that lie inside another small patch and come off with it, as the pupil and the light of an eye. */
+  nested: number;
+  /** Patches too small to be a part: they come off with the colour around them. */
+  merged: number;
+}
+
+/**
+ * The patches of one colour each, side by side: for each triangle its patch, and for each patch its colour, area, edge length and how
+ * much of its edge it shares with each other patch. A cut face (255) belongs to no patch.
+ */
+function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
+  const n = x.length / 3, near = neighboursOf(x, p.length / 3), patch = new Int32Array(n).fill(-1);
+  const list: { colour: number; area: number; edge: number; next: Map<number, number> }[] = [];
+  const side = (t: number, k: number): number => {
+    const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + (k + 1) % 3]!;
+    return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
+  };
+  for (let t = 0; t < n; t++) {
+    if (patch[t]! >= 0 || of[t] === 255) continue;
+    const id = list.length, todo = [t];
+    patch[t] = id;
+    list.push({ colour: of[t]!, area: 0, edge: 0, next: new Map() });
+    for (let i = 0; i < todo.length; i++) {
+      const u = todo[i]!;
+      list[id]!.area += triangleArea(p, x, u);
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * u + k]!;
+        if (o >= 0 && of[o] === of[t] && patch[o]! < 0) {
+          patch[o] = id;
+          todo.push(o);
+        }
+      }
+    }
+  }
+  for (let t = 0; t < n; t++) {
+    if (patch[t]! < 0) continue;
+    for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!, me = list[patch[t]!]!;
+      if (o >= 0 && patch[o] !== patch[t]) {
+        const l = side(t, k);
+        me.edge += l;
+        if (patch[o]! >= 0) me.next.set(patch[o]!, (me.next.get(patch[o]!) ?? 0) + l);
+      }
+    }
+  }
+  return { patch, list };
+}
+
+/**
+ * Makes the colours of a split into parts that can be made. A patch that lies wholly inside one other patch, which is not of the main
+ * colour, comes off with it (an eye with its pupil and its light is one part; it keeps its colours). Then a patch too small or too thin to
+ * be a part joins the patch it shares the most edge with. Changes `of`; gives back how many patches each rule moved.
+ */
+function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes): GroupNotes {
+  const notes = { nested: 0, merged: 0 };
+  for (let round = 0; round < 6; round++) {
+    const { patch, list } = patchesOf(mesh, of);
+    // Inside out: the smallest first, so a light in a pupil in an eye ends with the eye.
+    const order = list.map((_, i) => i).sort((a, b) => list[a]!.area - list[b]!.area), to = new Int32Array(list.length).fill(-1);
+    for (const i of order) {
+      const me = list[i]!;
+      if (me.colour === main || me.next.size !== 1) continue;
+      const [j] = [...me.next.keys()], around = list[j!]!;
+      // Only when the edge touches nothing else (cut faces aside) and the patch around is larger and not the main colour.
+      if (around.colour === main || around.area <= me.area || me.next.get(j!)! < 0.98 * me.edge) continue;
+      let k = j!;
+      while (to[k]! >= 0) k = to[k]!;
+      to[i] = k;
+    }
+    for (let i = 0; i < list.length; i++) {
+      let k = to[i]!;
+      if (k < 0) continue;
+      while (to[k]! >= 0) k = to[k]!;
+      to[i] = k;
+      notes.nested++;
+    }
+    if (to.some((k) => k >= 0)) for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && to[patch[t]!]! >= 0) of[t] = list[to[patch[t]!]!]!.colour;
+    if (!to.some((k) => k >= 0)) break;
+  }
+  // Too small to be a part. Not the main colour's patches: they stay, as the rest.
+  for (let round = 0; round < 6; round++) {
+    const { patch, list } = patchesOf(mesh, of), to = new Int32Array(list.length).fill(-1);
+    for (const [i, me] of list.entries()) {
+      if (me.colour === main || me.next.size === 0) continue;
+      if (me.area >= sizes.leastMm2 && 2 * me.area >= sizes.widthMm * me.edge) continue;
+      to[i] = [...me.next].sort((a, b) => b[1] - a[1])[0]![0];
+    }
+    let changed = false;
+    for (let t = 0; t < patch.length; t++) {
+      const k = patch[t]! >= 0 ? to[patch[t]!]! : -1;
+      if (k >= 0 && list[k]!.colour !== of[t]) {
+        of[t] = list[k]!.colour;
+        changed = true;
+      }
+    }
+    notes.merged += to.filter((k) => k >= 0).length;
+    if (!changed) break;
+  }
+  return notes;
+}
+
+export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
   // A cut face has no paint. Give it no vote in the palette, and let
   // unpackChoice fill it from the surrounding rim when the cut is replayed.
   const skin = mesh.source.includes(-1) ? { positions: mesh.positions, indices: mesh.indices.filter((_, i) => mesh.source[Math.floor(i / 3)] !== -1) } : mesh;
@@ -101,6 +209,13 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   let next = 0;
   const { colours } = palette, of = Uint8Array.from(mesh.source, (s) => s === -1 ? 255 : palette.of[next++]!);
   withoutSpecks(mesh, of, leastMm2, widthMm);
+  if (parts) {
+    // The main colour is the rest: the one that covers the most.
+    const area = new Float64Array(colours.length);
+    of.forEach((c, t) => { if (c !== 255) area[c]! += triangleArea(mesh.positions, mesh.indices, t); });
+    const made = asParts(mesh, of, area.indexOf(Math.max(...area)), parts);
+    if (notes) Object.assign(notes, made);
+  }
   return colours.flatMap(({ rgb }, i) => {
     if (!of.includes(i)) return [];
     const mask = of.map((c) => Number(c === i));

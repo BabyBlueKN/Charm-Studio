@@ -19,5 +19,6 @@ export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColo
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, wayOf, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
-export { jointPicks, colourGroups, cutColours } from './proposals';
+export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
+export { lighter, type Lighter } from './lighter';
 export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';

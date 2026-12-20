@@ -8,7 +8,7 @@
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
-import { concat, type Local, type Own } from './cut';
+import type { Local, Own } from './cut';
 import { withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
@@ -102,7 +102,8 @@ export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectP
   const plain = (failed: string | null): CleanSplit => ({ parts: parts.map((p) => ({ ...p, filled: false, connectors: [], why: p.chosen ? (failed ? 'unsafe' : 'off') : null, supportMm3: null, down: null })), unfilled: 0, failed });
   if (!sizes.fill && sizes.kind === 'none') return plain(null);
   // First all of it. If that does not pass its checks: without connectors. If that does not either: the parts as they were cut.
-  let why = '';
+  // Each try costs as much as the first: on a large model minutes. So there are at most this many.
+  let why = '', tries = TRIES;
   for (const kind of sizes.kind === 'none' ? [sizes.kind] : [sizes.kind, 'none' as const]) {
     if (kind === 'none' && !sizes.fill) break;
     // A part that does not pass is left as it was cut, and the others are done again without it.
@@ -114,6 +115,7 @@ export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectP
       } catch (e) {
         // Whatever went wrong, the split itself stays.
         why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
+        if (--tries <= 0) return plain(why);
         if (!(e instanceof PartFailed) || e.part === null || leave.has(e.part)) break;
         leave.add(e.part);
       }
@@ -121,6 +123,9 @@ export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectP
   }
   return plain(why);
 }
+
+/** How often filling and connecting is tried in all: with every part, without the parts that failed, without connectors. */
+const TRIES = 3;
 
 /** Filling and connecting made a part that did not pass its checks; `part`: the chosen part to blame, or null when none can be. */
 class PartFailed extends MeshError {
@@ -330,8 +335,9 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   const done = parts.map((p, i): CleanPart => {
     const mine = objects.flatMap((o, k) => (o.part === i ? [k] : []));
     const changed = i === rest ? base !== B0 : p.chosen ? mine.some((k) => objects[k]!.now !== objects[k]!.was) : !!others[i];
+    // Bodies of one part that came to touch, once filled, are one solid: side by side in a file they would share edges.
     // Only what was a closed solid as it was cut can be asked to stay one: a part that the cut left with a flaw is handed on as before.
-    const was = changed && sealed(stitched(p.mesh)), raw = !changed ? p.mesh : i === rest ? read(tidy(base)) : p.chosen ? concat(mine.map((k) => read(tidy(objects[k]!.now), objects[k]!.tag))) : read(tidy(others[i]!.solid), others[i]!.tag), mesh = was ? stitched(raw) : raw;
+    const was = changed && sealed(stitched(p.mesh)), raw = !changed ? p.mesh : i === rest ? read(tidy(base)) : p.chosen ? (mine.length === 1 ? read(tidy(objects[mine[0]!]!.now), objects[mine[0]!]!.tag) : read(tidy(own(engine.Manifold.union(mine.map((k) => objects[k]!.now)))), objects[mine[0]!]!.tag)) : read(tidy(others[i]!.solid), others[i]!.tag), mesh = was ? stitched(raw) : raw;
     if (changed) {
       const check = checkMesh(engine, mesh), at = check.ready ? (was ? unsealedAt(mesh) : null) : (check.issues[0]?.at[0] ?? null);
       if (!check.ready || at) {

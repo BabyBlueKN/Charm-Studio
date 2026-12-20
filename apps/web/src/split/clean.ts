@@ -18,6 +18,14 @@ export function skippedWords(skipped: readonly { index: number; why: string }[],
   return `${one ? `Colour ${which}` : `Colours ${which}`} of ${asked} could not be cut out, so ${one ? 'it stays' : 'they stay'} with the rest: ${skipped[0]!.why.replace(/, so nothing was cut\./, '.').replace(/ Choose a little more or less and try again\./, '')}`;
 }
 
+/** What the grouping by colour did so that every part can be made, after the line that starts the list. */
+export function groupWords(notes: { nested: number; merged: number } | undefined): string {
+  if (!notes) return '';
+  const nested = notes.nested ? ` ${notes.nested === 1 ? 'One patch lies' : `${notes.nested} patches lie`} inside another and ${notes.nested === 1 ? 'comes' : 'come'} off with it, as an eye with its pupil.` : '';
+  const merged = notes.merged ? ` ${notes.merged === 1 ? 'One patch is' : `${notes.merged} patches are`} too small to be a part and ${notes.merged === 1 ? 'goes' : 'go'} with the colour around ${notes.merged === 1 ? 'it' : 'them'}.` : '';
+  return nested + merged;
+}
+
 const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;
 /** What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. */
 export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null): string {

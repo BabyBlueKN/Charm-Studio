@@ -19,7 +19,7 @@ import { AssistantSection } from './AssistantSection';
 import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
-import { CONNECTOR_NAMES, connectorLine } from './clean';
+import { CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
 import './split.css';
 
 const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
@@ -268,7 +268,7 @@ function ObjectSection({ most }: { most: number }) {
         </>
       ) : choice?.groups ? (
         <>
-          <p className="hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.</p>
+          <p className="hint" data-testid="colour-hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.{groupWords(choice.notes)}</p>
           <ul className="choice-list">
             {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
           </ul>

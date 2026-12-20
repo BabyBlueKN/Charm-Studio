@@ -100,6 +100,13 @@ export const splitterDefaults = {
      * a part. `insetsMm`: how much narrower a connector is tried when the widest has no room. NOT TESTED in print.
      */
     sizes: { ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[] },
+    /**
+     * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
+     * and glue as a part of its own and comes off with the colour around it (NOT TESTED in print: about a 5 by 5 mm patch). `lighter`: a part
+     * with more than `aboveTriangles` is first made lighter, the surface moving at most `toleranceMm` and every colour edge kept.
+     */
+    part: { leastMm2: 25, widthMm: 2 },
+    lighter: { aboveTriangles: 150_000, toleranceMm: 0.05 },
   },
   /** A spot of the surface made smooth: how far around a click. */
   spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },
