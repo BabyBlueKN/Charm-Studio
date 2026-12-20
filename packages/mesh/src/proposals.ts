@@ -223,7 +223,8 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
   return notes;
 }
 
-export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
+/** `paint`: given the colour of each triangle with the specks gone, before it is made into parts (an eye still has its pupil). */
+export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes, paint?: (of: Uint8Array) => void) {
   // A cut face has no paint. Give it no vote in the palette, and let
   // unpackChoice fill it from the surrounding rim when the cut is replayed.
   const skin = mesh.source.includes(-1) ? { positions: mesh.positions, indices: mesh.indices.filter((_, i) => mesh.source[Math.floor(i / 3)] !== -1) } : mesh;
@@ -231,6 +232,7 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   let next = 0;
   const { colours } = palette, of = Uint8Array.from(mesh.source, (s) => s === -1 ? 255 : palette.of[next++]!);
   withoutSpecks(mesh, of, leastMm2, widthMm);
+  paint?.(of.slice());
   if (parts) {
     // The main colour is the rest: the one that covers the most.
     const area = new Float64Array(colours.length);

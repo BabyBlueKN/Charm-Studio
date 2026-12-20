@@ -126,6 +126,28 @@ async function cutterOf(key: string): Promise<Cutter> {
 }
 
 /** The objects on the part being looked at. Worked out once, the first time one is asked for. */
+/** The colour of each triangle of a part, from the file: two corners of the same paint win at a hard edge. */
+function localColours(mesh: Mesh, rgb: Uint8Array): Uint8Array {
+  const local = new Uint8Array(mesh.indices.length);
+  mesh.source.forEach((s, t) => {
+    const from = Math.max(s, likeOf(s));
+    if (from < 0) return;
+    local.set(rgb.subarray(3 * from, 3 * from + 3), 3 * t);
+    // Two vertices of the same paint win. Averaging across a hard
+    // boundary invents a thin stripe of an entirely new colour.
+    if (look && 'colours' in look) {
+      const { colours } = look, { indices } = file!;
+      for (let j = 0; j < 3; j++) {
+        const a = 3 * indices[3 * from + j]!, b = 3 * indices[3 * from + (j + 1) % 3]!;
+        if (colours[a] === colours[b] && colours[a + 1] === colours[b + 1] && colours[a + 2] === colours[b + 2]) {
+          local.set(colours.subarray(a, a + 3), 3 * t);
+          break;
+        }
+      }
+    }
+  });
+  return local;
+}
 /** Where the check found each kind of fault, as it was opened. */
 let found = new Map<MeshIssueKind, Vec3[]>();
 interface Objects { mesh: Mesh; tree: RegionTree; /** Regions with their edge made smooth, as they were asked for. */ tidy: Map<number, Uint8Array> }
@@ -363,24 +385,7 @@ const api = {
   async byColour(key: string, limit: number): Promise<ChoiceData> {
     const mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb) throw new Error('This model has no colours. Try splitting at joints.');
-    const local = new Uint8Array(mesh.indices.length);
-    mesh.source.forEach((s, t) => {
-      const from = Math.max(s, likeOf(s));
-      if (from < 0) return;
-      local.set(rgb.subarray(3 * from, 3 * from + 3), 3 * t);
-      // Two vertices of the same paint win. Averaging across a hard
-      // boundary invents a thin stripe of an entirely new colour.
-      if (look && 'colours' in look) {
-        const { colours } = look, { indices } = file!;
-        for (let j = 0; j < 3; j++) {
-          const a = 3 * indices[3 * from + j]!, b = 3 * indices[3 * from + (j + 1) % 3]!;
-          if (colours[a] === colours[b] && colours[a + 1] === colours[b + 1] && colours[a + 2] === colours[b + 2]) {
-            local.set(colours.subarray(a, a + 3), 3 * t);
-            break;
-          }
-        }
-      }
-    });
+    const local = localColours(mesh, rgb);
     const { project, filaments } = splitterDefaults;
     const notes: GroupNotes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
     if (groups.length < 2) throw new Error('Only one colour covers enough of this part. Try splitting at joints.');
@@ -453,7 +458,13 @@ const api = {
     if (Array.isArray(object) && lighterStep) {
       const group = new Uint8Array(full.indices.length / 3).fill(255);
       object.forEach((text, i) => unpackChoice(full, text).forEach((yes, t) => { if (yes) group[t] = i; }));
-      mesh = lighter(engine, full, group, lighterStep.toleranceMm).mesh;
+      // Every colour the user sees stays, also inside a part (the pupil of an eye that stays with the rest). The colours as they were
+      // grouped, specks gone: raw colours of a painted model differ from triangle to triangle, and then nothing could be made lighter.
+      // Worked out here, the same on every replay of the step.
+      const rgb = await (triangleColours ??= coloursByTriangle()), { project, filaments } = splitterDefaults;
+      let paint: Uint8Array | undefined;
+      if (rgb) colourGroups(full, localColours(full, rgb), filaments.most, project.leastPatchMm2, project.nozzleMm, undefined, undefined, (of) => { paint = of; });
+      mesh = lighter(engine, full, group, lighterStep.toleranceMm, paint).mesh;
     }
     const skipped: { index: number; why: string }[] = [];
     const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
