@@ -13,7 +13,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, skippedWords } from './clean';
@@ -89,7 +89,7 @@ export interface ModelState {
   /** `finding`: a loop was drawn and what it goes around is still being worked out. */
   around: { area: DrawnArea | null; finding?: boolean } | null;
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
-  dividing: { kind: ConnectorChoice } | null;
+  dividing: { kind: ConnectorChoice; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. */
   marking: MeshIssueKind | 'rough' | null;
   /** Rough places of the model as it was opened, worst first; null while they are looked for. */
@@ -683,6 +683,8 @@ export const startDivide = (kind: ConnectorChoice | null): void => {
 };
 /** The connector the smaller piece gets, while dividing. */
 export const divideWith = (kind: ConnectorChoice): void => { if (get().dividing) set({ dividing: { kind } }); };
+/** A line was drawn that does not cross the part from outside it to outside it again: said, and nothing is cut. */
+export const strokeMissed = (): void => { const d = get().dividing; if (d && !get().busy) set({ dividing: { ...d, missed: true } }); };
 
 /**
  * A line drawn across a part: it is divided in two there. The cut goes straight in the way it was looked at, so the line's points are
@@ -699,7 +701,7 @@ export async function divideAlong(key: string, eye: Vec3, ways: Vec3[]): Promise
   });
   const along = unit(ways.map(unit).reduce((a, w) => a.map((v, k) => v + w[k]!) as Vec3, [0, 0, 0] as Vec3));
   cutting = me;
-  set({ busy: 'Dividing the part…', problem: null });
+  set({ busy: 'Dividing the part…', problem: null, dividing: { kind: s.dividing.kind } });
   try {
     await make({ part: key, divide: { line, along: along as [number, number, number], connector: { kind: s.dividing.kind, gapMm: s.pegs.gapMm } } }, 0);
     if (me === session) done(key);
@@ -716,6 +718,7 @@ export async function enhanceModel(): Promise<void> {
   if (!s.selected || s.busy) return;
   const { creaseDeg, smoothDeg, maxLevels, fits } = splitterDefaults.enhance;
   cutting = me;
+  asked++; // a preview still on its way is not taken
   set({ ...IDLE, busy: 'Enhancing…', problem: null });
   try {
     await make({ part: s.selected, enhance: { creaseDeg, smoothDeg, maxLevels, fits } }, 0);
@@ -790,11 +793,13 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   if ('object' in step || 'divide' in step) {
     const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm }
       : step.fill !== undefined || step.connector ? { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm } : null;
-    const { parts, blocked, unfilled, failed, skipped } = await ask((a) => ('divide' in step
-      ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm)
+    const r = await ask((a) => ('divide' in step
+      ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes)
       : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage))));
+    const { parts, blocked, unfilled, failed, skipped } = r;
     if (me !== session) return null;
-    stored = step;
+    // A divide is kept with the sizes its connector was made with, so it is made again the same.
+    stored = 'divide' in step && 'sizes' in r ? { ...step, divide: { ...step.divide, sizes: r.sizes as DivideSizes } } : step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
     if (clean && 'divide' in step && clean.kind === 'none') said = 'The part is in two pieces.';
     else if (clean) {
@@ -821,9 +826,10 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     said = more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`;
     made = [partOf(r.part, old.way, old.number)];
   } else if ('enhance' in step) {
-    const r = await ask((a) => a.enhance(step.part, step.enhance));
+    const r = await ask((a) => a.enhance(step.part, step.enhance, from.parts.filter((p) => p !== old).map((p) => p.key)));
     if (me !== session) return null;
-    stored = step;
+    // Kept with the number of steps it took, so that it is made again the same, whatever the settings are then.
+    stored = { ...step, enhance: { ...step.enhance, levels: r.levels } };
     made = [partOf(r.part, old.way, old.number)];
     said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colours stay as they were.`;
   } else if ('smooth' in step) {

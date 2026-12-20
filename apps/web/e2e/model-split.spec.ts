@@ -1326,7 +1326,15 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await page.getByTestId('model-divide').click();
   await expect(page.getByTestId('divide-hint')).toBeVisible();
   await page.getByTestId('divide-connector').selectOption('none');
+  await expect(page.getByTestId('divide-hint')).toContainText('Nothing joins the two pieces');
   const box = (await page.getByTestId('parts-view').boundingBox())!, y = box.y + box.height / 2;
+  // A line beside the part, not across it: said, and nothing is cut.
+  await page.mouse.move(box.x + 40, box.y + 90);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 140, box.y + 90, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByTestId('divide-missed')).toBeVisible();
+  await expect(page.getByTestId('model-part')).toHaveCount(0);
   await page.mouse.move(box.x + 60, y);
   await page.mouse.down();
   for (let k = 1; k <= 30; k++) await page.mouse.move(box.x + 60 + ((box.width - 120) * k) / 30, y);

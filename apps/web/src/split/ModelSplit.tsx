@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, divideAlong, divideWith, enhanceModel, startDivide, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -63,6 +63,7 @@ function View() {
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,
         onStroke: (id, eye, ways) => void divideAlong(id, eye, ways),
+        onStrokeMissed: strokeMissed,
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -391,7 +392,8 @@ function CutSection() {
           </div>
           {dividing && (
             <>
-              <p className="hint" data-testid="divide-hint">Hold the mouse button and draw a line across the part, from one edge to the other, where it should come apart. The cut goes straight in, the way you look at the model. The smaller piece gets a connector across the new face, loose, to be glued.</p>
+              <p className="hint" data-testid="divide-hint">Hold the mouse button and draw a line from outside the part, across it, to outside it again, where it should come apart. The cut goes straight in, the way you look at the model. {dividing.kind === 'none' ? 'Nothing joins the two pieces: they are glued as they are.' : `The smaller piece gets ${dividing.kind === 'auto' ? 'a connector' : CONNECTOR_NAMES[dividing.kind].toLowerCase()} across the new face, with ${L.len(s.pegs.gapMm, 2)} room around it, loose, to be glued. The fit has not been print-tested yet.`} Without a mouse: cut it straight with the buttons above, and join the parts with pegs.</p>
+              {dividing.missed && <p className="hint" role="status" data-testid="divide-missed">That line does not cross the part. Start outside it, draw across it and end outside it again.</p>}
               <label className="field long-choice">
                 <span>Connector</span>
                 <select value={dividing.kind} disabled={blocked} data-testid="divide-connector" onChange={(e) => divideWith(e.target.value as ConnectorChoice)}>

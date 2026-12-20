@@ -9,8 +9,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import type { DrawnArea } from './recipe';
-import { type CleanSplit, dividePart, enhance, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import type { DivideSizes, DrawnArea } from './recipe';
+import { type CleanSplit, dividePart, enhance, growsInto, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -426,25 +426,32 @@ const api = {
    * One part in two pieces along a line drawn across it (CX-36): the cut goes straight in along `along`, the way it was looked at. The
    * smaller piece is the one chosen and gets the connectors across the new face. Called like the parts of a split.
    */
-  async divide(key: string, line: Vec3[], along: Vec3, kind: ConnectorKind, gapMm: number): Promise<ObjectCutData> {
+  /** `sizes`: those of a saved step, so it is made again the same; without them the ones of now, given back with the parts. */
+  async divide(key: string, line: Vec3[], along: Vec3, kind: ConnectorKind, gapMm: number, sizes?: DivideSizes): Promise<ObjectCutData & { sizes: DivideSizes }> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
-    const c = dividePart(engine, mesh, line, along, { fill: false, kind, gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes });
+    const used: DivideSizes = sizes ?? { endGapMm, aroundMm, widthsMm: [...widthsMm], overhangDeg, ...splitterDefaults.clean.sizes, insetsMm: [...splitterDefaults.clean.sizes.insetsMm] };
+    const c = dividePart(engine, mesh, line, along, { fill: false, kind, gapMm, ...used });
+    if (c.parts.some((p) => !checkMesh(engine, p.mesh).ready)) throw new Error('Divided there, a piece would not be a closed solid, so nothing was cut. Draw the line a little elsewhere.');
     const made = handOn(key, c.parts, c);
-    return Comlink.transfer({ parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed, sizes: used }, made.flatMap(buffersOf));
   },
 
   /** Enhance (CX-36): finer triangles and a smooth surface, sharp edges and colours kept. Called like the first part of a cut. */
-  async enhance(key: string, sizes: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number }): Promise<{ part: PartData; before: number; after: number }> {
+  /** `others`: the other parts, which it may not grow into. */
+  async enhance(key: string, sizes: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number; levels?: number }, others: string[]): Promise<{ part: PartData; before: number; after: number; levels: number }> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     const r = enhance(mesh, { ...sizes, maxTriangles: splitterDefaults.enhance.maxTriangles });
     if (!r.mesh) throw new Error(`Enhancing would give this part ${r.after.toLocaleString('en')} triangles, more than the ${splitterDefaults.enhance.maxTriangles.toLocaleString('en')} it may have. Cut it into smaller parts first, then enhance each.`);
-    if (!checkMesh(engine, r.mesh).ready) throw new Error('Enhancing did not give a sound part, so nothing was changed.');
+    // Sound means no fault that the part did not have before, not only that it can be cut.
+    const was = new Set(checkMesh(engine, mesh).issues.map((i) => i.kind)), health = checkMesh(engine, r.mesh);
+    if (!health.ready || health.issues.some((i) => !was.has(i.kind))) throw new Error('Enhancing did not give a sound part, so nothing was changed.');
+    if (others.length && growsInto(engine, mesh, r.mesh, others.map(part))) throw new Error('Enhanced, this part would grow into a part next to it, so nothing was changed. Enhance the model before cutting it, or this part alone after splitting it off.');
     parts.set(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);
-    return Comlink.transfer({ part: d, before: r.before, after: r.after }, buffersOf(d));
+    return Comlink.transfer({ part: d, before: r.before, after: r.after, levels: r.levels }, buffersOf(d));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */

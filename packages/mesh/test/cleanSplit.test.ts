@@ -280,3 +280,12 @@ it('finds parts that a cut made lie in one another, not what the shells of the m
   const open = { ...top, indices: top.indices.slice(3) };
   expect(() => overlapping(engine, meshOf(ball), [bottom, open])).toThrow(/could not be checked/);
 });
+
+it('finds a part changed in place that grows into a part next to it, and not one that stays out of the way', async () => {
+  const { growsInto } = await import('../src/cleanSplit');
+  const solidMesh = (m: Manifold): Local => { const q = m.getMesh(); const c = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); return { ...c, source: c.source.map((_, t) => t) }; };
+  const before = solidMesh(engine.Manifold.cube([10, 10, 10])), wall = solidMesh(engine.Manifold.cube([2, 10, 10]).translate([10, 0, 0]));
+  // Grown 0.5 mm into the wall: found. Grown the same on the other side, away from it: not.
+  expect(growsInto(engine, before, solidMesh(engine.Manifold.cube([10.5, 10, 10])), [wall])).toBe(true);
+  expect(growsInto(engine, before, solidMesh(engine.Manifold.cube([10.5, 10, 10]).translate([-0.5, 0, 0])), [wall])).toBe(false);
+});

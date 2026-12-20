@@ -42,6 +42,8 @@ export interface PartsViewEvents {
   onLoop?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While stroking: a line drawn across a part, as the eye and the ways from it through the line's points, in the part's own place. */
   onStroke?(id: string, eye: Vec3, ways: Vec3[]): void;
+  /** While stroking: a line was drawn that does not cross a part from outside it to outside it again. */
+  onStrokeMissed?(): void;
   /** While looping: a new loop is being drawn, so the last one no longer counts, whatever comes of the new one. */
   onLoopStart?(): void;
 }
@@ -665,8 +667,9 @@ export class PartsView {
         if (hit && 'place' in hit) this.events.onPlace(hit.place);
         return;
       }
+      if (this.stroking) return void this.finishStroke([...points, to]);
       // A loop was drawn: the last one goes, even when this one turns out too small or around nothing.
-      if (!this.stroking) this.events.onLoopStart?.();
+      this.events.onLoopStart?.();
       this.finishLoop(points);
       return;
     }
@@ -692,6 +695,22 @@ export class PartsView {
     this.loop?.svg.remove();
     this.loop = null;
   };
+  /**
+   * A line drawn across a part: it must start off the part, cross it and end off it again, so that it is clear where the part comes
+   * apart. The part is the selected one when the line crosses it, else the one most of its points lie on. At most 2,000 points are kept.
+   */
+  private finishStroke(drawn: [number, number][]): void {
+    const length = drawn.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - drawn[i - 1]![0], q[1] - drawn[i - 1]![1]) : 0), 0);
+    if (drawn.length < 2 || length < 12) return void this.events.onStrokeMissed?.();
+    const step = Math.ceil(drawn.length / 2000), points = drawn.filter((_, i) => i % step === 0 || i === drawn.length - 1);
+    const on = points.map((q) => { const hit = this.pick(q[0], q[1]); return hit && 'part' in hit ? hit.part : hit ? this.selected : null; });
+    const count = new Map<string, number>();
+    for (const p of on) if (p) count.set(p, (count.get(p) ?? 0) + 1);
+    const id = this.selected && count.has(this.selected) ? this.selected : [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!id || on[0] === id || on.at(-1) === id) return void this.events.onStrokeMissed?.();
+    const off = this.offsetOf(id), eye = this.camera.position;
+    this.events.onStroke?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], points.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
+  }
   /** The part the loop goes around: the one most of its points lie on, or the one in its middle. Too small a loop is nothing. */
   private finishLoop(points: [number, number][]): void {
     const xs = points.map((q) => q[0]), ys = points.map((q) => q[1]);
@@ -706,7 +725,7 @@ export class PartsView {
     const id = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (!id) return;
     const off = this.offsetOf(id), eye = this.camera.position;
-    (this.stroking ? this.events.onStroke : this.events.onLoop)?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], points.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
+    this.events.onLoop?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], points.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
   }
   private readonly stopLine = (): void => {
     this.line?.svg.remove();

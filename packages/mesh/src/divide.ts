@@ -59,7 +59,11 @@ export function dividePart(engine: Engine, part: Local, line: readonly Vec3[], a
     } finally {
       flat.delete();
     }
-    return [own(whole.intersect(side)), own(whole.subtract(side))].map((s) => (s.isEmpty() ? null : readTagged(s, tags)));
+    const two = [own(whole.intersect(side)), own(whole.subtract(side))];
+    // A line that crosses the part more than once would make more pieces than the two that are shown: refused, not grouped.
+    // A hollow inside a piece (a body turned inward) belongs to the piece around it.
+    if (two.some((s) => s.decompose().map(own).filter((b) => b.volume() > 0).length > 1)) throw new MeshError('still-joined', 'This line would cut the part into more than two pieces. Draw it so that it crosses the part once.');
+    return two.map((s) => (s.isEmpty() ? null : readTagged(s, tags)));
   });
   const all = volume(part), sized = pieces.flatMap((m) => (m ? [{ mesh: m, volumeMm3: volume(m) }] : [])).sort((a, b) => a.volumeMm3 - b.volumeMm3);
   if (sized.length < 2 || sized[0]!.volumeMm3 < LEAST_SHARE * all) throw new MeshError('still-joined', 'This line does not cut the part in two. Draw it across the part, from one edge to the other.');

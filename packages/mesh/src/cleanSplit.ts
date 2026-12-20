@@ -555,6 +555,21 @@ function boxOf(s: Manifold): Box {
  * pieces touch) is as it was, and not the cut's doing: the check of the model on opening reports shells that do more than touch.
  * A part that cannot be made a solid cannot be measured, and is never taken as fine: that throws.
  */
+/**
+ * Does a part changed in place (`before` → `after`, such as an enhanced one) take up space of any of `others` that it did not take
+ * before, by more than rounding: then it would no longer go together with them.
+ */
+export function growsInto(engine: Engine, before: Local, after: Local, others: readonly Local[]): boolean {
+  return withSolids((own) => {
+    const was = solidOf(engine, own, before, []), now = solidOf(engine, own, after, []), box = boxOf(now), size = now.volume();
+    return others.some((o) => {
+      const other = solidOf(engine, own, o, []);
+      if (!meet(box, boxOf(other))) return false;
+      return newlyShared(own, now, other, [[was, other]]) > Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(size, other.volume()));
+    });
+  });
+}
+
 export function overlapping(engine: Engine, whole: Local, parts: readonly Local[]): boolean {
   return withSolids((own) => {
     const solid = (m: Local): Manifold => {

@@ -63,3 +63,17 @@ describe('one part in two pieces', () => {
     expect(() => dividePart(engine, part, [[20, 0, 40], [20, 5, 40]], [-1, 0, 0], SIZES)).toThrow(/does not cut the part in two/);
   });
 });
+
+describe('a line that crosses a part more than once', () => {
+  it('is refused instead of grouping three pieces as two', () => {
+    // A block 30 by 30 by 10 with a notch from the top in the middle: a U. A line across both arms would cut off two pieces.
+    const u = engine.Manifold.cube([30, 30, 10]).subtract(engine.Manifold.cube([10, 40, 8]).translate([10, -5, 2])).getMesh();
+    const m = connect({ positions: Float32Array.from(u.vertProperties), indices: u.triVerts }), part = { ...m, source: m.source.map((_, t) => t) };
+    expect(checkMesh(engine, part).ready).toBe(true);
+    // Seen from the front, a line across the U at 6 mm high: above it are the tops of both arms, two pieces apart.
+    const line: Vec3[] = [[-5, -5, 6], [35, -5, 6]];
+    expect(() => dividePart(engine, part, line, [0, 1, 0], { ...SIZES, kind: 'none' })).toThrow(/more than two pieces/);
+    // Below the notch the same line crosses it once: two pieces.
+    expect(dividePart(engine, part, [[-5, -5, 1], [35, -5, 1]], [0, 1, 0], { ...SIZES, kind: 'none' }).parts).toHaveLength(2);
+  });
+});
