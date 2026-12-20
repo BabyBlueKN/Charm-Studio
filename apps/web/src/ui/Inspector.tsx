@@ -49,7 +49,7 @@ export function Inspector() {
   const pieces = useWorkspace((s) => s.pieceSel.ids.join());
   const key = `${part} ${simple} ${pieces}`;
   useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
-  return <><FitTest />{simple ? <SimpleInspector /> : <FullInspector />}</>;
+  return <>{simple ? <SimpleInspector /> : <FullInspector />}<FitTest /></>;
 }
 
 /** All tools: every property of the selection. */
