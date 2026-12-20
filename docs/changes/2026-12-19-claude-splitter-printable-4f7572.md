@@ -24,6 +24,11 @@
   - After a split by colour all parts are checked together: two that lie in one another, by more than a film of rounding along a seam (thinner than 0.02 mm), stop the split with a plain message. This holds also when nothing is filled.
   - A loop is read back by the same rule the geometry used to make it smooth.
   - While a drawn loop is worked out, the panel says "Finding the place…".
+- **Review 4 fixes.**
+  - A film along a seam is only let pass when every point of it lies on both parts: a wide film with a peg going deep from it is one lump, thin on the whole, and is found.
+  - A part that cannot be made a solid stops the check with a plain message, instead of being left out of it.
+  - "Finding the place…" goes when the answer for the loop is not taken, as during a save.
+  - The message for parts in one another names what to do: Cancel, lower "Parts, at most", then try Split by colour again.
 
 ## Test results
 
@@ -66,3 +71,10 @@
 - PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests. New: parts in one another are found (cubes 1 mm into each other), touching or a 0.004 mm film over a whole side is not; a wide loop drawn close (one way 0.038 forward) reads back; a lighter split step is refused.
 - PASS - Chrome `model-split clean-split a11y tabs`: 43 of 44 passed in the full run; the drawn-loop test failed because a 4 px loop now chooses a 2.1 mm place (the finer preview). The test now draws its empty loop off the model and passes on its own (18 s), with a new check that a loop drawn again around nothing leaves nothing to be made smooth.
 - Measured in the e2e figures, with the check of all parts together: eye split 6.0 s (5.5 s before), patch 4.0 s (3.5 s before). On a 400,000-triangle model: NOT RUN.
+
+### 2026-12-20 - CX-35b review 4 fixes, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests. New in the overlap test: a 0.004 mm film over a 48 by 48 mm side passes; the same with a 1 by 1 mm peg 1 mm deep is found; a part that cannot be made a solid throws.
+- PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 8.8 min. Eye split 5.6 s, patch 3.9 s.
+- Measured by the reviewer (Codex) on synthetic models of about 400,000 triangles, before the film check by points: the overlap check took 0.3 to 2.0 s, 8 to 25% of the split. After it: NOT RUN.
+- NOT TESTED: "Finding the place…" going when a save takes the answer; the rough-check failure message (no component test setup).

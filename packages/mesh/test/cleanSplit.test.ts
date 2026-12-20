@@ -262,4 +262,12 @@ it('finds parts that lie in one another, but not a film of rounding along a seam
   expect(overlapping(engine, [cube(0), cube(20), cube(9)])).toEqual([0, 2]);
   // 0.004 mm into each other over a whole 10 by 10 mm side: 0.4 mm3, far over the limit of volume, but a film no thicker than rounding.
   expect(overlapping(engine, [cube(0), cube(9.996)])).toBeNull();
+  // The same film with a 1 by 1 mm peg going 1 mm deep from it, all one lump: thin on the whole, but the peg is real.
+  const low = meshOf(engine.Manifold.cube([50, 50, 10]), 2.5);
+  const high = (peg: boolean): Local => meshOf((peg ? engine.Manifold.cube([48, 48, 10]).add(engine.Manifold.cube([1, 1, 1.1]).translate([24, 24, -1])) : engine.Manifold.cube([48, 48, 10])).translate([1, 1, 9.996]), 2.5);
+  expect(overlapping(engine, [low, high(false)])).toBeNull();
+  expect(overlapping(engine, [low, high(true)])).toEqual([0, 1]);
+  // A part that cannot be made a solid cannot be measured: never taken as fine.
+  const open = { ...cube(30), indices: cube(30).indices.slice(3) };
+  expect(() => overlapping(engine, [cube(0), open])).toThrow(/could not be checked/);
 });

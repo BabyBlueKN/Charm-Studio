@@ -626,10 +626,17 @@ export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
     try {
       const r = await ask((a) => a.area(part, area));
       if (still()) set({ selected: part, places: r.places, kept: [], around: { area }, problem: null });
+      else unfound(turn);
     } catch (e) {
       if (still()) set({ around: { area: null }, problem: words(e) });
+      else unfound(turn);
     }
   });
+}
+/** The answer for the last loop came while something else was being done (a save): it is not taken, and nothing is said to be still found. */
+function unfound(turn: number): void {
+  const a = get().around;
+  if (turn === asked && a?.finding) set({ around: { area: null } });
 }
 /** Another size for all the spots, and for the next one. */
 export function setSpotSize(radiusMm: number): void {

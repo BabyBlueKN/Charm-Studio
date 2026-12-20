@@ -12,7 +12,7 @@ import type { Local, Own } from './cut';
 import { withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
-import { connect, edges, triangleArea, volume, volumes } from './topology';
+import { connect, distance, edges, triangleArea, volume, volumes } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 import { wayOf } from './wayUp';
@@ -397,8 +397,9 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
     if (!touched[i] && !touched[k]) continue;
     let shared = 0;
-    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += sharedMm3(own, a, b);
-    if (shared <= Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3))) continue;
+    const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3));
+    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += sharedMm3(own, a, b, most - shared);
+    if (shared <= most) continue;
     // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
     const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
     throw new PartFailed(blame ?? null);
@@ -522,24 +523,65 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
  * What two solids share that would keep them from going together, mm3: only lumps thicker than `FILM_MM`. A film along a seam, left by
  * rounding where both were cut, is no thicker than that, however long the seam, and does not count.
  */
-function sharedMm3(own: Own, a: Manifold, b: Manifold): number {
+function sharedMm3(own: Own, a: Manifold, b: Manifold, budget: number): number {
   let mm3 = 0;
-  for (const l of own(a.intersect(b)).decompose().map(own)) if (2 * l.volume() > FILM_MM * l.surfaceArea()) mm3 += l.volume();
+  const thin: Manifold[] = [];
+  for (const l of own(a.intersect(b)).decompose().map(own)) {
+    if (2 * l.volume() > FILM_MM * l.surfaceArea()) mm3 += l.volume();
+    else thin.push(l);
+  }
+  // Thin on the whole is not thin everywhere: a wide film with a point that goes deep is one lump. Looked at only when it could matter.
+  if (mm3 + thin.reduce((n, l) => n + l.volume(), 0) <= budget) return mm3;
+  const near = [surfaceNear(a), surfaceNear(b)];
+  for (const l of thin.sort((p, q) => q.volume() - p.volume())) {
+    if (mm3 > budget) break;
+    if (deepIn(l, near)) mm3 += l.volume();
+  }
   return mm3;
 }
 
+/** Is a point within `FILM_MM` of a surface; each surface's search tree is made once. */
+type Near = (q: ArrayLike<number>) => boolean;
+const nears = new WeakMap<Manifold, Near>();
+function surfaceNear(s: Manifold): Near {
+  let near = nears.get(s);
+  if (!near) {
+    const m = s.getMesh64(), p = Float32Array.from(m.vertProperties), x = Uint32Array.from(m.triVerts), tree = new TriTree(p, x), r = FILM_MM;
+    near = (q) => {
+      let yes = false;
+      tree.query(q[0]! - r, q[1]! - r, q[2]! - r, q[0]! + r, q[1]! + r, q[2]! + r, (t) => { yes ||= distance(q, 0, p, x, t) <= r; });
+      return yes;
+    };
+    nears.set(s, near);
+  }
+  return near;
+}
+/** In a film every point lies on both surfaces; one that does not shows real depth, however wide the film around it. */
+function deepIn(lump: Manifold, near: readonly Near[]): boolean {
+  const { vertProperties: p, triVerts: x } = lump.getMesh64(), far = (q: ArrayLike<number>): boolean => !near.every((n) => n(q));
+  for (let v = 0; v < p.length; v += 3) if (far(p.subarray(v, v + 3))) return true;
+  for (let i = 0; i < x.length; i += 3) if (far([0, 1, 2].map((k) => (p[3 * x[i]! + k]! + p[3 * x[i + 1]! + k]! + p[3 * x[i + 2]! + k]!) / 3))) return true;
+  return false;
+}
+
 /**
- * Of parts cut from one model: the first two that lie in one another more than rounding along a seam, or null. Each is a closed solid
- * here (a part that is not is left out: it cannot be measured, and the cut said what is wrong with it).
+ * Of parts cut from one model: the first two that lie in one another more than rounding along a seam, or null. A part that cannot be
+ * made a solid cannot be measured, and is never taken as fine: that throws.
  */
 export function overlapping(engine: Engine, parts: readonly Local[]): [number, number] | null {
   return withSolids((own) => {
-    const solids = parts.map((p) => { try { return solidOf(engine, own, p, []); } catch { return null; } });
+    const solids = parts.map((p) => {
+      try {
+        return solidOf(engine, own, p, []);
+      } catch {
+        throw new MeshError('cut-failed', 'The parts could not be checked against each other. Split the model another way.');
+      }
+    });
     for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
-      const a = solids[i], b = solids[k];
-      if (!a || !b || !meet(a.boundingBox(), b.boundingBox())) continue;
+      const a = solids[i]!, b = solids[k]!;
+      if (!meet(a.boundingBox(), b.boundingBox())) continue;
       const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(a.volume(), b.volume()));
-      if (sharedMm3(own, a, b) > most) return [i, k];
+      if (sharedMm3(own, a, b, most) > most) return [i, k];
     }
     return null;
   });

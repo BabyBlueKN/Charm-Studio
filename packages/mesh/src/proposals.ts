@@ -315,6 +315,6 @@ export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?:
   skipped?.push(...failed);
   const all = [{ mesh: rest, chosen: false, volumeMm3: volume(rest) }, ...parts];
   // Each cut was checked for itself; all together they must still not lie in one another, or the parts would not go together.
-  if (overlapping(engine, all.map((p) => p.mesh))) throw new MeshError('cut-failed', 'The colours could not be cut apart cleanly: two parts would lie in one another. Try fewer colours, or Repair the model first.');
+  if (overlapping(engine, all.map((p) => p.mesh))) throw new MeshError('cut-failed', 'Two parts would run into each other. Cancel, lower "Parts, at most", then try Split by colour again.');
   return all;
 }
