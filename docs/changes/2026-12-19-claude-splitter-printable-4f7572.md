@@ -25,10 +25,11 @@
   - A loop is read back by the same rule the geometry used to make it smooth.
   - While a drawn loop is worked out, the panel says "Finding the place…".
 - **Review 4 fixes.**
-  - A film along a seam is only let pass when every point of it lies on both parts: a wide film with a peg going deep from it is one lump, thin on the whole, and is found.
+  - A film along a seam is only let pass when it is thin everywhere: from each face of what two parts share, straight in, halfway to the other side its surface must lie within 0.02 mm. A peg going deep from a wide film, or two pegs nearly in one another, is found.
   - A part that cannot be made a solid stops the check with a plain message, instead of being left out of it.
   - "Finding the place…" goes when the answer for the loop is not taken, as during a save.
-  - The message for parts in one another names what to do: Cancel, lower "Parts, at most", then try Split by colour again.
+  - The message for parts in one another names what to do: Cancel, then split the model another way (Choose an object, or cut it straight).
+  - "Finding the place…" also goes for a loop drawn while another was still worked out, and when a model left during it is opened again. The cutting library running out of memory during the check is said as it is, so the app starts it again.
 
 ## Test results
 
@@ -78,3 +79,9 @@
 - PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 8.8 min. Eye split 5.6 s, patch 3.9 s.
 - Measured by the reviewer (Codex) on synthetic models of about 400,000 triangles, before the film check by points: the overlap check took 0.3 to 2.0 s, 8 to 25% of the split. After it: NOT RUN.
 - NOT TESTED: "Finding the place…" going when a save takes the answer; the rough-check failure message (no component test setup).
+
+### 2026-12-20 - CX-35b review 5 fixes, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests. New in the overlap test: two 1 mm pegs 0.015 mm apart under a shared film (0.97 mm3 shared) are found.
+- PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 8.9 min. Eye split 5.5 s, patch 4.0 s.
+- NOT TESTED: a queued loop's "Finding the place…" going after a save; out-of-memory during the overlap check.

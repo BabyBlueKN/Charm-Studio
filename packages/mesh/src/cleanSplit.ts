@@ -12,7 +12,7 @@ import type { Local, Own } from './cut';
 import { withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
-import { connect, distance, edges, triangleArea, volume, volumes } from './topology';
+import { connect, edges, triangleArea, volume, volumes } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 import { wayOf } from './wayUp';
@@ -531,36 +531,32 @@ function sharedMm3(own: Own, a: Manifold, b: Manifold, budget: number): number {
     else thin.push(l);
   }
   // Thin on the whole is not thin everywhere: a wide film with a point that goes deep is one lump. Looked at only when it could matter.
-  if (mm3 + thin.reduce((n, l) => n + l.volume(), 0) <= budget) return mm3;
-  const near = [surfaceNear(a), surfaceNear(b)];
+  if (mm3 > budget || mm3 + thin.reduce((n, l) => n + l.volume(), 0) <= budget) return mm3;
   for (const l of thin.sort((p, q) => q.volume() - p.volume())) {
     if (mm3 > budget) break;
-    if (deepIn(l, near)) mm3 += l.volume();
+    if (deepIn(l)) mm3 += l.volume();
   }
   return mm3;
 }
 
-/** Is a point within `FILM_MM` of a surface; each surface's search tree is made once. */
-type Near = (q: ArrayLike<number>) => boolean;
-const nears = new WeakMap<Manifold, Near>();
-function surfaceNear(s: Manifold): Near {
-  let near = nears.get(s);
-  if (!near) {
-    const m = s.getMesh64(), p = Float32Array.from(m.vertProperties), x = Uint32Array.from(m.triVerts), tree = new TriTree(p, x), r = FILM_MM;
-    near = (q) => {
-      let yes = false;
-      tree.query(q[0]! - r, q[1]! - r, q[2]! - r, q[0]! + r, q[1]! + r, q[2]! + r, (t) => { yes ||= distance(q, 0, p, x, t) <= r; });
-      return yes;
-    };
-    nears.set(s, near);
+/**
+ * Is a lump deeper than a film anywhere. From each of its faces, straight in to where it comes out again: halfway there a film has its
+ * surface within `FILM_MM`. A thicker place (a peg, two pegs in one another) has none so near, however close it lies to the parts' faces.
+ */
+function deepIn(lump: Manifold): boolean {
+  const m = lump.getMesh64(), p = Float32Array.from(m.vertProperties), x = Uint32Array.from(m.triVerts), tree = new TriTree(p, x);
+  for (let t = 0; t < x.length / 3; t++) {
+    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as [number, number, number];
+    const e = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), f = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!);
+    const n = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!], l = Math.hypot(...n);
+    if (!(l > 0)) continue;
+    const inward = n.map((q) => -q / l), mid = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3);
+    let out = Infinity;
+    tree.ray(mid, inward, (hit, d) => { if (hit !== t && d > 0 && d < out) out = d; });
+    if (!Number.isFinite(out)) return true; // nothing on the other side: not a closed film
+    const half = mid.map((q, k) => q + (inward[k]! * out) / 2);
+    if (!(tree.nearest(half[0]!, half[1]!, half[2]!, FILM_MM) <= FILM_MM)) return true;
   }
-  return near;
-}
-/** In a film every point lies on both surfaces; one that does not shows real depth, however wide the film around it. */
-function deepIn(lump: Manifold, near: readonly Near[]): boolean {
-  const { vertProperties: p, triVerts: x } = lump.getMesh64(), far = (q: ArrayLike<number>): boolean => !near.every((n) => n(q));
-  for (let v = 0; v < p.length; v += 3) if (far(p.subarray(v, v + 3))) return true;
-  for (let i = 0; i < x.length; i += 3) if (far([0, 1, 2].map((k) => (p[3 * x[i]! + k]! + p[3 * x[i + 1]! + k]! + p[3 * x[i + 2]! + k]!) / 3))) return true;
   return false;
 }
 
@@ -573,7 +569,9 @@ export function overlapping(engine: Engine, parts: readonly Local[]): [number, n
     const solids = parts.map((p) => {
       try {
         return solidOf(engine, own, p, []);
-      } catch {
+      } catch (e) {
+        // The cutting library itself failing (out of memory) is said as it is, so the app can start it again.
+        if (e instanceof Error && /unreachable|aborted\(|memory|allocation/i.test(e.message)) throw e;
         throw new MeshError('cut-failed', 'The parts could not be checked against each other. Split the model another way.');
       }
     });

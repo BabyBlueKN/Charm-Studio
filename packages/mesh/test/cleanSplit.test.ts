@@ -267,6 +267,12 @@ it('finds parts that lie in one another, but not a film of rounding along a seam
   const high = (peg: boolean): Local => meshOf((peg ? engine.Manifold.cube([48, 48, 10]).add(engine.Manifold.cube([1, 1, 1.1]).translate([24, 24, -1])) : engine.Manifold.cube([48, 48, 10])).translate([1, 1, 9.996]), 2.5);
   expect(overlapping(engine, [low, high(false)])).toBeNull();
   expect(overlapping(engine, [low, high(true)])).toEqual([0, 1]);
+  // Two pegs, one on each, nearly in one place: their faces lie close to both parts, but they share 0.97 mm3 under the film.
+  const box = (at: [number, number, number], size: [number, number, number]) => engine.Manifold.cube(size).translate(at);
+  const film = box([0, 0, 9.996], [53, 50, 0.004]);
+  const a = meshOf(box([0, 0, 0], [50, 50, 10]).add(film).add(box([51, 24, 9], [1, 1, 1])), 2.5);
+  const b = meshOf(box([1, 1, 9.996], [48, 48, 10]).add(film).add(box([51.015, 24, 9.015], [1, 1, 1])), 2.5);
+  expect(overlapping(engine, [a, b])).toEqual([0, 1]);
   // A part that cannot be made a solid cannot be measured: never taken as fine.
   const open = { ...cube(30), indices: cube(30).indices.slice(3) };
   expect(() => overlapping(engine, [cube(0), open])).toThrow(/could not be checked/);

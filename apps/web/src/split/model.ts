@@ -312,7 +312,8 @@ function giveUp(): void {
   session = back?.session ?? ++lastSession;
   ready = null;
   asked++;
-  set(back ? { ...back.state, finding: null, inView: s.inView } : NOTHING);
+  // A loop that was still being worked out when the model was left: its answer is gone.
+  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area } } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
 }
 export function closeModel(): void {
@@ -622,7 +623,7 @@ export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
   const me = session, turn = ++asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways };
   set({ around: { area: null, finding: true }, places: [], kept: [], problem: null });
   spotLine = spotLine.then(async () => {
-    if (!still()) return;
+    if (!still()) return unfound(turn);
     try {
       const r = await ask((a) => a.area(part, area));
       if (still()) set({ selected: part, places: r.places, kept: [], around: { area }, problem: null });
