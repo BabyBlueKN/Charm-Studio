@@ -116,8 +116,8 @@
     "christmas",
     "bauble"
    ],
-   "widthMm": 62.16,
-   "heightMm": 74.9
+   "widthMm": 65.49,
+   "heightMm": 74.98
   },
   {
    "id": "bell",
@@ -481,6 +481,330 @@
    "heightMm": 74.86
   },
   {
+   "id": "llama",
+   "name": "Llama",
+   "group": "animals",
+   "tags": [
+    "kids"
+   ],
+   "widthMm": 64.01,
+   "heightMm": 74.93
+  },
+  {
+   "id": "ladybug",
+   "name": "Ladybug",
+   "group": "animals",
+   "tags": [
+    "insect",
+    "spring"
+   ],
+   "widthMm": 65.36,
+   "heightMm": 74.95
+  },
+  {
+   "id": "bee",
+   "name": "Bee",
+   "group": "animals",
+   "tags": [
+    "insect",
+    "spring"
+   ],
+   "widthMm": 73.48,
+   "heightMm": 74.92
+  },
+  {
+   "id": "fox",
+   "name": "Fox",
+   "group": "animals",
+   "tags": [
+    "woodland",
+    "autumn"
+   ],
+   "widthMm": 61.16,
+   "heightMm": 74.93
+  },
+  {
+   "id": "hedgehog",
+   "name": "Hedgehog",
+   "group": "animals",
+   "tags": [
+    "woodland",
+    "autumn"
+   ],
+   "widthMm": 74.95,
+   "heightMm": 73.95
+  },
+  {
+   "id": "onesie",
+   "name": "Onesie",
+   "group": "baby",
+   "tags": [
+    "baby shower",
+    "bodysuit",
+    "jumpsuit"
+   ],
+   "widthMm": 69.22,
+   "heightMm": 75
+  },
+  {
+   "id": "baby-bottle",
+   "name": "Baby bottle",
+   "group": "baby",
+   "tags": [
+    "baby shower"
+   ],
+   "widthMm": 42.92,
+   "heightMm": 74.93
+  },
+  {
+   "id": "pram",
+   "name": "Pram",
+   "group": "baby",
+   "tags": [
+    "baby shower",
+    "carriage",
+    "stroller"
+   ],
+   "widthMm": 65.32,
+   "heightMm": 74.97
+  },
+  {
+   "id": "rattle",
+   "name": "Rattle",
+   "group": "baby",
+   "tags": [
+    "baby shower"
+   ],
+   "widthMm": 38.22,
+   "heightMm": 74.91
+  },
+  {
+   "id": "footprint",
+   "name": "Baby footprint",
+   "group": "baby",
+   "tags": [
+    "baby shower",
+    "feet"
+   ],
+   "widthMm": 54.26,
+   "heightMm": 74.94
+  },
+  {
+   "id": "bib",
+   "name": "Bib",
+   "group": "baby",
+   "tags": [
+    "baby shower"
+   ],
+   "widthMm": 67.77,
+   "heightMm": 74.97
+  },
+  {
+   "id": "pacifier",
+   "name": "Pacifier",
+   "group": "baby",
+   "tags": [
+    "baby shower",
+    "dummy"
+   ],
+   "widthMm": 53.7,
+   "heightMm": 74.97
+  },
+  {
+   "id": "stork",
+   "name": "Stork with bundle",
+   "group": "baby",
+   "tags": [
+    "baby shower",
+    "bird"
+   ],
+   "widthMm": 74.7,
+   "heightMm": 74.99
+  },
+  {
+   "id": "baby-feet",
+   "name": "Baby feet",
+   "group": "baby",
+   "tags": [
+    "baby shower"
+   ],
+   "widthMm": 74.49,
+   "heightMm": 74.91
+  },
+  {
+   "id": "birthday-cake",
+   "name": "Birthday cake",
+   "group": "party",
+   "tags": [
+    "birthday",
+    "cake"
+   ],
+   "widthMm": 74.07,
+   "heightMm": 74.96
+  },
+  {
+   "id": "cupcake",
+   "name": "Cupcake",
+   "group": "party",
+   "tags": [
+    "birthday",
+    "sweet"
+   ],
+   "widthMm": 68.98,
+   "heightMm": 74.94
+  },
+  {
+   "id": "balloon",
+   "name": "Balloon",
+   "group": "party",
+   "tags": [
+    "birthday",
+    "party"
+   ],
+   "widthMm": 49.38,
+   "heightMm": 74.97
+  },
+  {
+   "id": "party-hat",
+   "name": "Party hat",
+   "group": "party",
+   "tags": [
+    "birthday",
+    "party"
+   ],
+   "widthMm": 60.58,
+   "heightMm": 74.96
+  },
+  {
+   "id": "gift",
+   "name": "Gift box",
+   "group": "party",
+   "tags": [
+    "birthday",
+    "christmas",
+    "present"
+   ],
+   "widthMm": 66.62,
+   "heightMm": 74.94
+  },
+  {
+   "id": "ice-cream",
+   "name": "Ice cream cone",
+   "group": "party",
+   "tags": [
+    "summer",
+    "sweet"
+   ],
+   "widthMm": 43.97,
+   "heightMm": 74.97
+  },
+  {
+   "id": "number-1",
+   "name": "Number 1",
+   "group": "party",
+   "tags": [
+    "birthday",
+    "number"
+   ],
+   "widthMm": 55.87,
+   "heightMm": 74.92
+  },
+  {
+   "id": "crown",
+   "name": "Crown",
+   "group": "party",
+   "tags": [
+    "birthday",
+    "princess",
+    "king"
+   ],
+   "widthMm": 74.94,
+   "heightMm": 70.55
+  },
+  {
+   "id": "donut",
+   "name": "Donut",
+   "group": "party",
+   "tags": [
+    "sweet"
+   ],
+   "widthMm": 74.67,
+   "heightMm": 74.9
+  },
+  {
+   "id": "lollipop",
+   "name": "Lollipop",
+   "group": "party",
+   "tags": [
+    "sweet",
+    "candy"
+   ],
+   "widthMm": 53.1,
+   "heightMm": 74.95
+  },
+  {
+   "id": "wedding-dress",
+   "name": "Wedding dress",
+   "group": "wedding",
+   "tags": [
+    "bride"
+   ],
+   "widthMm": 70.27,
+   "heightMm": 74.9
+  },
+  {
+   "id": "tuxedo",
+   "name": "Tuxedo shirt",
+   "group": "wedding",
+   "tags": [
+    "groom"
+   ],
+   "widthMm": 73.52,
+   "heightMm": 74.93
+  },
+  {
+   "id": "wedding-cake",
+   "name": "Wedding cake",
+   "group": "wedding",
+   "tags": [
+    "cake"
+   ],
+   "widthMm": 64.64,
+   "heightMm": 75
+  },
+  {
+   "id": "rings",
+   "name": "Wedding rings",
+   "group": "wedding",
+   "tags": [
+    "engagement"
+   ],
+   "widthMm": 67.25,
+   "heightMm": 74.9
+  },
+  {
+   "id": "champagne",
+   "name": "Champagne glasses",
+   "group": "wedding",
+   "tags": [
+    "toast",
+    "celebration"
+   ],
+   "widthMm": 72.75,
+   "heightMm": 74.96
+  },
+  {
+   "id": "diamond",
+   "name": "Diamond",
+   "group": "wedding",
+   "tags": [
+    "engagement",
+    "gem"
+   ],
+   "widthMm": 74.93,
+   "heightMm": 69.49
+  },
+  {
    "id": "pumpkin",
    "name": "Pumpkin",
    "group": "nature",
@@ -491,6 +815,223 @@
    ],
    "widthMm": 71.29,
    "heightMm": 75
+  },
+  {
+   "id": "flower",
+   "name": "Flower",
+   "group": "nature",
+   "tags": [
+    "spring",
+    "daisy"
+   ],
+   "widthMm": 69.19,
+   "heightMm": 74.93
+  },
+  {
+   "id": "tulip",
+   "name": "Tulip",
+   "group": "nature",
+   "tags": [
+    "spring",
+    "flower"
+   ],
+   "widthMm": 61.87,
+   "heightMm": 74.94
+  },
+  {
+   "id": "leaf",
+   "name": "Leaf",
+   "group": "nature",
+   "tags": [
+    "autumn"
+   ],
+   "widthMm": 73.04,
+   "heightMm": 74.96
+  },
+  {
+   "id": "sun",
+   "name": "Sun",
+   "group": "nature",
+   "tags": [
+    "summer"
+   ],
+   "widthMm": 75,
+   "heightMm": 74.08
+  },
+  {
+   "id": "moon",
+   "name": "Moon and star",
+   "group": "nature",
+   "tags": [
+    "night",
+    "ramadan"
+   ],
+   "widthMm": 67.89,
+   "heightMm": 74.92
+  },
+  {
+   "id": "rainbow",
+   "name": "Rainbow",
+   "group": "nature",
+   "tags": [
+    "spring",
+    "weather"
+   ],
+   "widthMm": 74.94,
+   "heightMm": 71.72
+  },
+  {
+   "id": "mushroom",
+   "name": "Mushroom",
+   "group": "nature",
+   "tags": [
+    "woodland",
+    "autumn"
+   ],
+   "widthMm": 74.24,
+   "heightMm": 74.91
+  },
+  {
+   "id": "apple",
+   "name": "Apple",
+   "group": "nature",
+   "tags": [
+    "fruit",
+    "teacher",
+    "school"
+   ],
+   "widthMm": 71.52,
+   "heightMm": 75
+  },
+  {
+   "id": "strawberry",
+   "name": "Strawberry",
+   "group": "nature",
+   "tags": [
+    "fruit",
+    "summer"
+   ],
+   "widthMm": 62.24,
+   "heightMm": 74.94
+  },
+  {
+   "id": "watermelon",
+   "name": "Watermelon slice",
+   "group": "nature",
+   "tags": [
+    "fruit",
+    "summer"
+   ],
+   "widthMm": 73.62,
+   "heightMm": 74.93
+  },
+  {
+   "id": "cactus",
+   "name": "Cactus",
+   "group": "nature",
+   "tags": [
+    "plant"
+   ],
+   "widthMm": 70.01,
+   "heightMm": 74.97
+  },
+  {
+   "id": "house",
+   "name": "House",
+   "group": "everyday",
+   "tags": [
+    "home",
+    "new home"
+   ],
+   "widthMm": 74.97,
+   "heightMm": 69.76
+  },
+  {
+   "id": "car",
+   "name": "Car",
+   "group": "everyday",
+   "tags": [
+    "vehicle",
+    "kids"
+   ],
+   "widthMm": 74.96,
+   "heightMm": 74.65
+  },
+  {
+   "id": "rocket",
+   "name": "Rocket",
+   "group": "everyday",
+   "tags": [
+    "space",
+    "kids"
+   ],
+   "widthMm": 56.81,
+   "heightMm": 74.92
+  },
+  {
+   "id": "t-shirt",
+   "name": "T-shirt",
+   "group": "everyday",
+   "tags": [
+    "clothes",
+    "sport"
+   ],
+   "widthMm": 74.91,
+   "heightMm": 64.28
+  },
+  {
+   "id": "graduation-cap",
+   "name": "Graduation cap",
+   "group": "everyday",
+   "tags": [
+    "school",
+    "graduation"
+   ],
+   "widthMm": 74.88,
+   "heightMm": 65.06
+  },
+  {
+   "id": "pencil",
+   "name": "Pencil",
+   "group": "everyday",
+   "tags": [
+    "school",
+    "teacher"
+   ],
+   "widthMm": 25.71,
+   "heightMm": 74.95
+  },
+  {
+   "id": "football",
+   "name": "Soccer ball",
+   "group": "everyday",
+   "tags": [
+    "sport",
+    "ball"
+   ],
+   "widthMm": 74.57,
+   "heightMm": 74.97
+  },
+  {
+   "id": "coffee-cup",
+   "name": "Coffee cup",
+   "group": "everyday",
+   "tags": [
+    "drink"
+   ],
+   "widthMm": 66.95,
+   "heightMm": 74.95
+  },
+  {
+   "id": "speech-bubble",
+   "name": "Speech bubble",
+   "group": "everyday",
+   "tags": [
+    "message",
+    "plaque"
+   ],
+   "widthMm": 74.95,
+   "heightMm": 67.2
   }
  ]
 }
