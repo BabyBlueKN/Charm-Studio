@@ -37,7 +37,7 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { handPlaced } from '../state/placement';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
-import { qualitySuffix, savedQuality, saveQuality, strategyFor, withStandardSettings, type ExportQuality } from './exportQuality';
+import { qualitySuffix, savedQuality, saveQuality, strategyFor, withPartSupports, withStandardSettings, type ExportQuality } from './exportQuality';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -249,12 +249,12 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const o = p.printing.optimisation;
   const shared = sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
   const q = usePrinting.getState().exportQuality;
-  if (!requiresGeometryOnly(p) || q === 'shapes') return planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared);
+  if (!requiresGeometryOnly(p) || q === 'shapes') return withPartSupports(planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared), p);
   // Cookie parts: the chosen quality, with the standard's settings on every part (R23.5 section 4).
   const mp = checkSetup(cat, p.printing.printer).preset;
   // Fine detail is the project's own plan (Intelligent unless changed on the Optimise page).
   const st = q === 'fine' || !mp ? { kind: o.strategy, custom: o.custom } : strategyFor(q, mp.nozzleMm, mp.layerHeightMm);
-  return withStandardSettings(planPrint(cat, p.printing.printer, features, st.kind, st.custom, shared));
+  return withPartSupports(withStandardSettings(planPrint(cat, p.printing.printer, features, st.kind, st.custom, shared)), p);
 }
 
 /**

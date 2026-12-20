@@ -34,7 +34,7 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
+import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
@@ -43,6 +43,7 @@ import { printingCommands } from './printingCommands';
 import { featureCommands } from './featureCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
 import type {
+  PartSupport,
   CutterNode,
   GroupNode,
   HandleNode,
@@ -908,6 +909,13 @@ export const commands = {
     const patch: PrimitiveParams = {};
     for (const k of Object.keys(next)) if (next[k] !== n.params[k]) patch[k] = cleanNumber(next[k]!, 9);
     if (Object.keys(patch).length) commands.setParams(store, id, patch);
+  },
+
+  setSupport(store: DocumentStore, id: NodeId, support: PartSupport): void {
+    const n = store.project.nodes[id];
+    if (!n || hasFixedPrintPart(store.project, id) || (n.support ?? 'off') === support) return;
+    assertEditable(store.project, [id]);
+    store.transact('Change print supports', d => { d.nodes[id]!.support = support; });
   },
 
   setTransform(store: DocumentStore, id: NodeId, t: Partial<Transform>, coalesceKey?: string): void {

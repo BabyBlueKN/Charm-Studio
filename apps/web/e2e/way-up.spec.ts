@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 type W = { __charmStudio: {
   docStore: { project: { nodes: Record<string, { transform: { rotation: number[] } }> }; undo: () => void };
   commands: { addPrimitive: (s: unknown, kind: string, o?: unknown) => string };
-  actions: { setSelection: (ids: string[]) => void; bestWayUpSelection: () => Promise<void> };
+  actions: { setSelection: (ids: string[]) => void };
   kernel: { whenIdle: () => Promise<boolean> };
   useApp: { getState(): { results: Map<string, { bounds: { min: number[]; max: number[] } }> } };
 } };
@@ -26,6 +26,7 @@ test('a cone on its tip is turned onto its base, and undo puts it back', async (
   }, id);
   const start = await state();
   await page.getByTestId('rb-way-up').click();
+  await page.getByTestId('way-pick-0').click();
   await expect(page.getByText(/Turned so it needs about/)).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   const turned = await state();
@@ -33,6 +34,7 @@ test('a cone on its tip is turned onto its base, and undo puts it back', async (
   expect(turned.rotation).not.toEqual(start.rotation);
   // Asked again, it is already the best way up.
   await page.getByTestId('rb-way-up').click();
+  await page.getByTestId('way-pick-0').click();
   await expect(page.getByText(/already/)).toBeVisible({ timeout: 30_000 });
   // One undo step puts it back.
   await page.evaluate(async () => { const cs = (window as unknown as W).__charmStudio; cs.docStore.undo(); await cs.kernel.whenIdle(); });

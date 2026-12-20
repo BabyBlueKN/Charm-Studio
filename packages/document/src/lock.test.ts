@@ -65,6 +65,15 @@ describe('the lock between a stamp and its cutter (owner, 2026-12-16)', () => {
     commands.setSetParts(s, id, { hole: false });
     expect(() => commands.setSetParts(s, id, { hole: true })).not.toThrow();
   });
+  it('keeps supports off for loose locks, including inside a group', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addLockParts(s, [{ part: lockParts[0]!.id, at: [0, 0] }]);
+    commands.setSupport(s, ids[0]!, 'tree');
+    expect(s.project.nodes[ids[0]!]!.support).toBeUndefined();
+    const group = commands.group(s, ids);
+    commands.setSupport(s, group, 'normal');
+    expect(s.project.nodes[group]!.support).toBeUndefined();
+  });
   it('adds loose parts with names of their own, and they survive saving', () => {
     const s = new DocumentStore(createProject());
     const ids = commands.addLockParts(s, lockParts.flatMap((p) => Array.from({ length: p.count }, (_, k) => ({ part: p.id, at: [k * 30, 0] as const }))), { projectName: 'Locks for 1 stamp' });

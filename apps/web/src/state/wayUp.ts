@@ -1,14 +1,5 @@
-/**
- * Best way up for printing (W-24a, docs/design/PRINT_READY_PARTS.md section 2): turn one part so it needs the
- * least support, by the same estimate as the 3D Splitter, and set it on the plate in one undo step.
- */
-import * as Comlink from 'comlink';
 import { mat4, type Vec3 } from '@charm-studio/core';
 import { matrixToTransform, transformToMatrix, type Transform } from '@charm-studio/document';
-import type { WayUpApi } from './wayUp.worker';
-
-let api: Comlink.Remote<WayUpApi> | undefined;
-export const wayUpWorker = () => (api ??= Comlink.wrap<WayUpApi>(new Worker(new URL('./wayUp.worker.ts', import.meta.url), { type: 'module', name: 'way-up' })));
 
 /** The rotation (column-major 4×4) that turns the unit vector `a` onto the unit vector `b`. */
 export function rotationOnto(a: Vec3, b: Vec3): number[] {

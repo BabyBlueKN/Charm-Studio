@@ -7,7 +7,7 @@ import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, 
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
-import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
+import { fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
 import { validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
 export const FILE_FORMAT = 'charm-studio-project';
@@ -189,6 +189,8 @@ export const migrations: Record<number, Migration> = {
   17: (raw) => ({ ...raw, schemaVersion: 18 }),
   // Imported triangle parts. Existing shapes retain their dimensions.
   18: (raw) => ({ ...raw, schemaVersion: 19 }),
+  // No support field in older projects. Its absence means Off.
+  19: (raw) => ({ ...raw, schemaVersion: 20 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -305,6 +307,8 @@ export function validateProject(raw: unknown): Project {
   if (printErr) fail(printErr);
   const slots = new Set((raw.printing as PrintingSettings).filaments.map((f) => f.id));
   for (const id of ids) {
+    const node = nodes[id] as SceneNode;
+    if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
     const f = (nodes[id] as { filamentId?: unknown }).filamentId;
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }

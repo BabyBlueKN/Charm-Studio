@@ -18,6 +18,20 @@ import {
   type Project,
 } from './index';
 
+it('opens schema 19 with supports off and saves a choice per part', () => {
+  const store = new DocumentStore(createProject());
+  const id = commands.addPrimitive(store, 'box');
+  const old = parseProject(serializeProject({ ...store.project, schemaVersion: 19 }));
+  expect(old.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+  expect(old.nodes[id]!.support).toBeUndefined();
+  commands.setSupport(store, id, 'tree');
+  const saved = serializeProject(store.project);
+  expect(parseProject(saved).nodes[id]!.support).toBe('tree');
+  expect(() => parseProject(saved.replace('"tree"', '"bad"'))).toThrow();
+  store.undo();
+  expect(store.project.nodes[id]!.support).toBeUndefined();
+});
+
 it('keeps long duplicate chains distinct and readable after saving', () => {
   const store = new DocumentStore(createProject());
   let id = commands.addPrimitive(store, 'box');

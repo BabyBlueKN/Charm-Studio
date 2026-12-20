@@ -6,6 +6,8 @@
  * every cookie part are put on top of the chosen profiles (R23.5 section 4). Files with settings are not
  * sliced or tested by the program, and say so in their name.
  */
+import { splitterDefaults } from '@charm-studio/defaults';
+import { hasFixedPrintPart, type Project } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { PlanResult, Settings } from '@charm-studio/printopt';
 
@@ -50,6 +52,24 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
       objects: plan.plan.objects.map((o) => (COOKIE_ROLES.has(o.role) ? { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS } } : o)),
     },
   };
+}
+
+/** Bambu measures the threshold from horizontal, our search from vertical. */
+export function withPartSupports(result: PlanResult, project: Project): PlanResult {
+  if (!result.ok) return result;
+  const objects = result.plan.objects.map(o => {
+    const node = project.nodes[o.id];
+    if (!node) return o;
+    if (hasFixedPrintPart(project, o.id)) return { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS } };
+    const mode = node.support ?? 'off';
+    return { ...o, settings: {
+      ...o.settings,
+      enable_support: mode === 'off' ? '0' : '1',
+      support_type: mode === 'tree' ? 'tree(auto)' : 'normal(auto)',
+      support_threshold_angle: String(90 - splitterDefaults.wayUp.overhangDeg),
+    } };
+  });
+  return { ...result, plan: { ...result.plan, objects } };
 }
 
 const KEY = 'charm-studio:export-quality';

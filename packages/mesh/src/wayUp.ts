@@ -138,7 +138,36 @@ export function wayOf(mesh: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySizes,
 const plain = (w: Seen): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w) });
 
 /** The part as it stands, and the way that needs least support; the same one when turning it would save little. `care`: less than 1 looks less closely, 0 only at its six sides. */
-export function bestWayUp(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: WaySizes, care = 1): { now: WayUp; best: WayUp } {
+export function bestWayUp(mesh: TriMesh, sizes: WaySizes, care = 1) {
+  return search(mesh, sizes, care);
+}
+
+export type WayGoal = 'least' | 'none' | { force: Vec3 };
+
+/** Acute angle to the layer plane. Pulling and pressing along the same line are equivalent. */
+export function layerAngle(down: Vec3, force: Vec3): number {
+  const length = Math.hypot(...force);
+  if (!length) throw new MeshError('bad-file', 'Choose two different points.');
+  return Math.asin(Math.min(1, Math.abs(down.reduce((s, v, i) => s + v * force[i]!, 0)) / length)) * 180 / Math.PI;
+}
+
+export function wayChoices(mesh: TriMesh, sizes: WaySizes, goal: WayGoal) {
+  const all: WayUp[] = [];
+  const { now, best } = search(mesh, sizes, 1, all);
+  const angle = (w: WayUp) => typeof goal === 'object' ? layerAngle(w.down, goal.force) : 0;
+  all.sort((a, b) => angle(a) - angle(b) || a.costMm3 - b.costMm3 || a.heightMm - b.heightMm);
+  // Keep the Splitter's minimum saving rule for Least support, including ties.
+  if (goal === 'least') {
+    const first = all.findIndex(w => w.down === best.down);
+    if (first > 0) all.unshift(...all.splice(first, 1));
+  }
+  const eligible = goal === 'none' ? all.filter(w => w.supportMm3 < sizes.leastMm3 && !w.shutInMm3) : all;
+  const picks = eligible.slice(0, 3);
+  if (!picks.length) picks.push(all[0]!);
+  return { now, best, unavailable: !eligible.length, picks: picks.map(w => ({ ...w, angle: angle(w) })) };
+}
+
+function search(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: WaySizes, care: number, candidates?: WayUp[]) {
   const ready = readyFor(mesh, care), now = look(ready, [0, 0, -1], overhangDeg), same = (a: Vec3, b: Vec3, cos: number): boolean => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > cos;
   // The flat sides, such as cut faces: the normals that most of the surface shares.
   const bins = new Map<number, { area: number; sum: Vec3 }>();
@@ -162,9 +191,11 @@ export function bestWayUp(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: 
     const z = 1 - (2 * i + 1) / N, r = Math.sqrt(1 - z * z), f = i * Math.PI * (3 - Math.sqrt(5));
     add([r * Math.cos(f), r * Math.sin(f), z], 0.995);
   }
+  candidates?.push(plain(now));
   let best = now;
   const attempt = (d: Vec3): void => {
     const w = look(ready, d, overhangDeg);
+    candidates?.push(plain(w));
     if (cost(w) < cost(best)) best = w;
   };
   ways.forEach(attempt);
