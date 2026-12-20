@@ -2,7 +2,7 @@
 
 Owner request, 2026-12-20: a photo or picture becomes a 3D model that opens in the 3D Editor, with the GPU work on RunPod. The owner reaches RunPod only through the RunPod MCP tools (OAuth sign-in, no API key) and uses AI only through MCP.
 
-Status: model comparison on the owner's test picture done on 2026-12-20 (see "Comparison on the owner's picture"); first measured end to end on 2026-12-20 with the owner's test picture (a character render, kept out of the repo): picture to GLB on a RunPod A40 in 114 s, opened in the 3D Editor in 4 s at 44.02 × 62.4 × 60 mm with its colours, saved as a Bambu 3MF. Whole test, including the install and two fixes, cost USD 0.21. See "Measured" below. One picture is not a quality study; printing the result is untested.
+Status: TripoSG shape + Hunyuan3D-2 turbo paint is the worker's `best` quality since 2026-12-20, measured on the owner's picture (see "TripoSG in the worker"); model comparison on the owner's test picture done on 2026-12-20 (see "Comparison on the owner's picture"); first measured end to end on 2026-12-20 with the owner's test picture (a character render, kept out of the repo): picture to GLB on a RunPod A40 in 114 s, opened in the 3D Editor in 4 s at 44.02 × 62.4 × 60 mm with its colours, saved as a Bambu 3MF. Whole test, including the install and two fixes, cost USD 0.21. See "Measured" below. One picture is not a quality study; printing the result is untested.
 
 ## Models compared
 
@@ -18,7 +18,7 @@ Checked 2026-12-20 against each project's licence file, model card or README. VR
 
 Sources: [Hunyuan3D-2 licence](https://github.com/Tencent-Hunyuan/Hunyuan3D-2/blob/main/LICENSE) and [README](https://github.com/Tencent-Hunyuan/Hunyuan3D-2), [Hunyuan3D-2.1 model card](https://huggingface.co/tencent/Hunyuan3D-2.1), [TRELLIS.2 model card](https://huggingface.co/microsoft/TRELLIS.2-4B), [Stable Fast 3D](https://huggingface.co/stabilityai/stable-fast-3d), [SPAR3D](https://huggingface.co/stabilityai/stable-point-aware-3d).
 
-## Choice: Hunyuan3D-2 (two quality settings); TripoSG shape is the next step
+## Choice: TripoSG shape, Hunyuan3D-2 paint (three quality settings)
 
 - **Coloured and printable.** It makes a closed shape first and paints it from the picture; the 3D Editor reads GLB textures (CX-38), so the colours come in.
 - **Licence fits the owner:** personal and commercial use, the outputs belong to the user ("Tencent claims no rights in Outputs"), no non-commercial parts in its own pipeline (it has its own rasteriser, not nvdiffrast). The limit is the territory: it is not licensed in the EU, the UK or South Korea, so the GPU is placed outside them (the test ran in Canada, CA-MTL-1) and the owner must not use it from those regions.
@@ -26,8 +26,8 @@ Sources: [Hunyuan3D-2 licence](https://github.com/Tencent-Hunyuan/Hunyuan3D-2/bl
 - **Installs on RunPod's stock PyTorch image** with no image build: we have no Docker on this computer, and RunPod builds images only from a connected GitHub account.
 - No account, token or gated download is needed for the weights (TRELLIS.2 needs a Hugging Face token for DINOv3).
 
-- **Settings in the worker** (`--quality`, `--tries`): `fast` = turbo shape (5 steps, detail 256, 60k faces) + turbo paint, about 2 minutes. `best` (default) = full shape model (50 steps, detail 384, 150k faces) + turbo paint. The full paint model is not used: it left grey specks over the whole model in the 3D Editor at both 60k and 150k faces, and the turbo paint did not. `best` with the turbo paint was not run as one job (the paint was measured on its own). `--tries N` makes N models with seeds seed, seed+1, … and keeps the one whose front view (rendered from the painted model) best matches the picture's outline and colours; 3 tries at the old `best` took 10.5 minutes.
-- **Next step, measured to be the closest open result:** TripoSG (VAST, MIT) for the shape, painted by Hunyuan3D-2. It is the only run whose head, open mouth and toes come near the Meshy reference (see below). It adds one model to `pipeline.py` and `install.sh`; the painter stays Hunyuan3D-2 turbo.
+- **Settings in the worker** (`--quality`, `--tries`), all painted by Hunyuan3D-2's turbo paint model: `best` (default) = TripoSG shape (VAST, MIT; 50 steps, 150k faces). `full` = Hunyuan3D-2 full shape model (50 steps, detail 384, 150k faces). `fast` = Hunyuan3D-2 turbo shape (5 steps, detail 256, 60k faces), about 2 minutes. The full paint model is not used: it left grey specks over the whole model in the 3D Editor at both 60k and 150k faces, and the turbo paint did not. `--tries N` makes N models with seeds seed, seed+1, … and keeps the one whose front view (rendered from the painted model) best matches the picture's outline and colours.
+- **Why TripoSG for the shape:** it was the only open model whose head, open mouth and toes came near the Meshy reference (comparison below), and its code and weights are MIT. Its own background remover, BRIA RMBG-1.4, is non-commercial, so the worker does not load it: the picture is cut out with rembg (u2net, as for Hunyuan3D-2) and prepared as TripoSG does (on white, cropped, padded square by 10 %). TripoSG and Hunyuan3D-2 use the same axes, so the paint and the front-view check need no turn.
 - **TRELLIS.2 not run:** the code is MIT, but its pipeline loads Meta's DINOv3 encoder, which is gated by hand on Hugging Face (`"gated": "manual"`; the download answers 401 without an approved account). The install script (`compare/install-trellis2.sh`) completed on the Pod; a run needs the owner's Hugging Face read token after Meta approves access, and nvdiffrast inside it is NVIDIA's non-commercial licence.
 
 ## Why a Pod with its own gateway, not a Serverless queue endpoint
@@ -76,6 +76,15 @@ Owner's test picture (1212 × 1212 JPEG, character render on a plain background)
 
 Problems found and fixed on the Pod: the install check imported a CUDA part before PyTorch (container restart loop); pymeshlab 2025.7 cannot read PLY, which Hunyuan3D-2 uses to reduce faces, so it is pinned to 2023.12.post3. `requirements.lock` is the full package list measured on the Pod.
 
+## TripoSG in the worker (2026-12-20)
+
+Measured on the owner's picture, third A40 Pod (CA-MTL-1, USD 0.59/h), commit 16a0f3f, `--quality best --tries 3`:
+
+- Install of the worker with TripoSG on the stock image: 9.5 minutes from Pod start to the gateway (on the Pod's network volume); first model load 2.5 minutes (downloads included).
+- Per try: TripoSG shape 25 s (1.9M faces), clean-up and face reduction to 150k about 2.5 minutes (pymeshlab on the CPU), turbo paint about 55 s. Three tries 11.5 minutes; job 12.5 minutes. Chosen try: outline overlap 0.83, colour error 0.18 (the old `best` with the full paint: 0.83 and 0.20).
+- 3D Editor (Chrome): opened in 3.5 s, 6.2 MB GLB. **No grey specks**; head, open mouth, eyes, toes and bulb close to the Meshy reference. The face's colour areas have rougher edges than Meshy's, and the bulb shows dark green bands where the Editor's colour match splits two greens.
+- Faster next step, not done: reduce TripoSG's 1.9M faces on the GPU or with TripoSG's own quadric simplify before the clean-up, which takes most of each try.
+
 ## Comparison on the owner's picture (2026-12-20)
 
 Same picture (character render, kept out of the repo), each model's own defaults or best settings, one A40 48 GB Pod (USD 0.59/h), every result opened in the 3D Editor and photographed from the front and side. The owner's Meshy result (a commercial service) is the reference. Scripts: `workers/image-to-3d/compare/`.
@@ -90,6 +99,6 @@ Same picture (character render, kept out of the repo), each model's own defaults
 | **TripoSG shape + Hunyuan3D-2 full paint** | 27 s shape (1.9M faces) + 122 s paint at 150k | 150k | **Closest to Meshy**: head, mouth, face and toes; grey specks from the full paint (also at 60k: 49 s paint) |
 | TRELLIS.2 | not run | — | Gated encoder (above) |
 
-Not finished: TripoSG shape + turbo paint (the Pod's 75 GB volume filled up with the extra models before the turbo paint downloaded, then the Pod reached its fixed stop time). All our models were closed (trimesh: watertight, no open edges), so the Editor's Volume "—" is not caused by holes.
+TripoSG shape + turbo paint was not finished on that Pod (its 75 GB volume filled up); it is measured above as the worker's `best`. All our models were closed (trimesh: watertight, no open edges), so the Editor's Volume "—" is not caused by holes.
 
 Cost of the comparison: USD 1.32 (balance 19.79 to 18.47), one A40 Pod for about 2 h 15 min including all installs. Install problems found and fixed in the scripts: Hunyuan3D-2.1 imports Blender only to convert OBJ, needs its own torchvision fix, setuptools 69 and its inpaint module named for the venv's Python; TRELLIS needs libEGL and libusb for open3d, ninja on PATH and a shim for xformers 0.0.28; flash-attn needs psutil; TripoSG's `diso` must build against the installed PyTorch and an unpinned `peft` pulls a new PyTorch into the venv.

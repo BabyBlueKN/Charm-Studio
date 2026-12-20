@@ -9,7 +9,7 @@ on one picture, for the comparison in docs/research/IMAGE_TO_3D.md. Start the Po
 | Script | Model | Licence notes |
 |---|---|---|
 | `install-hunyuan21.sh`, `run_hunyuan21.py` | Hunyuan3D-2.1 shape + PBR paint | Tencent 2.1 community licence; not EU, UK, South Korea |
-| `install-trellis2.sh`, `run_trellis2.py` | TRELLIS.2-4B | MIT; DINOv3 is gated by Meta (needs `HF_TOKEN`); nvdiffrast non-commercial |
+| `install-trellis2.sh`, `run_trellis2.py`, `cutout.py` | TRELLIS.2-4B | MIT; DINOv3 is gated by Meta (needs `HF_TOKEN` from an account let into the Hugging Face repo); nvdiffrast non-commercial; its BRIA RMBG-2.0 remover (non-commercial) is stubbed and `cutout.py` cuts the picture out with rembg first |
 | `install-trellis.sh`, `run_trellis.py` | TRELLIS-image-large (v1) | MIT; nvdiffrast and the Gaussian rasteriser non-commercial |
 | `install-triposg.sh`, `run_triposg.py`, `paint_hunyuan2.py` | TripoSG shape painted by Hunyuan3D-2 full paint | MIT shape; Tencent 2.0 licence paint |
 
