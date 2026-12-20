@@ -91,7 +91,16 @@ export const splitterDefaults = {
    * 'auto' chooses from its shape (plug, rectangles or peg). Connector sizes start from the peg gap (`pegs.gapMm`), the strip of
    * `repair.aroundMm`, the widths of `pegs.widthsMm` and the overhang of `wayUp`. NOT TESTED: nothing has been printed with them yet.
    */
-  clean: { fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none' },
+  clean: {
+    fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none',
+    /**
+     * `ledgeMm`: what stays as it is around the edge of a face, so the seam is tight. `behindMm`: material left behind a connector.
+     * `deepMm`: how long a plug or rectangle is, and `mostDeepMm` the longest peg (a peg is as long as it is wide): short, because their
+     * walls are filament that printing in one piece would not need; the parts are glued. `leastDeepMm`: the shortest that still places
+     * a part. `insetsMm`: how much narrower a connector is tried when the widest has no room. NOT TESTED in print.
+     */
+    sizes: { ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[] },
+  },
   /** A spot of the surface made smooth: how far around a click. */
   spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },
   /**

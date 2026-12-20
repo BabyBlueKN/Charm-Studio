@@ -53,7 +53,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   const [gapLeast, gapMost] = splitterDefaults.pegs.gapRangeMm;
   const clean = (c: ObjectStep): boolean => (c.fill === undefined || typeof c.fill === 'boolean')
     && (c.connector === undefined || ((CONNECTORS as readonly unknown[]).includes(c.connector?.kind) && Number.isFinite(c.connector.gapMm) && c.connector.gapMm >= gapLeast && c.connector.gapMm <= gapMost))
-    && (c.deeper === undefined || (!c.fill && c.connector === undefined));
+    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)); // a deeper cut is its own way: never with these
   const object = (c: ObjectStep): boolean => {
     if (!clean(c)) return false;
     if (Array.isArray(c.object)) return c.object.length > 0 && c.object.length < splitterDefaults.autoSplit.mostRange[1] && c.object.every(mask) && c.deeper === undefined;

@@ -1153,8 +1153,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(3);
   await expect(parts).toHaveCount(0);
-  // The colour cut as it is: filling and connecting are tested in clean-split.spec.ts.
-  await page.getByTestId('clean-on').uncheck();
+  // Filling and connecting stay on, as they are for everyone: the parts still have to be closed.
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(3);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);

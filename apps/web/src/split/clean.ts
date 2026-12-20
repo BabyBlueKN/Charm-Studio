@@ -3,12 +3,13 @@ import type { ConnectorChoice } from './recipe';
 import type { PartClean } from './worker';
 
 export const CONNECTOR_NAMES: Record<ConnectorChoice, string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', none: 'None' };
-const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen' } as const;
+const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}`;
   const names = [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and '), cm3 = (c.supportMm3 ?? 0) / 1000;
-  return `${names} · ${(c.supportMm3 ?? 0) < 0.5 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs a little support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}`;
+  // Only an estimate of nothing is called no support; a little is said as a little, and none known as that.
+  return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}`;
 }
 
 const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;

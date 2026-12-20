@@ -228,9 +228,8 @@ test('an eye painted on a ball gets a plug nearly its size, and a long patch on 
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(/^Rectangles · /);
   console.log(`patch: ${await line.innerText()}`);
-  // Known (CX-35 review): here both parts come back with a few edges where two sheets touch, along the sides of the strip. Said, not hidden;
-  // when cleanSplit is fixed this becomes expect(closed(f)).toBe(true).
-  for (const f of await saved(page)) if (!closed(f)) test.info().annotations.push({ type: 'known issue', description: `patch part not closed: ${bad(f).slice(0, 2).join('; ')}` });
+  // Both parts are closed solids as they are saved: no edge where two sheets touch, no triangle without size.
+  for (const f of await saved(page)) expect(bad(f).slice(0, 2)).toEqual([]);
   await shot(page, 'patch');
   await fits(page);
 });

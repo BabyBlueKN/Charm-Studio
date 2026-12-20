@@ -9,7 +9,7 @@ let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
 type Local = TriMesh & { source: Int32Array };
-const SIZES: CleanSizes = { fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50 };
+const SIZES: CleanSizes = { fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] };
 const meshOf = (s: Manifold, edge = 1.5): Local => {
   const q = s.refineToLength(edge).getMesh();
   return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
@@ -42,6 +42,47 @@ function together(m: Local, parts: readonly { mesh: Local }[]): { missingMm3: nu
 }
 
 describe('a clean split', () => {
+  it('keeps a hollow space that the model had: neither the rest nor an object is filled up', () => {
+    const m = meshOf(engine.Manifold.sphere(25, 96).add(engine.Manifold.sphere(9, 64).translate([0, 0, 28])).subtract(engine.Manifold.sphere(10, 48)).subtract(engine.Manifold.sphere(3, 32).translate([0, 0, 32])));
+    const { clean } = split(m, pick(m, (c) => dome(c) && Math.hypot(c[0], c[1], c[2] - 32) > 3.5)), [top, body] = clean.parts as [CleanSplit['parts'][0], CleanSplit['parts'][0]];
+    expect(clean.failed).toBeNull();
+    expect(top.connectors).toHaveLength(1);
+    const hollow = (4 / 3) * Math.PI * 10 ** 3, small = (4 / 3) * Math.PI * 3 ** 3;
+    expect(volume(body.mesh)).toBeLessThan((4 / 3) * Math.PI * 25 ** 3 - 0.95 * hollow);
+    expect(top.volumeMm3 + body.volumeMm3).toBeLessThan(volume(m) + 1);
+    expect(top.volumeMm3 + body.volumeMm3).toBeGreaterThan(volume(m) - 0.05 * volume(m));
+    expect(solid(top.mesh).volume()).toBeLessThan(solid(top.mesh).hull().volume() - 0.9 * small);
+  });
+
+  it('finds the way out from the face of this cut, whatever earlier cuts left on the part', () => {
+    // The dome again, on a body that an earlier cut left with a flat side: the dome still comes off straight up.
+    const flat = engine.Manifold.sphere(25, 96).add(engine.Manifold.sphere(9, 64).translate([0, 0, 28])).subtract(engine.Manifold.cube([60, 60, 60], true).translate([42, 0, 0])), q = flat.refineToLength(1.5).getMesh();
+    const m0 = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), m = { ...m0, source: m0.source.map((s, t) => (middle(m0, t)[0] > 11.99 ? -1 : s)) };
+    const { clean } = split(m, pick(m, (c) => dome(c) && c[0] < 11.9)), top = clean.parts[0]!;
+    expect(clean.failed).toBeNull();
+    expect(top.connectors).toHaveLength(1);
+    expect(top.connectors[0]!.down[2]).toBeLessThan(-0.97);
+    top.down!.forEach((d, k) => expect(d).toBeCloseTo(top.connectors[0]!.down[k]!, 6));
+  });
+
+  it('saves parts that are closed solids by where their points are, as an STL keeps them', () => {
+    const closed = (q: TriMesh): boolean => {
+      const id = new Map<string, number>(), of = (i: number): number => { const k = `${q.positions[3 * i]},${q.positions[3 * i + 1]},${q.positions[3 * i + 2]}`; return id.get(k) ?? (id.set(k, id.size), id.size - 1); }, edge = new Map<string, number>();
+      for (let t = 0; t < q.indices.length; t += 3) {
+        const c = [of(q.indices[t]!), of(q.indices[t + 1]!), of(q.indices[t + 2]!)];
+        if (new Set(c).size < 3) return false;
+        for (let k = 0; k < 3; k++) edge.set(`${c[k]}>${c[(k + 1) % 3]}`, (edge.get(`${c[k]}>${c[(k + 1) % 3]}`) ?? 0) + 1);
+      }
+      return [...edge].every(([k, n]) => n === 1 && edge.get(k.split('>').reverse().join('>')) === 1);
+    };
+    const m = domed(), a = split(m, pick(m, dome)), p = patched(), b = split(p, pick(p, (c) => (c[0] / 18) ** 2 + (c[1] / 18) ** 2 + (c[2] / 30) ** 2 > 1.004 && c[0] > 0));
+    for (const made of [a, b]) {
+      expect(made.clean.failed).toBeNull();
+      for (let i = 0; i < made.cut.length; i++) if (closed(made.cut[i]!.mesh)) expect(closed(made.clean.parts[i]!.mesh)).toBe(true);
+    }
+    expect(closed(a.clean.parts[0]!.mesh) && closed(a.clean.parts[1]!.mesh)).toBe(true);
+  });
+
   it.each(['plug', 'bars', 'peg'] as const)('makes the hole of a %s deeper than the connector is long, by the end gap at least', (kind) => {
     for (const endGapMm of [0.4, 0.05]) {
       const m = domed(), { clean } = split(m, pick(m, dome), { kind, endGapMm }), [top, body] = clean.parts as [CleanSplit['parts'][0], CleanSplit['parts'][0]];
@@ -114,7 +155,8 @@ describe('a clean split', () => {
       // Grown by a little less than the gap it does not touch the hole; grown by a little more it does.
       const grown = (by: number): number => a.intersect(engine.Manifold.union([b, b.translate([by, 0, 0]), b.translate([-by, 0, 0]), b.translate([0, by, 0]), b.translate([0, -by, 0])])).volume();
       const c = parts[0]!.connectors[0]!, side = 2 * Math.sqrt(Math.PI * c.areaMm2) * c.depthMm;
-      expect(grown(0.8 * gapMm)).toBeLessThan(0.02 * side * gapMm + 0.3);
+      // Next to nothing: only the ledge at the seam, where the two touch on purpose, is met when one is moved sideways.
+      expect(grown(0.8 * gapMm)).toBeLessThan(0.02 * side * gapMm + 0.3 + 2 * Math.sqrt(Math.PI * c.areaMm2) * SIZES.ledgeMm * gapMm);
       expect(grown(1.6 * gapMm)).toBeGreaterThan(0.05 * side * gapMm);
     }
   });

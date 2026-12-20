@@ -93,5 +93,5 @@ it('reads back a split that was filled and connected, and an old one without tha
   for (const more of [{ fill: 1 }, { fill: 'yes' }, { connector: null }, { connector: {} }, { connector: { kind: 'glue', gapMm: 0.1 } }, { connector: { kind: 'plug' } }, { connector: { kind: 'plug', gapMm: -0.1 } },
     { connector: { kind: 'plug', gapMm: 0.7 } }, { connector: { kind: 'plug', gapMm: Number.NaN } }, { connector: { kind: 'plug', gapMm: Infinity } },
     { fill: true, deeper: { depthMm: 5, gapMm: 0.1 } }, { connector: { kind: 'plug', gapMm: 0.1 }, deeper: { depthMm: 5, gapMm: 0.1 } }]) expect(bad(more)).toBeNull();
-  expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).not.toBeNull();
+  expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
 });

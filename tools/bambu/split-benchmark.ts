@@ -23,7 +23,7 @@ mkdirSync(out, { recursive: true });
 
 const engine = await loadEngine(), M = engine.Manifold;
 type Local = TriMesh & { source: Int32Array };
-const sizes = { fill: true, kind: 'auto' as const, gapMm: splitterDefaults.pegs.gapMm, endGapMm: splitterDefaults.pegs.endGapMm, aroundMm: splitterDefaults.repair.aroundMm, widthsMm: splitterDefaults.pegs.widthsMm, overhangDeg: splitterDefaults.wayUp.overhangDeg };
+const sizes = { fill: true, kind: 'auto' as const, gapMm: splitterDefaults.pegs.gapMm, endGapMm: splitterDefaults.pegs.endGapMm, aroundMm: splitterDefaults.repair.aroundMm, widthsMm: splitterDefaults.pegs.widthsMm, overhangDeg: splitterDefaults.wayUp.overhangDeg, ...splitterDefaults.clean.sizes };
 const ball = (r: number, at: Vec3, by: Vec3 = [1, 1, 1]): Manifold => M.sphere(1, 96).scale(by.map((s) => s * r) as Vec3).translate(at);
 /** Outside a ball that was stretched: more than `by` beyond its skin, roughly. */
 const beyond = (c: Vec3, r: number, at: Vec3, by: Vec3 = [1, 1, 1], more = 0.03): boolean => Math.hypot(...c.map((q, k) => (q - at[k]!) / (r * by[k]!))) > 1 + more / (r * Math.min(...by));
@@ -99,7 +99,10 @@ function plate(parts: readonly { name: string; colour: string; mesh: TriMesh; do
   const rows: (typeof flat)[] = [[]];
   let wide = 0;
   for (const p of [...flat].sort((a, b) => b.size[1] - a.size[1])) {
-    if (wide + p.size[0] > 200 && rows.at(-1)!.length) (rows.push([]), (wide = 0));
+    if (wide + p.size[0] > 200 && rows.at(-1)!.length) {
+      rows.push([]);
+      wide = 0;
+    }
     rows.at(-1)!.push(p);
     wide += p.size[0] + 6;
   }
@@ -153,9 +156,11 @@ for (const toy of [snow, beetle]) {
       if (!n) throw new MeshError('bad-pick', 'nothing of it was found');
       const made = cleanSplit(engine, from.mesh, cutObject(engine, from.mesh, chosen).parts, sizes);
       if (made.failed) console.log(`  ${f.name}: split off, but not filled and connected: ${made.failed}`);
-      const object = made.parts.find((p) => p.chosen)!, rest = made.parts.find((p) => !p.chosen)!;
-      parts.set(f.of, { ...from, mesh: rest.mesh });
-      parts.set(f.name, { mesh: object.mesh, colour: f.colour, down: object.connectors[0]?.down ?? null, connector: object.connectors.length ? `${object.connectors.length} × ${object.connectors[0]!.kind}` : `none (${object.why ?? 'not asked'})` });
+      // Every piece counts: more than one body of the object, and anything that came loose from the rest.
+      const objects = made.parts.filter((p) => p.chosen), rests = made.parts.filter((p) => !p.chosen).sort((p, q) => q.volumeMm3 - p.volumeMm3);
+      parts.set(f.of, { ...from, mesh: rests[0]!.mesh });
+      rests.slice(1).forEach((p, k) => parts.set(`${f.of}, loose piece ${k + 1} (${f.name})`, { mesh: p.mesh, colour: from.colour, down: null, connector: null }));
+      objects.forEach((object, k) => parts.set(objects.length > 1 ? `${f.name} ${k + 1}` : f.name, { mesh: object.mesh, colour: f.colour, down: object.down, connector: object.connectors.length ? `${object.connectors.length} × ${object.connectors[0]!.kind}` : `none (${object.why ?? 'not asked'})` }));
     } catch (e) {
       if (!(e instanceof MeshError)) throw e;
       console.log(`  ${f.name}: NOT SPLIT, it stays with the ${f.of}: ${e.message}`);
@@ -167,6 +172,8 @@ for (const toy of [snow, beetle]) {
     console.log(`  ${name}: ${(volume(p.mesh) / 1000).toFixed(2)} cm3, connector ${p.connector ?? '-'}, estimated support ${(way.supportMm3 / 1000).toFixed(2)} cm3${health.ready ? '' : ', NOT a closed solid'}`);
     return { name, colour: p.colour, mesh: p.mesh, down: way.down };
   });
+  const sum = [...parts.values()].reduce((v, p) => v + volume(p.mesh), 0);
+  console.log(`  all parts together: ${(sum / 1000).toFixed(2)} cm3 of ${(volume(whole) / 1000).toFixed(2)} cm3 whole`);
   const best = bestWayUp(whole, splitterDefaults.wayUp).best;
   console.log(`  whole, best way up: estimated support ${(best.supportMm3 / 1000).toFixed(2)} cm3`);
   const files = { whole: join(out, `${toy.name}-whole.3mf`), split: join(out, `${toy.name}-split.3mf`) };

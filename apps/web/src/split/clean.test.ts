@@ -7,9 +7,11 @@ const bars: PartClean = { filled: false, connectors: [{ kind: 'bars', areaMm2: 2
 
 describe('words for a clean split', () => {
   it('says what each part got, and how much support it needs', () => {
-    expect(connectorLine(plug)).toBe('Plug · stands on it with no support');
+    expect(connectorLine(plug)).toBe('Plug · needs next to no support, under 0.01 cm³');
+    expect(connectorLine({ ...plug, supportMm3: 0 })).toBe('Plug · stands on it with no support');
+    expect(connectorLine({ ...plug, supportMm3: null })).toBe('Plug · support not estimated');
     expect(connectorLine(bars)).toBe('Rectangles · needs about 0.02 cm³ of support');
-    expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Rectangles · needs a little support, under 0.01 cm³');
+    expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Rectangles · needs next to no support, under 0.01 cm³');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: null })).toBe('No connector: no room behind it');
     expect(connectorLine({ filled: false, connectors: [], why: 'held', supportMm3: null })).toBe('No connector: held from all around');
   });
