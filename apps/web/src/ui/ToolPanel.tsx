@@ -114,7 +114,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
           <Tool icon={<ArrowDownToLine />} word="To plate" title={tip('Drop onto the build plate', 'drop')} why={any} testId="rb-drop" onClick={run(A.dropSelection)} />
           <Tool icon={<ArrowUpFromDot />} word="Way up" title="Get ready to print" why={single || (fixed && "Cookie parts keep their standard position and supports")} testId="rb-way-up" onClick={run(openWayUp)} />
           <Tool icon={<Focus />} word="On a face" title={tip('Put the object on a face: press this, then click the face', 'placeOnFace')} why={single} on={tool === 'placeOnFace'} testId="rb-face" onClick={run(() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace'))} />
-          <Tool icon={<Crosshair />} word="Workplane" title={tip('Build on another surface: press this, then click the surface', 'workplane')} on={tool === 'workplane'} testId="rb-workplane" onClick={run(() => A.setTool(tool === 'workplane' ? 'select' : 'workplane'))} />
+          <Tool icon={<Crosshair />} word="Surface" title={tip('Build on another surface: press this, then click the surface', 'workplane')} on={tool === 'workplane'} testId="rb-workplane" onClick={run(() => A.setTool(tool === 'workplane' ? 'select' : 'workplane'))} />
         </>
       );
     case 'measure':
