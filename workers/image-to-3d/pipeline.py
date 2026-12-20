@@ -16,11 +16,12 @@ import threading
 import time
 
 MODEL = "tencent/Hunyuan3D-2"
-# "best": the full shape model (50 steps) and the full paint model; "fast": the distilled turbo
-# models (5 steps). Measured on an A40, 2026-12-20: see docs/research/IMAGE_TO_3D.md.
+# "best": the full shape model (50 steps) painted by the turbo paint model; "fast": both turbo
+# (5 steps). The full paint model is not used: in the 3D Editor it leaves grey specks over the
+# whole model (measured 2026-12-20 at 60k and 150k faces). See docs/research/IMAGE_TO_3D.md.
 QUALITY = {
     "fast": {"shape": "hunyuan3d-dit-v2-0-turbo", "paint": "hunyuan3d-paint-v2-0-turbo", "steps": 5, "detail": 256, "faces": 60000, "tries": 1},
-    "best": {"shape": "hunyuan3d-dit-v2-0", "paint": "hunyuan3d-paint-v2-0", "steps": 50, "detail": 384, "faces": 150000, "tries": 1},
+    "best": {"shape": "hunyuan3d-dit-v2-0", "paint": "hunyuan3d-paint-v2-0-turbo", "steps": 50, "detail": 384, "faces": 150000, "tries": 1},
 }
 DEFAULT_QUALITY = os.environ.get("CHARM_QUALITY", "best")
 CODE_REVISION = os.environ.get("CHARM_HUNYUAN_REV", "f8db63096c8282cb27354314d896feba5ba6ff8a")

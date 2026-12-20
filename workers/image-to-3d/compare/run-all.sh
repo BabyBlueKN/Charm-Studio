@@ -22,7 +22,7 @@ else
   log "trellis2: install (no HF_TOKEN, so no run)"
   bash "$HERE/install-trellis2.sh" > "$CMP/trellis2-install.log" 2>&1 && log "trellis2: installed" || { log "trellis2: install failed"; tail -8 "$CMP/trellis2-install.log"; }
 fi
-step trellis install-trellis.sh "$CMP/venv-trellis/bin/python" "$HERE/run_trellis.py" "$PIC" "$BOX/trellis.glb"
+PATH="$CMP/venv-trellis/bin:$PATH" step trellis install-trellis.sh "$CMP/venv-trellis/bin/python" "$HERE/run_trellis.py" "$PIC" "$BOX/trellis.glb"
 step triposg install-triposg.sh "$CMP/venv-triposg/bin/python" "$HERE/run_triposg.py" "$PIC" "$CMP/triposg-shape.glb"
 if [ -f "$CMP/triposg-shape.glb" ]; then
   log "triposg+paint: run"
