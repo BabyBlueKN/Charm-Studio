@@ -61,7 +61,7 @@ Done when: pieces are closed solids, their volumes add up to the original within
 
 ### Owner requirements for the 3D Splitter (2026-12-19)
 
-The owner showed two cartoon figures as examples: a four-legged figure with a large bulb on its back, and a standing figure with a belly patch, a tail with a flame, an open mouth and big eyes. **The goal is parts that print without support and print faster.** These were the owner's own models, used as examples only; they and their likenesses never go into the repository or its tests, which use figures we model ourselves.
+The owner showed two cartoon figures as examples: a four-legged figure with a large bulb on its back, and a standing figure with a belly patch, a tail with a flame, an open mouth and big eyes. **The goal (owner): save filament, print faster, and avoid support.** These were the owner's own models, used as examples only; they and their likenesses never go into the repository or its tests, which use figures we model ourselves.
 
 Wanted, all in the 3D Splitter:
 
@@ -84,7 +84,7 @@ Done when, on our own test figures:
 - every part is a closed solid;
 - the parts, put back together, show no gap wider than the connector gap at the visible seam;
 - every part has a way up that needs no support;
-- the slicer's print time for all parts together is shorter than for the figure printed whole with support.
+- the slicer's print time and filament for all parts together are both lower than for the figure printed whole with support.
 
 Connector sizes start from the peg values in `splitterDefaults.pegs` (0.15 mm gap). They are labelled NOT TESTED until printed and measured.
 
