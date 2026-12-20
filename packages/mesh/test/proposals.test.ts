@@ -71,7 +71,7 @@ it('still makes the other colours when one cannot be cut out, and says which', a
   expect(() => cutColours(engine, mesh, [packChoice(mesh, speck)], undefined, [])).toThrow();
 });
 
-it('keeps an eye of several colours together as one part, and lets a speck too small to be a part go with the colour around it', async () => {
+it('leaves a small eye of several colours with the rest, keeps a large one as one part, and lets a speck go with the colour around it', async () => {
   const mesh = connect(sphere(20, 96)), rgb = new Uint8Array(mesh.indices.length);
   const at = (t: number) => [0, 1, 2].map((k) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0));
   mesh.source.forEach((_, t) => {
@@ -79,8 +79,14 @@ it('keeps an eye of several colours together as one part, and lets a speck too s
     const front = y! < 0;
     rgb.set(front && eye < 1.2 ? [255, 255, 255] : front && eye < 3 ? [10, 10, 10] : front && eye < 6 ? [250, 250, 250] : front && cheek < 5 ? [220, 40, 40] : front && speck < 1.6 ? [220, 40, 40] : [40, 90, 220], 3 * t);
   });
-  const plain = colourGroups(mesh, rgb, 6, 2, 0.4), notes = { nested: 0, merged: 0 };
-  const made = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2 }, notes);
+  const plain = colourGroups(mesh, rgb, 6, 2, 0.4), notes = { nested: 0, merged: 0, ignored: 0 }, small = { nested: 0, merged: 0, ignored: 0 };
+  // The eye is about 110 mm2: below 400 it is not split; below 50 it counts as large and comes off as one part.
+  const left = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, small);
+  expect(left).toHaveLength(2);
+  expect(small.ignored).toBe(1);
+  const inRest = unpackChoice(mesh, left[0]!.object);
+  mesh.source.forEach((_, t) => { const [x, y, z] = at(t); if (y! < 0 && Math.hypot(x! - 8, z! - 6) < 5.5) expect(inRest[t]).toBe(1); });
+  const made = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 50 }, notes);
   // As colours: blue, white, black and red. As parts: blue (the rest), the eye (white, with its pupil and light), the cheek.
   expect(plain).toHaveLength(4);
   expect(made).toHaveLength(3);

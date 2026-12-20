@@ -19,9 +19,9 @@ export function skippedWords(skipped: readonly { index: number; why: string }[],
 }
 
 /** What the grouping by colour did so that every part can be made, after the line that starts the list. */
-export function groupWords(notes: { nested: number; merged: number } | undefined): string {
+export function groupWords(notes: { nested: number; merged: number; ignored: number } | undefined): string {
   if (!notes) return '';
-  const nested = notes.nested ? ` ${notes.nested === 1 ? 'One patch lies' : `${notes.nested} patches lie`} inside another and ${notes.nested === 1 ? 'comes' : 'come'} off with it, as an eye with its pupil.` : '';
+  const nested = notes.ignored ? ` ${notes.ignored === 1 ? 'One small thing' : `${notes.ignored} small things`} of several colours, such as an eye, ${notes.ignored === 1 ? 'is' : 'are'} not split and ${notes.ignored === 1 ? 'stays' : 'stay'} with the rest.` : '';
   const merged = notes.merged ? ` ${notes.merged === 1 ? 'One patch is' : `${notes.merged} patches are`} too small to be a part and ${notes.merged === 1 ? 'goes' : 'go'} with the colour around ${notes.merged === 1 ? 'it' : 'them'}.` : '';
   return nested + merged;
 }

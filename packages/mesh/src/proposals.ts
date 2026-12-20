@@ -98,9 +98,13 @@ export interface PartSizes {
   /** A patch smaller than this, or narrower than `widthMm` on average, is too small to be a part of its own: it joins its neighbour. */
   leastMm2: number;
   widthMm: number;
+  /** A thing of several colours close together (one patch with others inside it) smaller than this is not split: it stays with the rest. */
+  clusterMm2: number;
 }
 export interface GroupNotes {
-  /** Patches that lie inside another small patch and come off with it, as the pupil and the light of an eye. */
+  /** Small things of several colours that are not split by colour, as an eye: they stay with the rest. */
+  ignored: number;
+  /** Patches that lie inside another patch: with a small one they stay with the rest (`ignored`), with a large one they come off with it. */
   nested: number;
   /** Patches too small to be a part: they come off with the colour around them. */
   merged: number;
@@ -150,11 +154,12 @@ function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
 
 /**
  * Makes the colours of a split into parts that can be made. A patch that lies wholly inside one other patch, which is not of the main
- * colour, comes off with it (an eye with its pupil and its light is one part; it keeps its colours). Then a patch too small or too thin to
+ * colour, goes with it: when the two together are small (an eye with its pupil and its light) all of it stays with the rest, as it is not
+ * worth splitting by colour; when larger it comes off as one part with its colours. Then a patch too small or too thin to
  * be a part joins the patch it shares the most edge with. Changes `of`; gives back how many patches each rule moved.
  */
 function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes): GroupNotes {
-  const notes = { nested: 0, merged: 0 };
+  const notes = { nested: 0, merged: 0, ignored: 0 }, several = new Uint8Array(of.length);
   for (let round = 0; round < 6; round++) {
     const { patch, list } = patchesOf(mesh, of);
     // Inside out: the smallest first, so a light in a pupil in an eye ends with the eye.
@@ -176,8 +181,23 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
       to[i] = k;
       notes.nested++;
     }
-    if (to.some((k) => k >= 0)) for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && to[patch[t]!]! >= 0) of[t] = list[to[patch[t]!]!]!.colour;
     if (!to.some((k) => k >= 0)) break;
+    // A pupil touches the eye and its light: it is inside the eye only once the light has joined it. So round after round.
+    for (let t = 0; t < patch.length; t++) {
+      const i = patch[t]!;
+      if (i < 0) continue;
+      if (to[i]! >= 0) {
+        of[t] = list[to[i]!]!.colour;
+        several[t] = 1;
+      } else if (to.includes(i)) several[t] = 1;
+    }
+  }
+  // A small thing of several colours close together, such as an eye, is not split by its colours: it stays with the rest, all of it.
+  {
+    const { patch, list } = patchesOf(mesh, of), small = list.map((me) => me.colour !== main && me.area < sizes.clusterMm2), has = new Uint8Array(list.length);
+    for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && several[t]) has[patch[t]!] = 1;
+    notes.ignored = list.filter((_, i) => small[i] && has[i]).length;
+    for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && small[patch[t]!] && has[patch[t]!]) of[t] = main;
   }
   // Too small to be a part. Not the main colour's patches: they stay, as the rest.
   for (let round = 0; round < 6; round++) {
