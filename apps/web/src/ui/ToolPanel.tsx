@@ -7,6 +7,7 @@
 import {
   AlignCenter, AlignHorizontalSpaceAround, ArrowDownToLine, Box as BoxIcon, ChevronDown, ChevronRight, CircleDashed, Compass, Copy, Crosshair, Eye, FlipHorizontal2, Focus, Gauge, Group,
   LayoutGrid, Maximize, Move, PenTool, Plus, Rotate3d, Ruler, Scaling, SlidersHorizontal, Sparkles, SquareRoundCorner, Sun, Trash, Type, Ungroup, Cuboid, Shapes as ShapesIcon,
+  ArrowUpFromDot,
 } from 'lucide-react';
 import { isEffectivelyLocked, topLevelSelection, type PrimitiveKind } from '@charm-studio/document';
 import type { RenderMode } from '@charm-studio/render';
@@ -106,6 +107,7 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
           <MenuButton className="rb-btn" title={two ? `Line up objects. ${two}` : 'Line up objects'} menu="Line up" disabled={!!two} testId="rb-align" label={<><AlignCenter /><span>Line up</span></>} entries={() => lineUpEntries(run)} />
           <MenuButton className="rb-btn" title={editable < 3 ? 'Space objects evenly. Select three or more objects first' : 'Space objects evenly'} menu="Space evenly" disabled={editable < 3} testId="rb-space" label={<><AlignHorizontalSpaceAround /><span>Space</span></>} entries={() => spaceEntries(run)} />
           <Tool icon={<ArrowDownToLine />} word="To plate" title={tip('Drop onto the build plate', 'drop')} why={any} testId="rb-drop" onClick={run(A.dropSelection)} />
+          <Tool icon={<ArrowUpFromDot />} word="Way up" title="Best way up: turn the part so it needs the least support when printed" why={single} testId="rb-way-up" onClick={run(() => void A.bestWayUpSelection())} />
           <Tool icon={<Focus />} word="On a face" title={tip('Put the object on a face: press this, then click the face', 'placeOnFace')} why={single} on={tool === 'placeOnFace'} testId="rb-face" onClick={run(() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace'))} />
           <Tool icon={<Crosshair />} word="Workplane" title={tip('Build on another surface: press this, then click the surface', 'workplane')} on={tool === 'workplane'} testId="rb-workplane" onClick={run(() => A.setTool(tool === 'workplane' ? 'select' : 'workplane'))} />
         </>
