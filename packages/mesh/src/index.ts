@@ -20,3 +20,4 @@ export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, wayOf, 
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours } from './proposals';
+export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';

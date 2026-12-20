@@ -13,10 +13,11 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, hollowOf, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
+import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartWay, Opened, PartData, PlaceData } from './worker';
+import { cleanWords } from './clean';
+import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
   key: string;
@@ -28,6 +29,8 @@ export interface ModelPart {
   way: Vec3;
   /** Number in its name and colour. */
   number: number;
+  /** Of an object split off with filling and connecting: what that did. */
+  clean?: PartClean;
 }
 export interface Joined {
   /** The parts they belong to. */
@@ -467,8 +470,11 @@ export function cancelModel(): void {
   else setPlane(null);
 }
 
-/** `depthMm`: how much of the inside goes along behind the object, 0 for only as much as it needs. */
-export async function splitOff(depthMm = 0): Promise<void> {
+/**
+ * `depthMm`: how much of the inside goes along behind the object, 0 for only as much as it needs. `clean`: fill what was hidden and give each
+ * object a connector, with the gap of the pegs; then it takes no more of the inside than it needs.
+ */
+export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice }): Promise<void> {
   const s = get(), me = session;
   if (!s.choice || s.busy || s.finding) return;
   const { part } = s.choice, picks = picksNow();
@@ -478,7 +484,8 @@ export async function splitOff(depthMm = 0): Promise<void> {
   try {
     const masks = s.choice.groups?.slice(1).map((g) => g.object);
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
-    await make({ part, object, ...(depthMm > 0 && { deeper: { depthMm, gapMm: s.pegs.gapMm } }) }, 0, (stage, attempt) => {
+    const more = clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm: s.pegs.gapMm } } : depthMm > 0 ? { deeper: { depthMm, gapMm: s.pegs.gapMm } } : {};
+    await make({ part, object, ...more }, 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
     }, s.choice.limit);
     if (me !== session) return;
@@ -618,19 +625,25 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
   const taken = new Set(get().past.concat(from).flatMap((s) => (s.parts.length > 1 ? s.parts.map((p) => p.number) : [])));
   let next = Math.max(0, ...taken);
-  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null;
+  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false;
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step) {
-    const { parts, blocked } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, onStage && Comlink.proxy(onStage)));
+    const clean = step.fill !== undefined || step.connector ? { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm } : null;
+    const { parts, blocked, unfilled, failed } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
     stored = step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
+    if (clean) {
+      said = cleanWords(parts.filter((p) => p.chosen).map((p) => p.clean), clean.fill, clean.kind !== 'none', unfilled ?? 0, failed ?? null);
+      warn = !!failed;
+    }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
     const base = parts.find((p) => !p.chosen)!;
     made = parts.map((d) => {
       const away = mid(d).map((v, k) => v - mid(base)[k]!) as Vec3, far = Math.hypot(...away) || 1, out = (d.chosen && d.out) || (away.map((v) => v / far) as Vec3);
-      return partOf(d, d === base ? old.way : (old.way.map((w, k) => w + go * out[k]!) as Vec3), ++next);
+      const p = partOf(d, d === base ? old.way : (old.way.map((w, k) => w + go * out[k]!) as Vec3), ++next);
+      return d.chosen && d.clean ? { ...p, clean: d.clean } : p;
     });
   } else if ('base' in step) {
     const r = await ask((a) => a.base(step.part, step.base));
@@ -679,7 +692,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   set({ ...IDLE, choosing: s.choosing && 'object' in step && !limit, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   // Only when it was asked for now, not when a kept model is opened.
-  if (said && isCutting()) toast(said, 'object' in step ? 'info' : 'success');
+  if (said && isCutting()) toast(said, warn ? 'warning' : 'object' in step ? 'info' : 'success', 'object' in step && (step.fill !== undefined || step.connector) ? 8000 : undefined);
   return null;
 }
 

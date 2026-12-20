@@ -71,7 +71,7 @@ Wanted, all in the 3D Splitter:
 | S2 | **Enhance** | Smooth a faceted or low-detail model: finer triangles and a smooth surface, keeping sharp edges, small details and colours. |
 | S3 | **One click: split at joints** | Built in CX-34. |
 | S4 | **One click: split by colour** | Built in CX-34. |
-| S5 | **AI split** | The assistant (MCP, as the owner uses it) plans the whole figure from pictures and runs it: which objects to split off, which to keep together, cuts within one colour, connectors, hollowing, pegs and the way up for each part. It shows the result with support and print time before and after. |
+| S5 | **Automatic split, no AI needed** (owner, 2026-12-19: "If the split requirement that I asked can be done without AI, that would be ideal") | One click plans the whole model from its shape and colours alone, for any kind of object, not only figures: joints and colour areas; small round parts get plugs; long patches are split in two with rectangles; ends that stick out are hollowed and get a peg; things that belong together stay one part; each part gets the way up that needs no support. The plan is a list that can be changed, and one press runs it. It is judged on filament, then print time, then support, against printing in one piece, and a split that does not pay is left out. A model without colours falls back to joints and shape, and says so. The assistant (MCP) is an optional extra that uses the same steps; nothing depends on it. |
 | S6 | **Clean seams** | Once split, the edges are smooth and the parts mate back into a tight seam that can be seen from outside. |
 | S7 | **Fill what was hidden** | A part that was attached to another gets its hidden side filled, and so does the part it came off. Example: the bulb gets a whole underside, and the back under it is made whole. |
 | S8 | **Connectors that are also supports** | Every split part gets a connector. It also holds the part up while printing, so the part prints with no support: an eye gets a plug almost as large as the eye; a belly patch gets rectangles built into it; a tail end gets a peg. Connectors are loose, not tight, to forgive printing errors. The visible seam stays tight. |
@@ -79,6 +79,11 @@ Wanted, all in the 3D Splitter:
 | S10 | **One area in two pieces** | For example a belly patch split into the main belly and the strip that runs on to the tail, joined by the built-in rectangles. |
 | S11 | **Hollow a split part** | For example the tail flame, hollowed, with a peg at the end of the tail. Hollow and pegs exist; they must work on a part that was split off. |
 | S12 | **Whole features** | For example the whole mouth with the tongue, as one part. |
+
+**Status (2026-12-19, CX-35, in review):**
+- S6, S7: built in the 3D Splitter as **Fill and connect after splitting**, on by default for Split off, Split at joints and Split by colour. The rest is made whole where the object sat and the object gives up exactly that, so the seam outside meets; an object that lies in the surface, such as a painted eye, is left as cut and the app says so.
+- S8: built. Automatic gives a plug to a small round object, rectangles along a long flat one and a peg to an end; Plug, Rectangles, Peg or None can be chosen instead, one choice for the whole split (to change one part: undo and split again). The gap is the one under Pegs (0.15 mm by default). The hole is always deeper than the connector by the end gap (0.4 mm by default, never less than the side gap), so the fit is loose all round and meant to be glued; nothing grips. Each part in the list says its connector and the app's estimate of the support it needs standing on it. Rectangles and pegs leave a little estimated support on some shapes, and so can a plug. Connector sizes are NOT TESTED in print.
+- S11: Hollow and Pegs work on a part that was split off (unit tested on a tail end); not yet checked in the browser.
 
 Done when, on our own test figures:
 - every part is a closed solid;

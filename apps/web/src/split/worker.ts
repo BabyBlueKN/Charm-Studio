@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { colourGroups, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cleanSplit, colourGroups, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -54,11 +54,18 @@ export interface ChoiceData {
 /** `only`: a ray that just adds, or just takes away; else a click does what fits. */
 export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
   | { grow: number; by: number } | { drop: number };
+/** Filling and connecting after a split, as asked for (`cleanSplit`). */
+export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number }
+/** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, an estimate; null without one. */
+export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null }
 export interface ObjectCutData {
-  /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
-  parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
+  /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
+  parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
   /** Something of the rest lies in front of what was chosen. Only known of a deeper cut. */
   blocked: boolean;
+  /** Of filling and connecting: objects left as they were cut, as they lie in the surface; why nothing could be changed, in words. */
+  unfilled?: number;
+  failed?: string | null;
 }
 /** `room`: the other parts that were changed, by the name they had. */
 export interface RepairData { part: PartData; addedMm3: number; room: { from: string; part: PartData; removedMm3: number }[] }
@@ -402,17 +409,23 @@ const api = {
   },
 
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
-  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+  /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
-    const made = r.parts.map((p, i) => {
-      const name = `${key}.${i + 1}`;
+    const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
+    const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
+    const made = (c?.parts ?? r.parts).map((p, i) => {
+      const name = `${key}.${i + 1}`, done = c?.parts[i];
       parts.set(name, p.mesh);
-      return { ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh) };
+      return {
+        ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh),
+        ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down } }),
+      };
     });
-    return Comlink.transfer({ parts: made, blocked: r.blocked }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }) }, made.flatMap(buffersOf));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */

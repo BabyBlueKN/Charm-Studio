@@ -479,7 +479,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // It goes on with the rest: the green one, then undo and redo.
     await clickOn(green);
     await expect(choice).toHaveCount(1);
-    // With more of the inside behind it; far too deep is refused in words and changes nothing.
+    // With more of the inside behind it; far too deep is refused in words and changes nothing. Filling and connecting are off for that.
+    await expect(page.getByTestId('choice-deep')).toHaveCount(0);
+    await page.getByTestId('clean-on').uncheck();
     await page.getByTestId('choice-deep').fill('99');
     await page.getByTestId('choice-deep').press('Enter');
     await page.getByTestId('split-off').click();
@@ -1151,6 +1153,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(3);
   await expect(parts).toHaveCount(0);
+  // Filling and connecting stay on, as they are for everyone: the parts still have to be closed.
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(3);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);

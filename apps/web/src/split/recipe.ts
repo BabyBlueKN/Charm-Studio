@@ -8,7 +8,17 @@ export interface Plane { normal: Vec3; point: Vec3 }
 /** One straight cut. `at`: the places that were cut, null for all of them. */
 export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
 /** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`), or a list for a colour split, one mask per colour after the largest. `deeper`: it takes more of the inside along, with room around that. */
-export interface ObjectStep { part: string; object: string | string[]; deeper?: { depthMm: number; gapMm: number } }
+export interface ObjectStep {
+  part: string;
+  object: string | string[];
+  deeper?: { depthMm: number; gapMm: number };
+  /** What was hidden is filled after the split (`cleanSplit`). Never together with `deeper`. Missing in recipes from before: not filled. */
+  fill?: boolean;
+  /** The connector each object gets, with the room around it. Missing: none. */
+  connector?: { kind: ConnectorChoice; gapMm: number };
+}
+export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
+export type ConnectorChoice = (typeof CONNECTORS)[number];
 /** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
 /** A part made whole where something was cut off it. `places`: which of the places that `findScars` gives. `fit`: the other parts make room for what it gained. */
@@ -40,7 +50,12 @@ export function readRecipe(raw: unknown): Recipe | null {
   const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
   const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
   const mask = (v: unknown): boolean => typeof v === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(v);
+  const [gapLeast, gapMost] = splitterDefaults.pegs.gapRangeMm;
+  const clean = (c: ObjectStep): boolean => (c.fill === undefined || typeof c.fill === 'boolean')
+    && (c.connector === undefined || ((CONNECTORS as readonly unknown[]).includes(c.connector?.kind) && Number.isFinite(c.connector.gapMm) && c.connector.gapMm >= gapLeast && c.connector.gapMm <= gapMost))
+    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)); // a deeper cut is its own way: never with these
   const object = (c: ObjectStep): boolean => {
+    if (!clean(c)) return false;
     if (Array.isArray(c.object)) return c.object.length > 0 && c.object.length < splitterDefaults.autoSplit.mostRange[1] && c.object.every(mask) && c.deeper === undefined;
     return mask(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
   };
