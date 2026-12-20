@@ -1,5 +1,8 @@
 """Hunyuan3D-2.1: picture -> textured GLB. Usage: run_hunyuan21.py <picture> <out.glb>"""
-import json, os, sys, time
+import json, os, sys, time, types
+
+# mesh_utils imports Blender only for OBJ -> GLB, which this script does with trimesh.
+sys.modules.setdefault("bpy", types.ModuleType("bpy"))
 
 ROOT = "/workspace/charm-image-to-3d/compare/Hunyuan3D-2.1"
 os.chdir(ROOT)
