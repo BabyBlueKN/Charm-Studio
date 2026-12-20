@@ -42,6 +42,20 @@ it('reads back a part made whole', () => {
   expect(readRecipe(structuredClone(r))).toEqual(r);
   const smoothed = (smooth: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', smooth }] });
   expect(smoothed({ spots: [{ triangle: 4, radiusMm: 5 }], keepColours: true })).not.toBeNull();
+  // A place drawn around, and rough places found by the check: read back as they were, and refused when damaged.
+  const loop = { eye: [0, -100, 5], ways: [[0, 1, 0], [0.1, 1, 0], [0.1, 1, 0.1]] }, drawn = { spots: [], area: loop, keepColours: false }, found = { spots: [], triangles: [0, 7, 9], keepColours: true };
+  expect((smoothed(drawn) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: drawn });
+  expect((smoothed(found) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: found });
+  for (const bad of [
+    { spots: [], area: { eye: [0, 0, 0], ways: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }, keepColours: true },
+    { spots: [], area: { eye: [0, 0], ways: loop.ways }, keepColours: true },
+    { spots: [], area: { eye: loop.eye, ways: loop.ways.slice(0, 2) }, keepColours: true },
+    { spots: [], triangles: [0, 1e30], keepColours: true },
+    { spots: [], triangles: [0, -1], keepColours: true },
+    { spots: [], triangles: [], keepColours: true },
+    { spots: [], area: loop, triangles: [1], keepColours: true },
+    { spots: [{ triangle: 4, radiusMm: 5 }], triangles: [1], keepColours: true },
+  ]) expect(smoothed(bad)).toBeNull();
   for (const bad of [null, {}, { spots: [], keepColours: true }, { spots: [{ triangle: 4, radiusMm: 5 }] }, { spots: [{ triangle: -1, radiusMm: 5 }], keepColours: true }, { spots: [{ triangle: 1, radiusMm: 0 }], keepColours: true }]) expect(smoothed(bad)).toBeNull();
   expect(readRecipe({ ...r, lay: { on: true, stay: ['0.1'] } })?.lay).toEqual({ on: true, stay: ['0.1'] });
   for (const lay of [null, {}, { on: true }, { on: 1, stay: [] }, { on: true, stay: [3] }]) expect(readRecipe({ ...r, lay })).toBeNull();
@@ -77,6 +91,11 @@ it('replays all colour masks as one step and rejects incomplete lists', () => {
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: ['BQo=', 'BA=='] }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   for (const object of [[], ['BA==', null], ['BQo=', '']]) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
+  // Made on a lighter copy, as chosen: kept with the step. Without it (older steps) the full part is used.
+  const light = { ...r, cuts: [{ part: '0', object: ['BQo='], lighter: { toleranceMm: 0.05, version: 1 } }] };
+  expect(readRecipe(structuredClone(light))).toEqual(light);
+  for (const lighter of [null, {}, { toleranceMm: 0, version: 1 }, { toleranceMm: 0.05, version: 2 }, { toleranceMm: Infinity, version: 1 }]) expect(readRecipe({ ...r, cuts: [{ part: '0', object: ['BQo='], lighter }] })).toBeNull();
+  expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', lighter: { toleranceMm: 0.05, version: 1 } }] })).toBeNull();
 });
 
 it('reads back a split that was filled and connected, and an old one without that as it was', () => {

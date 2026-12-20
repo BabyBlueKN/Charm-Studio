@@ -26,8 +26,9 @@ describe('words for a clean split', () => {
 
   it('says which colours could not be cut out', () => {
     const why = 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.';
-    expect(skippedWords([{ index: 2, why }], 6)).toBe('Colour 3 of 6 could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
-    expect(skippedWords([{ index: 0, why }, { index: 2, why }, { index: 4, why }], 6)).toMatch(/^Colours 1, 3 and 5 of 6 could not be cut out, so they stay with the rest: /);
+    // The list of parts shows the rest as Part 1: the first colour asked for is Part 2.
+    expect(skippedWords([{ index: 2, why }])).toBe('Part 4 could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
+    expect(skippedWords([{ index: 0, why }, { index: 3, why: 'It is too thin.' }])).toBe('Part 2 could not be cut out, so it stays with the rest: The parts would not have been what you chose. Part 5 could not be cut out, so it stays with the rest: It is too thin.');
   });
 
   it('says what the grouping by colour did', () => {

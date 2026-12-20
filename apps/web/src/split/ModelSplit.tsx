@@ -220,8 +220,9 @@ function CheckSection() {
   );
   return (
     <Section kind="shape" icon={ScanSearch} title="Check the model" id="model-check">
+      {!whole && issues.length > 0 && <p className="hint">As the model was opened. Undo the cuts to see where.</p>}
       {!issues.length && !bumps ? (
-        <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> No holes, gaps or broken surface found.{health.ready && whole && (rough ? ' No rough surface either.' : ' Looking for rough surface…')}</p>
+        <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> No holes, gaps or broken surface found.{health.ready && whole && (!rough ? ' Looking for rough surface…' : rough.failed ? ' Rough surface could not be checked.' : ' No rough surface either.')}</p>
       ) : (
         <>
           <p className="hint">{!health.ready ? 'These have to be repaired before it can be cut:' : 'It can be cut. These places may still print badly:'}</p>
@@ -229,12 +230,12 @@ function CheckSection() {
             {issues.map((i) => (
               <li key={i.kind} data-testid="check-issue">
                 <span>{CHECKS[i.kind].what}<small>{i.count === 1 ? 'in 1 place' : `${i.count} found`}{!CHECKS[i.kind].blocks && ' · it can still be cut'}</small></span>
-                {i.shown > 0 && show(i.kind)}
+                {i.shown > 0 && whole && show(i.kind)}
               </li>
             ))}
             {bumps > 0 && (
               <li data-testid="check-rough">
-                <span>Rough surface<small>{bumps === 1 ? '1 place' : `${bumps} places`}, bumps up to {L.len(Math.max(...rough!.roughMm), 2)}{Math.max(...rough!.roughMm) < splitterDefaults.check.printMm && ' · too shallow to show in a print'}</small></span>
+                <span>Rough surface<small>{bumps === 1 ? '1 place' : `${bumps} places`}, bumps of about {L.len(Math.max(...rough!.roughMm), 2)}{Math.max(...rough!.roughMm) < splitterDefaults.check.printMm && ' · probably too shallow to show in a print'}</small></span>
                 {show('rough')}
               </li>
             )}
@@ -301,7 +302,7 @@ function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: Conne
 
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
-  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector });
+  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector }), [light, setLight] = useState(true);
   const cleanAsk = clean.on ? { fill: true, connector: clean.kind } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} blocked={blocked} onChange={(on, kind) => setClean({ on, kind })} />;
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -330,7 +331,13 @@ function ObjectSection({ most }: { most: number }) {
             {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
           </ul>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk); }}>Make parts</button>
+          {choice.dense && (
+            <>
+              <label className="check"><input type="checkbox" checked={light} disabled={blocked} data-testid="colour-lighter" onChange={(e) => setLight(e.target.checked)} /> Work on a lighter copy, faster</label>
+              <p className="hint">This model has very many triangles. The copy keeps every colour edge and strays from the surface by at most {L.len(splitterDefaults.clean.lighter.toleranceMm, 2)}; the parts have fewer triangles.</p>
+            </>
+          )}
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, !!choice.dense && light); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (

@@ -100,3 +100,20 @@ it('leaves a small eye of several colours with the rest, keeps a large one as on
     if (y! < 0 && Math.hypot(x! - 2, z! + 14) < 1) expect(inRed[t]).toBe(0);
   });
 });
+
+it('joins two small patches side by side once, rather than letting them swap colours', () => {
+  // A big blue ball, and apart from it a small ball painted half red, half green: both halves are too small to be parts.
+  const big = sphere(20, 64), little = sphere(1.3, 32), n = big.positions.length / 3;
+  const mesh = connect({ positions: Float32Array.from([...big.positions, ...Array.from(little.positions, (v, i) => (i % 3 === 0 ? v + 40 : v))]), indices: Uint32Array.from([...big.indices, ...Array.from(little.indices, (v) => v + n)]) });
+  const rgb = new Uint8Array(mesh.indices.length);
+  mesh.source.forEach((_, t) => {
+    const x = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]!]! / 3, 0), y = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 1]! / 3, 0);
+    rgb.set(x < 30 ? [40, 90, 220] : y < 0 ? [220, 40, 40] : [40, 200, 60], 3 * t);
+  });
+  const notes = { nested: 0, merged: 0, ignored: 0 }, made = colourGroups(mesh, rgb, 6, 0.1, 0.1, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
+  // The small ball is one colour now, as one part: it touches nothing else, so it cannot go with the rest.
+  expect(notes.merged).toBe(1);
+  expect(made).toHaveLength(2);
+  const ball = unpackChoice(mesh, made[1]!.object);
+  mesh.source.forEach((_, t) => expect(ball[t]).toBe(t >= big.indices.length / 3 ? 1 : 0));
+});

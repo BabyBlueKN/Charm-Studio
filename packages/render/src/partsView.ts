@@ -119,7 +119,7 @@ export class PartsView {
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointermove', this.onMove);
     canvas.addEventListener('pointerup', this.onUp);
-    canvas.addEventListener('pointercancel', this.stopLine);
+    canvas.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('keydown', this.onKey);
     canvas.addEventListener('webglcontextrestored', () => this.draw());
     this.resize = new ResizeObserver(() => this.fitCanvas());
@@ -384,6 +384,7 @@ export class PartsView {
     cancelAnimationFrame(this.tipping);
     this.resize.disconnect();
     this.stopLine();
+    this.stopLoop();
     this.setPlaces([]);
     this.dropChoice();
     for (const s of this.shown.values()) this.free(s);
@@ -651,6 +652,12 @@ export class PartsView {
     if (this.loop) {
       const points = this.loop.points;
       this.stopLoop();
+      // A click, not a loop: on the place that is shown it starts over, as the panel says.
+      if (far <= 4 && points.length < 3) {
+        const hit = this.pick(to[0], to[1]);
+        if (hit && 'place' in hit) this.events.onPlace(hit.place);
+        return;
+      }
       this.finishLoop(points);
       return;
     }
@@ -666,6 +673,11 @@ export class PartsView {
     const hit = this.pick(to[0], to[1]);
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
     else this.events.onPart(hit ? hit.part : null);
+  };
+  private readonly onCancel = (): void => {
+    this.down = null;
+    this.stopLine();
+    this.stopLoop();
   };
   private readonly stopLoop = (): void => {
     this.loop?.svg.remove();

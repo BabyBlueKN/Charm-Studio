@@ -16,6 +16,8 @@ export interface ObjectStep {
   fill?: boolean;
   /** The connector each object gets, with the room around it. Missing: none. */
   connector?: { kind: ConnectorChoice; gapMm: number };
+  /** A split by colour made on a lighter copy of a dense part, as the user chose, and how far it may stray, mm. Missing: the full part. */
+  lighter?: { toleranceMm: number; version: 1 };
 }
 export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
 export type ConnectorChoice = (typeof CONNECTORS)[number];
@@ -61,14 +63,17 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)); // a deeper cut is its own way: never with these
   const object = (c: ObjectStep): boolean => {
     if (!clean(c)) return false;
-    if (Array.isArray(c.object)) return c.object.length > 0 && c.object.length < splitterDefaults.autoSplit.mostRange[1] && c.object.every(mask) && c.deeper === undefined;
-    return mask(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
+    const light = c.lighter === undefined || (c.lighter?.version === 1 && c.lighter.toleranceMm > 0 && Number.isFinite(c.lighter.toleranceMm));
+    if (Array.isArray(c.object)) return light && c.object.length > 0 && c.object.length < splitterDefaults.autoSplit.mostRange[1] && c.object.every(mask) && c.deeper === undefined;
+    return c.lighter === undefined && mask(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
   };
   const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
   const repair = (c: RepairStep): boolean => c.repair?.aroundMm > 0 && Number.isFinite(c.repair.aroundMm) && typeof c.repair.fit === 'boolean' && Array.isArray(c.repair.places) && c.repair.places.length > 0 && c.repair.places.every((i) => Number.isInteger(i) && i >= 0);
   const three = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
-  const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(three));
-  const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isInteger(i) && i >= 0));
+  // A way is a direction: one of no length points nowhere.
+  const way = (v: unknown): boolean => three(v) && Math.hypot(...(v as number[])) > 1e-6;
+  const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(way));
+  const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isSafeInteger(i) && i >= 0));
   const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;

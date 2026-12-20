@@ -48,6 +48,8 @@ export interface ChoiceData {
   groups?: ReturnType<typeof colourGroups>;
   /** Of a split by colour: patches that come off with the part around them, and patches too small to be a part. */
   notes?: GroupNotes;
+  /** Of a split by colour: so many triangles that it could be split on a lighter copy, faster. */
+  dense?: boolean;
   tint?: Float32Array;
   picks: (Pick & { steps: number; wideMm: number })[];
   positions: Float32Array;
@@ -393,7 +395,8 @@ const api = {
         if (yes) for (let i = 0; i < 3; i++) tint.set(linear, 9 * t + 3 * i);
       });
     }
-    return Comlink.transfer({ groups, notes, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
+    const dense = mesh.indices.length / 3 > splitterDefaults.clean.lighter.aboveTriangles;
+    return Comlink.transfer({ groups, notes, dense, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
   },
 
   /** Changes what is chosen on a part. A click on something chosen takes it away again. */
@@ -441,15 +444,16 @@ const api = {
 
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
   /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
-  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+  /** `lighter`: split by colour on a lighter copy, as the step asked for (older steps did not, and stay as they were). */
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void, lighterStep?: { toleranceMm: number } | null): Promise<ObjectCutData> {
     const engine = await ready(), full = part(key);
     dropCutter(); // its memory is needed
-    // A dense part is split by colour on a lighter copy: the colour edges are kept, every step costs less.
+    // A dense part can be split by colour on a lighter copy, when the user chose it: the colour edges are kept, every step costs less.
     let mesh = full;
-    if (Array.isArray(object) && full.indices.length / 3 > splitterDefaults.clean.lighter.aboveTriangles) {
+    if (Array.isArray(object) && lighterStep) {
       const group = new Uint8Array(full.indices.length / 3).fill(255);
       object.forEach((text, i) => unpackChoice(full, text).forEach((yes, t) => { if (yes) group[t] = i; }));
-      mesh = lighter(engine, full, group, splitterDefaults.clean.lighter.toleranceMm).mesh;
+      mesh = lighter(engine, full, group, lighterStep.toleranceMm).mesh;
     }
     const skipped: { index: number; why: string }[] = [];
     const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
@@ -528,8 +532,10 @@ const api = {
   async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {
     const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
+    // A saved step that names triangles the part does not have was saved for another part: nothing is changed.
+    if (triangles?.some((t) => t >= mesh.source.length)) throw new Error('This step does not fit the part any more, so nothing was made smooth.');
     const chosen = triangles ? new Uint8Array(mesh.source.length) : area ? insideLoop(mesh, area.eye, area.ways) : null;
-    for (const t of triangles ?? []) if (t < chosen!.length) chosen![t] = 1;
+    for (const t of triangles ?? []) chosen![t] = 1;
     const r = chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours);
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);

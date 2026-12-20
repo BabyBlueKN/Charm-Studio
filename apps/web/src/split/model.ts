@@ -90,7 +90,7 @@ export interface ModelState {
   /** Where the check found one kind of fault, shown on the model: they are the `places`. */
   marking: MeshIssueKind | 'rough' | null;
   /** Rough places of the model as it was opened, worst first; null while they are looked for. */
-  rough: { places: PlaceData[]; triangles: number[][]; roughMm: number[] } | null;
+  rough: { places: PlaceData[]; triangles: number[][]; roughMm: number[]; failed?: boolean } | null;
   /** How far around the next click, mm. */
   spotMm: number;
   /** Pegs that join the parts again, as the user wants them. */
@@ -277,7 +277,7 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   if (me !== session) return false;
   set({ health, busy: null, rough: null });
   // Rough surface takes longer to find: it comes when it is found, and the model can be used meanwhile.
-  if (health.ready) void ask((a) => a.rough()).then((rough) => { if (me === session && get().health === health) set({ rough }); }, () => { if (me === session && get().health === health) set({ rough: { places: [], triangles: [], roughMm: [] } }); });
+  if (health.ready) void ask((a) => a.rough()).then((rough) => { if (me === session && get().health === health) set({ rough }); }, () => { if (me === session && get().health === health) set({ rough: { places: [], triangles: [], roughMm: [], failed: true } }); });
   return true;
 }
 
@@ -484,7 +484,7 @@ export function cancelModel(): void {
  * `depthMm`: how much of the inside goes along behind the object, 0 for only as much as it needs. `clean`: fill what was hidden and give each
  * object a connector, with the gap of the pegs; then it takes no more of the inside than it needs.
  */
-export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice }): Promise<void> {
+export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice }, light = false): Promise<void> {
   const s = get(), me = session;
   if (!s.choice || s.busy || s.finding) return;
   const { part } = s.choice, picks = picksNow();
@@ -495,7 +495,8 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
     const masks = s.choice.groups?.slice(1).map((g) => g.object);
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
     const more = clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm: s.pegs.gapMm } } : depthMm > 0 ? { deeper: { depthMm, gapMm: s.pegs.gapMm } } : {};
-    await make({ part, object, ...more }, 0, (stage, attempt) => {
+    const lighterStep = masks && light ? { lighter: { toleranceMm: splitterDefaults.clean.lighter.toleranceMm, version: 1 as const } } : {};
+    await make({ part, object, ...more, ...lighterStep }, 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
     }, s.choice.limit);
     if (me !== session) return;
@@ -593,6 +594,8 @@ export function showMarks(kind: MeshIssueKind | 'rough' | null): void {
   const s = get(), me = session, turn = ++asked;
   if (s.busy) return;
   if (!kind || s.marking === kind) return void set({ ...IDLE });
+  // What the check found is on the model as it was opened: once it is cut or changed, the places would be shown in the wrong spot.
+  if (s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
   if (kind === 'rough') return void set({ ...IDLE, marking: kind, places: s.rough?.places ?? [] });
   set({ ...IDLE, marking: kind, places: [] });
   void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm)).then((places) => {
@@ -608,7 +611,10 @@ export function drawAround(on: boolean): void {
 }
 /** What a loop drawn around a place of a part goes around. A new loop takes the place of the last. */
 export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
-  const me = session, turn = asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways };
+  if (!get().around || get().busy) return;
+  // The last loop goes at once: until the new one is worked out nothing can be made smooth, and an answer for the last one is not taken.
+  const me = session, turn = ++asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways };
+  set({ around: { area: null }, places: [], kept: [], problem: null });
   spotLine = spotLine.then(async () => {
     if (!still()) return;
     try {
@@ -687,7 +693,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const also = new Map<string, ModelPart>();
   if ('object' in step) {
     const clean = step.fill !== undefined || step.connector ? { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm } : null;
-    const { parts, blocked, unfilled, failed, skipped } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage)));
+    const { parts, blocked, unfilled, failed, skipped } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage), step.lighter ?? null));
     if (me !== session) return null;
     stored = step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
@@ -697,7 +703,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     }
     if (skipped?.length) {
       // The others are made; the ones that could not be cut stay with the rest, and that is said.
-      said = `${said ?? 'Split off.'} ${skippedWords(skipped, Array.isArray(step.object) ? step.object.length : 1)}`;
+      said = `${said ?? 'Split off.'} ${skippedWords(skipped)}`;
       warn = true;
     }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.

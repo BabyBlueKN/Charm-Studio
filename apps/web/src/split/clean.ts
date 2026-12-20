@@ -13,9 +13,10 @@ export function connectorLine(c: PartClean): string {
 }
 
 /** Colours of a split by colour that could not be cut out. `asked`: how many were asked for. */
-export function skippedWords(skipped: readonly { index: number; why: string }[], asked: number): string {
-  const which = skipped.map((s) => s.index + 1).join(', ').replace(/, (\d+)$/, ' and $1'), one = skipped.length === 1;
-  return `${one ? `Colour ${which}` : `Colours ${which}`} of ${asked} could not be cut out, so ${one ? 'it stays' : 'they stay'} with the rest: ${skipped[0]!.why.replace(/, so nothing was cut\./, '.').replace(/ Choose a little more or less and try again\./, '')}`;
+export function skippedWords(skipped: readonly { index: number; why: string }[]): string {
+  // Named as in the list of parts, where the rest is Part 1 and the colours follow: each with its own reason.
+  const why = (s: { why: string }) => s.why.replace(/, so nothing was cut\./, '.').replace(/ Choose a little more or less and try again\./, '');
+  return skipped.map((s) => `Part ${s.index + 2} could not be cut out, so it stays with the rest: ${why(s)}`).join(' ');
 }
 
 /** What the grouping by colour did so that every part can be made, after the line that starts the list. */

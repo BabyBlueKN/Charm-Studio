@@ -183,13 +183,15 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
     }
     if (!to.some((k) => k >= 0)) break;
     // A pupil touches the eye and its light: it is inside the eye only once the light has joined it. So round after round.
+    const taker = new Uint8Array(list.length);
+    for (const k of to) if (k >= 0) taker[k] = 1;
     for (let t = 0; t < patch.length; t++) {
       const i = patch[t]!;
       if (i < 0) continue;
       if (to[i]! >= 0) {
         of[t] = list[to[i]!]!.colour;
         several[t] = 1;
-      } else if (to.includes(i)) several[t] = 1;
+      } else if (taker[i]) several[t] = 1;
     }
   }
   // A small thing of several colours close together, such as an eye, is not split by its colours: it stays with the rest, all of it.
@@ -200,23 +202,23 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
     for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && small[patch[t]!] && has[patch[t]!]) of[t] = main;
   }
   // Too small to be a part. Not the main colour's patches: they stay, as the rest.
+  // One after another, the smallest first: two small patches side by side join once, rather than both taking the other's colour.
   for (let round = 0; round < 6; round++) {
-    const { patch, list } = patchesOf(mesh, of), to = new Int32Array(list.length).fill(-1);
-    for (const [i, me] of list.entries()) {
-      if (me.colour === main || me.next.size === 0) continue;
+    const { patch, list } = patchesOf(mesh, of), up = Int32Array.from(list, (_, i) => i), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; };
+    const order = list.map((_, i) => i).sort((a, b) => list[a]!.area - list[b]!.area || a - b);
+    let joined = 0;
+    for (const i of order) {
+      const me = list[i]!;
+      if (me.colour === main || me.next.size === 0 || root(i) !== i) continue;
       if (me.area >= sizes.leastMm2 && 2 * me.area >= sizes.widthMm * me.edge) continue;
-      to[i] = [...me.next].sort((a, b) => b[1] - a[1])[0]![0];
+      const j = [...me.next].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0], k = root(j);
+      if (k === i) continue;
+      up[i] = k;
+      joined++;
     }
-    let changed = false;
-    for (let t = 0; t < patch.length; t++) {
-      const k = patch[t]! >= 0 ? to[patch[t]!]! : -1;
-      if (k >= 0 && list[k]!.colour !== of[t]) {
-        of[t] = list[k]!.colour;
-        changed = true;
-      }
-    }
-    notes.merged += to.filter((k) => k >= 0).length;
-    if (!changed) break;
+    for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0) of[t] = list[root(patch[t]!)]!.colour;
+    notes.merged += joined;
+    if (!joined) break;
   }
   return notes;
 }
