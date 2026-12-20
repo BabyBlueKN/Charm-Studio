@@ -723,3 +723,9 @@ export const featureDefaults = {
   /** Point snapping radius in the sketch editor, screen pixels. */
   sketchSnapPx: 8,
 } as const;
+
+/** Axial clearance relative to V7.1 in mm. Positive gives more room under the tabs.
+ * Calibration pieces only. Never feed a recorded result into production settings. */
+export const fitTestSteps: readonly number[] = [-0.10, -0.05, 0, 0.05, 0.10];
+export const fitTestLabel = (step: number) => step === 0 ? '0' : (step > 0 ? '+' : '') + step.toFixed(2);
+export const fitCoupon = { width: 20, depth: 26, height: 3.5, pitch: 30, seatY: 3, engraving: 0.6, stroke: 0.8 };
