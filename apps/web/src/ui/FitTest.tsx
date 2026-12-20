@@ -18,7 +18,7 @@ export function FitTest() {
   });
   if (!eligible) return null;
   return <div style={{ padding: 12 }}>
-    <button type="button" onClick={async () => {
+    <button type="button" className="btn primary" data-testid="fit-test-make" onClick={async () => {
       const catalog = await loadCatalog();
       if (docStore.project !== project) return;
       const model = catalog && printerById(catalog, recipe.modelId);
@@ -69,7 +69,7 @@ function FitCard({ project }: { project: Project }) {
         {fitTestSteps.map(v => <option key={v} value={v}>{fitTestLabel(v)} mm</option>)}
       </select>
     </label>
-    <button disabled={!step || !printer.trim() || !filament.trim() || !colour.trim()}>Record fit</button>
+    <button type="submit" className="btn primary" disabled={!step || !printer.trim() || !filament.trim() || !colour.trim()}>Record fit</button>
     <div aria-live="polite">{project.fitResults?.map(r =>
       <p key={JSON.stringify(r)}>Fit test: {fitTestLabel(r.step)} mm fitted, {r.filament} on {r.printer}, {new Date(r.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ({r.colour})</p>)}</div>
   </form>;
