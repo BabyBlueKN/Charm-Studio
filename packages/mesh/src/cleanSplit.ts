@@ -338,7 +338,10 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
         cleared.push(own(column.intersect(wedge.rest)));
       }
       const hole = cleared.length ? own(engine.Manifold.union([straight, ...cleared])) : straight;
-      const made = bodiesOf(own, own(engine.Manifold.union([o.now, peg, ...slabs]))).sort((a, b) => b.volume() - a.volume())[0]!;
+      const bodies = bodiesOf(own, own(engine.Manifold.union([o.now, peg, ...slabs]))).sort((a, b) => b.volume() - a.volume()), made = bodies[0]!;
+      // The body kept has to be the part with its connector on: none of the part may be left behind in a piece that comes loose (a peg
+      // larger than a thin part, standing apart from it, would otherwise be kept instead of the part).
+      if (own(o.now.subtract(made)).volume() > 0.05 + 0.005 * o.now.volume()) return { connector: null, why: 'unsafe', supportMm3: null };
       if (!strict || sealed(stitched(read(tidy(made), o.tag)))) fit = { hole, made };
       else if (!reach) return { connector: null, why: 'unsafe', supportMm3: null };
     }
@@ -698,7 +701,7 @@ export function sealed(mesh: TriMesh): boolean {
 /** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */
 function unsealedAt(mesh: TriMesh): Vec3 | null {
   // Points joined by their exact place, as an STL joins them (weld treats -0 as 0, as the file's text would).
-  const w = weld(mesh), at = (v: number): Vec3 => [w.positions[3 * v]!, w.positions[3 * v + 1]!, w.positions[3 * v + 2]!];
+  const w = weld({ positions: mesh.positions, indices: mesh.indices }), at = (v: number): Vec3 => [w.positions[3 * v]!, w.positions[3 * v + 1]!, w.positions[3 * v + 2]!];
   if (w.indices.length !== mesh.indices.length) {
     // A triangle whose corners meet: the first one dropped.
     let t = 0;

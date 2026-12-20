@@ -27,6 +27,11 @@
   - **A thin part that a connector thickens keeps its connector.** A part that was whole counts as one piece before the connector, however thin. A plate 1 mm thick divided just under its top lost its peg as "unsafe".
   - **The save check of Enhance is faster:** it joins points and pairs edges with the typed tables already used for checking models, instead of text keys.
 
+- **Review 4 fixes (Codex, REVISE).**
+  - **A connector is never kept in place of the part.** When adding a connector leaves pieces apart, the piece kept has to hold all of the part; otherwise the connector is left out. A plate 1 mm thick with a thin slot under the line was swapped for its larger peg.
+  - **A line across a part that is mostly faces of cuts is seen:** where the part lies on the screen counts its cut faces too.
+  - **The save check names the right place** for a triangle whose corners meet.
+
 ## Test results
 
 ### 2026-12-20 - CX-36, Windows, Chrome
@@ -57,3 +62,10 @@
   - a plate 1 mm thick on a post, divided 0.019 mm under its top, keeps its peg (fails without the fix);
   - the places looked at along a line include 25 where it crosses a part 30 pixels wide that the 25 even places miss; a line beside the part looks only along itself.
 - PASS - tsc, eslint on the changed files; Chrome `model-split -g "CX-36"` (2 tests).
+
+### 2026-12-20 - CX-36 review 4 fixes, Windows
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 38 files, 290 tests, but one: "enhances a ball of 90 000 triangles in under a second and a half" took 5.3 s once while a Bambu Studio slice and a Chrome run were going on the same machine; alone it passed twice. Chrome `model-split -g "CX-36"`: 2 passed. tsc and eslint clean.
+- New: a peg that would stand apart from a thin piece (the plate with a slot) is left out and the piece is kept, up to 11 mm and at least 60 x 60 x 0.019 mm (fails without the fix).
+- Measured on a figure made from an owner's file (eyes, nose, buttons and a bow, each split off with connectors): the first form of the check, which also refused any other loose piece over 0.02 mm³, refused the nose plug; the check now refuses only when more than 0.05 mm³ plus 0.5 % of the part is left behind, and all five keep their connectors.
+- NOT TESTED by an automated test: where the part lies on the screen including its cut faces (needs the 3D view), and the place named for a collapsed triangle (the place is not given out).

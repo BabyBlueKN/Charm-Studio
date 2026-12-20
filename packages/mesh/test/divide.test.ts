@@ -106,3 +106,20 @@ describe('a thin piece that a connector thickens', () => {
     expect(made.parts.every((p) => p.why !== 'unsafe')).toBe(true);
   });
 });
+
+describe('a peg that would stand apart from a thin piece', () => {
+  it('is left out, and the piece is kept whole, never swapped for the peg', () => {
+    // The plate on its post with a thin slot through it under the line: a peg there would be a body of its own, larger than the plate.
+    const plate = engine.Manifold.cube([60, 60, 1], true).translate([0, 0, 10.5]), post = engine.Manifold.cube([12, 12, 10], true).translate([0, 0, 5]);
+    const slot = engine.Manifold.cube([60, 12, 0.01], true).translate([0, 0, 10.525]);
+    const u = plate.add(post).subtract(slot).getMesh();
+    const m = connect({ positions: Float32Array.from(u.vertProperties), indices: u.triVerts }), part = { ...m, source: m.source.map((_, t) => t) };
+    expect(checkMesh(engine, part).ready).toBe(true);
+    const made = dividePart(engine, part, [[-40, 0, 10.981], [40, 0, 10.981]], [0, 1, 0], { ...SIZES, kind: 'peg', gapMm: 0.15 });
+    expect(made.parts.length).toBe(2);
+    // The piece above the line is still the top of the plate: up to 11, at least its 60 x 60 x 0.019 mm.
+    const top = made.parts.map((p) => p.mesh).find((q) => Math.max(...Array.from(q.positions).filter((_, i) => i % 3 === 2)) > 10.99);
+    expect(top).toBeDefined();
+    expect(volume(top!)).toBeGreaterThan(60 * 60 * 0.019 - 1);
+  });
+});

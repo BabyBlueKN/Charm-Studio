@@ -515,9 +515,10 @@ export class PartsView {
   /** Where a part (or, for null, every part shown) lies on the screen, in pixels; null when nothing is shown or it is behind the eye. */
   private screenRect(id: string | null): { x0: number; y0: number; x1: number; y1: number } | null {
     const box = new THREE.Box3();
+    // The skin and the faces of cuts, as both are picked.
     for (const [k, s] of this.shown) if (s.group.visible && (!id || k === id)) {
       s.group.updateMatrixWorld();
-      box.union(boxOf(s.skin.geometry).clone().applyMatrix4(s.group.matrixWorld));
+      for (const g of [s.skin.geometry, s.cut.geometry]) if (g.getAttribute('position')?.count) box.union(boxOf(g).clone().applyMatrix4(s.group.matrixWorld));
     }
     if (box.isEmpty()) return null;
     const W = this.host.clientWidth, H = this.host.clientHeight;
