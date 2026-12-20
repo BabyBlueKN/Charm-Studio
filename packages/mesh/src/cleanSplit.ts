@@ -95,21 +95,34 @@ const LEAST_KEPT = 0.5;
 const LONG = 2.2;
 /** Sticking out this many times the size of its face, an object gets a peg. */
 const FAR = 1.5;
+/** Two parts share more than this, or more than `OVERLAP_SHARE` of the smaller: then they would not go together, mm3. Less is rounding along a seam. */
+const OVERLAP_MM3 = 0.01;
+const OVERLAP_SHARE = 1e-3;
 export interface Tag { id: number; source: Int32Array }
+/**
+ * For tests only: called before each try with its number, from 1, and the parts left as cut so far. Giving back a part, or null for
+ * none to blame, makes that try end as if that part had not passed its checks: so the tries after a failure can be tested.
+ */
+export type CleanSeam = (attempt: number, left: ReadonlySet<number>) => number | null | undefined;
 
-/** `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the parts come back as they were. */
-export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null): CleanSplit {
+/**
+ * `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the
+ * parts come back as they were. `seam`: for tests only.
+ */
+export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null, seam?: CleanSeam): CleanSplit {
   const plain = (failed: string | null): CleanSplit => ({ parts: parts.map((p) => ({ ...p, filled: false, connectors: [], why: p.chosen ? (failed ? 'unsafe' : 'off') : null, supportMm3: null, down: null })), unfilled: 0, failed });
   if (!sizes.fill && sizes.kind === 'none') return plain(null);
   // First all of it. If that does not pass its checks: without connectors. If that does not either: the parts as they were cut.
   // Each try costs as much as the first: on a large model minutes. So there are at most this many.
-  let why = '', tries = TRIES;
+  let why = '', tries = TRIES, attempt = 0;
   for (const kind of sizes.kind === 'none' ? [sizes.kind] : [sizes.kind, 'none' as const]) {
     if (kind === 'none' && !sizes.fill) break;
     // A part that does not pass is left as it was cut, and the others are done again without it.
     const leave = new Set<number>();
     for (;;) {
       try {
+        const forced = seam?.(++attempt, leave);
+        if (forced !== undefined) throw new PartFailed(forced);
         const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours, leave));
         return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
       } catch (e) {
@@ -146,6 +159,9 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     return !before || before.nearest(...c, INSIDE_MM) === Infinity;
   };
   const M = solid(whole), B0 = solid(parts[rest]!.mesh);
+  // A part that is left as it was cut keeps its place: nothing that the rest gains, and so no connector either, may lie in it.
+  // It is not among the tags: what it leaves on another part is a face made here.
+  const reserved = new Map([...leave].filter((i) => parts[i]?.chosen).map((i) => [i, solidOf(engine, own, parts[i]!.mesh, [])]));
   // Each body that was chosen is an object of its own: two eyes of one colour get a plug each.
   const objects = parts.flatMap((p, part) => {
     if (!p.chosen || leave.has(part)) return [];
@@ -168,7 +184,9 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     });
     let unmade = 0;
     const lumps: Manifold[] = [], gain = (places: number[]): void => {
-      const made = own(own(solid(repairPart(engine, mesh, { aroundMm: sizes.aroundMm, places }, colours).mesh).intersect(M)).subtract(B0));
+      let made = own(own(solid(repairPart(engine, mesh, { aroundMm: sizes.aroundMm, places }, colours).mesh).intersect(M)).subtract(B0));
+      // Where a part that is left as cut sat, the rest stays open: that part still fills the place.
+      for (const r of reserved.values()) if (meet(made.boundingBox(), r.boundingBox())) made = own(made.subtract(r));
       for (const l of made.decompose().map(own)) if (2 * l.volume() > FILM_MM * l.surfaceArea()) lumps.push(l);
     };
     if (places.length) {
@@ -358,6 +376,33 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     };
   });
   if (done.some((p) => !(p.volumeMm3 > 0))) throw new MeshError('cut-failed', 'Filling and connecting would leave nothing of a part.');
+
+  /* ---- no two parts in one place ---- */
+  // Each part may be closed and still lie in another: then they would not go together. As they were cut they do not, so only a pair
+  // of which one was changed is looked at, and only where their boxes meet: one more cut for each such pair of bodies.
+  const kept = new Map<number, Manifold[]>(), bodies = (i: number): Manifold[] => {
+    let s = kept.get(i);
+    if (!s) {
+      const mine = objects.filter((o) => o.part === i).map((o) => o.now);
+      try {
+        s = i === rest ? [base] : mine.length ? mine : others[i] ? [others[i].solid] : [reserved.get(i) ?? solidOf(engine, own, parts[i]!.mesh, [])];
+      } catch {
+        s = []; // a part that the cut left with a flaw, and that was not touched here
+      }
+      kept.set(i, s);
+    }
+    return s;
+  };
+  const touched = parts.map((p, i) => (i === rest ? base !== B0 : p.chosen ? objects.some((o) => o.part === i && o.now !== o.was) : !!others[i]));
+  for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
+    if (!touched[i] && !touched[k]) continue;
+    let shared = 0;
+    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += own(a.intersect(b)).volume();
+    if (shared <= Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3))) continue;
+    // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
+    const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
+    throw new PartFailed(blame ?? null);
+  }
   return { parts: done, unfilled, failed: null };
 }
 
@@ -470,6 +515,11 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
   if (piece.isEmpty()) return usual;
   const { min, max } = piece.bounds();
   return (min[1]! + max[1]!) / 2;
+}
+
+/** Whether two boxes have room in common. */
+function meet(a: { min: ArrayLike<number>; max: ArrayLike<number> }, b: { min: ArrayLike<number>; max: ArrayLike<number> }): boolean {
+  return [0, 1, 2].every((k) => a.min[k]! < b.max[k]! && b.min[k]! < a.max[k]!);
 }
 
 /** The bodies of a solid, each for itself; all in one when it has hollow spaces, which belong to the body around them. */
