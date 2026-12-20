@@ -1089,7 +1089,8 @@ export function keep(): void {
   const { id, now, rest } = get();
   if (!id) return;
   // While cuts are being made again, the list already says how many parts there are.
-  const recipe = recipeNow(), about = rest.length ? {} : { about: aboutNow() };
+  // While a change of size is checked, what is stored stays the steps from before it: kept only once the new size is sure.
+  const recipe = lastGood ?? recipeNow(), about = rest.length ? {} : { about: aboutNow() };
   const still = (): boolean => get().id === id;
   saving = saving.then(async () => {
     const kept = await modelLibrary.keep(id, recipe, about);

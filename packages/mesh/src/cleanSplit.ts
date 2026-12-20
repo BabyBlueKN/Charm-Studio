@@ -89,7 +89,10 @@ export interface CleanSplit {
 const INSIDE_MM = 0.01;
 /** Pieces thinner than this on average are rounding, mm. */
 const FILM_MM = 0.02;
-/** A hollow inside a part (a shell turned inward) with more space than this stays, however thin: something may lie in it, mm3. */
+/**
+ * A hollow inside a part (a shell turned inward) with more space than this stays, however thin: something cut off before may lie in it,
+ * mm3. Smaller ones are slivers that rounding leaves where faces meet (keeping them all fails sound parts), and nothing printable fits.
+ */
 const HOLLOW_MM3 = 1e-3;
 /** A shell that is only a film of rounding: thinner than `FILM_MM` on the whole, and not a hollow that something may lie in. */
 const isFilm = (space: number, area: number): boolean => 2 * Math.abs(space) <= FILM_MM * area && !(space < -HOLLOW_MM3);

@@ -117,3 +117,11 @@
 - PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests.
 - PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 9.1 min. Eye split 6.0 s, patch 4.0 s.
 - Changed without a new test: the overlap check asks each solid's box once and holds shells only against those whose boxes can reach them (the reviewer measured 1,200 shells at 3.8 s before); a failed change of size keeps the steps from before it also when the model's first save is still under way.
+
+### 2026-12-20 - CX-35b review 11 fixes, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests.
+- PASS - Chrome `clean-split model-split`: 35 tests, 7.2 min; `a11y tabs` passed in the run before (the change after it is a comment).
+- Tried and taken back: keeping every hollow of a part, however small. It kept slivers that rounding leaves, and the long patch on a belly lost its connector (Chrome test). Hollows over 0.001 mm3 stay.
+- Changed without a new test: while a change of size is checked, every save (also the model's first) stores the steps from before it.
+- Known limits (follow-ups): many hollows each under 0.001 mm3 holding parts cut off before (the reviewer's case: 32 inserts 0.004 mm thick) can still be filled; changed parts are not checked against parts made by earlier cuts; the check on opening can miss a thick bump joined to a very wide thin film between shells.
