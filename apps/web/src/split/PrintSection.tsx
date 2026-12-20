@@ -1,5 +1,5 @@
 /** How the parts are laid on the plate: which way up, for which printer, and whether they fit. */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Layers, TriangleAlert, WandSparkles } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, usePrinting } from '../printing/printing';
@@ -34,8 +34,8 @@ export function PrinterField({ testId }: { testId: string }) {
   );
 }
 
-export function AutoSection() {
-  const s = useModel(), { busy, health, splitting, now } = s, { mostParts, mostRange } = splitterDefaults.autoSplit, [most, setMost] = useState<number>(mostParts);
+export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
+  const s = useModel(), { busy, health, splitting, now } = s, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return null;
   const go = async (): Promise<void> => splitByItself(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id));
   return (
@@ -44,7 +44,7 @@ export function AutoSection() {
       {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : (
         <>
           <PrinterField testId="auto-printer" />
-          <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy} testId="auto-most" onCommit={(v) => setMost(v)} />
+          <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />
           <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health || now.parts.length >= most} data-testid="auto-go" onClick={() => void go()}><WandSparkles aria-hidden /> Split it</button>
           <p className="hint">{now.parts.length >= most ? 'There are already as many parts as allowed.' : 'Takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone. To take off single things, such as an apple or hair, click them under “Split off an object”.'}</p>
         </>

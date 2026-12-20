@@ -18,3 +18,5 @@ export { findScars, smoothSpots, spotAround, type SmoothSpot, makeRoom, repairPa
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, laid, layDown, wayOf, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
+
+export { jointPicks, colourGroups, cutColours } from './proposals';

@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { dot, hollowOf, reach, sizeFromFile } from './recipe';
@@ -25,6 +25,7 @@ const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.numbe
 const two = (v: number): number => Math.round(v * 100) / 100;
 
 export function ModelSplit() {
+  const [most, setMost] = useState<number>(splitterDefaults.autoSplit.mostParts);
   const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name);
   return (
     <section className="model-split" aria-label={`3D model ${name}`} data-testid="model-split">
@@ -35,7 +36,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><AutoSection /><AssistantSection /><ObjectSection /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -219,7 +220,7 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
   { way: 'flat', label: 'Top and bottom', from: 'From the bottom' },
 ];
 
-function ObjectSection() {
+function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -229,16 +230,30 @@ function ObjectSection() {
     stop.current?.focus();
   }, [choice, busy]);
   if (health && !health.ready) return null;
+  const full = !s.selected || s.hidden.includes(s.selected) || s.now.parts.length >= most;
   const blocked = !!busy || !health, on = choice && s.now.parts.length > 1 ? s.now.parts.find((p) => p.key === choice.part) : undefined;
   return (
     <Section kind="shape" icon={MousePointerClick} title="Split off an object" id="model-object">
       {!choosing ? (
         <>
+          <p className="hint">Find narrow joints or group similar colours on the selected part. These are estimates. Review the list before cutting.</p>
+          <button type="button" className="btn btn-main" data-testid="auto-joints" disabled={blocked || full} onClick={() => propose('joints', most)}>Split at joints</button>
+          <button type="button" className="btn btn-main" data-testid="auto-colour" disabled={blocked || full} onClick={() => propose('colour', most)}>Split by colour</button>
           <p className="hint">Take off an arm, an eye or something held in the hands, along its own edge.</p>
           <button type="button" className="btn btn-main" disabled={blocked} data-testid="model-choose" onClick={startChoosing}><MousePointerClick aria-hidden /> Choose an object</button>
         </>
+      ) : choice?.groups ? (
+        <>
+          <p className="hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.</p>
+          <ul className="choice-list">
+            {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
+          </ul>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(); }}>Make parts</button>
+          <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
+        </>
       ) : (
         <>
+          {choice?.limit && <p className="hint">These joints are estimates. Adjust the objects before you split them off.</p>}
           <p className="hint">{picks.length ? 'Click more to add it, or click something chosen to take it away.' : 'Click the object on the model. Without a mouse: go to the model, turn it with the arrow keys until the object is in the middle, and press Enter.'}</p>
           <p className="sr-only" role="status">{picks.length ? `${picks.length} chosen${on ? ` on ${partNamed(s, on)}` : ''}` : 'Nothing chosen'}</p>
           {picks.length > 0 && (

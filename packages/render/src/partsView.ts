@@ -44,7 +44,7 @@ export interface PartLink { between: readonly [string, string]; at: Vec3 }
 /** Parts as they lie on the plates: turned by the rows of `turn`, then moved to `at`. Plates by their middle. */
 export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, Vec3]; at: Vec3 }>; plates: readonly { x: number; y: number; widthMm: number; depthMm: number }[] }
 /** Triangles to show as chosen, and the line around them as pairs of points. */
-export interface ChosenShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
+export interface ChosenShape { tint?: Float32Array; positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
 /** A picture of the parts from one side: `way` points from them to the eye. `box`: only this square of it, as shares from its top left. */
 export interface Sight { way: Vec3; apart: number; only?: string; box?: readonly [number, number, number, number] | undefined }
@@ -252,8 +252,9 @@ export class PartsView {
       const area = new THREE.BufferGeometry(), line = new THREE.BufferGeometry();
       area.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
       area.setIndex(new THREE.BufferAttribute(shape.indices, 1));
+      if (shape.tint) area.setAttribute('color', new THREE.BufferAttribute(shape.tint, 3));
       line.setAttribute('position', new THREE.BufferAttribute(shape.edge, 3));
-      const fill = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.5, depthWrite: false }), rim = new THREE.LineBasicMaterial({ color: '#ffffff', depthWrite: false });
+      const fill = new THREE.MeshBasicMaterial({ color: shape.tint ? 0xffffff : colour, vertexColors: !!shape.tint, transparent: true, opacity: shape.tint ? 0.85 : 0.5, depthWrite: false }), rim = new THREE.LineBasicMaterial({ color: '#ffffff', depthWrite: false });
       fill.onBeforeCompile = rim.onBeforeCompile = before;
       this.choice.add(new THREE.Mesh(area, fill), new THREE.LineSegments(line, rim));
       this.choice.children.forEach((c, i) => { c.renderOrder = 4 + i; });

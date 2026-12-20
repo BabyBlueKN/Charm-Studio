@@ -1125,3 +1125,60 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(on).not.toBeChecked();
   });
 }
+
+test('review joints and colours before splitting the balls, undo each batch once', async ({ page }) => {
+  await start(page, 'light');
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  const parts = page.getByTestId('model-part');
+  await page.getByTestId('auto-joints').click();
+  await expect(page.getByTestId('choice')).toHaveCount(2);
+  await expect(parts).toHaveCount(0);
+  const first = page.getByTestId('choice').first(), size = await first.innerText();
+  // The rim can shrink before the widest point of the ball does.
+  let steps = 0;
+  while (await first.innerText() === size && steps < 6) {
+    await page.getByTestId('choice-smaller').first().click();
+    await expect(page.getByTestId('model-finding')).toHaveCount(0);
+    steps++;
+  }
+  expect(await first.innerText()).not.toBe(size);
+  for (let i = 0; i < steps; i++) await page.getByTestId('choice-larger').first().click();
+  await expect.poll(() => first.innerText()).toBe(size);
+  await page.getByTestId('split-off').click();
+  await expect(parts).toHaveCount(3);
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(0);
+  await page.getByTestId('auto-colour').click();
+  await expect(page.getByTestId('colour-part')).toHaveCount(3);
+  await expect(parts).toHaveCount(0);
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(3);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+  const files = Object.values(unzipSync(readFileSync(await download.path())));
+  expect(files).toHaveLength(3);
+  for (const file of files) {
+    expect(stlVolume(file)).toBeGreaterThan(0);
+    const v = new DataView(file.buffer, file.byteOffset, file.byteLength), edges = new Map<string, number>();
+    for (let t = 0; t < v.getUint32(80, true); t++) {
+      const points = [0, 1, 2].map((j) => [0, 1, 2].map((k) => v.getFloat32(96 + 50 * t + 12 * j + 4 * k, true)).join(','));
+      for (let i = 0; i < 3; i++) {
+        const edge = points[i]! + '/' + points[(i + 1) % 3]!;
+        edges.set(edge, (edges.get(edge) ?? 0) + 1);
+      }
+    }
+    expect([...edges].every(([edge, count]) => count === 1 && edges.get(edge.split('/').reverse().join('/')) === 1)).toBe(true);
+  }
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(0);
+  await page.getByTestId('auto-most').fill('2');
+  await page.getByTestId('auto-most').press('Enter');
+  await page.getByTestId('auto-joints').click();
+  await expect(page.getByTestId('choice')).toHaveCount(1);
+  await page.getByTestId('choose-stop').click();
+  await page.getByTestId('auto-colour').click();
+  await expect(page.getByTestId('colour-part')).toHaveCount(2);
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(2);
+  await expect(page.getByTestId('auto-joints')).toBeDisabled();
+  await expect(page.getByTestId('auto-colour')).toBeDisabled();
+});
