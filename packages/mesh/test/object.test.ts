@@ -158,3 +158,15 @@ describe('cutObject', () => {
     expect(() => cutObject(engine, m, new Uint8Array(m.indices.length / 3).fill(1))).toThrow('Everything is chosen');
   });
 });
+
+it('cuts a colour out although a speck of it lies far away on the rest, as on a painted model', () => {
+  const m = connect(ballOnBall()), mid = (t: number): number[] => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0));
+  const on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(mid(t)[2]! > 51));
+  // One painted triangle at the bottom of the large ball: a speck far from the small ball, which no cut there can take along.
+  let low = 0;
+  for (let t = 0; t < on.length; t++) if (mid(t)[2]! < mid(low)[2]!) low = t;
+  on[low] = 1;
+  const { parts } = cutObject(engine, m, on);
+  expect(parts.map((p) => p.chosen).sort()).toEqual([false, true]);
+  for (const p of parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
+});

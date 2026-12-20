@@ -139,7 +139,7 @@ describe('a smooth seam', () => {
 
   it('splits three colours along smooth seams', () => {
     const m = connect(sphere(R, 36)), second = unit([-1, 0.5, 0.4]), masks = [patch(m, 0.5), patch(m, 0.3, second)];
-    const parts = cutColours(engine, m, masks.map((on) => packChoice(m, on)), undefined, true);
+    const parts = cutColours(engine, m, masks.map((on) => packChoice(m, on)), undefined, undefined, true);
     expect(parts).toHaveLength(3);
     expectSound(m, parts);
     expect(roughness(parts[1]!.mesh, 0.5).lengthMm).toBeLessThan(1.04 * 2 * Math.PI * R * Math.sin(0.5));
@@ -147,7 +147,7 @@ describe('a smooth seam', () => {
 
   it('takes no longer on 400,000 triangles in three colours', () => {
     const m = connect(sphere(R, 316)), masks = [patch(m, 0.7), patch(m, 0.5, unit([-1, 0.5, 0.4]))].map((on) => packChoice(m, on));
-    const timed = (smooth: boolean): [number, ObjectPart[]] => { const start = performance.now(), parts = cutColours(engine, m, masks, undefined, smooth); return [performance.now() - start, parts]; };
+    const timed = (smooth: boolean): [number, ObjectPart[]] => { const start = performance.now(), parts = cutColours(engine, m, masks, undefined, undefined, smooth); return [performance.now() - start, parts]; };
     const [before] = timed(false), [after, parts] = timed(true);
     expect(m.indices.length / 3).toBeGreaterThan(390000);
     expect(parts).toHaveLength(3);

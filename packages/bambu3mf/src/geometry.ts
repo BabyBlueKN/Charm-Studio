@@ -75,7 +75,7 @@ export function geometryPackage(project: Project, meshes: [string, Mesh][], hand
     if (!remaining.delete(id)) throw new Error('Unexpected geometry');
     if (handles?.ids.includes(id)) continue;
     const n = project.nodes[id]!;
-    const group = n.kind === 'stamp' || n.kind === 'lockPart' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' ? 'A1' : 'Other';
+    const group = n.kind === 'stamp' || n.kind === 'lockPart' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' || (n.kind === 'primitive' && n.fitStep !== undefined) ? 'A1' : 'Other';
     const parts = groups.get(group) ?? [];
     parts.push({ name: n.name, mesh, colour: colourOf(project, id) });
     groups.set(group, parts);

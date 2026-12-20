@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { checkMesh, cleanSplit, connect, cutObject, hollowPart, loadEngine, pegParts, volume, wayOf, type CleanSizes, type CleanSplit, type Engine, type ObjectPart, type TriMesh } from '../src/index';
 import { triangleArea } from '../src/topology';
+import { overlapping } from '../src/cleanSplit';
+import { concat } from '../src/cut';
 import { TriTree } from '../src/tree';
 
 let engine: Engine;
@@ -23,6 +25,8 @@ const solid = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ nu
 /** A round body with a dome on its back. */
 const domed = (): Local => meshOf(engine.Manifold.sphere(25, 96).add(engine.Manifold.sphere(9, 64).translate([0, 0, 28])));
 const dome = (c: [number, number, number]): boolean => Math.hypot(...c) > 25.03;
+/** The same body with two domes, apart from each other. */
+const twice = (): Local => meshOf(engine.Manifold.sphere(25, 96).add(engine.Manifold.sphere(9, 64).translate([0, 0, 28])).add(engine.Manifold.sphere(9, 64).translate([28, 0, 0])));
 /** A body with a strip on its belly that stands out a little, 5 wide and 30 long. */
 const patched = (): Local => meshOf(engine.Manifold.sphere(1, 96).scale([18, 18, 30]).add(engine.Manifold.sphere(1, 96).scale([18, 18, 30]).intersect(engine.Manifold.cube([40, 5, 30], true).translate([20, 0, 0])).translate([1.2, 0, 0])));
 /** A body with a tail that ends in a cone. */
@@ -195,6 +199,48 @@ describe('a clean split', () => {
     expect(together(tail, end.clean.parts).overlapMm3).toBeLessThan(0.5);
   });
 
+  it('leaves a part that failed as it was cut, and lets nothing of the others into its place', () => {
+    // Two domes, each a part of its own. The first try is made to fail for the first dome: the second is made without it.
+    const m = twice(), cut = cutObject(engine, m, pick(m, dome)).parts;
+    expect(cut.map((p) => p.chosen)).toEqual([true, true, false]);
+    const usual = cleanSplit(engine, m, cut, SIZES), tries: number[][] = [];
+    expect(usual.failed).toBeNull();
+    expect(usual.parts.map((p) => p.connectors.length)).toEqual([1, 1, 0]);
+    expect(together(m, usual.parts).overlapMm3).toBeLessThan(0.02);
+    const again = cleanSplit(engine, m, cut, SIZES, null, (n, left) => (tries.push([n, ...left]), n === 1 ? 0 : undefined));
+    expect(tries).toEqual([[1], [2, 0]]);
+    expect(again.failed).toBeNull();
+    for (const p of again.parts) expect(sound(p.mesh)).toBe(true);
+    // The dome that failed is the very part that was cut, and is said to have no connector.
+    expect(again.parts[0]!.mesh).toBe(cut[0]!.mesh);
+    expect([again.parts[0]!.volumeMm3, again.parts[0]!.filled, again.parts[0]!.connectors, again.parts[0]!.why]).toEqual([cut[0]!.volumeMm3, false, [], 'unsafe']);
+    // The other is done as before, and the rest is made whole under it only.
+    expect(again.parts[1]!.connectors).toHaveLength(1);
+    expect(again.parts[1]!.filled).toBe(true);
+    expect(again.parts[2]!.filled).toBe(true);
+    // No two parts lie in one place, and nothing but the room around the one connector is missing.
+    for (let i = 0; i < 3; i++) for (let k = i + 1; k < 3; k++) expect(solid(again.parts[i]!.mesh).intersect(solid(again.parts[k]!.mesh)).volume()).toBeLessThan(0.01);
+    const t = together(m, again.parts);
+    expect(t.overlapMm3).toBeLessThan(0.02);
+    expect(t.missingMm3).toBeLessThan(together(m, usual.parts).missingMm3);
+  });
+
+  it('tries no more than three times, and then hands the parts back as they were cut', () => {
+    const m = twice(), cut = cutObject(engine, m, pick(m, dome)).parts;
+    // Each try fails for a part that has not failed yet: the longest way through.
+    let tries = 0;
+    const made = cleanSplit(engine, m, cut, SIZES, null, (n, left) => (tries = n, [0, 1].find((i) => !left.has(i)) ?? null));
+    expect(tries).toBe(3);
+    expect(made.failed).not.toBeNull();
+    expect(made.parts.map((p) => p.mesh)).toEqual(cut.map((p) => p.mesh));
+    expect(made.parts.map((p) => p.why)).toEqual(['unsafe', 'unsafe', null]);
+    expect(together(m, made.parts).overlapMm3).toBeLessThan(0.01);
+    // With none to blame the next try is without connectors, and that is the last.
+    tries = 0;
+    expect(cleanSplit(engine, m, cut, SIZES, null, (n) => (tries = n, null)).failed).not.toBeNull();
+    expect(tries).toBe(2);
+  });
+
   it('lets a part that was split off be hollow, and pegs leave it alone (S11)', () => {
     const tail = tailed(), { clean } = split(tail, pick(tail, (c) => c[0] > 30)), flame = clean.parts[0]!;
     const room = hollowPart(engine, flame.mesh, { wallMm: 1.2, solidMm: 0, leastMm3: 20, ridgeMm: 20 });
@@ -207,4 +253,35 @@ describe('a clean split', () => {
     for (const p of pegged.parts) expect(sound(p)).toBe(true);
     expect(volume(pegged.parts[0]!)).toBeGreaterThan(0);
   });
+});
+
+it('finds parts that a cut made lie in one another, not what the shells of the model already shared', () => {
+  const box = (at: [number, number, number], size: [number, number, number]) => engine.Manifold.cube(size).translate(at);
+  const plain = (m: Manifold): Local => { const q = m.getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
+  const both = (a: Local, b: Local): Local => concat([a, b]);
+  // One shell, cut in two: nothing shared.
+  const ball = engine.Manifold.sphere(20, 96), half = box([-30, -30, 0], [60, 60, 30]);
+  const top = meshOf(ball.intersect(half)), bottom = meshOf(ball.subtract(half));
+  expect(overlapping(engine, meshOf(ball), [bottom, top])).toBe(false);
+  // The top half with a 1 by 1 by 1 mm peg into the bottom one: made by the cut, found.
+  expect(overlapping(engine, meshOf(ball), [bottom, meshOf(ball.intersect(half).add(box([0, 0, -1], [1, 1, 1.5])))])).toBe(true);
+  // Two painted shells meeting on a curved seam, 0.004 mm into each other over the whole of it: as they were, so not the cut's doing.
+  const bowl = (lift: number) => engine.Manifold.cube([40, 40, 10]).refineToLength(0.8).warp((v) => { v[2] += lift + 0.006 * ((v[0] - 20) ** 2 + (v[1] - 20) ** 2); });
+  const low = plain(bowl(0)), high = plain(bowl(9.996)), whole = both(low, high);
+  const started = performance.now();
+  expect(overlapping(engine, whole, [low, high])).toBe(false);
+  expect(performance.now() - started).toBeLessThan(10_000);
+  // The same, with a peg going 1 mm from the upper shell into the lower: found.
+  expect(overlapping(engine, whole, [low, plain(bowl(9.996).add(box([20, 20, 9], [1, 1, 1.5])))])).toBe(true);
+  // The film the shells shared goes and a peg as large takes its place: as much shared as before, but in a new place, so found.
+  const under = plain(box([0, 0, 0], [50, 50, 10])), filmed = plain(box([1, 1, 9.996], [48, 48, 10]));
+  expect(overlapping(engine, both(under, filmed), [under, plain(box([1, 1, 10], [48, 48, 10]).add(box([20, 20, 8.976], [3, 3, 1.1])))])).toBe(true);
+  // Four blocks in a row, each 0.00008 mm into the next where the cut made them: 0.008 mm3 at each of three seams. Each pair is judged
+  // by itself, as after filling, so rounding along many seams does not add up to a collision; one seam twice as deep is found.
+  const row = plain(box([0, 0, 0], [40, 10, 10])), blocks = (deep: number[]) => [0, 1, 2, 3].map((i) => plain(box([10 * i, 0, 0], [10 + (deep[i] ?? 0), 10, 10])));
+  expect(overlapping(engine, row, blocks([0.00008, 0.00008, 0.00008]))).toBe(false);
+  expect(overlapping(engine, row, blocks([0.00008, 0.00012, 0.00008]))).toBe(true);
+  // A part that cannot be made a solid cannot be measured: never taken as fine.
+  const open = { ...top, indices: top.indices.slice(3) };
+  expect(() => overlapping(engine, meshOf(ball), [bottom, open])).toThrow(/could not be checked/);
 });

@@ -9,7 +9,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { cleanSplit, colourGroups, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import type { DrawnArea } from './recipe';
+import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -29,7 +30,8 @@ export interface Opened {
 export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array }
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
-export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number }[] }
+/** `shown`: how many points of each fault can be shown on the model (at most 200). */
+export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
 export interface Choice { at: Spot[]; of: number }
 export interface CutData {
@@ -45,6 +47,8 @@ export interface CutData {
 export interface Pick { triangle: number; step: number }
 export interface ChoiceData {
   groups?: ReturnType<typeof colourGroups>;
+  /** Of a split by colour: patches that come off with the part around them, and patches too small to be a part. */
+  notes?: GroupNotes;
   tint?: Float32Array;
   picks: (Pick & { steps: number; wideMm: number })[];
   positions: Float32Array;
@@ -67,6 +71,9 @@ export interface ObjectCutData {
   /** Of filling and connecting: objects left as they were cut, as they lie in the surface; why nothing could be changed, in words. */
   unfilled?: number;
   failed?: string | null;
+  /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
+  /** Colours that could not be cut out: their place in the list asked for, why, and their colour as painted. */
+  skipped?: { index: number; why: string }[];
 }
 /** `room`: the other parts that were changed, by the name they had. */
 export interface RepairData { part: PartData; addedMm3: number; room: { from: string; part: PartData; removedMm3: number }[] }
@@ -119,6 +126,30 @@ async function cutterOf(key: string): Promise<Cutter> {
 }
 
 /** The objects on the part being looked at. Worked out once, the first time one is asked for. */
+/** The colour of each triangle of a part, from the file: two corners of the same paint win at a hard edge. */
+function localColours(mesh: Mesh, rgb: Uint8Array): Uint8Array {
+  const local = new Uint8Array(mesh.indices.length);
+  mesh.source.forEach((s, t) => {
+    const from = Math.max(s, likeOf(s));
+    if (from < 0) return;
+    local.set(rgb.subarray(3 * from, 3 * from + 3), 3 * t);
+    // Two vertices of the same paint win. Averaging across a hard
+    // boundary invents a thin stripe of an entirely new colour.
+    if (look && 'colours' in look) {
+      const { colours } = look, { indices } = file!;
+      for (let j = 0; j < 3; j++) {
+        const a = 3 * indices[3 * from + j]!, b = 3 * indices[3 * from + (j + 1) % 3]!;
+        if (colours[a] === colours[b] && colours[a + 1] === colours[b + 1] && colours[a + 2] === colours[b + 2]) {
+          local.set(colours.subarray(a, a + 3), 3 * t);
+          break;
+        }
+      }
+    }
+  });
+  return local;
+}
+/** Where the check found each kind of fault, as it was opened. */
+let found = new Map<MeshIssueKind, Vec3[]>();
 interface Objects { mesh: Mesh; tree: RegionTree; /** Regions with their edge made smooth, as they were asked for. */ tidy: Map<number, Uint8Array> }
 let objects: Objects | null = null;
 async function objectsOf(key: string): Promise<Objects> {
@@ -251,7 +282,30 @@ const api = {
 
   async check(): Promise<Health> {
     const h = checkMesh(await ready(), part('0'));
-    return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count })) };
+    found = new Map(h.issues.map((i) => [i.kind, i.at]));
+    return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count, at }) => ({ kind, count, shown: at.length })) };
+  },
+  /** Rough places of the model as it was opened, worst first, each as its triangles and as a place to show. */
+  rough(): { places: PlaceData[]; triangles: number[][]; roughMm: number[] } {
+    const mesh = part('0'), { positions: q, indices: x } = mesh, list = findRough(mesh);
+    return {
+      triangles: list.map((r) => r.triangles),
+      roughMm: list.map((r) => r.roughMm),
+      places: list.map((r, id) => {
+        const positions = new Float32Array(9 * r.triangles.length);
+        r.triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) { const v = 3 * x[3 * t + c]!; positions.set(q.subarray(v, v + 3), 9 * i + 3 * c); } });
+        return placeOf({ id, centre: r.centre, areaMm2: r.areaMm2, face: { positions, indices: Uint32Array.from({ length: 3 * r.triangles.length }, (_, i) => i) } });
+      }),
+    };
+  },
+  /** Where the check found one kind of fault on the model as it was opened: the surface around each point, near points as one place. */
+  marks(kind: MeshIssueKind, aroundMm: number): PlaceData[] {
+    const mesh = part('0'), { positions: q, indices: x } = mesh;
+    return placesAround(mesh, found.get(kind) ?? [], aroundMm).map((triangles, id) => {
+      const positions = new Float32Array(9 * triangles.length), centre: Vec3 = [0, 0, 0];
+      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) { const v = 3 * x[3 * t + c]!; positions.set(q.subarray(v, v + 3), 9 * i + 3 * c); for (let k = 0; k < 3; k++) centre[k]! += q[v + k]! / (3 * triangles.length); } });
+      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(q, x, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
+    });
   },
 
   /** The places the plane goes through, largest first: quick, to follow the slider. The cut looks for itself. */
@@ -282,26 +336,9 @@ const api = {
   async byColour(key: string, limit: number): Promise<ChoiceData> {
     const mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb) throw new Error('This model has no colours. Try splitting at joints.');
-    const local = new Uint8Array(mesh.indices.length);
-    mesh.source.forEach((s, t) => {
-      const from = Math.max(s, likeOf(s));
-      if (from < 0) return;
-      local.set(rgb.subarray(3 * from, 3 * from + 3), 3 * t);
-      // Two vertices of the same paint win. Averaging across a hard
-      // boundary invents a thin stripe of an entirely new colour.
-      if (look && 'colours' in look) {
-        const { colours } = look, { indices } = file!;
-        for (let j = 0; j < 3; j++) {
-          const a = 3 * indices[3 * from + j]!, b = 3 * indices[3 * from + (j + 1) % 3]!;
-          if (colours[a] === colours[b] && colours[a + 1] === colours[b + 1] && colours[a + 2] === colours[b + 2]) {
-            local.set(colours.subarray(a, a + 3), 3 * t);
-            break;
-          }
-        }
-      }
-    });
+    const local = localColours(mesh, rgb);
     const { project, filaments } = splitterDefaults;
-    const groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm);
+    const notes: GroupNotes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
     if (groups.length < 2) throw new Error('Only one colour covers enough of this part. Try splitting at joints.');
     const positions = new Float32Array(mesh.indices.length * 3), tint = new Float32Array(positions.length);
     const indices = mesh.indices.map((v, i) => {
@@ -314,7 +351,7 @@ const api = {
         if (yes) for (let i = 0; i < 3; i++) tint.set(linear, 9 * t + 3 * i);
       });
     }
-    return Comlink.transfer({ groups, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
+    return Comlink.transfer({ groups, notes, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
   },
 
   /** Changes what is chosen on a part. A click on something chosen takes it away again. */
@@ -365,7 +402,8 @@ const api = {
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+    const skipped: { index: number; why: string }[] = [];
+    const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
     const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
@@ -377,7 +415,8 @@ const api = {
         ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down } }),
       };
     });
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }) }, made.flatMap(buffersOf));
+    // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
+    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */
@@ -428,11 +467,23 @@ const api = {
       return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(mesh.positions, mesh.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
     }) };
   },
-  /** Makes spots of a part smooth. It is called like the first part of a cut. */
-  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean): Promise<{ part: PartData; addedMm3: number }> {
-    const engine = await ready(), mesh = part(key);
+  /** What a loop drawn on a part goes around, as one place. */
+  area(key: string, { eye, ways }: DrawnArea): { places: PlaceData[] } {
+    // The same choice as the smoothing makes, on the finer surface: what is shown is what is made smooth.
+    const shown = loopArea(part(key), { eye, ways });
+    if (!shown) throw new Error('The loop goes around nothing of the model. Draw it around a place on the surface.');
+    return { places: [placeOf({ id: 0, centre: shown.centre, areaMm2: shown.areaMm2, face: { positions: shown.positions, indices: shown.indices } })] };
+  },
+  /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
+  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {
+    const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
-    const r = smoothSpots(engine, mesh, { spots, keepColours }, await (triangleColours ??= coloursByTriangle()));
+    // A saved step that names triangles the part does not have was saved for another part: nothing is changed.
+    if (triangles?.some((t) => t >= mesh.source.length)) throw new Error('This step does not fit the part any more, so nothing was made smooth.');
+    const chosen = triangles && new Uint8Array(mesh.source.length);
+    for (const t of triangles ?? []) chosen![t] = 1;
+    // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
+    const r = chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours);
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));

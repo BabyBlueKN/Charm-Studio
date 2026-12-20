@@ -13,10 +13,10 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
-import type { NoPeg } from '@charm-studio/mesh';
+import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import { cleanWords } from './clean';
+import { cleanWords, skippedWords } from './clean';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
@@ -85,6 +85,13 @@ export interface ModelState {
   mend: { floors: number[] } | null;
   /** Spots being chosen to be made smooth: a click adds one. They are the `places`. */
   spots: { triangle: number; radiusMm: number }[] | null;
+  /** While choosing spots: a loop is drawn around the place instead (`drawing around`), and the place it went around (`area`, the one place). */
+  /** `finding`: a loop was drawn and what it goes around is still being worked out. */
+  around: { area: DrawnArea | null; finding?: boolean } | null;
+  /** Where the check found one kind of fault, shown on the model: they are the `places`. */
+  marking: MeshIssueKind | 'rough' | null;
+  /** Rough places of the model as it was opened, worst first; null while they are looked for. */
+  rough: { places: PlaceData[]; triangles: number[][]; roughMm: number[]; failed?: boolean } | null;
   /** How far around the next click, mm. */
   spotMm: number;
   /** Pegs that join the parts again, as the user wants them. */
@@ -110,10 +117,10 @@ export interface ModelState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
@@ -136,25 +143,31 @@ let session = 0, lastSession = 0;
 /** The model that was open when another file was chosen. It comes back when that file cannot be opened. */
 let before: { desk: Desk; session: number; state: ModelState } | null = null;
 
+/** The model's worker is gone: closed, or stopped by the browser. */
+class Lost extends Error {}
 function newDesk(): Desk {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'model' });
   let fails!: (e: Error) => void;
   const lost = new Promise<never>((_, reject) => { fails = reject; });
   lost.catch(() => undefined);
-  const end = (why = new Error('This model was closed.')): void => {
+  const end = (why: Error = new Lost('This model was closed.')): void => {
     worker.terminate();
     fails(why);
   };
-  worker.onerror = () => end(new Error('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
+  worker.onerror = () => end(new Lost('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
   return { api: Comlink.wrap<ModelWorkerApi>(worker), lost, end };
 }
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
+/** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
+// The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
+const BROKEN = /unreachable|aborted\(|memory access out of bounds|table index is out of bounds|allocation failed|out of memory/i;
+const fatal = (e: unknown): boolean => e instanceof Lost || (e instanceof Error && BROKEN.test(e.message));
 const words = (e: unknown): string => (e instanceof Error ? (OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
 function fail(e: unknown): void {
   // After that the cutting library cannot be used again.
-  if (e instanceof Error && /unreachable|aborted\(/i.test(e.message)) desk?.end(new Error(`${words(e)} Close it and open it again.`));
+  if (fatal(e) && !(e instanceof Lost)) desk?.end(new Lost(`${words(e)} Close it and open it again.`));
   set({ busy: null, problem: words(e) });
 }
 
@@ -184,6 +197,8 @@ export async function openKeptModel(id: string): Promise<void> {
 let adding: Promise<void> = Promise.resolve();
 /** What a model was when it was closed before its file was written. */
 let closedEarly: { session: number; recipe: Recipe; about: string } | null = null;
+/** While the size is being changed: the steps as they were before, which are kept if the change fails and the model is closed. */
+let lastGood: Recipe | null = null;
 
 async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, recipe: Recipe | null): Promise<void> {
   const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
@@ -217,6 +232,14 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       try {
         made = !(await make(step, 0));
       } catch (e) {
+        // The cutting library itself failed (out of memory) or its worker is gone: the model is closed, so nothing can change what is
+        // stored, and all its steps stay stored as they were for the next time it is opened.
+        if (fatal(e)) {
+          if (!mine()) return;
+          remaking = 0;
+          toast(`${words(e)} The model was closed; its cuts stay stored. Open it again, perhaps after closing other tabs.`, 'error', 10000);
+          return giveUp();
+        }
         console.warn('A kept cut could not be made again:', e);
       }
       if (!mine()) return;
@@ -236,6 +259,11 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (get().phase === 'opening') {
       giveUp();
       toast(words(e), 'error', 8000);
+    } else if (fatal(e)) {
+      // Broken while the model was being made ready (its check, its kept cuts): closed, so nothing can change what is stored.
+      remaking = 0;
+      toast(`${words(e)} The model was closed; its cuts stay stored. Open it again, perhaps after closing other tabs.`, 'error', 10000);
+      giveUp();
     } else fail(e);
   }
 }
@@ -258,6 +286,8 @@ async function add(fileName: string, data: ArrayBuffer, name: string, me: number
 async function settle(tallMm: number, turns: number): Promise<boolean> {
   const info = get().info!, me = session, high = info.size[turns % 2 ? 1 : 2]!;
   if (!(high > 0)) throw new Error('This model is flat. Only models with a height can be split.');
+  // From here on the model in view changes: a failure after this leaves it half changed.
+  settling = true;
   ready = null;
   asked++;
   set({ ...IDLE, busy: get().phase === 'open' ? 'Changing the size…' : 'Opening the model…', health: null });
@@ -269,20 +299,37 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   set({ phase: 'open', tallMm, turns, now: { parts: [partOf(d, [0, 0, 0], 1)], cuts: [] }, past: [], future: [], hidden: [], selected: d.key, kept: [], busy: 'Looking for faults…' });
   const health = await ask((a) => a.check());
   if (me !== session) return false;
-  set({ health, busy: null });
+  set({ health, busy: null, rough: null });
+  // Rough surface takes longer to find: it comes when it is found, and the model can be used meanwhile.
+  if (health.ready) void ask((a) => a.rough()).then((rough) => { if (me === session && get().health === health) set({ rough }); }, () => { if (me === session && get().health === health) set({ rough: { places: [], triangles: [], roughMm: [], failed: true } }); });
   return true;
 }
 
+/** Set once `settle` starts to change the model in view. */
+let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
 export async function resizeModel(tallMm: number, turns: number): Promise<void> {
-  if (get().busy || get().now.cuts.length) return;
+  if (get().busy || get().now.cuts.length || !desk) return;
   const me = session;
-  // Cuts that could not be made again belong to the old size.
-  set({ rest: [] });
+  lastGood = recipeNow();
+  settling = false;
   try {
-    if (await settle(tallMm, turns)) keep();
+    // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
+    if (await settle(tallMm, turns)) {
+      lastGood = null;
+      set({ rest: [] });
+      keep();
+    }
   } catch (e) {
-    if (me === session) fail(e);
+    if (me !== session) return;
+    // Refused before anything changed (such as a flat model): the model stays as it was, and that is said.
+    if (!settling && !fatal(e)) {
+      lastGood = null;
+      return void set({ problem: words(e) });
+    }
+    // Failed half way, the model would have its new size and the old steps still waiting: it is closed instead, and what is stored stays.
+    toast(`${words(e)} The model was closed; it stays stored as it was. Open it again${fatal(e) ? ', perhaps after closing other tabs' : ''}.`, 'error', 10000);
+    giveUp();
   }
 }
 
@@ -295,7 +342,8 @@ const mayLose = (): boolean => {
 function giveUp(): void {
   clearTimeout(looking);
   const s = get();
-  if (s.phase === 'open' && !s.id && !s.unsaved) closedEarly = { session, recipe: recipeNow(), about: aboutNow() };
+  if (s.phase === 'open' && !s.id && !s.unsaved) closedEarly = { session, recipe: lastGood ?? recipeNow(), about: aboutNow() };
+  lastGood = null;
   desk?.end();
   const back = s.phase === 'opening' ? before : null;
   before = null;
@@ -303,7 +351,10 @@ function giveUp(): void {
   session = back?.session ?? ++lastSession;
   ready = null;
   asked++;
-  set(back ? { ...back.state, finding: null, inView: s.inView } : NOTHING);
+  // A loop that was still being worked out when the model was left: its answer is gone.
+  // So are places still being found to show: no answer comes for them any more.
+  const marksGone = !!back?.state.marking && back.state.places === null;
+  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area }, ...(marksGone && { marking: null }) } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
 }
 export function closeModel(): void {
@@ -375,7 +426,10 @@ useModel.subscribe((s, was) => {
 });
 
 export function togglePlace(id: number): void {
-  const { kept, places, busy, spots, selected } = get();
+  const { kept, places, busy, spots, selected, around, marking } = get();
+  if (marking) return;
+  // The place goes, and an answer for the loop that comes later is not taken.
+  if (around) return void (busy || (asked++, set({ around: { area: null }, places: [] })));
   if (spots && selected) return void showSpots(selected, spots.filter((_, i) => i !== id), null);
   if (!places || (places.length < 2 && !get().mend) || busy) return;
   set({ kept: kept.includes(id) ? kept.filter((k) => k !== id) : [...kept, id], problem: null });
@@ -578,19 +632,90 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
     }
   });
 }
+/** Shows where the check found one kind of fault, or nothing again. */
+export function showMarks(kind: MeshIssueKind | 'rough' | null): void {
+  const s = get(), me = session, turn = ++asked;
+  if (s.busy) return;
+  if (!kind || s.marking === kind) return void set({ ...IDLE });
+  // What the check found is on the model as it was opened: once it is cut or changed, the places would be shown in the wrong spot.
+  if (s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
+  if (kind === 'rough') return void set({ ...IDLE, marking: kind, places: s.rough?.places ?? [] });
+  // No places yet while they are found (`null`); none found is said as that.
+  set({ ...IDLE, marking: kind, places: null });
+  void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm)).then((places) => {
+    if (me === session && turn === asked && get().marking === kind) set({ places });
+  }, (e: unknown) => {
+    if (me !== session || turn !== asked) return;
+    // Only its own state goes: something else may be busy meanwhile (saving the parts). A broken worker ends all of it.
+    if (fatal(e)) return void (set({ marking: null, places: null }), fail(e));
+    set({ marking: null, places: null, problem: words(e) });
+  });
+}
+/** Draws a loop around the place to be made smooth, instead of clicking spots; or clicks spots again. What was chosen goes. */
+export function drawAround(on: boolean): void {
+  const s = get();
+  if (!s.spots || s.busy) return;
+  asked++;
+  set({ spots: [], places: [], kept: [], around: on ? { area: null } : null, problem: null });
+}
+/** A new loop was drawn: the last place no longer counts, and an answer for it that comes later is not taken. */
+export function loopStarted(): void {
+  if (!get().around || get().busy) return;
+  asked++;
+  set({ around: { area: null }, places: [], kept: [], problem: null });
+}
+/** What a loop drawn around a place of a part goes around. A new loop takes the place of the last. */
+export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
+  if (!get().around || get().busy) return;
+  // The last loop goes at once: until the new one is worked out nothing can be made smooth, and an answer for the last one is not taken.
+  const me = session, turn = ++asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways };
+  set({ around: { area: null, finding: true }, places: [], kept: [], problem: null });
+  spotLine = spotLine.then(async () => {
+    if (!still()) return unfound(turn);
+    try {
+      const r = await ask((a) => a.area(part, area));
+      if (still()) set({ selected: part, places: r.places, kept: [], around: { area }, problem: null });
+      else unfound(turn);
+    } catch (e) {
+      if (still()) set({ around: { area: null }, problem: words(e) });
+      else unfound(turn);
+    }
+  });
+}
+/** The answer for the last loop came while something else was being done (a save): it is not taken, and nothing is said to be still found. */
+function unfound(turn: number): void {
+  const a = get().around;
+  if (turn === asked && a?.finding) set({ around: { area: null } });
+}
 /** Another size for all the spots, and for the next one. */
 export function setSpotSize(radiusMm: number): void {
   const { spots, selected } = get();
   set({ spotMm: radiusMm });
   if (spots?.length && selected) showSpots(selected, spots.map((s) => ({ ...s, radiusMm })), null);
 }
+/** Makes all the rough places the check found smooth. Only on the model as it was opened: a cut makes other triangles. */
+export async function smoothRough(keepColours: boolean): Promise<void> {
+  const s = get(), me = session, triangles = [...new Set(s.rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
+  if (!triangles.length || s.busy || s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
+  cutting = me;
+  set({ ...IDLE, busy: 'Making it smooth…', problem: null });
+  try {
+    await make({ part: '0', smooth: { spots: [], triangles, keepColours } }, 0);
+    if (me === session) done('0');
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
 export async function smoothModel(keepColours: boolean): Promise<void> {
   const s = get(), me = session;
-  if (!s.spots?.length || !s.selected || s.busy) return;
+  const area = s.around?.area;
+  if (!(s.spots?.length || area) || !s.selected || s.busy) return;
   cutting = me;
   set({ busy: 'Making it smooth…', problem: null });
   try {
-    await make({ part: s.selected, smooth: { spots: s.spots, keepColours } }, 0);
+    await make({ part: s.selected, smooth: area ? { spots: [], area, keepColours } : { spots: s.spots!, keepColours } }, 0);
     if (me === session) done(s.selected);
   } catch (e) {
     if (me === session) fail(e);
@@ -630,13 +755,19 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const also = new Map<string, ModelPart>();
   if ('object' in step) {
     const clean = step.fill !== undefined || step.connector ? { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm } : null;
-    const { parts, blocked, unfilled, failed } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage)));
+    const { parts, blocked, unfilled, failed, skipped } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
     stored = step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
     if (clean) {
       said = cleanWords(parts.filter((p) => p.chosen).map((p) => p.clean), clean.fill, clean.kind !== 'none', unfilled ?? 0, failed ?? null);
       warn = !!failed;
+    }
+    if (skipped?.length) {
+      // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colour the list showed for them.
+      const shown = get().choice?.groups, same = shown && Array.isArray(step.object) && shown.length === step.object.length + 1;
+      said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, ...(same && shown[k.index + 1] && { rgb: shown[k.index + 1]!.rgb }) })))}`;
+      warn = true;
     }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
     const base = parts.find((p) => !p.chosen)!;
@@ -653,11 +784,11 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     said = more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`;
     made = [partOf(r.part, old.way, old.number)];
   } else if ('smooth' in step) {
-    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours));
+    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles));
     if (me !== session) return null;
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
-    said = `${step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
+    said = `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
   } else if ('repair' in step) {
     const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
     if (me !== session) return null;
@@ -978,7 +1109,8 @@ export function keep(): void {
   const { id, now, rest } = get();
   if (!id) return;
   // While cuts are being made again, the list already says how many parts there are.
-  const recipe = recipeNow(), about = rest.length ? {} : { about: aboutNow() };
+  // While a change of size is checked, what is stored stays the steps from before it: kept only once the new size is sure.
+  const recipe = lastGood ?? recipeNow(), about = rest.length ? {} : { about: aboutNow() };
   const still = (): boolean => get().id === id;
   saving = saving.then(async () => {
     const kept = await modelLibrary.keep(id, recipe, about);

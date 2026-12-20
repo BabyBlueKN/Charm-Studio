@@ -5,9 +5,10 @@
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
+import { DrawnLoop } from './loop';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
-import { toTriangle } from './tree';
+import { toTriangle, TriTree } from './tree';
 import { likeOf, madeLike, MeshError, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
 export interface RepairSizes {
@@ -16,7 +17,7 @@ export interface RepairSizes {
   /** How wide the strip around a cut face is that is made new with it, mm. */
   aroundMm: number;
 }
-export interface RepairResult { mesh: Local; /** Can be less than nothing: a bump goes too. */ addedMm3: number; newTriangles: number }
+export interface RepairResult { mesh: Local; /** Can be less than nothing: a bump goes too. */ addedMm3: number; newTriangles: number; /** Of an area made smooth: what was chosen, before the strip around it, mm2. */ areaMm2?: number }
 
 /** More triangles than this would only make it slow: the new skin is smooth. */
 const MOST_TRIANGLES = 8000;
@@ -131,6 +132,97 @@ export function smoothSpots(engine: Engine, part: Local, { spots, keepColours }:
   return renew(engine, part, fine, around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this spot');
 }
 
+/** A loop drawn on the screen around a place: where the view is from, and the way from there through each point of the loop, both in the part's own place. */
+export interface SmoothLoop { eye: Vec3; ways: readonly Vec3[] }
+
+/**
+ * Makes an area of the surface smooth: it is made new, carried on from the surface around it, and a strip around it blends in. For a long
+ * rough place, such as a crease along an ear, where round spots would also take what lies beside it. The area is what is seen inside a
+ * `loop` drawn around it, or, without a loop, the triangles `chosen` (a 1 for each). `keepColours`: what was painted there stays.
+ *
+ * A loop is looked at again after the triangles under it are divided: on a model of large triangles, such as a box, only what lies in
+ * the loop is made new, not the whole of each triangle it touches. Triangles in `chosen` are taken whole, as they were asked for.
+ */
+export function smoothArea(engine: Engine, part: Local, { chosen, loop, keepColours }: { chosen?: ArrayLike<number>; loop?: SmoothLoop; keepColours: boolean }, colours?: Uint8Array | null): RepairResult {
+  // Cut faces stay as they are, under a loop too.
+  const marked = loop ? underLoop(part, loop) : { ...part, mark: Uint8Array.from(part.source, (s, t) => (s === -1 ? KEEP : chosen?.[t] ? FILL : 0)) };
+  if (!marked.mark.includes(FILL)) throw new MeshError('bad-pick', loop ? 'Draw around a place on the surface of the model itself, not on a face made by a cut.' : 'None of these places is on the surface of the model itself any more, so nothing was made smooth.');
+  const areaMm2 = filled(marked), around = stripAround(areaMm2);
+  return { ...renew(engine, part, finer(marked, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this area'), areaMm2 };
+}
+
+/**
+ * What `smoothArea` would make new under a loop, to be shown before it is done: the very triangles, each with its own three points, how
+ * much they cover and where their middle is. Null when nothing of the surface is under the loop. Both go the same way to it, so what is
+ * shown is what is made smooth.
+ */
+export function loopArea(part: Local, loop: SmoothLoop): { positions: Float32Array; indices: Uint32Array; areaMm2: number; centre: Vec3 } | null {
+  const { positions: p, indices: x, mark } = underLoop(part, loop), chosen: number[] = [];
+  mark.forEach((m, t) => { if (m === FILL) chosen.push(t); });
+  if (!chosen.length) return null;
+  const positions = new Float32Array(9 * chosen.length), centre: Vec3 = [0, 0, 0];
+  let areaMm2 = 0;
+  chosen.forEach((t, i) => {
+    const a = triangleArea(p, x, t);
+    areaMm2 += a;
+    for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) centre[k]! += (a * (positions[9 * i + 3 * c + k] = p[3 * x[3 * t + c]! + k]!)) / 3;
+  });
+  // Triangles of no size have no say in where the middle is; with nothing but those, it is the middle of their points.
+  if (areaMm2 > 0) for (let k = 0; k < 3; k++) centre[k]! /= areaMm2;
+  else for (let k = 0; k < 3; k++) centre[k] = positions.reduce((n, v, i) => (i % 3 === k ? n + v : n), 0) / (3 * chosen.length);
+  return { positions, indices: Uint32Array.from({ length: 3 * chosen.length }, (_, i) => i), areaMm2, centre };
+}
+/** The strip around an area that blends in, mm: at least and at most. */
+const AREA_STRIP_MM = [0.5, 5] as const;
+/** Dividing under a loop halves the longest triangles each time; a box of 10 m is down to a quarter of a millimetre well before this. */
+const MOST_HALVINGS = 24;
+
+/** The area of the faces to be made new, mm2. */
+function filled({ positions, indices, mark }: Marked): number {
+  let area = 0;
+  mark.forEach((m, t) => { if (m === FILL) area += triangleArea(positions, indices, t); });
+  return area;
+}
+/** The strip around an area that blends in: as wide as around a round spot of the same size. */
+function stripAround(areaMm2: number): number {
+  return Math.min(AREA_STRIP_MM[1], Math.max(AREA_STRIP_MM[0], (Math.sqrt(areaMm2 / Math.PI) * (1 - CORE)) / CORE));
+}
+
+/**
+ * The part with what is seen inside a loop marked to be made new, its triangles divided there until they are small beside the loop and its
+ * strip. Nothing moves, and nothing far from the loop is divided. The one way from a loop to an area: for showing it and for making it new.
+ */
+function underLoop(part: Local, { eye, ways }: SmoothLoop): Marked {
+  const view = new DrawnLoop(eye, ways), tree = new TriTree(part.positions, part.indices);
+  // Marked while dividing: what has to be small. To begin with what is seen first through the loop, however large and wherever its middle is.
+  // Cut faces stay as they are.
+  let fine: Marked = { ...part, mark: Uint8Array.from(part.source, (s) => (s === -1 ? KEEP : 0)) };
+  for (const t of view.first(tree)) if (fine.mark[t] !== KEEP) fine.mark[t] = FILL;
+  for (let round = 0; ; round++) {
+    // Dividing moves nothing, so the tree of the part as it came still says what is hidden. Pits can wait until the triangles are small.
+    const { positions: p, indices: x, mark } = fine, seen = view.seen(fine, tree, { pitRounds: 0 });
+    let area = 0, longest = 0;
+    for (let t = 0; t < mark.length; t++) {
+      if (mark[t] === KEEP) continue;
+      if (seen[t]) area += triangleArea(p, x, t);
+      // Of a triangle that was under the loop, the pieces that still are.
+      mark[t] = seen[t] || (mark[t] === FILL && view.touches(fine, t)) ? FILL : 0;
+      if (mark[t] === FILL) for (let k = 0; k < 3; k++) {
+        const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!;
+        longest = Math.max(longest, Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!));
+      }
+    }
+    // As small as `finer` wants them for an area of this size. While they are large the area is a guess; it settles as they get smaller.
+    const around = stripAround(area), small = Math.max(around / 2, Math.sqrt(area) / 60);
+    if (longest <= small || round >= MOST_HALVINGS) break;
+    fine = finer(fine, around, Math.max(small, longest / 2));
+  }
+  // Only now are the triangles small enough to say which lie within.
+  const seen = view.seen(fine, tree);
+  fine.mark.forEach((m, t) => { if (m !== KEEP) fine.mark[t] = seen[t] ? FILL : 0; });
+  return fine;
+}
+
 /** Makes the marked faces and the strip around them new, and checks what comes out. */
 function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string): RepairResult {
   const patch = new Patch(marked, aroundMm);
@@ -179,12 +271,11 @@ function fromCut({ positions: p, indices: x, mark }: Marked, most: number): Floa
 
 /**
  * The same surface with small triangles beside the cut faces: a long one would take the new skin far beyond its strip. Triangles are only
- * ever halved across their longest side, so that they do not get thinner, and the dividing comes to an end.
+ * ever halved across their longest side, so that they do not get thinner, and the dividing comes to an end. `longest`: the longest side
+ * that is left there.
  */
-function finer(part: Marked, around: number): Marked {
-  let area = 0;
-  part.mark.forEach((m, t) => { if (m === FILL) area += triangleArea(part.positions, part.indices, t); });
-  const longest = Math.max(around / 2, Math.sqrt(area) / 60), { positions: p, indices: x, source, mark } = part;
+function finer(part: Marked, around: number, longest = Math.max(around / 2, Math.sqrt(filled(part)) / 60)): Marked {
+  const { positions: p, indices: x, source, mark } = part;
   // Most of a large model is far from the place: only the piece around it is gone through, unless the dividing runs out of that piece.
   const far = fromCut(part, 4 * (around + longest)), near: number[] = [];
   for (let t = 0; t < source.length; t++) if ([0, 1, 2].some((k) => far[x[3 * t + k]!]! < Infinity)) near.push(t);

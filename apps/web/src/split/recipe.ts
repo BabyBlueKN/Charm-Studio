@@ -23,8 +23,13 @@ export type ConnectorChoice = (typeof CONNECTORS)[number];
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
 /** A part made whole where something was cut off it. `places`: which of the places that `findScars` gives. `fit`: the other parts make room for what it gained. */
 export interface RepairStep { part: string; repair: { places: number[]; aroundMm: number; fit: boolean } }
-/** Spots of a part made smooth, each around the middle of one of its triangles. `keepColours`: what was painted there stays. */
-export interface SmoothStep { part: string; smooth: { spots: { triangle: number; radiusMm: number }[]; keepColours: boolean } }
+/** A loop drawn around a place of a part: the eye and the ways from it through the loop, in the part's own place. */
+export interface DrawnArea { eye: [number, number, number]; ways: [number, number, number][] }
+/**
+ * Spots of a part made smooth, each around the middle of one of its triangles, or the place a loop was drawn around (`area`, then no
+ * spots). `keepColours`: what was painted there stays.
+ */
+export interface SmoothStep { part: string; smooth: { spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; /** Found rough by the check: these triangles of the part. */ triangles?: number[]; keepColours: boolean } }
 /** Pegs that join the parts again. They are not a step: they follow from the parts. */
 export interface PegChoice { on: boolean; gapMm: number }
 /** Parts made hollow inside, by part. Not a step either: cuts always go through solid parts, and the rooms are made at the end. */
@@ -55,13 +60,25 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.connector === undefined || ((CONNECTORS as readonly unknown[]).includes(c.connector?.kind) && Number.isFinite(c.connector.gapMm) && c.connector.gapMm >= gapLeast && c.connector.gapMm <= gapMost))
     && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)); // a deeper cut is its own way: never with these
   const object = (c: ObjectStep): boolean => {
-    if (!clean(c)) return false;
+    // A split made on a lighter copy (a trial that was taken out) cannot be made again the same: the steps after it would land elsewhere.
+    if (!clean(c) || 'lighter' in c) return false;
     if (Array.isArray(c.object)) return c.object.length > 0 && c.object.length < splitterDefaults.autoSplit.mostRange[1] && c.object.every(mask) && c.deeper === undefined;
     return mask(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
   };
   const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
   const repair = (c: RepairStep): boolean => c.repair?.aroundMm > 0 && Number.isFinite(c.repair.aroundMm) && typeof c.repair.fit === 'boolean' && Array.isArray(c.repair.places) && c.repair.places.length > 0 && c.repair.places.every((i) => Number.isInteger(i) && i >= 0);
-  const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && c.smooth.spots.length > 0 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
+  const three = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => Number.isFinite(x));
+  // A way is a direction: one of no length points nowhere.
+  const way = (v: unknown): boolean => three(v) && Math.hypot(...(v as number[])) > 1e-6;
+  // All ways of a loop look the same way from the eye: one turned back could not be seen on the screen, so the loop is damaged.
+  // The same rule as the geometry's (DrawnLoop in packages/mesh/src/loop.ts), so a loop that was made smooth is read back.
+  const facing = (ways: number[][]): boolean => {
+    const unit = ways.map((w) => w.map((v) => v / Math.hypot(...w))), mid = [0, 1, 2].map((k) => unit.reduce((n, w) => n + w[k]!, 0)), l = Math.hypot(...mid);
+    return l > 1e-6 && unit.every((w) => w.reduce((n, v, k) => n + v * mid[k]!, 0) / l > 1e-9);
+  };
+  const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(way) && facing(a.ways));
+  const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isSafeInteger(i) && i >= 0));
+  const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;

@@ -12,6 +12,34 @@ export function connectorLine(c: PartClean): string {
   return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}`;
 }
 
+/** A plain name for a colour, as people say it: for a colour part that has no number any more once the parts are made. */
+export function colourName([r, g, b]: readonly number[]): string {
+  const [R, G, B] = [r!, g!, b!].map((v) => v / 255) as [number, number, number], hi = Math.max(R, G, B), lo = Math.min(R, G, B), light = (hi + lo) / 2, d = hi - lo;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * light - 1));
+  if (light < 0.15) return 'black';
+  if (sat < 0.18) return light > 0.85 ? 'white' : 'grey';
+  const hue = d === 0 ? 0 : hi === R ? (60 * ((G - B) / d) + 360) % 360 : hi === G ? 60 * ((B - R) / d) + 120 : 60 * ((R - G) / d) + 240;
+  if ((hue >= 15 && hue < 45) && light < 0.4) return 'brown';
+  return hue < 15 || hue >= 340 ? 'red' : hue < 45 ? 'orange' : hue < 70 ? 'yellow' : hue < 165 ? 'green' : hue < 200 ? 'turquoise' : hue < 255 ? 'blue' : hue < 290 ? 'purple' : 'pink';
+}
+
+/**
+ * Colours of a split by colour that could not be cut out, named by their colour: after the split the parts are numbered again, so a
+ * number from the list of colours could name a part that was made. Each with its own reason.
+ */
+export function skippedWords(skipped: readonly { index: number; why: string; rgb?: readonly number[] }[]): string {
+  const why = (s: { why: string }) => s.why.replace(/, so nothing was cut\./, '.').replace(/ Choose a little more or less and try again\./, '');
+  return skipped.map((s) => `${s.rgb ? `The ${colourName(s.rgb)} part` : 'One colour'} could not be cut out, so it stays with the rest: ${why(s)}`).join(' ');
+}
+
+/** What the grouping by colour did so that every part can be made, after the line that starts the list. */
+export function groupWords(notes: { nested: number; merged: number; ignored: number } | undefined): string {
+  if (!notes) return '';
+  const nested = notes.ignored ? ` ${notes.ignored === 1 ? 'One small thing' : `${notes.ignored} small things`} of several colours, such as an eye, ${notes.ignored === 1 ? 'is' : 'are'} not split and ${notes.ignored === 1 ? 'stays' : 'stay'} with the rest.` : '';
+  const merged = notes.merged ? ` ${notes.merged === 1 ? 'One patch is' : `${notes.merged} patches are`} too small to be a part and ${notes.merged === 1 ? 'goes' : 'go'} with the colour around ${notes.merged === 1 ? 'it' : 'them'}.` : '';
+  return nested + merged;
+}
+
 const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;
 /** What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. */
 export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null): string {

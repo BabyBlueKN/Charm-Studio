@@ -14,10 +14,13 @@ export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
 export { joinsOf, pegMesh, pegParts, pegsToPrint, pegTestPiece, type NoPeg, type Peg, type PegJoint, type PegSizes } from './pegs';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
-export { findScars, smoothSpots, spotAround, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
+export { insideLoop } from './loop';
+export { placesAround } from './marks';
+export { findScars, loopArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
 export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, wayOf, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
-export { jointPicks, colourGroups, cutColours } from './proposals';
+export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';

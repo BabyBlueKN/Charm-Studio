@@ -8,8 +8,8 @@
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
-import { concat, type Local, type Own } from './cut';
-import { withSolids, type Engine } from './engine';
+import type { Local, Own } from './cut';
+import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
 import { connect, edges, triangleArea, volume, volumes } from './topology';
@@ -89,34 +89,73 @@ export interface CleanSplit {
 const INSIDE_MM = 0.01;
 /** Pieces thinner than this on average are rounding, mm. */
 const FILM_MM = 0.02;
+/**
+ * A hollow inside a part (a shell turned inward) with more space than this stays, however thin: something cut off before may lie in it,
+ * mm3. Smaller ones are slivers that rounding leaves where faces meet (keeping them all fails sound parts), and nothing printable fits.
+ */
+const HOLLOW_MM3 = 1e-3;
+/** A shell that is only a film of rounding: thinner than `FILM_MM` on the whole, and not a hollow that something may lie in. */
+const isFilm = (space: number, area: number): boolean => 2 * Math.abs(space) <= FILM_MM * area && !(space < -HOLLOW_MM3);
 /** An object that would keep less than this share is left as it was cut. */
 const LEAST_KEPT = 0.5;
 /** Longer than this many times its width, a face gets rectangles. */
 const LONG = 2.2;
 /** Sticking out this many times the size of its face, an object gets a peg. */
 const FAR = 1.5;
+/** Two parts share more than this, or more than `OVERLAP_SHARE` of the smaller: then they would not go together, mm3. Less is rounding along a seam. */
+const OVERLAP_MM3 = 0.01;
+const OVERLAP_SHARE = 1e-3;
 export interface Tag { id: number; source: Int32Array }
+/**
+ * For tests only: called before each try with its number, from 1, and the parts left as cut so far. Giving back a part, or null for
+ * none to blame, makes that try end as if that part had not passed its checks: so the tries after a failure can be tested.
+ */
+export type CleanSeam = (attempt: number, left: ReadonlySet<number>) => number | null | undefined;
 
-/** `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the parts come back as they were. */
-export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null): CleanSplit {
+/**
+ * `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the
+ * parts come back as they were. `seam`: for tests only.
+ */
+export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null, seam?: CleanSeam): CleanSplit {
   const plain = (failed: string | null): CleanSplit => ({ parts: parts.map((p) => ({ ...p, filled: false, connectors: [], why: p.chosen ? (failed ? 'unsafe' : 'off') : null, supportMm3: null, down: null })), unfilled: 0, failed });
   if (!sizes.fill && sizes.kind === 'none') return plain(null);
   // First all of it. If that does not pass its checks: without connectors. If that does not either: the parts as they were cut.
-  let why = '';
+  // Each try costs as much as the first: on a large model minutes. So there are at most this many.
+  let why = '', tries = TRIES, attempt = 0;
   for (const kind of sizes.kind === 'none' ? [sizes.kind] : [sizes.kind, 'none' as const]) {
     if (kind === 'none' && !sizes.fill) break;
-    try {
-      const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours));
-      return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
-    } catch (e) {
-      // Whatever went wrong, the split itself stays.
-      why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
+    // A part that does not pass is left as it was cut, and the others are done again without it.
+    const leave = new Set<number>();
+    for (;;) {
+      try {
+        const forced = seam?.(++attempt, leave);
+        if (forced !== undefined) throw new PartFailed(forced);
+        const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours, leave));
+        return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
+      } catch (e) {
+        if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
+        // Whatever went wrong, the split itself stays.
+        why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
+        if (--tries <= 0) return plain(why);
+        if (!(e instanceof PartFailed) || e.part === null || leave.has(e.part)) break;
+        leave.add(e.part);
+      }
     }
   }
   return plain(why);
 }
 
-function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null): CleanSplit {
+/** How often filling and connecting is tried in all: with every part, without the parts that failed, without connectors. */
+const TRIES = 3;
+
+/** Filling and connecting made a part that did not pass its checks; `part`: the chosen part to blame, or null when none can be. */
+class PartFailed extends MeshError {
+  constructor(readonly part: number | null) {
+    super('cut-failed', 'Filling and connecting did not pass its checks.');
+  }
+}
+
+function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>): CleanSplit {
   const tags: Tag[] = [], solid = (m: Local): Manifold => solidOf(engine, own, m, tags), tagged = (m: Local): [Manifold, Tag] => [solid(m), tags.at(-1)!];
   // The rest shows what it was made of. Another part only its own skin: what it took from the rest is a face made by the cut.
   const read = (s: Manifold, only?: Tag): Local => readTagged(s, only ? [only] : tags);
@@ -128,9 +167,12 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     return !before || before.nearest(...c, INSIDE_MM) === Infinity;
   };
   const M = solid(whole), B0 = solid(parts[rest]!.mesh);
+  // A part that is left as it was cut keeps its place: nothing that the rest gains, and so no connector either, may lie in it.
+  // It is not among the tags: what it leaves on another part is a face made here.
+  const reserved = new Map([...leave].filter((i) => parts[i]?.chosen).map((i) => [i, solidOf(engine, own, parts[i]!.mesh, [])]));
   // Each body that was chosen is an object of its own: two eyes of one colour get a plug each.
   const objects = parts.flatMap((p, part) => {
-    if (!p.chosen) return [];
+    if (!p.chosen || leave.has(part)) return [];
     const [all, tag] = tagged(p.mesh);
     return bodiesOf(own, all).filter((s) => s.volume() > 1e-3).map((s) => ({ part, tag, was: s, now: s, volume: s.volume(), filled: false }));
   });
@@ -150,7 +192,9 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     });
     let unmade = 0;
     const lumps: Manifold[] = [], gain = (places: number[]): void => {
-      const made = own(own(solid(repairPart(engine, mesh, { aroundMm: sizes.aroundMm, places }, colours).mesh).intersect(M)).subtract(B0));
+      let made = own(own(solid(repairPart(engine, mesh, { aroundMm: sizes.aroundMm, places }, colours).mesh).intersect(M)).subtract(B0));
+      // Where a part that is left as cut sat, the rest stays open: that part still fills the place.
+      for (const r of reserved.values()) if (meet(made.boundingBox(), r.boundingBox())) made = own(made.subtract(r));
       for (const l of made.decompose().map(own)) if (2 * l.volume() > FILM_MM * l.surfaceArea()) lumps.push(l);
     };
     if (places.length) {
@@ -317,20 +361,57 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   const done = parts.map((p, i): CleanPart => {
     const mine = objects.flatMap((o, k) => (o.part === i ? [k] : []));
     const changed = i === rest ? base !== B0 : p.chosen ? mine.some((k) => objects[k]!.now !== objects[k]!.was) : !!others[i];
+    // Bodies of one part that came to touch, once filled, are one solid: side by side in a file they would share edges.
     // Only what was a closed solid as it was cut can be asked to stay one: a part that the cut left with a flaw is handed on as before.
-    const was = changed && sealed(stitched(p.mesh)), raw = !changed ? p.mesh : i === rest ? read(tidy(base)) : p.chosen ? concat(mine.map((k) => read(tidy(objects[k]!.now), objects[k]!.tag))) : read(tidy(others[i]!.solid), others[i]!.tag), mesh = was ? stitched(raw) : raw;
-    if (changed && !(checkMesh(engine, mesh).ready && (!was || sealed(mesh)))) throw new MeshError('cut-failed', 'Filling and connecting did not pass its checks.');
+    const was = changed && sealed(stitched(p.mesh)), raw = !changed ? p.mesh : i === rest ? read(tidy(base)) : p.chosen ? (mine.length === 1 ? read(tidy(objects[mine[0]!]!.now), objects[mine[0]!]!.tag) : read(tidy(own(engine.Manifold.union(mine.map((k) => objects[k]!.now)))), objects[mine[0]!]!.tag)) : read(tidy(others[i]!.solid), others[i]!.tag), mesh = was ? stitched(raw) : raw;
+    if (changed) {
+      const check = checkMesh(engine, mesh), at = check.ready ? (was ? unsealedAt(mesh) : null) : (check.issues[0]?.at[0] ?? null);
+      if (!check.ready || at) {
+        if (p.chosen) throw new PartFailed(i);
+        // Of the rest: the object nearest to where it is wrong, the smallest of those around that place.
+        const near = at && objects.map((o, k) => ({ k, box: o.was.boundingBox() })).filter(({ box }) => at.every((q, j) => q >= box.min[j]! - 2 && q <= box.max[j]! + 2)).sort((a, b) => objects[a.k]!.volume - objects[b.k]!.volume)[0];
+        throw new PartFailed(near ? objects[near.k]!.part : null);
+      }
+    }
     const list = mine.flatMap((k) => (joined[k]!.connector ? [joined[k]!.connector] : []));
     // One way up for the whole part: several bodies with a connector each are printed as they lie together.
     const sum = list.reduce((d, c) => d.map((q, k) => q + c.areaMm2 * c.down[k]!) as Vec3, [0, 0, 0] as Vec3), length = Math.hypot(...sum), down = length > 0 ? (sum.map((q) => q / length) as Vec3) : null;
     return {
       mesh, chosen: p.chosen, volumeMm3: changed ? volume(mesh) : p.volumeMm3, connectors: list,
       filled: i === rest ? objects.some((o) => o.filled) : mine.some((k) => objects[k]!.filled),
-      why: p.chosen && !list.length ? (joined[mine[0]!]?.why ?? 'small') : null,
+      why: p.chosen && !list.length ? (leave.has(i) ? 'unsafe' : (joined[mine[0]!]?.why ?? 'small')) : null,
       supportMm3: down ? (list.length === 1 ? joined[mine.find((k) => joined[k]!.connector)!]!.supportMm3 : wayOf(mesh, down, sizes).supportMm3) : null, down,
     };
   });
   if (done.some((p) => !(p.volumeMm3 > 0))) throw new MeshError('cut-failed', 'Filling and connecting would leave nothing of a part.');
+
+  /* ---- no two parts in one place ---- */
+  // Filling and connecting may not put two parts in space the two did not share as they were cut: then they would not go together.
+  // What they shared as cut (a film of rounding where the model's own shells meet) stays as it was. The parts as they are handed on
+  // are measured (tidied, as in the file), and only a pair of which one was changed, only where their boxes meet.
+  const asCut = new Map<number, Manifold | null>(), now = new Map<number, Manifold | null>();
+  const solidAt = (store: Map<number, Manifold | null>, i: number, m: Local): Manifold | null => {
+    if (!store.has(i)) {
+      try {
+        store.set(i, solidOf(engine, own, m, []));
+      } catch (e) {
+        if (isFatal(e)) throw e;
+        store.set(i, null); // a part that the cut left with a flaw, and that was not touched here
+      }
+    }
+    return store.get(i)!;
+  };
+  const touched = parts.map((p, i) => (i === rest ? base !== B0 : p.chosen ? objects.some((o) => o.part === i && o.now !== o.was) : !!others[i]));
+  for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
+    if (!touched[i] && !touched[k]) continue;
+    const a = solidAt(now, i, done[i]!.mesh), b = solidAt(now, k, done[k]!.mesh);
+    if (!a || !b || !meet(a.boundingBox(), b.boundingBox())) continue;
+    const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3));
+    if (newlyShared(own, a, b, [[solidAt(asCut, i, parts[i]!.mesh), solidAt(asCut, k, parts[k]!.mesh)]]) <= most) continue;
+    // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
+    const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
+    throw new PartFailed(blame ?? null);
+  }
   return { parts: done, unfilled, failed: null };
 }
 
@@ -386,7 +467,8 @@ function slantOf(engine: Engine, own: Own, { positions: p, indices: x, source }:
           object.push(mine);
           rest.push(its);
         }
-      } catch {
+      } catch (e) {
+        if (isFatal(e)) throw e;
         /* two points at one place */
       }
     });
@@ -443,6 +525,71 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
   if (piece.isEmpty()) return usual;
   const { min, max } = piece.bounds();
   return (min[1]! + max[1]!) / 2;
+}
+
+/** Whether two boxes have room in common. */
+/**
+ * Space two solids share that was not shared before: by no pair of `before` (solids that may be missing, or not meet). The place
+ * itself is compared, not how much: a new collision is found also where a film that was there went.
+ */
+function newlyShared(own: Own, a: Manifold, b: Manifold, before: readonly (readonly [Manifold | null, Manifold | null])[]): number {
+  let s = own(a.intersect(b));
+  if (s.isEmpty()) return 0;
+  const box = s.boundingBox();
+  for (const [p, q] of before) if (p && q && meet(boxOf(p), boxOf(q)) && meet(box, boxOf(p)) && meet(box, boxOf(q))) s = own(s.subtract(sharedOf(own, p, q)));
+  return s.volume();
+}
+/** What two solids share, worked out once: the same pair of shells is held against many pairs of parts. */
+const shared = new WeakMap<Manifold, WeakMap<Manifold, Manifold>>();
+function sharedOf(own: Own, p: Manifold, q: Manifold): Manifold {
+  let of = shared.get(p);
+  if (!of) shared.set(p, (of = new WeakMap()));
+  let s = of.get(q);
+  if (!s) of.set(q, (s = own(p.intersect(q))));
+  return s;
+}
+
+/** The box of a solid, asked of the library once: with many shells, asking again for every pair costs more than the check. */
+const boxes = new WeakMap<Manifold, Box>();
+type Box = { min: ArrayLike<number>; max: ArrayLike<number> };
+function boxOf(s: Manifold): Box {
+  let b = boxes.get(s);
+  if (!b) boxes.set(s, (b = s.boundingBox()));
+  return b;
+}
+
+/**
+ * Do parts cut from `whole` lie in one another where the shells of `whole` did not, by more than rounding: then the cut made two parts
+ * share space, and they would not go together. Where shells of the model already met or overlapped (a film of rounding where painted
+ * pieces touch) is as it was, and not the cut's doing: the check of the model on opening reports shells that do more than touch.
+ * A part that cannot be made a solid cannot be measured, and is never taken as fine: that throws.
+ */
+export function overlapping(engine: Engine, whole: Local, parts: readonly Local[]): boolean {
+  return withSolids((own) => {
+    const solid = (m: Local): Manifold => {
+      try {
+        return solidOf(engine, own, m, []);
+      } catch (e) {
+        if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
+        throw new MeshError('cut-failed', 'The parts could not be checked against each other. Split the model another way.');
+      }
+    };
+    const shells = solid(whole).decompose().map(own), solids = parts.map(solid), before: [Manifold, Manifold][] = [];
+    // Shells sorted along x, so each is only held against those whose boxes can reach it: many small shells stay quick.
+    const order = shells.map((q, i) => ({ q, box: boxOf(q), i })).sort((a, b) => a.box.min[0]! - b.box.min[0]!);
+    for (let i = 0; i < order.length; i++) for (let k = i + 1; k < order.length && order[k]!.box.min[0]! < order[i]!.box.max[0]!; k++) if (meet(order[i]!.box, order[k]!.box)) before.push([order[i]!.q, order[k]!.q]);
+    // Each pair judged by itself, as after filling: slivers of rounding along many seams do not add up to a collision.
+    const volumes = solids.map((q) => q.volume());
+    for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
+      if (!meet(boxOf(solids[i]!), boxOf(solids[k]!))) continue;
+      if (newlyShared(own, solids[i]!, solids[k]!, before) > Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(volumes[i]!, volumes[k]!))) return true;
+    }
+    return false;
+  });
+}
+
+function meet(a: { min: ArrayLike<number>; max: ArrayLike<number> }, b: { min: ArrayLike<number>; max: ArrayLike<number> }): boolean {
+  return [0, 1, 2].every((k) => a.min[k]! < b.max[k]! && b.min[k]! < a.max[k]!);
 }
 
 /** The bodies of a solid, each for itself; all in one when it has hollow spaces, which belong to the body around them. */
@@ -517,7 +664,7 @@ function stitched(mesh: Local): Local {
   }
   for (let t = 0; t < source.length; t++) {
     const [v, area] = size.get(top(t)) ?? [1, 0];
-    if (!gone[t] && 2 * Math.abs(v) <= FILM_MM * area) gone[t] = 1;
+    if (!gone[t] && isFilm(v, area)) gone[t] = 1;
   }
   if (n === id.length && !gone.includes(1)) return mesh;
   const keep = [...source.keys()].filter((t) => !gone[t]);
@@ -528,7 +675,12 @@ function stitched(mesh: Local): Local {
  * Whether a part is still a closed solid once it is saved: an STL keeps only where the corners of each triangle are, so points at one
  * place become one point. No triangle may have two corners at one place, and every edge must be used once each way.
  */
-function sealed({ positions: p, indices: x }: TriMesh): boolean {
+function sealed(mesh: TriMesh): boolean {
+  return !unsealedAt(mesh);
+}
+
+/** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */
+function unsealedAt({ positions: p, indices: x }: TriMesh): Vec3 | null {
   const at = new Map<string, number>(), id = new Uint32Array(p.length / 3), edge = new Map<number, number>();
   for (let i = 0; i < id.length; i++) {
     const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
@@ -537,11 +689,12 @@ function sealed({ positions: p, indices: x }: TriMesh): boolean {
   const n = at.size;
   for (let t = 0; t < x.length; t += 3) {
     const [a, b, c] = [id[x[t]!]!, id[x[t + 1]!]!, id[x[t + 2]!]!];
-    if (a === b || b === c || c === a) return false;
+    if (a === b || b === c || c === a) return [p[3 * x[t]!]!, p[3 * x[t]! + 1]!, p[3 * x[t]! + 2]!];
     for (const [from, to] of [[a, b], [b, c], [c, a]] as const) edge.set(from * n + to, (edge.get(from * n + to) ?? 0) + 1);
   }
-  for (const [key, count] of edge) if (count !== 1 || edge.get((key % n) * n + Math.floor(key / n)) !== 1) return false;
-  return true;
+  const points = [...at.keys()];
+  for (const [key, count] of edge) if (count !== 1 || edge.get((key % n) * n + Math.floor(key / n)) !== 1) return points[Math.floor(key / n)]!.split(',').map(Number) as Vec3;
+  return null;
 }
 
 /** Without closed shells that have no thickness: what rounding leaves where two faces lie on each other. */
@@ -550,8 +703,8 @@ function withoutFilms(mesh: Local): Local {
   if (shells < 2) return mesh;
   const space = volumes(mesh, shell, shells), area = new Float64Array(shells);
   for (let t = 0; t < mesh.source.length; t++) area[shell[t]!]! += triangleArea(mesh.positions, mesh.indices, t);
-  if (space.every((q, i) => 2 * Math.abs(q) > FILM_MM * area[i]!)) return mesh;
-  const stays = (t: number): boolean => 2 * Math.abs(space[shell[t]!]!) > FILM_MM * area[shell[t]!]!;
+  if (space.every((q, i) => !isFilm(q, area[i]!))) return mesh;
+  const stays = (t: number): boolean => !isFilm(space[shell[t]!]!, area[shell[t]!]!);
   return connect({ positions: mesh.positions, indices: mesh.indices.filter((_, i) => stays(Math.floor(i / 3))), source: mesh.source.filter((_, t) => stays(t)) });
 }
 

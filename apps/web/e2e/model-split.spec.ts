@@ -225,9 +225,18 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await page.getByTestId('model-input').setInputFiles({ name: 'open box.obj', mimeType: 'model/obj', buffer: Buffer.from(boxObj(true)) });
   await expect(page.getByTestId('model-faults')).toContainText('holes');
   await expect(page.getByTestId('model-cut-flat')).toHaveCount(0);
+  // Checked as it opened: the hole is listed and shown on the model, and hidden again.
+  await expect(page.getByTestId('check-issue').first()).toContainText('Holes or gaps in the surface');
+  await page.getByTestId('check-show').first().click();
+  await expect(page.getByTestId('check-show').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('check-shown')).toHaveText(/Shown in red on the model: \d+ places?, seen through it/);
   await shot(page, 'faults');
+  await fits(page);
+  await page.getByTestId('check-show').first().click();
+  await expect(page.getByTestId('check-shown')).toHaveCount(0);
   await page.getByTestId('model-close').click();
   await open(page, 'box.obj', Buffer.from(boxObj()));
+  await expect(page.getByTestId('check-fine')).toHaveText('No holes, gaps or broken surface found. No rough surface either.');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
   // Turned on its side it keeps its size.
   await page.getByTestId('model-turn').click();
@@ -913,6 +922,112 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('spot-start')).toBeVisible();
   });
 }
+
+test('a place drawn around is made smooth: only what is seen inside the loop, and drawn again or given up', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  const count = page.getByTestId('spot-count'), view = page.getByTestId('parts-view');
+  await page.getByTestId('spot-start').click();
+  await page.getByTestId('spot-draw').click();
+  await expect(page.getByTestId('spot-draw')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('spot-size')).toHaveCount(0);
+  await expect(page.getByTestId('spot-go')).toBeDisabled();
+  const box = (await view.boundingBox())!, red = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, hits: number[][] = [];
+    c.drawImage(i, 0, 0);
+    const { data } = c.getImageData(0, 0, i.width, i.height);
+    for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) { const [r, g, b] = data.subarray(4 * (y * i.width + x)); if (r! > 1.6 * g! && r! > 1.6 * b! && r! > 90) hits.push([x, y]); }
+    const mid = hits.reduce((a, q) => [a[0]! + q[0]! / hits.length, a[1]! + q[1]! / hits.length], [0, 0]);
+    return mid;
+  }, `data:image/png;base64,${png.toString('base64')}`));
+  /** A loop of `r` px around the middle of the red ball, as a hand would draw it. */
+  const loop = async (r: number, from: number[] = red) => {
+    const at = (a: number) => [box.x + from[0]! + r * Math.cos(a), box.y + from[1]! + r * Math.sin(a)] as const;
+    await page.mouse.move(...at(0));
+    await page.mouse.down();
+    for (let k = 1; k <= 40; k++) await page.mouse.move(...at((2 * Math.PI * k) / 40));
+    await page.mouse.up();
+  };
+  // A loop around nothing of the model chooses nothing.
+  const empty = [40, box.height - 130];
+  await loop(25, empty);
+  await expect(count).toHaveText('Nothing chosen');
+  await loop(25);
+  await expect(count).toHaveText(/A place about .* wide chosen/);
+  // A loop drawn again around nothing takes the last one away: nothing is left to be made smooth.
+  await loop(25, empty);
+  await expect(count).toHaveText('Nothing chosen');
+  await expect(page.getByTestId('spot-go')).toBeDisabled();
+  await loop(25);
+  await expect(count).toHaveText(/A place about .* wide chosen/);
+  const first = await count.textContent();
+  // Drawn again, wider: it takes the place of the first.
+  await loop(45);
+  await expect(count).not.toHaveText(first!);
+  await expect(page.locator('.parts-loop')).toHaveCount(0);
+  await shot(page, 'spot-drawn');
+  await fits(page);
+  // Back to clicking: what was drawn goes.
+  await page.getByTestId('spot-click').click();
+  await expect(count).toHaveText('Nothing chosen');
+  await page.getByTestId('spot-draw').click();
+  await loop(30);
+  await expect(count).toHaveText(/A place about/);
+  await page.getByTestId('spot-keep').check();
+  await page.getByTestId('spot-go').click();
+  await expect(page.getByText(/The place is smooth now/)).toBeVisible();
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(page.getByTestId('spot-start')).toBeVisible();
+  // It is kept as a step, and comes back after a reload.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByRole('button', { name: /balls/ }).first().click();
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await expect(page.getByTestId('undo')).toBeEnabled();
+});
+
+/** A ball of 30 mm with a rough patch on its front: points pushed out and in by up to 0.4 mm, as an AI model can leave them. */
+function roughBallObj(): string {
+  const rows = 90, cols = 180, v: string[] = [], f: string[] = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j < cols; j++) {
+    const a = (Math.PI * i) / rows, b = (2 * Math.PI * j) / cols, x = Math.sin(a) * Math.cos(b), y = Math.sin(a) * Math.sin(b), z = Math.cos(a);
+    const near = Math.hypot(x, y + 1, z) * 30 < 9 && i > 0 && i < rows, r = 30 + (near ? 0.4 * Math.sin(12.9898 * i + 78.233 * j) * Math.cos(4.1 * i * j) : 0);
+    v.push(`v ${(r * x).toFixed(4)} ${(r * y).toFixed(4)} ${(r * z).toFixed(4)}`);
+  }
+  const at = (i: number, j: number) => (i === 0 ? 1 : i === rows ? rows * cols + 1 : i * cols + (j % cols) + 1);
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+    const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+    if (i > 0) f.push(`f ${a} ${b} ${d}`);
+    if (i < rows - 1) f.push(`f ${d} ${b} ${c}`);
+  }
+  // The poles are one point each: the others of their rows are not used.
+  return `${v.join('\n')}\n${f.join('\n')}\n`;
+}
+
+test('rough surface is found as the model opens, shown, and made smooth in one go', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'rough ball.obj', Buffer.from(roughBallObj()));
+  const rough = page.getByTestId('check-rough');
+  await expect(rough).toContainText('Rough surface');
+  await expect(rough).not.toContainText('too shallow');
+  await page.getByTestId('check-show-rough').click();
+  await expect(page.getByTestId('check-shown')).toHaveText(/Shown in red on the model: \d+ places?/);
+  await shot(page, 'check-rough');
+  await fits(page);
+  await page.getByTestId('check-smooth').click();
+  await expect(page.getByText(/The rough places are smooth now/)).toBeVisible();
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(rough).toHaveCount(0);
+  // Undone, the rough places are there again.
+  await page.getByTestId('undo').click();
+  await expect(rough).toBeVisible();
+});
 
 /** Narrow below and wide above: 20 x 20 at the bottom, 60 x 60 at the top, 10 high. */
 const FUNNEL = `${[[0, 10], [10, 30]].map(([y, r]) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, z]) => `v ${x! * r!} ${y} ${z! * r!}`).join('\n')).join('\n')}\nf 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n`;
