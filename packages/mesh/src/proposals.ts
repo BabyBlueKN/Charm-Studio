@@ -241,6 +241,8 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   const palette = paletteOf(skin, skin === mesh ? rgb : rgb.filter((_, i) => mesh.source[Math.floor(i / 3)] !== -1), most);
   let next = 0;
   const { colours } = palette, of = Uint8Array.from(mesh.source, (s) => s === -1 ? 255 : palette.of[next++]!);
+  // A part that is all faces of cuts has no paint to split by.
+  if (!colours.length) return [];
   withoutSpecks(mesh, of, leastMm2, widthMm);
   // The main colour is the rest: the one that covers the most once the specks are gone. It is first in the list, as the rest.
   const area = new Float64Array(colours.length);
@@ -250,13 +252,32 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
     const made = asParts(mesh, of, main, parts);
     if (notes) Object.assign(notes, made);
   }
-  return [main, ...colours.map((_, i) => i).filter((i) => i !== main)].flatMap((i) => {
-    const { rgb } = colours[i]!;
-    if (!of.includes(i)) return [];
-    const mask = of.map((c) => Number(c === i));
-    if (!mesh.source.some((s, t) => s >= 0 && mask[t])) return [];
-    return [{ rgb, object: packChoice(mesh, mask) }];
-  });
+  const order = [main, ...colours.map((_, i) => i).filter((i) => i !== main)].filter((i) => of.includes(i));
+  const groups = order.map((i) => ({ rgb: colours[i]!.rgb, object: packChoice(mesh, of.map((c) => Number(c === i))) }));
+  sameWhenMade(mesh, of, order);
+  return groups;
+}
+
+/**
+ * A choice is kept by the triangles of the model as opened; places repaired or made smooth since take the choice around them when it is
+ * read again. Where that would cut the parts otherwise than they are shown (a colour that is mostly on such places), say so, instead.
+ */
+function sameWhenMade(mesh: Local, of: Uint8Array, order: number[]): void {
+  const n = mesh.source.length, shown = new Float64Array(order.length), wrong = new Float64Array(order.length), made = new Int32Array(n);
+  // What each triangle becomes when the choices are read again: the first colour after the rest that takes it, else the rest.
+  for (let g = order.length - 1; g >= 1; g--) {
+    const mask = unpackChoice(mesh, packChoice(mesh, of.map((c) => Number(c === order[g]))));
+    for (let t = 0; t < n; t++) if (mask[t]) made[t] = g;
+  }
+  for (let t = 0; t < n; t++) {
+    if (of[t] === 255) continue;
+    const g = order.indexOf(of[t]!), a = triangleArea(mesh.positions, mesh.indices, t);
+    shown[g]! += a;
+    if (made[t] !== g) { wrong[g]! += a; if (made[t]! > 0) wrong[made[t]!]! += a; }
+  }
+  if (order.some((_, g) => wrong[g]! > 0.05 * shown[g]! + 1)) {
+    throw new MeshError('cut-failed', 'Some colours are on places that were repaired or made smooth, so they cannot be cut out as they are shown. Split by colour first, then repair or smooth the parts.');
+  }
 }
 
 /** A planar colour boundary can be capped directly if the whole skin on

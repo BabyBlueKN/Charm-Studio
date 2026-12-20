@@ -352,7 +352,9 @@ function giveUp(): void {
   ready = null;
   asked++;
   // A loop that was still being worked out when the model was left: its answer is gone.
-  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area } } : NOTHING);
+  // So are places still being found to show: no answer comes for them any more.
+  const marksGone = !!back?.state.marking && back.state.places === null;
+  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area }, ...(marksGone && { marking: null }) } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
 }
 export function closeModel(): void {
@@ -644,8 +646,9 @@ export function showMarks(kind: MeshIssueKind | 'rough' | null): void {
     if (me === session && turn === asked && get().marking === kind) set({ places });
   }, (e: unknown) => {
     if (me !== session || turn !== asked) return;
-    set({ marking: null, places: null });
-    fail(e);
+    // Only its own state goes: something else may be busy meanwhile (saving the parts). A broken worker ends all of it.
+    if (fatal(e)) return void (set({ marking: null, places: null }), fail(e));
+    set({ marking: null, places: null, problem: words(e) });
   });
 }
 /** Draws a loop around the place to be made smooth, instead of clicking spots; or clicks spots again. What was chosen goes. */
@@ -761,8 +764,9 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       warn = !!failed;
     }
     if (skipped?.length) {
-      // The others are made; the ones that could not be cut stay with the rest, and that is said.
-      said = `${said ?? 'Split off.'} ${skippedWords(skipped)}`;
+      // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colour the list showed for them.
+      const shown = get().choice?.groups, same = shown && Array.isArray(step.object) && shown.length === step.object.length + 1;
+      said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, ...(same && shown[k.index + 1] && { rgb: shown[k.index + 1]!.rgb }) })))}`;
       warn = true;
     }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.

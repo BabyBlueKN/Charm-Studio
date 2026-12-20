@@ -73,7 +73,7 @@ export interface ObjectCutData {
   failed?: string | null;
   /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
   /** Colours that could not be cut out: their place in the list asked for, why, and their colour as painted. */
-  skipped?: { index: number; why: string; rgb?: number[] }[];
+  skipped?: { index: number; why: string }[];
 }
 /** `room`: the other parts that were changed, by the name they had. */
 export interface RepairData { part: PartData; addedMm3: number; room: { from: string; part: PartData; removedMm3: number }[] }
@@ -253,19 +253,6 @@ async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   }
 }
 
-/** The colour painted on the chosen triangles of a part, on average. */
-function meanColour(mesh: Mesh, chosen: Uint8Array, rgb: Uint8Array): number[] | undefined {
-  const sum = [0, 0, 0];
-  let n = 0;
-  chosen.forEach((yes, t) => {
-    const s = mesh.source[t]!;
-    if (!yes || s < 0 || 3 * s + 2 >= rgb.length) return;
-    for (let k = 0; k < 3; k++) sum[k]! += rgb[3 * s + k]!;
-    n++;
-  });
-  return n ? sum.map((v) => Math.round(v / n)) : undefined;
-}
-
 const api = {
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
@@ -428,9 +415,8 @@ const api = {
         ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down } }),
       };
     });
-    // A colour that stays with the rest is named by its colour: the numbers of the parts change with the split.
-    const rgb = skipped.length ? await (triangleColours ??= coloursByTriangle()) : null, named = skipped.map((k) => ({ ...k, ...(rgb && Array.isArray(object) && { rgb: meanColour(mesh, unpackChoice(mesh, object[k.index]!), rgb) }) }));
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(named.length && { skipped: named }) }, made.flatMap(buffersOf));
+    // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
+    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */
