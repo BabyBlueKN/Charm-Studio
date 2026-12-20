@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, drawAround, loopAround, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -49,7 +49,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots } = useModel(), clicking = choosing || !!spots;
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around } = useModel(), clicking = choosing || (!!spots && !around);
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -59,6 +59,7 @@ function View() {
         onPart: (id) => { if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
         onPlace: togglePlace,
         onSpot: (id, from, way) => chooseAt(id, from, way),
+        onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -116,6 +117,7 @@ function View() {
   useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }) }))), [places, kept, spots]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
+  useEffect(() => view.current?.setLooping(!!around), [around]);
   useEffect(() => view.current?.setChoice(choice?.part ?? null, choice, splitterDefaults.choiceColour), [choice]);
   // Another size or way up: show all of it again.
   useEffect(() => {
@@ -389,8 +391,8 @@ function RepairSection() {
   );
 }
 function SpotSection() {
-  const s = useModel(), { spots, spotMm, busy, health } = s, { radiusRangeMm: [min, max], sliderMm } = splitterDefaults.spot, [keep, setKeep] = useState(false);
-  const start = useRef<HTMLButtonElement>(null), was = useRef(spots), n = spots?.length ?? 0;
+  const L = useLengths(), s = useModel(), { spots, spotMm, busy, health, around } = s, { radiusRangeMm: [min, max], sliderMm } = splitterDefaults.spot, [keep, setKeep] = useState(false);
+  const start = useRef<HTMLButtonElement>(null), was = useRef(spots), n = spots?.length ?? 0, drawn = !!around?.area;
   useEffect(() => {
     if (busy) return;
     if (was.current && !spots && (!document.activeElement || document.activeElement === document.body)) start.current?.focus();
@@ -407,12 +409,25 @@ function SpotSection() {
         </>
       ) : (
         <>
-          <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : 'Click the spot on the model. Without a mouse: go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.'}</p>
-          <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
-          <NumberField label="Size, from the middle to the edge" value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
+          <div className="split-ways" role="group" aria-label="How to choose">
+            <button type="button" aria-pressed={!around} className={!around ? 'on' : ''} disabled={blocked} data-testid="spot-click" onClick={() => drawAround(false)}>Click spots</button>
+            <button type="button" aria-pressed={!!around} className={around ? 'on' : ''} disabled={blocked} data-testid="spot-draw" onClick={() => drawAround(true)}>Draw around it</button>
+          </div>
+          {around ? (
+            <>
+              <p className="hint">{drawn ? 'Draw again to choose another place instead, or click the coloured place to start over.' : 'Hold the mouse button and draw a loop around the rough place. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.'}</p>
+              <p className="spot-count" role="status" data-testid="spot-count">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : 'Nothing chosen'}</p>
+            </>
+          ) : (
+            <>
+              <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : 'Click the spot on the model. Without a mouse: go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.'}</p>
+              <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
+              <NumberField label="Size, from the middle to the edge" value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
+            </>
+          )}
           <label className="check"><input type="checkbox" checked={keep} disabled={blocked} data-testid="spot-keep" onChange={(e) => setKeep(e.target.checked)} /> Keep what is painted there</label>
-          {!keep && <p className="hint">The spot takes the colour from around it.</p>}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || !n} data-testid="spot-go" onClick={() => void smoothModel(keep)}><Eraser aria-hidden /> Make it smooth</button>
+          {!keep && <p className="hint">{around ? 'The place takes' : 'The spot takes'} the colour from around it.</p>}
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || !(around ? drawn : n)} data-testid="spot-go" onClick={() => void smoothModel(keep)}><Eraser aria-hidden /> Make it smooth</button>
           <button type="button" className="btn" disabled={blocked} data-testid="spot-stop" onClick={() => setPlane(null)}>Cancel</button>
         </>
       )}

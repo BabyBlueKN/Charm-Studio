@@ -131,6 +131,24 @@ export function smoothSpots(engine: Engine, part: Local, { spots, keepColours }:
   return renew(engine, part, fine, around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this spot');
 }
 
+/**
+ * Makes an area of the surface smooth: what was drawn around (`chosen`, a 1 for each triangle) is made new, carried on from the surface
+ * around it, and a strip around it blends in. For a long rough place, such as a crease along an ear, where round spots would also take
+ * what lies beside it. `keepColours`: what was painted there stays.
+ */
+export function smoothArea(engine: Engine, part: Local, { chosen, keepColours }: { chosen: ArrayLike<number>; keepColours: boolean }, colours?: Uint8Array | null): RepairResult {
+  // Cut faces stay as they are.
+  const mark = Uint8Array.from(part.source, (s, t) => (s === -1 ? KEEP : chosen[t] ? FILL : 0));
+  if (!mark.includes(FILL)) throw new MeshError('bad-pick', 'Draw around a place on the surface of the model itself, not on a face made by a cut.');
+  // The strip around blends in, as wide as around a spot of the same size.
+  let area = 0;
+  mark.forEach((m, t) => { if (m === FILL) area += triangleArea(part.positions, part.indices, t); });
+  const around = Math.min(AREA_STRIP_MM[1], Math.max(AREA_STRIP_MM[0], (Math.sqrt(area / Math.PI) * (1 - CORE)) / CORE));
+  return renew(engine, part, finer({ ...part, mark }, around), around, MOST_SMOOTHED, (patch) => patch.result(colours, keepColours), 'this area');
+}
+/** The strip around an area that blends in, mm: at least and at most. */
+const AREA_STRIP_MM = [0.5, 5] as const;
+
 /** Makes the marked faces and the strip around them new, and checks what comes out. */
 function renew(engine: Engine, part: Local, marked: Marked, aroundMm: number, mostLost: number, read: (patch: Patch) => Local, what: string): RepairResult {
   const patch = new Patch(marked, aroundMm);

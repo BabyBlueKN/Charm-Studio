@@ -38,6 +38,8 @@ export interface PartsViewEvents {
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
   onSpot(id: string, from: Vec3, way: Vec3): void;
+  /** While looping: a loop drawn around a place of a part, as the eye and the ways from it through the loop, in the part's own place. */
+  onLoop?(id: string, eye: Vec3, ways: Vec3[]): void;
 }
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
@@ -82,6 +84,8 @@ export class PartsView {
   private surface: THREE.Texture | null = null;
   private drawing = false;
   private choosing = false;
+  private looping = false;
+  private loop: { points: [number, number][]; svg: SVGSVGElement } | null = null;
   private readonly choice = new THREE.Group();
   private choiceOf: string | null = null;
   private line: { from: [number, number]; svg: SVGSVGElement } | null = null;
@@ -232,6 +236,14 @@ export class PartsView {
     this.controls.enabled = !on;
     this.renderer.domElement.style.cursor = on ? 'crosshair' : '';
     if (!on) this.stopLine();
+  }
+
+  /** While on, a drag draws a loop around a place (`onLoop`) instead of turning the view. */
+  setLooping(on: boolean): void {
+    this.looping = on;
+    this.controls.enabled = !on && !this.drawing;
+    this.renderer.domElement.style.cursor = on ? 'crosshair' : this.choosing ? 'pointer' : '';
+    if (!on) this.stopLoop();
   }
 
   /** While on, a click asks for the thing under the pointer (`onSpot`), and Enter for the one in the middle of the view. */
@@ -602,6 +614,15 @@ export class PartsView {
     cancelAnimationFrame(this.tipping);
     const at = this.place(e);
     this.down = at;
+    if (this.looping) {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'parts-line parts-loop');
+      svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'polygon'));
+      this.host.appendChild(svg);
+      this.loop = { points: [at], svg };
+      return;
+    }
     if (!this.drawing) return;
     this.renderer.domElement.setPointerCapture(e.pointerId);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -611,6 +632,13 @@ export class PartsView {
     this.line = { from: at, svg };
   };
   private readonly onMove = (e: PointerEvent): void => {
+    if (this.loop) {
+      const at = this.place(e), last = this.loop.points[this.loop.points.length - 1]!;
+      if (Math.hypot(at[0] - last[0], at[1] - last[1]) < 3) return;
+      this.loop.points.push(at);
+      this.loop.svg.firstElementChild!.setAttribute('points', this.loop.points.map((q) => q.join(',')).join(' '));
+      return;
+    }
     if (!this.line) return;
     const [x, y] = this.place(e), l = this.line.svg.firstElementChild!;
     for (const [k, v] of [['x1', this.line.from[0]], ['y1', this.line.from[1]], ['x2', x], ['y2', y]] as const) l.setAttribute(k, String(v));
@@ -620,6 +648,12 @@ export class PartsView {
     this.down = null;
     if (!from) return;
     const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (this.loop) {
+      const points = this.loop.points;
+      this.stopLoop();
+      this.finishLoop(points);
+      return;
+    }
     if (this.line) {
       this.stopLine();
       const plane = far < 12 ? null : this.through(from, to);
@@ -633,6 +667,26 @@ export class PartsView {
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
     else this.events.onPart(hit ? hit.part : null);
   };
+  private readonly stopLoop = (): void => {
+    this.loop?.svg.remove();
+    this.loop = null;
+  };
+  /** The part the loop goes around: the one most of its points lie on, or the one in its middle. Too small a loop is nothing. */
+  private finishLoop(points: [number, number][]): void {
+    const xs = points.map((q) => q[0]), ys = points.map((q) => q[1]);
+    if (points.length < 3 || Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys) < 16) return;
+    const mid: [number, number] = [xs.reduce((a, b) => a + b, 0) / xs.length, ys.reduce((a, b) => a + b, 0) / ys.length], count = new Map<string, number>();
+    for (const q of [mid, ...points.filter((_, i) => i % Math.ceil(points.length / 24) === 0)]) {
+      const hit = this.pick(q[0], q[1]);
+      // A place shown is on the chosen part: a loop drawn again over the last one.
+      const part = hit && ('part' in hit ? hit.part : this.selected);
+      if (part) count.set(part, (count.get(part) ?? 0) + 1);
+    }
+    const id = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!id) return;
+    const off = this.offsetOf(id), eye = this.camera.position;
+    this.events.onLoop?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], points.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
+  }
   private readonly stopLine = (): void => {
     this.line?.svg.remove();
     this.line = null;

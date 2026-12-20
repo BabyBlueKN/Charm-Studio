@@ -13,7 +13,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
+import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, skippedWords } from './clean';
@@ -85,6 +85,8 @@ export interface ModelState {
   mend: { floors: number[] } | null;
   /** Spots being chosen to be made smooth: a click adds one. They are the `places`. */
   spots: { triangle: number; radiusMm: number }[] | null;
+  /** While choosing spots: a loop is drawn around the place instead (`drawing around`), and the place it went around (`area`, the one place). */
+  around: { area: DrawnArea | null } | null;
   /** How far around the next click, mm. */
   spotMm: number;
   /** Pegs that join the parts again, as the user wants them. */
@@ -110,7 +112,7 @@ export interface ModelState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
@@ -375,7 +377,8 @@ useModel.subscribe((s, was) => {
 });
 
 export function togglePlace(id: number): void {
-  const { kept, places, busy, spots, selected } = get();
+  const { kept, places, busy, spots, selected, around } = get();
+  if (around) return void (busy || set({ around: { area: null }, places: [] }));
   if (spots && selected) return void showSpots(selected, spots.filter((_, i) => i !== id), null);
   if (!places || (places.length < 2 && !get().mend) || busy) return;
   set({ kept: kept.includes(id) ? kept.filter((k) => k !== id) : [...kept, id], problem: null });
@@ -578,6 +581,26 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
     }
   });
 }
+/** Draws a loop around the place to be made smooth, instead of clicking spots; or clicks spots again. What was chosen goes. */
+export function drawAround(on: boolean): void {
+  const s = get();
+  if (!s.spots || s.busy) return;
+  asked++;
+  set({ spots: [], places: [], kept: [], around: on ? { area: null } : null, problem: null });
+}
+/** What a loop drawn around a place of a part goes around. A new loop takes the place of the last. */
+export function loopAround(part: string, eye: Vec3, ways: Vec3[]): void {
+  const me = session, turn = asked, still = (): boolean => me === session && turn === asked && !!get().around && !get().busy, area: DrawnArea = { eye, ways };
+  spotLine = spotLine.then(async () => {
+    if (!still()) return;
+    try {
+      const r = await ask((a) => a.area(part, area));
+      if (still()) set({ selected: part, places: r.places, kept: [], around: { area }, problem: null });
+    } catch (e) {
+      if (still()) set({ problem: words(e) });
+    }
+  });
+}
 /** Another size for all the spots, and for the next one. */
 export function setSpotSize(radiusMm: number): void {
   const { spots, selected } = get();
@@ -586,11 +609,12 @@ export function setSpotSize(radiusMm: number): void {
 }
 export async function smoothModel(keepColours: boolean): Promise<void> {
   const s = get(), me = session;
-  if (!s.spots?.length || !s.selected || s.busy) return;
+  const area = s.around?.area;
+  if (!(s.spots?.length || area) || !s.selected || s.busy) return;
   cutting = me;
   set({ busy: 'Making it smooth…', problem: null });
   try {
-    await make({ part: s.selected, smooth: { spots: s.spots, keepColours } }, 0);
+    await make({ part: s.selected, smooth: area ? { spots: [], area, keepColours } : { spots: s.spots!, keepColours } }, 0);
     if (me === session) done(s.selected);
   } catch (e) {
     if (me === session) fail(e);
@@ -658,11 +682,11 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     said = more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`;
     made = [partOf(r.part, old.way, old.number)];
   } else if ('smooth' in step) {
-    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours));
+    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area));
     if (me !== session) return null;
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
-    said = `${step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
+    said = `${step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
   } else if ('repair' in step) {
     const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
     if (me !== session) return null;
