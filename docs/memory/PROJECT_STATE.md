@@ -24,7 +24,7 @@ Charm Studio (formerly Claude-Web-CAD; renamed 2026-12-13): local-first web CAD 
 | Slicing of current parts (P1 native profiles, round trip) | Start routes sliced by `tools/bambu/start-routes.ts` (C2); full P1 gate NOT RUN |
 | Physical fit / qualification | V7 receivers printed by the owner 2026-12-15 (receiver 3 best, glued by default); first real cookie set (C4) NOT RUN |
 | Print settings in unverified exports | Owner decision open (PR 93, W-60) |
-| Bambu preset redistribution licence | Owner decision open ([RELEASE_CHECKLIST](../RELEASE_CHECKLIST.md)) |
+| Bambu preset redistribution licence | **Closed** 2026-12-20: owner chose to bundle Bambu printer settings files (AGPL-3.0, notices kept) |
 | Public deployment | Not approved |
 
 ## Priority
