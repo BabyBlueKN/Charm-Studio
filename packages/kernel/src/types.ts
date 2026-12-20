@@ -7,6 +7,7 @@ export interface MeshData {
   /** Local-space vertex positions (mm), xyz interleaved. */
   positions: Float32Array;
   normals: Float32Array;
+  colours?: Uint8Array;
   indices: Uint32Array;
   /** Triangle ranges per B-rep face: [startIndex, count, faceId] triples (index units). */
   faceGroups: Uint32Array;
@@ -15,6 +16,7 @@ export interface MeshData {
 }
 
 export interface EvalRequest {
+  filamentColours?: Record<string, string>;
   generation: number;
   nodes: Record<NodeId, SceneNode>;
   rootIds: NodeId[];

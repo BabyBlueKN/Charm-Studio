@@ -1,3 +1,4 @@
+import { coloursOf, bitmapOf, decode } from '../state/modelColours';
 /**
  * Everything heavy about one opened model: reading the file, its colours, the check, the cuts and the saved files. One worker
  * holds one model; closing the model ends the worker, which also gives its memory back and makes late answers impossible.
@@ -236,41 +237,6 @@ function dataOf(key: string, m = part(key)): PartData {
 }
 const buffersOf = ({ picture: p }: PartData): Transferable[] => [p.positions, p.normals, p.indices, p.cut.positions, p.cut.indices, ...(p.colours ? [p.colours] : []), ...(p.uv ? [p.uv] : [])].map((a) => a.buffer as ArrayBuffer);
 
-const toScreen = Uint8Array.from({ length: 4096 }, (_, i) => Math.round(255 * (i / 4095 <= 0.0031308 ? (i / 4095) * 12.92 : 1.055 * (i / 4095) ** (1 / 2.4) - 0.055)));
-const fromScreen = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
-
-/** The colour of every point: material, colour beside the point, and the picture at that spot. */
-async function coloursOf(m: ModelFile): Promise<Uint8Array | undefined> {
-  if (!m.coloured) return undefined;
-  const pictures = new Map<number, ImageData | null>();
-  for (const { picture } of m.materials) {
-    if (picture === undefined || pictures.has(picture)) continue;
-    const p = m.pictures[picture];
-    const image = p?.bytes.length ? await decode(p.bytes, p.mime) : null;
-    missing ||= !image;
-    pictures.set(picture, image);
-  }
-  const out = new Uint8Array(m.positions.length).fill(204), { uv, colours, indices } = m;
-  for (let t = 0; t < m.material.length; t++) {
-    const { colour, picture } = m.materials[m.material[t]!]!, image = picture === undefined || !uv ? null : pictures.get(picture);
-    for (let c = 0; c < 3; c++) {
-      const v = indices[3 * t + c]!;
-      let px = -1;
-      if (image) {
-        const a = uv![2 * v]!, b = uv![2 * v + 1]!;
-        px = 4 * (Math.min(image.height - 1, Math.floor((b - Math.floor(b)) * image.height)) * image.width + Math.min(image.width - 1, Math.floor((a - Math.floor(a)) * image.width)));
-      }
-      for (let k = 0; k < 3; k++) {
-        const light = colour[k]! * (colours ? colours[3 * v + k]! : 1) * (px >= 0 ? fromScreen[image!.data[px + k]!]! : 1);
-        out[3 * v + k] = toScreen[Math.round(4095 * Math.min(1, Math.max(0, light || 0)))]!;
-      }
-    }
-  }
-  return out;
-}
-
-const bitmapOf = (bytes: Uint8Array, mime: string, size: ImageBitmapOptions = {}): Promise<ImageBitmap> => createImageBitmap(new Blob([bytes as BlobPart], { type: mime }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...size });
-
 /** Most files have one picture for everything: then the graphics card can show it as it is, sharper than a colour for each point. */
 async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   const first = m.materials[0]?.picture, p = first === undefined ? undefined : m.pictures[first];
@@ -286,25 +252,11 @@ async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   }
 }
 
-async function decode(bytes: Uint8Array, mime: string): Promise<ImageData | null> {
-  try {
-    const bitmap = await bitmapOf(bytes, mime);
-    // Points of a figure lie further apart than the pixels of a large picture.
-    const shrink = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height)), w = Math.max(1, Math.round(bitmap.width * shrink)), h = Math.max(1, Math.round(bitmap.height * shrink));
-    const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    bitmap.close();
-    return ctx.getImageData(0, 0, w, h);
-  } catch {
-    return null; // a picture this browser cannot read: the shape is still right
-  }
-}
-
 const api = {
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
     missing = false;
-    const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m);
+    const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
     triangleColours = objects = null;

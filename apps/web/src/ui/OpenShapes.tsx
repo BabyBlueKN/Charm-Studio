@@ -1,3 +1,4 @@
+import { useOwned } from '../printing/ownedFilaments';
 import { useEffect, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
 import { openShapes } from '../state/actions';
@@ -15,7 +16,11 @@ export function OpenShapes() {
     show(undefined);
   };
   useEffect(() => {
-    function start(file: File) {
+    function start(files: File[]) {
+      const models = files.filter(f => /\.(stl|obj|glb|3mf)$/i.test(f.name));
+      const file = models[0];
+      if (!file || models.length > 1) return toast('Choose one model. For OBJ, select its MTL file with it.', 'warning');
+      const companions = files.filter(f => /\.(mtl|png|jpe?g|webp)$/i.test(f.name));
       stop();
       let epoch = docStore.loadEpoch;
       const job = new Worker(new URL('../state/shape.worker.ts', import.meta.url), { type: 'module' });
@@ -42,16 +47,16 @@ export function OpenShapes() {
           else toast(data.checked, data.checked.includes('faults') ? 'warning' : 'info', 9000);
         }
       };
-      job.postMessage(file);
+      job.postMessage({file, companions, list: useOwned.getState().list});
     }
-    const pick = (e: Event) => start((e as CustomEvent<File>).detail);
+    const pick = (e: Event) => start((e as CustomEvent<File[]>).detail);
     const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
     const drop = (e: DragEvent) => {
-      const file = e.dataTransfer?.files[0];
-      if (!file || !/\.(stl|obj|3mf)$/i.test(file.name)) return;
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (!files.some(f => /\.(stl|obj|glb|3mf)$/i.test(f.name))) return;
       e.preventDefault();
       e.stopPropagation();
-      start(file);
+      start(files);
     };
     window.addEventListener('open-shapes', pick);
     window.addEventListener('dragover', over, true);
@@ -79,7 +84,7 @@ export function OpenShapes() {
       {preview.pending && <p>We’ll check the mesh while you work.</p>}
       {!!preview.repairs && <p>We repaired {preview.repairs} {preview.repairs === 1 ? 'part' : 'parts'}. You can keep the original instead.</p>}
       {!!preview.broken && <p>We couldn’t repair {preview.broken} {preview.broken === 1 ? 'part' : 'parts'}. The shape may not print well.</p>}
-      {preview.ignored && <p>Note that colours and print settings in this file are not used yet.</p>}
+      {preview.ignored && <p>Some colours and print settings may be left out. For OBJ, select the MTL file and any pictures with the model.</p>}
     </>}
     <footer><button className="btn" onClick={stop}>{preview?.followup ? 'Keep original' : 'Cancel'}</button>
       {!!preview?.repairs && !preview.followup && <button className="btn" onClick={() => open(false)}>Keep original</button>}

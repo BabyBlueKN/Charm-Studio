@@ -246,7 +246,7 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
 
   // Join in original face order. Compare open edges in double precision before
   // conversion to display coordinates, including seams against nested floors.
-  const length = (key: keyof MeshData) => parts.reduce((n, p) => n + p.mesh[key].length, 0);
+  const length = (key: 'positions' | 'indices' | 'faceGroups') => parts.reduce((n, p) => n + p.mesh[key].length, 0);
   const positions = new Float32Array(length('positions')), normals = new Float32Array(positions.length);
   const indices = new Uint32Array(length('indices')), faceGroups = new Uint32Array(length('faceGroups'));
   const open = new Map<string, Border>(), lines: number[] = [];

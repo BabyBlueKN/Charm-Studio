@@ -1,7 +1,10 @@
+import { coloursOf } from './modelColours';
+import { matchPaint } from './meshPaint';
+import type { OwnedFilament } from '../printing/ownedFilaments';
 import { newId } from '@charm-studio/core';
 import { createProject, identityTransform, packed, PALETTE, type Project } from '@charm-studio/document';
-import { MODEL_LIMITS, readModel } from '@charm-studio/io';
-import { checkMesh, connect, loadEngine, volume, type Engine, type TriMesh } from '@charm-studio/mesh';
+import { MODEL_LIMITS, readModel, type ModelPicture } from '@charm-studio/io';
+import { checkMesh, connect, loadEngine, volume, type Engine } from '@charm-studio/mesh';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { read3mf, type Shape } from './read3mf';
 
@@ -10,16 +13,37 @@ export type Reply = { preview: Preview } | { project: Project } | { error: strin
 let original: Shape[] = [], repaired: Shape[] = [], name = '', pending = false;
 const send = (message: Reply) => self.postMessage(message);
 
-function read(name: string, bytes: Uint8Array) {
+async function read(name: string, bytes: Uint8Array, companions: File[]) {
   if (/\.3mf$/i.test(name)) return read3mf(bytes);
-  const model = readModel(name, bytes);
+  const images = new Map<string, ModelPicture>();
+  let mtl = '';
+  for (const file of companions) {
+    if (/\.mtl$/i.test(file.name)) mtl += await file.text() + '\n';
+    else {
+      if (file.size > MODEL_LIMITS.pictureBytes) throw Error('Choose a picture under 100 MB.');
+      images.set(file.name.toLowerCase(), { mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
+    }
+  }
+  const model = readModel(name, bytes, mtl, images);
+  let ignored = !!model.coloursElsewhere;
+  const rgb = await coloursOf(model, () => { ignored = true; }, true);
+  if (model.format === 'glb') {
+    // glTF metres, Y up. Rotate into Z up without changing handedness.
+    const p = model.positions;
+    for (let i = 0; i < p.length; i += 3) {
+      const y = p[i+1]!;
+      p[i+1] = -p[i+2]!;
+      p[i+2] = y;
+    }
+  }
   const objects = [{ name, start: 0 }, ...model.objects ?? []];
   if (objects.length > 10001) throw Error('Too many OBJ parts.');
   const shapes: Shape[] = [];
   for (const [i, obj] of objects.entries()) {
     const indices = model.indices.subarray(obj.start, objects[i+1]?.start);
     if (!indices.length) continue;
-    if (indices.length === model.indices.length) shapes.push({ name: obj.name, positions: model.positions, indices });
+    const paint = rgb && { rgb: rgb.subarray(obj.start, obj.start + indices.length) };
+    if (indices.length === model.indices.length) shapes.push({ ...paint, name: obj.name, positions: model.positions, indices });
     else {
       // OBJ indices are global, even for faces after an object declaration.
       const positions: number[] = [], ids = new Map<number, number>();
@@ -30,10 +54,10 @@ function read(name: string, bytes: Uint8Array) {
         }
         return ids.get(id)!;
       });
-      shapes.push({ name: obj.name, positions: Float32Array.from(positions), indices: local });
+      shapes.push({ ...paint, name: obj.name, positions: Float32Array.from(positions), indices: local });
     }
   }
-  return { shapes, ignored: !!(model.coloured || model.coloursElsewhere) };
+  return { shapes, ignored };
 }
 
 function bounds(shapes: Shape[]) {
@@ -50,7 +74,8 @@ function bounds(shapes: Shape[]) {
   return { width, origin: [(hi[0]!+lo[0]!)/2, (hi[1]!+lo[1]!)/2, lo[2]!] };
 }
 
-function repair(engine: Engine, mesh: TriMesh, duplicates: boolean): TriMesh {
+function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: boolean, shape: Shape): Shape {
+  let faceID = Uint32Array.from(mesh.source);
   let indices = mesh.indices.slice();
   if (duplicates) {
     const seen = new Set<string>();
@@ -59,17 +84,28 @@ function repair(engine: Engine, mesh: TriMesh, duplicates: boolean): TriMesh {
       const key = indices.slice(i,i+3).sort().join(',');
       if (seen.has(key)) continue;
       seen.add(key);
+      faceID[length/3] = faceID[i/3]!;
       indices.copyWithin(length, i, i+3);
       length += 3;
     }
     indices = indices.slice(0,length);
+    faceID = faceID.slice(0,length/3);
   }
-  if (volume({ positions: mesh.positions, indices }) < 0) indices.reverse();
-  const input = new engine.Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: indices });
+  if (volume({ positions: mesh.positions, indices }) < 0) { indices.reverse(); faceID.reverse(); }
+  const input = new engine.Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: indices, faceID });
   const solid = new engine.Manifold(input.merge());
   try {
     const out = solid.getMesh();
-    return { positions: out.vertProperties.slice(), indices: out.triVerts.slice() };
+    const fixed: Shape = { name: shape.name, positions: out.vertProperties.slice(), indices: out.triVerts.slice() };
+    if (shape.rgb) {
+      fixed.rgb = new Uint8Array(fixed.indices.length);
+      for (let t = 0; t < fixed.indices.length/3; t++) {
+        const from = out.faceID[t];
+        if (from === undefined || from*3 >= shape.rgb.length) throw Error('Repair lost the original colours.');
+        for (let k = 0; k < 3; k++) fixed.rgb[3*t+k] = shape.rgb[3*from+k]!;
+      }
+    }
+    return fixed;
   } finally { solid.delete(); }
 }
 
@@ -81,10 +117,10 @@ async function inspect() {
       const mesh = connect(shape);
       const issues = checkMesh(engine, mesh).issues;
       if (!issues.length && mesh.indices.length === shape.indices.length) return shape;
-      const fixed = repair(engine, mesh, issues.some(i => i.kind === 'duplicates'));
+      const fixed = repair(engine, mesh, issues.some(i => i.kind === 'duplicates'), shape);
       if (fixed.indices.length && !checkMesh(engine, fixed).issues.length) {
         repairs++;
-        return { ...fixed, name: shape.name };
+        return fixed;
       }
     } catch { /* Keep the file's triangles if Manifold cannot make a solid. */ }
     broken++;
@@ -93,14 +129,17 @@ async function inspect() {
   return { broken, repairs };
 }
 
-async function open(file: File) {
+let owned: OwnedFilament[] = [];
+async function open({file, companions, list}: {file: File; companions: File[]; list: OwnedFilament[]}) {
+  owned = list;
   if (file.size > MODEL_LIMITS.bytes) throw Error('This file is larger than 300 MB.');
   name = file.name;
-  const { shapes, ignored } = read(name, new Uint8Array(await file.arrayBuffer()));
+  if (companions.reduce((n,f) => n+f.size,file.size) > MODEL_LIMITS.bytes) throw Error('Choose files under 300 MB in total.');
+  const { shapes, ignored } = await read(name, new Uint8Array(await file.arrayBuffer()), companions);
   original = shapes;
   const { width } = bounds(shapes);
-  const fixed = /\.3mf$/i.test(name);
-  const unit = fixed || width >= 12 ? 1 : width < .25 ? 1000 : width <= 4 ? 25.4 : 10;
+  const fixed = /\.(3mf|glb)$/i.test(name);
+  const unit = /\.glb$/i.test(name) ? 1000 : fixed || width >= 12 ? 1 : width < .25 ? 1000 : width <= 4 ? 25.4 : 10;
   pending = shapes.reduce((sum,s) => sum+s.indices.length,0) > 900000;
   const health = pending ? { repairs: 0, broken: 0 } : await inspect();
   send({ preview: { width, unit, fixed, ignored, count: shapes.length, pending, ...health } });
@@ -109,6 +148,7 @@ async function open(file: File) {
 async function place(unit: number, fix: boolean) {
   const shapes = fix ? repaired : original, { origin } = bounds(shapes);
   const project = createProject(name.slice(0,200));
+  const paints = await matchPaint(project, shapes, owned);
   for (const [i, shape] of shapes.entries()) {
     const id = newId();
     // Place each local origin at its own base, so rotation keeps the part in place.
@@ -119,8 +159,9 @@ async function place(unit: number, fix: boolean) {
     if (!positions.every(Number.isFinite)) throw Error('The shape is too large.');
     const mesh = connect({ positions, indices: shape.indices });
     const data = mesh.indices.length === shape.indices.length ? mesh : { positions, indices: shape.indices };
+    const paint = paints.get(shape);
     project.nodes[id] = { id, kind: 'mesh', name: (shape.name || name).slice(0,200), parentId: null, transform,
-      visible: true, locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
+      ...(paint && { paint, filamentId: paint.colours[0]!.filamentId }), visible: true, locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
     project.rootIds.push(id);
   }
   send({ project });
@@ -135,6 +176,6 @@ async function place(unit: number, fix: boolean) {
   }
 }
 
-self.onmessage = ({ data }: MessageEvent<File | { unit: number; fix: boolean }>) => {
-  void (data instanceof File ? open(data) : place(data.unit, data.fix)).catch(e => send({ error: e instanceof Error ? e.message : String(e) }));
+self.onmessage = ({ data }: MessageEvent<Parameters<typeof open>[0] | { unit: number; fix: boolean }>) => {
+  void ('file' in data ? open(data) : place(data.unit, data.fix)).catch(e => send({ error: e instanceof Error ? e.message : String(e) }));
 };

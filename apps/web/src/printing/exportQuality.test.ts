@@ -33,6 +33,21 @@ describe('export quality', () => {
     ]);
   });
 
+  it('writes brim and seam only when chosen, after the standard, and never a brim on a handle', () => {
+    const objects = ['plain', 'ears', 'cutter', 'handle'].map(id => ({ id, settings: {} }));
+    const result = withPartSupports({ ok: true, plan: { objects } } as never, { nodes: {
+      plain: {}, ears: { brim: 'ears', seam: 'back' }, cutter: { kind: 'cutter', brim: 'full', seam: 'random' }, handle: { kind: 'handle', brim: 'ears', seam: 'nearest' },
+    } } as never);
+    if (!result.ok) throw new Error('plan');
+    const [plain, ears, cutter, handle] = result.plan.objects.map(o => o.settings);
+    expect(plain).not.toHaveProperty('brim_type');
+    expect(plain).not.toHaveProperty('seam_position');
+    expect(ears).toMatchObject({ brim_type: 'brim_ears', seam_position: 'back' });
+    expect(cutter).toMatchObject({ ...STANDARD_PART_SETTINGS, brim_type: 'outer_only', seam_position: 'random' });
+    expect(handle).not.toHaveProperty('brim_type');
+    expect(handle).toMatchObject({ ...STANDARD_PART_SETTINGS, seam_position: 'nearest' });
+  });
+
   it('names files by quality, and never as sliced', () => {
     expect(qualitySuffix('fine')).toBe('-FineDetail-NotSliced');
     expect(qualitySuffix('ultra')).toBe('-UltraFineDetail-NotSliced');

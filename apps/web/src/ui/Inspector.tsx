@@ -12,7 +12,7 @@ import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
 import { ColourRow } from './ColourRow';
-import { FilamentChoice } from './FilamentChoice';
+import { FilamentChoice, MeshColours } from './FilamentChoice';
 import { SimpleInspector } from './SimpleInspector';
 import { Cylinder } from 'lucide-react';
 import { stampFor } from './stampActions';
@@ -190,8 +190,12 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <PlacementSections n={n} result={result} locked={locked} fold={part} />
 
       {n.kind !== 'mesh' && n.parentId === null && <MeasureSection count={1} />}
-      <ColorRow ids={[n.id]} disabled={locked} fold={part} />
-      {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} fold={part} />}
+      {n.kind === 'mesh' && n.paint ? <Section kind="colour" title="Colours in this file" defaultOpen>
+        <MeshColours key={n.id} node={n} disabled={locked} />
+      </Section> : <>
+        <ColorRow ids={[n.id]} disabled={locked} fold={part} />
+        {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} fold={part} />}
+      </>}
       <NumberHint />
     </section>
   );

@@ -6,6 +6,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
 import { bestWayUpSelection } from '../state/actions';
 import { docStore, useApp } from '../state/app';
+import { PrintExtras } from './PrintExtras';
 
 const usePanel = create(() => ({ open: false }));
 export const openWayUp = () => usePanel.setState({ open: true });
@@ -54,6 +55,7 @@ function Panel({ project, id }: { project: Project; id: string }) {
     <label>Supports in the 3MF <select value={node.support ?? 'off'} onChange={e => commands.setSupport(docStore, id, e.target.value as PartSupport)}>
       <option value="off">Off</option><option value="normal">Normal</option><option value="tree">Tree</option>
     </select></label>
+    <PrintExtras node={node} />
     <p className="hint">Estimates only. Check supports in Bambu Studio. Shapes only skips print settings.</p>
   </dialog>;
 }

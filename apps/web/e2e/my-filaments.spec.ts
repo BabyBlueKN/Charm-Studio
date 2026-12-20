@@ -317,3 +317,24 @@ test('Save for printing carries the picked filament, with print settings and as 
   expect(cfg.filament_colour).toEqual(['#950051']);
   expect(cfg.filament_settings_id![0]).toMatch(/^Bambu PLA Matte @BBL/);
 });
+
+// Orca research items 1 and 3 (owner, 2026-12-20): ears and seam on a cutter reach the saved project.
+test('Printing: small ears and the seam on a cutter are saved with print settings', async ({ page }) => {
+  await goat(page);
+  await select(page, 'cutter');
+  await page.getByTestId('section-all-print').click();
+  await page.getByTestId('print-brim').selectOption('ears');
+  await page.getByTestId('print-seam').selectOption('back');
+  await page.getByRole('button', { name: /Save for printing/ }).first().click();
+  await page.getByTestId('export-quality-fine').click();
+  await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+  const d = page.waitForEvent('download');
+  await page.getByTestId('export-3mf').click();
+  const zip = unzipSync(readFileSync(await (await d).path()));
+  const settings = strFromU8(zip['Metadata/model_settings.config']!);
+  const cutter = settings.split('<object ').find((o) => o.includes('cutter'))!;
+  expect(cutter).toContain('<metadata key="brim_type" value="brim_ears"/>');
+  expect(cutter).toContain('<metadata key="seam_position" value="back"/>');
+  const stamp = settings.split('<object ').find((o) => o.includes('stamp'))!;
+  expect(stamp).not.toContain('brim_type');
+});

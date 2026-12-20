@@ -6,7 +6,7 @@ import { colourDescription, FinishFilter, Swatch, withFinish } from './FilamentF
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { filamentById, isVendorId, slotFor, type FilamentColour, type FilamentProduct } from '@charm-studio/catalog';
-import { commands, type NodeId } from '@charm-studio/document';
+import { commands, type MeshNode, type NodeId } from '@charm-studio/document';
 import { changeOwned, ownedProducts, useOwned, withRolls } from '../printing/ownedFilaments';
 import { coloursFor, searchFilaments } from '../printing/filamentSearch';
 import { loadCatalog, loadVendorCatalog, slotOf, usePrinting } from '../printing/printing';
@@ -55,13 +55,38 @@ function Chosen({ product, colour }: { product: FilamentProduct; colour: Filamen
   );
 }
 
-export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disabled?: boolean }) {
+export function MeshColours({ node, disabled }: { node: MeshNode; disabled: boolean }) {
+  const slots = useApp(s => s.project.printing.filaments);
+  const [index, choose] = useState<number>();
+  return <>
+    <p className="hint">The circle shows the file colour, the square shows the filament. Choose a row to change it. We check My filaments first, then all brands.</p>
+    {node.paint?.colours.map((c,i) => {
+      const slot = slots.find(f => f.id === c.filamentId);
+      return <button key={i} type="button" disabled={disabled} className="btn" data-testid="mesh-colour"
+        style={{width:'100%', minHeight:36, height:'auto', whiteSpace:'normal', justifyContent:'start', textAlign:'left'}}
+        aria-expanded={index === i} onClick={() => choose(index === i ? undefined : i)}>
+        <span title={'File colour ' + c.hex} style={{background:c.hex, width:20, height:20, borderRadius:'50%', flexShrink:0, border:'1px solid #888'}} />
+        <span style={{background:slot?.hex, width:20, height:20, borderRadius:4, flexShrink:0, border:'1px solid #888'}} />
+        {slot ? slot.name + ' ' + slot.colourName : 'Choose a filament'}
+      </button>;
+    })}
+    {index !== undefined && <FilamentChoice ids={[node.id]} disabled={disabled} ink={index} />}
+  </>;
+}
+
+export function FilamentChoice({ ids, disabled, ink }: { ids: readonly NodeId[]; disabled?: boolean; ink?: number }) {
   const cat = usePrinting((s) => s.catalog);
   const failed = usePrinting((s) => s.catalogError);
   const vendors = usePrinting((s) => s.vendors);
   const owned = useOwned((s) => s.list);
   const mine = useMine();
-  const slot = useSlot(ids);
+  const partSlot = useSlot(ids);
+  const inkSlot = useApp(s => {
+    const n = s.project.nodes[ids[0]!];
+    if (n?.kind !== 'mesh' || ink === undefined) return;
+    return s.project.printing.filaments.find(f => f.id === n.paint?.colours[ink]?.filamentId);
+  });
+  const slot = ink === undefined ? partSlot : inkSlot;
   const [finish, setFinish] = useState('');
   const [text, setText] = useState('');
   const [limit, setLimit] = useState(PRODUCTS);
@@ -82,7 +107,7 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
   const pick = (f: FilamentProduct, c: FilamentColour) => attempt(() => {
     const p = docStore.project;
     const alone = !p.printing.filaments.length && p.rootIds.some((id) => !ids.includes(id));
-    commands.printWith(docStore, ids, slotFor(f, c));
+    commands.printWith(docStore, ids, slotFor(f, c), ink);
     if (alone) toast('The other parts show this filament too, until you choose one for them.', 'info');
   });
 

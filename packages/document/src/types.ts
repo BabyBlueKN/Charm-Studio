@@ -36,11 +36,21 @@ export type PrimitiveKind =
 export type PrimitiveParams = Record<string, number>;
 
 export type PartSupport = 'off' | 'normal' | 'tree';
+/** How a part is helped to stick to the plate. Absent: as the slicer's preset decides. */
+export type PartBrim = 'none' | 'ears' | 'full';
+/** Where each layer's line starts. Absent: the slicer's preset (lined up). */
+export type PartSeam = 'aligned' | 'nearest' | 'back' | 'random';
+/** The standard prints handles and lock parts with no brim. */
+export const brimFixed = (kind: SceneNode['kind']) => ['handle', 'lockPart'].includes(kind);
 export const fixedPrintPart = (kind: SceneNode['kind']) => ['stamp', 'cutter', 'handle', 'lockPart'].includes(kind);
 
 interface NodeBase {
   /** Schema 20. Absent means supports off. */
   support?: PartSupport;
+  /** Schema 22. Absent: as the slicer decides. Never on handles or lock parts. */
+  brim?: PartBrim;
+  /** Schema 22. Absent: as the slicer decides. */
+  seam?: PartSeam;
   id: NodeId;
   name: string;
   parentId: NodeId | null;
@@ -154,6 +164,8 @@ export interface MeshNode extends NodeBase {
   kind: 'mesh';
   positions: string;
   indices: string;
+  /** One hexadecimal palette digit per triangle, in source order. */
+  paint?: { of: string; colours: { hex: string; filamentId: string | null }[] };
 }
 
 export type SceneNode = MeshNode | PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;

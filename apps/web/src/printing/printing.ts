@@ -161,6 +161,13 @@ export function slotOf(p: Project, id: NodeId): FilamentSlot | null {
   return (f ? p.printing.filaments.find((s) => s.id === f) : undefined) ?? p.printing.filaments[0] ?? null;
 }
 
+function slotsOf(p: Project, id: NodeId) {
+  const n = p.nodes[id];
+  return n?.kind === 'mesh' && n.paint
+    ? n.paint.colours.map(c => p.printing.filaments.find(f => f.id === c.filamentId) ?? null)
+    : [slotOf(p, id)];
+}
+
 /** Visible solid top-level parts with exact bounds. */
 function printedParts(p: Project, results: Map<NodeId, NodeResult>): { id: NodeId; bounds: NonNullable<NodeResult['bounds']> }[] {
   const out: { id: NodeId; bounds: NonNullable<NodeResult['bounds']> }[] = [];
@@ -229,7 +236,7 @@ function checkPlates(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
   const parts = printedParts(p, results);
   const plateOf = new Map<NodeId, number>();
   for (const q of parts) plateOf.set(q.id, plateIndexOf(geometry, footprintRect(q.bounds), p.printing.plates.length));
-  const extruders = p.printing.plates.map((_, k) => extrudersFor(p, geometry, parts.filter((q) => plateOf.get(q.id) === k).map((q) => slotOf(p, q.id))));
+  const extruders = p.printing.plates.map((_, k) => extrudersFor(p, geometry, parts.filter((q) => plateOf.get(q.id) === k).flatMap(q => slotsOf(p,q.id))));
   const footprints: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: [] }));
   const placement = checkPlacement(geometry, p.printing.plates.length, footprints, (k) => extruders[k] ?? [0], (id) => `"${p.nodes[id]?.name ?? id}"`);
   const setup: CatalogIssue[] = !printer
@@ -577,7 +584,7 @@ export function planArrange(p: Project, results: Map<NodeId, NodeResult>): Arran
     const v = onSide(p, side);
     const parts = printedParts(v, results);
     // Every plate may receive any part, so pack inside the area of all extruders the parts use.
-    const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
+    const ex = extrudersFor(p, g, parts.flatMap(q => slotsOf(p,q.id)));
     const fp = (q: (typeof parts)[number]): PartFootprint => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex });
     const movable = parts.filter((q) => !p.nodes[q.id]!.locked);
     if (movable.length === 0) continue;
@@ -781,7 +788,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   if (!anchors.size) return;
   const g = geometryFor(p, usePrinting.getState().catalog);
   const parts = printedParts(p, results);
-  const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
+  const ex = extrudersFor(p, g, parts.flatMap(q => slotsOf(p,q.id)));
   const fps: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex }));
   const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
   // What stands on a part stays on it, and moves with it.
@@ -824,7 +831,7 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   const g = geometryFor(p, usePrinting.getState().catalog);
   const parts = printedParts(p, results);
   if (!parts.some((q) => added.has(q.id))) return;
-  const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
+  const ex = extrudersFor(p, g, parts.flatMap(q => slotsOf(p,q.id)));
   const fps: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex }));
   const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
   const o = { spacingMm: gapFor(p), edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length };

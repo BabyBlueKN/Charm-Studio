@@ -687,8 +687,9 @@ export class Evaluator {
         const seen = this.meshKeys.get(id);
         const key = seen && seen.p === n.positions && seen.i === n.indices ? seen.key : 'mesh-' + hashString(n.positions) + '-' + hashString(n.indices);
         this.meshKeys.set(id, { p: n.positions, i: n.indices, key });
-        const meshKey = key + ':triangles';
-        const { mesh, bounds, localBounds } = importedDisplay(n, this.meshes.get(meshKey));
+        const palette = n.paint?.colours.map(c => req.filamentColours?.[c.filamentId ?? ''] ?? c.hex);
+        const meshKey = key + ':triangles' + (n.paint ? hashString(n.paint.of) + palette!.join('') : '');
+        const { mesh, bounds, localBounds } = importedDisplay(n, this.meshes.get(meshKey), palette);
         this.meshes.set(meshKey, mesh);
         results.push({ id, geomKey: key, meshKey, bounds, localBounds, volume: null, ...(!known.has(meshKey) && { mesh }) });
         await cp();
@@ -859,8 +860,10 @@ export class Evaluator {
           for (const v of raw.positions) far = Math.max(far, Math.abs(v));
           tooFar(name, far);
         }
-        // A mesh used again was welded already.
-        const welded = like ? raw : weldMesh(raw.positions, raw.indices);
+        // A mesh used again was welded already. A painted mesh keeps its triangles exactly, one colour each
+        // (welded when it was opened); every other mesh is welded here as before.
+        const painted = ((n) => n?.kind === 'mesh' && !!n.paint)(req.nodes[id]);
+        const welded = like || painted ? raw : weldMesh(raw.positions, raw.indices);
         if (reused.has(item)) meshed.set(item, welded);
         if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
         return { id, name, color, positions: welded.positions, indices: welded.indices };

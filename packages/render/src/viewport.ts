@@ -28,6 +28,7 @@ export interface ViewMesh {
   edges: Float32Array;
   /** Triangle ranges per exact face ([start, count, id]), for finding the face under the cursor. */
   faceGroups?: Uint32Array;
+  colours?: Uint8Array;
 }
 
 /** What the 3D view looks at, from which side, and half the height it shows, in mm. */
@@ -1016,6 +1017,7 @@ export class Viewport {
       const tri = new THREE.BufferGeometry();
       tri.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
       tri.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
+      if (m.colours) tri.setAttribute('color', new THREE.BufferAttribute(m.colours, 3, true));
       tri.setIndex(new THREE.BufferAttribute(m.indices, 1));
       // Before the picking tree reorders the triangles.
       vertexFaces(m);
@@ -1206,7 +1208,8 @@ export class Viewport {
       m.opacity = 0.35;
       m.depthWrite = false;
     } else {
-      m.color.set(item.color);
+      m.vertexColors = e.mesh.geometry.hasAttribute('color');
+      m.color.set(m.vertexColors ? '#ffffff' : item.color);
       const seeThrough = !photo && f.opacity < 1;
       m.transparent = seeThrough;
       m.opacity = seeThrough ? f.opacity : 1;
