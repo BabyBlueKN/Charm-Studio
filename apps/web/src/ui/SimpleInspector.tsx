@@ -21,7 +21,10 @@ import { ArtworkSelection } from './ArtworkSelection';
 import { ColourRow } from './ColourRow';
 import { ColourOrFilament } from './FilamentChoice';
 import { CutPanel } from './CutPanel';
-import { Issues } from './CookieInspector';
+import { CutterSection, HandleSection, Issues, StampSection } from './CookieInspector';
+import { PartTools } from './PartTools';
+import { PlacementSections } from './Placement';
+import type { NodeResult } from '@charm-studio/kernel/browser';
 import { ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
@@ -127,7 +130,7 @@ function Changed({ n }: { n: SceneNode }) {
   if (!list.length) return null;
   return (
     <p className="simple-changed" data-testid="part-changed">
-      Also changed: {list.join(', ')}. <button type="button" className="link-btn" onClick={showAllTools}>See in all tools</button>
+      Also changed: {list.join(', ')}. {n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? 'They are under All settings below.' : <button type="button" className="link-btn" onClick={showAllTools}>See in all tools</button>}
     </p>
   );
 }
@@ -140,12 +143,29 @@ function Colour({ ids }: { ids: readonly NodeId[] }) {
   return <Section kind="colour" title="Colour" id="simple-colour" defaultOpen={false}>{whole ? <ColourOrFilament ids={ids} disabled={locked} /> : <ColourRow ids={ids} disabled={locked} />}</Section>;
 }
 
-/** The end of the panel: how numbers can be typed, and where everything else is. */
-function Foot({ numbers = false }: { numbers?: boolean }) {
+/** The end of the panel: how numbers can be typed, and, for parts without All settings here, where everything else is. */
+function Foot({ numbers = false, cookie = false }: { numbers?: boolean; cookie?: boolean }) {
   return (
     <div className="simple-foot">
       {numbers && <NumberHint />}
-      <p className="hint">Every other setting is in all tools. <button type="button" className="link-btn" data-testid="part-all-tools" onClick={showAllTools}>Show all tools</button></p>
+      {!cookie && <p className="hint">Every other setting is in all tools. <button type="button" className="link-btn" data-testid="part-all-tools" onClick={showAllTools}>Show all tools</button></p>}
+    </div>
+  );
+}
+
+/**
+ * Every other setting of a stamp, cutter or handle, so nothing needs "Show all tools" (owner,
+ * 2026-12-20): the same groups as the full panel, each folded, below the everyday settings.
+ */
+function AllSettings({ n, result, locked }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 'handle' }>; result: NodeResult | undefined; locked: boolean }) {
+  return (
+    <div className="simple-all" data-testid="part-all-settings">
+      <h3 className="simple-all-title">All settings</h3>
+      {n.kind === 'stamp' && <Section kind="size" title="Stamp settings" id="all-stamp" defaultOpen={false}><StampSection n={n} result={result} locked={locked} /></Section>}
+      {n.kind === 'cutter' && <Section kind="size" title="Cutter settings" id="all-cutter" defaultOpen={false}><CutterSection n={n} result={result} locked={locked} /></Section>}
+      {n.kind === 'handle' && <Section kind="parts" title="Handle settings" id="all-handle" defaultOpen={false}><HandleSection n={n} locked={locked} /></Section>}
+      {!locked && n.kind !== 'handle' && <PartTools key={n.id} node={n} plain />}
+      <PlacementSections n={n} result={result} locked={locked} fold plain />
     </div>
   );
 }
@@ -206,7 +226,8 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       <HistorySection n={n} locked={locked} />
       <Colour ids={[n.id]} />
       {n.kind === 'stamp' && <Section title="More options" id="simple-more" defaultOpen={false}><StampMore n={n} locked={locked} /></Section>}
-      <Foot numbers={n.kind !== 'handle'} />
+      <AllSettings n={n} result={result} locked={locked} />
+      <Foot numbers={n.kind !== 'handle'} cookie />
     </Panel>
   );
 }

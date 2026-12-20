@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
-import { aabb, type Vec3 } from '@charm-studio/core';
+import { useEffect } from 'react';
+import { aabb } from '@charm-studio/core';
 import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
-import { fmt } from './expr';
 import { PartHead } from './PartHead';
 import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
@@ -21,6 +20,7 @@ import { useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { openPage } from '../state/pages';
 import { ArtworkSelection } from './ArtworkSelection';
+import { PlacementSections } from './Placement';
 import { useLengths } from '../state/units';
 
 const tryCommit = (fn: () => void): string | void => {
@@ -85,28 +85,12 @@ function FullInspector() {
 }
 
 function NodeInspector({ node: n }: { node: SceneNode }) {
-  const L = useLengths();
   const project = useApp((s) => s.project);
-  const kernelStatus = useApp((s) => s.kernelStatus);
   // Stale results (from before the latest edit, or from a failed evaluation) are never shown as
   // exact measurements.
   const result = useApp((s) => (s.resultsProject === s.project ? s.results.get(n.id) : undefined));
   // A child of a locked group is locked too (enforced again in the commands).
   const locked = isEffectivelyLocked(project, n.id);
-  const t = n.transform;
-  const setPos = (axis: number) => (v: number) =>
-    tryCommit(() => {
-      const p: Vec3 = [...t.position];
-      p[axis] = v;
-      commands.setTransform(docStore, n.id, { position: p });
-    });
-  const setRot = (axis: number) => (v: number) =>
-    tryCommit(() => {
-      const r: Vec3 = [...t.rotation];
-      r[axis] = v;
-      commands.setTransform(docStore, n.id, { rotation: r });
-    });
-  const size = result?.bounds ? aabb.size(result.bounds) : null;
   // A cookie set's parts: everyday settings first, placement and appearance folded.
   const part = n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle';
 
@@ -203,50 +187,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </Section>
       )}
 
-      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
-        <div className="xyz axes">
-          {[0, 1, 2].map((a) => (
-            <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
-          ))}
-        </div>
-        {!n.parentId && <MoveBy disabled={locked} />}
-      </Section>
-      <Section kind="turn" title="Rotation" id={part ? 'part-rotation' : 'Rotation'} defaultOpen={!part}>
-        <div className="xyz axes">
-          {[0, 1, 2].map((a) => (
-            <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} slider={[-180, 180]} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
-          ))}
-        </div>
-        <div className="mirror-flags">
-          <span>Mirrored</span>
-          {[0, 1, 2].map((a) => (
-            <label key={a} className="check">
-              <input
-                type="checkbox"
-                checked={t.mirror[a]}
-                disabled={locked}
-                onChange={(e) => {
-                  const m: [boolean, boolean, boolean] = [...t.mirror];
-                  m[a] = e.target.checked;
-                  act(() => commands.setTransform(docStore, n.id, { mirror: m }))();
-                }}
-              />
-              {'XYZ'[a]}
-            </label>
-          ))}
-        </div>
-      </Section>
-
-      <Section kind="size" title={n.kind === 'mesh' ? 'Measured (mesh)' : 'Measured (exact B-rep)'} id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
-        {size ? (
-          <>
-            <p className="readout" data-testid="measured-size">{L.size(size)}</p>
-            <p className="readout">Min Z {L.len(result!.bounds!.min[2])} · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
-          </>
-        ) : (
-          <p className="readout dim">{kernelStatus === 'error' ? 'Exact geometry unavailable (kernel error)' : 'Computing…'}</p>
-        )}
-      </Section>
+      <PlacementSections n={n} result={result} locked={locked} fold={part} />
 
       {n.kind !== 'mesh' && n.parentId === null && <MeasureSection count={1} />}
       <ColorRow ids={[n.id]} disabled={locked} fold={part} />
@@ -293,21 +234,3 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
   );
 }
 
-/** Type how far to move the selected parts (W-39). Each Move is one undo step; the distances stay for the next one. */
-function MoveBy({ disabled }: { disabled: boolean }) {
-  const [d, setD] = useState<Vec3>([0, 0, 0]);
-  const L = useLengths();
-  return (
-    <div className="move-by" data-testid="move-by">
-      <span className="hint">Move by</span>
-      <div className="xyz axes">
-        {[0, 1, 2].map((a) => (
-          <NumberField key={a} label={'XYZ'[a]!} value={d[a]!} disabled={disabled} testId={`move-by-${'xyz'[a]}`} step={1}
-            onCommit={(v) => setD((old) => { const next: Vec3 = [...old]; next[a] = v; return next; })} />
-        ))}
-      </div>
-      <button type="button" className="btn" disabled={disabled || d.every((v) => v === 0)} data-testid="move-by-go"
-        title={`Move by ${L.num(d[0])}, ${L.num(d[1])}, ${L.len(d[2])}`} onClick={() => A.moveBy(d)}>Move</button>
-    </div>
-  );
-}
