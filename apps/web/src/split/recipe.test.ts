@@ -42,6 +42,26 @@ it('reads back a part made whole', () => {
   expect(readRecipe(structuredClone(r))).toEqual(r);
   const smoothed = (smooth: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', smooth }] });
   expect(smoothed({ spots: [{ triangle: 4, radiusMm: 5 }], keepColours: true })).not.toBeNull();
+  // A place drawn around, and rough places found by the check: read back as they were, and refused when damaged.
+  const loop = { eye: [0, -100, 5], ways: [[0, 1, 0], [0.1, 1, 0], [0.1, 1, 0.1]] }, drawn = { spots: [], area: loop, keepColours: false }, found = { spots: [], triangles: [0, 7, 9], keepColours: true };
+  expect((smoothed(drawn) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: drawn });
+  expect((smoothed(found) as { cuts: unknown[] }).cuts[0]).toEqual({ part: '0', smooth: found });
+  // A wide loop drawn close, one way of it far out to the side (looking forward only 0.038 of it): the geometry takes it, and so is it read back.
+  const wide = { spots: [], area: { eye: [0, -10, 0], ways: [[-0.9993, 0.038, 0], [0, 1, 0.1], [0.9993, 0.038, 0], [0, 1, -0.1]] }, keepColours: true };
+  expect(smoothed(wide)).not.toBeNull();
+  // A split made on a lighter copy (a trial taken out again) cannot be made again the same, so it is not read.
+  expect(readRecipe({ ...r, cuts: [{ part: '0', object: ['BQo='], lighter: { toleranceMm: 0.05, version: 1 } }] })).toBeNull();
+  for (const bad of [
+    { spots: [], area: { eye: [0, 0, 0], ways: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] }, keepColours: true },
+    { spots: [], area: { eye: [0, 0], ways: loop.ways }, keepColours: true },
+    { spots: [], area: { eye: loop.eye, ways: loop.ways.slice(0, 2) }, keepColours: true },
+    { spots: [], area: { eye: loop.eye, ways: [...loop.ways, [0, -1, 0]] }, keepColours: true },
+    { spots: [], triangles: [0, 1e30], keepColours: true },
+    { spots: [], triangles: [0, -1], keepColours: true },
+    { spots: [], triangles: [], keepColours: true },
+    { spots: [], area: loop, triangles: [1], keepColours: true },
+    { spots: [{ triangle: 4, radiusMm: 5 }], triangles: [1], keepColours: true },
+  ]) expect(smoothed(bad)).toBeNull();
   for (const bad of [null, {}, { spots: [], keepColours: true }, { spots: [{ triangle: 4, radiusMm: 5 }] }, { spots: [{ triangle: -1, radiusMm: 5 }], keepColours: true }, { spots: [{ triangle: 1, radiusMm: 0 }], keepColours: true }]) expect(smoothed(bad)).toBeNull();
   expect(readRecipe({ ...r, lay: { on: true, stay: ['0.1'] } })?.lay).toEqual({ on: true, stay: ['0.1'] });
   for (const lay of [null, {}, { on: true }, { on: 1, stay: [] }, { on: true, stay: [3] }]) expect(readRecipe({ ...r, lay })).toBeNull();

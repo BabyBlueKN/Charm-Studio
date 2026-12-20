@@ -6,6 +6,7 @@
 .parts-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .parts-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .parts-line line { stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; }
+.parts-loop polygon { fill-rule: evenodd; fill: rgb(224 36 36 / 0.12); stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; }
 .model-lost { margin: 20vh auto 0; max-width: 360px; text-align: center; }
 .model-fit { position: absolute; top: var(--sp-3); right: var(--sp-3); display: inline-flex; align-items: center; gap: 6px; }
 .model-note { position: absolute; left: 0; right: 0; top: var(--sp-3); display: grid; justify-items: center; pointer-events: none; }
@@ -88,3 +89,9 @@
 /* Choices with long names, such as printers. */
 .field.long-choice { --field-w: 68%; }
 .choice-list .swatch { width: 24px; height: 24px; border-radius: 50%; flex: none; border: 1px solid var(--border); }
+
+.check-list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.check-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.check-list li > span { display: grid; }
+.check-list small { color: var(--text-2); font-size: var(--fs-sm); }
+.check-ok { width: 16px; height: 16px; vertical-align: -3px; color: var(--ok); }

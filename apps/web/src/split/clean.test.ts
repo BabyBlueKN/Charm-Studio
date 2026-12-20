@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, connectorLine } from './clean';
+import { cleanWords, connectorLine, groupWords, skippedWords } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -22,5 +22,18 @@ describe('words for a clean split', () => {
     expect(cleanWords([plug], true, false, 0, null)).toBe('Split off. The hidden sides are filled.');
     expect(cleanWords([{ filled: false, connectors: [], why: 'small', supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got no connector: too small for one.');
     expect(cleanWords([plug], true, true, 0, 'There is nothing to fill here.')).toBe('Split off, but it could not be filled and connected: There is nothing to fill here.');
+  });
+
+  it('says which colours could not be cut out', () => {
+    const why = 'The parts would not have been what you chose, so nothing was cut. Choose a little more or less and try again.';
+    // The list of parts shows the rest as Part 1: the first colour asked for is Part 2.
+    expect(skippedWords([{ index: 2, why }])).toBe('Part 4 could not be cut out, so it stays with the rest: The parts would not have been what you chose.');
+    expect(skippedWords([{ index: 0, why }, { index: 3, why: 'It is too thin.' }])).toBe('Part 2 could not be cut out, so it stays with the rest: The parts would not have been what you chose. Part 5 could not be cut out, so it stays with the rest: It is too thin.');
+  });
+
+  it('says what the grouping by colour did', () => {
+    expect(groupWords(undefined)).toBe('');
+    expect(groupWords({ nested: 0, merged: 0, ignored: 0 })).toBe('');
+    expect(groupWords({ nested: 4, merged: 1, ignored: 2 })).toBe(' 2 small things of several colours, such as an eye, are not split and stay with the rest. One patch is too small to be a part and goes with the colour around it.');
   });
 });

@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Box, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut } from '@charm-studio/render';
@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -19,7 +19,8 @@ import { AssistantSection } from './AssistantSection';
 import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
-import { CONNECTOR_NAMES, connectorLine } from './clean';
+import type { MeshIssueKind } from '@charm-studio/mesh';
+import { CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
 import './split.css';
 
 const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
@@ -37,7 +38,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
+        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -49,7 +50,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots } = useModel(), clicking = choosing || !!spots;
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking } = useModel(), clicking = choosing || (!!spots && !around);
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -59,6 +60,8 @@ function View() {
         onPart: (id) => { if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
         onPlace: togglePlace,
         onSpot: (id, from, way) => chooseAt(id, from, way),
+        onLoop: (id, eye, ways) => loopAround(id, eye, ways),
+        onLoopStart: loopStarted,
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -113,9 +116,10 @@ function View() {
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
   useEffect(() => view.current?.setPlane(selected, plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base]);
-  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }) }))), [places, kept, spots]);
+  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }) }))), [places, kept, spots, marking]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
+  useEffect(() => view.current?.setLooping(!!around), [around]);
   useEffect(() => view.current?.setChoice(choice?.part ?? null, choice, splitterDefaults.choiceColour), [choice]);
   // Another size or way up: show all of it again.
   useEffect(() => {
@@ -188,6 +192,61 @@ function Problem() {
         </div>
       )}
     </>
+  );
+}
+
+/** What each fault is, for someone who does not know the words, and whether the app gets past it. */
+const CHECKS: Record<Health['issues'][number]['kind'], { what: string; blocks: boolean }> = {
+  'bad-numbers': { what: 'Damaged numbers in the file', blocks: true },
+  open: { what: 'Holes or gaps in the surface', blocks: true },
+  'non-manifold': { what: 'Surfaces that meet in a way no real object can', blocks: true },
+  flipped: { what: 'Surface turned inside out', blocks: true },
+  duplicates: { what: 'Surface that is there twice', blocks: true },
+  'inside-out': { what: 'Pieces that are inside out', blocks: true },
+  flat: { what: 'Pieces with no thickness', blocks: true },
+  'overlapping-shells': { what: 'Pieces that run into each other', blocks: true },
+  'self-intersecting': { what: 'Surface that passes through itself', blocks: false },
+};
+
+/** Checked as it is opened: what is wrong with the model, and where. Rough surface comes a moment later and can be made smooth at once. */
+function CheckSection() {
+  const L = useLengths(), { health, marking, busy, places, rough, now } = useModel();
+  if (!health) return null;
+  // Rough places belong to the model as it was opened: once it is cut or made smooth, Smooth a spot is the way.
+  const issues = health.issues.filter((i) => i.count > 0), whole = now.parts.length === 1 && now.parts[0]!.key === '0', bumps = whole ? (rough?.places.length ?? 0) : 0;
+  const show = (kind: MeshIssueKind | 'rough') => (
+    <button type="button" className={marking === kind ? 'btn on' : 'btn'} aria-pressed={marking === kind} disabled={!!busy} data-testid={kind === 'rough' ? 'check-show-rough' : 'check-show'} onClick={() => showMarks(kind)}>
+      {marking === kind ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {marking === kind ? 'Hide' : 'Show where'}
+    </button>
+  );
+  return (
+    <Section kind="shape" icon={ScanSearch} title="Check the model" id="model-check">
+      {!whole && issues.length > 0 && <p className="hint">As the model was opened. Undo the cuts to see where.</p>}
+      {!issues.length && !bumps ? (
+        <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> No holes, gaps or broken surface found.{health.ready && whole && (!rough ? ' Looking for rough surface…' : rough.failed ? ' Rough surface could not be checked.' : ' No rough surface either.')}</p>
+      ) : (
+        <>
+          <p className="hint">{!health.ready ? 'These have to be repaired before it can be cut:' : 'It can be cut. These places may still print badly:'}</p>
+          <ul className="check-list" data-testid="check-list">
+            {issues.map((i) => (
+              <li key={i.kind} data-testid="check-issue">
+                <span>{CHECKS[i.kind].what}<small>{i.count === 1 ? 'in 1 place' : `${i.count} found`}{!CHECKS[i.kind].blocks && ' · it can still be cut'}</small></span>
+                {i.shown > 0 && whole && show(i.kind)}
+              </li>
+            ))}
+            {bumps > 0 && (
+              <li data-testid="check-rough">
+                <span>Rough surface<small>{bumps === 1 ? '1 place' : `${bumps} places`}, bumps of about {L.len(Math.max(...rough!.roughMm), 2)}{Math.max(...rough!.roughMm) < splitterDefaults.check.printMm && ' · probably too shallow to show in a print'}</small></span>
+                {show('rough')}
+              </li>
+            )}
+          </ul>
+          {health.ready && whole && (!rough ? <p className="hint">Looking for rough surface…</p> : rough.failed && <p className="hint" data-testid="check-rough-failed">Rough surface could not be checked.</p>)}
+          {marking && <p className="hint" role="status" data-testid="check-shown">{places?.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'Finding the places…'}</p>}
+          {bumps > 0 && <button type="button" className="btn btn-main" disabled={!!busy} data-testid="check-smooth" onClick={() => void smoothRough(true)}><Eraser aria-hidden /> Smooth the rough places</button>}
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -268,7 +327,7 @@ function ObjectSection({ most }: { most: number }) {
         </>
       ) : choice?.groups ? (
         <>
-          <p className="hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.</p>
+          <p className="hint" data-testid="colour-hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.{groupWords(choice.notes)}</p>
           <ul className="choice-list">
             {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
           </ul>
@@ -389,8 +448,8 @@ function RepairSection() {
   );
 }
 function SpotSection() {
-  const s = useModel(), { spots, spotMm, busy, health } = s, { radiusRangeMm: [min, max], sliderMm } = splitterDefaults.spot, [keep, setKeep] = useState(false);
-  const start = useRef<HTMLButtonElement>(null), was = useRef(spots), n = spots?.length ?? 0;
+  const L = useLengths(), s = useModel(), { spots, spotMm, busy, health, around } = s, { radiusRangeMm: [min, max], sliderMm } = splitterDefaults.spot, [keep, setKeep] = useState(false);
+  const start = useRef<HTMLButtonElement>(null), was = useRef(spots), n = spots?.length ?? 0, drawn = !!around?.area;
   useEffect(() => {
     if (busy) return;
     if (was.current && !spots && (!document.activeElement || document.activeElement === document.body)) start.current?.focus();
@@ -407,12 +466,25 @@ function SpotSection() {
         </>
       ) : (
         <>
-          <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : 'Click the spot on the model. Without a mouse: go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.'}</p>
-          <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
-          <NumberField label="Size, from the middle to the edge" value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
+          <div className="split-ways" role="group" aria-label="How to choose">
+            <button type="button" aria-pressed={!around} className={!around ? 'on' : ''} disabled={blocked} data-testid="spot-click" onClick={() => drawAround(false)}>Click spots</button>
+            <button type="button" aria-pressed={!!around} className={around ? 'on' : ''} disabled={blocked} data-testid="spot-draw" onClick={() => drawAround(true)}>Draw around it</button>
+          </div>
+          {around ? (
+            <>
+              <p className="hint">{drawn ? 'Draw again to choose another place instead, or click the coloured place to start over.' : 'Hold the mouse button and draw a loop around the rough place. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.'}</p>
+              <p className="spot-count" role="status" data-testid="spot-count">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : around.finding ? 'Finding the place…' : 'Nothing chosen'}</p>
+            </>
+          ) : (
+            <>
+              <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : 'Click the spot on the model. Without a mouse: go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.'}</p>
+              <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
+              <NumberField label="Size, from the middle to the edge" value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
+            </>
+          )}
           <label className="check"><input type="checkbox" checked={keep} disabled={blocked} data-testid="spot-keep" onChange={(e) => setKeep(e.target.checked)} /> Keep what is painted there</label>
-          {!keep && <p className="hint">The spot takes the colour from around it.</p>}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || !n} data-testid="spot-go" onClick={() => void smoothModel(keep)}><Eraser aria-hidden /> Make it smooth</button>
+          {!keep && <p className="hint">{around ? 'The place takes' : 'The spot takes'} the colour from around it.</p>}
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || !(around ? drawn : n)} data-testid="spot-go" onClick={() => void smoothModel(keep)}><Eraser aria-hidden /> Make it smooth</button>
           <button type="button" className="btn" disabled={blocked} data-testid="spot-stop" onClick={() => setPlane(null)}>Cancel</button>
         </>
       )}

@@ -57,6 +57,11 @@ export const splitterDefaults = {
   apartAfterCut: 0.25,
   /** Colour over what is chosen to be split off: one that figures seldom have. */
   choiceColour: '#8b2cf5',
+  /**
+   * Colour over a place the check found wrong, and how far around each point of it, mm. Rough surface shallower than `printMm` shows on
+   * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
+   */
+  check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
   /** Colours of the parts, light enough for the shape to show. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
   /**
@@ -100,6 +105,13 @@ export const splitterDefaults = {
      * a part. `insetsMm`: how much narrower a connector is tried when the widest has no room. NOT TESTED in print.
      */
     sizes: { ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[] },
+    /**
+     * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
+     * and glue as a part of its own and comes off with the colour around it (NOT TESTED in print: about a 5 by 5 mm patch). A thing of
+     * several colours close together (an eye: a patch with others inside it) smaller than `clusterMm2`, about 20 by 20 mm, is not split
+     * by colour at all and stays with the rest.
+     */
+    part: { leastMm2: 25, widthMm: 2, clusterMm2: 400 },
   },
   /** A spot of the surface made smooth: how far around a click. */
   spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },

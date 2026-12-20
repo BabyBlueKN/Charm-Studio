@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, colourGroups, connect, cutColours, jointPicks, loadEngine, regionTree } from '../src/index';
+import { checkMesh, colourGroups, connect, cutColours, jointPicks, loadEngine, packChoice, regionTree, unpackChoice } from '../src/index';
 import { sphere } from './shapes';
 
 function figure(n: number) {
@@ -53,4 +53,67 @@ it('keeps a thin stripe with its surroundings even when it has a large area', ()
   });
   expect(colourGroups(mesh, rgb, 6, 2, 0.2)).toHaveLength(2);
   expect(colourGroups(mesh, rgb, 6, 2, 0.4)).toHaveLength(1);
+});
+
+it('still makes the other colours when one cannot be cut out, and says which', async () => {
+  const engine = await loadEngine(), mesh = connect(sphere(20, 36));
+  const top = Uint8Array.from(mesh.source, (_, t) => Number([0, 1, 2].reduce((v, k) => v + mesh.positions[3 * mesh.indices[3 * t + k]! + 2]! / 3, 0) > 10));
+  // One triangle alone is nothing that can be cut out.
+  const speck = Uint8Array.from(mesh.source, (_, t) => Number(t === top.indexOf(0)));
+  const skipped: { index: number; why: string }[] = [];
+  const parts = cutColours(engine, mesh, [packChoice(mesh, speck), packChoice(mesh, top)], undefined, skipped);
+  expect(parts.map((p) => p.chosen)).toEqual([false, true]);
+  expect(skipped.map((s) => s.index)).toEqual([0]);
+  expect(skipped[0]!.why.length).toBeGreaterThan(10);
+  for (const { mesh: part } of parts) expect(checkMesh(engine, part).issues).toEqual([]);
+  // As before for a caller that does not ask: the reason is thrown. And when nothing can be cut, also for one that does.
+  expect(() => cutColours(engine, mesh, [packChoice(mesh, speck), packChoice(mesh, top)])).toThrow();
+  expect(() => cutColours(engine, mesh, [packChoice(mesh, speck)], undefined, [])).toThrow();
+});
+
+it('leaves a small eye of several colours with the rest, keeps a large one as one part, and lets a speck go with the colour around it', async () => {
+  const mesh = connect(sphere(20, 96)), rgb = new Uint8Array(mesh.indices.length);
+  const at = (t: number) => [0, 1, 2].map((k) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0));
+  mesh.source.forEach((_, t) => {
+    const [x, y, z] = at(t), eye = Math.hypot(x! - 8, z! - 6), cheek = Math.hypot(x! + 9, z! + 4), speck = Math.hypot(x! - 2, z! + 14);
+    const front = y! < 0;
+    rgb.set(front && eye < 1.2 ? [255, 255, 255] : front && eye < 3 ? [10, 10, 10] : front && eye < 6 ? [250, 250, 250] : front && cheek < 5 ? [220, 40, 40] : front && speck < 1.6 ? [220, 40, 40] : [40, 90, 220], 3 * t);
+  });
+  const plain = colourGroups(mesh, rgb, 6, 2, 0.4), notes = { nested: 0, merged: 0, ignored: 0 }, small = { nested: 0, merged: 0, ignored: 0 };
+  // The eye is about 110 mm2: below 400 it is not split; below 50 it counts as large and comes off as one part.
+  const left = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, small);
+  expect(left).toHaveLength(2);
+  expect(small.ignored).toBe(1);
+  const inRest = unpackChoice(mesh, left[0]!.object);
+  mesh.source.forEach((_, t) => { const [x, y, z] = at(t); if (y! < 0 && Math.hypot(x! - 8, z! - 6) < 5.5) expect(inRest[t]).toBe(1); });
+  const made = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 50 }, notes);
+  // As colours: blue, white, black and red. As parts: blue (the rest), the eye (white, with its pupil and light), the cheek.
+  expect(plain).toHaveLength(4);
+  expect(made).toHaveLength(3);
+  expect(notes.nested).toBeGreaterThanOrEqual(2);
+  expect(notes.merged).toBeGreaterThanOrEqual(1);
+  const eye = made.find((g) => g.rgb[0]! > 200 && g.rgb[2]! > 200)!, red = made.find((g) => g.rgb[0]! > 200 && g.rgb[2]! < 100)!;
+  const inEye = unpackChoice(mesh, eye.object), inRed = unpackChoice(mesh, red.object);
+  mesh.source.forEach((_, t) => {
+    const [x, y, z] = at(t);
+    if (y! < 0 && Math.hypot(x! - 8, z! - 6) < 5.5) expect(inEye[t]).toBe(1);
+    if (y! < 0 && Math.hypot(x! - 2, z! + 14) < 1) expect(inRed[t]).toBe(0);
+  });
+});
+
+it('joins two small patches side by side once, rather than letting them swap colours', () => {
+  // A big blue ball, and apart from it a small ball painted half red, half green: both halves are too small to be parts.
+  const big = sphere(20, 64), little = sphere(1.3, 32), n = big.positions.length / 3;
+  const mesh = connect({ positions: Float32Array.from([...big.positions, ...Array.from(little.positions, (v, i) => (i % 3 === 0 ? v + 40 : v))]), indices: Uint32Array.from([...big.indices, ...Array.from(little.indices, (v) => v + n)]) });
+  const rgb = new Uint8Array(mesh.indices.length);
+  mesh.source.forEach((_, t) => {
+    const x = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]!]! / 3, 0), y = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 1]! / 3, 0);
+    rgb.set(x < 30 ? [40, 90, 220] : y < 0 ? [220, 40, 40] : [40, 200, 60], 3 * t);
+  });
+  const notes = { nested: 0, merged: 0, ignored: 0 }, made = colourGroups(mesh, rgb, 6, 0.1, 0.1, { leastMm2: 25, widthMm: 2, clusterMm2: 400 }, notes);
+  // The small ball is one colour now, as one part: it touches nothing else, so it cannot go with the rest.
+  expect(notes.merged).toBe(1);
+  expect(made).toHaveLength(2);
+  const ball = unpackChoice(mesh, made[1]!.object);
+  mesh.source.forEach((_, t) => expect(ball[t]).toBe(t >= big.indices.length / 3 ? 1 : 0));
 });
