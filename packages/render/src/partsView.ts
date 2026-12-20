@@ -40,6 +40,8 @@ export interface PartsViewEvents {
   onSpot(id: string, from: Vec3, way: Vec3): void;
   /** While looping: a loop drawn around a place of a part, as the eye and the ways from it through the loop, in the part's own place. */
   onLoop?(id: string, eye: Vec3, ways: Vec3[]): void;
+  /** While stroking: a line drawn across a part, as the eye and the ways from it through the line's points, in the part's own place. */
+  onStroke?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While looping: a new loop is being drawn, so the last one no longer counts, whatever comes of the new one. */
   onLoopStart?(): void;
 }
@@ -87,6 +89,8 @@ export class PartsView {
   private drawing = false;
   private choosing = false;
   private looping = false;
+  /** While looping: the line drawn is open (a stroke across a part), not a loop around a place. */
+  private stroking = false;
   private loop: { points: [number, number][]; svg: SVGSVGElement } | null = null;
   private readonly choice = new THREE.Group();
   private choiceOf: string | null = null;
@@ -240,9 +244,10 @@ export class PartsView {
     if (!on) this.stopLine();
   }
 
-  /** While on, a drag draws a loop around a place (`onLoop`) instead of turning the view. */
-  setLooping(on: boolean): void {
+  /** While on, a drag draws a loop around a place (`onLoop`) instead of turning the view; with `open`, a line across a part (`onStroke`). */
+  setLooping(on: boolean, open = false): void {
     this.looping = on;
+    this.stroking = on && open;
     this.controls.enabled = !on && !this.drawing;
     this.renderer.domElement.style.cursor = on ? 'crosshair' : this.choosing ? 'pointer' : '';
     if (!on) this.stopLoop();
@@ -620,8 +625,8 @@ export class PartsView {
     if (this.looping) {
       this.renderer.domElement.setPointerCapture(e.pointerId);
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('class', 'parts-line parts-loop');
-      svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'polygon'));
+      svg.setAttribute('class', this.stroking ? 'parts-line parts-stroke' : 'parts-line parts-loop');
+      svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', this.stroking ? 'polyline' : 'polygon'));
       this.host.appendChild(svg);
       this.loop = { points: [at], svg };
       return;
@@ -661,7 +666,7 @@ export class PartsView {
         return;
       }
       // A loop was drawn: the last one goes, even when this one turns out too small or around nothing.
-      this.events.onLoopStart?.();
+      if (!this.stroking) this.events.onLoopStart?.();
       this.finishLoop(points);
       return;
     }
@@ -701,7 +706,7 @@ export class PartsView {
     const id = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (!id) return;
     const off = this.offsetOf(id), eye = this.camera.position;
-    this.events.onLoop?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], points.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
+    (this.stroking ? this.events.onStroke : this.events.onLoop)?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], points.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
   }
   private readonly stopLine = (): void => {
     this.line?.svg.remove();

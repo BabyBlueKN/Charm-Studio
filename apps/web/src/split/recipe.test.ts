@@ -115,3 +115,13 @@ it('reads back a split that was filled and connected, and an old one without tha
     { fill: true, deeper: { depthMm: 5, gapMm: 0.1 } }, { connector: { kind: 'plug', gapMm: 0.1 }, deeper: { depthMm: 5, gapMm: 0.1 } }]) expect(bad(more)).toBeNull();
   expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
 });
+
+it('reads back a part enhanced and a part divided in two along a line (CX-36), and refuses damaged ones', () => {
+  const enhance = { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, fits: 5 }, divide = { line: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], along: [0, 0, -1], connector: { kind: 'bars', gapMm: 0.15 } };
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', enhance }, { part: '0.1', divide }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  const enhanced = (e: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', enhance: e }] });
+  for (const bad of [null, {}, { ...enhance, creaseDeg: 0 }, { ...enhance, creaseDeg: 200 }, { ...enhance, maxLevels: 1.5 }, { ...enhance, maxLevels: 0 }, { ...enhance, maxLevels: 99 }, { ...enhance, fits: -1 }]) expect(enhanced(bad)).toBeNull();
+  const divided = (d: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', divide: d }] });
+  for (const bad of [null, {}, { ...divide, line: [[1, 2, 3]] }, { ...divide, line: [[1, 2], [3, 4]] }, { ...divide, line: [[1, 2, 3], [4, NaN, 6]] }, { ...divide, along: [0, 0, 0] }, { ...divide, connector: { kind: 'hook', gapMm: 0.15 } }, { ...divide, connector: { kind: 'bars', gapMm: -1 } }]) expect(divided(bad)).toBeNull();
+});

@@ -36,7 +36,14 @@ export interface PegChoice { on: boolean; gapMm: number }
 export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
 /** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
 export interface LayChoice { on: boolean; stay: string[] }
-export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep;
+/** A part enhanced (CX-36): finer triangles and a smooth surface, with the settings it was made with, so it is made again the same. */
+export interface EnhanceStep { part: string; enhance: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number } }
+/**
+ * A part in two pieces along a line drawn across it (CX-36): points in the part's own place, in order, and the way the cut goes in
+ * (the way it was looked at). The smaller piece gets the connector across the new face.
+ */
+export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number } } }
+export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | EnhanceStep | DivideStep;
 export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
 export const defaultRecipe = (o: Opened): Recipe => {
@@ -79,7 +86,18 @@ export function readRecipe(raw: unknown): Recipe | null {
   const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(way) && facing(a.ways));
   const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isSafeInteger(i) && i >= 0));
   const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
-  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
+  const { maxLevels, fits } = splitterDefaults.enhance;
+  const enhance = (c: EnhanceStep): boolean => {
+    const e = c.enhance;
+    return e?.creaseDeg > 0 && e.creaseDeg < 180 && e.smoothDeg > 0 && e.smoothDeg < 180 && Number.isInteger(e.maxLevels) && e.maxLevels >= 1 && e.maxLevels <= 2 * maxLevels && Number.isInteger(e.fits) && e.fits >= 0 && e.fits <= 4 * fits;
+  };
+  const divide = (c: DivideStep): boolean => {
+    const d = c.divide;
+    return Array.isArray(d?.line) && d.line.length >= 2 && d.line.length <= 10_000 && d.line.every(three) && way(d.along)
+      && (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && Number.isFinite(d.connector.gapMm) && d.connector.gapMm >= gapLeast && d.connector.gapMm <= gapMost;
+  };
+  const known = (c: CutStep): boolean => ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'divide' in c ? divide(c) : straight(c));
+  if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;

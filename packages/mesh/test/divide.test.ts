@@ -1,0 +1,65 @@
+/** One part in two pieces, on a patch made here: a strip of a shell around a ball, as a belly patch is after it was split off. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Manifold } from 'manifold-3d';
+import { checkMesh, connect, loadEngine, volume, type CleanSizes, type Engine, type TriMesh } from '../src/index';
+import { dividePart } from '../src/divide';
+import { MeshError, type Vec3 } from '../src/types';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+
+type Local = TriMesh & { source: Int32Array };
+const SIZES: CleanSizes = { fill: true, kind: 'bars', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] };
+const solid = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
+const radius = (m: TriMesh, t: number): number => Math.min(...[0, 1, 2].map((k) => Math.hypot(m.positions[3 * m.indices[3 * t + k]!]!, m.positions[3 * m.indices[3 * t + k]! + 1]!, m.positions[3 * m.indices[3 * t + k]! + 2]!)));
+/** 12 wide, 3 thick, from low on the front of a ball of 20 to high on it. Its skin is the outside; the rest are faces of the cut that took it off. */
+function patch(): Local {
+  const q = engine.Manifold.sphere(20, 128).subtract(engine.Manifold.sphere(17, 128)).intersect(engine.Manifold.cube([30, 12, 30], true).translate([15, 0, 0])).refineToLength(1.2).getMesh();
+  const m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+  return { ...m, source: m.source.map((_, t) => (radius(m, t) > 19.9 ? t : -1)) };
+}
+const across = (z: number): Vec3[] => [-7, -3, 0, 3, 7].map((y): Vec3 => [Math.sqrt(400 - y * y - z * z), y, z]);
+
+describe('one part in two pieces', () => {
+  it('cuts a patch along a line across it and joins the pieces with loose rectangles', () => {
+    const part = patch(), made = dividePart(engine, part, across(6), null, SIZES);
+    expect(made.failed).toBeNull();
+    expect(made.parts).toHaveLength(2);
+    const [small, large] = made.parts as [typeof made.parts[0], typeof made.parts[0]];
+    expect(small.chosen).toBe(true);
+    expect(small.volumeMm3).toBeLessThan(large.volumeMm3);
+    for (const q of made.parts) expect(checkMesh(engine, q.mesh).ready).toBe(true);
+    expect(small.connectors).toHaveLength(1);
+    expect(small.connectors[0]!.kind).toBe('bars');
+    expect(small.connectors[0]!.depthMm).toBeGreaterThanOrEqual(1);
+    // It comes off along the patch, not out of the belly.
+    expect(Math.abs(small.connectors[0]!.down[2])).toBeGreaterThan(0.8);
+    // Together they are the patch again, less the room around the rectangles, and they do not run into each other.
+    const a = solid(small.mesh), b = solid(large.mesh), all = solid(part);
+    expect(a.intersect(b).volume()).toBeLessThan(0.01);
+    const gone = all.subtract(a.add(b)).volume();
+    expect(gone).toBeGreaterThan(0.1);
+    expect(gone).toBeLessThan(0.03 * volume(part));
+    // The skin is all there, the faces of the earlier cut are still that, and the new face is one too.
+    const skin = (m: Local): number => m.source.filter((s) => s >= 0).length;
+    expect(made.parts.every((q) => q.mesh.source.every((s) => s >= -1))).toBe(true);
+    expect(skin(small.mesh)).toBeGreaterThan(0);
+    expect(skin(large.mesh)).toBeGreaterThan(skin(small.mesh));
+    for (const q of made.parts) for (let t = 0; t < q.mesh.source.length; t++) if (q.mesh.source[t]! >= 0) expect(radius(q.mesh, t)).toBeGreaterThan(19.8);
+    // The small piece prints standing on its rectangles with next to no support.
+    expect(small.supportMm3).not.toBeNull();
+    expect(small.supportMm3!).toBeLessThan(0.05 * small.volumeMm3);
+  });
+
+  it('cuts only, when no connector is asked for', () => {
+    const part = patch(), made = dividePart(engine, part, across(-4), [-1, 0, 0], { ...SIZES, kind: 'none' });
+    expect(made.parts.map((q) => q.connectors.length)).toEqual([0, 0]);
+    expect(made.parts[0]!.volumeMm3 + made.parts[1]!.volumeMm3).toBeCloseTo(volume(part), 1);
+  });
+
+  it('says so in plain words when the line does not cut the part in two', () => {
+    const part = patch();
+    expect(() => dividePart(engine, part, [[20, 0, 0]], null, SIZES)).toThrow(MeshError);
+    expect(() => dividePart(engine, part, [[20, 0, 40], [20, 5, 40]], [-1, 0, 0], SIZES)).toThrow(/does not cut the part in two/);
+  });
+});

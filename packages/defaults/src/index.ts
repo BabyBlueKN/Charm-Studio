@@ -137,6 +137,13 @@ export const splitterDefaults = {
   project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
+  /**
+   * Enhance (CX-36): finer triangles and a smooth surface for a model that shows its facets. An edge between faces that meet at more
+   * than `creaseDeg` stays sharp; it stops when most edges are flatter than `smoothDeg`, after `maxLevels` steps of four triangles for
+   * one at most, and it is refused when a part would get more than `maxTriangles`. `fits`: how often the surface is laid back through
+   * the points of the model.
+   */
+  enhance: { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, maxTriangles: 1_500_000, fits: 5 },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,
