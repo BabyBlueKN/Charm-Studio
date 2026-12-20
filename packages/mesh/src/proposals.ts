@@ -137,7 +137,7 @@ function dividingPlane({ indices: x, positions: p }: Local, on: Uint8Array): Pla
   return { normal, point };
 }
 
-function separate(engine: Engine, mesh: Local, on: Uint8Array, stage?: (stage: ObjectStage, attempt: number) => void): ObjectPart[] {
+function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: ObjectStage, attempt: number) => void) | undefined, smoothSeam: boolean): ObjectPart[] {
   const plane = dividingPlane(mesh, on);
   if (plane) {
     try {
@@ -149,16 +149,16 @@ function separate(engine: Engine, mesh: Local, on: Uint8Array, stage?: (stage: O
       if (!(e instanceof MeshError)) throw e;
     }
   }
-  return cutObject(engine, mesh, on, stage).parts;
+  return cutObject(engine, mesh, on, stage, null, smoothSeam).parts;
 }
 
 /** Keep each colour together even if it occurs on opposite sides. Every
  * cut is checked before its remainder can be used in the next cut. */
-export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void): ObjectPart[] {
+export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void, smoothSeam = false): ObjectPart[] {
   const parts: ObjectPart[] = [];
   let rest = mesh;
   for (const text of masks) {
-    const cut = separate(engine, rest, unpackChoice(rest, text), stage);
+    const cut = separate(engine, rest, unpackChoice(rest, text), stage, smoothSeam);
     const group = concat(cut.filter((p) => p.chosen).map((p) => p.mesh));
     rest = concat(cut.filter((p) => !p.chosen).map((p) => p.mesh));
     parts.push({ mesh: group, chosen: true, volumeMm3: volume(group) });

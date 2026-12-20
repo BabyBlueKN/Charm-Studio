@@ -34,25 +34,32 @@ const AHEAD_MM = 10;
 /** Material that stays behind a deeper cut, mm. */
 const BEHIND_MM = 0.8;
 
-/** Cuts off the triangles with a 1 in `chosen`. Throws instead of returning a result that fails a gate. `onStage` hears what is being done, and at which try. */
-export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, deeper: Deeper | null = null): ObjectCut {
+/**
+ * Cuts off the triangles with a 1 in `chosen`. Throws instead of returning a result that fails a gate. `onStage` hears what is being done, and at
+ * which try. `smoothSeam`: the seam is a smooth line at most one triangle from the edge of the choice, not the steps of its triangles. Where that
+ * would change what was chosen, or the cut fails that way, the seam is as without it.
+ */
+export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, deeper: Deeper | null = null, smoothSeam = false): ObjectCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!);
   const hollow = hollowOf(model);
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   if (mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Everything is chosen. Leave something to cut it off from.');
+  const tries: [number, boolean][] = [0.37, 0.11, 0.73].map((shift) => [shift, false]);
+  if (smoothSeam) tries.unshift([0.37, true]);
   let last: MeshError | undefined;
   // Where the grid of the cut happens to lie decides about faults of a thousandth of a millimetre: then it is laid another way.
-  for (const [i, shift] of [0.37, 0.11, 0.73].entries()) {
+  for (const [i, [shift, smooth]] of tries.entries()) {
     try {
       return withSolids((own) => {
-        const shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, (stage) => onStage(stage, i + 1), shapes, deeper, room), r = cut(true);
+        const shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, (stage) => onStage(stage, Math.max(1, i + 4 - tries.length)), shapes, deeper, room, smooth), r = cut(true);
         if (!deeper) return r;
         // Cut twice, each time checked: the rest with room for the object, and the object as it is.
         return { ...r, parts: [...cut(false).parts.filter((p) => p.chosen), ...r.parts.filter((p) => !p.chosen)], blocked: [...shapes.values()].some((c) => c.shafts.some((h) => h.blocked)) };
       });
     } catch (e) {
-      if (!(e instanceof MeshError) || e.code !== 'cut-failed') throw e;
-      last = e;
+      // With a smooth seam nothing may fail that would not have failed anyway.
+      if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && !smooth)) throw e;
+      if (!smooth) last = e;
     }
   }
   throw last!;
@@ -110,7 +117,7 @@ function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, o
   }
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean): ObjectCut {
+function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean): ObjectCut {
   const skin = skinOf(model, mine, hollow);
   const { originalId, bodies } = prepare(engine, model, own), pieces: Piece[] = [];
   const add = (mesh: Local, body: number, taken: boolean, solid?: Manifold): void => {
@@ -123,7 +130,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
     const whole = solid();
     let shape = shapes.get(body);
     if (!shape) {
-      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift));
+      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth));
       shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [] });
     }
     const cutter = shape.shafts.length ? own(engine.Manifold.union([shape.cutter, ...shape.shafts.map((h) => (room ? h.room : h.plug))])) : shape.cutter;
@@ -291,7 +298,7 @@ const areaOf = ({ positions, indices }: TriMesh): number => {
 };
 
 /** A solid that holds the inside of the object and nothing else of the model. */
-function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number): Manifold {
+function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean): Manifold {
   const { positions: p, indices: x } = part, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   on.forEach((yes, t) => {
     if (yes) for (let i = 0; i < 9; i++) {
@@ -307,7 +314,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
   const X = n[0], Y = X * n[1], cells = Y * n[2];
 
   // How far a point is from the object's skin, against how far from the rest: 0 halfway.
-  const [own, other] = surfaces(part, on, from, from.map((v, k) => v + step * n[k]!) as Vec3);
+  const [own, other] = surfaces(part, on, from, from.map((v, k) => v + step * n[k]!) as Vec3, smooth);
   let skin = 0;
   const exact = (a: number, b: number, c: number): number => {
     const u = own.nearest(a, b, c, 3 * cap), v = other.nearest(a, b, c, Math.min(3 * cap, u + cap));
@@ -417,7 +424,9 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
  * The skin of the object and that of the rest, as far as they matter inside the box. Triangles make a ragged edge, so the edge is first
  * smoothed over the points, and triangles it runs through are divided.
  */
-function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Vec3, max: Vec3): [TriTree, TriTree] {
+function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Vec3, max: Vec3, smooth: boolean): [TriTree, TriTree] {
+  const fair = smooth ? faired(p, x, on) : null;
+  if (fair) return divided(p, x, on, min, max, fair.value, fair.steps);
   const points = p.length / 3, count = new Float32Array(points), start = new Float32Array(points);
   on.forEach((yes, t) => {
     for (let k = 0; k < 3; k++) {
@@ -439,18 +448,23 @@ function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Ve
     }
     value = sum.map((s, v) => (n[v] ? s / n[v]! : 0));
   }
+  return divided(p, x, on, min, max, rounds ? value : null, null);
+}
+
+/** The two skins as triangles. Where `value` is given, its sign at the points decides and triangles are divided where it changes, but for those with a 1 in `steps`. */
+function divided(p: Float32Array, x: Uint32Array, on: Uint8Array, min: Vec3, max: Vec3, value: Float32Array | null, steps: Uint8Array | null): [TriTree, TriTree] {
   const lists: [number[], number[]] = [[], []];
   for (let t = 0; t < x.length; t += 3) {
     const c = [x[t]!, x[t + 1]!, x[t + 2]!] as const;
     if ([0, 1, 2].some((k) => c.every((v) => p[3 * v + k]! < min[k]!) || c.every((v) => p[3 * v + k]! > max[k]!))) continue;
-    const side = rounds ? c.map((v) => value[v]! >= 0) : Array<boolean>(3).fill(on[t / 3] === 1), corner = (v: number): number[] => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
+    const side = value && !steps?.[t / 3] ? c.map((v) => value[v]! >= 0) : Array<boolean>(3).fill(on[t / 3] === 1), corner = (v: number): number[] => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
     if (side[0] === side[1] && side[1] === side[2]) {
       lists[side[0] ? 0 : 1].push(...c.flatMap(corner));
       continue;
     }
     const k = side[0] === side[1] ? 2 : side[1] === side[2] ? 0 : 1, a = c[k]!, b = c[(k + 1) % 3]!, d = c[(k + 2) % 3]!;
     const between = (v: number): number[] => {
-      const s = value[a]! / (value[a]! - value[v]!), q = corner(v);
+      const s = value![a]! / (value![a]! - value![v]!), q = corner(v);
       return corner(a).map((u, i) => u + s * (q[i]! - u));
     };
     const ab = between(b), ad = between(d), A = corner(a), B = corner(b), D = corner(d);
@@ -459,6 +473,131 @@ function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Ve
   }
   return lists.map((l) => new TriTree(Float32Array.from(l), Uint32Array.from({ length: l.length / 3 }, (_, i) => i))) as [TriTree, TriTree];
 }
+
+/** So often the edge is made fair: enough to take out steps of one triangle. */
+const FAIR_ROUNDS = 10;
+/** A round of smoothing pulls in, the next pushes out by a little more, so that nothing chosen shrinks (Taubin). */
+const FAIR_IN = 0.5, FAIR_OUT = -0.53;
+/** Of something small this much of its skin may change sides, as a share of it; of the rest, as a share of all that is chosen. The cut is checked against 0.1 and 0.05. */
+const FAIR_OWN = 0.085, FAIR_REST = 0.04;
+
+/**
+ * The edge of the choice as a smooth line: a number at each point, above 0 on the side of the object. It is the choice made soft without drawing
+ * it in. A point with triangles of one side only keeps that side, so the line stays within one triangle of the edge. `steps`: triangles around
+ * something so small that the smooth line would change what was chosen. They stay whole. Null where there is no edge to smooth.
+ */
+function faired(p: Float32Array, x: Uint32Array, on: Uint8Array): { value: Float32Array; steps: Uint8Array } | null {
+  const points = p.length / 3, count = new Float32Array(points), value = new Float32Array(points);
+  for (let t = 0, i = 0; i < x.length; t++, i += 3) for (let k = 0; k < 3; k++) {
+    const v = x[i + k]!;
+    count[v]!++;
+    value[v]! += on[t] ? 1 : -1;
+  }
+  // 1 or -1 where all triangles at a point are of one side, 0 at the edge.
+  const pure = new Int8Array(points);
+  let mixed = false;
+  for (let v = 0; v < points; v++) {
+    if (!count[v]) continue;
+    pure[v] = value[v] === count[v] ? 1 : value[v] === -count[v]! ? -1 : 0;
+    value[v] = pure[v]!;
+    mixed ||= pure[v] === 0;
+  }
+  if (!mixed) return null;
+  // At the edge: how much of the way around a point is chosen, by angle. On a straight edge that is half, however the triangles lie.
+  const turn = new Float32Array(points);
+  for (let t = 0, i = 0; i < x.length; t++, i += 3) for (let k = 0; k < 3; k++) {
+    const v = x[i + k]!;
+    if (pure[v]) continue;
+    const a = 3 * v, b = 3 * x[i + ((k + 1) % 3)]!, c = 3 * x[i + ((k + 2) % 3)]!;
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, wx = p[c]! - p[a]!, wy = p[c + 1]! - p[a + 1]!, wz = p[c + 2]! - p[a + 2]!;
+    const angle = Math.atan2(Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx), ux * wx + uy * wy + uz * wz);
+    turn[v]! += angle;
+    value[v]! += on[t] ? angle : -angle;
+  }
+  for (let v = 0; v < points; v++) if (turn[v]) value[v]! /= turn[v]!;
+  const sum = new Float32Array(points);
+  for (let round = 0; round < 2 * FAIR_ROUNDS; round++) {
+    const by = round % 2 ? FAIR_OUT : FAIR_IN;
+    sum.fill(0);
+    for (let i = 0; i < x.length; i += 3) {
+      const a = x[i]!, b = x[i + 1]!, c = x[i + 2]!, va = value[a]!, vb = value[b]!, vc = value[c]!;
+      sum[a]! += vb + vc;
+      sum[b]! += va + vc;
+      sum[c]! += va + vb;
+    }
+    for (let v = 0; v < points; v++) if (count[v]) value[v]! += by * (sum[v]! / (2 * count[v]!) - value[v]!);
+  }
+  const { sure, island, islands, areaMm2 } = skinOf({ positions: p, indices: x }, on), wrong = new Float64Array(islands), side = new Uint8Array(islands);
+  // Small round things still come out smaller. Each island of the object gets its own size back: its numbers are raised until it has the area that was chosen.
+  const home = new Int32Array(points).fill(-1), at: number[][] = Array.from({ length: islands }, () => []);
+  for (let t = 0, i = 0; i < x.length; t++, i += 3) if (on[t]) for (let k = 0; k < 3; k++) home[x[i + k]!] = home[x[i + k]!] === -1 || home[x[i + k]!] === island[t] ? island[t]! : -2;
+  for (let t = 0, i = 0; i < x.length; t++, i += 3) {
+    const a = x[i]!, b = x[i + 1]!, c = x[i + 2]!, of = !pure[a] ? home[a]! : !pure[b] ? home[b]! : !pure[c] ? home[c]! : -1;
+    if (of >= 0) at[of]!.push(t);
+  }
+  const lift = new Float32Array(islands), raised = (v: number, of: number, by: number): number => {
+    const u = value[v]! + (home[v] === of ? by : home[v]! >= 0 ? lift[home[v]!]! : 0);
+    return pure[v] === 1 ? Math.max(u, FAIR_LEAST) : pure[v] === -1 ? Math.min(u, -FAIR_LEAST) : u;
+  };
+  /** The share of a triangle on the side of the object. */
+  const share = (va: number, vb: number, vc: number): number => {
+    const a = va >= 0, b = vb >= 0, c = vc >= 0;
+    if (a === b && b === c) return a ? 1 : 0;
+    const [alone, u, w] = a === b ? [vc, va, vb] : b === c ? [va, vb, vc] : [vb, va, vc], part = (alone / (alone - u)) * (alone / (alone - w));
+    return alone >= 0 ? part : 1 - part;
+  };
+  for (let of = 0; of < islands; of++) {
+    const list = at[of]!, areas = list.map((t) => triangleArea(p, x, t)), wish = list.reduce((sum, t, q) => sum + (on[t] ? areas[q]! : 0), 0);
+    if (!list.length || !wish) continue;
+    let [low, high] = [-2, 2];
+    for (let round = 0; round < 24; round++) {
+      const by = (low + high) / 2;
+      let area = 0;
+      for (const [q, t] of list.entries()) area += areas[q]! * share(raised(x[3 * t]!, of, by), raised(x[3 * t + 1]!, of, by), raised(x[3 * t + 2]!, of, by));
+      if (area < wish) low = by;
+      else high = by;
+    }
+    lift[of] = (low + high) / 2;
+  }
+  for (let v = 0; v < points; v++) if (count[v]) value[v] = raised(v, -1, 0);
+  // Where the line passes close by a point of the edge, the edge was smooth there already, such as along a crease: there it stays on the point.
+  const far = turn.fill(-1), reach = (v: number, w: number): void => {
+    const a = value[v]!, b = value[w]!;
+    if (a >= 0 === b >= 0) return;
+    const part = Math.abs(a) / (Math.abs(a) + Math.abs(b));
+    far[v] = Math.max(far[v]!, part);
+    far[w] = Math.max(far[w]!, 1 - part);
+  };
+  for (let i = 0; i < x.length; i += 3) {
+    reach(x[i]!, x[i + 1]!);
+    reach(x[i + 1]!, x[i + 2]!);
+    reach(x[i + 2]!, x[i]!);
+  }
+  for (let v = 0; v < points; v++) if (!pure[v] && far[v]! >= 0 && far[v]! <= FAIR_NEAR) value[v] = 0;
+  // What the cut is checked against afterwards, worked out before it: how much of each island the line gives to the other side.
+  let all = 0;
+  for (let t = 0, i = 0; i < x.length; t++, i += 3) {
+    side[island[t]!] = on[t]!;
+    if (!sure[t]) continue;
+    const part = share(value[x[i]!]!, value[x[i + 1]!]!, value[x[i + 2]!]!);
+    wrong[island[t]!]! += triangleArea(p, x, t) * (on[t] ? 1 - part : part);
+  }
+  for (let i = 0; i < islands; i++) if (side[i]) all += areaMm2[i]!;
+  const small = new Uint8Array(points), steps = new Uint8Array(on.length);
+  let some = false;
+  for (let t = 0, i = 0; i < x.length; t++, i += 3) {
+    const of = island[t]!;
+    if (wrong[of]! <= (side[of] ? FAIR_OWN * areaMm2[of]! : FAIR_REST * all)) continue;
+    small[x[i]!] = small[x[i + 1]!] = small[x[i + 2]!] = 1;
+    some = true;
+  }
+  if (some) for (let t = 0, i = 0; i < x.length; t++, i += 3) if (small[x[i]!] || small[x[i + 1]!] || small[x[i + 2]!]) steps[t] = 1;
+  return { value, steps };
+}
+/** A point inside the object or the rest is at least this far on its side, of 1. */
+const FAIR_LEAST = 0.02;
+/** So close to a point of the edge, as a share of the way to the next point, the line counts as passing through it. */
+const FAIR_NEAR = 0.2;
 
 /** How often the edge can be smoothed before that eats into the smallest thing chosen. With few, large triangles the edge is left as it was chosen. */
 function smoothing(p: Float32Array, x: Uint32Array, on: Uint8Array): number {
