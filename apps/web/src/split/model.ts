@@ -224,6 +224,11 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       try {
         made = !(await make(step, 0));
       } catch (e) {
+        // The cutting library itself failed (out of memory): it is started again, and the steps stay stored as they were.
+        if (e instanceof Error && /unreachable|aborted\(/i.test(e.message)) {
+          remaking = 0;
+          return fail(e);
+        }
         console.warn('A kept cut could not be made again:', e);
       }
       if (!mine()) return;

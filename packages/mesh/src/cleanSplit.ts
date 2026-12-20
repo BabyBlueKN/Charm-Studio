@@ -398,7 +398,7 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     if (!touched[i] && !touched[k]) continue;
     let shared = 0;
     const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3));
-    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += sharedMm3(own, a, b, most - shared);
+    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += sharedMm3(engine, own, a, b, most - shared);
     if (shared <= most) continue;
     // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
     const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
@@ -523,7 +523,7 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
  * What two solids share that would keep them from going together, mm3: only lumps thicker than `FILM_MM`. A film along a seam, left by
  * rounding where both were cut, is no thicker than that, however long the seam, and does not count.
  */
-function sharedMm3(own: Own, a: Manifold, b: Manifold, budget: number): number {
+function sharedMm3(engine: Engine, own: Own, a: Manifold, b: Manifold, budget: number): number {
   let mm3 = 0;
   const thin: Manifold[] = [];
   for (const l of own(a.intersect(b)).decompose().map(own)) {
@@ -534,30 +534,20 @@ function sharedMm3(own: Own, a: Manifold, b: Manifold, budget: number): number {
   if (mm3 > budget || mm3 + thin.reduce((n, l) => n + l.volume(), 0) <= budget) return mm3;
   for (const l of thin.sort((p, q) => q.volume() - p.volume())) {
     if (mm3 > budget) break;
-    if (deepIn(l)) mm3 += l.volume();
+    if (deepIn(engine, own, l)) mm3 += l.volume();
   }
   return mm3;
 }
 
 /**
- * Is a lump deeper than a film anywhere. From each of its faces, straight in to where it comes out again: halfway there a film has its
- * surface within `FILM_MM`. A thicker place (a peg, two pegs in one another) has none so near, however close it lies to the parts' faces.
+ * Is a lump deeper than a film anywhere: what is left of it when every face goes in by half of `FILM_MM`. A film is gone then, however
+ * wide, bent or holed; a peg or a rib is not, however its faces are cut into triangles. The lump is first made lighter by a twentieth of
+ * a film, which takes nothing from what is deep (and keeps the work small: a seam film can have many thousand triangles). The cube that
+ * takes the faces in reaches further along a slant, so a film lying slant counts as one up to 1.7 times as thick.
  */
-function deepIn(lump: Manifold): boolean {
-  const m = lump.getMesh64(), p = Float32Array.from(m.vertProperties), x = Uint32Array.from(m.triVerts), tree = new TriTree(p, x);
-  for (let t = 0; t < x.length / 3; t++) {
-    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as [number, number, number];
-    const e = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), f = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!);
-    const n = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!], l = Math.hypot(...n);
-    if (!(l > 0)) continue;
-    const inward = n.map((q) => -q / l), mid = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3);
-    let out = Infinity;
-    tree.ray(mid, inward, (hit, d) => { if (hit !== t && d > 0 && d < out) out = d; });
-    if (!Number.isFinite(out)) return true; // nothing on the other side: not a closed film
-    const half = mid.map((q, k) => q + (inward[k]! * out) / 2);
-    if (!(tree.nearest(half[0]!, half[1]!, half[2]!, FILM_MM) <= FILM_MM)) return true;
-  }
-  return false;
+function deepIn(engine: Engine, own: Own, lump: Manifold): boolean {
+  const tool = own(engine.Manifold.cube([FILM_MM, FILM_MM, FILM_MM], true));
+  return !own(own(lump.simplify(FILM_MM / 20)).minkowskiDifference(tool)).isEmpty();
 }
 
 /**
@@ -579,7 +569,7 @@ export function overlapping(engine: Engine, parts: readonly Local[]): [number, n
       const a = solids[i]!, b = solids[k]!;
       if (!meet(a.boundingBox(), b.boundingBox())) continue;
       const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(a.volume(), b.volume()));
-      if (sharedMm3(own, a, b, most) > most) return [i, k];
+      if (sharedMm3(engine, own, a, b, most) > most) return [i, k];
     }
     return null;
   });

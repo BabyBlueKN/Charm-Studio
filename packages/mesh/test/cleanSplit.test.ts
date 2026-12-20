@@ -273,6 +273,15 @@ it('finds parts that lie in one another, but not a film of rounding along a seam
   const a = meshOf(box([0, 0, 0], [50, 50, 10]).add(film).add(box([51, 24, 9], [1, 1, 1])), 2.5);
   const b = meshOf(box([1, 1, 9.996], [48, 48, 10]).add(film).add(box([51.015, 24, 9.015], [1, 1, 1])), 2.5);
   expect(overlapping(engine, [a, b])).toEqual([0, 1]);
+  // Shallow and coarse: a pyramid 0.1 mm high on a film, two of them nearly in one place, and a thin rib, each as few triangles as can be.
+  const plain = (m: Manifold): Local => { const q = m.getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
+  const pyramid = (x: number) => engine.Manifold.cylinder(0.1, 6, 0, 4).translate([25 + x, 25, 9.896]);
+  expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10])), plain(box([1, 1, 9.996], [48, 48, 10]).add(pyramid(0)))])).toEqual([0, 1]);
+  expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10]).add(film).add(pyramid(0))), plain(box([1, 1, 9.996], [48, 48, 10]).add(film).add(pyramid(0.01)))])).toEqual([0, 1]);
+  expect(overlapping(engine, [plain(box([0, 0, 0], [50, 50, 10])), plain(box([1, 1, 9.996], [48, 48, 10]).add(box([5, 5, 9], [0.03, 10, 1])))])).toEqual([0, 1]);
+  // A film with a round hole and a slant, many triangles: still only a film.
+  const holed = (m: Manifold) => m.subtract(engine.Manifold.cylinder(30, 8, 8, 48).translate([25, 25, 0]));
+  expect(overlapping(engine, [meshOf(holed(box([0, 0, 0], [50, 50, 10]))), meshOf(holed(box([1, 1, 9.99999], [48, 48, 10])).warp((v) => { v[2] += 1e-4 * v[0]; }))])).toBeNull();
   // A part that cannot be made a solid cannot be measured: never taken as fine.
   const open = { ...cube(30), indices: cube(30).indices.slice(3) };
   expect(() => overlapping(engine, [cube(0), open])).toThrow(/could not be checked/);
