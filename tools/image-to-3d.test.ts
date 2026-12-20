@@ -75,6 +75,8 @@ describe('image-to-3d client', () => {
     expect(readOptions(['--height', '75', '--faces', '40000', '--no-colour'])).toEqual({ heightMm: 75, faces: 40000, texture: false });
     expect(() => readOptions(['--height', 'tall'])).toThrow(/number/);
     expect(() => readOptions(['--colour'])).toThrow(/Unknown option/);
+    expect(readOptions(['--quality', 'fast'])).toEqual({ quality: 'fast' });
+    expect(() => readOptions(['--quality', 'ultra'])).toThrow(/fast or best/);
   });
 });
 

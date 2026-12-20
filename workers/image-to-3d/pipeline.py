@@ -16,8 +16,13 @@ import threading
 import time
 
 MODEL = "tencent/Hunyuan3D-2"
-SHAPE = os.environ.get("CHARM_SHAPE_SUBFOLDER", "hunyuan3d-dit-v2-0-turbo")
-PAINT = os.environ.get("CHARM_PAINT_SUBFOLDER", "hunyuan3d-paint-v2-0-turbo")
+# "best": the full shape model (50 steps) and the full paint model; "fast": the distilled turbo
+# models (5 steps). Measured on an A40, 2026-12-20: see docs/research/IMAGE_TO_3D.md.
+QUALITY = {
+    "fast": {"shape": "hunyuan3d-dit-v2-0-turbo", "paint": "hunyuan3d-paint-v2-0-turbo", "steps": 5, "detail": 256, "faces": 60000},
+    "best": {"shape": "hunyuan3d-dit-v2-0", "paint": "hunyuan3d-paint-v2-0", "steps": 50, "detail": 384, "faces": 150000},
+}
+DEFAULT_QUALITY = os.environ.get("CHARM_QUALITY", "best")
 CODE_REVISION = os.environ.get("CHARM_HUNYUAN_REV", "f8db63096c8282cb27354314d896feba5ba6ff8a")
 
 MAX_PICTURE_BYTES = 15_000_000
@@ -30,23 +35,28 @@ class PictureError(ValueError):
 
 def check_options(options: dict) -> dict:
     """Bounded, typed options. Unknown keys are refused so a typo is not silently ignored."""
-    allowed = {"heightMm", "texture", "seed", "faces", "detail"}
+    allowed = {"heightMm", "texture", "seed", "faces", "detail", "quality"}
     unknown = set(options) - allowed
     if unknown:
         raise PictureError("Unknown option: " + ", ".join(sorted(unknown)))
     height = float(options.get("heightMm", 60))
     if not 5 <= height <= 500:
         raise PictureError("heightMm must be 5 to 500")
-    faces = int(options.get("faces", 60000))
+    quality = options.get("quality", DEFAULT_QUALITY)
+    if quality not in QUALITY:
+        raise PictureError("quality must be fast or best")
+    preset = QUALITY[quality]
+    faces = int(options.get("faces", preset["faces"]))
     if not 5000 <= faces <= 300000:
         raise PictureError("faces must be 5000 to 300000")
-    detail = int(options.get("detail", 256))
+    detail = int(options.get("detail", preset["detail"]))
     if detail not in (128, 192, 256, 320, 384):
         raise PictureError("detail must be 128, 192, 256, 320 or 384")
     seed = int(options.get("seed", 1234))
     if not 0 <= seed < 2**31:
         raise PictureError("seed must be 0 to 2^31")
-    return {"heightMm": height, "texture": bool(options.get("texture", True)), "seed": seed, "faces": faces, "detail": detail}
+    return {"heightMm": height, "texture": bool(options.get("texture", True)), "seed": seed, "faces": faces, "detail": detail,
+            "quality": quality, "steps": preset["steps"]}
 
 
 def open_picture(data: bytes):
@@ -91,30 +101,34 @@ class Generator:
         self.device = device
         self.lock = threading.Lock()
         self.load_lock = threading.Lock()
-        self.shape = None
-        self.paint = None
         self.cutout = None
+        self.shapes: dict[str, object] = {}
+        self.paints: dict[str, object] = {}
         self.load_seconds = 0.0
 
-    def load(self):
+    def load(self, quality: str = DEFAULT_QUALITY):
+        """Loads the models of one quality once; both qualities fit together on a 48 GB GPU."""
         with self.load_lock:
-            if self.shape is None:
-                self._load()
+            if quality not in self.shapes:
+                self._load(quality)
 
-    def _load(self):
+    def _load(self, quality: str):
         began = time.monotonic()
         from hy3dgen.rembg import BackgroundRemover
         from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
         from hy3dgen.texgen import Hunyuan3DPaintPipeline
 
-        self.cutout = BackgroundRemover()
-        self.shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(MODEL, subfolder=SHAPE, use_safetensors=True, device=self.device)
-        self.shape.enable_flashvdm(mc_algo="mc")
-        self.paint = Hunyuan3DPaintPipeline.from_pretrained(MODEL, subfolder=PAINT)
-        self.load_seconds = time.monotonic() - began
+        preset = QUALITY[quality]
+        if self.cutout is None:
+            self.cutout = BackgroundRemover()
+        shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(MODEL, subfolder=preset["shape"], use_safetensors=True, device=self.device)
+        shape.enable_flashvdm(mc_algo="mc")
+        self.paints[quality] = Hunyuan3DPaintPipeline.from_pretrained(MODEL, subfolder=preset["paint"])
+        self.shapes[quality] = shape
+        self.load_seconds += time.monotonic() - began
 
     def info(self) -> dict:
-        return {"model": f"{MODEL}/{SHAPE}+{PAINT}", "revision": CODE_REVISION, "loaded": self.shape is not None}
+        return {"model": MODEL, "revision": CODE_REVISION, "loaded": DEFAULT_QUALITY in self.shapes, "qualities": sorted(self.shapes)}
 
     def generate(self, data: bytes, options: dict) -> tuple[bytes, dict]:
         """Returns the GLB bytes and timings. Raises PictureError for a bad picture."""
@@ -122,9 +136,10 @@ class Generator:
         from hy3dgen.shapegen import DegenerateFaceRemover, FaceReducer, FloaterRemover
 
         settings = check_options(options)
+        quality = settings["quality"]
         picture = open_picture(data)
         with self.lock, torch.inference_mode():
-            self.load()
+            self.load(quality)
             times = {}
             began = time.monotonic()
             # A picture with real transparency keeps it; otherwise the background is cut away.
@@ -134,19 +149,24 @@ class Generator:
             times["cutoutSeconds"] = round(time.monotonic() - began, 2)
             began = time.monotonic()
             generator = torch.Generator(self.device).manual_seed(settings["seed"])
-            mesh = self.shape(image=picture, num_inference_steps=5, octree_resolution=settings["detail"],
-                              guidance_scale=5.0, generator=generator, mc_algo="mc")[0]
+            mesh = self.shapes[quality](image=picture, num_inference_steps=settings["steps"], octree_resolution=settings["detail"],
+                                        guidance_scale=5.0, generator=generator, mc_algo="mc")[0]
             times["shapeSeconds"] = round(time.monotonic() - began, 2)
             began = time.monotonic()
             mesh = FloaterRemover()(mesh)
             mesh = DegenerateFaceRemover()(mesh)
             mesh = FaceReducer()(mesh, max_facenum=settings["faces"])
+            times["cleanSeconds"] = round(time.monotonic() - began, 2)
+            began = time.monotonic()
             if settings["texture"]:
-                mesh = self.paint(mesh, image=picture)
+                mesh = self.paints[quality](mesh, image=picture)
             times["paintSeconds"] = round(time.monotonic() - began, 2)
+            began = time.monotonic()
             mesh = place(mesh, settings["heightMm"])
             out = io.BytesIO()
             mesh.export(out, file_type="glb")
+            times["exportSeconds"] = round(time.monotonic() - began, 2)
             torch.cuda.empty_cache()
         glb = out.getvalue()
-        return glb, {**self.info(), **times, "triangles": int(len(mesh.faces)), "bytes": len(glb), "heightMm": settings["heightMm"]}
+        return glb, {**self.info(), **times, "quality": quality, "triangles": int(len(mesh.faces)), "bytes": len(glb),
+                     "heightMm": settings["heightMm"], "detail": settings["detail"], "steps": settings["steps"]}

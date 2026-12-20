@@ -7,7 +7,7 @@
 //       Prints a new random gateway token, for CHARM_GATEWAY_TOKEN when the Pod is created.
 //   node tools/image-to-3d.mjs connect <pod id> <token>
 //       Remembers the Pod for this computer in ~/.charm-studio/image-to-3d.json (never in the repo).
-//   node tools/image-to-3d.mjs make <picture> <model.glb> [--height 60] [--faces 60000] [--detail 256] [--seed 1234] [--no-colour]
+//   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|fast] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
 //       Sends the picture, waits, saves the GLB and prints the timings as JSON.
 //
 // The GLB is in metres, Y up, standing on the ground and as tall as asked, so the 3D Editor opens
@@ -54,6 +54,11 @@ export function readOptions(args) {
     else if (flag === '--detail') options.detail = number();
     else if (flag === '--seed') options.seed = number();
     else if (flag === '--no-colour') options.texture = false;
+    else if (flag === '--quality') {
+      const q = args[++i];
+      if (q !== 'fast' && q !== 'best') throw new Error('--quality is fast or best');
+      options.quality = q;
+    }
     else throw new Error(`Unknown option ${flag}`);
   }
   return options;
@@ -65,7 +70,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Sends one picture and returns the GLB and what the gateway reported. `send` is fetch (tests pass
  * their own); `wait` is how long to wait in all, including loading the models on a fresh Pod.
  */
-export async function makeModel(gateway, picture, options = {}, { send = fetch, wait = 20 * 60_000, poll = 3000, now = Date.now } = {}) {
+export async function makeModel(gateway, picture, options = {}, { send = fetch, wait = 30 * 60_000, poll = 3000, now = Date.now } = {}) {
   const { url, token } = checkGateway(gateway);
   if (!picture.length || picture.length > MAX_PICTURE) throw new Error('The picture must be at most 15 MB');
   const headers = { Authorization: 'Bearer ' + token };

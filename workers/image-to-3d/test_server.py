@@ -103,7 +103,11 @@ class Gateway(unittest.TestCase):
 
     def test_options_are_bounded_and_unknown_ones_refused(self):
         self.assertEqual(pipeline.check_options({})["heightMm"], 60)
-        for bad in ({"heightMm": 600}, {"faces": 10}, {"detail": 100}, {"seed": -1}, {"colour": True}):
+        best, fast = pipeline.check_options({"quality": "best"}), pipeline.check_options({"quality": "fast"})
+        self.assertEqual((best["steps"], best["detail"], best["faces"]), (50, 384, 150000))
+        self.assertEqual((fast["steps"], fast["detail"], fast["faces"]), (5, 256, 60000))
+        self.assertEqual(pipeline.check_options({"quality": "fast", "faces": 90000})["faces"], 90000)
+        for bad in ({"heightMm": 600}, {"faces": 10}, {"detail": 100}, {"seed": -1}, {"colour": True}, {"quality": "ultra"}):
             with self.assertRaises(pipeline.PictureError):
                 pipeline.check_options(bad)
 
