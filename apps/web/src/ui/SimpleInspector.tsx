@@ -22,6 +22,7 @@ import { ColourRow } from './ColourRow';
 import { ColourOrFilament } from './FilamentChoice';
 import { CutPanel } from './CutPanel';
 import { CutterSection, HandleSection, Issues, StampSection } from './CookieInspector';
+import { PrintExtras } from './PrintExtras';
 import { PartTools } from './PartTools';
 import { PlacementSections } from './Placement';
 import type { NodeResult } from '@charm-studio/kernel/browser';
@@ -165,6 +166,7 @@ function AllSettings({ n, result, locked }: { n: Extract<SceneNode, { kind: 'sta
       {n.kind === 'cutter' && <Section kind="size" title="Cutter settings" id="all-cutter" defaultOpen={false}><CutterSection n={n} result={result} locked={locked} /></Section>}
       {n.kind === 'handle' && <Section kind="parts" title="Handle settings" id="all-handle" defaultOpen={false}><HandleSection n={n} locked={locked} /></Section>}
       {!locked && n.kind !== 'handle' && <PartTools key={n.id} node={n} plain />}
+      <Section kind="more" title="Printing" id="all-print" defaultOpen={false}><PrintExtras node={n} disabled={locked} /></Section>
       <PlacementSections n={n} result={result} locked={locked} fold plain />
     </div>
   );

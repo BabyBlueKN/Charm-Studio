@@ -7,7 +7,7 @@ import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, 
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
-import { fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
+import { brimFixed, fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
 import { validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
 export const FILE_FORMAT = 'charm-studio-project';
@@ -193,6 +193,8 @@ export const migrations: Record<number, Migration> = {
   19: (raw) => ({ ...raw, schemaVersion: 20 }),
   // Existing meshes have no paint. Their original geometry and filament stay unchanged.
   20: (raw) => ({ ...raw, schemaVersion: 21 }),
+  // No brim or seam choice in older projects: the slicer decides, as before.
+  21: (raw) => ({ ...raw, schemaVersion: 22 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -310,6 +312,8 @@ export function validateProject(raw: unknown): Project {
   const slots = new Set((raw.printing as PrintingSettings).filaments.map((f) => f.id));
   for (const id of ids) {
     const node = nodes[id] as SceneNode;
+    if (node.brim !== undefined && (!['none', 'ears', 'full'].includes(node.brim) || brimFixed(node.kind))) fail('Invalid part brim');
+    if (node.seam !== undefined && !['aligned', 'nearest', 'back', 'random'].includes(node.seam)) fail('Invalid part seam');
     if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
     if (node.kind === 'mesh' && node.paint !== undefined) {
       const paint = node.paint;
