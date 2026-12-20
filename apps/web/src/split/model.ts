@@ -75,7 +75,7 @@ export interface ModelState {
   kept: number[];
   /** Clicks on the model choose an object to split off. */
   choosing: boolean;
-  choice: (ChoiceData & { part: string }) | null;
+  choice: (ChoiceData & { part: string; limit?: number }) | null;
   /** A flat base being set up for the selected part: heights in the model, mm. */
   base: { at: number; upTo: number } | null;
   /** A part being made whole: `places` are where something was cut off it, `kept` those that stay. `floors`: the part stands on them. */
@@ -396,19 +396,28 @@ let ready: string | null = null;
 /** Changes to the choice are made one after the other: each builds on the one before. */
 let choosingLine: Promise<void> = Promise.resolve();
 
-function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promise<ChoiceData | void>): void {
+function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promise<ChoiceData | void>, proposal?: { kind: 'colour' | 'joints'; limit: number }): void {
   const me = session, turn = asked, still = (): boolean => me === session && turn === asked;
   choosingLine = choosingLine.then(async () => {
     if (!still()) return;
-    set({ finding: ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
+    set({ finding: proposal?.kind === 'colour' ? 'Grouping the colours...' : ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
     try {
       const c = await ask(job);
-      if (me === session) ready = part;
-      if (still()) set({ finding: null, ...(c ? { choice: c.picks.length ? { ...c, part } : null } : {}) });
+      if (me === session && !c?.groups) ready = part;
+      if (still()) set({ finding: null, ...(c ? { choice: c.groups || c.picks.length ? { limit: proposal?.limit ?? get().choice?.limit, ...c, part } : null } : {}) });
     } catch (e) {
-      if (still()) set({ finding: null, problem: words(e) });
+      if (still()) set({ finding: null, problem: words(e), ...(proposal?.kind === 'colour' && { choosing: false }) });
     }
   });
+}
+
+export function propose(kind: 'joints' | 'colour', most: number): void {
+  const s = get(), part = s.selected, limit = most - s.now.parts.length + 1;
+  if (!part || s.busy || !s.health?.ready || limit < 2) return;
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, choosing: true });
+  inLine(part, (a) => kind === 'colour' ? a.byColour(part, limit) : a.choose(part, [], { joints: limit - 1 }), { kind, limit });
 }
 
 export function startChoosing(): void {
@@ -428,7 +437,7 @@ export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'dr
     if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });
     return void showSpots(part, s.spots, { from, way, radiusMm: s.spotMm });
   }
-  if (!s.choosing) return;
+  if (!s.choosing || s.choice?.groups) return;
   if (s.choice && s.choice.part !== part) return set({ problem: `What you chose is on ${partNamed(s, s.now.parts.find((p) => p.key === s.choice!.part)!)}. Split it off or clear it first, then choose on another part.` });
   if (s.selected !== part) {
     asked++;
@@ -467,10 +476,11 @@ export async function splitOff(depthMm = 0): Promise<void> {
   cutting = me;
   set({ busy: says.shaping, problem: null });
   try {
-    const object = await ask((a) => a.choiceText(part, picks));
+    const masks = s.choice.groups?.slice(1).map((g) => g.object);
+    const object = masks ?? await ask((a) => a.choiceText(part, picks));
     await make({ part, object, ...(depthMm > 0 && { deeper: { depthMm, gapMm: s.pegs.gapMm } }) }, 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
-    });
+    }, s.choice.limit);
     if (me !== session) return;
     done(part);
     // The next click is answered sooner when the objects on the rest are known.
@@ -601,7 +611,7 @@ export async function repairModel(aroundMm: number, fit: boolean): Promise<void>
 const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`);
 
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
-async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void): Promise<PlaceData[] | null> {
+async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));
@@ -612,7 +622,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step) {
-    const { parts, blocked } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, onStage && Comlink.proxy(onStage)));
+    const { parts, blocked } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, limit, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
     stored = step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
@@ -666,7 +676,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   // After an object the rest is next in line, for the next object.
   const onward = 'object' in step ? made.find((p) => p.way === old.way)! : made[0]!, loose = now.parts.length > 1;
   asked++;
-  set({ ...IDLE, choosing: s.choosing && 'object' in step, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
+  set({ ...IDLE, choosing: s.choosing && 'object' in step && !limit, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   // Only when it was asked for now, not when a kept model is opened.
   if (said && isCutting()) toast(said, 'object' in step ? 'info' : 'success');

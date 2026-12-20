@@ -78,7 +78,7 @@ export function coloursOfPart(mesh: TriMesh, like: (t: number) => number, { colo
 }
 
 /** Patches of one colour smaller than `leastMm2` take the colour they share most of their edge with. Changes `paint`, one value per triangle. */
-export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number): Uint8Array {
+export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0): Uint8Array {
   const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   const side = (i: number): number => {
     const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
@@ -90,19 +90,20 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
     for (let t = 0; t < n; t++) {
       if (seen[t]) continue;
       const list = [t];
-      let area = 0;
+      let area = 0, perimeter = 0;
       seen[t] = 1;
       for (let i = 0; i < list.length; i++) {
         area += triangleArea(p, x, list[i]!);
         for (let k = 0; k < 3; k++) {
           const o = near[3 * list[i]! + k]!;
+          if (widthMm && o >= 0 && paint[o] !== paint[t]) perimeter += side(3 * list[i]! + k);
           if (o >= 0 && !seen[o] && paint[o] === paint[t]) {
             seen[o] = 1;
             list.push(o);
           }
         }
       }
-      if (area < leastMm2) small.push({ area, list });
+      if (area < leastMm2 || 2 * area < widthMm * perimeter) small.push({ area, list });
     }
     let changed = false;
     for (const { list } of small.sort((a, b) => a.area - b.area)) {

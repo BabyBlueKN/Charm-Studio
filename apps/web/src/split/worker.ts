@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { colourGroups, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -43,6 +43,8 @@ export interface CutData {
 /** One thing that was clicked: the triangle, and how far the choice has grown from it, as a step from small to large. */
 export interface Pick { triangle: number; step: number }
 export interface ChoiceData {
+  groups?: ReturnType<typeof colourGroups>;
+  tint?: Float32Array;
   picks: (Pick & { steps: number; wideMm: number })[];
   positions: Float32Array;
   indices: Uint32Array;
@@ -318,11 +320,52 @@ const api = {
     await objectsOf(key);
   },
 
+  async byColour(key: string, limit: number): Promise<ChoiceData> {
+    const mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
+    if (!rgb) throw new Error('This model has no colours. Try splitting at joints.');
+    const local = new Uint8Array(mesh.indices.length);
+    mesh.source.forEach((s, t) => {
+      const from = Math.max(s, likeOf(s));
+      if (from < 0) return;
+      local.set(rgb.subarray(3 * from, 3 * from + 3), 3 * t);
+      // Two vertices of the same paint win. Averaging across a hard
+      // boundary invents a thin stripe of an entirely new colour.
+      if (look && 'colours' in look) {
+        const { colours } = look, { indices } = file!;
+        for (let j = 0; j < 3; j++) {
+          const a = 3 * indices[3 * from + j]!, b = 3 * indices[3 * from + (j + 1) % 3]!;
+          if (colours[a] === colours[b] && colours[a + 1] === colours[b + 1] && colours[a + 2] === colours[b + 2]) {
+            local.set(colours.subarray(a, a + 3), 3 * t);
+            break;
+          }
+        }
+      }
+    });
+    const { project, filaments } = splitterDefaults;
+    const groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm);
+    if (groups.length < 2) throw new Error('Only one colour covers enough of this part. Try splitting at joints.');
+    const positions = new Float32Array(mesh.indices.length * 3), tint = new Float32Array(positions.length);
+    const indices = mesh.indices.map((v, i) => {
+      positions.set(mesh.positions.subarray(3 * v, 3 * v + 3), 3 * i);
+      return i;
+    });
+    for (const group of groups) {
+      const linear = group.rgb.map((v) => (v / 255) ** 2.2);
+      unpackChoice(mesh, group.object).forEach((yes, t) => {
+        if (yes) for (let i = 0; i < 3; i++) tint.set(linear, 9 * t + 3 * i);
+      });
+    }
+    return Comlink.transfer({ groups, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
+  },
+
   /** Changes what is chosen on a part. A click on something chosen takes it away again. */
-  async choose(key: string, before: Pick[], change: ChoiceChange): Promise<ChoiceData> {
+  async choose(key: string, before: Pick[], change: ChoiceChange | { joints: number }): Promise<ChoiceData> {
     const known = await objectsOf(key), { mesh, tree } = known;
     let picks = before.map(({ triangle, step }) => ({ triangle, step }));
-    if ('drop' in change) picks = picks.filter((p) => p.triangle !== change.drop);
+    if ('joints' in change) {
+      picks = jointPicks(mesh, tree, change.joints);
+      if (!picks.length) throw new Error('No narrow joints stood out. Click an object to choose it yourself.');
+    } else if ('drop' in change) picks = picks.filter((p) => p.triangle !== change.drop);
     else if ('grow' in change) {
       const p = picks.find((q) => q.triangle === change.grow);
       if (p) p.step = Math.max(0, Math.min(regionsAt(tree, p.triangle).regions.length - 1, p.step + change.by));
@@ -359,10 +402,11 @@ const api = {
   },
 
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
-  async cutOut(key: string, object: string, deeper: Deeper | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    const r = cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+    const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+    if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
     const made = r.parts.map((p, i) => {
       const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh);

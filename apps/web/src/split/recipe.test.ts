@@ -72,3 +72,9 @@ it('knows how far a plane can go through a part', () => {
   expect(reach(p, [0, 0, 1])).toEqual([10, 40]);
   expect(reach(p, [-1, 0, 0])).toEqual([-10, 0]);
 });
+
+it('replays all colour masks as one step and rejects incomplete lists', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: ['BQo=', 'BA=='] }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const object of [[], ['BA==', null], ['BQo=', '']]) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
+});
