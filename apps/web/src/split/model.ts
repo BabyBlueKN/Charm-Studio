@@ -197,6 +197,8 @@ export async function openKeptModel(id: string): Promise<void> {
 let adding: Promise<void> = Promise.resolve();
 /** What a model was when it was closed before its file was written. */
 let closedEarly: { session: number; recipe: Recipe; about: string } | null = null;
+/** While the size is being changed: the steps as they were before, which are kept if the change fails and the model is closed. */
+let lastGood: Recipe | null = null;
 
 async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, recipe: Recipe | null): Promise<void> {
   const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
@@ -305,9 +307,11 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
 export async function resizeModel(tallMm: number, turns: number): Promise<void> {
   if (get().busy || get().now.cuts.length || !desk) return;
   const me = session;
+  lastGood = recipeNow();
   try {
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
     if (await settle(tallMm, turns)) {
+      lastGood = null;
       set({ rest: [] });
       keep();
     }
@@ -328,7 +332,8 @@ const mayLose = (): boolean => {
 function giveUp(): void {
   clearTimeout(looking);
   const s = get();
-  if (s.phase === 'open' && !s.id && !s.unsaved) closedEarly = { session, recipe: recipeNow(), about: aboutNow() };
+  if (s.phase === 'open' && !s.id && !s.unsaved) closedEarly = { session, recipe: lastGood ?? recipeNow(), about: aboutNow() };
+  lastGood = null;
   desk?.end();
   const back = s.phase === 'opening' ? before : null;
   before = null;

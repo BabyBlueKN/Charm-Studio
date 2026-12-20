@@ -28,7 +28,7 @@
   - A part that cannot be made a solid stops the check with a plain message, instead of being left out of it.
   - "Finding the place…" goes when the answer for the loop is not taken, as during a save.
   - The message for parts in one another names what to do: Cancel, then split the model another way (Choose an object, or cut it straight).
-  - The cutting library failing (out of memory, a trap of its own) or its worker stopping while the model is made ready on opening (its check, its kept steps) closes the model with a message; all its steps stay stored for the next time. Such a failure inside filling and connecting, or in working out a chosen object, is no longer taken as a fault of the shape. A change of size that fails half way closes the model, so the new size is never stored with the old steps. Cuts not made again go only once a new size has been made.
+  - The cutting library failing (out of memory, a trap of its own) or its worker stopping while the model is made ready on opening (its check, its kept steps) closes the model with a message; all its steps stay stored for the next time. Such a failure inside filling and connecting, or in working out a chosen object, is no longer taken as a fault of the shape. A change of size that fails half way closes the model, so the new size is never stored with the old steps. A thin hollow inside a part (more than 0.001 mm3) is no longer taken for a film and dropped when a part is tidied: something cut off before may lie in it. Cuts not made again go only once a new size has been made.
   - "Finding the place…" also goes for a loop drawn while another was still worked out, and when a model left during it is opened again. The cutting library running out of memory during the check is said as it is, so the app starts it again.
 
 ## Test results
@@ -111,3 +111,9 @@
 - PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 9.0 min. Eye split 6.5 s, patch 4.0 s.
 - Known limit (follow-up, not in this change): the check on opening can miss a thick bump joined to a very wide thin film between two painted shells (a made-up case, from the review); the split then takes it as the model's own.
 - NOT TESTED: a failed change of size closing the model.
+
+### 2026-12-20 - CX-35b review 10 fixes, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests.
+- PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 9.1 min. Eye split 6.0 s, patch 4.0 s.
+- Changed without a new test: the overlap check asks each solid's box once and holds shells only against those whose boxes can reach them (the reviewer measured 1,200 shells at 3.8 s before); a failed change of size keeps the steps from before it also when the model's first save is still under way.

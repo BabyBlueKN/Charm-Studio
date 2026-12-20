@@ -89,6 +89,10 @@ export interface CleanSplit {
 const INSIDE_MM = 0.01;
 /** Pieces thinner than this on average are rounding, mm. */
 const FILM_MM = 0.02;
+/** A hollow inside a part (a shell turned inward) with more space than this stays, however thin: something may lie in it, mm3. */
+const HOLLOW_MM3 = 1e-3;
+/** A shell that is only a film of rounding: thinner than `FILM_MM` on the whole, and not a hollow that something may lie in. */
+const isFilm = (space: number, area: number): boolean => 2 * Math.abs(space) <= FILM_MM * area && !(space < -HOLLOW_MM3);
 /** An object that would keep less than this share is left as it was cut. */
 const LEAST_KEPT = 0.5;
 /** Longer than this many times its width, a face gets rectangles. */
@@ -528,8 +532,18 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
 function newlyShared(own: Own, a: Manifold, b: Manifold, before: readonly (readonly [Manifold | null, Manifold | null])[]): number {
   let s = own(a.intersect(b));
   if (s.isEmpty()) return 0;
-  for (const [p, q] of before) if (p && q && meet(p.boundingBox(), q.boundingBox()) && meet(s.boundingBox(), p.boundingBox())) s = own(s.subtract(own(p.intersect(q))));
+  const box = s.boundingBox();
+  for (const [p, q] of before) if (p && q && meet(boxOf(p), boxOf(q)) && meet(box, boxOf(p)) && meet(box, boxOf(q))) s = own(s.subtract(own(p.intersect(q))));
   return s.volume();
+}
+
+/** The box of a solid, asked of the library once: with many shells, asking again for every pair costs more than the check. */
+const boxes = new WeakMap<Manifold, Box>();
+type Box = { min: ArrayLike<number>; max: ArrayLike<number> };
+function boxOf(s: Manifold): Box {
+  let b = boxes.get(s);
+  if (!b) boxes.set(s, (b = s.boundingBox()));
+  return b;
 }
 
 /**
@@ -549,10 +563,12 @@ export function overlapping(engine: Engine, whole: Local, parts: readonly Local[
       }
     };
     const shells = solid(whole).decompose().map(own), solids = parts.map(solid), before: [Manifold, Manifold][] = [];
-    for (let i = 0; i < shells.length; i++) for (let k = i + 1; k < shells.length; k++) if (meet(shells[i]!.boundingBox(), shells[k]!.boundingBox())) before.push([shells[i]!, shells[k]!]);
+    // Shells sorted along x, so each is only held against those whose boxes can reach it: many small shells stay quick.
+    const order = shells.map((q, i) => ({ q, box: boxOf(q), i })).sort((a, b) => a.box.min[0]! - b.box.min[0]!);
+    for (let i = 0; i < order.length; i++) for (let k = i + 1; k < order.length && order[k]!.box.min[0]! < order[i]!.box.max[0]!; k++) if (meet(order[i]!.box, order[k]!.box)) before.push([order[i]!.q, order[k]!.q]);
     let mm3 = 0;
     for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
-      if (!meet(solids[i]!.boundingBox(), solids[k]!.boundingBox())) continue;
+      if (!meet(boxOf(solids[i]!), boxOf(solids[k]!))) continue;
       mm3 += newlyShared(own, solids[i]!, solids[k]!, before);
       if (mm3 > OVERLAP_MM3) return true;
     }
@@ -636,7 +652,7 @@ function stitched(mesh: Local): Local {
   }
   for (let t = 0; t < source.length; t++) {
     const [v, area] = size.get(top(t)) ?? [1, 0];
-    if (!gone[t] && 2 * Math.abs(v) <= FILM_MM * area) gone[t] = 1;
+    if (!gone[t] && isFilm(v, area)) gone[t] = 1;
   }
   if (n === id.length && !gone.includes(1)) return mesh;
   const keep = [...source.keys()].filter((t) => !gone[t]);
@@ -675,8 +691,8 @@ function withoutFilms(mesh: Local): Local {
   if (shells < 2) return mesh;
   const space = volumes(mesh, shell, shells), area = new Float64Array(shells);
   for (let t = 0; t < mesh.source.length; t++) area[shell[t]!]! += triangleArea(mesh.positions, mesh.indices, t);
-  if (space.every((q, i) => 2 * Math.abs(q) > FILM_MM * area[i]!)) return mesh;
-  const stays = (t: number): boolean => 2 * Math.abs(space[shell[t]!]!) > FILM_MM * area[shell[t]!]!;
+  if (space.every((q, i) => !isFilm(q, area[i]!))) return mesh;
+  const stays = (t: number): boolean => !isFilm(space[shell[t]!]!, area[shell[t]!]!);
   return connect({ positions: mesh.positions, indices: mesh.indices.filter((_, i) => stays(Math.floor(i / 3))), source: mesh.source.filter((_, t) => stays(t)) });
 }
 
