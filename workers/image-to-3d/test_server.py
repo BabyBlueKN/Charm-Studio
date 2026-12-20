@@ -134,6 +134,10 @@ class Gateway(unittest.TestCase):
         self.assertEqual(pipeline.check_options({})["heightMm"], 60)
         best, fast = pipeline.check_options({"quality": "best"}), pipeline.check_options({"quality": "fast"})
         self.assertEqual((best["steps"], best["detail"], best["faces"]), (50, 384, 150000))
+        self.assertEqual(pipeline.QUALITY["best"]["shape"], "triposg")
+        self.assertEqual(pipeline.check_options({"quality": "full"})["steps"], 50)
+        # Every quality uses the turbo painter (the full one leaves specks).
+        self.assertEqual({p["paint"] for p in pipeline.QUALITY.values()}, {"hunyuan3d-paint-v2-0-turbo"})
         self.assertEqual((fast["steps"], fast["detail"], fast["faces"]), (5, 256, 60000))
         self.assertEqual(pipeline.check_options({"quality": "fast", "faces": 90000})["faces"], 90000)
         self.assertEqual(pipeline.check_options({"tries": 3})["tries"], 3)
@@ -166,6 +170,19 @@ class LikenessTest(unittest.TestCase):
         self.assertGreater(good["outline"], 0.95)
         self.assertLess(good["colourError"], 0.02)
         self.assertGreater(good["score"], bad["score"])
+
+    def test_triposg_input_is_square_white_and_padded(self):
+        from PIL import Image
+
+        picture = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+        picture.paste((10, 200, 30, 255), (50, 20, 150, 60))  # 100 x 40 opaque
+        out = pipeline.triposg_input(picture)
+        self.assertEqual(out.mode, "RGB")
+        self.assertEqual(out.size, (120, 120))  # 100 wide + 10 % each side
+        self.assertEqual(out.getpixel((0, 0)), (255, 255, 255))
+        self.assertEqual(out.getpixel((60, 60)), (10, 200, 30))
+        with self.assertRaises(pipeline.PictureError):
+            pipeline.triposg_input(Image.new("RGBA", (10, 10), (0, 0, 0, 0)))
 
 
 if __name__ == "__main__":

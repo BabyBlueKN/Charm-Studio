@@ -141,9 +141,21 @@ def make_handler(state: State):
             self.end_headers()
             self.wfile.write(data)
 
+        def refuse(self, code: int, body: dict):
+            """Replies without reading a refused upload, then closes the connection. A small body
+            is read and dropped first, so the client sees the reply rather than a reset."""
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            if 0 < length <= 65536:
+                self.rfile.read(length)
+            self.close_connection = True
+            self.reply(code, body)
+
         def gate(self) -> bool:
             if not state.allowed(self.headers.get("Authorization")):
-                self.reply(401, {"error": "unauthorised"})
+                self.refuse(401, {"error": "unauthorised"})
                 return False
             state.last_seen = time.monotonic()
             return True
@@ -183,7 +195,7 @@ def make_handler(state: State):
             except ValueError:
                 length = -1
             if not 0 < length <= MAX_BODY:
-                return self.reply(413, {"error": "too large"})
+                return self.refuse(413, {"error": "too large"})
             data = self.rfile.read(length)
             parts = [p for p in self.path.split("?")[0].split("/") if p]
             path = box_path(parts[1]) if len(parts) == 2 and parts[0] == "box" else None

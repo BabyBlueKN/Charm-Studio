@@ -27,10 +27,11 @@ fi
 STAMP="$ROOT/installed-$(sha256sum "$APP/requirements.txt" "$APP/install.sh" | sha256sum | cut -c1-16)"
 if [ ! -f "$STAMP" ]; then
   echo "start: installing (first start only)"
-  bash "$APP/install.sh" "$ROOT/Hunyuan3D-2"
+  bash "$APP/install.sh" "$ROOT/Hunyuan3D-2" "$ROOT/TripoSG"
   python -m pip freeze > "$ROOT/requirements.lock"
   touch "$STAMP"
 fi
+export CHARM_TRIPOSG_CODE="$ROOT/TripoSG"
 cd "$APP"
 echo "start: gateway"
 exec python server.py

@@ -20,3 +20,9 @@ ninja>=1.11
 pybind11>=2.13
 tqdm>=4.66.3
 runpod>=1.7,<1.8
+# TripoSG (diso is built by install.sh). An unpinned peft pulls a newer PyTorch.
+peft==0.14.0
+jaxtyping>=0.2.36
+typeguard>=4.4
+scikit-image>=0.24,<0.26
+scipy>=1.13

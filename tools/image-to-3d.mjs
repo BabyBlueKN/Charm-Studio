@@ -7,7 +7,7 @@
 //       Prints a new random gateway token, for CHARM_GATEWAY_TOKEN when the Pod is created.
 //   node tools/image-to-3d.mjs connect <pod id> <token>
 //       Remembers the Pod for this computer in ~/.charm-studio/image-to-3d.json (never in the repo).
-//   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|fast] [--tries 1-8] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
+//   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|full|fast] [--tries 1-8] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
 //       Sends the picture, waits, saves the GLB and prints the timings as JSON.
 //
 // The GLB is in metres, Y up, standing on the ground and as tall as asked, so the 3D Editor opens
@@ -60,7 +60,7 @@ export function readOptions(args) {
       options.tries = n;
     } else if (flag === '--quality') {
       const q = args[++i];
-      if (q !== 'fast' && q !== 'best') throw new Error('--quality is fast or best');
+      if (q !== 'fast' && q !== 'full' && q !== 'best') throw new Error('--quality is best, full or fast');
       options.quality = q;
     }
     else throw new Error(`Unknown option ${flag}`);

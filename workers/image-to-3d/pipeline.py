@@ -1,30 +1,43 @@
-"""Picture to coloured 3D model with Hunyuan3D-2 (Tencent Hunyuan 3D 2.0 Community Licence).
+"""Picture to coloured 3D model. The shape comes from TripoSG (VAST, MIT licence; quality "best")
+or Hunyuan3D-2 ("full" and "fast"); Hunyuan3D-2's turbo paint model colours it from the picture
+(Tencent Hunyuan 3D 2.0 Community Licence).
 
 The models are loaded once per process and kept on the GPU. One picture at a time.
 The result is a GLB in metres, Y up, standing on y = 0, centred, scaled to the asked height,
 so Charm Studio opens it at its real size (GLB units are metres there too).
 
-Nothing here is bundled with Charm Studio: the Hunyuan3D-2 code and weights are fetched on the
-GPU machine at a pinned revision (see start.sh), under their own licence, which excludes the
-European Union, the United Kingdom and South Korea.
+Nothing here is bundled with Charm Studio: the Hunyuan3D-2 and TripoSG code and weights are
+fetched on the GPU machine at pinned revisions (see install.sh), under their own licences;
+Hunyuan3D-2's excludes the European Union, the United Kingdom and South Korea. TripoSG's own
+background remover (BRIA RMBG-1.4) is not used: its licence is non-commercial, so the picture is
+cut out here with rembg (as for Hunyuan3D-2) before TripoSG sees it.
 """
 from __future__ import annotations
 
 import io
 import os
+import sys
 import threading
 import time
 
 MODEL = "tencent/Hunyuan3D-2"
-# "best": the full shape model (50 steps) painted by the turbo paint model; "fast": both turbo
-# (5 steps). The full paint model is not used: in the 3D Editor it leaves grey specks over the
-# whole model (measured 2026-12-20 at 60k and 150k faces). See docs/research/IMAGE_TO_3D.md.
+TRIPOSG = "VAST-AI/TripoSG"
+TRIPOSG_CODE = os.environ.get("CHARM_TRIPOSG_CODE", "/opt/TripoSG")
+# "best": TripoSG's shape (50 steps), closest to the picture in the 2026-12-20 comparison;
+# "full": Hunyuan3D-2's full shape model (50 steps); "fast": its turbo one (5 steps). All are
+# painted by the turbo paint model: the full paint model leaves grey specks over the whole model
+# in the 3D Editor (measured 2026-12-20 at 60k and 150k faces). "detail" is Hunyuan's octree
+# resolution and is not used by TripoSG. See docs/research/IMAGE_TO_3D.md.
+PAINT = "hunyuan3d-paint-v2-0-turbo"
 QUALITY = {
-    "fast": {"shape": "hunyuan3d-dit-v2-0-turbo", "paint": "hunyuan3d-paint-v2-0-turbo", "steps": 5, "detail": 256, "faces": 60000, "tries": 1},
-    "best": {"shape": "hunyuan3d-dit-v2-0", "paint": "hunyuan3d-paint-v2-0-turbo", "steps": 50, "detail": 384, "faces": 150000, "tries": 1},
+    "fast": {"shape": "hunyuan3d-dit-v2-0-turbo", "paint": PAINT, "steps": 5, "detail": 256, "faces": 60000, "tries": 1},
+    "full": {"shape": "hunyuan3d-dit-v2-0", "paint": PAINT, "steps": 50, "detail": 384, "faces": 150000, "tries": 1},
+    "best": {"shape": "triposg", "paint": PAINT, "steps": 50, "detail": 384, "faces": 150000, "tries": 1},
 }
 DEFAULT_QUALITY = os.environ.get("CHARM_QUALITY", "best")
 CODE_REVISION = os.environ.get("CHARM_HUNYUAN_REV", "f8db63096c8282cb27354314d896feba5ba6ff8a")
+TRIPOSG_REVISION = os.environ.get("CHARM_TRIPOSG_REV", "fc5c40990181e2a756c4e0b1c2f4d6b5202faf8c")
+TRIPOSG_WEIGHTS = os.environ.get("CHARM_TRIPOSG_WEIGHTS", "main")
 
 MAX_PICTURE_BYTES = 15_000_000
 MAX_PICTURE_SIDE = 4096
@@ -45,7 +58,7 @@ def check_options(options: dict) -> dict:
         raise PictureError("heightMm must be 5 to 500")
     quality = options.get("quality", DEFAULT_QUALITY)
     if quality not in QUALITY:
-        raise PictureError("quality must be fast or best")
+        raise PictureError("quality must be best, full or fast")
     preset = QUALITY[quality]
     faces = int(options.get("faces", preset["faces"]))
     if not 5000 <= faces <= 300000:
@@ -98,6 +111,24 @@ def place(mesh, height_mm: float):
     move[:3, 3] = -scale * np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2])
     mesh.apply_transform(move)
     return mesh
+
+
+def triposg_input(picture, padding: float = 0.1):
+    """TripoSG's own preparation, without its background remover: the cut-out picture on white,
+    cropped to what is opaque and padded square by 10 % (as TripoSG's image_process.load_image)."""
+    from PIL import Image
+
+    box = picture.getchannel("A").point(lambda a: 255 if a > 0 else 0).getbbox()
+    if box is None:
+        raise PictureError("Nothing was found in the picture")
+    white = Image.new("RGBA", picture.size, (255, 255, 255, 255))
+    flat = Image.alpha_composite(white, picture).convert("RGB").crop(box)
+    w, h = flat.size
+    side = max(w, h)
+    pad = int(side * padding)
+    out = Image.new("RGB", (side + 2 * pad, side + 2 * pad), (255, 255, 255))
+    out.paste(flat, (pad + (side - w) // 2, pad + (side - h) // 2))
+    return out
 
 
 def fit(rgba, size: int = 256):
@@ -155,33 +186,64 @@ class Generator:
         self.lock = threading.Lock()
         self.load_lock = threading.Lock()
         self.cutout = None
-        self.shapes: dict[str, object] = {}
-        self.paints: dict[str, object] = {}
+        self.shapes: dict[str, object] = {}  # by shape model, shared between qualities
+        self.paints: dict[str, object] = {}  # by paint model
         self.load_seconds = 0.0
 
     def load(self, quality: str = DEFAULT_QUALITY):
-        """Loads the models of one quality once; both qualities fit together on a 48 GB GPU."""
+        """Loads the models of one quality once; all three qualities fit together on a 48 GB GPU."""
         with self.load_lock:
-            if quality not in self.shapes:
-                self._load(quality)
+            preset = QUALITY[quality]
+            if preset["shape"] in self.shapes and preset["paint"] in self.paints:
+                return
+            began = time.monotonic()
+            from hy3dgen.rembg import BackgroundRemover
+            from hy3dgen.texgen import Hunyuan3DPaintPipeline
 
-    def _load(self, quality: str):
-        began = time.monotonic()
-        from hy3dgen.rembg import BackgroundRemover
+            if self.cutout is None:
+                self.cutout = BackgroundRemover()
+            if preset["shape"] not in self.shapes:
+                self.shapes[preset["shape"]] = self._load_shape(preset["shape"])
+            if preset["paint"] not in self.paints:
+                self.paints[preset["paint"]] = Hunyuan3DPaintPipeline.from_pretrained(MODEL, subfolder=preset["paint"])
+            self.load_seconds += time.monotonic() - began
+
+    def _load_shape(self, name: str):
+        import torch
+
+        if name == "triposg":
+            from huggingface_hub import snapshot_download
+
+            if TRIPOSG_CODE not in sys.path:
+                sys.path.insert(0, TRIPOSG_CODE)
+            from triposg.pipelines.pipeline_triposg import TripoSGPipeline
+
+            weights = snapshot_download(TRIPOSG, revision=TRIPOSG_WEIGHTS)
+            return TripoSGPipeline.from_pretrained(weights).to(self.device, torch.float16)
         from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
-        from hy3dgen.texgen import Hunyuan3DPaintPipeline
 
-        preset = QUALITY[quality]
-        if self.cutout is None:
-            self.cutout = BackgroundRemover()
-        shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(MODEL, subfolder=preset["shape"], use_safetensors=True, device=self.device)
+        shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(MODEL, subfolder=name, use_safetensors=True, device=self.device)
         shape.enable_flashvdm(mc_algo="mc")
-        self.paints[quality] = Hunyuan3DPaintPipeline.from_pretrained(MODEL, subfolder=preset["paint"])
-        self.shapes[quality] = shape
-        self.load_seconds += time.monotonic() - began
+        return shape
+
+    def _shape(self, name: str, picture, settings: dict, seed: int):
+        """One shape as a trimesh mesh, in Hunyuan3D-2's axes (both models use the same: Y up, facing +Z)."""
+        import numpy as np
+        import torch
+        import trimesh
+
+        generator = torch.Generator(self.device).manual_seed(seed)
+        if name == "triposg":
+            out = self.shapes[name](image=triposg_input(picture), num_inference_steps=settings["steps"], guidance_scale=7.0,
+                                    generator=generator).samples[0]
+            return trimesh.Trimesh(out[0].astype(np.float32), np.ascontiguousarray(out[1]))
+        return self.shapes[name](image=picture, num_inference_steps=settings["steps"], octree_resolution=settings["detail"],
+                                 guidance_scale=5.0, generator=generator, mc_algo="mc")[0]
 
     def info(self) -> dict:
-        return {"model": MODEL, "revision": CODE_REVISION, "loaded": DEFAULT_QUALITY in self.shapes, "qualities": sorted(self.shapes)}
+        loaded = sorted(q for q, p in QUALITY.items() if p["shape"] in self.shapes and p["paint"] in self.paints)
+        return {"model": MODEL, "revision": CODE_REVISION, "triposgRevision": TRIPOSG_REVISION,
+                "loaded": DEFAULT_QUALITY in loaded, "qualities": loaded}
 
     def generate(self, data: bytes, options: dict) -> tuple[bytes, dict]:
         """Returns the GLB bytes and timings. Raises PictureError for a bad picture."""
@@ -190,6 +252,7 @@ class Generator:
 
         settings = check_options(options)
         quality = settings["quality"]
+        preset = QUALITY[quality]
         picture = open_picture(data)
         with self.lock, torch.inference_mode():
             self.load(quality)
@@ -204,9 +267,7 @@ class Generator:
             for attempt in range(settings["tries"]):
                 seed = settings["seed"] + attempt
                 began = time.monotonic()
-                generator = torch.Generator(self.device).manual_seed(seed)
-                mesh = self.shapes[quality](image=picture, num_inference_steps=settings["steps"], octree_resolution=settings["detail"],
-                                            guidance_scale=5.0, generator=generator, mc_algo="mc")[0]
+                mesh = self._shape(preset["shape"], picture, settings, seed)
                 times["shapeSeconds"] = times.get("shapeSeconds", 0) + round(time.monotonic() - began, 2)
                 began = time.monotonic()
                 mesh = FloaterRemover()(mesh)
@@ -217,9 +278,10 @@ class Generator:
                     best = (None, mesh)
                     break
                 began = time.monotonic()
-                mesh = self.paints[quality](mesh, image=picture)
+                paint = self.paints[preset["paint"]]
+                mesh = paint(mesh, image=picture)
                 times["paintSeconds"] = times.get("paintSeconds", 0) + round(time.monotonic() - began, 2)
-                view = front_view(self.paints[quality].render)
+                view = front_view(paint.render)
                 import numpy as np
                 variants = {"plain": view, "flipV": view[::-1], "flipH": view[:, ::-1], "flipVH": view[::-1, ::-1]}
                 marks = {k: likeness(np.asarray(picture, np.float32) / 255, v)["score"] for k, v in variants.items()}
