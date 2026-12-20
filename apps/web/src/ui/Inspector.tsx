@@ -7,6 +7,7 @@ import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
 import { PartHead } from './PartHead';
 import { PartTools } from './PartTools';
+import { FitTest } from './FitTest';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
@@ -48,7 +49,7 @@ export function Inspector() {
   const pieces = useWorkspace((s) => s.pieceSel.ids.join());
   const key = `${part} ${simple} ${pieces}`;
   useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
-  return simple ? <SimpleInspector /> : <FullInspector />;
+  return <>{simple ? <SimpleInspector /> : <FullInspector />}<FitTest /></>;
 }
 
 /** All tools: every property of the selection. */

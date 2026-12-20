@@ -244,7 +244,7 @@ function CheckSection() {
             )}
           </ul>
           {health.ready && whole && (!rough ? <p className="hint">Looking for rough surface…</p> : rough.failed && <p className="hint" data-testid="check-rough-failed">Rough surface could not be checked.</p>)}
-          {marking && <p className="hint" role="status" data-testid="check-shown">{places?.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'Finding the places…'}</p>}
+          {marking && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
           {bumps > 0 && <button type="button" className="btn btn-main" disabled={!!busy} data-testid="check-smooth" onClick={() => void smoothRough(true)}><Eraser aria-hidden /> Smooth the rough places</button>}
         </>
       )}

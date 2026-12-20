@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
+import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 
 interface Cs {
@@ -168,4 +169,51 @@ test('the stamp says which handle and which size, and the hole follows', async (
   await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in handle');
   r = await built(page);
   expect(r.parts.find((p) => p.kind === 'handle')).toMatchObject({ standard: 'V7.1', size: 20, error: null });
+});
+
+test('goat handle fit test opens another tab, records a fit and saves the plate', async ({ page }) => {
+  test.setTimeout(240_000);
+  await open(page);
+  const id = (name: string) => page.getByTestId(name);
+  await id('welcome-picture').click();
+  await id('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
+  await expect(id('import-add')).toBeEnabled({ timeout: 60000 });
+  await id('import-add').click();
+  await expect(id('import-add')).toHaveCount(0);
+  await built(page);
+  await page.evaluate(() => {
+    const cs = (window as unknown as W).__charmStudio;
+    cs.actions.setSelection([Object.values(cs.docStore.project.nodes).find(n => n.kind === 'stamp')!.id]);
+  });
+  await id('set-with-handle').check();
+  expect((await built(page)).parts).toContainEqual(expect.objectContaining({ kind: 'handle', standard: 'V7.1' }));
+  await page.getByRole('button', { name: 'Make a fit test' }).click();
+  await expect(id('doc-name')).toHaveCount(2);
+  const plate = await built(page);
+  expect(plate.name).toBe('Handle fit test');
+  expect(plate.parts.map(p => p.kind)).toEqual(['handle', ...Array(5).fill('primitive')]);
+  expect(plate.parts.every(p => !p.error)).toBe(true);
+  await page.getByLabel('Colour', { exact: true }).fill('Red');
+  await page.getByLabel('Which one fitted?').selectOption('0.05');
+  await page.getByRole('button', { name: 'Record fit' }).click();
+  const result = page.getByText('Fit test: +0.05 mm fitted, PLA Tough+ on A1');
+  await expect(result).toBeVisible();
+  await expect(id('save-status')).toContainText('Saved on this computer');
+  await page.reload();
+  await expect(result).toBeVisible();
+  expect(await built(page)).toEqual(plate);
+  await id('export-menu').click();
+  await id('export-quality-fine').click();
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), id('export-3mf').click()]);
+  expect(download.suggestedFilename()).toMatch(/NotSliced.*\.3mf$/i);
+  const files = unzipSync(readFileSync(await download.path()));
+  expect(files['Metadata/project_settings.config']).toBeDefined();
+  expect(strFromU8(files['Metadata/model_settings.config']!)).toContain('Ring +0.05 mm');
+  await id('export-finish').click();
+  await id('export-menu').click();
+  await id('export-quality-shapes').click();
+  const [zip] = await Promise.all([page.waitForEvent('download'), id('export-3mf').click()]);
+  const shapes = unzipSync(readFileSync(await zip.path()));
+  expect(shapes['A1-Handles.3mf']).toBeDefined();
+  expect(shapes['A1-GeometryOnly.3mf']).toBeDefined();
 });

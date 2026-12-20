@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { duoLockBackingMm, type FixedHandleRevision, flatHandle, lockParts, lockPlateDefaults, type LockPartId, handlePlateDefaults, handleSizes, hasHandleSizes, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { handlePrintDefaults, fitCoupon, fitTestSteps, fitTestLabel, duoLockBackingMm, type FixedHandleRevision, flatHandle, lockParts, lockPlateDefaults, type LockPartId, handlePlateDefaults, handleSizes, hasHandleSizes, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -38,7 +38,7 @@ import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPi
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
-import type { PrinterSetup } from './printing';
+import type { FilamentSlot, PrinterSetup } from './printing';
 import { printingCommands } from './printingCommands';
 import { featureCommands } from './featureCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
@@ -46,6 +46,7 @@ import type {
   PartSupport,
   PartBrim,
   PartSeam,
+  PartIroning,
   CutterNode,
   GroupNode,
   HandleNode,
@@ -301,6 +302,41 @@ function addSets(store: DocumentStore, sets: readonly CookieSetOptions[], label:
 }
 
 export const commands = {
+  addFitTest(store: DocumentStore, setup?: { printer: PrinterSetup; filament: FilamentSlot }): void {
+    if (store.project.rootIds.length) throw new Error('Start the test in a new design.');
+    const plane = store.project.settings.workplane;
+    const { width, depth, height, pitch } = fitCoupon;
+    const handle: HandleNode = {
+      id: newId(), name: 'Handle', kind: 'handle', settings: defaultHandleSettings('V7.1'),
+      parentId: null, visible: true, locked: false, role: 'solid', color: '#27ae60',
+      transform: workplaneTransform(plane, [0, -pitch, 0]),
+    };
+    const rings = fitTestSteps.map((step, i) => {
+      const ring = makePrimitiveNode('box', 'Ring ' + fitTestLabel(step) + ' mm', '#4b92cf');
+      ring.params = { width, depth, height };
+      ring.fitStep = step;
+      ring.locked = true;
+      ring.transform = workplaneTransform(plane, [(i - 2) * pitch, 0, 0]);
+      return ring;
+    });
+    store.transact('Make a fit test', d => {
+      d.name = 'Handle fit test';
+      if (setup) {
+        d.printing.printer = setup.printer;
+        d.printing.filaments = [setup.filament];
+      }
+      d.printing.optimisation.strategy = 'custom';
+      d.printing.optimisation.custom = {
+        structuralLayerMm: handlePrintDefaults.normalLayerMm,
+        precisionLayerMm: handlePrintDefaults.fineLayerMm,
+      };
+      for (const n of [handle, ...rings]) {
+        d.nodes[n.id] = n;
+        d.rootIds.push(n.id);
+      }
+    });
+  },
+
   ...printingCommands,
   ...featureCommands,
 
@@ -852,6 +888,7 @@ export const commands = {
   setParams(store: DocumentStore, id: NodeId, patch: PrimitiveParams, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'primitive') throw new Error('Not a primitive');
+    if (n.fitStep !== undefined) throw new Error('Fit rings have a fixed size.');
     assertEditable(store.project, [id]);
     const next = { ...n.params, ...patch };
     const err = validatePrimitiveParams(n.primitive, next);
@@ -907,6 +944,7 @@ export const commands = {
     if (n && (n.kind === 'cutter' || n.kind === 'handle'))
       throw new Error(n.kind === 'cutter' ? 'A cutter follows its stamp: resize the stamp instead.' : 'Change the handle\'s sizes in the inspector.');
     if (!n || n.kind !== 'primitive') throw new Error('Only primitives and outlines can be resized in this version');
+    if (n.fitStep !== undefined) throw new Error('Fit rings have a fixed size.');
     const next = primitiveDefs[n.primitive].resize(n.params, factors);
     // Only recomputed values lose float noise; untouched parameters are kept bit for bit.
     const patch: PrimitiveParams = {};
@@ -922,18 +960,20 @@ export const commands = {
   },
 
   /** Brim and seam for the slicer (Orca research items 1 and 3). `null` leaves it to the slicer. */
-  setPrintExtras(store: DocumentStore, id: NodeId, extras: { brim?: PartBrim | null; seam?: PartSeam | null }): void {
+  setPrintExtras(store: DocumentStore, id: NodeId, extras: { brim?: PartBrim | null; seam?: PartSeam | null; ironing?: PartIroning | null }): void {
     const n = store.project.nodes[id];
     if (!n) return;
     if (extras.brim && brimFixed(n.kind)) throw Error('Handles print with no brim, as the standard sets.');
     const brim = extras.brim === undefined ? n.brim : extras.brim ?? undefined;
     const seam = extras.seam === undefined ? n.seam : extras.seam ?? undefined;
-    if (brim === n.brim && seam === n.seam) return;
+    const ironing = extras.ironing === undefined ? n.ironing : extras.ironing ?? undefined;
+    if (brim === n.brim && seam === n.seam && ironing === n.ironing) return;
     assertEditable(store.project, [id]);
     store.transact('Change print extras', d => {
       const m = d.nodes[id]!;
       if (brim) m.brim = brim; else delete m.brim;
       if (seam) m.seam = seam; else delete m.seam;
+      if (ironing) m.ironing = ironing; else delete m.ironing;
     });
   },
 

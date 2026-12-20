@@ -88,6 +88,7 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
     regions: [{ kind, cls, minZ: 0, maxZ: heightMm }],
     note,
   });
+  if (node.kind === 'primitive' && node.fitStep !== undefined) return whole('handle-recess', 'precision', 'detail');
   const notUpright = (role: ObjectFeatures['role'], kind: FeatureKind) =>
     whole(kind, 'structural', role, 'Turned away from its printing orientation, so its height ranges cannot be used; it prints with structural settings.');
 

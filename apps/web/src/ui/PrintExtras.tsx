@@ -2,7 +2,7 @@
  * Brim and seam for one part (Orca research items 1 and 3, owner 2026-12-20). Plain words; nothing chosen
  * leaves both to the slicer, as before. Saved with print settings; Shapes only leaves them out.
  */
-import { brimFixed, commands, type PartBrim, type PartSeam, type SceneNode } from '@charm-studio/document';
+import { brimFixed, commands, type PartBrim, type PartIroning, type PartSeam, type SceneNode } from '@charm-studio/document';
 import { docStore, toast } from '../state/app';
 
 const attempt = (fn: () => void) => {
@@ -10,6 +10,7 @@ const attempt = (fn: () => void) => {
 };
 
 const BRIMS: [PartBrim | '', string][] = [['', 'As the slicer decides'], ['none', 'Nothing extra'], ['ears', 'Small ears at the corners'], ['full', 'A full ring around it']];
+const IRONINGS: [PartIroning | '', string][] = [['', 'As the slicer decides'], ['off', 'No'], ['topmost', 'Only the very top'], ['top', 'Every flat top']];
 const SEAMS: [PartSeam | '', string][] = [['', 'As the slicer decides'], ['back', 'At the back'], ['nearest', 'At the nearest corner'], ['random', 'Scattered']];
 
 export function PrintExtras({ node, disabled }: { node: SceneNode; disabled?: boolean }) {
@@ -28,7 +29,12 @@ export function PrintExtras({ node, disabled }: { node: SceneNode; disabled?: bo
           {SEAMS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
         </select>
       </label>
-      <p className="hint">Small ears help thin, tall parts stay down and snap off after printing. Saved with print settings, not with Shapes only.</p>
+      <label>Smooth the top
+        <select value={node.ironing ?? ''} disabled={disabled} data-testid="print-ironing" onChange={(e) => set({ ironing: (e.target.value || null) as PartIroning | null })}>
+          {IRONINGS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+        </select>
+      </label>
+      <p className="hint">Small ears help thin, tall parts stay down and snap off after printing. Smoothing the top makes it shiny and flat but takes longer. Saved with print settings, not with Shapes only.</p>
     </div>
   );
 }
