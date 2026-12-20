@@ -4,7 +4,7 @@
 
 - **50 new shapes**, drawn with the image model through Codex account 2 and traced with the picture import steps:
   - animals: llama, ladybug, bee, fox, hedgehog;
-  - baby: onesie, bottle, pram, rattle, footprint, bib, pacifier, stork, baby feet;
+  - baby: onesie, bottle, pram, rattle, baby foot, bib, pacifier, stork, baby feet;
   - party: birthday cake, cupcake, balloon, party hat, gift, ice cream, number 1, crown, donut, lollipop;
   - wedding: dress, tuxedo, cake, rings, champagne glasses, diamond;
   - nature and food: flower, tulip, leaf, sun, moon, rainbow, mushroom, apple, strawberry, watermelon, cactus;

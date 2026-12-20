@@ -56,7 +56,7 @@
       { "id": "baby-bottle", "name": "Baby bottle", "tags": ["baby shower"], "draw": "a baby bottle with a teat, a cap ring and measuring marks" },
       { "id": "pram", "name": "Pram", "tags": ["baby shower", "carriage", "stroller"], "draw": "a pram with a hood, a basket and two wheels with spokes, the wheels attached to the body" },
       { "id": "rattle", "name": "Rattle", "tags": ["baby shower"], "draw": "a baby rattle with a round head, a ribbon bow and a handle" },
-      { "id": "footprint", "name": "Baby footprint", "tags": ["baby shower", "feet"], "draw": "a baby footprint with five toes joined to the foot by one smooth outer outline" },
+      { "id": "footprint", "name": "Baby foot", "tags": ["baby shower", "feet"], "draw": "a baby footprint with five toes joined to the foot by one smooth outer outline" },
       { "id": "bib", "name": "Bib", "tags": ["baby shower"], "draw": "a baby bib with a neck opening, a trim line and a small heart" },
       { "id": "pacifier", "name": "Pacifier", "tags": ["baby shower", "dummy"], "draw": "a pacifier with a shield, a handle ring and a teat" },
       { "id": "stork", "name": "Stork with bundle", "tags": ["baby shower", "bird"], "draw": "a flying stork carrying a baby bundle in its beak, compact wings" },
