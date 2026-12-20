@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { readModel } from '@charm-studio/io';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain ES module without types
 import { checkGateway, makeModel, newToken, podUrl, readOptions } from './image-to-3d.mjs';
@@ -73,5 +75,21 @@ describe('image-to-3d client', () => {
     expect(readOptions(['--height', '75', '--faces', '40000', '--no-colour'])).toEqual({ heightMm: 75, faces: 40000, texture: false });
     expect(() => readOptions(['--height', 'tall'])).toThrow(/number/);
     expect(() => readOptions(['--colour'])).toThrow(/Unknown option/);
+  });
+});
+
+describe('the worker\'s model in Charm Studio', () => {
+  it('opens at its real size, standing on the ground, with its picture', () => {
+    // Made by workers/image-to-3d/make_fixture.py with the worker's own place() and GLB export.
+    const m = readModel('image-to-3d-box.glb', readFileSync(new URL('./fixtures/image-to-3d-box.glb', import.meta.url)));
+    expect(m.unitMm).toBe(1000);
+    expect(m.up).toBe('y');
+    const ys = Array.from(m.positions.filter((_, i) => i % 3 === 1)).map((y) => y * m.unitMm);
+    expect(Math.min(...ys)).toBeCloseTo(0, 6);
+    expect(Math.max(...ys)).toBeCloseTo(60, 4);
+    expect(m.coloured).toBe(true);
+    expect(m.pictures).toHaveLength(1);
+    expect(m.uv?.length).toBe((m.positions.length / 3) * 2);
+    expect(m.indices.length / 3).toBe(12);
   });
 });

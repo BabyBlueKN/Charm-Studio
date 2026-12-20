@@ -17,4 +17,5 @@ git -C "$CODE" checkout --detach "$REV"
 python -m pip install --no-cache-dir --no-deps -e "$CODE"
 (cd "$CODE/hy3dgen/texgen/custom_rasterizer" && python -m pip install --no-cache-dir --no-build-isolation .)
 (cd "$CODE/hy3dgen/texgen/differentiable_renderer" && python -m pip install --no-cache-dir --no-build-isolation .)
-python -c "import custom_rasterizer, hy3dgen.texgen" && echo "install: ok"
+# torch first: the CUDA parts link against its libraries.
+python -c "import torch, custom_rasterizer; from hy3dgen.texgen import Hunyuan3DPaintPipeline" && echo "install: ok"

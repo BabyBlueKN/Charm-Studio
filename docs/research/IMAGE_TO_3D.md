@@ -2,7 +2,7 @@
 
 Owner request, 2026-12-20: a photo or picture becomes a 3D model that opens in the 3D Editor, with the GPU work on RunPod. The owner reaches RunPod only through the RunPod MCP tools (OAuth sign-in, no API key) and uses AI only through MCP.
 
-Status: the comparison and choice below are research. The worker, gateway and client are in the repo with tests that run without a GPU. **The first run on a real GPU is waiting for the owner's yes on its cost** (see "Cost" below). It has not happened yet.
+Status: the comparison and choice below are research. The worker, gateway and client are in the repo with tests that run without a GPU. The owner approved the test run on 2026-12-20, but RunPod refused to create the Pod because the account balance is USD 0 (prepaid). **No GPU run has happened yet**: install, quality, time and cost per model are unmeasured until the account has credit.
 
 ## Models compared
 

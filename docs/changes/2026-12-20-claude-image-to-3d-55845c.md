@@ -12,6 +12,6 @@
 
 ### 2026-12-20 Picture to 3D model on RunPod
 
-- `tools/image-to-3d.test.ts` (vitest, 5 tests): the client against a fake gateway: picture sent as base64 with options, polling, one download, wrong token, failed job, non-GLB answer, time-out, HTTPS-only and token rules, Pod address and options. Pass.
+- `tools/image-to-3d.test.ts` (vitest, 6 tests): the client against a fake gateway: picture sent as base64 with options, polling, one download, wrong token, failed job, non-GLB answer, time-out, HTTPS-only and token rules, Pod address and options; and a box made by `workers/image-to-3d/make_fixture.py` with the worker's own `place()` and trimesh GLB export opens through `readModel` at 60.000 mm tall, standing on y = 0, with its picture and UVs. Pass.
 - `workers/image-to-3d/test_server.py` (Python unittest, 5 tests, stand-in generator, no GPU): one model per job and downloaded once, every route needs the token, bad requests and pictures answered without internals, bounded options, idle state. Pass on Python 3.12.10.
-- GPU run on a real picture: not done yet; waiting for the owner's yes on the cost.
+- GPU run on a real picture: not done. The owner said go on 2026-12-20; `create-pod` (RTX 4090, Secure, US-IL-1, USD 0.89/h) was refused with 402 "Your account balance is too low to rent a pod" (balance USD 0, prepaid). Nothing was created or billed. Time and cost per model stay unmeasured until the account has credit.
