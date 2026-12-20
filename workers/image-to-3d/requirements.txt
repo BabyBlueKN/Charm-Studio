@@ -1,0 +1,21 @@
+# On top of runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04 (torch 2.4.0, CUDA 12.4, nvcc).
+# The main libraries are pinned; requirements.lock is the full list measured on the test Pod.
+diffusers==0.32.2
+transformers==4.48.3
+accelerate==1.3.0
+huggingface_hub==0.28.1
+safetensors>=0.4.5
+numpy==1.26.4
+einops>=0.8
+omegaconf>=2.3
+trimesh>=4.5
+pymeshlab>=2023.12
+pygltflib>=1.16
+xatlas==0.0.9
+opencv-python-headless>=4.10,<4.12
+rembg>=2.0.60,<2.1
+onnxruntime>=1.19,<1.21
+ninja>=1.11
+pybind11>=2.13
+tqdm>=4.66.3
+runpod>=1.7,<1.8

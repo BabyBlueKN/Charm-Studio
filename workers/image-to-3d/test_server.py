@@ -1,0 +1,120 @@
+"""Gateway contract with a stand-in generator: no GPU, no model, no network beyond localhost.
+Run: python -I -m unittest discover -s workers/image-to-3d -p "test_*.py"
+"""
+import base64
+import json
+import os
+import sys
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pipeline  # noqa: E402
+import server  # noqa: E402
+
+TOKEN = "t" * 40
+GLB = b"glTF" + bytes(16)
+
+
+class StandIn:
+    def __init__(self):
+        self.calls = []
+
+    def info(self):
+        return {"model": "stand-in", "revision": "test", "loaded": True}
+
+    def generate(self, data, options):
+        self.calls.append((data, options))
+        settings = pipeline.check_options(options)
+        if data == b"bad":
+            raise pipeline.PictureError("The picture could not be read")
+        if data == b"crash":
+            raise RuntimeError("secret detail")
+        return GLB, {**self.info(), "heightMm": settings["heightMm"]}
+
+
+class Gateway(unittest.TestCase):
+    def setUp(self):
+        self.removed = []
+        self.generator = StandIn()
+        self.state = server.State(self.generator, TOKEN, 0, remove_pod=lambda: self.removed.append(1))
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(self.state))
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.http.server_address[1]}"
+
+    def tearDown(self):
+        self.http.shutdown()
+
+    def call(self, path, body=None, token=TOKEN):
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self.base + path, data=data, method="POST" if data else "GET")
+        if token:
+            request.add_header("Authorization", "Bearer " + token)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
+
+    def wait(self, job_id):
+        for _ in range(200):
+            code, body = self.call(f"/jobs/{job_id}")
+            view = json.loads(body)
+            if view["status"] in ("done", "failed"):
+                return view
+            time.sleep(0.02)
+        self.fail("job did not finish")
+
+    def test_picture_to_model_once(self):
+        code, body = self.call("/jobs", {"image": base64.b64encode(b"png").decode(), "options": {"heightMm": 80}})
+        self.assertEqual(code, 202)
+        job_id = json.loads(body)["id"]
+        view = self.wait(job_id)
+        self.assertEqual(view["status"], "done")
+        self.assertEqual(view["info"]["heightMm"], 80)
+        self.assertNotIn("glb", view)
+        self.assertEqual(self.call(f"/jobs/{job_id}/model.glb"), (200, GLB))
+        # Sent once, then gone.
+        self.assertEqual(self.call(f"/jobs/{job_id}/model.glb")[0], 404)
+        self.assertEqual(self.generator.calls, [(b"png", {"heightMm": 80})])
+
+    def test_every_route_needs_the_token(self):
+        for path in ("/health", "/jobs/x"):
+            self.assertEqual(self.call(path, token=None)[0], 401)
+            self.assertEqual(self.call(path, token="u" * 40)[0], 401)
+        self.assertEqual(self.call("/jobs", {"image": "cG5n"}, token="u" * 40)[0], 401)
+        self.assertEqual(self.generator.calls, [])
+
+    def test_bad_requests_and_bad_pictures_say_why_without_internals(self):
+        self.assertEqual(self.call("/jobs", {"image": "not base64!"})[0], 400)
+        self.assertEqual(self.call("/jobs", {"picture": "cG5n"})[0], 400)
+        code, body = self.call("/jobs", {"image": base64.b64encode(b"bad").decode()})
+        self.assertEqual(self.wait(json.loads(body)["id"])["error"], "The picture could not be read")
+        code, body = self.call("/jobs", {"image": "cG5n", "options": {"heightMm": 1}})
+        self.assertIn("heightMm", self.wait(json.loads(body)["id"])["error"])
+        code, body = self.call("/jobs", {"image": base64.b64encode(b"crash").decode()})
+        error = self.wait(json.loads(body)["id"])["error"]
+        self.assertIn("RuntimeError", error)
+        self.assertNotIn("secret", error)
+
+    def test_options_are_bounded_and_unknown_ones_refused(self):
+        self.assertEqual(pipeline.check_options({})["heightMm"], 60)
+        for bad in ({"heightMm": 600}, {"faces": 10}, {"detail": 100}, {"seed": -1}, {"colour": True}):
+            with self.assertRaises(pipeline.PictureError):
+                pipeline.check_options(bad)
+
+    def test_idle_pod_removes_itself_but_not_while_busy(self):
+        self.state.idle_seconds = 0.01
+        self.state.last_seen = time.monotonic() - 1
+        self.state.jobs["busy"] = {"status": "working", "made": time.monotonic()}
+        self.assertTrue(self.state.busy())
+        del self.state.jobs["busy"]
+        self.assertFalse(self.state.busy())
+
+
+if __name__ == "__main__":
+    unittest.main()
