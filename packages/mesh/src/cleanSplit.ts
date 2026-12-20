@@ -12,7 +12,7 @@ import type { Local, Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
-import { connect, edges, triangleArea, volume, volumes } from './topology';
+import { connect, edges, triangleArea, volume, volumes, weld } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 import { wayOf } from './wayUp';
@@ -415,8 +415,11 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   /* ---- no part comes apart ---- */
   // A connector or a fill may not cut a part into more pieces than it was as cut: a ring left loose around a plug is a piece of its own.
   const lumps = (m: Manifold | null): number => (m ? m.decompose().map(own).filter((q) => q.volume() > 0 && 2 * q.volume() > FILM_MM * q.surfaceArea()).length : 0);
+  // A part that was whole counts as at least one body: a thin part (a plate under the film limit) that a connector thickens is
+  // still one piece, not a new one.
+  const bodiesBefore = (i: number): number => { const m = solidAt(asCut, i, parts[i]!.mesh); return m && m.volume() > 0 ? Math.max(1, lumps(m)) : 0; };
   for (let i = 0; i < parts.length; i++) {
-    if (!touched[i] || lumps(solidAt(now, i, done[i]!.mesh)) <= lumps(solidAt(asCut, i, parts[i]!.mesh))) continue;
+    if (!touched[i] || lumps(solidAt(now, i, done[i]!.mesh)) <= bodiesBefore(i)) continue;
     throw new PartFailed(parts[i]!.chosen && !leave.has(i) ? i : null);
   }
   return { parts: done, unfilled, failed: null };
@@ -693,21 +696,18 @@ export function sealed(mesh: TriMesh): boolean {
 }
 
 /** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */
-function unsealedAt({ positions: p, indices: x }: TriMesh): Vec3 | null {
-  const at = new Map<string, number>(), id = new Uint32Array(p.length / 3), edge = new Map<number, number>();
-  for (let i = 0; i < id.length; i++) {
-    const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
-    id[i] = at.get(key) ?? (at.set(key, at.size), at.size - 1);
+function unsealedAt(mesh: TriMesh): Vec3 | null {
+  // Points joined by their exact place, as an STL joins them (weld treats -0 as 0, as the file's text would).
+  const w = weld(mesh), at = (v: number): Vec3 => [w.positions[3 * v]!, w.positions[3 * v + 1]!, w.positions[3 * v + 2]!];
+  if (w.indices.length !== mesh.indices.length) {
+    // A triangle whose corners meet: the first one dropped.
+    let t = 0;
+    while (t < w.source.length && w.source[t] === t) t++;
+    const v = mesh.indices[3 * t]!;
+    return [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
   }
-  const n = at.size;
-  for (let t = 0; t < x.length; t += 3) {
-    const [a, b, c] = [id[x[t]!]!, id[x[t + 1]!]!, id[x[t + 2]!]!];
-    if (a === b || b === c || c === a) return [p[3 * x[t]!]!, p[3 * x[t]! + 1]!, p[3 * x[t]! + 2]!];
-    for (const [from, to] of [[a, b], [b, c], [c, a]] as const) edge.set(from * n + to, (edge.get(from * n + to) ?? 0) + 1);
-  }
-  const points = [...at.keys()];
-  for (const [key, count] of edge) if (count !== 1 || edge.get((key % n) * n + Math.floor(key / n)) !== 1) return points[Math.floor(key / n)]!.split(',').map(Number) as Vec3;
-  return null;
+  const e = edges(w.indices), h = e.open[0] ?? e.nonManifold[0] ?? e.flipped[0];
+  return h === undefined ? null : at(w.indices[h]!);
 }
 
 /** Without closed shells that have no thickness: what rounding leaves where two faces lie on each other. */

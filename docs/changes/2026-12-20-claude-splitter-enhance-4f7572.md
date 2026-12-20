@@ -22,6 +22,11 @@
   - **A quick line of two points works.** What a line crosses is found at 25 places evenly along it (one picture of the parts each), however many or few points it has. Before, a long line read 2,000 pictures.
   - **Keyboard:** Divide still needs a pointer. The hint gives Cut straight plus pegs as the way without one; it cannot make a curved division.
 
+- **Review 3 fixes (Codex, REVISE).**
+  - **A line across a narrow part is seen.** Besides the 25 places evenly along the line, 25 more are looked at along the stretches of it that cross where the part lies on the screen. A line across a part 4 mm wide, seen from 200 mm, was missed.
+  - **A thin part that a connector thickens keeps its connector.** A part that was whole counts as one piece before the connector, however thin. A plate 1 mm thick divided just under its top lost its peg as "unsafe".
+  - **The save check of Enhance is faster:** it joins points and pairs edges with the typed tables already used for checking models, instead of text keys.
+
 ## Test results
 
 ### 2026-12-20 - CX-36, Windows, Chrome
@@ -45,3 +50,10 @@
   - divide sizes of the wrong kind are refused, and others they carry are left out;
   - a line of 2 to 4,000 points is thinned to 2,000 at most, both ends kept.
 - PASS - Chrome, CX-36 tests: Divide with a line beside the part (refused, said), a drawn line, and a quick two-point line.
+
+### 2026-12-20 - CX-36 review 3 fixes, Windows
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 37 files, 288 tests. New:
+  - a plate 1 mm thick on a post, divided 0.019 mm under its top, keeps its peg (fails without the fix);
+  - the places looked at along a line include 25 where it crosses a part 30 pixels wide that the 25 even places miss; a line beside the part looks only along itself.
+- PASS - tsc, eslint on the changed files; Chrome `model-split -g "CX-36"` (2 tests).

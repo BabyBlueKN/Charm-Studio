@@ -92,3 +92,17 @@ describe('a connector that would cut a ring off', () => {
     }
   });
 });
+
+describe('a thin piece that a connector thickens', () => {
+  it('keeps its connector: it was one piece before and is one piece after', () => {
+    // A plate 1 thick on a post, divided a hair under its top: the piece above is thinner than a film until a peg is added.
+    const plate = engine.Manifold.cube([60, 60, 1], true).translate([0, 0, 10.5]), post = engine.Manifold.cube([12, 12, 10], true).translate([0, 0, 5]);
+    const u = plate.add(post).getMesh();
+    const m = connect({ positions: Float32Array.from(u.vertProperties), indices: u.triVerts }), part = { ...m, source: m.source.map((_, t) => t) };
+    expect(checkMesh(engine, part).ready).toBe(true);
+    const made = dividePart(engine, part, [[-40, 0, 10.981], [40, 0, 10.981]], [0, 1, 0], { ...SIZES, kind: 'peg', gapMm: 0.15 });
+    expect(made.parts.length).toBe(2);
+    expect(made.parts.some((p) => p.connectors.length > 0)).toBe(true);
+    expect(made.parts.every((p) => p.why !== 'unsafe')).toBe(true);
+  });
+});

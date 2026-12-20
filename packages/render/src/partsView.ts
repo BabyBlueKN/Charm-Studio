@@ -512,6 +512,25 @@ export class PartsView {
     this.draw();
   }
 
+  /** Where a part (or, for null, every part shown) lies on the screen, in pixels; null when nothing is shown or it is behind the eye. */
+  private screenRect(id: string | null): { x0: number; y0: number; x1: number; y1: number } | null {
+    const box = new THREE.Box3();
+    for (const [k, s] of this.shown) if (s.group.visible && (!id || k === id)) {
+      s.group.updateMatrixWorld();
+      box.union(boxOf(s.skin.geometry).clone().applyMatrix4(s.group.matrixWorld));
+    }
+    if (box.isEmpty()) return null;
+    const W = this.host.clientWidth, H = this.host.clientHeight;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const v = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera);
+      if (v.z > 1) return null;
+      const x = ((v.x + 1) / 2) * W, y = ((1 - v.y) / 2) * H;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    return { x0, y0, x1, y1 };
+  }
+
   private box(): THREE.Box3 {
     const box = new THREE.Box3();
     for (const s of this.shown.values()) if (s.group.visible) {
@@ -713,14 +732,7 @@ export class PartsView {
     if (drawn.length < 2 || length < 12) return void this.events.onStrokeMissed?.();
     // Kept: at most `strokeMost` points, both ends among them, evenly by their order.
     const kept = thinOut(drawn, this.strokeMost);
-    // Looked at: the two ends and places evenly along the line, however few points it has (a quick line has two), at most PICKS in all.
-    const at = (d: number): [number, number] => {
-      let i = 1;
-      while (i < along.length - 1 && along[i]! < d) i++;
-      const s = (d - along[i - 1]!) / Math.max(1e-9, along[i]! - along[i - 1]!);
-      return [drawn[i - 1]![0] + s * (drawn[i]![0] - drawn[i - 1]![0]), drawn[i - 1]![1] + s * (drawn[i]![1] - drawn[i - 1]![1])];
-    };
-    const looked = Array.from({ length: PICKS }, (_, i) => at((i * length) / (PICKS - 1)));
+    const looked = lookAlong(drawn, this.screenRect(this.selected));
     const on = looked.map((q) => { const hit = this.pick(q[0], q[1]); return hit && 'part' in hit ? hit.part : hit ? this.selected : null; });
     const count = new Map<string, number>();
     for (const p of on) if (p) count.set(p, (count.get(p) ?? 0) + 1);
@@ -777,6 +789,42 @@ export class PartsView {
 export function thinOut<T>(points: readonly T[], most: number): T[] {
   if (points.length <= most) return [...points];
   return Array.from({ length: most }, (_, i) => points[Math.round((i * (points.length - 1)) / (most - 1))]!);
+}
+
+/**
+ * The places on a drawn line that are looked at to see what it crosses: the two ends and PICKS places evenly along it, however few
+ * points it has (a quick line has two); and, where `rect` (where the part lies on the screen) is given, PICKS more evenly along the
+ * stretches of the line inside it, so a narrow part does not fall between the places. Ends first and last.
+ */
+export function lookAlong(drawn: readonly (readonly [number, number])[], rect: { x0: number; y0: number; x1: number; y1: number } | null): [number, number][] {
+  const along = [0];
+  for (let i = 1; i < drawn.length; i++) along.push(along[i - 1]! + Math.hypot(drawn[i]![0] - drawn[i - 1]![0], drawn[i]![1] - drawn[i - 1]![1]));
+  const length = along.at(-1)!;
+  const at = (d: number): [number, number] => {
+    let i = 1;
+    while (i < along.length - 1 && along[i]! < d) i++;
+    const s = (d - along[i - 1]!) / Math.max(1e-9, along[i]! - along[i - 1]!);
+    return [drawn[i - 1]![0] + s * (drawn[i]![0] - drawn[i - 1]![0]), drawn[i - 1]![1] + s * (drawn[i]![1] - drawn[i - 1]![1])];
+  };
+  const looked = Array.from({ length: PICKS }, (_, i) => at((i * length) / (PICKS - 1)));
+  if (!rect) return looked;
+  const inside: [number, number][] = [];
+  for (let i = 1; i < drawn.length; i++) {
+    const [x0, y0] = drawn[i - 1]!, [x1, y1] = drawn[i]!, dx = x1 - x0, dy = y1 - y0;
+    let lo = 0, hi = 1;
+    for (const [p, q] of [[-dx, x0 - rect.x0], [dx, rect.x1 - x0], [-dy, y0 - rect.y0], [dy, rect.y1 - y0]] as const) {
+      if (p === 0) { if (q < 0) hi = -1; continue; }
+      const r = q / p;
+      if (p < 0) lo = Math.max(lo, r); else hi = Math.min(hi, r);
+    }
+    if (lo < hi) inside.push([along[i - 1]! + lo * (along[i]! - along[i - 1]!), along[i - 1]! + hi * (along[i]! - along[i - 1]!)]);
+  }
+  const total = inside.reduce((t, [u, v]) => t + v - u, 0);
+  if (total > 0) for (let k = 0; k < PICKS; k++) {
+    let d = ((k + 0.5) * total) / PICKS;
+    for (const [u, v] of inside) { if (d <= v - u) { looked.splice(-1, 0, at(u + d)); break; } d -= v - u; }
+  }
+  return looked;
 }
 
 const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
