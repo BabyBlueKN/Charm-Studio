@@ -16,7 +16,7 @@ done
 if [ -n "${CHARM_BOX:-}" ]; then  # the model comparison scripts, only when comparing
   mkdir -p "$APP/compare"
   for f in common.sh run-all.sh install-hunyuan21.sh run_hunyuan21.py install-trellis2.sh run_trellis2.py \
-           install-trellis.sh run_trellis.py install-triposg.sh run_triposg.py paint_hunyuan2.py; do
+           install-trellis.sh run_trellis.py install-triposg.sh run_triposg.py paint_hunyuan2.py cutout.py; do
     curl -fsSL "https://raw.githubusercontent.com/BabyBlueKN/Charm-Studio/$CHARM_REV/workers/image-to-3d/compare/$f" -o "$APP/compare/$f"
   done
 fi

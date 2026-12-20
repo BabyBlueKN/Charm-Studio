@@ -17,7 +17,8 @@ step() {  # name, install script, command...
 step hunyuan21 install-hunyuan21.sh "$CMP/venv-h21/bin/python" "$HERE/run_hunyuan21.py" "$PIC" "$BOX/hunyuan21.glb"
 # TRELLIS.2 installs always; it runs only with HF_TOKEN (Meta's gated DINOv3 encoder).
 if [ -n "${HF_TOKEN:-}" ]; then
-  step trellis2 install-trellis2.sh "$CMP/venv-trellis2/bin/python" "$HERE/run_trellis2.py" "$PIC" "$BOX/trellis2.glb"
+  "$ROOT/venv/bin/python" "$HERE/cutout.py" "$PIC" "$CMP/cutout.png"  # TRELLIS.2's own remover is non-commercial
+  step trellis2 install-trellis2.sh "$CMP/venv-trellis2/bin/python" "$HERE/run_trellis2.py" "$CMP/cutout.png" "$BOX/trellis2.glb"
 else
   log "trellis2: install (no HF_TOKEN, so no run)"
   bash "$HERE/install-trellis2.sh" > "$CMP/trellis2-install.log" 2>&1 && log "trellis2: installed" || { log "trellis2: install failed"; tail -8 "$CMP/trellis2-install.log"; }

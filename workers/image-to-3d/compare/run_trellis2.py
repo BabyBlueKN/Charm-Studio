@@ -1,4 +1,8 @@
-"""TRELLIS.2-4B: picture -> textured GLB. Usage: run_trellis2.py <picture> <out.glb>. Needs HF_TOKEN."""
+"""TRELLIS.2-4B: picture -> textured GLB. Usage: run_trellis2.py <cut-out RGBA picture> <out.glb>.
+Needs HF_TOKEN from an account Meta has let into facebook/dinov3-vitl16-pretrain-lvd1689m.
+Its own background remover (BRIA RMBG-2.0: gated, CC BY-NC 4.0) is replaced by a stub, so the
+picture must already be cut out (cutout.py, rembg, in the worker's venv): TRELLIS.2 then uses
+the picture's own transparency."""
 import json, os, sys, time
 
 os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
@@ -7,16 +11,36 @@ os.chdir(ROOT)
 sys.path.insert(0, ROOT)
 import o_voxel
 from PIL import Image
+import trellis2.pipelines.rembg as rembg
 from trellis2.pipelines import Trellis2ImageTo3DPipeline
 
+
+class NoRemover:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def to(self, *args, **kwargs):
+        return self
+
+    def cpu(self):
+        return self
+
+    def __call__(self, image):
+        raise RuntimeError("Send a cut-out picture (with transparency)")
+
+
+rembg.BiRefNet = NoRemover
 picture, out = sys.argv[1], sys.argv[2]
+image = Image.open(picture)
+if image.mode != "RGBA" or image.getchannel("A").getextrema()[0] == 255:
+    raise SystemExit("The picture has no transparency: cut it out first")
 times = {}
 began = time.monotonic()
 pipeline = Trellis2ImageTo3DPipeline.from_pretrained("microsoft/TRELLIS.2-4B")
 pipeline.cuda()
 times["loadSeconds"] = round(time.monotonic() - began, 1)
 began = time.monotonic()
-mesh = pipeline.run(Image.open(picture))[0]
+mesh = pipeline.run(image)[0]
 mesh.simplify(16777216)
 times["generateSeconds"] = round(time.monotonic() - began, 1)
 began = time.monotonic()
