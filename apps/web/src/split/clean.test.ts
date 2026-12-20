@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { cleanWords, connectorLine } from './clean';
+import type { PartClean } from './worker';
+
+const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
+const bars: PartClean = { filled: false, connectors: [{ kind: 'bars', areaMm2: 20, depthMm: 2, holeMm: 2.4, share: 0.3 }, { kind: 'bars', areaMm2: 20, depthMm: 2, holeMm: 2.4, share: 0.3 }], why: null, supportMm3: 21 };
+
+describe('words for a clean split', () => {
+  it('says what each part got, and how much support it needs', () => {
+    expect(connectorLine(plug)).toBe('Plug · stands on it with no support');
+    expect(connectorLine(bars)).toBe('Rectangles · needs about 0.02 cm³ of support');
+    expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Rectangles · needs a little support, under 0.01 cm³');
+    expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: null })).toBe('No connector: no room behind it');
+    expect(connectorLine({ filled: false, connectors: [], why: 'held', supportMm3: null })).toBe('No connector: held from all around');
+  });
+  it('tells what happened after the split', () => {
+    expect(cleanWords([plug], true, true, 0, null)).toBe('Split off. The hidden sides are filled and the object got a plug to stand on.');
+    expect(cleanWords([{ ...plug, filled: false }], true, true, 1, null)).toBe('Split off. The object got a plug to stand on. One object lies in the surface, so it was left as cut.');
+    expect(cleanWords([plug, bars], true, true, 0, null)).toBe('Split off. The hidden sides are filled and both objects got a connector to stand on.');
+    expect(cleanWords([plug], true, false, 0, null)).toBe('Split off. The hidden sides are filled.');
+    expect(cleanWords([{ filled: false, connectors: [], why: 'small', supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got no connector: too small for one.');
+    expect(cleanWords([plug], true, true, 0, 'There is nothing to fill here.')).toBe('Split off, but it could not be filled and connected: There is nothing to fill here.');
+  });
+});

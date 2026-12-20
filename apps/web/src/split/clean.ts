@@ -1,0 +1,26 @@
+/** Filling and connecting after a split, in words for the screen: the toast after it, and the line under each part. */
+import type { ConnectorChoice } from './recipe';
+import type { PartClean } from './worker';
+
+export const CONNECTOR_NAMES: Record<ConnectorChoice, string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', none: 'None' };
+const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen' } as const;
+/** The second line of a part that was split off with a connector, or why it has none. */
+export function connectorLine(c: PartClean): string {
+  if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}`;
+  const names = [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and '), cm3 = (c.supportMm3 ?? 0) / 1000;
+  return `${names} · ${(c.supportMm3 ?? 0) < 0.5 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs a little support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}`;
+}
+
+const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;
+/** What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. */
+export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null): string {
+  if (failed) return `Split off, but it could not be filled and connected: ${failed}`;
+  const joined = objects.filter((o) => o?.connectors.length), filled = fill && objects.some((o) => o?.filled), one = objects.length === 1;
+  const kinds = [...new Set(joined.flatMap((o) => o!.connectors.map((c) => c.kind)))];
+  const got = !connect ? '' : !joined.length ? (one ? `the object got no connector: ${NO_CONNECTOR[objects[0]?.why ?? 'small']}` : 'no object got a connector') : one
+    ? `the object got ${CONNECTOR_WORDS[kinds[0]!]} to stand on`
+    : `${joined.length === objects.length ? (objects.length === 2 ? 'both' : `all ${objects.length}`) : `${joined.length} of ${objects.length}`} objects got a connector to stand on`;
+  const what = filled && got ? `The hidden sides are filled and ${got}.` : filled ? 'The hidden sides are filled.' : got ? `${got[0]!.toUpperCase()}${got.slice(1)}.` : '';
+  const left = unfilled ? ` ${unfilled === 1 ? 'One object lies' : `${unfilled} objects lie`} in the surface, so ${unfilled === 1 ? 'it was' : 'they were'} left as cut.` : '';
+  return `Split off.${what && ` ${what}`}${left}`;
+}

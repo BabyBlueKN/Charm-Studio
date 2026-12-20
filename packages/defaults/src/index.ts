@@ -86,6 +86,12 @@ export const splitterDefaults = {
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
+  /**
+   * After every Split off: what was hidden is filled, and each object gets a connector that it can also stand on (owner S7, S8). `connector`:
+   * 'auto' chooses from its shape (plug, rectangles or peg). Connector sizes start from the peg gap (`pegs.gapMm`), the strip of
+   * `repair.aroundMm`, the widths of `pegs.widthsMm` and the overhang of `wayUp`. NOT TESTED: nothing has been printed with them yet.
+   */
+  clean: { fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none' },
   /** A spot of the surface made smooth: how far around a click. */
   spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },
   /**

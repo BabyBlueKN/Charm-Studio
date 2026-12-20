@@ -25,6 +25,9 @@ export interface CleanSizes {
   kind: ConnectorKind;
   /** Room between a connector and its hole, on each side and at its end, mm. */
   gapMm: number;
+  /** Room between the end of a connector and the bottom of its hole, mm: the hole is always deeper than the connector is long, so that
+   * the seam closes before the connector touches bottom, however the print comes out. Never less than `gapMm`. */
+  endGapMm: number;
   /** The strip beside a cut face that is made new with it (`repairPart`), mm. */
   aroundMm: number;
   /** Widths of a square peg to choose from, the widest that fits first, mm. */
@@ -39,6 +42,8 @@ export interface Connector {
   /** Its section, and how far it goes into the rest behind the lowest point of the face, mm2 and mm. */
   areaMm2: number;
   depthMm: number;
+  /** How deep its hole is from there: deeper than `depthMm` by the end gap, mm. */
+  holeMm: number;
   /** The share of the face between the two parts that it takes up. */
   share: number;
   /** What points down when the object stands on it. */
@@ -78,10 +83,17 @@ const LONG = 2.2;
 const FAR = 1.5;
 /** A connector and its slant stay this far inside the edge of the face, so that they never run along the skin of the model, mm. */
 const EDGE_MM = 0.02;
+/**
+ * How long a connector is: short, because every wall of it and of its hole is filament that printing in one piece would not need. It only
+ * has to place the part and to carry it on the plate; glue holds it. A peg is as long as it is wide, up to the most. Mm.
+ */
+const USUAL_DEEP_MM = 2, MOST_DEEP_MM = 4;
+/** How much narrower a connector is tried when it has no room, mm. */
+const INSETS_MM = [0, 0.5, 1, 2, 3.5] as const;
 /** The shallowest connector that still holds, mm. */
 const LEAST_DEEP_MM = 1;
 
-interface Tag { id: number; source: Int32Array }
+export interface Tag { id: number; source: Int32Array }
 
 /** `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the parts come back as they were. */
 export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null): CleanSplit {
@@ -201,30 +213,44 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     const face = keep(new engine.CrossSection(outlines)), size = Math.sqrt(face.area()), smooth = 0.06 * size;
     const room = keep(keep(keep(face.offset(-LEDGE_MM - smooth, 'Round')).offset(smooth, 'Round')).simplify(0.02));
     if (room.isEmpty() || room.area() < 0.25 * face.area() || room.area() < 1) return { connector: null, why: 'small', supportMm3: null };
-    const shape = sectionOf(engine, keep, room, sizes.kind === 'auto' ? (top - low >= FAR * size ? 'peg' : 'bars') : sizes.kind, sizes, sizes.kind === 'auto');
-    if (!shape) return { connector: null, why: 'small', supportMm3: null };
-    const { kind, section } = shape, plug = keep(section.offset(-sizes.gapMm, 'Round'));
-    if (plug.isEmpty() || plug.area() < 0.5) return { connector: null, why: 'small', supportMm3: null };
-    const back = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0];
+    const back = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0], end = Math.max(sizes.endGapMm, sizes.gapMm);
     const block = (c: CrossSection, from: number, to: number): Manifold => own(own(own(c.extrude(to - from)).translate([0, 0, from])).transform(back));
-    const fits = (depth: number): boolean => {
-      const b = block(section, low - depth - BEHIND_MM, low);
-      return own(b.subtract(base)).volume() <= Math.max(0.05, 2e-3 * b.volume());
-    };
-    let depth = kind === 'peg' ? 1.5 * shape.widthMm : Math.max(2, Math.min(8, 0.6 * Math.sqrt(section.area())));
-    if (!fits(depth)) {
-      let [yes, no] = [0, depth];
-      while (no - yes > 0.25) [yes, no] = fits((yes + no) / 2) ? [(yes + no) / 2, no] : [yes, (yes + no) / 2];
-      depth = Math.floor(4 * yes) / 4;
-      if (depth < LEAST_DEEP_MM) return { connector: null, why: 'no-room', supportMm3: null };
+    // The largest connector that has the rest all around it. Where the skin falls away just outside the face, as beside a lip that was
+    // left standing, one as wide as the face would come out through it: then a narrower one is tried.
+    let fitted: { shape: NonNullable<ReturnType<typeof sectionOf>>; depth: number } | null = null, why: NoConnector = 'small';
+    for (const inset of INSETS_MM) {
+      const within = inset ? keep(room.offset(-inset, 'Round')) : room;
+      if (within.isEmpty() || within.area() < 1) break;
+      const shape = sectionOf(engine, keep, within, sizes.kind === 'auto' ? (top - low >= FAR * size ? 'peg' : 'bars') : sizes.kind, sizes, sizes.kind === 'auto');
+      if (!shape) break;
+      const fits = (depth: number): boolean => {
+        const b = block(shape.section, low - depth - BEHIND_MM, low);
+        return own(b.subtract(base)).volume() <= Math.max(0.05, 2e-3 * b.volume());
+      };
+      // The hole: as deep as the connector is long, and the end gap more.
+      let depth = (shape.kind === 'peg' ? Math.min(shape.widthMm, MOST_DEEP_MM) : USUAL_DEEP_MM) + end;
+      if (!fits(depth)) {
+        let [yes, no] = [0, depth];
+        while (no - yes > 0.25) [yes, no] = fits((yes + no) / 2) ? [(yes + no) / 2, no] : [yes, (yes + no) / 2];
+        depth = Math.floor(4 * yes) / 4;
+        if (depth - end < LEAST_DEEP_MM) {
+          why = 'no-room';
+          continue;
+        }
+      }
+      fitted = { shape, depth };
+      break;
     }
+    if (!fitted) return { connector: null, why, supportMm3: null };
+    const { kind, section } = fitted.shape, depth = fitted.depth, plug = keep(section.offset(-sizes.gapMm, 'Round'));
+    if (plug.isEmpty() || plug.area() < 0.5) return { connector: null, why: 'small', supportMm3: null };
     // What of the rest lies in front of the face, such as a lip, stays where it is.
     const lowest = (m: Manifold): number => { const { vertProperties: q, numProp } = m.getMesh(); let d = Infinity; for (let i = 0; i < q.length; i += numProp) d = Math.min(d, q[i]! * w[0] + q[i + 1]! * w[1] + q[i + 2]! * w[2]); return d; };
     const front = own(base.intersect(block(section, low - 0.5, high))).decompose().map(own).filter((m) => m.volume() > 0.01 && lowest(m) > low - 0.4), without = (b: Manifold): Manifold => front.reduce((m, f) => own(m.subtract(f)), b);
     const floor = low - depth, straight = without(block(section, floor, high));
     // From the edge of the face in to the connector both parts are slanted, so that the object rests on nothing but its connector and
     // still needs no support. At the edge itself the two touch; further in the rest stands back by the gap.
-    const most = depth - sizes.gapMm - 0.1, ring = keep(keep(face.offset(-EDGE_MM / 2, 'Round')).subtract(plug));
+    const most = depth - end - 0.1, ring = keep(keep(face.offset(-EDGE_MM / 2, 'Round')).subtract(plug));
     let far = Math.min(most, LEDGE_MM + sizes.gapMm);
     if (kind !== 'plug') {
       // As far as the face reaches beyond the connector.
@@ -242,11 +268,11 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     }
     const hole = cleared.length ? own(engine.Manifold.union([straight, ...cleared])) : straight;
     if (rooms.some((r) => own(r.intersect(hole)).volume() > 0)) return { connector: null, why: 'no-room', supportMm3: null };
-    const made = own(engine.Manifold.union([o.now, own(base.intersect(without(block(plug, floor + sizes.gapMm, high)))), ...slabs])).decompose().map(own).sort((a, b) => b.volume() - a.volume())[0]!;
+    const made = own(engine.Manifold.union([o.now, own(base.intersect(without(block(plug, floor + end, high)))), ...slabs])).decompose().map(own).sort((a, b) => b.volume() - a.volume())[0]!;
     rooms.push(hole);
     o.now = made;
     const down = w.map((q) => -q) as Vec3;
-    return { connector: { kind, areaMm2: plug.area(), depthMm: depth - sizes.gapMm, share: plug.area() / face.area(), down }, why: null, supportMm3: wayOf(read(made, o.tag), down, sizes).supportMm3 };
+    return { connector: { kind, areaMm2: plug.area(), depthMm: depth - end, holeMm: depth, share: plug.area() / face.area(), down }, why: null, supportMm3: wayOf(read(made, o.tag), down, sizes).supportMm3 };
   });
   } finally {
     for (const c of flat) c.delete();
@@ -396,7 +422,8 @@ function withoutFilms(mesh: Local): Local {
   return connect({ positions: mesh.positions, indices: mesh.indices.filter((_, i) => stays(Math.floor(i / 3))), source: mesh.source.filter((_, t) => stays(t)) });
 }
 
-function solidOf(engine: Engine, own: Own, m: Local, tags: Tag[]): Manifold {
+/** A solid whose triangles stay recognisable through what is done with it (`readTagged`). */
+export function solidOf(engine: Engine, own: Own, m: Local, tags: Tag[]): Manifold {
   const id = engine.Manifold.reserveIDs(1);
   tags.push({ id, source: m.source });
   return own(new engine.Manifold(new engine.Mesh64({
@@ -405,7 +432,7 @@ function solidOf(engine: Engine, own: Own, m: Local, tags: Tag[]): Manifold {
   })));
 }
 /** Triangles of a solid, each with what the triangle it came from was; -1 on faces made here. */
-function readTagged(solid: Manifold, tags: readonly Tag[]): Local {
+export function readTagged(solid: Manifold, tags: readonly Tag[]): Local {
   const m = solid.getMesh64(), source = new Int32Array(m.triVerts.length / 3).fill(-1);
   for (let r = 0; r < m.runOriginalID.length; r++) {
     const from = tags.find((t) => t.id === m.runOriginalID[r])?.source;

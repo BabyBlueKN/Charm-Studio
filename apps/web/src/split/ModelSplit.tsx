@@ -12,13 +12,14 @@ import {
   aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
-import { dot, hollowOf, reach, sizeFromFile } from './recipe';
+import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
 import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
+import { CONNECTOR_NAMES, connectorLine } from './clean';
 import './split.css';
 
 const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
@@ -220,8 +221,31 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
   { way: 'flat', label: 'Top and bottom', from: 'From the bottom' },
 ];
 
+/** The switch for filling and connecting after a split, and the connector to give. */
+function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: ConnectorChoice; blocked: boolean; onChange: (on: boolean, kind: ConnectorChoice) => void }) {
+  const L = useLengths(), gap = useModel((s) => s.pegs.gapMm);
+  return (
+    <>
+      <label className="check"><input type="checkbox" checked={on} disabled={blocked} data-testid="clean-on" onChange={(e) => onChange(e.target.checked, kind)} /> Fill and connect after splitting</label>
+      {on && (
+        <>
+          <label className="field long-choice">
+            <span>Connector</span>
+            <select value={kind} disabled={blocked} data-testid="clean-connector" onChange={(e) => onChange(on, e.target.value as ConnectorChoice)}>
+              {CONNECTORS.map((k) => <option key={k} value={k}>{CONNECTOR_NAMES[k]}</option>)}
+            </select>
+          </label>
+          <p className="hint">Both parts get their hidden sides filled, so the seam stays tight, and each object gets a connector it can stand on while it prints. The fit is loose, to be glued: it uses the room around a peg, {L.len(gap, 2)}, set under Pegs, and has not been print-tested yet.</p>
+        </>
+      )}
+    </>
+  );
+}
+
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
+  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector });
+  const cleanAsk = clean.on ? { fill: true, connector: clean.kind } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} blocked={blocked} onChange={(on, kind) => setClean({ on, kind })} />;
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
   useEffect(() => {
@@ -248,7 +272,8 @@ function ObjectSection({ most }: { most: number }) {
           <ul className="choice-list">
             {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
           </ul>
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(); }}>Make parts</button>
+          {cleanChoice(blocked)}
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (
@@ -268,13 +293,14 @@ function ObjectSection({ most }: { most: number }) {
               ))}
             </ul>
           )}
-          {picks.length > 0 && (
+          {picks.length > 0 && cleanChoice(blocked)}
+          {picks.length > 0 && !clean.on && (
             <>
               <NumberField label="Cut deeper" value={two(deep)} min={splitterDefaults.deeper.rangeMm[0]} max={splitterDefaults.deeper.rangeMm[1]} step={0.5} slider={splitterDefaults.deeper.sliderMm} disabled={blocked} testId="choice-deep" onCommit={setDeep} />
               <p className="hint">{deep > 0 ? `It gets a straight block behind it, ${L.len(deep, 1)} beyond its edge, that slides into a hole in the rest with ${L.len(s.pegs.gapMm, 2)} room around it. That gap can be changed under pegs.` : 'Move this up and the object gets a block behind it that slides into the rest, so that it needs no pegs.'}</p>
             </>
           )}
-          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(deep); }}><Scissors aria-hidden /> Split off</button>}
+          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(clean.on ? 0 : deep, cleanAsk); }}><Scissors aria-hidden /> Split off</button>}
           <div className="choice-end">
             {picks.length > 0 && <button type="button" className="btn" disabled={blocked} data-testid="choice-clear" onClick={() => { gone.current = choice; clearChoice(); }}>Clear</button>}
             <button type="button" className="btn" disabled={blocked} ref={stop} data-testid="choose-stop" onClick={() => setPlane(null)}>Stop choosing</button>
@@ -499,6 +525,7 @@ function PartsSection() {
                   <i style={{ background: colourOf(p) }} aria-hidden="true" />
                   <span>{name}</span>
                   <small>{L.size([p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]], 0)}</small>
+                  {p.clean && <small data-testid="part-connector">{connectorLine(p.clean)}</small>}
                 </button>
               )}
               <button type="button" className="icon-btn" title="Change the name" aria-label={`Change the name of ${name}`} ref={renaming === p.key ? back : undefined} onClick={() => setRenaming(p.key)}><Pencil size={16} /></button>

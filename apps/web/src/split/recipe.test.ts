@@ -78,3 +78,20 @@ it('replays all colour masks as one step and rejects incomplete lists', () => {
   expect(readRecipe(structuredClone(r))).toEqual(r);
   for (const object of [[], ['BA==', null], ['BQo=', '']]) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
 });
+
+it('reads back a split that was filled and connected, and an old one without that as it was', () => {
+  const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'plug', gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  const colours = { ...r, cuts: [{ ...step, object: ['BQo=', 'BA=='], connector: { kind: 'auto', gapMm: 0 } }] };
+  expect(readRecipe(structuredClone(colours))).toEqual(colours);
+  for (const kind of ['auto', 'bars', 'peg', 'none']) expect(readRecipe({ ...r, cuts: [{ ...step, connector: { kind, gapMm: 0.6 } }] })).not.toBeNull();
+  // Before: nothing about it, so nothing is filled or connected when it is made again.
+  const old = readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=' }] })!;
+  expect(old.cuts[0]).toEqual({ part: '0', object: 'BQo=' });
+  expect('fill' in old.cuts[0]! || 'connector' in old.cuts[0]!).toBe(false);
+  const bad = (more: object): unknown => readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', ...more }] });
+  for (const more of [{ fill: 1 }, { fill: 'yes' }, { connector: null }, { connector: {} }, { connector: { kind: 'glue', gapMm: 0.1 } }, { connector: { kind: 'plug' } }, { connector: { kind: 'plug', gapMm: -0.1 } },
+    { connector: { kind: 'plug', gapMm: 0.7 } }, { connector: { kind: 'plug', gapMm: Number.NaN } }, { connector: { kind: 'plug', gapMm: Infinity } },
+    { fill: true, deeper: { depthMm: 5, gapMm: 0.1 } }, { connector: { kind: 'plug', gapMm: 0.1 }, deeper: { depthMm: 5, gapMm: 0.1 } }]) expect(bad(more)).toBeNull();
+  expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).not.toBeNull();
+});

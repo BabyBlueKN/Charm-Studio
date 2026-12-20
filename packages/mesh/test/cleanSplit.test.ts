@@ -9,7 +9,7 @@ let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
 type Local = TriMesh & { source: Int32Array };
-const SIZES: CleanSizes = { fill: true, kind: 'auto', gapMm: 0.15, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50 };
+const SIZES: CleanSizes = { fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50 };
 const meshOf = (s: Manifold, edge = 1.5): Local => {
   const q = s.refineToLength(edge).getMesh();
   return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
@@ -42,6 +42,27 @@ function together(m: Local, parts: readonly { mesh: Local }[]): { missingMm3: nu
 }
 
 describe('a clean split', () => {
+  it.each(['plug', 'bars', 'peg'] as const)('makes the hole of a %s deeper than the connector is long, by the end gap at least', (kind) => {
+    for (const endGapMm of [0.4, 0.05]) {
+      const m = domed(), { clean } = split(m, pick(m, dome), { kind, endGapMm }), [top, body] = clean.parts as [CleanSplit['parts'][0], CleanSplit['parts'][0]];
+      expect(clean.failed).toBeNull();
+      const c = top.connectors[0]!, end = Math.max(endGapMm, SIZES.gapMm); // never less than the gap at the sides
+      expect(c.kind).toBe(kind);
+      expect(c.holeMm).toBeGreaterThanOrEqual(c.depthMm + end - 1e-9);
+      // Measured on the parts, along the way the connector goes in: its end, and the bottom of the hole in the rest.
+      const along = (q: TriMesh, i: number): number => q.positions[3 * i]! * c.down[0] + q.positions[3 * i + 1]! * c.down[1] + q.positions[3 * i + 2]! * c.down[2];
+      let tip = -Infinity, bottom = -Infinity;
+      for (let i = 0; i < top.mesh.positions.length / 3; i++) tip = Math.max(tip, along(top.mesh, i));
+      body.mesh.source.forEach((from, t) => {
+        if (from < 0) for (let k = 0; k < 3; k++) bottom = Math.max(bottom, along(body.mesh, body.mesh.indices[3 * t + k]!));
+      });
+      expect(bottom - tip).toBeGreaterThan(end - 1e-3);
+      expect(bottom - tip).toBeLessThan(end + 0.01); // and no deeper than it has to be
+      // Put together, nothing of the connector touches the rest.
+      expect(solid(top.mesh).intersect(solid(body.mesh)).volume()).toBeLessThan(1e-3);
+    }
+  });
+
   it('makes the back whole under a dome, mates the dome to it, and gives it a plug to stand on', () => {
     const m = domed(), { cut, clean } = split(m, pick(m, dome)), [top, body] = clean.parts as [CleanSplit['parts'][0], CleanSplit['parts'][0]];
     expect(clean.failed).toBeNull();
