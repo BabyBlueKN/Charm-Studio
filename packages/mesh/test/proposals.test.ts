@@ -186,3 +186,23 @@ it('gives no colours for a part that is all faces of cuts', () => {
   const { mesh, rgb } = painted(32, () => BLUE, () => true);
   expect(colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 })).toEqual([]);
 });
+
+it('leaves out a colour that reads back as nothing, so that every colour given can be saved and cut', () => {
+  // A tiny red spot at the top (the triangles around its point), on a place repaired since the model was opened, with only faces of
+  // cuts around it: small enough to pass the check, but nothing of it would be cut. Before, it came back with an empty choice that a
+  // saved file could not hold.
+  const { mesh, rgb, at } = painted(96, () => BLUE);
+  let pole = 0;
+  for (let v = 0; v < mesh.positions.length / 3; v++) if (mesh.positions[3 * v + 2]! > mesh.positions[3 * pole + 2]!) pole = v;
+  const red = new Set(mesh.source.map((_, t) => t).filter((t) => [0, 1, 2].some((c) => mesh.indices[3 * t + c] === pole) && at(t)[0] > 0));
+  const corners = new Set([...red].flatMap((t) => [0, 1, 2].map((c) => mesh.indices[3 * t + c]!)));
+  mesh.source.forEach((_, t) => {
+    if (red.has(t)) { mesh.source[t] = -2; rgb.set(RED, 3 * t); return; }
+    rgb.set(BLUE, 3 * t);
+    // Most of the ball is cut away: only a cap is left of its skin, so the red is not too small a share to be a colour of its own.
+    if (at(t)[2] < 19.6 || [0, 1, 2].some((c) => corners.has(mesh.indices[3 * t + c]!))) mesh.source[t] = -1;
+  });
+  const groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 });
+  expect(groups.map((g) => g.rgb)).toEqual([BLUE]);
+  expect(groups.every((g) => g.object !== '')).toBe(true);
+});

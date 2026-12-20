@@ -18,6 +18,9 @@
   - **A part that is all faces of cuts gives no colours,** instead of an internal error.
   - **A colour that could not be cut out is named by the colour the list showed for it.** Previously it was named by its painted colour averaged per triangle, which could differ (white shown, "red" said). This also saves one full pass over the part per skipped colour.
   - **Background failures stay in their own lane.** When finding the places to show fails, only that is cleared; saving the parts at the same time stays busy. Opening another file that fails no longer leaves "Finding the places…" for ever.
+- **After Codex review 2:**
+  - **A colour that reads back as nothing is left out of the list.** A small colour only on repaired places, with faces of cuts all around it, could pass the check and come back with an empty choice. The other parts were made, but the saved steps could not be read again (1 part and no steps on reopening instead of 6 and 6).
+  - **The check costs nothing on a model as opened.** When every triangle is one of the model as opened, each once and in order, a choice reads back exactly as made, so it is not checked; otherwise each colour's choice is read back once, without making it again.
 
 ## Test results
 
@@ -31,3 +34,9 @@
 
 - PASS - `npx vitest run packages/mesh apps/web/src/split`: 23 files, 238 tests. Three new tests (repaired main colour refused, eye grouped the same with a thin or wide cut face, a part of cut faces only) each fail on the code before this fix.
 - NOT TESTED by an automated test: the background-failure and reopen paths and the skipped-colour name taken from the list (they need a worker that can be made to fail on cue; no such harness exists for the page state).
+
+### 2026-12-20 - CX-35c after review 2, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 23 files, 239 tests. New: a red spot of 0.67 mm² on a repaired place, with faces of cuts around it, is left out and no colour comes back empty (fails on the code before). `rough.test.ts` "400 000 triangles in a few seconds" took 4.96 s once while other tests and a Chrome run were going on the same machine, and passed alone (10 of 10).
+- PASS - Chrome `model-split clean-split`: 35 tests, 6.2 min.
+- Follow-up, found by the review and there before this change: a colour only on the inside of a hollow part stops the cut with an internal error (`object.ts`); not changed here.

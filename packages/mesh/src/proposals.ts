@@ -254,30 +254,39 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   }
   const order = [main, ...colours.map((_, i) => i).filter((i) => i !== main)].filter((i) => of.includes(i));
   const groups = order.map((i) => ({ rgb: colours[i]!.rgb, object: packChoice(mesh, of.map((c) => Number(c === i))) }));
-  sameWhenMade(mesh, of, order);
-  return groups;
+  // Every triangle as opened, each once and in order: a choice reads back exactly as it was made, so there is nothing to check.
+  let plain = true;
+  for (let t = 0; t < mesh.source.length && plain; t++) plain = mesh.source[t]! >= 0 && (t === 0 || mesh.source[t]! > mesh.source[t - 1]!);
+  if (plain) return groups;
+  const kept = sameWhenMade(mesh, of, order, groups);
+  // A colour that reads back as nothing (only on repaired places, small enough to pass) is left out: there is nothing of it to cut, and
+  // an empty choice could not be saved. The rest stays first.
+  return groups.filter((_, g) => g === 0 || kept[g]);
 }
 
 /**
  * A choice is kept by the triangles of the model as opened; places repaired or made smooth since take the choice around them when it is
  * read again. Where that would cut the parts otherwise than they are shown (a colour that is mostly on such places), say so, instead.
  */
-function sameWhenMade(mesh: Local, of: Uint8Array, order: number[]): void {
-  const n = mesh.source.length, shown = new Float64Array(order.length), wrong = new Float64Array(order.length), made = new Int32Array(n);
+function sameWhenMade(mesh: Local, of: Uint8Array, order: number[], groups: { object: string }[]): boolean[] {
+  const colourOf = new Int32Array(256).fill(-1);
+  order.forEach((c, g) => { colourOf[c] = g; });
+  const n = mesh.source.length, shown = new Float64Array(groups.length), wrong = new Float64Array(groups.length), made = new Int32Array(n), kept = groups.map(() => false);
   // What each triangle becomes when the choices are read again: the first colour after the rest that takes it, else the rest.
-  for (let g = order.length - 1; g >= 1; g--) {
-    const mask = unpackChoice(mesh, packChoice(mesh, of.map((c) => Number(c === order[g]))));
-    for (let t = 0; t < n; t++) if (mask[t]) made[t] = g;
+  for (let g = groups.length - 1; g >= 1; g--) {
+    const mask = unpackChoice(mesh, groups[g]!.object);
+    for (let t = 0; t < n; t++) if (mask[t]) { made[t] = g; kept[g] = true; }
   }
   for (let t = 0; t < n; t++) {
     if (of[t] === 255) continue;
-    const g = order.indexOf(of[t]!), a = triangleArea(mesh.positions, mesh.indices, t);
+    const g = colourOf[of[t]!]!, a = triangleArea(mesh.positions, mesh.indices, t);
     shown[g]! += a;
     if (made[t] !== g) { wrong[g]! += a; if (made[t]! > 0) wrong[made[t]!]! += a; }
   }
-  if (order.some((_, g) => wrong[g]! > 0.05 * shown[g]! + 1)) {
+  if (groups.some((_, g) => wrong[g]! > 0.05 * shown[g]! + 1)) {
     throw new MeshError('cut-failed', 'Some colours are on places that were repaired or made smooth, so they cannot be cut out as they are shown. Split by colour first, then repair or smooth the parts.');
   }
+  return kept;
 }
 
 /** A planar colour boundary can be capped directly if the whole skin on
