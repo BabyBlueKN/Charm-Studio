@@ -223,7 +223,11 @@ export function primeTowerGroups(project: Project, plateOf: ReadonlyMap<string, 
   const slots = project.printing.filaments;
   const out: SharedLayering[] = [];
   for (const [plate, ids] of [...byPlate].sort((a, b) => a[0] - b[0])) {
-    const used = new Set(ids.map((id) => Math.max(0, slots.findIndex((f) => f.id === project.nodes[id]?.filamentId))));
+    const used = new Set(ids.flatMap(id => {
+      const n = project.nodes[id];
+      const inks = n?.kind === 'mesh' && n.paint ? n.paint.colours : [n];
+      return inks.map(c => Math.max(0, slots.findIndex(f => f.id === c?.filamentId)));
+    }));
     if (used.size > 1 && ids.length > 1) out.push({ label: project.printing.plates[plate]?.name ?? `Plate ${plate + 1}`, ids });
   }
   return out;

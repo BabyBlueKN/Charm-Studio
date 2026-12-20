@@ -620,8 +620,23 @@ export function openShapes(p: Project): void {
   roomForDesign();
   docStore.load(p);
   openedDesign(null, false);
-  useApp.setState({ selection: [], fileName: null });
+  const first = p.rootIds.find(id => { const n = p.nodes[id]; return n?.kind === 'mesh' && n.paint; });
+  useApp.setState({ selection: first ? [first] : [], fileName: null });
   void fitWhenReady();
+}
+
+// Decoding and validating millions of packed coordinates must not block the editor.
+function readLargeProject(file: File): Promise<Project> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./projectFile.worker.ts', import.meta.url), { type: 'module' });
+    worker.onerror = () => { worker.terminate(); reject(Error('Could not read this project.')); };
+    worker.onmessage = ({data}: MessageEvent<{project: Project} | {error: string}>) => {
+      worker.terminate();
+      if ('error' in data) reject(Error(data.error));
+      else resolve(data.project);
+    };
+    worker.postMessage(file);
+  });
 }
 
 export async function openProjectFile(file: File): Promise<void> {
@@ -629,7 +644,7 @@ export async function openProjectFile(file: File): Promise<void> {
   try {
     // Refuse oversized files before reading them (the parser checks the exact limit).
     if (file.size > MAX_PROJECT_BYTES * 2) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_BYTES / 2 ** 20)} MB.`);
-    const p = parseProject(await file.text());
+    const p = file.size > 4 * 1024 * 1024 ? await readLargeProject(file) : parseProject(await file.text());
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
     closePages();
