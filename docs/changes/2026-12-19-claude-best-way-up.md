@@ -2,7 +2,7 @@
 
 ### 2026-12-19 Best way up (W-24a, first slice)
 
-- **3D Editor, Arrange, "Best way up":** turns the selected part so it needs the least support, then sets its lowest point on the plate. It uses the same support estimate as the 3D Splitter (`packages/mesh/src/wayUp.ts`, `splitterDefaults.wayUp`). The estimate runs in a worker on the part's exact export mesh.
+- **3D Editor, Arrange, "Way up" (Best way up):** turns the selected part so it needs the least support, then sets its lowest point on the plate. It uses the same support estimate as the 3D Splitter (`packages/mesh/src/wayUp.ts`, `splitterDefaults.wayUp`). The estimate runs in a worker on the part's exact export mesh.
 - It's one undo step. The message gives the estimated support before and after and says it is only an estimate; the slicer makes the real supports. If the part is already the best way up, it says so instead.
 - Cookie cutters, stamps, handles and lock parts are left out: they keep the way up from the Charm standard (PRINT_READY_PARTS section 2).
 - **Not yet:** the "No support" and "Strongest" choices, the three small pictures to choose from, and supports in the 3MF (W-24b).
