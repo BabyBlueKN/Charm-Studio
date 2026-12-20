@@ -9,7 +9,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
-import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, insideLoop, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -515,12 +515,10 @@ const api = {
   },
   /** What a loop drawn on a part goes around, as one place. */
   area(key: string, { eye, ways }: DrawnArea): { places: PlaceData[] } {
-    const mesh = part(key), chosen = insideLoop(mesh, eye, ways), triangles: number[] = [];
-    chosen.forEach((c, t) => { if (c && mesh.source[t] !== -1) triangles.push(t); });
-    if (!triangles.length) throw new Error('The loop goes around nothing of the model. Draw it around a place on the surface.');
-    const positions = new Float32Array(9 * triangles.length), centre: Vec3 = [0, 0, 0];
-    triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) { const v = 3 * mesh.indices[3 * t + c]!; positions.set(mesh.positions.subarray(v, v + 3), 9 * i + 3 * c); for (let k = 0; k < 3; k++) centre[k]! += mesh.positions[v + k]! / (3 * triangles.length); } });
-    return { places: [placeOf({ id: 0, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(mesh.positions, mesh.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } })] };
+    // The same choice as the smoothing makes, on the finer surface: what is shown is what is made smooth.
+    const shown = loopArea(part(key), { eye, ways });
+    if (!shown) throw new Error('The loop goes around nothing of the model. Draw it around a place on the surface.');
+    return { places: [placeOf({ id: 0, centre: shown.centre, areaMm2: shown.areaMm2, face: { positions: shown.positions, indices: shown.indices } })] };
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {

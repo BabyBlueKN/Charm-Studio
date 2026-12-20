@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, connect, insideLoop, loadEngine, placesAround, smoothArea, type Vec3 } from '../src/index';
+import { checkMesh, connect, insideLoop, loadEngine, loopArea, MeshError, placesAround, smoothArea, type Vec3 } from '../src/index';
 
 it('chooses what is seen inside a loop drawn around a rough crease, and makes only that smooth', async () => {
   const engine = await loadEngine(), q = engine.Manifold.sphere(20, 160).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
@@ -172,4 +172,142 @@ it('shows the surface around the points a check found, near points as one place'
   for (const list of places) expect(list.length).toBeGreaterThan(0);
   expect(placesAround(m, [], 1.5)).toEqual([]);
   expect(placesAround(m, [[20, 20, 60]], 1.5)).toEqual([]);
+});
+
+/** The ways from an eye through the corners of a square on the front, y = `y`, around (cx, cz). */
+const square = (eye: Vec3, cx: number, y: number, cz: number, half: number): Vec3[] => ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => { const d = [cx + half * i - eye[0], y - eye[1], cz + half * j - eye[2]], l = Math.hypot(...d); return d.map((v) => v / l) as Vec3; });
+
+/**
+ * One mesh of two closed pieces: a body of 20 mm with a shallow dent of 0.3 mm in its front, and a plate of 0.15 mm that lies 0.03 mm in
+ * front of it, from `from` across and up, `size` wide. Each face is in 10 by 10 squares.
+ */
+function plateOnBody(engine: Awaited<ReturnType<typeof loadEngine>>, from: number, size: number): { positions: Float32Array; indices: Uint32Array; source: Int32Array } {
+  const a = engine.Manifold.cube([size, 0.15, size]).refine(10).translate([from, -0.15, from]).getMesh(), b = engine.Manifold.cube([20, 10, 20]).refine(10).translate([0, 0.03, 0]).getMesh(), points = a.vertProperties.length / 3;
+  const positions = Float32Array.from([...a.vertProperties, ...b.vertProperties]), indices = Uint32Array.from([...a.triVerts, ...Array.from(b.triVerts, (v) => v + points)]);
+  for (let i = 0; i < positions.length; i += 3) { const r = Math.hypot(positions[i]! - 10, positions[i + 2]! - 10); if (Math.abs(positions[i + 1]! - 0.03) < 1e-4 && r < 3) positions[i + 1] = 0.03 + 0.3 * (1 - (r / 3) ** 2); }
+  return connect({ positions, indices });
+}
+
+it('leaves alone what a thin plate of the same part hides, from near and from far', async () => {
+  const engine = await loadEngine();
+  // One mesh of two closed pieces: a body with a shallow dent in its front, and a plate of 0.15 mm that lies 0.03 mm in front of it.
+  // `plate`: from where to where it goes, across and up. The whole front, or only the middle of it.
+  for (const [from, to, half] of [[0, 20, 4], [6, 14, 7]] as const) {
+    const size = to - from, m = plateOnBody(engine, from, size), p = m.positions, x = m.indices;
+    const dent = (mesh: { positions: Float32Array }): number => { let most = 0; for (let i = 0; i < mesh.positions.length; i += 3) if (mesh.positions[i + 1]! < 1) most = Math.max(most, mesh.positions[i + 1]!); return most; };
+    expect(dent(m)).toBeCloseTo(0.33, 5);
+    const underPlate = (cx: number, cz: number): boolean => cx > from && cx < to && cz > from && cz < to;
+    for (const far of [200, 2000, 20000]) {
+      const eye: Vec3 = [10, -far, 10], ways = square(eye, 10, -0.15, 10, half), chosen = insideLoop(m, eye, ways);
+      let front = 0, around = 0, hidden = 0;
+      for (let t = 0; t < chosen.length; t++) {
+        if (!chosen[t]) continue;
+        const [cx, cy, cz] = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as [number, number, number];
+        if (cy < -0.1) front++;
+        else if (underPlate(cx, cz)) hidden++;
+        else around++;
+      }
+      expect(hidden).toBe(0);
+      // The whole plate has 200 triangles on its front; the loop of 8 mm takes those of 4 by 4 of its 10 by 10 squares.
+      expect(front).toBe(size === 20 ? 32 : 200);
+      // Past a small plate the body is seen, and chosen: only what lies under the plate is not.
+      if (size === 20) expect(around).toBe(0);
+      else expect(around).toBeGreaterThan(40);
+      // The same on the surface as it is divided for smoothing.
+      const shown = loopArea(m, { eye, ways })!;
+      let under = 0;
+      for (let i = 0; i < shown.positions.length; i += 9) {
+        const [cx, cy, cz] = [0, 1, 2].map((k) => (shown.positions[i + k]! + shown.positions[i + 3 + k]! + shown.positions[i + 6 + k]!) / 3) as [number, number, number];
+        if (cy > -0.1 && underPlate(cx, cz)) under++;
+      }
+      expect(under).toBe(0);
+      // The loop goes around 64 or 196 mm2; around a large loop the triangles stay up to 2.5 mm long, and are chosen whole.
+      expect(shown.areaMm2).toBeGreaterThan(size === 20 ? 55 : 160);
+      expect(shown.areaMm2).toBeLessThan(size === 20 ? 75 : 235);
+    }
+  }
+});
+
+it('does not smooth a dent away that a thin plate of the same part hides, from near and from far', async () => {
+  const engine = await loadEngine();
+  const m = plateOnBody(engine, 0, 20), p = m.positions;
+  // Every point of the body, the dent among them.
+  const name = (o: Float32Array, i: number) => `${o[i]},${o[i + 1]},${o[i + 2]}`, body: string[] = [];
+  for (let i = 0; i < p.length; i += 3) if (p[i + 1]! > 0) body.push(name(p, i));
+  for (const far of [200, 2000, 20000]) {
+    const eye: Vec3 = [10, -far, 10], r = smoothArea(engine, m, { loop: { eye, ways: square(eye, 10, -0.15, 10, 4) }, keepColours: false }), o = r.mesh.positions, now = new Set<string>();
+    expect(r.newTriangles).toBeGreaterThan(10);
+    for (let i = 0; i < o.length; i += 3) now.add(name(o, i));
+    // The body is where it was, to the last bit, and has no point more.
+    for (const v of body) expect(now.has(v)).toBe(true);
+    let behind = 0;
+    for (let i = 0; i < o.length; i += 3) if (o[i + 1]! > 0) behind++;
+    expect(behind).toBe(body.length);
+  }
+});
+
+it('shows under a loop the very area that is then made smooth', async () => {
+  const engine = await loadEngine(), q = engine.Manifold.cube([40, 40, 40]).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+  const eye: Vec3 = [20, -200, 20];
+  // A loop of 2 by 2 mm on the front of a box of twelve triangles: where whole triangles gave 800 mm2, and where they gave nothing.
+  for (const [cx, cz] of [[40 / 3, 40 / 3], [29, 9], [40 / 3, 80 / 3]] as const) {
+    const loop = { eye, ways: square(eye, cx, 0, cz, 1) }, shown = loopArea(m, loop);
+    expect(shown).not.toBeNull();
+    const { positions: s, indices, areaMm2, centre } = shown!;
+    expect(indices).toHaveLength(s.length / 3);
+    // The loop goes around 4 mm2; the triangles are chosen whole by their middles, and are up to 0.31 mm long.
+    expect(areaMm2).toBeGreaterThan(3);
+    expect(areaMm2).toBeLessThan(5);
+    expect(Math.hypot(centre[0] - cx, centre[1], centre[2] - cz)).toBeLessThan(0.2);
+    let sum = 0;
+    const mids: number[][] = [];
+    for (let i = 0; i < s.length; i += 9) {
+      const a = [0, 1, 2].map((k) => s[i + k]!), u = [0, 1, 2].map((k) => s[i + 3 + k]! - a[k]!), w = [0, 1, 2].map((k) => s[i + 6 + k]! - a[k]!), mid = [0, 1, 2].map((k) => a[k]! + (u[k]! + w[k]!) / 3);
+      sum += Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
+      // Each lies on the front with its middle in the loop.
+      expect(Math.abs(mid[1]!)).toBeLessThan(1e-6);
+      expect(Math.max(Math.abs(mid[0]! - cx), Math.abs(mid[2]! - cz))).toBeLessThan(1 + 1e-6);
+      mids.push(mid);
+    }
+    expect(sum).toBeCloseTo(areaMm2, 6);
+    // Shown twice, it is the same.
+    expect(loopArea(m, loop)).toEqual(shown);
+    // What is made smooth is the same area, to the last bit, and its new skin lies over every triangle that was shown.
+    const r = smoothArea(engine, m, { loop, keepColours: false }), o = r.mesh.positions, x = r.mesh.indices, made: number[][] = [];
+    expect(r.areaMm2).toBe(areaMm2);
+    r.mesh.source.forEach((from, t) => { if (from < -1) made.push([0, 1, 2].map((k) => (o[3 * x[3 * t]! + k]! + o[3 * x[3 * t + 1]! + k]! + o[3 * x[3 * t + 2]! + k]!) / 3)); });
+    expect(made.length).toBe(r.newTriangles);
+    for (const mid of mids) expect(Math.min(...made.map((c) => Math.hypot(c[0]! - mid[0]!, c[1]! - mid[1]!, c[2]! - mid[2]!)))).toBeLessThan(0.4);
+  }
+  // Nothing of the box is under a loop drawn beside it.
+  expect(loopArea(m, { eye, ways: square(eye, 60, 0, 20, 1) })).toBeNull();
+});
+
+it('refuses a loop that is damaged, whole', async () => {
+  const engine = await loadEngine(), q = engine.Manifold.cube([40, 40, 40]).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+  const eye: Vec3 = [20, -200, 20], good = square(eye, 20, 0, 20, 2);
+  const damaged: Vec3[][] = [
+    // A way that points back among good ones, as the first, in the middle and as the last.
+    [[0, -1, 0], ...good], [good[0]!, good[1]!, [0, -1, 0], good[2]!, good[3]!], [...good, [0, -1, 0]],
+    // No numbers, and no length.
+    [...good, [NaN, 1, 0]], [...good, [0, 0, 0]], [...good, [Infinity, 1, 0]],
+    // Too few points, and points in a line.
+    [], good.slice(0, 2), [good[0]!, good[1]!, good[0]!], [good[0]!, good[1]!, square(eye, 23, 0, 18, 1)[0]!, good[1]!],
+    // Ways against each other have no middle.
+    [[0, 1, 0], [0, -1, 0], [0, 1, 0], [0, -1, 0]],
+  ];
+  const refused = (run: () => unknown): void => {
+    let error: unknown;
+    try { run(); } catch (e) { error = e; }
+    expect(error).toBeInstanceOf(MeshError);
+    expect((error as MeshError).code).toBe('bad-pick');
+  };
+  for (const ways of damaged) {
+    refused(() => insideLoop(m, eye, ways));
+    refused(() => loopArea(m, { eye, ways }));
+    refused(() => smoothArea(engine, m, { loop: { eye, ways }, keepColours: false }));
+  }
+  refused(() => loopArea(m, { eye: [NaN, 0, 0], ways: good }));
+  // The good loop alone is taken.
+  expect(loopArea(m, { eye, ways: good })).not.toBeNull();
 });

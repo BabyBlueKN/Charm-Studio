@@ -5,8 +5,8 @@
  * Only the one part is looked at: another part standing in front of it hides nothing here.
  */
 import { neighboursOf } from './regions';
-import { TriTree } from './tree';
-import type { TriMesh, Vec3 } from './types';
+import { toTriangle, TriTree } from './tree';
+import { MeshError, type TriMesh, type Vec3 } from './types';
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const cross = (a: readonly number[], b: readonly number[]): Vec3 => [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
@@ -33,6 +33,15 @@ export const LOOP_SIZES: LoopSizes = { pitMm: 1.5, pitOfLoop: 0.25, pitTurnDeg: 
 /** Lines from the eye through the inside of the loop, across and down, that look for what is seen first there. */
 const LINES = 24;
 
+/**
+ * A point lies on a triangle when it is no further from it than this, mm, and this many steps of the numbers the part is stored in: the
+ * middle of a piece of a divided triangle is on that triangle only as far as its rounding goes. The distance of the eye has no say in it,
+ * so a thin plate close in front of a surface hides it from any distance.
+ */
+const ON_MM = 1e-4, ON_STEPS = 16, STEP = 2 ** -23;
+/** A loop that covers less than this share of the box around it on the screen is a line, not a loop. */
+const LEAST_OF_BOX = 1e-6;
+
 type Flat = [number, number];
 const turn = (a: Flat, b: Flat, c: Flat): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 /** Whether two stretches cross. Touching ends do not count: others here see to those. */
@@ -48,25 +57,31 @@ export class DrawnLoop {
   private readonly lo: Flat = [Infinity, Infinity];
   private readonly hi: Flat = [-Infinity, -Infinity];
 
+  /** A loop with a way that cannot be drawn on the screen across its middle, or one that goes around nothing, is refused whole. */
   constructor(private readonly eye: Vec3, ways: readonly Vec3[]) {
-    this.c = unit(ways.reduce<number[]>((s, w) => { const d = unit(w); return [s[0]! + d[0], s[1]! + d[1], s[2]! + d[2]]; }, [0, 0, 0]));
+    const refuse: () => never = () => { throw new MeshError('bad-pick', 'The loop could not be read. Draw it again around the place, in one go.'); };
+    const sum = ways.reduce<number[]>((s, w) => { const d = unit(w); return [s[0]! + d[0], s[1]! + d[1], s[2]! + d[2]]; }, [0, 0, 0]);
+    // Ways that point against each other have no middle.
+    if (ways.length < 3 || !eye.every(Number.isFinite) || !(Math.hypot(...sum) > 1e-6)) refuse();
+    this.c = unit(sum);
     this.u = unit(cross(this.c, Math.abs(this.c[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]));
     this.v = cross(this.c, this.u);
     for (const w of ways) {
-      const q = this.flat(w);
-      if (q) this.loop.push(q);
+      // One way that points back, or is no number, spoils the loop: left out, the loop would be another than was drawn.
+      const q = this.flat(unit(w));
+      if (!q || !Number.isFinite(q[0]) || !Number.isFinite(q[1])) refuse();
+      this.loop.push(q);
     }
-    if (this.loop.length < 3) this.loop.length = 0;
     for (const q of this.loop) for (let k = 0; k < 2; k++) {
       this.lo[k] = Math.min(this.lo[k]!, q[k]!);
       this.hi[k] = Math.max(this.hi[k]!, q[k]!);
     }
+    // Twice what it goes around, measured from a corner of its box so that a small loop far from the middle loses nothing to rounding.
+    let twice = 0;
+    for (let i = 0, j = this.loop.length - 1; i < this.loop.length; j = i++) twice += (this.loop[j]![0] - this.lo[0]) * (this.loop[i]![1] - this.lo[1]) - (this.loop[i]![0] - this.lo[0]) * (this.loop[j]![1] - this.lo[1]);
+    if (!(Math.abs(twice) > 2 * LEAST_OF_BOX * (this.hi[0] - this.lo[0]) * (this.hi[1] - this.lo[1]))) refuse();
   }
 
-  /** Whether it goes around anything at all. */
-  get drawn(): boolean {
-    return this.loop.length > 0;
-  }
   /** How wide the loop is, mm, for something this far from the eye: the lesser of across and down. */
   private width(far: number): number {
     return far * Math.min(this.hi[0] - this.lo[0], this.hi[1] - this.lo[1]);
@@ -98,7 +113,7 @@ export class DrawnLoop {
    */
   touches({ positions: p, indices: x }: TriMesh, t: number): boolean {
     const a = this.at(p, 3 * x[3 * t]!), b = this.at(p, 3 * x[3 * t + 1]!), c = this.at(p, 3 * x[3 * t + 2]!);
-    if (!a || !b || !c || !this.drawn) return false;
+    if (!a || !b || !c) return false;
     for (let k = 0; k < 2; k++) if (Math.min(a[k]!, b[k]!, c[k]!) > this.hi[k]! || Math.max(a[k]!, b[k]!, c[k]!) < this.lo[k]!) return false;
     if (this.inside(a) || this.inside(b) || this.inside(c)) return true;
     const way = Math.sign(turn(a, b, c)), loop = this.loop;
@@ -117,7 +132,6 @@ export class DrawnLoop {
    */
   first(tree: TriTree): Set<number> {
     const out = new Set<number>(), loop = this.loop;
-    if (!this.drawn) return out;
     const step = Math.max(this.hi[0] - this.lo[0], this.hi[1] - this.lo[1]) / LINES || 1;
     const look = ([a, b]: Flat): void => {
       const way = unit([0, 1, 2].map((k) => this.c[k]! + a * this.u[k]! + b * this.v[k]!));
@@ -139,33 +153,51 @@ export class DrawnLoop {
   /**
    * A 1 for each triangle whose middle is seen inside the loop, and for the pits between them (see `LoopSizes`). `tree`: of the same
    * surface; its triangles may be others, such as those of the part before it was divided.
+   *
+   * Seen is what nothing lies in front of, on the line from the eye to its middle. The surface at the middle itself is told from what
+   * lies in front by where it is, not by how far it is from the eye: see `ON_MM`.
    */
   seen(mesh: TriMesh, tree?: TriTree, sizes: Partial<LoopSizes> = {}): Uint8Array {
     const s = { ...LOOP_SIZES, ...sizes }, { positions: p, indices: x } = mesh, n = x.length / 3, out = new Uint8Array(n), eye = this.eye;
-    if (!this.drawn) return out;
-    const near = tree ?? new TriTree(p, x), held: number[] = [], least = Math.cos((s.pitTurnDeg * Math.PI) / 180);
+    const near = tree ?? new TriTree(p, x), q = near.pos, y = near.idx, least = Math.cos((s.pitTurnDeg * Math.PI) / 180), pits = s.pitRounds >= 1;
+    let size = 0;
+    for (let i = 0; i < q.length; i++) size = Math.max(size, Math.abs(q[i]!));
+    const on = (ON_MM + ON_STEPS * STEP * size) ** 2;
+    // Shallow ones that are hidden or turned away, each with its own triangle in the tree and the one that hides it; -1 for none.
+    const held: number[] = [], own: number[] = [], hides: number[] = [];
     for (let t = 0; t < n; t++) {
       const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, k = 3 * x[3 * t + 2]!;
-      const m: Vec3 = [(p[a]! + p[b]! + p[k]!) / 3, (p[a + 1]! + p[b + 1]! + p[k + 1]!) / 3, (p[a + 2]! + p[b + 2]! + p[k + 2]!) / 3];
-      const d: Vec3 = [m[0] - eye[0], m[1] - eye[1], m[2] - eye[2]], q = this.flat(d);
-      if (!q || !this.inside(q)) continue;
+      const mx = (p[a]! + p[b]! + p[k]!) / 3, my = (p[a + 1]! + p[b + 1]! + p[k + 1]!) / 3, mz = (p[a + 2]! + p[b + 2]! + p[k + 2]!) / 3;
+      const d: Vec3 = [mx - eye[0], my - eye[1], mz - eye[2]], at = this.flat(d);
+      if (!at || !this.inside(at)) continue;
       const normal = cross([p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], [p[k]! - p[a]!, p[k + 1]! - p[a + 1]!, p[k + 2]! - p[a + 2]!]);
       // How far it is turned towards the eye: 1 is full face, 0 edge on. A triangle of no area is turned nowhere, and is left out.
       const far = Math.hypot(...d), facing = -dot(normal, d) / (Math.hypot(...normal) * far);
       if (!(facing >= least)) continue;
-      // What is in front of it, and how far in front. The surface at the triangle itself is no nearer than the slack.
-      const way = unit(d), slack = 0.02 + 1e-4 * far;
-      let first = far;
-      near.ray(eye, way, (_, distance) => { if (distance < far - slack && distance < first) first = distance; }, far);
-      if (facing > 0 && first === far) out[t] = 1;
-      else if (far - first <= Math.min(s.pitMm, s.pitOfLoop * this.width(far))) held.push(t);
+      // What is in front of it, and how far in front. A triangle the middle lies on is the surface there itself, and hides nothing.
+      let first = far, by = -1, self = tree ? -1 : t, nearest = Infinity;
+      near.ray(eye, [d[0] / far, d[1] / far, d[2] / far], (h, distance) => {
+        if (!(distance < first) && !pits) return;
+        const off = toTriangle(q, 3 * y[3 * h]!, 3 * y[3 * h + 1]!, 3 * y[3 * h + 2]!, mx, my, mz);
+        if (off > on) { if (distance < first) [first, by] = [distance, h]; }
+        else if (tree && off < nearest) [self, nearest] = [h, off];
+      }, far);
+      if (facing > 0 && by < 0) out[t] = 1;
+      else if (pits && far - first <= Math.min(s.pitMm, s.pitOfLoop * this.width(far))) {
+        held.push(t);
+        own.push(self);
+        hides.push(by);
+      }
     }
-    if (!held.length || s.pitRounds < 1) return out;
+    if (!held.length) return out;
+    // A pit hides behind its own rim. What another piece of the part hides, such as a plate that lies close over it, is no pit of the place.
+    const piece = hides.some((h) => h >= 0) ? this.pieces(near, s.pitOfLoop) : null, pit = held.filter((_, i) => hides[i]! < 0 || (own[i]! >= 0 && piece!(own[i]!) >= 0 && piece!(own[i]!) === piece!(hides[i]!)));
+    if (!pit.length) return out;
     // With two of the three triangles beside it chosen, a shallow one is in a pit of the place and not on another side of the part.
     const beside = neighboursOf(x, p.length / 3);
     for (let round = 0, more = true; more && round < s.pitRounds; round++) {
       more = false;
-      for (const t of held) {
+      for (const t of pit) {
         if (out[t]) continue;
         let chosen = 0;
         for (let k = 0; k < 3; k++) if (beside[3 * t + k]! >= 0 && out[beside[3 * t + k]!]) chosen++;
@@ -175,6 +207,36 @@ export class DrawnLoop {
       }
     }
     return out;
+  }
+
+  /**
+   * Which piece of the surface under the loop a triangle belongs to: triangles have one number when the surface goes from one to the
+   * other without leaving the loop and a border around it, `border` of its size. -1 outside. Two shells have two numbers, and so have two
+   * sides of the part that only meet far from the loop.
+   */
+  private pieces({ pos: p, idx: x }: TriTree, border: number): (t: number) => number {
+    const { eye, c, u, v } = this, n = p.length / 3, lo = [0, 1].map((k) => this.lo[k]! - border * (this.hi[k]! - this.lo[k]!)), hi = [0, 1].map((k) => this.hi[k]! + border * (this.hi[k]! - this.lo[k]!));
+    // Where each point is on the screen, as far as the box of the loop goes: 1 left of it or below, 2 right or above, for across and down.
+    const side = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const dx = p[3 * i]! - eye[0], dy = p[3 * i + 1]! - eye[1], dz = p[3 * i + 2]! - eye[2], along = dx * c[0] + dy * c[1] + dz * c[2];
+      if (!(along > 1e-9)) { side[i] = 15; continue; }
+      const a = (dx * u[0] + dy * u[1] + dz * u[2]) / along, b = (dx * v[0] + dy * v[1] + dz * v[2]) / along;
+      side[i] = (a < lo[0]! ? 1 : a > hi[0]! ? 2 : 0) | (b < lo[1]! ? 4 : b > hi[1]! ? 8 : 0);
+    }
+    // Triangles that reach into the box, joined across the sides they share.
+    const root = new Map<number, number>(), open = new Map<number, number>();
+    const find = (t: number): number => { let r = t; while (root.get(r)! !== r) r = root.get(r)!; for (let w = t; w !== r; ) { const up = root.get(w)!; root.set(w, r); w = up; } return r; };
+    for (let t = 0; t < x.length / 3; t++) {
+      if (side[x[3 * t]!]! & side[x[3 * t + 1]!]! & side[x[3 * t + 2]!]!) continue;
+      root.set(t, t);
+      for (let k = 0; k < 3; k++) {
+        const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, other = open.get(b * n + a);
+        if (other === undefined) open.set(a * n + b, t);
+        else root.set(find(t), find(other));
+      }
+    }
+    return (t) => (root.has(t) ? find(t) : -1);
   }
 }
 
