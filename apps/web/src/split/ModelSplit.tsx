@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, divideAlong, divideWith, enhanceModel, startDivide, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, joinColours, leaveColour, splitColours, unitsOf, divideAlong, divideWith, enhanceModel, startDivide, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -302,6 +302,36 @@ function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: Conne
   );
 }
 
+/**
+ * The owner's review of a split by colour, before anything is cut: each colour part can stay on the body, and several can be joined as
+ * one part (the eyes and the mouth) and split apart again. Part 1, the largest colour, is the body.
+ */
+function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[] }[]; plan?: { leave: number[]; joins: number[][] }; blocked: boolean }) {
+  const [picked, setPicked] = useState<number[]>([]), units = unitsOf(groups.length, plan);
+  const swatch = (i: number) => <span key={i} className="swatch" style={{ background: `rgb(${groups[i]!.rgb.join(',')})` }} aria-hidden />;
+  const named = (m: number[]) => (m.length === 1 ? `Part ${m[0]! + 1}` : `Parts ${m.slice(0, -1).map((i) => i + 1).join(', ')} and ${m.at(-1)! + 1}, as one`);
+  const chosen = picked.filter((i) => units.some((u) => u.members[0] === i && !u.left));
+  return (
+    <>
+      <ul className="choice-list colour-review" data-testid="colour-review">
+        <li data-testid="colour-part">{swatch(0)}<span>Part 1<small>the body, the largest colour</small></span></li>
+        {units.map((u) => {
+          const first = u.members[0]!, name = named(u.members);
+          return (
+            <li key={u.members.join('+')} data-testid="colour-part" className={u.left ? 'left' : ''}>
+              <label className="check"><input type="checkbox" checked={chosen.includes(first)} disabled={blocked || u.left} aria-label={`Choose ${name} to join`} data-testid="colour-pick" onChange={(e) => setPicked(e.target.checked ? [...picked, first] : picked.filter((i) => i !== first))} />{u.members.map(swatch)}<span>{name}{u.left && <small>stays on the body</small>}</span></label>
+              {u.members.length > 1 && <button type="button" className="btn" disabled={blocked} aria-label={`Split ${name} apart`} data-testid="colour-split" onClick={() => splitColours(first)}>Split apart</button>}
+              <button type="button" className="btn" disabled={blocked} aria-pressed={u.left} aria-label={u.left ? `Cut off ${name} after all` : `Leave ${name} on the body`} data-testid="colour-leave" onClick={() => { leaveColour(first, !u.left); setPicked(picked.filter((i) => i !== first)); }}>{u.left ? 'Cut off' : 'Leave on body'}</button>
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" className="btn" disabled={blocked || chosen.length < 2} data-testid="colour-join" onClick={() => { joinColours(chosen.flatMap((f) => units.find((u) => u.members[0] === f)!.members)); setPicked([]); }}>Join as one part</button>
+      <p className="hint">Tick two or more to join them as one part, such as the eyes and the mouth. A part left on the body is printed with it, in the body's colour.</p>
+    </>
+  );
+}
+
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector });
@@ -329,11 +359,9 @@ function ObjectSection({ most }: { most: number }) {
       ) : choice?.groups ? (
         <>
           <p className="hint" data-testid="colour-hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.{groupWords(choice.notes)}</p>
-          <ul className="choice-list">
-            {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
-          </ul>
+          <ColourReview groups={choice.groups} plan={choice.plan} blocked={blocked} />
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk); }}>Make parts</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (

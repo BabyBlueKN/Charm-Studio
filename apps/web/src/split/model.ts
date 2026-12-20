@@ -16,7 +16,8 @@ import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import { cleanWords, skippedWords } from './clean';
+import { cleanWords, skippedWords, unitsOf, type ColourPlan } from './clean';
+export { unitsOf } from './clean';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
@@ -78,7 +79,11 @@ export interface ModelState {
   kept: number[];
   /** Clicks on the model choose an object to split off. */
   choosing: boolean;
-  choice: (ChoiceData & { part: string; limit?: number }) | null;
+  /**
+   * `plan`, of a split by colour as the owner reviewed it: colour parts left on the body (`leave`, by their number in `groups`, never 0,
+   * which is the body) and colour parts joined as one (`joins`, sets of two or more). Nothing is cut before "Make parts".
+   */
+  choice: (ChoiceData & { part: string; limit?: number; plan?: ColourPlan }) | null;
   /** A flat base being set up for the selected part: heights in the model, mm. */
   base: { at: number; upTo: number } | null;
   /** A part being made whole: `places` are where something was cut off it, `kept` those that stay. `floors`: the part stands on them. */
@@ -525,7 +530,8 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
   cutting = me;
   set({ busy: says.shaping, problem: null });
   try {
-    const masks = s.choice.groups?.slice(1).map((g) => g.object);
+    const masks = s.choice.groups && await Promise.all(unitsOf(s.choice.groups.length, s.choice.plan).filter((u) => !u.left).map((u) => (u.members.length === 1 ? s.choice!.groups![u.members[0]!]!.object : ask((a) => a.joinMasks(part, u.members.map((i) => s.choice!.groups![i]!.object))))));
+    if (masks && !masks.length) throw new Error('Every colour is left on the body, so there is nothing to cut off. Turn one back on, or cancel.');
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
     const more = clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm: s.pegs.gapMm } } : depthMm > 0 ? { deeper: { depthMm, gapMm: s.pegs.gapMm } } : {};
     await make({ part, object, ...more }, 0, (stage, attempt) => {
@@ -541,6 +547,27 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
   } finally {
     if (cutting === me) cutting = -1;
   }
+}
+
+/* ------------------------------------------------------------------ reviewing a split by colour */
+
+const plan = (): ColourPlan => get().choice?.plan ?? { leave: [], joins: [] };
+const setPlan = (p: ColourPlan): void => { const c = get().choice; if (c?.groups && !get().busy) set({ choice: { ...c, plan: p } }); };
+/** A colour part (with any it is joined to) stays on the body, or is cut off again. */
+export function leaveColour(i: number, on: boolean): void {
+  const p = plan(), members = p.joins.find((j) => j.includes(i)) ?? [i];
+  setPlan({ ...p, leave: on ? [...new Set([...p.leave, ...members])] : p.leave.filter((m) => !members.includes(m)) });
+}
+/** Colour parts joined as one part, such as the eyes and the mouth. What they were joined to before is undone. */
+export function joinColours(list: number[]): void {
+  const p = plan(), all = [...new Set(list.flatMap((i) => p.joins.find((j) => j.includes(i)) ?? [i]))].filter((i) => i > 0).sort((a, b) => a - b);
+  if (all.length < 2) return;
+  setPlan({ leave: p.leave.filter((m) => !all.includes(m)), joins: [...p.joins.filter((j) => !j.some((m) => all.includes(m))), all] });
+}
+/** Joined colour parts become parts of their own again. */
+export function splitColours(i: number): void {
+  const p = plan();
+  setPlan({ ...p, joins: p.joins.filter((j) => !j.includes(i)) });
 }
 
 /* ------------------------------------------------------------------ a flat, solid base */
