@@ -35,7 +35,9 @@ export function Unfold({ label, title, children, testId, side = 'below', classNa
     if (pos) return setPos(null);
     const r = trigger.current!.getBoundingClientRect();
     // Fixed position from the trigger, so a scrolling rail or the window edge never clips the menu.
-    if (side === 'right') setPos({ left: r.right + 8, top: Math.max(8, Math.min(r.top, window.innerHeight - 360)) });
+    // To the right of the whole tool rail, so a menu never covers the buttons beside its own.
+    const edge = trigger.current!.closest('.tool-rail')?.getBoundingClientRect().right ?? r.right;
+    if (side === 'right') setPos({ left: Math.max(r.right, edge) + 8, top: Math.max(8, Math.min(r.top, window.innerHeight - 360)) });
     else if (r.left + 260 > window.innerWidth) setPos({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 });
     else setPos({ left: r.left, top: r.bottom + 6 });
   };

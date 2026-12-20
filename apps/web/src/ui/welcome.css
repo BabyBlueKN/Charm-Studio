@@ -278,9 +278,13 @@
 .split-ways button { min-height: 36px; padding: 0 12px; border: 1px solid var(--sec-line); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .split-ways button.on { border-color: var(--sec); box-shadow: inset 0 0 0 1px var(--sec); color: var(--sec); font-weight: 600; }
 
+/* Compact (owner, 2026-12-20): icon beside its word, short rows and headers, so every group fits without scrolling. */
 .tool-rail.tool-panel { gap: 2px; padding: 4px; }
 .tool-panel .rb-group { gap: 0; }
-.tool-panel .rb-group h2 > button { min-height: 32px; font-size: 12px; }
+.tool-panel .rb-group h2 > button { min-height: 22px; font-size: 11.5px; }
 .tool-panel .rb-tools { padding: 1px; gap: 0; }
-.tool-panel .rb-btn { height: 32px; font-size: 12px; padding: 0; gap: 0; }
-.tool-panel .rb-btn > svg { width: 16px; height: 16px; }
+.tool-panel .rb-tools .rb-btn { flex-direction: row; justify-content: flex-start; gap: 3px; height: 26px; padding: 0 3px; font-size: 11.5px; white-space: nowrap; }
+.tool-panel .rb-tools .rb-btn > svg { width: 14px; height: 14px; }
+.tool-panel .rb-tools .rb-btn > span { overflow: hidden; text-overflow: ellipsis; }
+.tool-panel .rb-pop .rb-btn { height: 32px; font-size: 12px; padding: 0; gap: 0; }
+.tool-panel .rb-pop .rb-btn > svg { width: 16px; height: 16px; }
