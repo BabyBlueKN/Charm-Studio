@@ -9,7 +9,7 @@
       { "id": "candy-cane", "name": "Candy cane", "tags": ["christmas", "sweet"], "draw": "a thick candy cane with a hooked top and diagonal stripe lines" },
       { "id": "reindeer", "name": "Reindeer", "tags": ["christmas", "animal"], "draw": "a reindeer head seen from the front with rounded antlers, ears, eyes and a round nose" },
       { "id": "stocking", "name": "Christmas stocking", "tags": ["christmas"], "draw": "a Christmas stocking with a fluffy cuff, the heel and toe marked by lines" },
-      { "id": "ornament", "name": "Ornament", "tags": ["christmas", "bauble"], "draw": "a round Christmas ornament with its cap and loop; two decorative bands" },
+      { "id": "ornament", "name": "Ornament", "tags": ["christmas", "bauble"], "draw": "a round Christmas ornament with a wide, solid cap on top and no hanging loop; two decorative bands; one smooth outer outline" },
       { "id": "bell", "name": "Bell", "tags": ["christmas", "wedding"], "draw": "a bell with a bow on top and a clapper; a rim line" },
       { "id": "holly", "name": "Holly", "tags": ["christmas", "plant"], "draw": "two holly leaves with three round berries, leaf veins as lines" },
       { "id": "ghost", "name": "Ghost", "tags": ["halloween"], "draw": "a friendly ghost with a wavy bottom edge and raised arms; eyes and an open mouth" },
@@ -56,7 +56,7 @@
       { "id": "baby-bottle", "name": "Baby bottle", "tags": ["baby shower"], "draw": "a baby bottle with a teat, a cap ring and measuring marks" },
       { "id": "pram", "name": "Pram", "tags": ["baby shower", "carriage", "stroller"], "draw": "a pram with a hood, a basket and two wheels with spokes, the wheels attached to the body" },
       { "id": "rattle", "name": "Rattle", "tags": ["baby shower"], "draw": "a baby rattle with a round head, a ribbon bow and a handle" },
-      { "id": "footprint", "name": "Baby footprint", "tags": ["baby shower", "feet"], "draw": "a baby footprint with five toes joined to the foot by one smooth outer outline" },
+      { "id": "footprint", "name": "Baby foot", "tags": ["baby shower", "feet"], "draw": "a baby footprint with five toes joined to the foot by one smooth outer outline" },
       { "id": "bib", "name": "Bib", "tags": ["baby shower"], "draw": "a baby bib with a neck opening, a trim line and a small heart" },
       { "id": "pacifier", "name": "Pacifier", "tags": ["baby shower", "dummy"], "draw": "a pacifier with a shield, a handle ring and a teat" },
       { "id": "stork", "name": "Stork with bundle", "tags": ["baby shower", "bird"], "draw": "a flying stork carrying a baby bundle in its beak, compact wings" },
@@ -79,7 +79,7 @@
       { "id": "tuxedo", "name": "Tuxedo shirt", "tags": ["groom"], "draw": "a tuxedo front with lapels, a bow tie and buttons" },
       { "id": "wedding-cake", "name": "Wedding cake", "tags": ["cake"], "draw": "a three-tier wedding cake with a heart on top and scalloped icing" },
       { "id": "rings", "name": "Wedding rings", "tags": ["engagement"], "draw": "two interlocking rings with a small diamond on one, as one cookie" },
-      { "id": "champagne", "name": "Champagne glasses", "tags": ["toast", "celebration"], "draw": "two champagne glasses clinking, joined at the rims, bubbles inside" },
+      { "id": "champagne", "name": "Champagne glasses", "tags": ["toast", "celebration"], "draw": "two champagne glasses side by side, overlapping into one solid shape, with short thick stems and a wide shared base; a few bubbles; one smooth outer outline with no narrow gaps" },
       { "id": "diamond", "name": "Diamond", "tags": ["engagement", "gem"], "draw": "a cut diamond gem with facet lines" }
     ]},
     { "id": "nature", "name": "Nature & food", "shapes": [
