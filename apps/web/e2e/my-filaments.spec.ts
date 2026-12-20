@@ -325,6 +325,7 @@ test('Printing: small ears and the seam on a cutter are saved with print setting
   await page.getByTestId('section-all-print').click();
   await page.getByTestId('print-brim').selectOption('ears');
   await page.getByTestId('print-seam').selectOption('back');
+  await page.getByTestId('print-ironing').selectOption('topmost');
   await page.getByRole('button', { name: /Save for printing/ }).first().click();
   await page.getByTestId('export-quality-fine').click();
   await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
@@ -335,6 +336,7 @@ test('Printing: small ears and the seam on a cutter are saved with print setting
   const cutter = settings.split('<object ').find((o) => o.includes('cutter'))!;
   expect(cutter).toContain('<metadata key="brim_type" value="brim_ears"/>');
   expect(cutter).toContain('<metadata key="seam_position" value="back"/>');
+  expect(cutter).toContain('<metadata key="ironing_type" value="topmost"/>');
   const stamp = settings.split('<object ').find((o) => o.includes('stamp'))!;
   expect(stamp).not.toContain('brim_type');
 });

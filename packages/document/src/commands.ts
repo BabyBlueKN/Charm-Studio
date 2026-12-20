@@ -46,6 +46,7 @@ import type {
   PartSupport,
   PartBrim,
   PartSeam,
+  PartIroning,
   CutterNode,
   GroupNode,
   HandleNode,
@@ -922,18 +923,20 @@ export const commands = {
   },
 
   /** Brim and seam for the slicer (Orca research items 1 and 3). `null` leaves it to the slicer. */
-  setPrintExtras(store: DocumentStore, id: NodeId, extras: { brim?: PartBrim | null; seam?: PartSeam | null }): void {
+  setPrintExtras(store: DocumentStore, id: NodeId, extras: { brim?: PartBrim | null; seam?: PartSeam | null; ironing?: PartIroning | null }): void {
     const n = store.project.nodes[id];
     if (!n) return;
     if (extras.brim && brimFixed(n.kind)) throw Error('Handles print with no brim, as the standard sets.');
     const brim = extras.brim === undefined ? n.brim : extras.brim ?? undefined;
     const seam = extras.seam === undefined ? n.seam : extras.seam ?? undefined;
-    if (brim === n.brim && seam === n.seam) return;
+    const ironing = extras.ironing === undefined ? n.ironing : extras.ironing ?? undefined;
+    if (brim === n.brim && seam === n.seam && ironing === n.ironing) return;
     assertEditable(store.project, [id]);
     store.transact('Change print extras', d => {
       const m = d.nodes[id]!;
       if (brim) m.brim = brim; else delete m.brim;
       if (seam) m.seam = seam; else delete m.seam;
+      if (ironing) m.ironing = ironing; else delete m.ironing;
     });
   },
 
