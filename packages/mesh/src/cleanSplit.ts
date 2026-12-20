@@ -105,18 +105,31 @@ export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectP
   let why = '';
   for (const kind of sizes.kind === 'none' ? [sizes.kind] : [sizes.kind, 'none' as const]) {
     if (kind === 'none' && !sizes.fill) break;
-    try {
-      const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours));
-      return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
-    } catch (e) {
-      // Whatever went wrong, the split itself stays.
-      why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
+    // A part that does not pass is left as it was cut, and the others are done again without it.
+    const leave = new Set<number>();
+    for (;;) {
+      try {
+        const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours, leave));
+        return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
+      } catch (e) {
+        // Whatever went wrong, the split itself stays.
+        why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
+        if (!(e instanceof PartFailed) || e.part === null || leave.has(e.part)) break;
+        leave.add(e.part);
+      }
     }
   }
   return plain(why);
 }
 
-function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null): CleanSplit {
+/** Filling and connecting made a part that did not pass its checks; `part`: the chosen part to blame, or null when none can be. */
+class PartFailed extends MeshError {
+  constructor(readonly part: number | null) {
+    super('cut-failed', 'Filling and connecting did not pass its checks.');
+  }
+}
+
+function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>): CleanSplit {
   const tags: Tag[] = [], solid = (m: Local): Manifold => solidOf(engine, own, m, tags), tagged = (m: Local): [Manifold, Tag] => [solid(m), tags.at(-1)!];
   // The rest shows what it was made of. Another part only its own skin: what it took from the rest is a face made by the cut.
   const read = (s: Manifold, only?: Tag): Local => readTagged(s, only ? [only] : tags);
@@ -130,7 +143,7 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   const M = solid(whole), B0 = solid(parts[rest]!.mesh);
   // Each body that was chosen is an object of its own: two eyes of one colour get a plug each.
   const objects = parts.flatMap((p, part) => {
-    if (!p.chosen) return [];
+    if (!p.chosen || leave.has(part)) return [];
     const [all, tag] = tagged(p.mesh);
     return bodiesOf(own, all).filter((s) => s.volume() > 1e-3).map((s) => ({ part, tag, was: s, now: s, volume: s.volume(), filled: false }));
   });
@@ -319,14 +332,22 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     const changed = i === rest ? base !== B0 : p.chosen ? mine.some((k) => objects[k]!.now !== objects[k]!.was) : !!others[i];
     // Only what was a closed solid as it was cut can be asked to stay one: a part that the cut left with a flaw is handed on as before.
     const was = changed && sealed(stitched(p.mesh)), raw = !changed ? p.mesh : i === rest ? read(tidy(base)) : p.chosen ? concat(mine.map((k) => read(tidy(objects[k]!.now), objects[k]!.tag))) : read(tidy(others[i]!.solid), others[i]!.tag), mesh = was ? stitched(raw) : raw;
-    if (changed && !(checkMesh(engine, mesh).ready && (!was || sealed(mesh)))) throw new MeshError('cut-failed', 'Filling and connecting did not pass its checks.');
+    if (changed) {
+      const check = checkMesh(engine, mesh), at = check.ready ? (was ? unsealedAt(mesh) : null) : (check.issues[0]?.at[0] ?? null);
+      if (!check.ready || at) {
+        if (p.chosen) throw new PartFailed(i);
+        // Of the rest: the object nearest to where it is wrong, the smallest of those around that place.
+        const near = at && objects.map((o, k) => ({ k, box: o.was.boundingBox() })).filter(({ box }) => at.every((q, j) => q >= box.min[j]! - 2 && q <= box.max[j]! + 2)).sort((a, b) => objects[a.k]!.volume - objects[b.k]!.volume)[0];
+        throw new PartFailed(near ? objects[near.k]!.part : null);
+      }
+    }
     const list = mine.flatMap((k) => (joined[k]!.connector ? [joined[k]!.connector] : []));
     // One way up for the whole part: several bodies with a connector each are printed as they lie together.
     const sum = list.reduce((d, c) => d.map((q, k) => q + c.areaMm2 * c.down[k]!) as Vec3, [0, 0, 0] as Vec3), length = Math.hypot(...sum), down = length > 0 ? (sum.map((q) => q / length) as Vec3) : null;
     return {
       mesh, chosen: p.chosen, volumeMm3: changed ? volume(mesh) : p.volumeMm3, connectors: list,
       filled: i === rest ? objects.some((o) => o.filled) : mine.some((k) => objects[k]!.filled),
-      why: p.chosen && !list.length ? (joined[mine[0]!]?.why ?? 'small') : null,
+      why: p.chosen && !list.length ? (leave.has(i) ? 'unsafe' : (joined[mine[0]!]?.why ?? 'small')) : null,
       supportMm3: down ? (list.length === 1 ? joined[mine.find((k) => joined[k]!.connector)!]!.supportMm3 : wayOf(mesh, down, sizes).supportMm3) : null, down,
     };
   });
@@ -528,7 +549,12 @@ function stitched(mesh: Local): Local {
  * Whether a part is still a closed solid once it is saved: an STL keeps only where the corners of each triangle are, so points at one
  * place become one point. No triangle may have two corners at one place, and every edge must be used once each way.
  */
-function sealed({ positions: p, indices: x }: TriMesh): boolean {
+function sealed(mesh: TriMesh): boolean {
+  return !unsealedAt(mesh);
+}
+
+/** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */
+function unsealedAt({ positions: p, indices: x }: TriMesh): Vec3 | null {
   const at = new Map<string, number>(), id = new Uint32Array(p.length / 3), edge = new Map<number, number>();
   for (let i = 0; i < id.length; i++) {
     const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
@@ -537,11 +563,12 @@ function sealed({ positions: p, indices: x }: TriMesh): boolean {
   const n = at.size;
   for (let t = 0; t < x.length; t += 3) {
     const [a, b, c] = [id[x[t]!]!, id[x[t + 1]!]!, id[x[t + 2]!]!];
-    if (a === b || b === c || c === a) return false;
+    if (a === b || b === c || c === a) return [p[3 * x[t]!]!, p[3 * x[t]! + 1]!, p[3 * x[t]! + 2]!];
     for (const [from, to] of [[a, b], [b, c], [c, a]] as const) edge.set(from * n + to, (edge.get(from * n + to) ?? 0) + 1);
   }
-  for (const [key, count] of edge) if (count !== 1 || edge.get((key % n) * n + Math.floor(key / n)) !== 1) return false;
-  return true;
+  const points = [...at.keys()];
+  for (const [key, count] of edge) if (count !== 1 || edge.get((key % n) * n + Math.floor(key / n)) !== 1) return points[Math.floor(key / n)]!.split(',').map(Number) as Vec3;
+  return null;
 }
 
 /** Without closed shells that have no thickness: what rounding leaves where two faces lie on each other. */
