@@ -35,7 +35,12 @@ export type PrimitiveKind =
 
 export type PrimitiveParams = Record<string, number>;
 
+export type PartSupport = 'off' | 'normal' | 'tree';
+export const fixedPrintPart = (kind: SceneNode['kind']) => ['stamp', 'cutter', 'handle', 'lockPart'].includes(kind);
+
 interface NodeBase {
+  /** Schema 20. Absent means supports off. */
+  support?: PartSupport;
   id: NodeId;
   name: string;
   parentId: NodeId | null;

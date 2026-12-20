@@ -1,11 +1,26 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { bestWayUp, connect, laid, layDown, loadEngine, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { bestWayUp, wayChoices, layerAngle, connect, laid, layDown, loadEngine, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 const meshOf = (m: Manifold): TriMesh => { const g = m.getMesh(); return connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }); };
 const sizes = { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 }, DOWN: Vec3 = [0, 0, -1];
+
+it('ranks layers along a force and filters support strictly below the threshold', () => {
+  const box = meshOf(engine.Manifold.cube([10, 20, 30]));
+  expect(layerAngle(DOWN, [0, 0, 2])).toBe(90);
+  expect(layerAngle(DOWN, [0, 3, -3])).toBeCloseTo(45);
+  const strong = wayChoices(box, sizes, { force: [0, 0, 3] });
+  expect(strong.picks.map(p => p.angle)).toEqual([0, 0, 0]);
+  expect(wayChoices(box, sizes, 'least').picks[0]!.down).toEqual(bestWayUp(box, sizes).best.down);
+  const free = wayChoices(box, sizes, 'none');
+  expect(free.picks).toHaveLength(3);
+  expect(free.picks.every(p => p.supportMm3 < sizes.leastMm3)).toBe(true);
+  const fallback = wayChoices(box, { ...sizes, leastMm3: 0 }, 'none');
+  expect(fallback.unavailable).toBe(true);
+  expect(fallback.picks).toHaveLength(1);
+});
 
 describe('support of a way to stand', () => {
   it('measures the space under a table top, and none under a block', () => {

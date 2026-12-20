@@ -16,7 +16,7 @@ export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
 export { findScars, smoothSpots, spotAround, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
-export { bestWayUp, laid, layDown, wayOf, type WaySizes, type WayUp } from './wayUp';
+export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, wayOf, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours } from './proposals';

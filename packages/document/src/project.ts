@@ -3,13 +3,14 @@ import { isGluedMount, modelingDefaults, printingDefaults } from '@charm-studio/
 import { defaultPrintingSettings, type PrintingSettings } from './printing';
 import { primitiveDefs } from './primitives';
 import { identityTransform } from './transform';
+import { fixedPrintPart } from './types';
 import type { NodeId, PrimitiveKind, PrimitiveNode, Project, SceneNode } from './types';
 
 /**
  * 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'.
  * 4: text nodes and stamp backing shapes. 5: printer, filaments and plates (`printing`).
  */
-export const CURRENT_SCHEMA_VERSION = 19;
+export const CURRENT_SCHEMA_VERSION = 20;
 
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';
@@ -110,6 +111,11 @@ export function subtreeIds(project: Project, id: NodeId): NodeId[] {
   };
   walk(id);
   return out;
+}
+
+/** Grouping a standard part must not make its print settings editable. */
+export function hasFixedPrintPart(project: Project, id: NodeId): boolean {
+  return subtreeIds(project, id).some(key => fixedPrintPart(project.nodes[key]!.kind));
 }
 
 export function siblingsOf(project: Project, id: NodeId): readonly NodeId[] {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { qualitySuffix, STANDARD_PART_SETTINGS, strategyFor, withStandardSettings } from './exportQuality';
+import { qualitySuffix, STANDARD_PART_SETTINGS, strategyFor, withPartSupports, withStandardSettings } from './exportQuality';
 
 describe('export quality', () => {
   it('keeps layer heights inside what the printer prints', () => {
@@ -17,6 +17,20 @@ describe('export quality', () => {
     if (!r.ok) throw new Error('plan');
     expect(r.plan.objects[0]!.settings).toMatchObject(STANDARD_PART_SETTINGS);
     expect(r.plan.objects[1]!.settings).toEqual({ wall_loops: '2' });
+  });
+
+  it('sets Bambu support keys per part and protects lock parts', () => {
+    const objects = ['off', 'normal', 'tree', 'lock'].map(id => ({ id, settings: {} }));
+    const result = withPartSupports({ ok: true, plan: { objects } } as never, { nodes: {
+      off: {}, normal: { support: 'normal' }, tree: { support: 'tree' }, lock: { kind: 'lockPart', support: 'tree' },
+    } } as never);
+    if (!result.ok) throw new Error('plan');
+    expect(result.plan.objects.map(o => o.settings)).toMatchObject([
+      { enable_support: '0' },
+      { enable_support: '1', support_type: 'normal(auto)', support_threshold_angle: '40' },
+      { enable_support: '1', support_type: 'tree(auto)', support_threshold_angle: '40' },
+      STANDARD_PART_SETTINGS,
+    ]);
   });
 
   it('names files by quality, and never as sliced', () => {
