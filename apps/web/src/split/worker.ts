@@ -545,9 +545,10 @@ const api = {
     dropCutter(); // its memory is needed
     // A saved step that names triangles the part does not have was saved for another part: nothing is changed.
     if (triangles?.some((t) => t >= mesh.source.length)) throw new Error('This step does not fit the part any more, so nothing was made smooth.');
-    const chosen = triangles ? new Uint8Array(mesh.source.length) : area ? insideLoop(mesh, area.eye, area.ways) : null;
+    const chosen = triangles && new Uint8Array(mesh.source.length);
     for (const t of triangles ?? []) chosen![t] = 1;
-    const r = chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours);
+    // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
+    const r = chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours);
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));

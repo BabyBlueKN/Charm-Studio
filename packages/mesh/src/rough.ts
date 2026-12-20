@@ -32,9 +32,11 @@ export interface RoughSizes {
   nearMm: number;
   /** Which part of the points of a place gives its `roughMm`: 0.9 leaves out the worst tenth. */
   share: number;
+  /** Where more than twice this many faces meet in one point, a face is weighed against this many each way around the point, not against all of them: the work stays in step with the size of the model. */
+  fan: number;
 }
 
-export const ROUGH_SIZES: RoughSizes = { featureDeg: 35, rounds: 3, edgeDeg: 15, calmDeg: 12, minMm: 0.015, ofSize: 0.00007, ofEdge: 0.006, rim: 0.6, minAreaMm2: 6, ofArea: 0.0001, nearMm: 2, share: 0.9 };
+export const ROUGH_SIZES: RoughSizes = { featureDeg: 35, rounds: 3, edgeDeg: 15, calmDeg: 12, minMm: 0.015, ofSize: 0.00007, ofEdge: 0.006, rim: 0.6, minAreaMm2: 6, ofArea: 0.0001, nearMm: 2, share: 0.9, fan: 16 };
 
 export interface RoughPlace {
   triangles: number[];
@@ -75,6 +77,13 @@ export function findRough(mesh: TriMesh, sizes: Partial<RoughSizes> = {}): Rough
     skin += l / 2;
     if (l > 0) [normal[3 * t], normal[3 * t + 1], normal[3 * t + 2]] = [nx / l, ny / l, nz / l];
   }
+  // The sides of faces that lie on one edge, in a ring: worked out once, so nothing has to look through the faces at a point for them.
+  const ring = sameEdge(x, nv);
+  // Points where very many faces meet, such as the tip of a cone: weighing each face there against all the others would take the square of their number.
+  const crowded = new Uint8Array(nv);
+  let crowds = 0;
+  for (let v = 0; v < nv; v++) if (start[v + 1]! - start[v]! > 2 * s.fan) crowds += crowded[v] = 1;
+  const all = crowds ? new Float64Array(3 * nv) : null;
 
   // Each face turns towards the faces around it that nearly agree with it, itself left out. A face beside a sharp edge has its own side
   // for company and stays as it is; a face in noise has nobody quite like it and turns, or goes with them all when nobody is near.
@@ -82,24 +91,60 @@ export function findRough(mesh: TriMesh, sizes: Partial<RoughSizes> = {}): Rough
   const reach = 2 - 2 * Math.cos((s.featureDeg * Math.PI) / 180);
   let now = normal, next = new Float64Array(3 * n);
   for (let round = 0; round < s.rounds; round++) {
+    // All the faces at a crowded point together, once for the round.
+    if (all) for (let v = 0; v < nv; v++) {
+      if (!crowded[v]) continue;
+      let ax = 0, ay = 0, az = 0;
+      for (let i = start[v]!; i < start[v + 1]!; i++) {
+        const g = at[i]!, a = area[g]!;
+        ax += a * now[3 * g]!;
+        ay += a * now[3 * g + 1]!;
+        az += a * now[3 * g + 2]!;
+      }
+      [all[3 * v], all[3 * v + 1], all[3 * v + 2]] = [ax, ay, az];
+    }
     for (let t = 0; t < n; t++) {
       const fx = now[3 * t]!, fy = now[3 * t + 1]!, fz = now[3 * t + 2]!;
       let sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0;
       for (let j = 0; j < 3; j++) {
         const v = x[3 * t + j]!;
-        for (let i = start[v]!; i < start[v + 1]!; i++) {
-          const g = at[i]!;
-          if (g === t) continue;
-          const gx = now[3 * g]!, gy = now[3 * g + 1]!, gz = now[3 * g + 2]!, a = area[g]!;
-          ax += a * gx;
-          ay += a * gy;
-          az += a * gz;
-          const dx = gx - fx, dy = gy - fy, dz = gz - fz, d = (dx * dx + dy * dy + dz * dz) / reach;
-          if (d >= 1) continue;
-          const w = a * (1 - d) * (1 - d);
-          sx += w * gx;
-          sy += w * gy;
-          sz += w * gz;
+        if (!crowded[v]) {
+          for (let i = start[v]!; i < start[v + 1]!; i++) {
+            const g = at[i]!;
+            if (g === t) continue;
+            const gx = now[3 * g]!, gy = now[3 * g + 1]!, gz = now[3 * g + 2]!, a = area[g]!;
+            ax += a * gx;
+            ay += a * gy;
+            az += a * gz;
+            const dx = gx - fx, dy = gy - fy, dz = gz - fz, d = (dx * dx + dy * dy + dz * dz) / reach;
+            if (d >= 1) continue;
+            const w = a * (1 - d) * (1 - d);
+            sx += w * gx;
+            sy += w * gy;
+            sz += w * gz;
+          }
+          continue;
+        }
+        // All of them but itself, from the sum; and only the nearest each way around the point are weighed one by one.
+        ax += all![3 * v]! - area[t]! * fx;
+        ay += all![3 * v + 1]! - area[t]! * fy;
+        az += all![3 * v + 2]! - area[t]! * fz;
+        for (let way = 0; way < 2; way++) {
+          for (let e = 3 * t + (way ? (j + 2) % 3 : j), step = 0; step < s.fan; step++) {
+            const h = ring[e]!, g = (h / 3) | 0;
+            if (h === e || g === t) break;
+            const gx = now[3 * g]!, gy = now[3 * g + 1]!, gz = now[3 * g + 2]!;
+            const dx = gx - fx, dy = gy - fy, dz = gz - fz, d = (dx * dx + dy * dy + dz * dz) / reach;
+            if (d < 1) {
+              const w = area[g]! * (1 - d) * (1 - d);
+              sx += w * gx;
+              sy += w * gy;
+              sz += w * gz;
+            }
+            // On across the other side of that face at the point.
+            const i = x[3 * g] === v ? 0 : x[3 * g + 1] === v ? 1 : 2;
+            e = 3 * g + (h % 3 === i ? (i + 2) % 3 : i);
+          }
         }
       }
       let l = Math.hypot(sx, sy, sz);
@@ -116,9 +161,10 @@ export function findRough(mesh: TriMesh, sizes: Partial<RoughSizes> = {}): Rough
   for (let t = 0; t < n; t++) {
     for (let j = 0; j < 3; j++) {
       const a = x[3 * t + j]!, b = x[3 * t + ((j + 1) % 3)]!;
-      for (let i = start[a]!; i < start[a + 1]!; i++) {
-        const g = at[i]!;
-        if (g <= t || (x[3 * g] !== b && x[3 * g + 1] !== b && x[3 * g + 2] !== b)) continue;
+      // Every other face on this edge, each pair once.
+      for (let h = ring[3 * t + j]!; h !== 3 * t + j; h = ring[h]!) {
+        const g = (h / 3) | 0;
+        if (g <= t) continue;
         const dx = normal[3 * g]! - normal[3 * t]!, dy = normal[3 * g + 1]! - normal[3 * t + 1]!, dz = normal[3 * g + 2]! - normal[3 * t + 2]!;
         if (dx * dx + dy * dy + dz * dz <= apart) continue;
         sharp[t]!++;
@@ -206,11 +252,12 @@ export function findRough(mesh: TriMesh, sizes: Partial<RoughSizes> = {}): Rough
       r += rough[v]!;
       limit += Math.max(floor, s.ofEdge * edges[v]!);
     }
-    level[t] = r / limit;
+    level[t] = limit > 0 ? r / limit : 0;
   }
 
   // Rough faces that touch are one place.
-  const place = new Int32Array(n).fill(-1), stack: number[] = [];
+  // The faces at a point are gone through once: after that all of them that can belong to a place do.
+  const place = new Int32Array(n).fill(-1), stack: number[] = [], through = new Uint8Array(nv);
   let places = 0;
   for (let t = 0; t < n; t++) {
     if (place[t]! >= 0 || level[t]! <= 1) continue;
@@ -220,6 +267,8 @@ export function findRough(mesh: TriMesh, sizes: Partial<RoughSizes> = {}): Rough
       const f = stack.pop()!;
       for (let j = 0; j < 3; j++) {
         const v = x[3 * f + j]!;
+        if (through[v]) continue;
+        through[v] = 1;
         for (let i = start[v]!; i < start[v + 1]!; i++) {
           const g = at[i]!;
           if (place[g]! < 0 && level[g]! > s.rim) {
@@ -292,3 +341,52 @@ export function findRough(mesh: TriMesh, sizes: Partial<RoughSizes> = {}): Rough
   }
   return out.sort((a, b) => b.roughMm - a.roughMm);
 }
+
+/**
+ * For each side of each face (the side from its corner k to the next is 3 * face + k) the next side that lies on the same edge, round in
+ * a ring: the side of the face across it, itself where the surface ends, and more where several faces share one edge.
+ */
+function sameEdge(x: Uint32Array, points: number): Int32Array {
+  // Sides by the lower of their two points; then those with the same higher point are on one edge.
+  const start = new Uint32Array(points + 1), low = new Uint32Array(x.length), high = new Uint32Array(x.length);
+  for (let h = 0; h < x.length; h++) {
+    const a = x[h]!, b = x[h % 3 === 2 ? h - 2 : h + 1]!;
+    low[h] = a < b ? a : b;
+    high[h] = a < b ? b : a;
+    start[low[h]! + 1]!++;
+  }
+  for (let v = 0; v < points; v++) start[v + 1]! += start[v]!;
+  const sides = new Int32Array(x.length), fill = start.slice(0, points), ring = new Int32Array(x.length);
+  for (let h = 0; h < x.length; h++) {
+    sides[fill[low[h]!]!++] = h;
+    ring[h] = h;
+  }
+  for (let v = 0; v < points; v++) {
+    const from = start[v]!, to = start[v + 1]!;
+    if (to - from > SORT_FROM) {
+      const own = sides.subarray(from, to).sort((a, b) => high[a]! - high[b]!);
+      for (let i = 0, first = 0; i < own.length; i++) {
+        if (i + 1 < own.length && high[own[i + 1]!] === high[own[i]!]) ring[own[i]!] = own[i + 1]!;
+        else {
+          ring[own[i]!] = own[first]!;
+          first = i + 1;
+        }
+      }
+      continue;
+    }
+    // A few sides: each joins the ring of the first before it on the same edge.
+    for (let i = from + 1; i < to; i++) {
+      const h = sides[i]!, far = high[h]!;
+      for (let j = from; j < i; j++) {
+        const o = sides[j]!;
+        if (high[o] !== far) continue;
+        ring[h] = ring[o]!;
+        ring[o] = h;
+        break;
+      }
+    }
+  }
+  return ring;
+}
+/** More sides than this at one point are put in order instead of compared two by two. */
+const SORT_FROM = 24;

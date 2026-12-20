@@ -122,6 +122,55 @@ describe('Rough places', () => {
     expect(places[0]!.areaMm2).toBeLessThan(600);
   });
 
+  it('takes a point where very many faces meet without going through them again and again', () => {
+    // Two cones base to base: all the faces of each meet in its tip.
+    const cones = (around: number): TriMesh => {
+      const positions = new Float32Array(3 * (around + 2)), indices = new Uint32Array(6 * around);
+      for (let i = 0; i < around; i++) positions.set([30 * Math.cos((2 * Math.PI * i) / around), 30 * Math.sin((2 * Math.PI * i) / around), 0], 3 * i);
+      positions.set([0, 0, 20, 0, 0, -20], 3 * around);
+      for (let i = 0; i < around; i++) indices.set([i, (i + 1) % around, around, (i + 1) % around, i, around + 1], 6 * i);
+      return { positions, indices };
+    };
+    findRough(cones(500)); // warm
+    const time = (m: TriMesh): number => {
+      const from = performance.now();
+      expect(findRough(m)).toEqual([]);
+      return performance.now() - from;
+    };
+    const small = time(cones(4000)), large = time(cones(16_000));
+    expect(large).toBeLessThan(1000);
+    // Four times the faces take about four times as long, not sixteen.
+    expect(large).toBeLessThan(8 * small + 100);
+    // A rough patch on the side of such a cone is still found, and only there.
+    const m = cones(300), spot: Vec3 = [15, 0, 10], positions = m.positions.slice(), fine = new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: positions, triVerts: m.indices })).refineToLength(0.7).getMesh();
+    const dense = connect({ positions: Float32Array.from(fine.vertProperties), indices: Uint32Array.from(fine.triVerts) });
+    expect(findRough(dense)).toEqual([]);
+    const places = findRough(roughen(dense, (p) => apart(p, spot) < 5, 0.3, 0.6));
+    expect(places).toHaveLength(1);
+    expect(apart(places[0]!.centre, spot)).toBeLessThan(3);
+  }, 30_000);
+
+  it('gives no places and no broken numbers for faces without area', () => {
+    // Only faces of no area: three points in a line, and two points in one place.
+    const flat: TriMesh = { positions: Float32Array.from([0, 0, 0, 10, 0, 0, 20, 0, 0, 30, 0, 0, 30, 0, 0]), indices: Uint32Array.from([0, 1, 2, 1, 2, 3, 2, 3, 4, 0, 2, 3]) };
+    expect(findRough(flat)).toEqual([]);
+    expect(findRough(flat, { minMm: 0, ofSize: 0, ofEdge: 0, minAreaMm2: 0, ofArea: 0 })).toEqual([]);
+    // A smooth ball where every twentieth edge has a face of no area laid on it: nothing is rough.
+    const ball = mesh(engine.Manifold.sphere(30, 64)), n = ball.positions.length / 3, more: number[] = [], faces: number[] = [];
+    for (let t = 0; t < ball.indices.length / 3; t += 20) {
+      const a = ball.indices[3 * t]!, b = ball.indices[3 * t + 1]!, p = at(ball, a), q = at(ball, b);
+      faces.push(a, b, n + more.length / 3);
+      more.push((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2);
+    }
+    const slivers: TriMesh = { positions: Float32Array.from([...ball.positions, ...more]), indices: Uint32Array.from([...ball.indices, ...faces]) };
+    expect(findRough(slivers)).toEqual([]);
+    // With a rough patch, the place is found as before and its numbers are numbers.
+    const spot = on(30, 0.6, 0.5), places = findRough(roughen(slivers, (p) => apart(p, spot) < 8, 0.3, 0.6));
+    expect(places).toHaveLength(1);
+    for (const v of [places[0]!.areaMm2, places[0]!.roughMm, ...places[0]!.centre]) expect(Number.isFinite(v)).toBe(true);
+    expect(apart(places[0]!.centre, spot)).toBeLessThan(3);
+  });
+
   it('takes a model of 400 000 triangles in a few seconds', () => {
     const ball = mesh(engine.Manifold.sphere(30, 896)), spot = on(30, 0.6, 0.5);
     expect(ball.indices.length / 3).toBeGreaterThan(380_000);
