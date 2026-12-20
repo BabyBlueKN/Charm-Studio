@@ -59,6 +59,11 @@
 .choice-list li { display: flex; align-items: center; gap: 4px; min-height: 44px; }
 .choice-list li > span { flex: 1; min-width: 0; font-size: 15px; }
 .choice-list small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.colour-review li { flex-wrap: wrap; }
+.colour-review li > label.check { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.colour-review li > label.check > span { flex: 1; min-width: 0; font-size: 15px; }
+.colour-review li.left .swatch { opacity: 0.4; }
+.colour-review li > span.swatch + span { flex: 1; }
 .choice-list .btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
 .choice-list .btn svg { width: 14px; height: 14px; }
 .choice-list .icon-btn { flex: none; width: 32px; height: 32px; }

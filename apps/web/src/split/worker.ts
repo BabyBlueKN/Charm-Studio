@@ -367,6 +367,13 @@ const api = {
     return Comlink.transfer({ groups, notes, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
   },
 
+  /** Colour parts joined as one part (the owner's review of a split by colour): one mask with the triangles of all of them. */
+  joinMasks(key: string, masks: string[]): string {
+    const mesh = part(key), all = new Uint8Array(mesh.source.length);
+    for (const m of masks) unpackChoice(mesh, m).forEach((yes, t) => { if (yes) all[t] = 1; });
+    return packChoice(mesh, all);
+  },
+
   /** Changes what is chosen on a part. A click on something chosen takes it away again. */
   async choose(key: string, before: Pick[], change: ChoiceChange | { joints: number }): Promise<ChoiceData> {
     const known = await objectsOf(key), { mesh, tree } = known;

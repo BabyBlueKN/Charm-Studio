@@ -1300,3 +1300,42 @@ test('review joints and colours before splitting the balls, undo each batch once
   await expect(page.getByTestId('auto-joints')).toBeDisabled();
   await expect(page.getByTestId('auto-colour')).toBeDisabled();
 });
+
+test('a split by colour is reviewed before it is made: a colour left on the body, two colours joined as one part', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  const parts = page.getByTestId('model-part'), rows = page.getByTestId('colour-part');
+  await page.getByTestId('auto-colour').click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('the body');
+  // Left on the body: only the other colour is cut off.
+  await page.getByTestId('colour-leave').nth(1).click();
+  await expect(rows.nth(2)).toContainText('stays on the body');
+  await expect(page.getByTestId('colour-pick').nth(1)).toBeDisabled();
+  await fits(page);
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(2, { timeout: 60_000 });
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(0);
+  // Joined: both colours come off as one part, and can be split apart again before anything is cut.
+  await page.getByTestId('auto-colour').click();
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('colour-join')).toBeDisabled();
+  for (const i of [0, 1]) await page.getByTestId('colour-pick').nth(i).check();
+  await page.getByTestId('colour-join').click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('Parts 2 and 3, as one');
+  await page.getByTestId('colour-split').click();
+  await expect(rows).toHaveCount(3);
+  for (const i of [0, 1]) await page.getByTestId('colour-pick').nth(i).check();
+  await page.getByTestId('colour-join').click();
+  await fits(page);
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(2, { timeout: 60_000 });
+  // Every colour left on the body: there is nothing to make.
+  await page.getByTestId('undo').click();
+  await page.getByTestId('auto-colour').click();
+  for (const i of [1, 0]) await page.getByTestId('colour-leave').nth(i).click();
+  await expect(page.getByTestId('make-colours')).toBeDisabled();
+});

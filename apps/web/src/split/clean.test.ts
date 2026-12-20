@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, colourName, connectorLine, groupWords, skippedWords } from './clean';
+import { cleanWords, colourName, connectorLine, groupWords, skippedWords, unitsOf } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -40,5 +40,15 @@ describe('words for a clean split', () => {
     expect(groupWords(undefined)).toBe('');
     expect(groupWords({ nested: 0, merged: 0, ignored: 0 })).toBe('');
     expect(groupWords({ nested: 4, merged: 1, ignored: 2 })).toBe(' 2 small things of several colours, such as an eye, are not split and stay with the rest. One patch is too small to be a part and goes with the colour around it.');
+  });
+});
+
+describe('the review of a split by colour', () => {
+  it('makes one part of each colour but the body, joins and leaves on the body as asked', () => {
+    expect(unitsOf(4)).toEqual([{ members: [1], left: false }, { members: [2], left: false }, { members: [3], left: false }]);
+    expect(unitsOf(5, { leave: [4], joins: [[3, 1]] })).toEqual([{ members: [1, 3], left: false }, { members: [2], left: false }, { members: [4], left: true }]);
+    // One colour of a joined part left on the body takes the part with it.
+    expect(unitsOf(4, { leave: [3], joins: [[1, 3]] })).toEqual([{ members: [1, 3], left: true }, { members: [2], left: false }]);
+    expect(unitsOf(1)).toEqual([]);
   });
 });

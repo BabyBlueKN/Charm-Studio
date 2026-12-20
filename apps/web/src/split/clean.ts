@@ -53,3 +53,18 @@ export function cleanWords(objects: readonly (PartClean | undefined)[], fill: bo
   const left = unfilled ? ` ${unfilled === 1 ? 'One object lies' : `${unfilled} objects lie`} in the surface, so ${unfilled === 1 ? 'it was' : 'they were'} left as cut.` : '';
   return `Split off.${what && ` ${what}`}${left}`;
 }
+
+export interface ColourPlan { leave: number[]; joins: number[][] }
+/** One part the review makes of the colour parts: one colour, or several joined. `left`: it stays on the body. */
+export interface ColourUnit { members: number[]; left: boolean }
+/** The parts a split by colour makes as it was reviewed, the body (colour part 0) not among them; in the order of their first colour. */
+export function unitsOf(count: number, plan?: ColourPlan): ColourUnit[] {
+  const joins = plan?.joins ?? [], leave = plan?.leave ?? [], seen = new Set<number>(), units: ColourUnit[] = [];
+  for (let i = 1; i < count; i++) {
+    if (seen.has(i)) continue;
+    const members = joins.find((j) => j.includes(i)) ?? [i];
+    for (const m of members) seen.add(m);
+    units.push({ members: [...members].sort((a, b) => a - b), left: members.some((m) => leave.includes(m)) });
+  }
+  return units;
+}
