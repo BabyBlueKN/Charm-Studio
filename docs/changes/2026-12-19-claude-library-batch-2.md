@@ -16,6 +16,8 @@
   - **Birthday cake:** its first drawing had a spot 0.06 mm wide. It was redrawn.
 - `tools/library/catalog.json`: new drawing instructions for the ornament and the champagne glasses.
 
+- **Long names fit their tiles:** a library name could spill out of its tile when the font was wider, as in CI ("Champagne glasses"). The label now never grows wider than its tile, and in the simple Add panel names wrap onto two lines instead of being cut off.
+
 ## Test results
 
 ### 2026-12-19 Library batch 2, Chrome
@@ -25,3 +27,4 @@
 - `cookieLibrary.test.ts` passed (3).
 - `cookie.spec.ts` (library), `simple-welcome.spec.ts` and `save-extras.spec.ts` passed.
 - **NOT RUN:** printing or baking any of these shapes.
+- The simple-properties, simple-start and cookie tests passed (33), including with letters widened by 1.5 px to imitate CI's wider font.
