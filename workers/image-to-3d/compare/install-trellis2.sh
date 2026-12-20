@@ -13,6 +13,7 @@ pip install -q --upgrade pip wheel setuptools
 pip install -q torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
 pip install -q imageio imageio-ffmpeg tqdm easydict opencv-python-headless ninja trimesh "transformers>=4.56" pandas lpips zstandard kornia timm pillow
 pip install -q git+https://github.com/EasternJournalist/utils3d.git@9a4eb15e4021b67b12c460c7057d642626897ec8
+pip install -q psutil packaging
 pip install -q --no-build-isolation flash-attn==2.7.3
 X=$CMP/ext; mkdir -p $X
 [ -d $X/nvdiffrast ] || git clone -q -b v0.4.0 https://github.com/NVlabs/nvdiffrast.git $X/nvdiffrast

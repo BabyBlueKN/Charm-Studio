@@ -7,11 +7,9 @@ sys.modules.setdefault("bpy", types.ModuleType("bpy"))
 ROOT = "/workspace/charm-image-to-3d/compare/Hunyuan3D-2.1"
 os.chdir(ROOT)
 sys.path[:0] = [os.path.join(ROOT, "hy3dshape"), os.path.join(ROOT, "hy3dpaint")]
-try:
-    from torchvision_fix import apply_fix
-    apply_fix()
-except Exception:
-    pass
+from utils.torchvision_fix import apply_fix  # basicsr needs torchvision's old functional_tensor
+
+apply_fix()
 import trimesh
 from PIL import Image
 from hy3dshape.pipelines import Hunyuan3DDiTFlowMatchingPipeline
