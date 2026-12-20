@@ -7,7 +7,7 @@
  * sliced or tested by the program, and say so in their name.
  */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { hasFixedPrintPart, type Project } from '@charm-studio/document';
+import { brimFixed, hasFixedPrintPart, type PartBrim, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { PlanResult, Settings } from '@charm-studio/printopt';
 
@@ -54,19 +54,33 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
   };
 }
 
+const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'brim_ears', full: 'outer_only' };
+
+/**
+ * Brim and seam chosen on a part (Orca research items 1 and 3). Nothing chosen writes nothing, so the
+ * slicer's preset decides as before. The standard sets neither, and handles never carry a brim.
+ */
+export function printExtras(node: SceneNode): Settings {
+  const out: Settings = {};
+  if (node.brim && !brimFixed(node.kind)) out.brim_type = BRIM[node.brim];
+  if (node.seam) out.seam_position = node.seam;
+  return out;
+}
+
 /** Bambu measures the threshold from horizontal, our search from vertical. */
 export function withPartSupports(result: PlanResult, project: Project): PlanResult {
   if (!result.ok) return result;
   const objects = result.plan.objects.map(o => {
     const node = project.nodes[o.id];
     if (!node) return o;
-    if (hasFixedPrintPart(project, o.id)) return { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS } };
+    if (hasFixedPrintPart(project, o.id)) return { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS, ...printExtras(node) } };
     const mode = node.support ?? 'off';
     return { ...o, settings: {
       ...o.settings,
       enable_support: mode === 'off' ? '0' : '1',
       support_type: mode === 'tree' ? 'tree(auto)' : 'normal(auto)',
       support_threshold_angle: String(90 - splitterDefaults.wayUp.overhangDeg),
+      ...printExtras(node),
     } };
   });
   return { ...result, plan: { ...result.plan, objects } };

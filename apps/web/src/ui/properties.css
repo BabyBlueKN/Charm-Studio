@@ -284,3 +284,5 @@
 /* W-39: move the selection by a typed distance. */
 .move-by { display: grid; gap: 6px; margin-top: 10px; }
 .move-by > .btn { justify-self: start; }
+.print-extras { display: grid; gap: 8px; }
+.print-extras label { display: grid; gap: 4px; font-size: 13px; }

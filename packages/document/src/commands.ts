@@ -44,6 +44,8 @@ import { featureCommands } from './featureCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
 import type {
   PartSupport,
+  PartBrim,
+  PartSeam,
   CutterNode,
   GroupNode,
   HandleNode,
@@ -62,6 +64,7 @@ import type {
   Transform,
   Workplane,
 } from './types';
+import { brimFixed } from './types';
 
 /** World-space exact bounds of a node, supplied by the kernel. */
 export type BoundsProvider = (id: NodeId) => Aabb | undefined;
@@ -916,6 +919,22 @@ export const commands = {
     if (!n || hasFixedPrintPart(store.project, id) || (n.support ?? 'off') === support) return;
     assertEditable(store.project, [id]);
     store.transact('Change print supports', d => { d.nodes[id]!.support = support; });
+  },
+
+  /** Brim and seam for the slicer (Orca research items 1 and 3). `null` leaves it to the slicer. */
+  setPrintExtras(store: DocumentStore, id: NodeId, extras: { brim?: PartBrim | null; seam?: PartSeam | null }): void {
+    const n = store.project.nodes[id];
+    if (!n) return;
+    if (extras.brim && brimFixed(n.kind)) throw Error('Handles print with no brim, as the standard sets.');
+    const brim = extras.brim === undefined ? n.brim : extras.brim ?? undefined;
+    const seam = extras.seam === undefined ? n.seam : extras.seam ?? undefined;
+    if (brim === n.brim && seam === n.seam) return;
+    assertEditable(store.project, [id]);
+    store.transact('Change print extras', d => {
+      const m = d.nodes[id]!;
+      if (brim) m.brim = brim; else delete m.brim;
+      if (seam) m.seam = seam; else delete m.seam;
+    });
   },
 
   setTransform(store: DocumentStore, id: NodeId, t: Partial<Transform>, coalesceKey?: string): void {
