@@ -312,7 +312,10 @@ export async function resizeModel(tallMm: number, turns: number): Promise<void> 
       keep();
     }
   } catch (e) {
-    if (me === session) fail(e);
+    if (me !== session) return;
+    // Failed half way, the model would have its new size and the old steps still waiting: it is closed instead, and what is stored stays.
+    toast(`${words(e)} The model was closed; it stays stored as it was. Open it again${fatal(e) ? ', perhaps after closing other tabs' : ''}.`, 'error', 10000);
+    giveUp();
   }
 }
 

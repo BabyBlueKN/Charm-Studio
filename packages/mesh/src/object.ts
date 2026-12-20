@@ -7,7 +7,7 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { around, concat, prepare, read, type Local, type Own, type Piece } from './cut';
 import { roundingOf } from './bodies';
 import { wayOut } from './choice';
-import { withSolids, type Engine } from './engine';
+import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, volume } from './topology';
@@ -414,6 +414,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
   try {
     made = engine.Manifold.levelSet(turned, { min: [low[X1]!, low[Y1]!, low[Z1]!], max: [high[X1]!, high[Y1]!, high[Z1]!] }, edge, 0, 0.1 * edge);
   } catch (e) {
+    if (isFatal(e)) throw e; // the library itself broke: said as it is, never taken as this choice being too large
     if (e instanceof Error && /out of bounds/i.test(e.message)) throw new MeshError('cut-failed', 'This cut could not be worked out. Choose a little more or less and try again.');
     throw e;
   }

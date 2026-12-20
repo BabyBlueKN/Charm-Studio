@@ -379,43 +379,28 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   if (done.some((p) => !(p.volumeMm3 > 0))) throw new MeshError('cut-failed', 'Filling and connecting would leave nothing of a part.');
 
   /* ---- no two parts in one place ---- */
-  // Filling and connecting may not make two parts share more space than they did as they were cut: then they would not go together.
-  // What they shared as cut (a film of rounding where the model's own shells meet) stays as it was. Only a pair of which one was
-  // changed is looked at, and only where their boxes meet.
-  const kept = new Map<number, Manifold[]>(), bodies = (i: number): Manifold[] => {
-    let s = kept.get(i);
-    if (!s) {
-      const mine = objects.filter((o) => o.part === i).map((o) => o.now);
+  // Filling and connecting may not put two parts in space the two did not share as they were cut: then they would not go together.
+  // What they shared as cut (a film of rounding where the model's own shells meet) stays as it was. The parts as they are handed on
+  // are measured (tidied, as in the file), and only a pair of which one was changed, only where their boxes meet.
+  const asCut = new Map<number, Manifold | null>(), now = new Map<number, Manifold | null>();
+  const solidAt = (store: Map<number, Manifold | null>, i: number, m: Local): Manifold | null => {
+    if (!store.has(i)) {
       try {
-        s = i === rest ? [base] : mine.length ? mine : others[i] ? [others[i].solid] : [reserved.get(i) ?? solidOf(engine, own, parts[i]!.mesh, [])];
+        store.set(i, solidOf(engine, own, m, []));
       } catch (e) {
         if (isFatal(e)) throw e;
-        s = []; // a part that the cut left with a flaw, and that was not touched here
-      }
-      kept.set(i, s);
-    }
-    return s;
-  };
-  const cut = new Map<number, Manifold | null>(), asCut = (i: number): Manifold | null => {
-    if (!cut.has(i)) {
-      try {
-        cut.set(i, i === rest ? B0 : solidOf(engine, own, parts[i]!.mesh, []));
-      } catch (e) {
-        if (isFatal(e)) throw e;
-        cut.set(i, null);
+        store.set(i, null); // a part that the cut left with a flaw, and that was not touched here
       }
     }
-    return cut.get(i)!;
+    return store.get(i)!;
   };
   const touched = parts.map((p, i) => (i === rest ? base !== B0 : p.chosen ? objects.some((o) => o.part === i && o.now !== o.was) : !!others[i]));
   for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
     if (!touched[i] && !touched[k]) continue;
-    let shared = 0;
-    for (const a of bodies(i)) for (const b of bodies(k)) if (meet(a.boundingBox(), b.boundingBox())) shared += own(a.intersect(b)).volume();
+    const a = solidAt(now, i, done[i]!.mesh), b = solidAt(now, k, done[k]!.mesh);
+    if (!a || !b || !meet(a.boundingBox(), b.boundingBox())) continue;
     const most = Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(done[i]!.volumeMm3, done[k]!.volumeMm3));
-    if (shared <= most) continue;
-    const a = asCut(i), b = asCut(k), was = a && b && meet(a.boundingBox(), b.boundingBox()) ? own(a.intersect(b)).volume() : 0;
-    if (shared - was <= most) continue;
+    if (newlyShared(own, a, b, [[solidAt(asCut, i, parts[i]!.mesh), solidAt(asCut, k, parts[k]!.mesh)]]) <= most) continue;
     // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
     const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
     throw new PartFailed(blame ?? null);
@@ -475,7 +460,8 @@ function slantOf(engine: Engine, own: Own, { positions: p, indices: x, source }:
           object.push(mine);
           rest.push(its);
         }
-      } catch {
+      } catch (e) {
+        if (isFatal(e)) throw e;
         /* two points at one place */
       }
     });
@@ -536,9 +522,20 @@ function middleAt(keep: (c: CrossSection) => CrossSection, shape: CrossSection, 
 
 /** Whether two boxes have room in common. */
 /**
- * Do parts cut from `whole` share more space than the shells of `whole` did, by more than rounding: then the cut made two parts lie in
- * one another, and they would not go together. Shells of the model that already met or overlapped (a film of rounding where painted
- * pieces touch) are as they were, and are not the cut's doing: the check of the model on opening says so when they do more than touch.
+ * Space two solids share that was not shared before: by no pair of `before` (solids that may be missing, or not meet). The place
+ * itself is compared, not how much: a new collision is found also where a film that was there went.
+ */
+function newlyShared(own: Own, a: Manifold, b: Manifold, before: readonly (readonly [Manifold | null, Manifold | null])[]): number {
+  let s = own(a.intersect(b));
+  if (s.isEmpty()) return 0;
+  for (const [p, q] of before) if (p && q && meet(p.boundingBox(), q.boundingBox()) && meet(s.boundingBox(), p.boundingBox())) s = own(s.subtract(own(p.intersect(q))));
+  return s.volume();
+}
+
+/**
+ * Do parts cut from `whole` lie in one another where the shells of `whole` did not, by more than rounding: then the cut made two parts
+ * share space, and they would not go together. Where shells of the model already met or overlapped (a film of rounding where painted
+ * pieces touch) is as it was, and not the cut's doing: the check of the model on opening reports shells that do more than touch.
  * A part that cannot be made a solid cannot be measured, and is never taken as fine: that throws.
  */
 export function overlapping(engine: Engine, whole: Local, parts: readonly Local[]): boolean {
@@ -551,10 +548,15 @@ export function overlapping(engine: Engine, whole: Local, parts: readonly Local[
         throw new MeshError('cut-failed', 'The parts could not be checked against each other. Split the model another way.');
       }
     };
-    // Space shared among solids: all of them on their own, less all of them together.
-    const shared = (list: Manifold[]): number => list.reduce((n, q) => n + q.volume(), 0) - (list.length > 1 ? own(engine.Manifold.union(list)).volume() : list[0]?.volume() ?? 0);
-    const before = shared(solid(whole).decompose().map(own)), after = shared(parts.map(solid));
-    return after - before > OVERLAP_MM3;
+    const shells = solid(whole).decompose().map(own), solids = parts.map(solid), before: [Manifold, Manifold][] = [];
+    for (let i = 0; i < shells.length; i++) for (let k = i + 1; k < shells.length; k++) if (meet(shells[i]!.boundingBox(), shells[k]!.boundingBox())) before.push([shells[i]!, shells[k]!]);
+    let mm3 = 0;
+    for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
+      if (!meet(solids[i]!.boundingBox(), solids[k]!.boundingBox())) continue;
+      mm3 += newlyShared(own, solids[i]!, solids[k]!, before);
+      if (mm3 > OVERLAP_MM3) return true;
+    }
+    return false;
   });
 }
 

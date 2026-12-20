@@ -273,6 +273,9 @@ it('finds parts that a cut made lie in one another, not what the shells of the m
   expect(performance.now() - started).toBeLessThan(10_000);
   // The same, with a peg going 1 mm from the upper shell into the lower: found.
   expect(overlapping(engine, whole, [low, plain(bowl(9.996).add(box([20, 20, 9], [1, 1, 1.5])))])).toBe(true);
+  // The film the shells shared goes and a peg as large takes its place: as much shared as before, but in a new place, so found.
+  const under = plain(box([0, 0, 0], [50, 50, 10])), filmed = plain(box([1, 1, 9.996], [48, 48, 10]));
+  expect(overlapping(engine, both(under, filmed), [under, plain(box([1, 1, 10], [48, 48, 10]).add(box([20, 20, 8.976], [3, 3, 1.1])))])).toBe(true);
   // A part that cannot be made a solid cannot be measured: never taken as fine.
   const open = { ...top, indices: top.indices.slice(3) };
   expect(() => overlapping(engine, meshOf(ball), [bottom, open])).toThrow(/could not be checked/);

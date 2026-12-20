@@ -21,14 +21,14 @@
 
 - **Review 3 fixes.**
   - A saved split made on the lighter copy (only in builds of this branch) is no longer read: the steps after it would land elsewhere. The model opens without its cuts, as for any damaged step.
-  - After a split by colour, and after filling and connecting, a cut may not make parts share more space than the shells of the model already did (more than 0.01 mm3 stops it, with a plain message). Shells that already met (a film of rounding where painted pieces touch) are as they were; the check on opening reports shells that do more than touch. Plain volumes only, so the time stays bounded. This replaces the film-thickness tests of reviews 4 to 7, which kept either missing made-up collisions or refusing sound models.
+  - After a split by colour, and after filling and connecting, parts may not lie in one another where the shells of the model (or, after filling, the parts as cut) did not: the place is compared, not only how much, so a new collision is found also where a film that was there went. More than 0.01 mm3 stops it, with a plain message. Shells that already met (a film of rounding where painted pieces touch) are as they were; the check on opening reports shells that do more than touch. The parts are measured as they are handed on. This replaces the film-thickness tests of reviews 4 to 7, which kept either missing made-up collisions or refusing sound models.
   - A loop is read back by the same rule the geometry used to make it smooth.
   - While a drawn loop is worked out, the panel says "Finding the place…".
 - **Review 4 fixes.**
   - A part that cannot be made a solid stops the check with a plain message, instead of being left out of it.
   - "Finding the place…" goes when the answer for the loop is not taken, as during a save.
   - The message for parts in one another names what to do: Cancel, then split the model another way (Choose an object, or cut it straight).
-  - The cutting library failing (out of memory, a trap of its own) or its worker stopping while the model is made ready on opening (its check, its kept steps) closes the model with a message; all its steps stay stored for the next time. Such a failure inside filling and connecting is no longer taken as a fault of the shape. Cuts not made again go only once a new size has been made.
+  - The cutting library failing (out of memory, a trap of its own) or its worker stopping while the model is made ready on opening (its check, its kept steps) closes the model with a message; all its steps stay stored for the next time. Such a failure inside filling and connecting, or in working out a chosen object, is no longer taken as a fault of the shape. A change of size that fails half way closes the model, so the new size is never stored with the old steps. Cuts not made again go only once a new size has been made.
   - "Finding the place…" also goes for a loop drawn while another was still worked out, and when a model left during it is opened again. The cutting library running out of memory during the check is said as it is, so the app starts it again.
 
 ## Test results
@@ -104,3 +104,10 @@
 - PASS - `npx vitest run packages/mesh apps/web/src/split`: 26 files, 241 tests. The overlap test now: a ball cut in two shares nothing; a 1 mm peg added across the cut is found; two painted shells meeting 0.004 mm into each other on a curved seam (refined 0.8 mm) pass in about 1 s; the same with a peg is found; a part that cannot be a solid throws.
 - PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 12.0 min. Eye split 6.0 s, patch 3.9 s.
 - NOT TESTED: the model closing when the library fails during its check on opening.
+
+### 2026-12-20 - CX-35b review 9 fixes, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split`: 240 of 241 tests in the full run. The one failure was the 400,000-triangle timing test of the rough-surface finder (4.2 s over its limit while the machine was busy, code not touched by this change); it passes alone, twice. New in the overlap test: a film the shells shared replaced by a peg of the same volume is found.
+- PASS - Chrome `model-split clean-split a11y tabs`: 44 tests, 9.0 min. Eye split 6.5 s, patch 4.0 s.
+- Known limit (follow-up, not in this change): the check on opening can miss a thick bump joined to a very wide thin film between two painted shells (a made-up case, from the review); the split then takes it as the model's own.
+- NOT TESTED: a failed change of size closing the model.
