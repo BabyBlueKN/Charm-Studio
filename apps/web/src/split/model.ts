@@ -438,6 +438,9 @@ function redrawSeam(): void {
     if (me === session && turn === seamTurn && now) set({ dots: { ...now, seam } });
   }, (e: unknown) => { if (me === session && turn === seamTurn) set({ problem: words(e) }); });
 }
+/** Clicks and keys while drawing dots happen in the order they were given: a dot takes a moment to find on the skin. */
+let dotLine: Promise<void> = Promise.resolve();
+const inOrder = (job: () => void | Promise<void>): void => { dotLine = dotLine.then(job).catch((e: unknown) => set({ problem: words(e) })); };
 /** A click on a part while drawing dots: a dot where it meets the skin. */
 async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
   const d = get().dots, me = session;
@@ -450,14 +453,16 @@ async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
   set({ selected: part, problem: null, dots: { ...now, part, points: [...now.points, at] } });
   redrawSeam();
 }
-export function undoDot(): void {
+export const undoDot = (): void => inOrder(dropDot);
+function dropDot(): void {
   const d = get().dots;
   if (!d?.points.length) return;
   set({ problem: null, dots: d.closed ? { ...d, closed: false } : { ...d, points: d.points.slice(0, -1), part: d.points.length > 1 ? d.part : null } });
   redrawSeam();
 }
 /** Joins the last dot back to the first: a loop around the part. */
-export function closeDots(): void {
+export const closeDots = (): void => inOrder(shutDots);
+function shutDots(): void {
   const d = get().dots;
   if (!d || d.closed) return;
   if (d.points.length < 3) return set({ problem: 'Put at least three dots around the part before closing the loop.' });
@@ -475,6 +480,7 @@ export function followGrooves(on: boolean): void {
  * across the model, so it can still be moved, and is cut with Cut here.
  */
 export async function cutAlongSeam(): Promise<void> {
+  await dotLine;
   const d = get().dots, me = session;
   if (!d?.part || !d.seam || get().busy) return;
   if (!d.seam.closed) return set({ problem: 'Close the loop first: press Enter or Close the loop.' });
@@ -598,7 +604,7 @@ export function startChoosing(): void {
 export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'drop'): void {
   const s = get();
   if (s.busy) return;
-  if (s.dots) return void addDot(part, from, way).catch((e: unknown) => set({ problem: words(e) }));
+  if (s.dots) return inOrder(() => addDot(part, from, way));
   if (s.plan?.edit) return void (part === s.plan.part && planClick(from, way));
   if (s.spots) {
     if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });
