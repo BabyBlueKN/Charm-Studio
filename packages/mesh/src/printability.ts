@@ -428,9 +428,10 @@ function resting({ x, u, v, h, lean, tris }: Part, list: readonly number[], near
   const cols = Math.floor((u1 - u0) / cell) + 1, rows = Math.floor((v1 - v0) / cell) + 1, start = new Int32Array(cols * rows + 1);
   const col = (q: number): number => Math.min(cols - 1, Math.max(0, Math.floor((q - u0) / cell)));
   const row = (q: number): number => Math.min(rows - 1, Math.max(0, Math.floor((q - v0) / cell)));
+  const grid: Grid = { u0, v0, cell, cols, rows };
   const cellsOf = (t: number, use: (c: number) => void): void => {
-    const a = x[3 * t]!, b = x[3 * t + 1]!, c = x[3 * t + 2]!, c1 = col(Math.max(u[a]!, u[b]!, u[c]!)), r1 = row(Math.max(v[a]!, v[b]!, v[c]!));
-    for (let r = row(Math.min(v[a]!, v[b]!, v[c]!)); r <= r1; r++) for (let k = col(Math.min(u[a]!, u[b]!, u[c]!)); k <= c1; k++) use(r * cols + k);
+    const a = x[3 * t]!, b = x[3 * t + 1]!, c = x[3 * t + 2]!;
+    coveredCells(grid, [u[a]!, u[b]!, u[c]!], [v[a]!, v[b]!, v[c]!], use);
   };
   // Upright triangles never lie across a vertical line.
   for (let t = 0; t < tris; t++) {
@@ -472,6 +473,44 @@ function resting({ x, u, v, h, lean, tris }: Part, list: readonly number[], near
     if (all) out.push(t);
   }
   return out;
+}
+
+/** A grid of square cells across the build direction, from `u0`, `v0`. */
+export interface Grid { u0: number; v0: number; cell: number; cols: number; rows: number }
+
+/**
+ * The cells of `grid` that a triangle with corners at `pu`, `pv` covers, row by row (exported for its test): the part of it
+ * between the lines of a row reaches from the least to the most u of its corners in the row and of where its sides cross
+ * those lines. A long slanted triangle so takes a band of cells, not its whole box. A little slack keeps a point on a side in
+ * a cell of the triangle. Points beyond the grid count in its edge cells.
+ */
+export function coveredCells({ u0, v0, cell, cols, rows }: Grid, pu: readonly number[], pv: readonly number[], use: (c: number) => void): void {
+  const pad = cell * 1e-6, col = (q: number): number => Math.min(cols - 1, Math.max(0, Math.floor((q - u0) / cell)));
+  const row = (q: number): number => Math.min(rows - 1, Math.max(0, Math.floor((q - v0) / cell)));
+  const r0 = row(Math.min(pv[0]!, pv[1]!, pv[2]!) - pad), r1 = row(Math.max(pv[0]!, pv[1]!, pv[2]!) + pad);
+  for (let r = r0; r <= r1; r++) {
+    // The row's lines, open at the first and last row of the triangle.
+    const lo = r === r0 ? -Infinity : v0 + r * cell - pad, hi = r === r1 ? Infinity : v0 + (r + 1) * cell + pad;
+    let uLo = Infinity, uHi = -Infinity;
+    for (let i = 0; i < 3; i++) {
+      const ua = pu[i]!, va = pv[i]!, ub = pu[(i + 1) % 3]!, vb = pv[(i + 1) % 3]!;
+      if (va >= lo && va <= hi) {
+        if (ua < uLo) uLo = ua;
+        if (ua > uHi) uHi = ua;
+      }
+      if (va === vb) continue;
+      for (let side = 0; side < 2; side++) {
+        const line = side ? hi : lo;
+        if (!Number.isFinite(line) || (line - va) * (line - vb) > 0) continue;
+        const q = ua + ((line - va) / (vb - va)) * (ub - ua);
+        if (q < uLo) uLo = q;
+        if (q > uHi) uHi = q;
+      }
+    }
+    if (uLo > uHi) continue;
+    const k1 = col(uHi + pad);
+    for (let k = col(uLo - pad); k <= k1; k++) use(r * cols + k);
+  }
 }
 
 /** One slice: its outlines as u, v points, each the end of the step through triangle `tri` of the same number. */
@@ -658,13 +697,23 @@ function overlaps(L: Layer, l: number, B: Layer): boolean {
   return crosses(L, l, B);
 }
 
-/** Up to `most` points just inside outline `l`, spread along it. */
+/**
+ * Up to `most` points just inside outline `l`, spread along it. From each of `most` places along it, the first segment long
+ * enough to step inside from is used; on a fine mesh many are too short. An outline of only short segments gives its own
+ * corners instead, which lie on it and so are only as good as `materialAt` near an edge.
+ */
 function insidePoints(L: Layer, l: number, most: number): [number, number][] {
   const s = L.start[l]!, e = L.end[l]!, n = e - s, out: [number, number][] = [], step = Math.max(1, Math.floor(n / most));
-  for (let q = s; q < e && out.length < most; q += step) {
-    const r = q + 1 < e ? q + 1 : s, au = L.pts[2 * q]!, av = L.pts[2 * q + 1]!, du = L.pts[2 * r]! - au, dv = L.pts[2 * r + 1]! - av, d = Math.hypot(du, dv);
-    if (d > 4 * INSET_MM) out.push([au + du / 2 - (dv / d) * INSET_MM, av + dv / 2 + (du / d) * INSET_MM]);
+  for (let q0 = s; q0 < e && out.length < most; q0 += step) {
+    for (let q = q0; q < Math.min(e, q0 + step); q++) {
+      const r = q + 1 < e ? q + 1 : s, au = L.pts[2 * q]!, av = L.pts[2 * q + 1]!, du = L.pts[2 * r]! - au, dv = L.pts[2 * r + 1]! - av, d = Math.hypot(du, dv);
+      if (d > 4 * INSET_MM) {
+        out.push([au + du / 2 - (dv / d) * INSET_MM, av + dv / 2 + (du / d) * INSET_MM]);
+        break;
+      }
+    }
   }
+  if (!out.length) for (let q = s; q < e && out.length < most; q += step) out.push([L.pts[2 * q]!, L.pts[2 * q + 1]!]);
   return out;
 }
 

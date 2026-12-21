@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import earcut from 'earcut';
 import { printCheckDefaults } from '@charm-studio/defaults';
 import { MeshError, printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type TriMesh, type Vec3 } from '../src';
+import { coveredCells } from '../src/printability';
 import { box, cells, invert, join, ring, soup, sphere, table, turn } from './shapes';
 
 const SIZES: PrintCheckSizes = printCheckDefaults, DOWN: Vec3 = [0, 0, -1];
@@ -211,4 +212,46 @@ describe('printCheck', () => {
     expect(r.issues.map((i) => i.kind)).toEqual(['overhang']);
     expect(ms).toBeLessThan(5000);
   });
+  it('sees a fine ball sunk into a slab as held, not as an island', () => {
+    // Before the fix every sampled step of the ball's first outline was too short to step inside from, so it seemed to start
+    // in mid-air: an island of 1256 mm² at 96 and 320 steps around.
+    for (const n of [96, 320]) {
+      const r = printCheck(join(box(150, 150, 5, -75, -75, 0), sphere(20, n, [0, 0, 24.1])), DOWN, SIZES);
+      expect(r.islands).toBe(0);
+      expect(kinds(r)).toEqual([['overhang', 'warn']]);
+    }
+  });
+
+  it('bins a long slanted triangle only into the cells it covers', () => {
+    const grid = { u0: 0, v0: 0, cell: 1, cols: 200, rows: 200 }, seen = (pu: number[], pv: number[]): number[] => {
+      const out: number[] = [];
+      coveredCells(grid, pu, pv, (c) => out.push(c));
+      return out;
+    };
+    // A sliver from corner to corner: its box is the whole grid, but it covers a band of 2 or 3 cells a row.
+    const band = seen([0.5, 199.5, 0.52], [0.5, 199.5, 0.48]);
+    expect(band.length).toBeLessThanOrEqual(3 * 200);
+    expect(new Set(band).size).toBe(band.length);
+    // Every point of a triangle lies in a cell it was put in.
+    for (const [pu, pv] of [[[3.2, 17.9, 9.1], [4.7, 2.2, 15.5]], [[0.5, 199.5, 0.52], [0.5, 199.5, 0.48]], [[10, 10, 30], [5, 25, 5]], [[-5, 40, 205], [-3, 60, 190]]] as const) {
+      const cells = new Set(seen([...pu], [...pv]));
+      for (let i = 0; i <= 40; i++) for (let j = 0; i + j <= 40; j++) {
+        const pu1 = pu[0] + (i / 40) * (pu[1] - pu[0]) + (j / 40) * (pu[2] - pu[0]), pv1 = pv[0] + (i / 40) * (pv[1] - pv[0]) + (j / 40) * (pv[2] - pv[0]);
+        const k = Math.min(199, Math.max(0, Math.floor(pu1))), r = Math.min(199, Math.max(0, Math.floor(pv1)));
+        expect(cells.has(r * 200 + k)).toBe(true);
+      }
+    }
+  });
+
+  it('checks a sheet of 50,000 long slanted slivers beside a block in well under 20 s', () => {
+    // Binned by their boxes, this took 20 s and 2.2 GB alone; binned by the cells they cover, about 1 s.
+    const N = 25000, positions: number[] = [], indices: number[] = [], w = 100 / N;
+    for (let i = 0; i <= N; i++) positions.push(i * w, -i * w, 0, i * w + 100, 100 - i * w, 20);
+    for (let i = 0; i < N; i++) indices.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
+    const m = join({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }, box(5, 5, 5, -20, 0, 0));
+    const start = performance.now(), r = printCheck(m, DOWN, SIZES), ms = performance.now() - start;
+    expect(kinds(r)).toEqual([['overhang', 'fail']]);
+    expect(r.issues[0]!.areaMm2).toBeCloseTo(20199, -1);
+    expect(ms).toBeLessThan(20000);
+  }, 60000);
 });
