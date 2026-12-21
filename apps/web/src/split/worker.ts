@@ -60,7 +60,7 @@ export interface ChoiceData {
 export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
   | { grow: number; by: number } | { drop: number };
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
-export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number }
+export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, an estimate; null without one. */
 export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null }
 export interface ObjectCutData {
@@ -418,7 +418,7 @@ const api = {
     const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
-    const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
+    const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
     const made = handOn(key, c?.parts ?? r.parts, c);
     // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
     return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));

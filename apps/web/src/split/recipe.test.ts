@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
+import { CLEANUP as CLEANUP_OF_MESH } from '@charm-studio/mesh';
+import { CLEANUP, cleanAsk, hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -114,6 +115,30 @@ it('reads back a split that was filled and connected, and an old one without tha
     { connector: { kind: 'plug', gapMm: 0.7 } }, { connector: { kind: 'plug', gapMm: Number.NaN } }, { connector: { kind: 'plug', gapMm: Infinity } },
     { fill: true, deeper: { depthMm: 5, gapMm: 0.1 } }, { connector: { kind: 'plug', gapMm: 0.1 }, deeper: { depthMm: 5, gapMm: 0.1 } }]) expect(bad(more)).toBeNull();
   expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
+});
+
+// CX-35e review 1, finding 5: the cleanup after a split changed on 2026-12-20, and a split kept before has to be made again as it was.
+it('keeps the cleanup a split was filled and connected with, and makes one from before again with the cleanup of then', () => {
+  const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'plug' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [{ ...step, cleanup: 2 }], names: {} };
+  // The number the page keeps is the one the geometry goes by.
+  expect(CLEANUP).toBe(CLEANUP_OF_MESH);
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  // From before: nothing about it, read back without it, and made again with cleanup 1.
+  const old = readRecipe({ ...r, cuts: [step] })!;
+  expect('cleanup' in old.cuts[0]!).toBe(false);
+  expect(cleanAsk(step)).toEqual({ fill: true, kind: 'plug', gapMm: 0.15, cleanup: 1 });
+  expect(cleanAsk({ part: '0', object: 'BQo=', connector: { kind: 'bars', gapMm: 0.2 } })).toEqual({ fill: false, kind: 'bars', gapMm: 0.2, cleanup: 1 });
+  expect(cleanAsk({ ...step, cleanup: 1 })?.cleanup).toBe(1);
+  // New: with the cleanup of now.
+  expect(cleanAsk({ ...step, cleanup: CLEANUP })?.cleanup).toBe(CLEANUP);
+  // Not filled or connected: nothing to clean up, with or without a deeper cut.
+  expect(cleanAsk({ part: '0', object: 'BQo=' })).toBeNull();
+  expect(cleanAsk({ part: '0', object: 'BQo=', deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
+  // A cleanup that is no number of one, that a newer version wrote, or that stands without anything to clean up: damaged.
+  const bad = (more: object): unknown => readRecipe({ ...r, cuts: [{ ...step, ...more }] });
+  for (const cleanup of [0, 1.5, -1, CLEANUP + 1, '2', null, Number.NaN]) expect(bad({ cleanup })).toBeNull();
+  expect(bad({ cleanup: 1 })).not.toBeNull();
+  expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', cleanup: 2 }] })).toBeNull();
 });
 
 it('reads back a part enhanced and a part divided in two along a line (CX-36), and refuses damaged ones', () => {

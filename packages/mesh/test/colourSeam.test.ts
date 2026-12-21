@@ -1,7 +1,7 @@
 /** The seam of a cut along a painted edge: a round patch on a ball, painted triangle by triangle, so that its edge is a line of steps. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkMesh, cleanSplit, connect, cutColours, cutObject, loadEngine, packChoice, triangleArea, volume, type CleanSizes, type Engine, type ObjectPart, type TriMesh } from '../src/index';
-import { sphere } from './shapes';
+import { checkMesh, cleanSplit, clearKeeps, connect, cutColours, cutObject, loadEngine, packChoice, triangleArea, volume, type CleanSizes, type Engine, type ObjectPart, type TriMesh } from '../src/index';
+import { box, sphere } from './shapes';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -177,6 +177,62 @@ describe('a smooth seam', () => {
     }));
   });
 
+  // CX-35e review 1, finding 3: the distance to a triangle was measured to the wrong points, so a piece could be shown as a triangle
+  // millimetres away while one of its own side lay beside it.
+  it('shows a piece of skin the seam moved as the nearest triangle of its own side, of all there are', () => {
+    const sub = (a: number[], b: number[]): number[] => a.map((v, k) => v - b[k]!), dot = (a: number[], b: number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+    /** From a point to a triangle of the model, worked out here on its own: the nearest of its face, its three sides and its corners. */
+    const far = (m: TriMesh, t: number, q: number[]): number => {
+      const [a, b, c] = [0, 1, 2].map((k) => point(m, m.indices[3 * t + k]!)) as [number[], number[], number[]], u = sub(b, a), w = sub(c, a), d = sub(q, a);
+      const det = dot(u, u) * dot(w, w) - dot(u, w) ** 2, g = (dot(d, u) * dot(w, w) - dot(d, w) * dot(u, w)) / det, h = (dot(d, w) * dot(u, u) - dot(d, u) * dot(u, w)) / det;
+      if (g >= 0 && h >= 0 && g + h <= 1) return Math.hypot(...sub(d, u.map((v, k) => g * v + h * w[k]!)));
+      return Math.min(toLine(q, [a, b]), toLine(q, [b, c]), toLine(q, [c, a]));
+    };
+    for (const [rows, angle] of [[24, 0.6], [36, 0.25]] as const) {
+      const m = connect(sphere(R, rows)), on = patch(m, angle), smooth = cutObject(engine, m, on, undefined, null, true).parts, all = [...on.keys()];
+      let moved = 0, worst = 0;
+      for (const { mesh, chosen } of smooth) mesh.source.forEach((s, t) => {
+        if (s < 0) return;
+        const c = middle(mesh, t), own = far(m, s, c);
+        // Shown as the triangle it lies on: nothing was changed for it.
+        if (own < 1e-3) return;
+        moved++;
+        expect((on[s] === 1) === chosen).toBe(true);
+        const least = Math.min(...all.filter((o) => (on[o] === 1) === chosen).map((o) => far(m, o, c)));
+        worst = Math.max(worst, own - least);
+      });
+      // Some skin was moved to the other side by the line, and each such piece is shown as the nearest there is, to a hundredth of a millimetre.
+      expect(moved).toBeGreaterThan(50);
+      expect(worst).toBeLessThan(0.01);
+    }
+  });
+
+  // CX-35e review 1, finding 4: a face made by an earlier cut has no colour, and a later smooth seam beside it may not give it one.
+  it('leaves the face of an earlier cut a cut face, where a later seam runs beside it', () => {
+    // First the lower half of the ball, then a round patch on the upper half that reaches down to the face between the halves.
+    const m = connect(sphere(R, 24)), lower = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(middle(m, t)[2]! < 0)), axis = unit([1, 0.2, 0.45]);
+    const round = Uint8Array.from(patch(m, 0.6, axis), (v, t) => (lower[t] ? 0 : v)), masks = [lower, round].map((on) => packChoice(m, on));
+    /** Skin shown as painted that lies on the flat face between the halves, away from its rim, mm2 and triangles. */
+    const painted = (parts: readonly ObjectPart[]): [number, number] => {
+      let area = 0, count = 0;
+      for (const { mesh } of parts) mesh.source.forEach((s, t) => {
+        const corners = [0, 1, 2].map((k) => point(mesh, mesh.indices[3 * t + k]!));
+        if (s < 0 || !corners.every((q) => Math.abs(q[2]!) < 1e-3) || Math.hypot(...middle(mesh, t)) > R - 0.5) return;
+        area += triangleArea(mesh.positions, mesh.indices, t);
+        count++;
+      });
+      return [area, count];
+    };
+    const steps = cutColours(engine, m, masks), smooth = cutColours(engine, m, masks, undefined, undefined, true);
+    expect(smooth).toHaveLength(3);
+    // The patch does reach the face: its part has a piece of it.
+    const flat = (p: ObjectPart): number => p.mesh.source.reduce((sum, s, t) => sum + (s < 0 && [0, 1, 2].every((k) => Math.abs(point(p.mesh, p.mesh.indices[3 * t + k]!)[2]!) < 1e-3) ? triangleArea(p.mesh.positions, p.mesh.indices, t) : 0), 0);
+    expect(flat(smooth[2]!)).toBeGreaterThan(5);
+    expect(painted(steps)).toEqual([0, 0]);
+    expect(painted(smooth)).toEqual([0, 0]);
+    expectSound(m, smooth);
+  });
+
   it('takes no longer on 400,000 triangles in three colours', () => {
     const m = connect(sphere(R, 316)), masks = [patch(m, 0.7), patch(m, 0.5, unit([-1, 0.5, 0.4]))].map((on) => packChoice(m, on));
     const timed = (smooth: boolean): [number, ObjectPart[]] => { const start = performance.now(), parts = cutColours(engine, m, masks, undefined, undefined, smooth); return [performance.now() - start, parts]; };
@@ -213,4 +269,93 @@ describe('filling and connecting after a cut', () => {
     expect(clean.parts.reduce((sum, p) => sum + p.volumeMm3, 0)).toBeLessThan(volume(m) + 0.5);
     for (const q of [...solids, both]) q.delete();
   }, 60000);
+
+  // CX-35e review 1, finding 1 (put right in CX-36, kept here as the reviewer found it): a connector standing apart from a thin part
+  // was larger than the part, and was kept in its place.
+  it('never hands on a connector in place of a thin part: three bands of a square rod', () => {
+    const wide = 1.65, levels = [0, 10, 10.025, 10.275], positions = levels.flatMap((z) => [[0, 0], [wide, 0], [wide, wide], [0, wide]].flatMap(([x, y]) => [x!, y!, z])), indices = [0, 2, 1, 0, 3, 2, 12, 13, 14, 12, 14, 15];
+    for (let l = 0; l < 3; l++) for (let k = 0; k < 4; k++) {
+      const a = 4 * l + k, b = 4 * l + ((k + 1) % 4);
+      indices.push(a, b, b + 4, a, b + 4, a + 4);
+    }
+    const m = connect({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }), band = (from: number, to: number): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(middle(m, t)[2]! > from && middle(m, t)[2]! >= 10 && middle(m, t)[2]! <= to));
+    expect(checkMesh(engine, m).ready).toBe(true);
+    const top = band(10.025, 11), cut = cutColours(engine, m, [top, band(9.99, 10.025)].map((on) => packChoice(m, on)));
+    expect(cut).toHaveLength(3);
+    for (const fill of [true, false]) {
+      const clean = cleanSplit(engine, m, cut, { ...SIZES, fill });
+      // Whatever it did with them, each part is still where it was cut: nearly all of it lies in the part as cut.
+      clean.parts.forEach((p, i) => {
+        const was = solid(cut[i]!.mesh), now = solid(p.mesh), both = was.intersect(now);
+        expect(both.volume()).toBeGreaterThan(0.9 * cut[i]!.volumeMm3);
+        for (const q of [was, now, both]) q.delete();
+        expect(checkMesh(engine, p.mesh).ready).toBe(true);
+      });
+    }
+  }, 60000);
+
+  // CX-35e review 1, finding 2: taking out triangles without size joined the two sides of a hollow thinner than a ten-thousandth of a
+  // millimetre, anywhere in the part, and the hollow went. A hollow with more than 0.001 mm3 of space is meant to stay.
+  it('keeps a hollow in the rest that is thinner than the triangles it takes out', () => {
+    const outside = strip(8, 36, 1.5, 1.5), thin = 0.00006, room = box(10, 10, thin, -5, -5, -thin / 2), from = outside.positions.length / 3;
+    // Turned inward: a closed space of 0.006 mm3 in the middle of the body.
+    const inward = Array.from({ length: room.indices.length / 3 }, (_, t) => [room.indices[3 * t]!, room.indices[3 * t + 2]!, room.indices[3 * t + 1]!]).flat();
+    const m = connect({ positions: Float32Array.from([...outside.positions, ...room.positions]), indices: Uint32Array.from([...outside.indices, ...inward.map((i) => i + from)]) });
+    const on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => { const c = middle(m, t); return Number((c[0]! / 18) ** 2 + (c[1]! / 18) ** 2 + (c[2]! / 30) ** 2 > 1.004 && c[0]! > 0); });
+    /** The triangles of the hollow in a part, and the space they close (below zero: turned inward), mm3. */
+    const hollow = (p: TriMesh): [number, number] => {
+      let count = 0, space = 0;
+      for (let t = 0; t < p.indices.length / 3; t++) {
+        const [a, b, c] = [0, 1, 2].map((k) => point(p, p.indices[3 * t + k]!)) as [number[], number[], number[]];
+        if (![a, b, c].every((q) => Math.abs(q[0]!) < 5.01 && Math.abs(q[1]!) < 5.01 && Math.abs(q[2]!) < 0.01)) continue;
+        count++;
+        space += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+      }
+      return [count, space];
+    };
+    const cut = cutObject(engine, m, on, undefined, null, true).parts, rest = cut.find((p) => !p.chosen)!;
+    expect(hollow(rest.mesh)[0]).toBe(12);
+    const clean = cleanSplit(engine, m, cut, SIZES), [count, space] = hollow(clean.parts.find((p) => !p.chosen)!.mesh);
+    expect(clean.failed).toBeNull();
+    expect(count).toBe(12);
+    expect(space).toBeLessThan(-0.0059);
+    for (const p of clean.parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
+  }, 60000);
+
+  // CX-35e review 1, finding 5: a split kept before the cleanup of 2026-12-20 is made again as it was then, so that the steps after it
+  // land on the same triangles. This strip was left as cut then (measured on the code of before, by the reviewer and here).
+  it('makes a split of before again as it was: cleanup 1 changes nothing that it did not change then', () => {
+    const m = strip(5, 30, 0.8, 1.2), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => { const c = middle(m, t); return Number((c[0]! / 18) ** 2 + (c[1]! / 18) ** 2 + (c[2]! / 30) ** 2 > 1.004 && c[0]! > 0); });
+    const cut = cutObject(engine, m, on).parts, old = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 1 }), now = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 2 }), usual = cleanSplit(engine, m, cut, SIZES);
+    expect(old.parts.map((p) => p.filled)).toEqual([false, false]);
+    expect(old.parts[0]!.connectors).toEqual([]);
+    expect(old.parts[0]!.why).toBe('unsafe');
+    expect(old.parts[0]!.volumeMm3).toBeCloseTo(232.547, 2);
+    expect(old.parts[0]!.mesh.indices.length / 3).toBe(7430);
+    // As cut: the very same triangles.
+    expect(old.parts.map((p) => [...p.mesh.positions])).toEqual(cut.map((p) => [...p.mesh.positions]));
+    expect(old.parts.map((p) => [...p.mesh.indices])).toEqual(cut.map((p) => [...p.mesh.indices]));
+    // Made new, with or without saying so, it is filled and connected.
+    for (const made of [now, usual]) {
+      expect(made.parts.map((p) => p.filled)).toEqual([true, true]);
+      expect(made.parts[0]!.connectors.map((c) => c.kind)).toEqual(['bars']);
+    }
+    expect(usual.parts.map((p) => [...p.mesh.positions])).toEqual(now.parts.map((p) => [...p.mesh.positions]));
+  }, 90000);
+
+  // CX-35e review 1, finding 6: an object cut clear of the rest made whole has to keep what any object must, not only nearly as much
+  // as the one it stands in for.
+  it('never takes an object cut clear of the rest that keeps less than half, or loses more than rounding', () => {
+    // Half of 100 is kept: on the line it may stand in, a hair below it may not, though it is within 1 % of the other.
+    expect(clearKeeps(100, [50], [50])).toBe(true);
+    expect(clearKeeps(100, [50], [49.99])).toBe(false);
+    expect(clearKeeps(100, [50], [49.6])).toBe(false);
+    // Smaller by 1 % at most.
+    expect(clearKeeps(100, [80], [79.2])).toBe(true);
+    expect(clearKeeps(100, [80], [79.19])).toBe(false);
+    // What breaks off it and stays with the rest counts too: no more of that than before, but for rounding.
+    expect(clearKeeps(100, [80, 2], [80, 2.8])).toBe(true);
+    expect(clearKeeps(100, [80, 2], [80, 1.5, 1.31])).toBe(false);
+    expect(clearKeeps(100, [80], [])).toBe(false);
+  });
 });

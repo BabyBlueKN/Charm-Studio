@@ -16,6 +16,18 @@ export interface ObjectStep {
   fill?: boolean;
   /** The connector each object gets, with the room around it. Missing: none. */
   connector?: { kind: ConnectorChoice; gapMm: number };
+  /**
+   * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
+   * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill` or `connector`.
+   */
+  cleanup?: number;
+}
+/** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
+export const CLEANUP = 2;
+/** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number } | null {
+  if (step.fill === undefined && !step.connector) return null;
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1 };
 }
 export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
 /** The most points a line drawn across a part may have: the drawing keeps no more, and a saved step with more is damaged. */
@@ -77,7 +89,9 @@ export function readRecipe(raw: unknown): Recipe | null {
   const [gapLeast, gapMost] = splitterDefaults.pegs.gapRangeMm;
   const clean = (c: ObjectStep): boolean => (c.fill === undefined || typeof c.fill === 'boolean')
     && (c.connector === undefined || ((CONNECTORS as readonly unknown[]).includes(c.connector?.kind) && Number.isFinite(c.connector.gapMm) && c.connector.gapMm >= gapLeast && c.connector.gapMm <= gapMost))
-    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)); // a deeper cut is its own way: never with these
+    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)) // a deeper cut is its own way: never with these
+    // A cleanup this version does not know was written by a newer one: it could not be made again the same.
+    && (c.cleanup === undefined || (Number.isInteger(c.cleanup) && c.cleanup >= 1 && c.cleanup <= CLEANUP && (c.fill !== undefined || c.connector !== undefined)));
   const object = (c: ObjectStep): boolean => {
     // A split made on a lighter copy (a trial that was taken out) cannot be made again the same: the steps after it would land elsewhere.
     if (!clean(c) || 'lighter' in c) return false;

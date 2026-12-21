@@ -47,7 +47,18 @@ export interface CleanSizes {
   leastDeepMm: number;
   /** How much narrower a connector is tried when the widest has no room, mm. */
   insetsMm: readonly number[];
+  /**
+   * How parts are kept closed solids beside a seam, by number (`CLEANUP`). 1: as it was before 2026-12-20, for a split that was kept
+   * then, so that it is made again exactly as it was. Missing: the newest.
+   */
+  cleanup?: number;
 }
+/**
+ * The newest way parts are kept closed beside a seam, kept with a split so that it is made again the same. 2 (2026-12-20): an object
+ * that keeps a film of skin is cut clear of the rest made whole, triangles without size along a seam are taken out, and the rest around
+ * a connector's hole has to stay closed. 1: none of these.
+ */
+export const CLEANUP = 2;
 /**
  * Why an object has no connector: it is too small, there is no room behind it, it is held from all around or something is in its way,
  * none was asked for, or the connectors did not pass the checks and were left out (`unsafe`).
@@ -147,6 +158,17 @@ export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectP
   return plain(why);
 }
 
+/**
+ * Whether an object may be cut clear of the rest made whole (`clear`) in place of giving up what the rest gained (`left`): the volumes
+ * of the bodies each way leaves, largest first. It has to keep as much as any object must (`LEAST_KEPT` of what it was as cut), may be
+ * smaller only by rounding (`SAME`), and no more may break off it to stay with the rest than rounding either.
+ */
+export function clearKeeps(wasMm3: number, left: readonly number[], clear: readonly number[]): boolean {
+  if (!clear.length || !left.length) return false;
+  const off = (list: readonly number[]): number => list.slice(1).reduce((sum, v) => sum + v, 0);
+  return clear[0]! >= LEAST_KEPT * wasMm3 && clear[0]! >= (1 - SAME) * left[0]! && off(clear) <= off(left) + SAME * left[0]!;
+}
+
 /** How often filling and connecting is tried in all: with every part, without the parts that failed, without connectors. */
 const TRIES = 3;
 
@@ -159,6 +181,8 @@ class PartFailed extends MeshError {
 
 function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>): CleanSplit {
   const tags: Tag[] = [], solid = (m: Local): Manifold => solidOf(engine, own, m, tags), tagged = (m: Local): [Manifold, Tag] => [solid(m), tags.at(-1)!];
+  // A split kept before the newest cleanup is made again as it was then.
+  const fine = (sizes.cleanup ?? CLEANUP) >= 2, stitched = (m: Local): Local => stitch(m, fine);
   // The rest shows what it was made of. Another part only its own skin: what it took from the rest is a face made by the cut.
   const read = (s: Manifold, only?: Tag): Local => readTagged(s, only ? [only] : tags);
   const rest = parts.reduce((b, p, i) => (!p.chosen && (b < 0 || p.volumeMm3 > parts[b]!.volumeMm3) ? i : b), -1);
@@ -243,9 +267,9 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     // a smooth line does. There the two faces lie in each other, and the object keeps a film of its skin without thickness: no closed
     // solid any more. Then it is cut clear of the rest made whole instead, which passes that skin at a slant. Nothing else may change by it.
     const closed = (m: Manifold): boolean => sealed(stitched(read(m, o.tag)));
-    if (mended.length && !closed(left[0]!) && closed(o.was)) {
+    if (fine && mended.length && !closed(left[0]!) && closed(o.was)) {
       const clear = bodiesOf(own, own(mended.reduce((m, r) => own(m.subtract(r)), o.was).subtract(base))).sort((a, b) => b.volume() - a.volume());
-      if (clear.length && clear[0]!.volume() >= (1 - SAME) * left[0]!.volume() && closed(clear[0]!)) left = clear;
+      if (clearKeeps(o.volume, left.map((l) => l.volume()), clear.map((l) => l.volume())) && closed(clear[0]!)) left = clear;
     }
     o.now = left[0]!;
     // What breaks off the object lies against the rest, and stays with it.
@@ -346,6 +370,7 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     // them, the slant is made shorter as well. Only what is closed before the hole is cut can be asked to stay so.
     let near: Manifold | null | undefined;
     const holds = (hole: Manifold): boolean => {
+      if (!fine) return true;
       if (near === undefined) {
         const { min, max } = hole.boundingBox(), box = own(own(engine.Manifold.cube(max.map((q, k) => q - min[k]! + 2) as Vec3)).translate(min.map((q) => q - 1) as Vec3)), piece = own(base.intersect(box));
         near = sealed(stitched(read(tidy(piece)))) ? piece : null;
@@ -671,8 +696,9 @@ function wayFrom(mesh: Local, inside: (m: TriMesh, t: number) => boolean): Vec3 
 /**
  * A part as it will be once saved: points that lie at one place (as numbers of a file are that) are one point, and what that leaves
  * without size goes: triangles with two corners at one place, and pairs of triangles that lie back to back on the same three points.
+ * `caps`: triangles without size along a seam go too, where the part is not closed otherwise (`uncapped`; cleanup 2).
  */
-function stitched(mesh: Local): Local {
+function stitch(mesh: Local, caps: boolean): Local {
   const { positions: p, indices: x, source } = mesh, at = new Map<string, number>(), id = new Uint32Array(p.length / 3), points: number[] = [];
   for (let i = 0; i < id.length; i++) {
     const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
@@ -723,7 +749,7 @@ function stitched(mesh: Local): Local {
   if (n === id.length && !gone.includes(1)) return mesh;
   const keep = [...source.keys()].filter((t) => !gone[t]);
   const made = { positions: Float32Array.from(points), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!) };
-  return uncapped(made) ?? made;
+  return (caps && uncapped(made)) || made;
 }
 
 /** Points nearer than this are at one place, and a triangle lower than this over its longest side has its three on one line: what rounding leaves, mm. */
@@ -734,16 +760,26 @@ const CAP_MM = 1e-4;
  * have no size: such a triangle lies with its longest side on its two others, and so on the sides of the triangles next to it. By where
  * its points are, the part is not closed there. Points at one place become one; a triangle without size goes, and the triangle across its
  * longest side is divided at the point between. Null when the part is closed as it is, or would not be closed after this.
+ *
+ * Only shells that are not closed are worked on. A shell that is closed by itself stays triangle for triangle, however thin: a hollow
+ * the part is meant to keep (`HOLLOW_MM3`) may be thinner than `CAP_MM`, and its two sides would become one and go. And whatever was
+ * worked on, every such hollow has to be there after: null when one would be lost.
  */
 function uncapped(mesh: Local): Local | null {
   if (sealed(mesh)) return null;
+  const { shell, shells, open, nonManifold, flipped } = edges(mesh.indices), faulty = new Uint8Array(shells);
+  for (const h of [...open, ...nonManifold, ...flipped]) faulty[shell[Math.floor(h / 3)]!] = 1;
+  // Not closed for a reason that no edge shows: then nothing can be said to be sound.
+  if (!faulty.includes(1)) faulty.fill(1);
+  const mend = (t: number): boolean => faulty[shell[t]!] === 1;
   const { positions: p } = mesh, n = p.length / 3, far = (a: number, b: number): number => Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!);
   const one = Int32Array.from({ length: n }, (_, i) => i), top = (i: number): number => { while (one[i] !== i) i = one[i] = one[one[i]!]!; return i; };
-  for (let i = 0; i < mesh.indices.length; i += 3) for (let k = 0; k < 3; k++) {
+  for (let i = 0; i < mesh.indices.length; i += 3) for (let k = 0; mend(i / 3) && k < 3; k++) {
     const a = top(mesh.indices[i + k]!), b = top(mesh.indices[i + ((k + 1) % 3)]!);
     if (a !== b && far(a, b) < CAP_MM) one[Math.max(a, b)] = Math.min(a, b);
   }
-  const x = Array.from(mesh.indices, top), from = Array.from(mesh.source), alive = from.map((_, t) => x[3 * t] !== x[3 * t + 1] && x[3 * t + 1] !== x[3 * t + 2] && x[3 * t + 2] !== x[3 * t]), at = new Map<number, number>();
+  // A sound shell keeps its own points, also one that a point of a faulty shell came to lie on.
+  const x = Array.from(mesh.indices, (v, i) => (mend(Math.floor(i / 3)) ? top(v) : v)), from = Array.from(mesh.source), sound = from.map((_, t) => !mend(t)), alive = from.map((_, t) => x[3 * t] !== x[3 * t + 1] && x[3 * t + 1] !== x[3 * t + 2] && x[3 * t + 2] !== x[3 * t]), at = new Map<number, number>();
   const sides = (t: number, each: (key: number) => void): void => { for (let k = 0; k < 3; k++) each(x[3 * t + k]! * n + x[3 * t + ((k + 1) % 3)]!); };
   const drop = (t: number): void => { alive[t] = false; sides(t, (key) => { if (at.get(key) === t) at.delete(key); }); };
   /** Takes a triangle in, unless it lies back to back with one that is there: then both go. */
@@ -754,10 +790,10 @@ function uncapped(mesh: Local): Local | null {
       alive[t] = false;
     } else sides(t, (key) => at.set(key, t));
   };
-  for (let t = 0; t < from.length; t++) if (alive[t]) put(t);
+  for (let t = 0; t < from.length; t++) if (alive[t] && !sound[t]) put(t);
   // What dividing makes is looked at again: it can lie on the same line. Never more often than there are triangles to begin with.
   for (let t = 0, most = 2 * from.length; t < from.length && t < most; t++) {
-    if (!alive[t]) continue;
+    if (!alive[t] || sound[t]) continue;
     let long = 0, k = 0;
     for (let i = 0; i < 3; i++) {
       const l = far(x[3 * t + i]!, x[3 * t + ((i + 1) % 3)]!);
@@ -782,7 +818,15 @@ function uncapped(mesh: Local): Local | null {
     }
   }
   const keep = from.flatMap((_, t) => (alive[t] ? [t] : [])), made = { positions: p, indices: Uint32Array.from(keep.flatMap((t) => x.slice(3 * t, 3 * t + 3))), source: Int32Array.from(keep, (t) => from[t]!) };
-  return sealed(made) ? made : null;
+  if (!sealed(made)) return null;
+  const [were, space] = hollowsOf(mesh), [are, left] = hollowsOf(made);
+  return are >= were && left <= (1 - SAME) * space ? made : null;
+}
+
+/** The hollows of a part that are meant to stay (`HOLLOW_MM3`): how many, and their space together (below zero), mm3. */
+function hollowsOf(mesh: TriMesh): [number, number] {
+  const { shell, shells } = edges(mesh.indices), space = volumes(mesh, shell, shells).filter((q) => q < -HOLLOW_MM3);
+  return [space.length, space.reduce((sum, q) => sum + q, 0)];
 }
 
 /**
