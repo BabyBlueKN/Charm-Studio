@@ -21,6 +21,8 @@ Known limits, not hidden:
 
 ## Test results
 
+### Seams in the model's lines, big pegs, inlays (2026-12-21, Windows)
+
 Measured 2026-12-21 on the two private test figures at 100 mm (a turtle with a shell, 393 778 triangles; a lizard with a flame on its tail), with the planes cut for real (`Cutter`), support as `wayOf` counts it (mm³ of space under overhangs steeper than 50°). Estimates, not from a slicer. Nothing was printed.
 
 Turtle, limb seams. "Before" is the plane taken before this change (`2026-12-21-claude-flat-cuts-that-print.md`), which stood at or near the joint as found.
@@ -83,19 +85,19 @@ Checks:
 - Browser, Chrome: `clean-split.spec.ts` "an eye chosen by itself is cut straight back as an inlay" (new; 235 mm³ inlay, kept when opened again), "a dome split off a round body gets a plug", "an eye painted on a ball gets a tapered seat", and `model-split.spec.ts` "pegs between the parts" in both themes: 5 passed. The plan itself ("Split it for me") has no browser test and was not run in the browser with these figures; the numbers above come from the same functions called from a script.
 - Not tested: printing, any slicer, the fit of the pegs or the inlays, other browsers.
 
-## Draw dots (manual seam) and the app run, 2026-12-21
+### Draw dots (manual seam) and the app run, 2026-12-21
 
 - Cut straight has **Draw dots**: click dots on a part, each is joined to the last along the skin (or along a groove within 3 mm, Follow grooves), the line is smoothed with the dots kept; Enter closes, Backspace takes a dot away, Escape stops. Clicks and keys are taken in order. A flat loop is cut along its plane; a loop that bends is cut along the line with `cutAlongLoop` (flat floor, tapered sides) and kept as a `seam` step in the recipe, so it is redone when the model is opened (checked in the app).
 - App run on Squirtle (150 mm, Chrome, dev server): an arm-joint ring 7.7 mm out of flat cut in 6.7 s into arm and body. The piece has its flat floor, but its side face shows notches and dimples where the drawn line kinks. Not fixed yet.
 - Split it for me on Squirtle: plan 47 s, cut 50 s, 11 parts (mouth, two eyes, shell, body, head, two arms, tail, two legs). Legs and shell faces are flat with one large square peg hole each; the mouth has a flat back with two peg holes; the eye inlays have a flat back but no peg on it. Names are still Area 4 / Area 2 / Part 20. NOT sliced, NOT printed.
 
-## Names and eye pegs, 2026-12-21
+### Names and eye pegs, 2026-12-21
 
 - Parts of the plan are named by what they are: the flat-cut shell is "Shell", a small area alone in the middle of the face below the eyes is "Mouth", and what is left of the planned part after Split it for me is "Body".
 - `pegs.big.flat` 0.98 → 0.9: the flat back of an inlay with its 45 degree seat now counts as flat, so it gets one large square peg, shallow enough for a thin eye. On Squirtle (150 mm) each eye (5.8 mm thick) takes one 5 mm peg where small pegs found no room; the mouth one 12 mm peg in place of two of 5 mm. New test: an inlay takes one square peg in its flat back (fails at 0.98).
 - App run (Chrome, dev server): plan + cut 88 s, 11 parts named Mouth, Right eye, Left eye, Shell, Body, Head, Right arm, Left arm, Tail, Left leg, Right leg; 13 joints, 10 with one peg each, 3 held by the others (Body + Head, Body + each arm). NOT sliced, NOT printed.
 
-## Curved cut: an even wall where the loop climbs, 2026-12-21
+### Curved cut: an even wall where the loop climbs, 2026-12-21
 
 - Cause of the notches on the arm's cut face (measured on the right arm ring of Squirtle, 150 mm, 12 dots, seam in the groove and seam through the dots): the wall of `cutAlongLoop` is swept by one cone per point of the loop, and each cone was as wide as its own point allowed. Under a high point of the loop the cone is deep and so wide at the floor (6.3 and 7.6 mm) where the cones beside it are narrow (0.2 and 0.4 mm): how far in the wall reached changed by up to 4.1 and 1.8 mm per mm of loop, and where the loop climbs, a cone reached exactly as far as the next lower point of the loop (1.00 of the way). Each such cone stood out of the wall as a round bite, down to the seam. The faint comb: the two cones of one stretch of loop were given the steeper slope of the two, so the wall stepped at every point where the slope changed (mean 0.22 and 0.15 mm, at most 0.85 and 0.75 mm). The slope limit tried before (`gently`, 0.08 per mm) evened the slope, not the reach, which is slope times depth, so it changed nothing to see; it is removed.
 - Fix (`packages/mesh/src/curveCut.ts`, sizes in `splitterDefaults.curveCut`): the reach of the cones at the floor changes by `evenIn` 0.3 mm per mm at most; a cone stays `clearIn` 0.5 of the way short of every lower point of the loop; the slope is then evened over `evenMm` 3 mm (steepest nearby, then the mean), which only makes a cone steeper, so walls still print. Cones are 48-sided (32). A steep cone left a 0.1 mm sheet between itself and the side of the tool; an evened wall is closed down to the side of the tool. Where the piece does not come free with the even wall (the skin under the loop leans in further than the wall), the cut is made again as before; `CurveCut.even` says which.
