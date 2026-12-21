@@ -14,7 +14,8 @@
 
 ### 2026-12-21 Printability check (W-62a), CI only
 
-- This workspace had no dependencies installed and no network for installing them, so typecheck, ESLint, Vitest and the build ran only in GitHub CI on the pull request. The CI results are recorded in the pull request.
+- This workspace had no dependencies installed and no network for installing them, so typecheck, ESLint, Vitest and the build ran only in GitHub CI on the pull request (#180).
+- CI run 50839393263 on commit 5bb4532, `test` job: passed. ESLint had 0 errors; its 6 warnings are in an older research file. `fold-changes --check`, typecheck, the build and the production smoke test all passed. Vitest: 1491 passed and 6 skipped, with `printability.test.ts` at 14 of 14 in 341 ms.
 - Before CI, the module and its test ran in Node 22 with type stripping, against simple local stand-ins for Vitest's matchers and earcut. All 14 tests passed. This was a self-check, not independent verification. Turning off the overlap test, the slope hold or the resting check each made at least one test fail.
 - `packages/mesh/test/printability.test.ts` covers these cases:
   - a box on the plate and a box alone in the air: no issues;
