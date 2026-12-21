@@ -36,11 +36,14 @@ it('looks along the skin and the faces of cuts each on its own, so a wide one do
 });
 
 it('still looks across the skin and the faces of cuts together, as before, so a crossing seen that way is not lost', () => {
-  // The upright lies between where the skin and the faces of cuts lie, each seen on its own; only both together reach it.
-  const skin = { x0: 400, y0: 400, x1: 640, y1: 600 }, cut = { x0: 400, y0: 100, x1: 640, y1: 300 }, both = { x0: 400, y0: 100, x1: 640, y1: 600 };
-  const line: [number, number][] = [[40, 350], [960, 350]], upright = (q: [number, number]): boolean => q[0] >= 513 && q[0] <= 524;
-  expect(lookAlong(line, skin, cut).filter(upright).length).toBe(0);
-  expect(lookAlong(line, skin, cut, both).filter(upright).length).toBeGreaterThan(0);
+  // Where a real divided part lies on the screen: its skin and the faces of its cuts overlap, and the upright lies near the right of
+  // the skin. Looked along each alone, the places miss the upright; looked along both together, they reach it.
+  const skin = { x0: 90.132, y0: 300, x1: 522.201, y1: 400 }, cut = { x0: 357.685, y0: 300, x1: 642.315, y1: 400 };
+  const both = { x0: 90.132, y0: 300, x1: 642.315, y1: 400 }, upright = (q: [number, number]): boolean => q[0] >= 516.79 && q[0] <= 522.2;
+  for (const line of [[[40, 350], [960, 350]], Array.from({ length: 185 }, (_, i) => [40 + 5 * i, 350])] as [number, number][][]) {
+    expect(lookAlong(line, skin, cut).filter(upright).length).toBe(0);
+    expect(lookAlong(line, skin, cut, both).filter(upright).length).toBeGreaterThan(0);
+  }
 });
 
 it('looks at each place once when rectangles are the same, so no part gets more votes than it was seen', () => {
