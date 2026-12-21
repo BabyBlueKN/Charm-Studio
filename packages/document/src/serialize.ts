@@ -2,7 +2,7 @@ import { triangles } from './mesh';
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
-import { isLockPart, stampDefaults } from '@charm-studio/defaults';
+import { fitCoupon, fitTestSteps, isLockPart, stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
@@ -195,6 +195,10 @@ export const migrations: Record<number, Migration> = {
   20: (raw) => ({ ...raw, schemaVersion: 21 }),
   // No brim or seam choice in older projects: the slicer decides, as before.
   21: (raw) => ({ ...raw, schemaVersion: 22 }),
+  // No ironing choice in older projects: the slicer decides, as before.
+  22: (raw) => ({ ...raw, schemaVersion: 23 }),
+  // Fit records and receiver cuts are optional. No historical fits are inferred.
+  23: (raw) => ({ ...raw, schemaVersion: 24 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -212,6 +216,15 @@ export function validateProject(raw: unknown): Project {
   if (raw.schemaVersion !== CURRENT_SCHEMA_VERSION) fail('unexpected schema version');
   if (!isStr(raw.id, 100) || !isStr(raw.name, 200)) fail('missing id or name');
   if (raw.units !== 'mm') fail('units must be mm');
+  if (raw.fitResults !== undefined) {
+    if (!Array.isArray(raw.fitResults)) fail('Invalid fit results');
+    for (const r of raw.fitResults) {
+      if (!isObj(r) || ![r.printer, r.filament, r.colour].every(v => isStr(v, 100) && v.trim()) ||
+          !isNum(r.step) || !fitTestSteps.includes(r.step) || !isStr(r.date, 10) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || !Number.isFinite(Date.parse(r.date)) ||
+          new Date(r.date).toISOString().slice(0, 10) !== r.date) fail('Invalid fit result');
+    }
+  }
   if (!isObj(raw.nodes)) fail('nodes missing');
   if (!Array.isArray(raw.rootIds)) fail('rootIds missing');
   const nodes = raw.nodes as Record<string, unknown>;
@@ -233,6 +246,9 @@ export function validateProject(raw: unknown): Project {
       fail(`node ${id} mirror invalid`);
     const ferr = validateFeatures(n.features);
     if (ferr) fail(`node ${id}: ${ferr}`);
+    if (n.fitStep !== undefined && (n.kind !== 'primitive' || n.primitive !== 'box' ||
+        !isNum(n.fitStep) || !fitTestSteps.includes(n.fitStep) || !isObj(n.params) ||
+        n.params.width !== fitCoupon.width || n.params.depth !== fitCoupon.depth || n.params.height !== fitCoupon.height)) fail('Invalid fit ring');
     if (n.kind === 'primitive') {
       if (!isStr(n.primitive, 40) || !(n.primitive in primitiveDefs)) fail(`node ${id} unknown primitive`);
       if (!isObj(n.params)) fail(`node ${id} params missing`);
@@ -313,6 +329,7 @@ export function validateProject(raw: unknown): Project {
   for (const id of ids) {
     const node = nodes[id] as SceneNode;
     if (node.brim !== undefined && (!['none', 'ears', 'full'].includes(node.brim) || brimFixed(node.kind))) fail('Invalid part brim');
+    if (node.ironing !== undefined && !['off', 'topmost', 'top'].includes(node.ironing)) fail('Invalid part ironing');
     if (node.seam !== undefined && !['aligned', 'nearest', 'back', 'random'].includes(node.seam)) fail('Invalid part seam');
     if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
     if (node.kind === 'mesh' && node.paint !== undefined) {

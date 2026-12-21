@@ -550,8 +550,17 @@ function newlyShared(own: Own, a: Manifold, b: Manifold, before: readonly (reado
   let s = own(a.intersect(b));
   if (s.isEmpty()) return 0;
   const box = s.boundingBox();
-  for (const [p, q] of before) if (p && q && meet(boxOf(p), boxOf(q)) && meet(box, boxOf(p)) && meet(box, boxOf(q))) s = own(s.subtract(own(p.intersect(q))));
+  for (const [p, q] of before) if (p && q && meet(boxOf(p), boxOf(q)) && meet(box, boxOf(p)) && meet(box, boxOf(q))) s = own(s.subtract(sharedOf(own, p, q)));
   return s.volume();
+}
+/** What two solids share, worked out once: the same pair of shells is held against many pairs of parts. */
+const shared = new WeakMap<Manifold, WeakMap<Manifold, Manifold>>();
+function sharedOf(own: Own, p: Manifold, q: Manifold): Manifold {
+  let of = shared.get(p);
+  if (!of) shared.set(p, (of = new WeakMap()));
+  let s = of.get(q);
+  if (!s) of.set(q, (s = own(p.intersect(q))));
+  return s;
 }
 
 /** The box of a solid, asked of the library once: with many shells, asking again for every pair costs more than the check. */
@@ -598,11 +607,11 @@ export function overlapping(engine: Engine, whole: Local, parts: readonly Local[
     // Shells sorted along x, so each is only held against those whose boxes can reach it: many small shells stay quick.
     const order = shells.map((q, i) => ({ q, box: boxOf(q), i })).sort((a, b) => a.box.min[0]! - b.box.min[0]!);
     for (let i = 0; i < order.length; i++) for (let k = i + 1; k < order.length && order[k]!.box.min[0]! < order[i]!.box.max[0]!; k++) if (meet(order[i]!.box, order[k]!.box)) before.push([order[i]!.q, order[k]!.q]);
-    let mm3 = 0;
+    // Each pair judged by itself, as after filling: slivers of rounding along many seams do not add up to a collision.
+    const volumes = solids.map((q) => q.volume());
     for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
       if (!meet(boxOf(solids[i]!), boxOf(solids[k]!))) continue;
-      mm3 += newlyShared(own, solids[i]!, solids[k]!, before);
-      if (mm3 > OVERLAP_MM3) return true;
+      if (newlyShared(own, solids[i]!, solids[k]!, before) > Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(volumes[i]!, volumes[k]!))) return true;
     }
     return false;
   });

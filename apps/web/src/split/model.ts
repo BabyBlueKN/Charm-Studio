@@ -288,6 +288,8 @@ async function add(fileName: string, data: ArrayBuffer, name: string, me: number
 async function settle(tallMm: number, turns: number): Promise<boolean> {
   const info = get().info!, me = session, high = info.size[turns % 2 ? 1 : 2]!;
   if (!(high > 0)) throw new Error('This model is flat. Only models with a height can be split.');
+  // From here on the model in view changes: a failure after this leaves it half changed.
+  settling = true;
   ready = null;
   asked++;
   set({ ...IDLE, busy: get().phase === 'open' ? 'Changing the size…' : 'Opening the model…', health: null });
@@ -305,11 +307,14 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   return true;
 }
 
+/** Set once `settle` starts to change the model in view. */
+let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
 export async function resizeModel(tallMm: number, turns: number): Promise<void> {
   if (get().busy || get().now.cuts.length || !desk) return;
   const me = session;
   lastGood = recipeNow();
+  settling = false;
   try {
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
     if (await settle(tallMm, turns)) {
@@ -319,6 +324,11 @@ export async function resizeModel(tallMm: number, turns: number): Promise<void> 
     }
   } catch (e) {
     if (me !== session) return;
+    // Refused before anything changed (such as a flat model): the model stays as it was, and that is said.
+    if (!settling && !fatal(e)) {
+      lastGood = null;
+      return void set({ problem: words(e) });
+    }
     // Failed half way, the model would have its new size and the old steps still waiting: it is closed instead, and what is stored stays.
     toast(`${words(e)} The model was closed; it stays stored as it was. Open it again${fatal(e) ? ', perhaps after closing other tabs' : ''}.`, 'error', 10000);
     giveUp();
@@ -344,7 +354,9 @@ function giveUp(): void {
   ready = null;
   asked++;
   // A loop that was still being worked out when the model was left: its answer is gone.
-  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area } } : NOTHING);
+  // So are places still being found to show: no answer comes for them any more.
+  const marksGone = !!back?.state.marking && back.state.places === null;
+  set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area }, ...(marksGone && { marking: null }) } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
 }
 export function closeModel(): void {
@@ -418,7 +430,8 @@ useModel.subscribe((s, was) => {
 export function togglePlace(id: number): void {
   const { kept, places, busy, spots, selected, around, marking } = get();
   if (marking) return;
-  if (around) return void (busy || set({ around: { area: null }, places: [] }));
+  // The place goes, and an answer for the loop that comes later is not taken.
+  if (around) return void (busy || (asked++, set({ around: { area: null }, places: [] })));
   if (spots && selected) return void showSpots(selected, spots.filter((_, i) => i !== id), null);
   if (!places || (places.length < 2 && !get().mend) || busy) return;
   set({ kept: kept.includes(id) ? kept.filter((k) => k !== id) : [...kept, id], problem: null });
@@ -629,10 +642,16 @@ export function showMarks(kind: MeshIssueKind | 'rough' | null): void {
   // What the check found is on the model as it was opened: once it is cut or changed, the places would be shown in the wrong spot.
   if (s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
   if (kind === 'rough') return void set({ ...IDLE, marking: kind, places: s.rough?.places ?? [] });
-  set({ ...IDLE, marking: kind, places: [] });
+  // No places yet while they are found (`null`); none found is said as that.
+  set({ ...IDLE, marking: kind, places: null });
   void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm)).then((places) => {
     if (me === session && turn === asked && get().marking === kind) set({ places });
-  }, (e: unknown) => { if (me === session && turn === asked) set({ marking: null, places: null, problem: words(e) }); });
+  }, (e: unknown) => {
+    if (me !== session || turn !== asked) return;
+    // Only its own state goes: something else may be busy meanwhile (saving the parts). A broken worker ends all of it.
+    if (fatal(e)) return void (set({ marking: null, places: null }), fail(e));
+    set({ marking: null, places: null, problem: words(e) });
+  });
 }
 /** Draws a loop around the place to be made smooth, instead of clicking spots; or clicks spots again. What was chosen goes. */
 export function drawAround(on: boolean): void {
@@ -807,8 +826,9 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       warn = !!failed;
     }
     if (skipped?.length) {
-      // The others are made; the ones that could not be cut stay with the rest, and that is said.
-      said = `${said ?? 'Split off.'} ${skippedWords(skipped)}`;
+      // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colour the list showed for them.
+      const shown = get().choice?.groups, same = shown && Array.isArray(step.object) && shown.length === step.object.length + 1;
+      said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, ...(same && shown[k.index + 1] && { rgb: shown[k.index + 1]!.rgb }) })))}`;
       warn = true;
     }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
