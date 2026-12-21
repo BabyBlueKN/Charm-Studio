@@ -1300,3 +1300,55 @@ test('review joints and colours before splitting the balls, undo each batch once
   await expect(page.getByTestId('auto-joints')).toBeDisabled();
   await expect(page.getByTestId('auto-colour')).toBeDisabled();
 });
+
+test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  const m = sphere(1, 10), v: string[] = [], f: string[] = [];
+  for (let i = 0; i < m.positions.length; i += 3) v.push(`v ${30 * m.positions[i]!} ${30 * m.positions[i + 2]!} ${-30 * m.positions[i + 1]!}`);
+  for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
+  await open(page, 'facets.obj', Buffer.from([...v, ...f].join('\n')));
+  const section = page.getByRole('group', { name: 'Enhance' }), before = m.indices.length / 3;
+  await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
+  await page.getByTestId('enhance-go').click();
+  await expect(page.getByText(/Enhanced: .* triangles became/)).toBeVisible({ timeout: 30_000 });
+  await expect(section).not.toContainText(`has ${before.toLocaleString('en')} triangles now`);
+  await expect(page.getByTestId('model-part')).toHaveCount(0);
+  await fits(page);
+  await page.getByTestId('undo').click();
+  await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
+});
+
+test('Divide in two: a line drawn across a part cuts it there, and it is one step to undo (CX-36)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await page.getByTestId('model-divide').click();
+  await expect(page.getByTestId('divide-hint')).toBeVisible();
+  await page.getByTestId('divide-connector').selectOption('none');
+  await expect(page.getByTestId('divide-hint')).toContainText('Nothing joins the two pieces');
+  const box = (await page.getByTestId('parts-view').boundingBox())!, y = box.y + box.height / 2;
+  // A line beside the part, not across it: said, and nothing is cut.
+  await page.mouse.move(box.x + 40, box.y + 90);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 140, box.y + 90, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByTestId('divide-missed')).toBeVisible();
+  await expect(page.getByTestId('model-part')).toHaveCount(0);
+  await page.mouse.move(box.x + 60, y);
+  await page.mouse.down();
+  for (let k = 1; k <= 30; k++) await page.mouse.move(box.x + 60 + ((box.width - 120) * k) / 30, y);
+  await page.mouse.up();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.locator('.parts-stroke')).toHaveCount(0);
+  await fits(page);
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(0);
+  // A quick line, one move from one side to the other (two points), crosses the part as well.
+  await page.getByTestId('model-divide').click();
+  await page.mouse.move(box.x + 60, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 60, y);
+  await page.mouse.up();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
+});
