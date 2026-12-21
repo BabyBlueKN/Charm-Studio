@@ -12,7 +12,7 @@ import type { Local, Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
-import { connect, edges, triangleArea, volume, volumes } from './topology';
+import { connect, edges, triangleArea, volume, volumes, weld } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 import { wayOf } from './wayUp';
@@ -338,7 +338,11 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
         cleared.push(own(column.intersect(wedge.rest)));
       }
       const hole = cleared.length ? own(engine.Manifold.union([straight, ...cleared])) : straight;
-      const made = bodiesOf(own, own(engine.Manifold.union([o.now, peg, ...slabs]))).sort((a, b) => b.volume() - a.volume())[0]!;
+      const bodies = bodiesOf(own, own(engine.Manifold.union([o.now, peg, ...slabs]))).sort((a, b) => b.volume() - a.volume()), made = bodies[0]!;
+      // The body kept has to be the part with its connector on: none of the part may be left behind in a piece that comes loose (a peg
+      // larger than a thin part, standing apart from it, would otherwise be kept instead of the part).
+      const was = o.now.volume(), lost = own(o.now.subtract(made)).volume();
+      if (!Number.isFinite(lost) || lost > Math.min(0.05 + 0.005 * was, 0.1 * was)) return { connector: null, why: 'unsafe', supportMm3: null };
       if (!strict || sealed(stitched(read(tidy(made), o.tag)))) fit = { hole, made };
       else if (!reach) return { connector: null, why: 'unsafe', supportMm3: null };
     }
@@ -411,6 +415,16 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     // The smaller of the two that can still be left as it was cut is to blame; when neither can, this try as a whole.
     const blame = [i, k].filter((q) => parts[q]!.chosen && !leave.has(q)).sort((a, b) => done[a]!.volumeMm3 - done[b]!.volumeMm3)[0];
     throw new PartFailed(blame ?? null);
+  }
+  /* ---- no part comes apart ---- */
+  // A connector or a fill may not cut a part into more pieces than it was as cut: a ring left loose around a plug is a piece of its own.
+  const lumps = (m: Manifold | null): number => (m ? m.decompose().map(own).filter((q) => q.volume() > 0 && 2 * q.volume() > FILM_MM * q.surfaceArea()).length : 0);
+  // A part that was whole counts as at least one body: a thin part (a plate under the film limit) that a connector thickens is
+  // still one piece, not a new one.
+  const bodiesBefore = (i: number): number => { const m = solidAt(asCut, i, parts[i]!.mesh); return m && m.volume() > 0 ? Math.max(1, lumps(m)) : 0; };
+  for (let i = 0; i < parts.length; i++) {
+    if (!touched[i] || lumps(solidAt(now, i, done[i]!.mesh)) <= bodiesBefore(i)) continue;
+    throw new PartFailed(parts[i]!.chosen && !leave.has(i) ? i : null);
   }
   return { parts: done, unfilled, failed: null };
 }
@@ -536,8 +550,17 @@ function newlyShared(own: Own, a: Manifold, b: Manifold, before: readonly (reado
   let s = own(a.intersect(b));
   if (s.isEmpty()) return 0;
   const box = s.boundingBox();
-  for (const [p, q] of before) if (p && q && meet(boxOf(p), boxOf(q)) && meet(box, boxOf(p)) && meet(box, boxOf(q))) s = own(s.subtract(own(p.intersect(q))));
+  for (const [p, q] of before) if (p && q && meet(boxOf(p), boxOf(q)) && meet(box, boxOf(p)) && meet(box, boxOf(q))) s = own(s.subtract(sharedOf(own, p, q)));
   return s.volume();
+}
+/** What two solids share, worked out once: the same pair of shells is held against many pairs of parts. */
+const shared = new WeakMap<Manifold, WeakMap<Manifold, Manifold>>();
+function sharedOf(own: Own, p: Manifold, q: Manifold): Manifold {
+  let of = shared.get(p);
+  if (!of) shared.set(p, (of = new WeakMap()));
+  let s = of.get(q);
+  if (!s) of.set(q, (s = own(p.intersect(q))));
+  return s;
 }
 
 /** The box of a solid, asked of the library once: with many shells, asking again for every pair costs more than the check. */
@@ -555,6 +578,21 @@ function boxOf(s: Manifold): Box {
  * pieces touch) is as it was, and not the cut's doing: the check of the model on opening reports shells that do more than touch.
  * A part that cannot be made a solid cannot be measured, and is never taken as fine: that throws.
  */
+/**
+ * Does a part changed in place (`before` → `after`, such as an enhanced one) take up space of any of `others` that it did not take
+ * before, by more than rounding: then it would no longer go together with them.
+ */
+export function growsInto(engine: Engine, before: Local, after: Local, others: readonly Local[]): boolean {
+  return withSolids((own) => {
+    const was = solidOf(engine, own, before, []), now = solidOf(engine, own, after, []), box = boxOf(now), size = now.volume();
+    return others.some((o) => {
+      const other = solidOf(engine, own, o, []);
+      if (!meet(box, boxOf(other))) return false;
+      return newlyShared(own, now, other, [[was, other]]) > Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(size, other.volume()));
+    });
+  });
+}
+
 export function overlapping(engine: Engine, whole: Local, parts: readonly Local[]): boolean {
   return withSolids((own) => {
     const solid = (m: Local): Manifold => {
@@ -569,11 +607,11 @@ export function overlapping(engine: Engine, whole: Local, parts: readonly Local[
     // Shells sorted along x, so each is only held against those whose boxes can reach it: many small shells stay quick.
     const order = shells.map((q, i) => ({ q, box: boxOf(q), i })).sort((a, b) => a.box.min[0]! - b.box.min[0]!);
     for (let i = 0; i < order.length; i++) for (let k = i + 1; k < order.length && order[k]!.box.min[0]! < order[i]!.box.max[0]!; k++) if (meet(order[i]!.box, order[k]!.box)) before.push([order[i]!.q, order[k]!.q]);
-    let mm3 = 0;
+    // Each pair judged by itself, as after filling: slivers of rounding along many seams do not add up to a collision.
+    const volumes = solids.map((q) => q.volume());
     for (let i = 0; i < solids.length; i++) for (let k = i + 1; k < solids.length; k++) {
       if (!meet(boxOf(solids[i]!), boxOf(solids[k]!))) continue;
-      mm3 += newlyShared(own, solids[i]!, solids[k]!, before);
-      if (mm3 > OVERLAP_MM3) return true;
+      if (newlyShared(own, solids[i]!, solids[k]!, before) > Math.min(OVERLAP_MM3, OVERLAP_SHARE * Math.min(volumes[i]!, volumes[k]!))) return true;
     }
     return false;
   });
@@ -666,26 +704,23 @@ function stitched(mesh: Local): Local {
  * Whether a part is still a closed solid once it is saved: an STL keeps only where the corners of each triangle are, so points at one
  * place become one point. No triangle may have two corners at one place, and every edge must be used once each way.
  */
-function sealed(mesh: TriMesh): boolean {
+export function sealed(mesh: TriMesh): boolean {
   return !unsealedAt(mesh);
 }
 
 /** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */
-function unsealedAt({ positions: p, indices: x }: TriMesh): Vec3 | null {
-  const at = new Map<string, number>(), id = new Uint32Array(p.length / 3), edge = new Map<number, number>();
-  for (let i = 0; i < id.length; i++) {
-    const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
-    id[i] = at.get(key) ?? (at.set(key, at.size), at.size - 1);
+function unsealedAt(mesh: TriMesh): Vec3 | null {
+  // Points joined by their exact place, as an STL joins them (weld treats -0 as 0, as the file's text would).
+  const w = weld({ positions: mesh.positions, indices: mesh.indices }), at = (v: number): Vec3 => [w.positions[3 * v]!, w.positions[3 * v + 1]!, w.positions[3 * v + 2]!];
+  if (w.indices.length !== mesh.indices.length) {
+    // A triangle whose corners meet: the first one dropped.
+    let t = 0;
+    while (t < w.source.length && w.source[t] === t) t++;
+    const v = mesh.indices[3 * t]!;
+    return [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
   }
-  const n = at.size;
-  for (let t = 0; t < x.length; t += 3) {
-    const [a, b, c] = [id[x[t]!]!, id[x[t + 1]!]!, id[x[t + 2]!]!];
-    if (a === b || b === c || c === a) return [p[3 * x[t]!]!, p[3 * x[t]! + 1]!, p[3 * x[t]! + 2]!];
-    for (const [from, to] of [[a, b], [b, c], [c, a]] as const) edge.set(from * n + to, (edge.get(from * n + to) ?? 0) + 1);
-  }
-  const points = [...at.keys()];
-  for (const [key, count] of edge) if (count !== 1 || edge.get((key % n) * n + Math.floor(key / n)) !== 1) return points[Math.floor(key / n)]!.split(',').map(Number) as Vec3;
-  return null;
+  const e = edges(w.indices), h = e.open[0] ?? e.nonManifold[0] ?? e.flipped[0];
+  return h === undefined ? null : at(w.indices[h]!);
 }
 
 /** Without closed shells that have no thickness: what rounding leaves where two faces lie on each other. */

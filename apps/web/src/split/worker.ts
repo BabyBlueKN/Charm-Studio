@@ -9,8 +9,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import type { DrawnArea } from './recipe';
-import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import type { DivideSizes, DrawnArea } from './recipe';
+import { type CleanSplit, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -72,6 +72,7 @@ export interface ObjectCutData {
   unfilled?: number;
   failed?: string | null;
   /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
+  /** Colours that could not be cut out: their place in the list asked for, why, and their colour as painted. */
   skipped?: { index: number; why: string }[];
 }
 /** `room`: the other parts that were changed, by the name they had. */
@@ -252,6 +253,18 @@ async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   }
 }
 
+/** The parts of a split as they are handed on, with what filling and connecting did to each (`c`, when it was asked for). */
+function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c: CleanSplit | null): ObjectCutData['parts'] {
+  return list.map((p, i) => {
+    const name = `${key}.${i + 1}`, done = c?.parts[i];
+    parts.set(name, p.mesh);
+    return {
+      ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh),
+      ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down } }),
+    };
+  });
+}
+
 const api = {
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
@@ -406,15 +419,44 @@ const api = {
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
     const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
-    const made = (c?.parts ?? r.parts).map((p, i) => {
-      const name = `${key}.${i + 1}`, done = c?.parts[i];
-      parts.set(name, p.mesh);
-      return {
-        ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh),
-        ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down } }),
-      };
-    });
+    const made = handOn(key, c?.parts ?? r.parts, c);
+    // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
     return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+  },
+
+  /**
+   * One part in two pieces along a line drawn across it (CX-36): the cut goes straight in along `along`, the way it was looked at. The
+   * smaller piece is the one chosen and gets the connectors across the new face. Called like the parts of a split.
+   */
+  /** `sizes`: those of a saved step, so it is made again the same; without them the ones of now, given back with the parts. */
+  async divide(key: string, line: Vec3[], along: Vec3, kind: ConnectorKind, gapMm: number, sizes?: DivideSizes): Promise<ObjectCutData & { sizes: DivideSizes }> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
+    const used: DivideSizes = sizes ?? { endGapMm, aroundMm, widthsMm: [...widthsMm], overhangDeg, ...splitterDefaults.clean.sizes, insetsMm: [...splitterDefaults.clean.sizes.insetsMm] };
+    // The kind and the room around it as chosen, whatever else the sizes say.
+    const c = dividePart(engine, mesh, line, along, { fill: false, ...used, kind, gapMm });
+    if (c.parts.some((p) => !checkMesh(engine, p.mesh).ready)) throw new Error('Divided there, a piece would not be a closed solid, so nothing was cut. Draw the line a little elsewhere.');
+    const made = handOn(key, c.parts, c);
+    return Comlink.transfer({ parts: made, blocked: false, unfilled: c.unfilled, failed: c.failed, sizes: used }, made.flatMap(buffersOf));
+  },
+
+  /** Enhance (CX-36): finer triangles and a smooth surface, sharp edges and colours kept. Called like the first part of a cut. */
+  /** `others`: the other parts, which it may not grow into. */
+  async enhance(key: string, sizes: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number; levels?: number }, others: string[]): Promise<{ part: PartData; before: number; after: number; levels: number }> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    const r = enhance(mesh, { ...sizes, maxTriangles: splitterDefaults.enhance.maxTriangles });
+    if (!r.mesh && r.reason === 'unsafe') throw new Error('This part could not be enhanced without its surface folding or passing through itself, so nothing was changed. It may already be smooth enough, or have very thin places.');
+    if (!r.mesh) throw new Error(`Enhancing would give this part ${r.after.toLocaleString('en')} triangles, more than the ${splitterDefaults.enhance.maxTriangles.toLocaleString('en')} it may have. Cut it into smaller parts first, then enhance each.`);
+    // Sound means no fault that the part did not have before, not only that it can be cut.
+    const was = new Set(checkMesh(engine, mesh).issues.map((i) => i.kind)), health = checkMesh(engine, r.mesh);
+    // A file keeps only where each corner is: two points at one place become one. The part must stay closed when saved, as it was.
+    if (!health.ready || health.issues.some((i) => !was.has(i.kind)) || (sealed(mesh) && !sealed(r.mesh))) throw new Error('Enhancing did not give a sound part, so nothing was changed.');
+    if (others.length && growsInto(engine, mesh, r.mesh, others.map(part))) throw new Error('Enhanced, this part would grow into a part next to it, so nothing was changed. Enhance the model before cutting it, or this part alone after splitting it off.');
+    parts.set(`${key}.1`, r.mesh as Mesh);
+    const d = dataOf(`${key}.1`);
+    return Comlink.transfer({ part: d, before: r.before, after: r.after, levels: r.levels }, buffersOf(d));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */
