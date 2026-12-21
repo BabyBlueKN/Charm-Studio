@@ -17,6 +17,11 @@
   - **Parts that stand out could get a seat.** Only a part known to lie in the surface gets one: one that the rest, made whole, would take most of. The end of a tail, where nothing was to fill, and a part whose place could not be made whole stay as before. The tail in the tests is made exactly as without a seat again.
   - **The message could say a part got a seat and was left as cut.** Seats are now counted as the objects in the surface are, each piece by itself, so two patches of one colour count as two in both.
   - **Wording.** The line under the switch now reads "Where possible, thin patches get a flat underside to help them lie flat for printing. Not print-tested yet.": it no longer promises a printable thickness.
+- **Review 2 fixes (2026-12-21).** A second review found the five faults above fixed, and three more:
+  - **Faces that a repair had made could still be taken off a part.** A place made smooth before the split carries colour as skin does, but only triangles of the model itself were counted as skin. Now every face that can be seen counts, in every step of the seat. Faces that filling makes during this split are told apart by where they come from and are not counted.
+  - **A lip thinner than a step could hold a part unseen.** A part was pulled out in steps of 0.5 mm, so something thinner could lie between two steps. Now nothing is stepped: every face of the rest that looks back along the way out is drawn back along it as far as the part is pulled, and the part may not lie in what that fills. This holds for a seated part (all the way out) and for the connector of any part (as far as before). Where the two only touch along the seam, by a film thinner than 0.04 mm on average, that is not counted as in the way: a start value, not print-tested.
+  - **The check was slow on large models.** Only faces of the rest over what the part covers, seen along the way out, are looked at, and the rest is no longer cut up for it. What is made on the way is freed at once.
+  - **Two paths had no test of their own.** A test can now make a try fail after the seat was made, and can hand the last check of the skin a part with its skin gone: the part is made again without its seat, and comes out as without one, triangle for triangle.
 
 ## Test results
 
@@ -56,3 +61,21 @@
 - NOT TESTED - a seat that passes its own checks and then fails the final check of the parts (the part is then made again without its seat): still no test model triggers it. The new final check of the skin is on that path too.
 - NOT TESTED - the owner's turtle, or any model from a file; how long several seats take on a large model.
 - NOT TESTED in print: thickness, room and fit.
+
+### 2026-12-21 - flat seat, review 2 fixes, Windows
+
+- PASS - `npx tsc -p tsconfig.json --noEmit`.
+- PASS - `npx eslint --max-warnings 0` on the changed files.
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 311 tests in 33 files, 268 s, with other agents' tests running on the machine at the same time.
+- PASS - Chrome, from `apps/web` on port 5183: `npx playwright test --project=chrome model-split clean-split`: 37 passed, 7.0 min.
+- PASS - `node tools/fold-changes.mjs --check`.
+- The new tests (`packages/mesh/test/seat.test.ts`, "review 2"), each run on the code of review 1 first, where it failed:
+  - Repaired sides (box 30 x 16 x 30 mm made smooth on both long sides with `smoothArea`; part 10 x 16 x 11 mm of the top with a patch 16 x 0.3 x 4 mm on each side): before, a seat, and what can be seen of the part went from 450.0 to 402.0 mm2 and of the rest from 3270.0 to 3315.6 mm2, while the count of lost skin said 0; after, no seat, 450.0 and 3270.0 mm2 unchanged, with Automatic and with no connector.
+  - Lip thinner than a step (the part that is wider below its top, its side patches 0.25 mm high and 0.2 mm under the top; lifted 0.2 mm the part meets the rest by 0.72 mm3, lifted 0.5 mm by nothing): before, a seat and a plug; after, no seat and no connector ("held"), in both modes. The check by itself says held for a pull of 0.05 mm, 1 mm and all the way, and free without the side patches.
+  - Time: a round patch of 59,644 triangles in a plate of 137,042 with a post 150 mm tall beside it: free in 95 ms, and held under a beam in 293 ms (the test allows 1 s and 2 s). Before these tests did not run: the check was not open to them.
+  - A try made to fail after its seat was made: one more try without the seat; the parts are those of a split without a seat, triangle for triangle, with the same connector, one piece each; with Automatic and with no connector. Blaming no part ends the same.
+  - The last check of the skin by itself: given the finished part with all its skin gone, with one triangle in twenty gone, or the rest with the part's skin on it, the part is made again without its seat and is as without one. Skin on the rest that is none of the part's does not take the seat away.
+- Measured once, not a kept test: the check on the sizes of the review (80,232 triangles in 273,526 with a post 160 mm tall beside the patch): 50 ms for 6 mm and 48 ms all the way. The review measured 6.1 s on its model of that size.
+- NOT TESTED - the owner's turtle, or any model from a file; how long a whole split with several seats takes on a large model (only the check of the way out was timed).
+- NOT TESTED - a part cut from a model that was split, filled and connected before: whether faces that an earlier filling made count as seen there was not looked into. If they do, such a part may be refused a seat that it could have had; it cannot lose skin by that.
+- NOT TESTED in print: thickness, room, fit, and the film of 0.04 mm.
