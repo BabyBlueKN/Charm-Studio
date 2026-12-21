@@ -34,3 +34,18 @@ it('looks along the skin and the faces of cuts each on its own, so a wide one do
   expect(looked.filter(on(skin)).length).toBeGreaterThanOrEqual(25);
   expect(looked.length).toBe(75);
 });
+
+it('still looks across the skin and the faces of cuts together, as before, so a crossing seen that way is not lost', () => {
+  // The upright lies between where the skin and the faces of cuts lie, each seen on its own; only both together reach it.
+  const skin = { x0: 400, y0: 400, x1: 640, y1: 600 }, cut = { x0: 400, y0: 100, x1: 640, y1: 300 }, both = { x0: 400, y0: 100, x1: 640, y1: 600 };
+  const line: [number, number][] = [[40, 350], [960, 350]], upright = (q: [number, number]): boolean => q[0] >= 513 && q[0] <= 524;
+  expect(lookAlong(line, skin, cut).filter(upright).length).toBe(0);
+  expect(lookAlong(line, skin, cut, both).filter(upright).length).toBeGreaterThan(0);
+});
+
+it('looks at each place once when rectangles are the same, so no part gets more votes than it was seen', () => {
+  const r = { x0: 200, y0: 300, x1: 800, y1: 400 }, line: [number, number][] = [[40, 350], [960, 350]];
+  const once = lookAlong(line, r), thrice = lookAlong(line, r, r, r);
+  expect(thrice.length).toBe(once.length);
+  expect(new Set(thrice.slice(1, -1).map((q) => q.join(','))).size).toBe(thrice.length - 2);
+});

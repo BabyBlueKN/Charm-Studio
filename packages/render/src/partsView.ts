@@ -513,13 +513,14 @@ export class PartsView {
   }
 
   /** Where a part (or, for null, every part shown) lies on the screen, in pixels; null when nothing is shown or it is behind the eye. */
-  private screenRect(id: string | null, of: 'skin' | 'cut'): { x0: number; y0: number; x1: number; y1: number } | null {
+  private screenRect(id: string | null, of: 'skin' | 'cut' | 'both'): { x0: number; y0: number; x1: number; y1: number } | null {
     const box = new THREE.Box3();
     // The skin, or the faces of cuts: both are picked, each is looked along on its own, so a wide one does not thin out a narrow one.
     for (const [k, s] of this.shown) if (s.group.visible && (!id || k === id)) {
       s.group.updateMatrixWorld();
-      const g = of === 'skin' ? s.skin.geometry : s.cut.geometry;
-      if (g.getAttribute('position')?.count) box.union(boxOf(g).clone().applyMatrix4(s.group.matrixWorld));
+      for (const g of of === 'both' ? [s.skin.geometry, s.cut.geometry] : [of === 'skin' ? s.skin.geometry : s.cut.geometry]) {
+        if (g.getAttribute('position')?.count) box.union(boxOf(g).clone().applyMatrix4(s.group.matrixWorld));
+      }
     }
     if (box.isEmpty()) return null;
     const W = this.host.clientWidth, H = this.host.clientHeight;
@@ -734,7 +735,7 @@ export class PartsView {
     if (drawn.length < 2 || length < 12) return void this.events.onStrokeMissed?.();
     // Kept: at most `strokeMost` points, both ends among them, evenly by their order.
     const kept = thinOut(drawn, this.strokeMost);
-    const looked = lookAlong(drawn, this.screenRect(this.selected, 'skin'), this.screenRect(this.selected, 'cut'));
+    const looked = lookAlong(drawn, this.screenRect(this.selected, 'skin'), this.screenRect(this.selected, 'cut'), this.screenRect(this.selected, 'both'));
     const on = looked.map((q) => { const hit = this.pick(q[0], q[1]); return hit && 'part' in hit ? hit.part : hit ? this.selected : null; });
     const count = new Map<string, number>();
     for (const p of on) if (p) count.set(p, (count.get(p) ?? 0) + 1);
@@ -795,8 +796,8 @@ export function thinOut<T>(points: readonly T[], most: number): T[] {
 
 /**
  * The places on a drawn line that are looked at to see what it crosses: the two ends and PICKS places evenly along it, however few
- * points it has (a quick line has two); and, for each of `rects` given (where the part's skin, and its faces of cuts, lie on the
- * screen), PICKS more evenly along the stretches of the line inside it, so a narrow part does not fall between the places. Ends first and last.
+ * points it has (a quick line has two); and, for each of `rects` given (where the part's skin, its faces of cuts, and both together lie
+ * on the screen), PICKS more evenly along the stretches of the line inside it, each place once, so a narrow part does not fall between the places. Ends first and last.
  */
 export function lookAlong(drawn: readonly (readonly [number, number])[], ...rects: ({ x0: number; y0: number; x1: number; y1: number } | null)[]): [number, number][] {
   const along = [0];
@@ -810,7 +811,15 @@ export function lookAlong(drawn: readonly (readonly [number, number])[], ...rect
   };
   const looked = Array.from({ length: PICKS }, (_, i) => at((i * length) / (PICKS - 1)));
   for (const rect of rects) if (rect) closer(rect);
-  return looked;
+  // Each place once (rectangles that are the same give the same places): the first and last points stay where they are.
+  const seen = new Set<string>();
+  return looked.filter((q, i) => {
+    if (i === 0 || i === looked.length - 1) return true;
+    const key = `${q[0].toFixed(3)},${q[1].toFixed(3)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   function closer(rect: { x0: number; y0: number; x1: number; y1: number }): void {
     const inside: [number, number][] = [];
     for (let i = 1; i < drawn.length; i++) {
