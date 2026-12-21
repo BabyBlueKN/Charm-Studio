@@ -71,6 +71,8 @@ export interface ObjectCutData {
   /** Of filling and connecting: objects left as they were cut, as they lie in the surface; why nothing could be changed, in words. */
   unfilled?: number;
   failed?: string | null;
+  /** Of filling and connecting: a check newer than cleanup 1 held something back (`CleanSplit.safer`). */
+  safer?: boolean;
   /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
   /** Colours that could not be cut out: their place in the list asked for, why, and their colour as painted. */
   skipped?: { index: number; why: string }[];
@@ -424,7 +426,7 @@ const api = {
     const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
     const made = handOn(key, c?.parts ?? r.parts, c);
     // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
   },
 
   /**

@@ -1,6 +1,6 @@
 /** The seam of a cut along a painted edge: a round patch on a ball, painted triangle by triangle, so that its edge is a line of steps. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkCut, checkMesh, cleanSplit, clearKeeps, connect, cutColours, cutObject, loadEngine, packChoice, painted, triangleArea, volume, type CleanSizes, type Engine, type ObjectPart, type TriMesh } from '../src/index';
+import { checkCut, checkMesh, findPlaces, cleanSplit, clearKeeps, connect, cutColours, cutObject, loadEngine, packChoice, painted, triangleArea, volume, type CleanSizes, type Engine, type ObjectPart, type TriMesh } from '../src/index';
 import { box, sphere } from './shapes';
 
 let engine: Engine;
@@ -261,8 +261,10 @@ describe('a smooth seam', () => {
       if (g >= 0 && h >= 0 && g + h <= 1) return Math.hypot(...sub(d, u.map((v, k) => g * v + h * w[k]!)));
       return Math.min(toLine(q, [a, b]), toLine(q, [b, c]), toLine(q, [c, a]));
     };
-    for (const [rows, angle] of [[24, 0.6], [36, 0.25]] as const) {
-      const m = connect(sphere(R, rows)), on = patch(m, angle), smooth = cutObject(engine, m, on, undefined, null, true).parts, all = [...on.keys()];
+    // The last one (CX-35e review 2): a patch beside the pole of the ball, where many thin triangles meet at one point, so that the
+    // nearest triangle is not among the first that are reached from one triangle to the next.
+    for (const [rows, angle, axis] of [[24, 0.6, AXIS], [36, 0.25, AXIS], [36, 0.3, unit([0.3, 0.1, 1])]] as const) {
+      const m = connect(sphere(R, rows)), on = patch(m, angle, axis), smooth = cutObject(engine, m, on, undefined, null, true).parts, all = [...on.keys()];
       let moved = 0, worst = 0;
       for (const { mesh, chosen } of smooth) painted(mesh).source.forEach((s, t) => {
         if (s < 0) return;
@@ -343,6 +345,25 @@ describe('filling and connecting after a cut', () => {
     for (const q of [...solids, both]) q.delete();
   }, 60000);
 
+  // CX-35e review 2, finding 3: what the rest gains under the strip reaches the skin along the seam, and came with the colour the
+  // model had there: that of the strip, which the smooth seam had just taken off the rest.
+  it('shows no skin of the other colour after filling and connecting along a smooth seam, and the same when made again', () => {
+    const m = strip(5, 30, 1.2, 1.5), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => { const c = middle(m, t); return Number((c[0]! / 18) ** 2 + (c[1]! / 18) ** 2 + (c[2]! / 30) ** 2 > 1.004 && c[0]! > 0); });
+    const cut = cutObject(engine, m, on, undefined, null, true).parts;
+    expect(slivers(cut, on)).toBe(0);
+    /** Skin of each part that is shown as a triangle of the other side: how many triangles, and mm2. */
+    const other = (parts: readonly ObjectPart[]): [number, number][] => parts.map(({ mesh, chosen }) => painted(mesh).source.reduce<[number, number]>(([n, a], s, t) => (s >= 0 && (on[s] === 1) !== chosen ? [n + 1, a + triangleArea(mesh.positions, mesh.indices, t)] : [n, a]), [0, 0]));
+    const clean = cleanSplit(engine, m, cut, SIZES), again = cleanSplit(engine, m, cutObject(engine, m, on, undefined, null, true).parts, SIZES);
+    expect(clean.parts.map((p) => p.filled)).toEqual([true, true]);
+    expect(other(clean.parts)).toEqual([[0, 0], [0, 0]]);
+    // Each part still has skin to show, in its own colour.
+    for (const p of clean.parts) expect(p.mesh.source.filter((s) => s >= 0).length).toBeGreaterThan(100);
+    expect(again.parts.map((p) => [...p.mesh.source])).toEqual(clean.parts.map((p) => [...p.mesh.source]));
+    expect(again.parts.map((p) => [...p.mesh.positions])).toEqual(clean.parts.map((p) => [...p.mesh.positions]));
+    // A split kept with cleanup 1 is made again as it was, with that skin.
+    expect(other(cleanSplit(engine, m, cutObject(engine, m, on).parts, { ...SIZES, cleanup: 1 }).parts)[1]![0]).toBeGreaterThan(0);
+  }, 90000);
+
   // CX-35e review 1, finding 1 (put right in CX-36, kept here as the reviewer found it): a connector standing apart from a thin part
   // was larger than the part, and was kept in its place.
   it('never hands on a connector in place of a thin part: three bands of a square rod', () => {
@@ -353,8 +374,21 @@ describe('filling and connecting after a cut', () => {
     }
     const m = connect({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }), band = (from: number, to: number): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(middle(m, t)[2]! > from && middle(m, t)[2]! >= 10 && middle(m, t)[2]! <= to));
     expect(checkMesh(engine, m).ready).toBe(true);
-    const top = band(10.025, 11), cut = cutColours(engine, m, [top, band(9.99, 10.025)].map((on) => packChoice(m, on)));
+    const top = band(10.025, 11), masks = [top, band(9.99, 10.025)].map((on) => packChoice(m, on)), cut = cutColours(engine, m, masks);
+    // The masks of the review's report.
+    expect(masks).toEqual(['AgIQCA==', 'DAg=']);
     expect(cut).toHaveLength(3);
+    // CX-35e review 2, finding 4: a split kept before these checks came out otherwise then (the connector in place of the top band:
+    // 1.94 mm3, where the band has 0.68). Made again with cleanup 1 it is the band, and that it was held back by a newer check is said,
+    // so that what was done to its parts afterwards is not done to other parts than it was made for.
+    const again = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 1 });
+    expect(again.safer).toBe(true);
+    expect(again.parts[1]!.volumeMm3).toBeCloseTo(0.680625, 3);
+    // The step after it in the review's recipe, a straight cut 9 mm up, went through the connector that stood in for the band. The band
+    // itself lies above it: there is nothing to cut there, which is why the steps after such a split are held back.
+    expect(() => findPlaces(engine, again.parts[1]!.mesh, { normal: [0, 0, 1], point: [0, 0, 9] })).toThrow(/does not pass through/);
+    expect(Math.min(...again.parts[1]!.mesh.positions.filter((_, i) => i % 3 === 2))).toBeGreaterThan(10);
+    expect(cleanSplit(engine, m, cut, SIZES).safer).toBe(true);
     for (const fill of [true, false]) {
       const clean = cleanSplit(engine, m, cut, { ...SIZES, fill });
       // Whatever it did with them, each part is still where it was cut: nearly all of it lies in the part as cut.
@@ -400,6 +434,8 @@ describe('filling and connecting after a cut', () => {
   it('makes a split of before again as it was: cleanup 1 changes nothing that it did not change then', () => {
     const m = strip(5, 30, 0.8, 1.2), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => { const c = middle(m, t); return Number((c[0]! / 18) ** 2 + (c[1]! / 18) ** 2 + (c[2]! / 30) ** 2 > 1.004 && c[0]! > 0); });
     const cut = cutObject(engine, m, on).parts, old = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 1 }), now = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 2 }), usual = cleanSplit(engine, m, cut, SIZES);
+    // No newer check held anything back here: it is as it was.
+    expect([old.safer, now.safer]).toEqual([false, false]);
     expect(old.parts.map((p) => p.filled)).toEqual([false, false]);
     expect(old.parts[0]!.connectors).toEqual([]);
     expect(old.parts[0]!.why).toBe('unsafe');

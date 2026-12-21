@@ -315,12 +315,9 @@ function matches({ sure, island, islands }: Skin, mine: Uint8Array, parts: reado
   });
 }
 
-/** So many triangles away from the one it was cut from, a piece of skin looks for one of its own side. */
-const SHOWN_RINGS = 12;
-
 /**
  * For each part, what each of its triangles is shown as: the triangle of the model it was cut from, or, for skin that the seam left on the
- * other side of the edge that was chosen, the nearest triangle of the side it is on now. So a sliver between the steps and the seam has
+ * other side of the edge that was chosen, the nearest triangle of the side it is on now, of all the skin of that side on its body. So a sliver between the steps and the seam has
  * the colour of its part. An island that went to the other side as a whole, such as a speck that stays with the rest, stays as it was
  * painted. `real`: whether a triangle of the model can be shown as: not a face made by an earlier cut, which has no colour. Such a face
  * is never shown as anything else either: it stays a cut face, wherever the seam leaves it, and counts for no side. `stepped`: triangles
@@ -331,40 +328,45 @@ function shownAs(model: Local, mine: Uint8Array, hollow: Uint8Array, { island, i
   for (const { mesh, chosen } of parts) mesh.source.forEach((s, t) => {
     if (s >= 0 && !hollow[s] && real(s)) ((mine[s] === 1) === chosen ? right : wrong)[island[s]!]! += triangleArea(mesh.positions, mesh.indices, t);
   });
-  let near: Int32Array | undefined;
-  // Around a triangle of the model, ring by ring: the first triangles of the other side, and those one ring further.
-  const found = new Map<number, number[]>(), seen = new Int32Array(mine.length).fill(-1), others = (s: number): number[] => {
-    let list = found.get(s);
-    if (list) return list;
-    near ??= neighboursOf(x, p.length / 3);
-    found.set(s, (list = []));
-    seen[s] = s;
-    let ring = [s], last = SHOWN_RINGS;
-    for (let round = 0; round < last && ring.length; round++) {
-      const next: number[] = [];
-      for (const t of ring) for (let k = 0; k < 3; k++) {
-        const o = near[3 * t + k]!;
-        if (o < 0 || seen[o] === s) continue;
-        seen[o] = s;
-        next.push(o);
-        if (mine[o] !== mine[s] && !hollow[o] && real(o)) list.push(o);
+  // The skin a piece can be shown as, by side and by body of the model (what hangs together by its edges): looked through by place,
+  // so the nearest of all of it is found, however the triangles lie around the piece.
+  let lists: Map<number, number[]> | undefined, shell: Int32Array | undefined;
+  const trees = new Map<number, { tree: TriTree; from: number[] } | null>(), skinAt = (side: number, body: number): { tree: TriTree; from: number[] } | null => {
+    if (!lists) {
+      lists = new Map();
+      for (let o = 0; o < mine.length; o++) {
+        if (hollow[o] || !real(o)) continue;
+        const key = 2 * shell![o]! + mine[o]!, list = lists.get(key);
+        if (list) list.push(o);
+        else lists.set(key, [o]);
       }
-      if (list.length) last = Math.min(last, round + 2);
-      ring = next;
     }
-    return list;
+    const key = 2 * body + side;
+    let made = trees.get(key);
+    if (made === undefined) {
+      const from = lists.get(key);
+      made = from ? { tree: new TriTree(p, Uint32Array.from(from.flatMap((o) => [x[3 * o]!, x[3 * o + 1]!, x[3 * o + 2]!]))), from } : null;
+      trees.set(key, made);
+    }
+    return made;
   };
   return parts.map(({ mesh, chosen }) => {
     const { positions: q, indices: y } = mesh;
     let out: Int32Array | undefined;
     mesh.source.forEach((s, t) => {
       if (s < 0 || hollow[s] || stepped[s] || !real(s) || (mine[s] === 1) === chosen || wrong[island[s]!]! > right[island[s]!]!) return;
+      shell ??= edges(x).shell;
+      const skin = skinAt(chosen ? 1 : 0, shell[s]!);
+      if (!skin) return;
       const a = 3 * y[3 * t]!, b = 3 * y[3 * t + 1]!, c = 3 * y[3 * t + 2]!, cx = (q[a]! + q[b]! + q[c]!) / 3, cy = (q[a + 1]! + q[b + 1]! + q[c + 1]!) / 3, cz = (q[a + 2]! + q[b + 2]! + q[c + 2]!) / 3;
+      const far = skin.tree.nearest(cx, cy, cz), reach = far * (1 + 1e-6) + 1e-6;
+      if (far === Infinity) return;
+      // Which one that is: the nearest of those within reach, and of two as near the one that comes first in the model.
       let best = -1, least = Infinity;
-      for (const o of others(s)) {
-        const d = toTriangle(p, 3 * x[3 * o]!, 3 * x[3 * o + 1]!, 3 * x[3 * o + 2]!, cx, cy, cz);
-        if (d < least) [best, least] = [o, d];
-      }
+      skin.tree.query(cx - reach, cy - reach, cz - reach, cx + reach, cy + reach, cz + reach, (i) => {
+        const o = skin.from[i]!, d = toTriangle(p, 3 * x[3 * o]!, 3 * x[3 * o + 1]!, 3 * x[3 * o + 2]!, cx, cy, cz);
+        if (d < least || (d === least && o < best)) [best, least] = [o, d];
+      });
       if (best >= 0) (out ??= mesh.source.slice())[t] = best;
     });
     return out ?? mesh.source;

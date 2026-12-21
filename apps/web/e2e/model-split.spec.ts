@@ -409,6 +409,55 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
   await expect.poll(() => height(null)).toBe(0);
 });
 
+// CX-35e review 2, finding 4: a kept cut that gives other parts than it was kept with (a newer version cuts more carefully) is made,
+// and the cuts after it, which were made for the parts as they were, are not.
+test('a kept cut that comes out differently holds back the cuts after it, and they stay stored', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await cutFlat(page, 3);
+  await page.waitForTimeout(500);
+  /** The kept cuts; `first`: other volumes for what the first one made, as if it had come out otherwise then. */
+  const kept = (first: number[] | null) => page.evaluate((first) => new Promise<{ made?: number[] }[]>((done, fail) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => fail(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('recipes', 'readwrite'), all = tx.objectStore('recipes').getAll();
+      all.onsuccess = () => {
+        const k = all.result[0] as { recipe: { cuts: { made?: number[] }[] } };
+        if (first) { k.recipe.cuts[0]!.made = first; tx.objectStore('recipes').put(k); }
+        tx.oncomplete = () => { r.result.close(); done(k.recipe.cuts); };
+      };
+    };
+  }), first);
+  // Each cut is kept with the volumes of the parts it made.
+  const cuts = await kept(null);
+  expect(cuts).toHaveLength(2);
+  expect(cuts.map((c) => c.made?.length)).toEqual([2, 2]);
+  expect(cuts[0]!.made!.every((v) => v > 0)).toBe(true);
+  // As they are, they are made again: three parts and nothing to say.
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(3);
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await kept(null)).toEqual(cuts);
+  // The first one kept with other parts than it gives now.
+  const other = [cuts[0]!.made![0]! * 1.5, cuts[0]!.made![1]! * 0.5];
+  await kept(other);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-problem')).toContainText('Cut 1 of 2 came out differently from when it was made');
+  await expect(page.getByTestId('model-problem')).toContainText('They stay stored with the model');
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await page.waitForTimeout(500);
+  const after = await kept(null);
+  expect(after).toHaveLength(2);
+  expect(after[0]!.made).toEqual(other);
+});
+
 /** A blue ball of radius 50 with a red one of 20 half sunk in its top and a green one in its right side, as one closed surface. */
 function ballsObj(): string {
   const m = sphere(1, 80), v: string[] = [], f: string[] = [], bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
@@ -1172,6 +1221,16 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await on.click();
     await expect(page.getByTestId('link-state')).toContainText('Connected');
     expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ model: 'Balls', canBeCut: true, hasColours: true, stepsToUndo: 0 });
+    // CX-35e review 2, finding 1: while the user looks at a split by colour, nothing is split off from here: that kept a step with
+    // a depth that could not be read back, and named the rest.
+    await page.getByTestId('auto-colour').click();
+    await expect(page.getByTestId('colour-part')).toHaveCount(3);
+    expect(await step('split_off', { deeperMm: 5, name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by colour') });
+    expect(await step('split_off', { name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by colour') });
+    await expect(page.getByTestId('model-part')).toHaveCount(0);
+    expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ stepsToUndo: 0 });
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByTestId('colour-part')).toHaveCount(0);
     // No picture before the user says so.
     expect(await ask('splitter_views')).toMatchObject({ ok: false, text: expect.stringContaining('has not allowed pictures') });
     expect(await ask('splitter_save')).toMatchObject({ ok: false });

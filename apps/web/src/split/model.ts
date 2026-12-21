@@ -13,7 +13,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { CLEANUP, cleanAsk, defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, madeOf, madeOtherwise, splitStep, defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, skippedWords } from './clean';
@@ -250,6 +250,19 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
         placeSoon();
         return layLater();
+      }
+      if (cameOutOtherwise && i + 1 < r.cuts.length) {
+        // The steps after it were made for the parts as they were: on other parts they would cut something else, or nothing.
+        remaking = 0;
+        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently from when it was made, because cutting is more careful in this version. The cuts after it were made for the parts as they were, so they are missing here. They stay stored with the model until you cut, undo or change its size.` });
+        placeSoon();
+        return layLater();
+      }
+      if (cameOutOtherwise) {
+        // Nothing comes after it: it is kept as it is now, and that is said once.
+        const n = get().now;
+        set({ now: { ...n, cuts: [...n.cuts.slice(0, -1), { ...n.cuts.at(-1)!, made: madeNow }] } });
+        toast('The last cut came out a little differently from when it was made, because cutting is more careful in this version. Have a look at its parts.', 'warning', 10000);
       }
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
@@ -541,8 +554,7 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
   try {
     const masks = s.choice.groups?.slice(1).map((g) => g.object);
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
-    const more = clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm: s.pegs.gapMm }, cleanup: CLEANUP } : depthMm > 0 ? { deeper: { depthMm, gapMm: s.pegs.gapMm } } : {};
-    await make({ part, object, ...more, ...(masks && { smoothSeam }) }, 0, (stage, attempt) => {
+    await make(splitStep(part, object, clean, depthMm, s.pegs.gapMm, smoothSeam), 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
     }, s.choice.limit);
     if (me !== session) return;
@@ -799,6 +811,8 @@ export async function repairModel(aroundMm: number, fit: boolean): Promise<void>
 
 const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`);
 
+/** Of the step made last, while kept steps are made again: it gave other parts than it was kept with (`madeOtherwise`); and what it made now. */
+let cameOutOtherwise = false, madeNow: number[] = [];
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
 async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
@@ -807,7 +821,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
   const taken = new Set(get().past.concat(from).flatMap((s) => (s.parts.length > 1 ? s.parts.map((p) => p.number) : [])));
   let next = Math.max(0, ...taken);
-  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false;
+  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step || 'divide' in step) {
@@ -817,6 +831,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage))));
     const { parts, blocked, unfilled, failed, skipped } = r;
     if (me !== session) return null;
+    safer = 'safer' in r && r.safer === true;
     // A divide is kept with the sizes its connector was made with, so it is made again the same.
     stored = 'divide' in step && 'sizes' in r ? { ...step, divide: { ...step.divide, sizes: r.sizes as DivideSizes } } : step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
@@ -882,6 +897,13 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       return partOf(d, way, ++next);
     });
   }
+  // Kept with what it made, so that it shows when it comes out otherwise another day. Made again and otherwise: what it was kept with
+  // stays, so that it shows the next time too, as long as the steps after it wait.
+  const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
+  cameOutOtherwise = again && madeOtherwise(step, volumes, safer);
+  madeNow = madeOf(volumes);
+  const { made: _was, ...plain } = stored, kept = cameOutOtherwise ? step.made : again ? (step.made ?? madeNow) : madeNow;
+  stored = { ...plain, ...(kept && { made: kept }) } as CutStep;
   const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, now = { parts: [...from.parts.slice(0, i).map(others), ...made, ...from.parts.slice(i + 1).map(others)], cuts: [...from.cuts, stored] };
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);

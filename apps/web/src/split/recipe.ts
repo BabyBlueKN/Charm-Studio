@@ -69,7 +69,35 @@ const DIVIDE_SIZE_RANGE: Record<(typeof DIVIDE_SIZE_KEYS)[number], [number, numb
 /** The most a saved Enhance may ask for, whatever the settings are now: the worker still refuses one with too many triangles. */
 const ENHANCE_MOST = { levels: 6, fits: 20 };
 export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number }; sizes?: DivideSizes } }
-export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | EnhanceStep | DivideStep;
+export type CutStep = (StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | EnhanceStep | DivideStep) & {
+  /**
+   * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
+   * made again (a newer version may cut otherwise). Then the steps after it, made for the parts as they were, are not made. Missing
+   * in recipes from before 2026-12-21.
+   */
+  made?: number[];
+};
+/** The volumes of the parts a step made, as they are kept with it. */
+export const madeOf = (volumesMm3: readonly number[]): number[] => volumesMm3.map((v) => Math.round(v * 1e4) / 1e4);
+/** Whether a step made again gave the parts it gave when it was kept: as many, each of the same volume but for rounding. */
+export const sameMade = (made: readonly number[], volumesMm3: readonly number[]): boolean => made.length === volumesMm3.length && made.every((v, i) => Math.abs(v - volumesMm3[i]!) <= 1e-3 + 1e-4 * v);
+/**
+ * Whether a kept step, made again, came out otherwise than when it was kept. With the volumes it was kept with: by those. Without (a
+ * recipe from before): when a check that is newer than the step held something back (`CleanSplit.safer`), which it did not then.
+ */
+export const madeOtherwise = (step: CutStep, volumesMm3: readonly number[], safer: boolean): boolean => (step.made ? !sameMade(step.made, volumesMm3) : safer);
+/**
+ * The step of a split as it is kept. A split by colour (a list of masks) is never deeper: it is filled and connected, or as cut.
+ * `clean`: fill and connector as asked; `depthMm`: of one object, how much of the inside goes along.
+ */
+export function splitStep(part: string, object: string | string[], clean: { fill: boolean; connector: ConnectorChoice } | undefined, depthMm: number, gapMm: number, smoothSeam: boolean): ObjectStep {
+  const colours = Array.isArray(object);
+  return {
+    part, object,
+    ...(clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm }, cleanup: CLEANUP } : depthMm > 0 && !colours ? { deeper: { depthMm, gapMm } } : {}),
+    ...(colours && { smoothSeam }),
+  };
+}
 export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
 export const defaultRecipe = (o: Opened): Recipe => {
@@ -136,9 +164,12 @@ export function readRecipe(raw: unknown): Recipe | null {
     return (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
   };
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
-  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'enhance', 'divide'] as const;
+  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'enhance', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
+    // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged.
+    if (!('object' in c) && SPLIT_ONLY.some((k) => k in c)) return false;
+    if (c.made !== undefined && !(Array.isArray(c.made) && c.made.length > 0 && c.made.length <= 10000 && c.made.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0))) return false;
     return 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;

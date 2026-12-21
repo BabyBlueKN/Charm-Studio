@@ -26,6 +26,19 @@
 - Switched on in the app: "Smooth seams between colours", a tick box in the list of a split by colour, on for a new split (`splitterDefaults.clean.smoothSeam`). The step keeps `smoothSeam` (yes or no) and is made again with it; a kept split by colour without it is made again as before, without. Splitting off a chosen object is unchanged. NOT TESTED in print.
 - The claim that was here, that saved colour cuts do not change with `smoothSeam` off, was wrong for splits that are filled or connected. Corrected below.
 
+### Review 2 fixes (CX-35e, Codex review of 64002ff, 2026-12-21)
+
+- High, the assistant could keep a split by colour that cannot be read back: with a list of colours on the screen, `split_off` through MCP kept the colours with a depth (`deeper`), which `readRecipe` refuses, so the model opened again without its cuts; without a depth it named the rest. Now `split_off` is refused while a split by colour is being looked at ("It has to be made or cancelled in the app first"), and the step of a split is built in one place (`splitStep` in recipe.ts) that never gives a split by colour a depth.
+- Medium, the nearest triangle (finding 3 of review 1) was still looked for from one triangle to the next, and only one ring past the first found: beside the pole of a ball, where many thin triangles meet, a piece was shown as a triangle 10.1 mm away with one 0.1 mm away. `shownAs` now looks by place through all the skin of the right side on the same body of the model (a tree of triangles per side and body, made only where a piece needs it).
+- Medium, filling brought the other colour back along a smooth seam: what the rest gains under an object reaches the skin of the model along the seam and came with the skin as the model had it there, that of the object (raised strip 5 x 30 x 1.2: 118 triangles, 0.118 mm2). With cleanup 2 the rest now shows no skin of an object that it did not show as it was cut: such a triangle is shown as the nearest skin of the rest as cut (`ownSkin` in cleanSplit.ts). Cleanup 1 is unchanged.
+- Medium, a split kept before the checks of CX-36 can come out otherwise even with cleanup 1 (the rod of review 1: its top band was kept as its connector, 1.94 mm3; it is the band now, 0.68 mm3), and the steps after it would then be made on other parts. The checks stay. Two things find it:
+  - Every step is now kept with the volumes of the parts it made (`made`, mm3). Made again, a step that gives another number of parts or other volumes (beyond 0.001 mm3 + 0.01 %) came out otherwise.
+  - A step from before has no volumes kept. For it `cleanSplit` says when one of the newer checks held something back (`CleanSplit.safer`: a connector that would have stood in for its part, or cut a part into more pieces), which it did not then.
+  - Either way the step is made as it comes out now, the steps after it are not made, and the model says so: "Cut 1 of 2 came out differently from when it was made, because cutting is more careful in this version. The cuts after it were made for the parts as they were, so they are missing here. They stay stored with the model until you cut, undo or change its size." When it is the last step, it is kept as it is now and a message says so once.
+  - A step from before whose result changed for another reason than those two checks is not found. OUTSTANDING.
+- Low, `readRecipe` took `smoothSeam` and `cleanup` on steps that are no split off (a straight cut with `smoothSeam: 1, cleanup: 300`). Refused now on every other kind of step.
+- Review 2's note on finding 2 of review 1 stands: `uncapped` checks the number of hollows and their space together, not each hollow by itself. OUTSTANDING.
+
 ## Test results
 
 ### Smooth seam of a colour cut (2026-12-20, automated, packages/mesh/test/colourSeam.test.ts)
@@ -105,3 +118,22 @@ Made-up models only. Each new test of the geometry was run with its fix taken ou
 - `npx vitest run packages/mesh apps/web/src/split packages/render`: 33 files, 318 tests: 316 passed, 2 failed on time only while other agents ran tests on the same machine (enhance.test.ts "a ball of 90 000 triangles in under a second and a half", rough.test.ts "400 000 triangles in a few seconds"; neither is touched by this change). Those two files alone right after: 26 of 26 PASS (4.6 s).
 - `npx playwright test --project=chrome model-split clean-split` (port 5182): 36 of 37 passed (7.8 min); the one that failed was the step added here to clean-split.spec.ts, which named a kept model by a test id that two models had. With the model named, `clean-split` again: 2 of 2 PASS (53 s), among them a patch split by colour with smooth seams, filled and connected, made again after a reload with the same connector and the same volumes.
 - NOT TESTED: a smooth seam on the owner's models or any real painted model in the app (the browser test uses three painted balls); how the seams print; a split by colour with a smooth seam made again after closing and opening the model, other than the one patch in clean-split.spec.ts; time of a split by colour in the app with smooth seams on a large model (the geometry test on 398,160 triangles asks for no more than 1.25 times and passes).
+
+### Review 2 fixes (2026-12-21, automated)
+
+Made-up models only. Each new test of the geometry was run with its fix taken out again and failed, as it should.
+
+| Finding | Test | With the fix | With the fix taken out |
+|---|---|---|---|
+| High, colours kept with a depth | recipe.test.ts: `splitStep` gives a split by colour no depth, and what it gives is read back after being written as text; e2e/model-split.spec.ts (assistant): with the list of colours open `split_off` is refused with and without a depth, nothing is cut, no step is kept | PASS | not run this way (`splitStep` and the refusal are new) |
+| Medium, nearest triangle at the pole | colourSeam.test.ts: ball of 5,040 triangles, patch of 0.3 rad around [0.3, 0.1, 1], added to the test that works the nearest out apart | PASS (within 0.01 mm) | FAIL (10.14 mm further than the nearest) |
+| Medium, other colour after filling | colourSeam.test.ts: strip 5 x 30 x 1.2, smooth seam, filled and connected: skin of the other colour on each part; made again: the same points and the same colours | 0 triangles, 0 mm2: PASS | 118 triangles, 0.1176 mm2 on the rest: FAIL |
+| Medium, a kept step that comes out otherwise | colourSeam.test.ts: the rod with the review's masks (`AgIQCA==`, `DAg=`), cleanup 1: `safer` is true, the top band has 0.68 mm3, and the straight cut 9 mm up of the review's second step does not pass through it; the strip of review 1: `safer` false. recipe.test.ts: `madeOtherwise` by kept volumes and, without them, by `safer`; `made` is read back and refused when damaged | PASS | not run this way (new) |
+| the same, in Chrome | e2e/model-split.spec.ts: a box cut twice keeps the volumes of each cut and opens again with three parts and nothing said; with other volumes written into the first cut it opens with two parts, says "Cut 1 of 2 came out differently…", and both cuts stay stored | PASS | |
+| Low, misplaced fields | recipe.test.ts: straight, divide, repair and base steps with `smoothSeam` or `cleanup` are refused, without them read | PASS | |
+
+- Wrong-side skin of the two balls is asked to be exactly 0 by the tests as before, and is. The 16 strips were not swept again: nothing in this round changes whether a strip is filled or connected (the four strip tests pass).
+- `npx tsc -p tsconfig.json --noEmit`: PASS. `npx eslint --max-warnings 0` on the changed files: PASS. `node tools/fold-changes.mjs --check`: PASS.
+- `npx vitest run packages/mesh apps/web/src/split packages/render`: 33 files, 322 tests, PASS (151 s).
+- `npx playwright test --project=chrome model-split clean-split` (port 5182), one whole pass on this commit: 38 of 38 passed (7.4 min).
+- NOT TESTED: a real recipe kept by the app before 2026-12-21 that comes out otherwise (the Chrome test writes other volumes into a new one; the rod is tested in the geometry, not through the app); the assistant refusal with a real MCP client other than the test's; the owner's models; time of the wider search for the nearest triangle on a large model other than the 398,160 triangle test (limit 1.25 times, passes).

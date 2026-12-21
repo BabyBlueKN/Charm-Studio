@@ -13,7 +13,7 @@ import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
 import { connect, edges, triangleArea, volume, volumes, weld } from './topology';
-import { TriTree } from './tree';
+import { toTriangle, TriTree } from './tree';
 import { MeshError, painted, type TriMesh, type Vec3 } from './types';
 import { wayOf } from './wayUp';
 
@@ -94,6 +94,12 @@ export interface CleanSplit {
   unfilled: number;
   /** Why nothing was changed at all, in words for the user. */
   failed: string | null;
+  /**
+   * A check that came after cleanup 1 (2026-12-20) left a connector out or a part as cut: a connector that would have been kept in
+   * place of its part, or one that would have cut a part into more pieces. A split kept before those checks came out otherwise then,
+   * so what was done to its parts afterwards may not fit them now.
+   */
+  safer: boolean;
 }
 
 /** A face lies on one made by an earlier cut when it is this near to it, mm. */
@@ -132,7 +138,8 @@ export type CleanSeam = (attempt: number, left: ReadonlySet<number>) => number |
 export function cleanSplit(engine: Engine, whole: Local, cut: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null, seam?: CleanSeam): CleanSplit {
   // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
   const parts = cut.map((p) => (p.mesh.shown ? { ...p, mesh: painted(p.mesh) } : p));
-  const plain = (failed: string | null): CleanSplit => ({ parts: parts.map((p) => ({ ...p, filled: false, connectors: [], why: p.chosen ? (failed ? 'unsafe' : 'off') : null, supportMm3: null, down: null })), unfilled: 0, failed });
+  const plain = (failed: string | null): CleanSplit => ({ parts: parts.map((p) => ({ ...p, filled: false, connectors: [], why: p.chosen ? (failed ? 'unsafe' : 'off') : null, supportMm3: null, down: null })), unfilled: 0, failed, safer });
+  let safer = false;
   if (!sizes.fill && sizes.kind === 'none') return plain(null);
   // First all of it. If that does not pass its checks: without connectors. If that does not either: the parts as they were cut.
   // Each try costs as much as the first: on a large model minutes. So there are at most this many.
@@ -146,11 +153,12 @@ export function cleanSplit(engine: Engine, whole: Local, cut: readonly ObjectPar
         const forced = seam?.(++attempt, leave);
         if (forced !== undefined) throw new PartFailed(forced);
         const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours, leave));
-        return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
+        return { ...made, safer: safer || made.safer, ...(kind !== sizes.kind && { parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) }) };
       } catch (e) {
         if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
         // Whatever went wrong, the split itself stays.
         why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
+        if (e instanceof PartFailed && e.safer) safer = true;
         if (--tries <= 0) return plain(why);
         if (!(e instanceof PartFailed) || e.part === null || leave.has(e.part)) break;
         leave.add(e.part);
@@ -176,12 +184,13 @@ const TRIES = 3;
 
 /** Filling and connecting made a part that did not pass its checks; `part`: the chosen part to blame, or null when none can be. */
 class PartFailed extends MeshError {
-  constructor(readonly part: number | null) {
+  constructor(readonly part: number | null, /** By a check that came after cleanup 1 (`CleanSplit.safer`). */ readonly safer = false) {
     super('cut-failed', 'Filling and connecting did not pass its checks.');
   }
 }
 
 function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>): CleanSplit {
+  let safer = false;
   const tags: Tag[] = [], solid = (m: Local): Manifold => solidOf(engine, own, m, tags), tagged = (m: Local): [Manifold, Tag] => [solid(m), tags.at(-1)!];
   // A split kept before the newest cleanup is made again as it was then.
   const fine = (sizes.cleanup ?? CLEANUP) >= 2, stitched = (m: Local): Local => stitch(m, fine);
@@ -393,7 +402,10 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
       // The body kept has to be the part with its connector on: none of the part may be left behind in a piece that comes loose (a peg
       // larger than a thin part, standing apart from it, would otherwise be kept instead of the part).
       const was = o.now.volume(), lost = own(o.now.subtract(made)).volume();
-      if (!Number.isFinite(lost) || lost > Math.min(0.05 + 0.005 * was, 0.1 * was)) return { connector: null, why: 'unsafe', supportMm3: null };
+      if (!Number.isFinite(lost) || lost > Math.min(0.05 + 0.005 * was, 0.1 * was)) {
+        safer = true;
+        return { connector: null, why: 'unsafe', supportMm3: null };
+      }
       const closed = !strict || sealed(stitched(read(tidy(made), o.tag)));
       if (closed && (!reach || holds(hole))) fit = { hole, made };
       else if (!reach) return { connector: null, why: 'unsafe', supportMm3: null };
@@ -419,7 +431,10 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     const changed = i === rest ? base !== B0 : p.chosen ? mine.some((k) => objects[k]!.now !== objects[k]!.was) : !!others[i];
     // Bodies of one part that came to touch, once filled, are one solid: side by side in a file they would share edges.
     // Only what was a closed solid as it was cut can be asked to stay one: a part that the cut left with a flaw is handed on as before.
-    const was = changed && sealed(stitched(p.mesh)), raw = !changed ? p.mesh : i === rest ? read(tidy(base)) : p.chosen ? (mine.length === 1 ? read(tidy(objects[mine[0]!]!.now), objects[mine[0]!]!.tag) : read(tidy(own(engine.Manifold.union(mine.map((k) => objects[k]!.now)))), objects[mine[0]!]!.tag)) : read(tidy(others[i]!.solid), others[i]!.tag), mesh = was ? stitched(raw) : raw;
+    const was = changed && sealed(stitched(p.mesh)), raw = !changed ? p.mesh : i === rest ? read(tidy(base)) : p.chosen ? (mine.length === 1 ? read(tidy(objects[mine[0]!]!.now), objects[mine[0]!]!.tag) : read(tidy(own(engine.Manifold.union(mine.map((k) => objects[k]!.now)))), objects[mine[0]!]!.tag)) : read(tidy(others[i]!.solid), others[i]!.tag), closed = was ? stitched(raw) : raw;
+    // What the rest gained reaches the skin of the model along the seam, and there it comes with the skin as the model had it: that
+    // of the object. The rest shows none of an object's skin that it did not show as it was cut (cleanup 2).
+    const mesh = changed && fine && i === rest ? ownSkin(closed, p.mesh, parts.filter((q) => q.chosen).map((q) => q.mesh)) : closed;
     if (changed) {
       const check = checkMesh(engine, mesh), at = check.ready ? (was ? unsealedAt(mesh) : null) : (check.issues[0]?.at[0] ?? null);
       if (!check.ready || at) {
@@ -476,9 +491,9 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   const bodiesBefore = (i: number): number => { const m = solidAt(asCut, i, parts[i]!.mesh); return m && m.volume() > 0 ? Math.max(1, lumps(m)) : 0; };
   for (let i = 0; i < parts.length; i++) {
     if (!touched[i] || lumps(solidAt(now, i, done[i]!.mesh)) <= bodiesBefore(i)) continue;
-    throw new PartFailed(parts[i]!.chosen && !leave.has(i) ? i : null);
+    throw new PartFailed(parts[i]!.chosen && !leave.has(i) ? i : null, true);
   }
-  return { parts: done, unfilled, failed: null };
+  return { parts: done, unfilled, failed: null, safer };
 }
 
 /**
@@ -752,6 +767,32 @@ function stitch(mesh: Local, caps: boolean): Local {
   const keep = [...source.keys()].filter((t) => !gone[t]);
   const made = { positions: Float32Array.from(points), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!) };
   return (caps && uncapped(made)) || made;
+}
+
+/**
+ * A part made anew, showing only skin of its own: a triangle that is shown as one that `asCut` (the part as it was cut) did not show
+ * and one of `others` did, is shown as the skin of `asCut` nearest to it instead. The same mesh when there is none such.
+ */
+function ownSkin(mesh: Local, asCut: Local, others: readonly Local[]): Local {
+  const mine = new Set<number>(), theirs = new Set<number>();
+  for (const s of asCut.source) if (s >= 0) mine.add(s);
+  for (const o of others) for (const s of o.source) if (s >= 0 && !mine.has(s)) theirs.add(s);
+  if (!mesh.source.some((s) => theirs.has(s))) return mesh;
+  const from = [...asCut.source.keys()].filter((t) => asCut.source[t]! >= 0);
+  if (!from.length) return mesh;
+  const { positions: q, indices: y } = asCut, tree = new TriTree(q, Uint32Array.from(from.flatMap((t) => [y[3 * t]!, y[3 * t + 1]!, y[3 * t + 2]!]))), { positions: p, indices: x } = mesh;
+  const source = mesh.source.map((s, t) => {
+    if (!theirs.has(s)) return s;
+    const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], cx = (p[a]! + p[b]! + p[c]!) / 3, cy = (p[a + 1]! + p[b + 1]! + p[c + 1]!) / 3, cz = (p[a + 2]! + p[b + 2]! + p[c + 2]!) / 3;
+    const far = tree.nearest(cx, cy, cz), reach = far * (1 + 1e-6) + 1e-6;
+    let best = -1, least = Infinity;
+    tree.query(cx - reach, cy - reach, cz - reach, cx + reach, cy + reach, cz + reach, (i) => {
+      const o = from[i]!, d = toTriangle(q, 3 * y[3 * o]!, 3 * y[3 * o + 1]!, 3 * y[3 * o + 2]!, cx, cy, cz);
+      if (d < least || (d === least && o < best)) [best, least] = [o, d];
+    });
+    return best < 0 ? s : asCut.source[best]!;
+  });
+  return { ...mesh, source };
 }
 
 /** Points nearer than this are at one place, and a triangle lower than this over its longest side has its three on one line: what rounding leaves, mm. */
