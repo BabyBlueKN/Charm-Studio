@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, planCuts, smoothOutline, triangleArea, withoutHoles, wrapped, type Engine, type Vec3 } from '../src';
+import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, naturalParts, planCuts, smoothOutline, triangleArea, withoutHoles, wrapped, type Engine, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -135,6 +135,48 @@ describe('slivers of a smoothed outline', () => {
     const areaOf = (ts: Iterable<number>): number => { let a = 0; for (const t of ts) a += triangleArea(b.positions, b.indices, t); return a; };
     // Nothing given to the main colour is a large piece: the lobe, if the smoothing left it out, stays.
     expect(areaOf(area!.slivers!.toMain)).toBeLessThan(10);
+  });
+});
+
+describe('parts of a multicolour area', () => {
+  const cube = () => partOf(engine.Manifold.cube([40, 40, 40]).refine(40)), all = { ...sizes, leastPatchMm2: 2 };
+  it('also offers each colour of a large area with the smaller pieces it touches, such as a shell with its rim', () => {
+    // On top: a plate of colour 2 on each side of a strip of colour 3.
+    const b = cube(), paint = paintBy(b, (c) => (c[2] > 40 - 1e-3 ? (Math.abs(c[0] - 20) < 2 ? 3 : 2) : 1));
+    const found = colourCandidates(b, paint, all).map((c) => ({ left: [...c.triangles.keys()].filter((t) => c.triangles[t] && mid(b, t)[0] < 18).length, strip: [...c.triangles.keys()].filter((t) => c.triangles[t] && Math.abs(mid(b, t)[0] - 20) < 2).length, right: [...c.triangles.keys()].filter((t) => c.triangles[t] && mid(b, t)[0] > 22).length }));
+    // The whole top, and each plate with the strip.
+    expect(found.some((f) => f.left && f.strip && f.right)).toBe(true);
+    expect(found.some((f) => f.left && f.strip && !f.right)).toBe(true);
+    expect(found.some((f) => !f.left && f.strip && f.right)).toBe(true);
+  });
+  it('gives a small area the rim beside it in another hue, such as the silver rim of an eye, but not shading', () => {
+    const b = cube(), r = (c: Vec3): number => Math.hypot(c[0] - 20, c[1] - 20), top = (c: Vec3): boolean => c[2] > 40 - 1e-3;
+    const paint = paintBy(b, (c) => (top(c) && r(c) < 5 ? 2 : 1)), rim = (c: Vec3): boolean => top(c) && r(c) >= 5 && r(c) < 6.5;
+    // A grey rim on a blue head, the head shaded darker towards one side.
+    const colour = (t: number): [number, number, number] => { const c = mid(b, t), shade = 0.6 + 0.4 * (c[0] / 40); return rim(c) ? [160, 185, 190] : [105 * shade, 184 * shade, 204 * shade]; };
+    const [eye] = colourCandidates(b, paint, all, colour), ring = [...paint.keys()].filter((t) => { const c = mid(b, t); return top(c) && r(c) > 5.3 && r(c) < 6.2; });
+    expect(ring.filter((t) => eye!.triangles[t]).length).toBeGreaterThan(0.8 * ring.length);
+    expect([...eye!.triangles.keys()].filter((t) => eye!.triangles[t] && r(mid(b, t)) > 7.5).length).toBe(0);
+    // With only shading beside it, nothing is added.
+    const [plain] = colourCandidates(b, paint, all, (t) => { const c = mid(b, t), shade = 0.6 + 0.4 * (c[0] / 40); return [105 * shade, 184 * shade, 204 * shade]; });
+    expect([...plain!.triangles.keys()].filter((t) => plain!.triangles[t] && r(mid(b, t)) > 6.5).length).toBe(0);
+  });
+});
+
+describe('natural parts', () => {
+  it('takes every limb, an eye on a limb, and a shell of its own colour, but not a patch of the main colour', () => {
+    const b = partOf(engine.Manifold.cube([40, 40, 40]).refine(40)), n = b.indices.length / 3;
+    const mask = (f: (c: Vec3) => boolean): Uint8Array => Uint8Array.from({ length: n }, (_, t) => Number(f(mid(b, t))));
+    const top = (c: Vec3): boolean => c[2] > 30, eye = (c: Vec3): boolean => c[2] > 32 && c[2] < 36 && c[1] < 1e-3 && c[0] > 18 && c[0] < 22;
+    const back = (c: Vec3): boolean => c[1] > 40 - 1e-3, patch = (c: Vec3): boolean => c[0] < 1e-3 && c[2] < 20;
+    const paint = paintBy(b, (c) => (eye(c) ? 3 : back(c) && !top(c) ? 2 : 1));
+    const cands = [
+      { kind: 'limb' as const, name: 'head', triangles: mask(top), plane: { normal: [0, 0, 1] as Vec3, point: [20, 20, 30] as Vec3 } },
+      { kind: 'colour' as const, name: 'eye', triangles: mask(eye) },
+      { kind: 'colour' as const, name: 'shell', triangles: mask((c) => back(c) && !top(c)) },
+      { kind: 'colour' as const, name: 'patch', triangles: mask(patch) },
+    ];
+    expect([...naturalParts(b, cands, paint, { smallShare: 0.03, inlayShare: 0.9, shellMainShare: 0.05 })].sort()).toEqual([0, 1, 2]);
   });
 });
 

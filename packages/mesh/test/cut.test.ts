@@ -28,9 +28,11 @@ const code = (f: () => unknown): string => {
 
 describe('cutAtPlane', () => {
   it('keeps a loose speck with the part beside it, not as a part of its own', () => {
-    const r = cutAtPlane(engine, join(box(10, 20, 30), box(0.5, 0.5, 0.5, 12, 5, 20)), level(12));
+    const r = cutAtPlane(engine, join(box(10, 20, 30), box(0.5, 0.5, 0.5, 10.3, 5, 20)), level(12));
     expect(r.parts).toHaveLength(2);
     expect(r.parts.reduce((s, p) => s + p.volumeMm3, 0)).toBeCloseTo(6000.125, 2);
+    // Far from every part, it is a part of its own.
+    expect(cutAtPlane(engine, join(box(10, 20, 30), box(0.5, 0.5, 0.5, 30, 5, 20)), level(12)).parts).toHaveLength(3);
   });
   it('cuts a box into exact parts', () => {
     const r = cutAtPlane(engine, box(10, 20, 30), level(12));

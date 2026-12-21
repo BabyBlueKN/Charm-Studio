@@ -1230,6 +1230,7 @@ export function planWhy(i: PlanItemData): string {
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
+  if (i.why === 'natural' && i.chosen) return `A part of its own: it comes off along a joint or a colour line${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
   if (!bits.length) bits.push('it prints better on its own');
   return bits.join(', ');

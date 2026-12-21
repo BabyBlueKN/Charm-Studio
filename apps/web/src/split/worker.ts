@@ -679,7 +679,9 @@ const api = {
     for (let t = 0; t < n; t++) total += triangleArea(mesh.positions, mesh.indices, t);
     const candidates: PartCandidate[] = [];
     const sizes = { ...D.wayUp, ...D.autoSplit, ...D.partPlan, leastPatchMm2: D.project.leastPatchMm2 };
-    if (paint) candidates.push(...colourCandidates(mesh, paint, sizes));
+    // The colour of each triangle as in the file, for the rim of small areas such as the silver edge of an eye.
+    const own = (t: number): [number, number, number] | null => { const f = mesh.source[t]!; return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
+    if (paint) candidates.push(...colourCandidates(mesh, paint, sizes, own));
     const limbs = findLimbs(mesh, D.limbs);
     for (const l of limbs) {
       // Two of a kind on opposite sides, two arms or two legs, are a pair.

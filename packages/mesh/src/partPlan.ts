@@ -39,6 +39,19 @@ export interface PlanSizes extends SplitSizes {
   /** An area whose faces turn more than this between two groups, each at least `turnShare` of it, is cut in two where it turns, degrees. */
   turnDeg: number;
   turnShare: number;
+  /** A small area (under `smallShare` of the part) takes in what lies within this of its edge in a hue unlike the hue around it, such as the silver rim of an eye, mm. */
+  rimMm: number;
+  /** How unlike: distance between hues (colour over brightness), 0 to about 0.8. */
+  rimHue: number;
+  /**
+   * Natural parts first (owner, 2026-12-21): the plan always takes each limb, each small area lying at least `inlayShare` on one limb
+   * (eyes and mouth on a head), and each large area of its own colour with at most `shellMainShare` of the main colour in it (a shell),
+   * largest first, none half on one already taken. The estimates then add what else pays.
+   */
+  natural: boolean;
+  inlayShare: number;
+  shellMainShare: number;
+  smallShare: number;
   /** A straight cut through the whole part may be planned to print better, not only to fit. Off: such a seam looks unnatural. */
   straightToo?: boolean;
   /** How thick an area of colour is taken to be, to judge how it prints, mm. */
@@ -61,7 +74,8 @@ export interface PartCandidate {
 export interface PartIdea {
   kind: 'plane' | 'limb' | 'colour';
   name: string;
-  why: 'size' | 'support' | 'colours';
+  /** `natural`: a part the figure is made of, taken whatever the estimates say (owner, 2026-12-21). */
+  why: 'size' | 'support' | 'colours' | 'natural';
   plane?: Plane;
   triangles?: Uint8Array;
   /** What printing the part costs now, and its pieces after the cut, in mm3 of support: estimates. */
@@ -120,7 +134,7 @@ export function colourChanges({ positions: p, indices: x }: TriMesh, paint: Uint
  * largest. Each outline is smoothed (`outlineMm`); the slivers that leaves, under `leastPatchMm2`, take the colour around them when the parts
  * are saved, and are given with it so that the plan counts them so.
  */
-export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare'>): PartCandidate[] {
+export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare' | 'rimMm' | 'rimHue' | 'smallShare'>, rgb?: (t: number) => readonly [number, number, number] | null): PartCandidate[] {
   const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   let all = 0;
   for (let t = 0; t < n; t++) all += triangleArea(p, x, t);
@@ -143,11 +157,18 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
       }
     }
     if (sum >= sizes.leastAreaMm2 && sum <= sizes.mostAreaShare * all) found.push({ triangles: todo, area: sum });
+    // A large area of several colours, such as a shell with its rim, can also come off by parts: each piece of one colour with the smaller
+    // pieces it touches, such as the back of a shell with its white edge, leaving the front plates on the body.
+    if (sum > sizes.smallShare * all) found.push(...piecesOf(mesh, paint, near, todo).filter((q) => q.area >= sizes.leastAreaMm2 && q.area < sum - 1e-6 && q.area <= sizes.mostAreaShare * all));
   }
-  return found.sort((a, b) => b.area - a.area).slice(0, sizes.mostAreas).flatMap(({ triangles }) => {
+  return found.sort((a, b) => b.area - a.area).slice(0, sizes.mostAreas).flatMap(({ triangles, area }) => {
     const raw = new Uint8Array(n);
     for (const t of triangles) raw[t] = 1;
-    const whole = withoutHoles(mesh, smoothOutline(mesh, raw, sizes.outlineMm, near), near), colour = mainColour(mesh, paint, raw, main);
+    const smooth = smoothOutline(mesh, raw, sizes.outlineMm, near);
+    // A small area, such as an eye, also takes a rim beside it in another hue, which the palette gave the main colour: its silver rim.
+    // After the smoothing, which would take a thin rim away again; its own edge is a line between colours.
+    if (rgb && area < sizes.smallShare * all) withRim(mesh, smooth, paint, rgb, near, sizes.rimMm, sizes.rimHue);
+    const whole = withoutHoles(mesh, smooth, near), colour = mainColour(mesh, paint, raw, main);
     // Left on the rest, of the area's colours: what is small takes the main colour.
     const toMain = small(mesh, near, (t) => !!raw[t] && !mask(t), sizes.leastPatchMm2);
     function mask(t: number): boolean { return !!whole[t]; }
@@ -234,6 +255,114 @@ export function withoutHoles({ positions: p, indices: x }: TriMesh, on: Uint8Arr
     if (!open && touches && sum < most) for (const u of group) out[u] = 1;
   }
   return out;
+}
+
+/**
+ * The candidates the figure is made of, by index, as `PlanSizes.natural` says: every limb, the small areas on a limb (eyes, a mouth), and the
+ * large areas of their own colour (a shell), largest first and none half on one already taken.
+ */
+export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[], paint: Uint8Array | null, sizes: Pick<PlanSizes, 'smallShare' | 'inlayShare' | 'shellMainShare'>): Set<number> {
+  const { positions: p, indices: x } = part, n = x.length / 3, main = paint ? mainColour(part, paint) : -1;
+  let all = 0;
+  for (let t = 0; t < n; t++) all += triangleArea(p, x, t);
+  const out = new Set<number>(), areas = candidates.map((c) => areaOf(p, x, c.triangles));
+  const share = (a: Uint8Array, b: Uint8Array, of: number): number => {
+    let both = 0;
+    for (let t = 0; t < n; t++) if (a[t] && b[t]) both += triangleArea(p, x, t);
+    return of > 0 ? both / of : 0;
+  };
+  candidates.forEach((c, i) => { if (c.kind === 'limb') out.add(i); });
+  const limbs = [...out];
+  const order = candidates.map((_, i) => i).filter((i) => candidates[i]!.kind === 'colour').sort((a, b) => areas[b]! - areas[a]!), shells: number[] = [];
+  for (const i of order) {
+    const c = candidates[i]!, area = areas[i]!;
+    if (area < sizes.smallShare * all) {
+      if (limbs.some((l) => share(c.triangles, candidates[l]!.triangles, area) >= sizes.inlayShare)) out.add(i);
+      continue;
+    }
+    let ofMain = 0;
+    if (paint && main >= 0) for (let t = 0; t < n; t++) if (c.triangles[t] && paint[t] === main) ofMain += triangleArea(p, x, t);
+    if (ofMain > sizes.shellMainShare * area || shells.some((j) => share(c.triangles, candidates[j]!.triangles, area) >= 0.5)) continue;
+    shells.push(i);
+    out.add(i);
+  }
+  return out;
+}
+
+/** Of an area, each joined piece of one colour with the smaller pieces it touches. */
+function piecesOf({ positions: p, indices: x }: TriMesh, paint: Uint8Array, near: Int32Array, area: readonly number[]): { triangles: number[]; area: number }[] {
+  const id = new Map<number, number>(), lists: number[][] = [], sums: number[] = [], inside = new Uint8Array(x.length / 3);
+  for (const t of area) inside[t] = 1;
+  for (const t of area) {
+    if (id.has(t)) continue;
+    const k = lists.length, todo = [t];
+    let sum = 0;
+    id.set(t, k);
+    for (let i = 0; i < todo.length; i++) {
+      const u = todo[i]!;
+      sum += triangleArea(p, x, u);
+      for (let j = 0; j < 3; j++) {
+        const o = near[3 * u + j]!;
+        if (o >= 0 && !id.has(o) && paint[o] === paint[t] && inside[o]) { id.set(o, k); todo.push(o); }
+      }
+    }
+    lists.push(todo);
+    sums.push(sum);
+  }
+  if (lists.length < 2) return [];
+  const touch = lists.map(() => new Set<number>());
+  for (const t of area) for (let j = 0; j < 3; j++) { const o = near[3 * t + j]!, a = id.get(t)!, b = o >= 0 ? id.get(o) : undefined; if (b !== undefined && b !== a) touch[a]!.add(b); }
+  return lists.flatMap((own, k) => {
+    const with_ = [...touch[k]!].filter((o) => sums[o]! < sums[k]!);
+    return with_.length ? [{ triangles: [...own, ...with_.flatMap((o) => lists[o]!)], area: sums[k]! + with_.reduce((s, o) => s + sums[o]!, 0) }] : [];
+  });
+}
+
+/**
+ * Adds to `on`, in place, what lies within `rimMm` of it in a hue unlike the hue just around it (the median over a band from `rimMm` to twice
+ * that outside), joined to it through such triangles: the silver rim and white light of an eye, which the palette took for the head's colour.
+ * Hue is the colour with its brightness taken out, so shading does not count; `contrast` is the least distance in it, 0 to about 0.8.
+ */
+function withRim({ positions: p, indices: x }: TriMesh, on: Uint8Array, paint: Uint8Array, rgb: (t: number) => readonly [number, number, number] | null, near: Int32Array, rimMm: number, contrast: number): void {
+  const n = x.length / 3, mid = (t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+  const hue = (t: number): Vec3 | null => {
+    const c = rgb(t), sum = c ? c[0] + c[1] + c[2] : 0;
+    return c && sum > 30 ? [c[0] / sum, c[1] / sum, c[2] / sum] : null;
+  };
+  // How far outside the area, over the surface, out to twice `rimMm`.
+  const far = new Map<number, number>(), todo: number[] = [];
+  for (let t = 0; t < n; t++) if (on[t]) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !on[o] && !far.has(o)) { far.set(o, 0); todo.push(o); } }
+  for (let i = 0; i < todo.length; i++) {
+    const u = todo[i]!, d = far.get(u)!, c = mid(u);
+    for (let k = 0; k < 3; k++) {
+      const o = near[3 * u + k]!;
+      if (o < 0 || on[o]) continue;
+      const e = mid(o), step = d + Math.hypot(e[0] - c[0], e[1] - c[1], e[2] - c[2]);
+      if (step > 2 * rimMm || (far.has(o) && far.get(o)! <= step)) continue;
+      if (!far.has(o)) todo.push(o);
+      far.set(o, step);
+    }
+  }
+  const band: [number[], number[], number[]] = [[], [], []];
+  for (const [t, d] of far) {
+    const h = d >= rimMm ? hue(t) : null;
+    if (h) for (let k = 0; k < 3; k++) band[k]!.push(h[k]!);
+  }
+  if (band[0].length < 8) return;
+  const local = band.map((v) => v.sort((a, b) => a - b)[v.length >> 1]!);
+  const unlike = (t: number): boolean => {
+    const h = paint[t] !== 255 && (far.get(t) ?? Infinity) < rimMm ? hue(t) : null;
+    return !!h && Math.hypot(h[0] - local[0]!, h[1] - local[1]!, h[2] - local[2]!) > contrast;
+  };
+  const grow = [...far.keys()].filter((t) => unlike(t) && [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && on[o]; }));
+  for (const t of grow) on[t] = 1;
+  for (let i = 0; i < grow.length; i++) {
+    const u = grow[i]!;
+    for (let k = 0; k < 3; k++) {
+      const o = near[3 * u + k]!;
+      if (o >= 0 && !on[o] && unlike(o)) { on[o] = 1; grow.push(o); }
+    }
+  }
 }
 
 /** The area of the largest joined piece of `on`, mm2. */
@@ -524,11 +653,15 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
       return out;
     };
     const none = total([]), all = [...pieces.map((_, k) => k), ...(across ? [ACROSS] : [])];
+    // The parts the figure is made of are in every plan; the search only adds or leaves out the others.
+    const naturalOf = sizes.natural ? naturalParts(part, candidates, paint, sizes) : new Set<number>();
+    const fixed = pieces.map((q, k) => (naturalOf.has(candidates.indexOf(q.c)) ? k : -1)).filter((k) => k >= 0);
     // The search leaves room for saying afterwards what each one adds: two plans each.
     const budget = Math.max(2, sizes.mostTries - 2 * all.length - 2);
     // What goes in or out of the plan in one move: a candidate, or a mirrored pair of them.
     const moves: number[][] = [], paired = new Map<string, number[]>();
     for (const k of all) {
+      if (fixed.includes(k)) continue;
       const pair = k === ACROSS ? undefined : pieces[k]!.c.pair;
       if (pair === undefined) moves.push([k]);
       else if (paired.has(pair)) paired.get(pair)!.push(k);
@@ -551,15 +684,15 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
         now = total(take);
       }
     };
-    const fromAll = search(all), fromNone = search([]);
+    const fromAll = search(all), fromNone = search(fixed);
     const take = total(fromAll).cost <= total(fromNone).cost ? fromAll : fromNone, now = total(take);
     const least = Math.max(sizes.leastSavedMm3, sizes.leastSavedShare * none.cost);
-    const pays = none.cost - now.cost > least, plan = pays ? take : [];
+    const pays = fixed.length > 0 || none.cost - now.cost > least, plan = pays ? take : [];
     const ideas: PartIdea[] = all.map((k) => {
       // What this one adds to the rest of the plan, or would add to it.
-      const m = moves.find((g) => g.includes(k))!, chosen = plan.includes(k);
+      const m = moves.find((g) => g.includes(k)) ?? [k], chosen = plan.includes(k);
       const [a, b] = chosen ? [total(plan.filter((j) => !m.includes(j))), total(plan)] : [total(plan), total([...plan, ...m].sort((x, y) => x - y))], q = k === ACROSS ? null : pieces[k]!;
-      const why = a.changes - b.changes > (sizes.supportShare * (a.support - b.support)) / sizes.changeMm3 ? 'colours' as const : 'support' as const;
+      const why = fixed.includes(k) ? 'natural' as const : a.changes - b.changes > (sizes.supportShare * (a.support - b.support)) / sizes.changeMm3 ? 'colours' as const : 'support' as const;
       const common = { chosen, why, beforeMm3: a.cost, afterMm3: b.cost, gainMm3: a.cost - b.cost, supportBeforeMm3: a.support, supportAfterMm3: b.support, changesBefore: a.changes, changesAfter: b.changes };
       return q ? { kind: q.c.kind, name: q.c.name, ...(q.c.plane && { plane: q.c.plane }), ...(q.c.pair && { pair: q.c.pair }), triangles: q.c.triangles, ...common } : { kind: 'plane' as const, name: '', plane: across!.plane, ...common };
     });

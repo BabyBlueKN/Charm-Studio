@@ -168,12 +168,23 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
   const sideOf = (l: (typeof local)[number]): -1 | 0 | 1 => (l.members.every((q) => q.side === 'above') ? 1 : l.members.every((q) => q.side === 'below') ? -1 : 0);
   const reached = local.filter((l) => l.members.some((q) => q.places.length)).sort((a, b) => volume(b.mesh) - volume(a.mesh));
   // A loose speck that the plane does not touch, such as a stray shell in a generated model, is no part of its own: it stays with the largest
-  // part on its side, as it was in the model before.
-  const specks = new Set(reached.length ? local.filter((l) => !reached.includes(l) && Math.abs(volume(l.mesh)) < SPECK_MM3) : []);
-  for (const l of specks) {
+  // part on its side when it lies beside it, as it was in the model before. One far from every part stays a part of its own.
+  const box = (m: TriMesh): [Vec3, Vec3] => {
+    const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < m.positions.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k]!, m.positions[i]!); hi[k] = Math.max(hi[k]!, m.positions[i]!); }
+    return [lo, hi];
+  };
+  const beside = (a: TriMesh, b: TriMesh): boolean => {
+    const [al, ah] = box(a), [bl, bh] = box(b);
+    return [0, 1, 2].every((k) => al[k]! <= bh[k]! + SPECK_NEAR_MM && bl[k]! <= ah[k]! + SPECK_NEAR_MM);
+  };
+  const specks = new Map<(typeof local)[number], (typeof local)[number]>();
+  for (const l of reached.length ? local : []) {
+    if (reached.includes(l) || Math.abs(volume(l.mesh)) >= SPECK_MM3) continue;
     const to = reached.find((r) => r.members.some((q) => q.side === l.members[0]!.side)) ?? reached[0]!;
-    to.mesh = concat([to.mesh, l.mesh]);
+    if (beside(l.mesh, to.mesh)) specks.set(l, to);
   }
+  for (const [l, to] of specks) to.mesh = concat([to.mesh, l.mesh]);
   const parts = local
     .filter((l) => !specks.has(l))
     .map((l): CutPart => {
@@ -203,6 +214,8 @@ function unit({ normal, point }: Plane): UnitPlane {
 
 /** A loose body smaller than this is not a part of its own, mm3. */
 const SPECK_MM3 = 1;
+/** ...when it lies within this of that part's box, mm. */
+const SPECK_NEAR_MM = 1;
 
 /** Something that begins or ends this close to the plane makes the answer depend on rounding, also in files with two decimals. */
 const CLOSE = 0.009;
