@@ -28,8 +28,8 @@ class StandIn:
     def info(self):
         return {"model": "stand-in", "revision": "test", "loaded": True}
 
-    def generate(self, data, options):
-        self.calls.append((data, options))
+    def generate(self, data, options, views=None):
+        self.calls.append((data, options, views))
         settings = pipeline.check_options(options)
         if data == b"bad":
             raise pipeline.PictureError("The picture could not be read")
@@ -81,7 +81,17 @@ class Gateway(unittest.TestCase):
         self.assertEqual(self.call(f"/jobs/{job_id}/model.glb"), (200, GLB))
         # Sent once, then gone.
         self.assertEqual(self.call(f"/jobs/{job_id}/model.glb")[0], 404)
-        self.assertEqual(self.generator.calls, [(b"png", {"heightMm": 80})])
+        self.assertEqual(self.generator.calls, [(b"png", {"heightMm": 80}, {})])
+
+    def test_extra_views_reach_the_generator_and_only_known_ones(self):
+        back = base64.b64encode(b"back").decode()
+        code, body = self.call("/jobs", {"image": "cG5n", "views": {"back": back, "left": back}})
+        self.assertEqual(code, 202)
+        self.assertEqual(self.wait(json.loads(body)["id"])["status"], "done")
+        self.assertEqual(self.generator.calls[-1][2], {"back": b"back", "left": b"back"})
+        self.assertEqual(self.call("/jobs", {"image": "cG5n", "views": {"top": back}})[0], 400)
+        self.assertEqual(self.call("/jobs", {"image": "cG5n", "views": {"back": "not base64!"}})[0], 400)
+        self.assertEqual(self.call("/jobs", {"image": "cG5n", "views": ["back"]})[0], 400)
 
     def test_every_route_needs_the_token(self):
         for path in ("/health", "/jobs/x"):
@@ -141,6 +151,8 @@ class Gateway(unittest.TestCase):
         self.assertEqual((fast["steps"], fast["detail"], fast["faces"]), (5, 256, 60000))
         self.assertEqual(pipeline.check_options({"quality": "fast", "faces": 90000})["faces"], 90000)
         self.assertEqual(pipeline.check_options({"tries": 3})["tries"], 3)
+        self.assertTrue(pipeline.check_options({})["project"])
+        self.assertFalse(pipeline.check_options({"project": False})["project"])
         for bad in ({"heightMm": 600}, {"faces": 10}, {"detail": 100}, {"seed": -1}, {"colour": True}, {"quality": "ultra"}, {"tries": 0}, {"tries": 9}):
             with self.assertRaises(pipeline.PictureError):
                 pipeline.check_options(bad)
@@ -183,6 +195,140 @@ class LikenessTest(unittest.TestCase):
         self.assertEqual(out.getpixel((60, 60)), (10, 200, 30))
         with self.assertRaises(pipeline.PictureError):
             pipeline.triposg_input(Image.new("RGBA", (10, 10), (0, 0, 0, 0)))
+
+
+def textured_box(size=64):
+    """A 2 x 2 x 0.5 box centred at 0 with its own corner of a size x size texture per side
+    (3 x 2 tiles), painted dark grey, as a generated model would come."""
+    import numpy as np
+    import trimesh
+    from PIL import Image
+    from trimesh.visual.material import PBRMaterial
+    from trimesh.visual.texture import TextureVisuals
+
+    half = np.array([1.0, 1.0, 0.25])
+    vertices, faces, uvs = [], [], []
+    sides = [(2, 1), (2, -1), (0, 1), (0, -1), (1, 1), (1, -1)]  # +Z (front), -Z, +X, -X, +Y, -Y
+    for tile, (axis, sign) in enumerate(sides):
+        u_axis, v_axis = [a for a in range(3) if a != axis]
+        corners = []
+        for du, dv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            p = np.zeros(3)
+            p[axis], p[u_axis], p[v_axis] = sign * half[axis], du * half[u_axis], dv * half[v_axis]
+            corners.append(p)
+        n = len(vertices)
+        vertices += corners
+        a, b = (n, n + 1, n + 2), (n, n + 2, n + 3)
+        # Outward winding.
+        normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
+        if normal[axis] * sign < 0:
+            a, b = a[::-1], b[::-1]
+        faces += [a, b]
+        col, row = tile % 3, tile // 3
+        for du, dv in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            uvs.append(((col + 0.1 + 0.8 * du) / 3, 1 - (row + 0.1 + 0.8 * (1 - dv)) / 2))
+    mesh = trimesh.Trimesh(np.array(vertices), np.array(faces), process=False)
+    # Subdivide so the texel lookup has small triangles, keeping the UVs.
+    for _ in range(4):
+        v, f = mesh.vertices, mesh.faces
+        uv = np.array(uvs)
+        new_v, new_f, new_uv = list(v), [], list(uv)
+        mids = {}
+        def mid(i, j):
+            key = (min(i, j), max(i, j))
+            if key not in mids:
+                mids[key] = len(new_v)
+                new_v.append((v[i] + v[j]) / 2)
+                new_uv.append((uv[i] + uv[j]) / 2)
+            return mids[key]
+        for i, j, k in f:
+            a, b, c = mid(i, j), mid(j, k), mid(k, i)
+            new_f += [(i, a, c), (a, j, b), (c, b, k), (a, b, c)]
+        mesh = trimesh.Trimesh(np.array(new_v), np.array(new_f), process=False)
+        uvs = new_uv
+    texture = Image.new("RGB", (size, size), (40, 40, 40))
+    mesh.visual = TextureVisuals(uv=np.array(uvs), material=PBRMaterial(baseColorTexture=texture))
+    return mesh
+
+
+@unittest.skipUnless(all(importlib.util.find_spec(m) for m in ("numpy", "PIL", "scipy", "trimesh")), "needs numpy, Pillow, scipy, trimesh")
+class ProjectTest(unittest.TestCase):
+    def setUp(self):
+        import project
+
+        self.project = project
+
+    def front_picture(self, left=(1, 0, 0), right=(0, 0, 1)):
+        import numpy as np
+
+        picture = np.zeros((120, 120, 4))
+        picture[10:110, 10:60] = (*left, 1)  # the character's right side is on the viewer's left
+        picture[10:110, 60:110] = (*right, 1)
+        return picture
+
+    def colour_at(self, mesh, point, normal):
+        """Texture colour of the texel nearest to `point` on the side facing `normal`."""
+        import numpy as np
+
+        covered, position, normals = self.project.texels(mesh, 256)
+        texture = self.project.base_texture(mesh)
+        rows, cols = np.nonzero(covered)
+        facing = normals @ np.asarray(normal, float) > 0.9
+        index = np.argmin(np.linalg.norm(position - point, axis=1) + (~facing) * 100)
+        return texture[rows[index], cols[index]]
+
+    def test_front_picture_lands_on_the_front_and_its_colours_fill_the_back(self):
+        import numpy as np
+
+        mesh = textured_box()
+        report = self.project.project_views(mesh, {"front": self.front_picture()}, size=256)
+        self.assertTrue(report["projected"])
+        self.assertEqual(report["facing"], "-Z")  # camera looks along -Z: the model faces +Z
+        self.assertGreater(report["views"]["front"]["outline"], 0.95)
+        np.testing.assert_allclose(self.colour_at(mesh, [-0.5, 0, 0.25], [0, 0, 1]), [1, 0, 0], atol=0.05)
+        np.testing.assert_allclose(self.colour_at(mesh, [0.5, 0, 0.25], [0, 0, 1]), [0, 0, 1], atol=0.05)
+        # The back is not in the picture: its one grey paint colour stood for red and blue on the
+        # front, so it takes their mix, no longer the generated dark grey.
+        back = self.colour_at(mesh, [-0.8, 0, -0.25], [0, 0, -1])
+        self.assertGreater(min(back[0], back[2]), 0.3)
+        self.assertLess(back[1], 0.2)
+        material = mesh.visual.material
+        self.assertEqual(material.metallicFactor, 0.0)
+
+    def test_back_picture_wins_on_the_back(self):
+        import numpy as np
+
+        mesh = textured_box()
+        green = np.zeros((120, 120, 4))
+        green[10:110, 10:110] = (0, 1, 0, 1)
+        report = self.project.project_views(mesh, {"front": self.front_picture(), "back": green}, size=256)
+        self.assertTrue(report["views"]["back"]["used"])
+        np.testing.assert_allclose(self.colour_at(mesh, [0, 0, -0.25], [0, 0, -1]), [0, 1, 0], atol=0.05)
+
+    def test_a_picture_that_does_not_fit_is_not_used(self):
+        import numpy as np
+
+        mesh = textured_box()
+        before = np.array(self.project.base_texture(mesh))
+        thin = np.zeros((120, 120, 4))
+        thin[0:120, 55:65] = (1, 0, 0, 1)
+        report = self.project.project_views(mesh, {"front": thin}, size=64)
+        self.assertFalse(report["projected"])
+        self.assertFalse(report["views"]["front"]["used"])
+        np.testing.assert_array_equal(self.project.base_texture(mesh), before)
+        with self.assertRaises(ValueError):
+            self.project.project_views(mesh, {"back": thin})
+
+    def test_rasterize_covers_each_pixel_once_with_the_nearest_triangle(self):
+        import numpy as np
+
+        near = [[0, 0], [10, 0], [0, 10]]
+        tri = np.array([near, [[0, 0], [10, 0], [10, 10]]], float)
+        face, bary, zbuf = self.project.rasterize(tri, 10, 10, depth=np.array([[1.0, 1, 1], [0.5, 0.5, 0.5]]))
+        self.assertEqual(face[1, 8], 1)  # only the second covers it
+        self.assertEqual(face[8, 1], 0)  # only the first
+        self.assertEqual(face[2, 3], 1)  # both: the nearer wins
+        np.testing.assert_allclose(bary[face >= 0].sum(-1), 1, atol=1e-5)
 
 
 if __name__ == "__main__":

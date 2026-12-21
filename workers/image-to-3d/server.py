@@ -4,7 +4,8 @@ Why a Pod gateway: the owner reaches RunPod only through the RunPod MCP tools (O
 and those tools cannot carry megabytes of picture or model. The Pod's own HTTPS proxy can, with a
 bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_TO_3D.md.
 
-    POST /jobs                {"image": "<base64>", "options": {...}}  -> 202 {"id": "..."}
+    POST /jobs                {"image": "<base64>", "options": {...}, "views": {"back"|"left"|"right": "<base64>"}}
+                              -> 202 {"id": "..."}; views are optional extra pictures for the colours
     GET  /jobs/<id>           -> {"status": "queued|working|done|failed", ...}
     GET  /jobs/<id>/model.glb -> the model once; it is deleted after it is sent
     GET  /health              -> {"model", "revision", "loaded", "busy"}
@@ -33,7 +34,8 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MAX_BODY = 21_000_000  # 15 MB picture as base64 plus room for options
+MAX_BODY = 4 * 21_000_000  # up to four 15 MB pictures as base64 plus room for options
+VIEW_NAMES = ("back", "left", "right")
 BOX_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]{0,80}\.(glb|png|jpg|json|txt)$")
 RESULT_TTL = 1800
 MAX_JOBS = 8
@@ -61,13 +63,14 @@ class State:
         with self.lock:
             return any(j["status"] in ("queued", "working") for j in self.jobs.values())
 
-    def submit(self, picture: bytes, options: dict) -> str:
+    def submit(self, picture: bytes, options: dict, views: dict | None = None) -> str:
         with self.lock:
             self.expire()
             if len(self.jobs) >= MAX_JOBS:
                 raise OverflowError
             job_id = uuid.uuid4().hex
-            self.jobs[job_id] = {"status": "queued", "picture": picture, "options": options, "made": time.monotonic()}
+            self.jobs[job_id] = {"status": "queued", "picture": picture, "options": options, "views": views or {},
+                                 "made": time.monotonic()}
         self.waiting.put(job_id)
         return job_id
 
@@ -84,9 +87,9 @@ class State:
                 if not job:
                     continue
                 job["status"], job["began"] = "working", time.monotonic()
-                picture, options = job.pop("picture"), job.pop("options")
+                picture, options, views = job.pop("picture"), job.pop("options"), job.pop("views")
             try:
-                glb, info = self.generator.generate(picture, options)
+                glb, info = self.generator.generate(picture, options, views)
                 result = {"status": "done", "glb": glb, "info": info}
             except ValueError as error:  # PictureError: a message for the user
                 result = {"status": "failed", "error": str(error)}
@@ -220,12 +223,16 @@ def make_handler(state: State):
                 body = json.loads(self.rfile.read(length))
                 picture = base64.b64decode(body["image"], validate=True)
                 options = body.get("options", {})
-                if not isinstance(options, dict):
+                views = body.get("views", {})
+                if not isinstance(options, dict) or not isinstance(views, dict):
                     raise TypeError
+                if set(views) - set(VIEW_NAMES):
+                    return self.reply(400, {"error": "extra views are back, left and right"})
+                views = {name: base64.b64decode(data, validate=True) for name, data in views.items()}
             except (ValueError, KeyError, TypeError, binascii.Error):
                 return self.reply(400, {"error": "send JSON with image as base64"})
             try:
-                job_id = state.submit(picture, options)
+                job_id = state.submit(picture, options, views)
             except OverflowError:
                 return self.reply(429, {"error": "too many jobs"})
             self.reply(202, {"id": job_id})

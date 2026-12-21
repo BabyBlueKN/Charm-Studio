@@ -6,6 +6,7 @@ A picture becomes a coloured GLB (metres, Y up, standing on the ground, as tall 
 |---|---|
 | `pipeline.py` | Loads the shape and paint models once per quality; picture to GLB |
 | `server.py` | Private gateway for a Pod: bearer token, one job at a time, nothing kept or logged, removes its Pod when idle |
+| `project.py` | Lays the owner's own picture (and optional back, left and right pictures) onto the painted model's colours; CPU only, about 20 to 50 s. Also a command: `python project.py model.glb front.png out.glb [--back b.png] [--left l.png] [--right r.png]` |
 | `handler.py` | The same pipeline as a RunPod Serverless queue worker (for a hosted proxy later) |
 | `install.sh` | Installs Hunyuan3D-2 and TripoSG at pinned commits and builds their CUDA parts |
 | `start.sh` | Pod start command on the stock `runpod/pytorch` image: fetches this folder at one commit, installs once into `/workspace`, runs the gateway |

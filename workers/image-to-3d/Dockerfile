@@ -6,6 +6,6 @@ ENV PYTHONUNBUFFERED=1 HF_HOME=/runpod-volume/charm-image-to-3d/hf U2NET_HOME=/r
 WORKDIR /app
 COPY requirements.txt install.sh ./
 RUN bash install.sh /opt/Hunyuan3D-2 /opt/TripoSG
-COPY pipeline.py server.py handler.py ./
+COPY pipeline.py project.py server.py handler.py ./
 # Serverless by default; a Pod overrides the command with: python server.py
 CMD ["python", "-u", "handler.py"]

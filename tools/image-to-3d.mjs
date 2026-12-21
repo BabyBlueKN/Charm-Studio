@@ -8,6 +8,9 @@
 //   node tools/image-to-3d.mjs connect <pod id> <token>
 //       Remembers the Pod for this computer in ~/.charm-studio/image-to-3d.json (never in the repo).
 //   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|full|fast] [--tries 1-8] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
+//                                  [--back <picture>] [--left <picture>] [--right <picture>] [--no-project]
+//   The picture's own colours are laid onto the model (--no-project keeps only the paint model's);
+//   --back, --left and --right add pictures of the same character from those sides.
 //       Sends the picture, waits, saves the GLB and prints the timings as JSON.
 //
 // The GLB is in metres, Y up, standing on the ground and as tall as asked, so the 3D Editor opens
@@ -20,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 export const PICTURE_TYPES = { png: 'PNG', jpg: 'JPEG', jpeg: 'JPEG', webp: 'WebP' };
 const MAX_PICTURE = 15_000_000;
+const VIEW_NAMES = ['back', 'left', 'right'];
 const MAX_MODEL = 300_000_000;
 const settingsFile = () => process.env.CHARM_I23D_SETTINGS || join(homedir(), '.charm-studio', 'image-to-3d.json');
 
@@ -54,6 +58,7 @@ export function readOptions(args) {
     else if (flag === '--detail') options.detail = number();
     else if (flag === '--seed') options.seed = number();
     else if (flag === '--no-colour') options.texture = false;
+    else if (flag === '--no-project') options.project = false;
     else if (flag === '--tries') {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 8) throw new Error('--tries is 1 to 8');
@@ -74,9 +79,14 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Sends one picture and returns the GLB and what the gateway reported. `send` is fetch (tests pass
  * their own); `wait` is how long to wait in all, including loading the models on a fresh Pod.
  */
-export async function makeModel(gateway, picture, options = {}, { send = fetch, wait = 30 * 60_000, poll = 3000, now = Date.now } = {}) {
+export async function makeModel(gateway, picture, options = {}, { send = fetch, wait = 30 * 60_000, poll = 3000, now = Date.now, views = {} } = {}) {
   const { url, token } = checkGateway(gateway);
   if (!picture.length || picture.length > MAX_PICTURE) throw new Error('The picture must be at most 15 MB');
+  for (const [name, view] of Object.entries(views)) {
+    if (!VIEW_NAMES.includes(name)) throw new Error('Extra views are back, left and right');
+    if (!view.length || view.length > MAX_PICTURE) throw new Error(`The ${name} picture must be at most 15 MB`);
+  }
+  const extra = Object.fromEntries(Object.entries(views).map(([name, view]) => [name, Buffer.from(view).toString('base64')]));
   const headers = { Authorization: 'Bearer ' + token };
   const call = async (path, init = {}) => {
     const response = await send(url + path, { redirect: 'error', referrerPolicy: 'no-referrer', ...init, headers: { ...headers, ...init.headers }, signal: AbortSignal.timeout(90_000) });
@@ -84,7 +94,7 @@ export async function makeModel(gateway, picture, options = {}, { send = fetch, 
     return response;
   };
   const began = now();
-  const posted = await call('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: Buffer.from(picture).toString('base64'), options }) });
+  const posted = await call('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: Buffer.from(picture).toString('base64'), options, ...(Object.keys(extra).length ? { views: extra } : {}) }) });
   const { id, error } = await posted.json();
   if (posted.status !== 202 || typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) throw new Error(error || `The gateway refused the picture (${posted.status})`);
   for (;;) {
@@ -125,8 +135,18 @@ async function main([command, ...args]) {
     if (!pictureFile || !out || !out.toLowerCase().endsWith('.glb')) throw new Error('Usage: make <picture> <model.glb> [options]');
     const kind = /\.([a-z]+)$/i.exec(pictureFile)?.[1]?.toLowerCase();
     if (!kind || !(kind in PICTURE_TYPES)) throw new Error('Choose a PNG, JPEG or WebP picture');
+    const views = {};
+    const others = [];
+    for (let i = 0; i < rest.length; i++) {
+      const name = /^--(back|left|right)$/.exec(rest[i])?.[1];
+      if (!name) { others.push(rest[i]); continue; }
+      const file = rest[++i];
+      const type = /\.([a-z]+)$/i.exec(file ?? '')?.[1]?.toLowerCase();
+      if (!type || !(type in PICTURE_TYPES)) throw new Error(`Choose a PNG, JPEG or WebP picture for --${name}`);
+      views[name] = readFileSync(file);
+    }
     const gateway = { url: process.env.CHARM_I23D_URL, token: process.env.CHARM_I23D_TOKEN };
-    const result = await makeModel(gateway.url ? gateway : saved(), readFileSync(pictureFile), readOptions(rest));
+    const result = await makeModel(gateway.url ? gateway : saved(), readFileSync(pictureFile), readOptions(others), { views });
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, result.glb);
     return console.log(JSON.stringify({ saved: out, bytes: result.glb.length, seconds: result.seconds, totalSeconds: result.totalSeconds, ...result.info }, null, 2));

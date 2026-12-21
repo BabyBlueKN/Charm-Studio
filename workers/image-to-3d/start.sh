@@ -10,7 +10,7 @@ ROOT="${CHARM_ROOT:-/workspace/charm-image-to-3d}"
 APP="$ROOT/app-$CHARM_REV"
 mkdir -p "$APP" "$ROOT/hf" "$ROOT/u2net"
 export HF_HOME="$ROOT/hf" U2NET_HOME="$ROOT/u2net" PYTHONUNBUFFERED=1
-for f in pipeline.py server.py handler.py install.sh requirements.txt; do
+for f in pipeline.py project.py server.py handler.py install.sh requirements.txt; do
   curl -fsSL "https://raw.githubusercontent.com/BabyBlueKN/Charm-Studio/$CHARM_REV/workers/image-to-3d/$f" -o "$APP/$f"
 done
 if [ -n "${CHARM_BOX:-}" ]; then  # the model comparison scripts, only when comparing

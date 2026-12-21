@@ -49,7 +49,7 @@ class PictureError(ValueError):
 
 def check_options(options: dict) -> dict:
     """Bounded, typed options. Unknown keys are refused so a typo is not silently ignored."""
-    allowed = {"heightMm", "texture", "seed", "faces", "detail", "quality", "tries"}
+    allowed = {"heightMm", "texture", "seed", "faces", "detail", "quality", "tries", "project"}
     unknown = set(options) - allowed
     if unknown:
         raise PictureError("Unknown option: " + ", ".join(sorted(unknown)))
@@ -73,7 +73,7 @@ def check_options(options: dict) -> dict:
     if not 0 <= seed < 2**31:
         raise PictureError("seed must be 0 to 2^31")
     return {"heightMm": height, "texture": bool(options.get("texture", True)), "seed": seed, "faces": faces, "detail": detail,
-            "quality": quality, "steps": preset["steps"], "tries": tries}
+            "quality": quality, "steps": preset["steps"], "tries": tries, "project": bool(options.get("project", True))}
 
 
 def open_picture(data: bytes):
@@ -245,8 +245,10 @@ class Generator:
         return {"model": MODEL, "revision": CODE_REVISION, "triposgRevision": TRIPOSG_REVISION,
                 "loaded": DEFAULT_QUALITY in loaded, "qualities": loaded}
 
-    def generate(self, data: bytes, options: dict) -> tuple[bytes, dict]:
-        """Returns the GLB bytes and timings. Raises PictureError for a bad picture."""
+    def generate(self, data: bytes, options: dict, views: dict | None = None) -> tuple[bytes, dict]:
+        """Returns the GLB bytes and timings. Raises PictureError for a bad picture. `views` holds
+        optional extra pictures of the same character ("back", "left", "right"), used only to
+        lay their colours onto the model (project.py), not for the shape."""
         import torch
         from hy3dgen.shapegen import DegenerateFaceRemover, FaceReducer, FloaterRemover
 
@@ -254,6 +256,11 @@ class Generator:
         quality = settings["quality"]
         preset = QUALITY[quality]
         picture = open_picture(data)
+        extra = {}
+        for name, view in (views or {}).items():
+            if name not in ("back", "left", "right"):
+                raise PictureError("Extra views are back, left and right")
+            extra[name] = open_picture(view)
         with self.lock, torch.inference_mode():
             self.load(quality)
             times = {}
@@ -262,6 +269,9 @@ class Generator:
             alpha = picture.getchannel("A")
             if alpha.getextrema()[0] == 255:
                 picture = self.cutout(picture.convert("RGB"))
+            for name, view in extra.items():
+                if view.getchannel("A").getextrema()[0] == 255:
+                    extra[name] = self.cutout(view.convert("RGB"))
             times["cutoutSeconds"] = round(time.monotonic() - began, 2)
             tries, best = [], None
             for attempt in range(settings["tries"]):
@@ -290,6 +300,19 @@ class Generator:
                 if best is None or mark["score"] > best[0]["score"]:
                     best = (mark, mesh)
             mesh = best[1]
+            projection = None
+            if settings["texture"] and settings["project"]:
+                # Lay the owner's own picture (and any extra views) onto the paint: the paint model
+                # invents colours, the picture has the real ones (docs/research/IMAGE_TO_3D.md).
+                import project
+
+                began = time.monotonic()
+                pictures = {"front": project.to_rgba(picture), **{k: project.to_rgba(v) for k, v in extra.items()}}
+                try:
+                    projection = project.project_views(mesh, pictures)
+                except ValueError as error:
+                    projection = {"projected": False, "error": str(error)}
+                times["projectSeconds"] = round(time.monotonic() - began, 2)
             began = time.monotonic()
             mesh = place(mesh, settings["heightMm"])
             out = io.BytesIO()
@@ -299,4 +322,4 @@ class Generator:
         glb = out.getvalue()
         return glb, {**self.info(), **times, "quality": quality, "triangles": int(len(mesh.faces)), "bytes": len(glb),
                      "heightMm": settings["heightMm"], "detail": settings["detail"], "steps": settings["steps"],
-                     "tries": tries, "chosen": best[0]}
+                     "tries": tries, "chosen": best[0], "projection": projection}

@@ -42,6 +42,17 @@ describe('image-to-3d client', () => {
     expect(g.seen[0]).toMatchObject({ url: gateway.url + '/jobs', method: 'POST', body: { image: Buffer.from(picture).toString('base64'), options: { heightMm: 80 } } });
     expect(g.seen.every((s) => s.auth === 'Bearer ' + token)).toBe(true);
     expect(g.seen.filter((s) => s.url.endsWith('model.glb'))).toHaveLength(1);
+    expect(g.seen[0].body).not.toHaveProperty('views');
+  });
+
+  it('sends back and side pictures as extra views, and only those', async () => {
+    const g = fakeGateway();
+    const picture = new Uint8Array([1, 2, 3]);
+    const back = new Uint8Array([4, 5]);
+    await makeModel(gateway, picture, {}, { send: g.send, poll: 1, views: { back } });
+    expect(g.seen[0].body).toMatchObject({ views: { back: Buffer.from(back).toString('base64') } });
+    await expect(makeModel(gateway, picture, {}, { send: g.send, poll: 1, views: { top: back } })).rejects.toThrow(/back, left and right/);
+    await expect(makeModel(gateway, picture, {}, { send: g.send, poll: 1, views: { left: new Uint8Array() } })).rejects.toThrow(/left picture/);
   });
 
   it('says plainly when the token is wrong, the job failed, or the answer is not a model', async () => {
@@ -79,6 +90,7 @@ describe('image-to-3d client', () => {
     expect(readOptions(['--quality', 'full'])).toEqual({ quality: 'full' });
     expect(() => readOptions(['--quality', 'ultra'])).toThrow(/best, full or fast/);
     expect(readOptions(['--tries', '3'])).toEqual({ tries: 3 });
+    expect(readOptions(['--no-project'])).toEqual({ project: false });
     expect(() => readOptions(['--tries', '9'])).toThrow(/1 to 8/);
   });
 });
