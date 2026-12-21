@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
+import { hollowOf, defaultRecipe, jointKey, reach, readRecipe, sizeFromFile } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -114,4 +114,11 @@ it('reads back a split that was filled and connected, and an old one without tha
     { connector: { kind: 'plug', gapMm: 0.7 } }, { connector: { kind: 'plug', gapMm: Number.NaN } }, { connector: { kind: 'plug', gapMm: Infinity } },
     { fill: true, deeper: { depthMm: 5, gapMm: 0.1 } }, { connector: { kind: 'plug', gapMm: 0.1 }, deeper: { depthMm: 5, gapMm: 0.1 } }]) expect(bad(more)).toBeNull();
   expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
+});
+
+it('reads back pegs chosen by hand, by joint, and refuses what it does not understand', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15, shape: 'round', joints: { [jointKey('0.2', '0.1')]: { shape: 'd', widthMm: 8, depthMm: 5 }, '0.1|0.3': { mode: 'off' } } } };
+  expect(jointKey('0.2', '0.1')).toBe('0.1|0.2');
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
 });

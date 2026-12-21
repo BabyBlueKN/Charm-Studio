@@ -9,7 +9,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import type { DrawnArea } from './recipe';
+import { jointKey, type DrawnArea } from './recipe';
+import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
@@ -91,6 +92,11 @@ let engine: Promise<Engine> | null = null;
 /** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
 let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
 let pegging: { end(): void } | null = null;
+/** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
+const byIndex = (keys: string[], { shape, joints = {} }: { shape?: PegShape; joints?: Record<string, PegOverride> }): { shape?: PegShape; joints: [number, number, PegOverride][] } => ({
+  ...(shape && { shape }),
+  joints: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number, PegOverride][] => { const o = joints[jointKey(a, b)]; return o ? [[i, i + 1 + k, o]] : []; })),
+});
 function dropPegs(): void {
   pegging?.end();
   pegging = pegged = null;
@@ -745,7 +751,7 @@ const api = {
   },
 
   /** Finds and makes the pegs between parts (with a gap) and the rooms inside, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
-  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[], seated: string[] = []): Promise<PegData | null> {
+  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[], seated: string[] = [], hand: { shape?: PegShape; joints?: Record<string, PegOverride> } = {}): Promise<PegData | null> {
     dropPegs();
     const list = keys.map(part), worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'pegs' });
     let end!: () => void, fails!: (e: Error) => void;
@@ -756,7 +762,7 @@ const api = {
     worker.onerror = () => fails(new Error('The parts could not be finished, perhaps because that needs more memory than this browser gives.'));
     try {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
-        .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0)), stopped]);
+        .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
       pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints };
       const changed = new Set(r.joints.filter((j) => j.pegs.length).flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));

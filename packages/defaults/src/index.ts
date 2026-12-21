@@ -105,6 +105,12 @@ export const splitterDefaults = {
      * this, mm² (the owner, 2026-12-21: the head needs a peg). An eye or a mouth in its tapered seat never takes one. NOT TESTED in print.
      */
     heldMm2: 400,
+    /**
+     * Pegs chosen by hand, joint by joint (owner, 2026-12-21: "manual control similar to KitCut to resize the peg or choose different
+     * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the
+     * largest that does, in steps of 0.5 mm. NOT TESTED in print.
+     */
+    hand: { widthMm: [3, 20] as const, depthMm: [2, 15] as const },
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },

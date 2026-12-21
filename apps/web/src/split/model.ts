@@ -13,8 +13,8 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
-import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
+import { defaultRecipe, dot, reach, readRecipe, hollowOf, jointKey, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import type { MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, skippedWords } from './clean';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
@@ -39,7 +39,8 @@ export interface Joined {
   /** Parts as they look with their holes. */
   shapes: Record<string, PartShape>;
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
-  joints: { between: [string, string]; pegs: number; why: NoPeg | null }[];
+  /** `peg`: the first of its pegs, as it was made. `smaller`: what was asked for by hand and did not fit. */
+  joints: { between: [string, string]; pegs: number; why: NoPeg | null; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: { widthMm?: number; depthMm?: number } }[];
   /** How much of a part is hollow, for parts that should be. 0: no room for it. null: it failed. */
   roomsMm3: Record<string, number | null>;
 }
@@ -116,6 +117,8 @@ export interface ModelState {
   /** Where parts were one before, for the lines between them. */
   links: { between: [string, string]; at: Vec3 }[];
   pegProblem: string | null;
+  /** The joint whose pegs are being chosen by hand, by `jointKey`. */
+  pegPick: string | null;
   /** What is being worked out about the choice, in words for the screen. Clicks and buttons stay free. */
   finding: string | null;
   apart: number;
@@ -148,7 +151,7 @@ const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, 
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -1051,6 +1054,21 @@ export function setPegs(change: Partial<PegChoice>): void {
   set((s) => ({ pegs: { ...s.pegs, ...change } }));
   keep();
 }
+/** Chooses the pegs of the joint of two parts by hand (as in KitCut), or gives it back to the automatic choice (null). */
+export function setPegJoint(key: string, change: PegOverride | null): void {
+  set((s) => {
+    const joints = { ...s.pegs.joints }, now = change && { ...joints[key], ...change };
+    for (const k of Object.keys(now ?? {}) as (keyof PegOverride)[]) if (now![k] === undefined) delete now![k];
+    if (now && Object.keys(now).length) joints[key] = now;
+    else delete joints[key];
+    const { joints: _, ...rest } = s.pegs;
+    return { pegs: Object.keys(joints).length ? { ...rest, joints } : rest };
+  });
+  keep();
+}
+/** Shows the pegs of one joint to be chosen by hand, or none. */
+export const pickPegJoint = (key: string | null): void => set({ pegPick: key });
+export { jointKey };
 /** Makes a part hollow or solid. Parts cut from it later get the same. */
 export function setHollow(key: string, change: Partial<HollowChoice>): void {
   set((s) => ({ hollow: { ...s.hollow, [key]: { ...hollowOf(s.hollow, key), ...change } } }));
@@ -1099,14 +1117,14 @@ function place(): Promise<void> {
     try {
       // An eye or a mouth sits in its tapered seat and needs no peg (owner, 2026-12-21).
       const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => p.clean?.connectors.some((c) => c.kind === 'seat')).map((p) => p.key);
-      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated));
+      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }) }));
       if (!r || !still()) return;
       const between = r.joints.map((j) => j.parts.map((i) => keys[i]!) as [string, string]), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
       set({ pegProblem: null, joined: {
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: { ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } } })),
-        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why })),
+        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: j.pegs[0].lengthMm / 2 } }), ...(j.smaller && { smaller: j.smaller }) })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
       } });
     } catch (e) {
@@ -1221,7 +1239,7 @@ export const hidePart = (key: string): void => set((s) => ({ hidden: s.hidden.in
 
 const recipeNow = (): Recipe => {
   const s = get();
-  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
+  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'pointIn' | 'around'> | null } = { picture: null, view: null };

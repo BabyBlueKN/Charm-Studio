@@ -63,9 +63,6 @@
 .choice-list .btn svg { width: 14px; height: 14px; }
 .choice-list .icon-btn { flex: none; width: 32px; height: 32px; }
 .choice-end { display: flex; gap: 8px; margin-top: 8px; }
-.peg-list { margin: 0 0 8px; font-size: var(--fs-md); }
-.peg-list summary { min-height: 32px; line-height: 32px; cursor: pointer; }
-.peg-list ul { margin: 0; padding-left: 18px; color: var(--text-2); }
 /* Colours and filaments */
 .inks-verdict { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
 .inks, .buy-list, .spools { margin: 10px 0; padding: 0; list-style: none; }
@@ -101,3 +98,19 @@
 .plan-list .plan-name { width: 100%; min-width: 0; font: inherit; font-size: 15px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; }
 .plan-list .plan-name:hover, .plan-list .plan-name:focus { border-color: var(--line, rgba(127, 127, 127, 0.4)); }
 .plan-list select { max-width: 9.5rem; min-height: 32px; font-size: var(--fs-sm); }
+/* Pegs chosen by hand, as in KitCut: a shape for all, and each joint by itself. */
+.peg-shape-all, .peg-joints { margin: 0 0 10px; }
+.peg-shapes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 6px; }
+.peg-shapes button { display: grid; justify-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.peg-shapes button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); color: var(--sec, var(--accent)); font-weight: 600; }
+.peg-shapes button:disabled { opacity: 0.6; cursor: default; }
+.peg-joints ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.peg-joints li { margin: 0 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.peg-joints li.on { border-color: var(--sec, var(--accent)); }
+.peg-joint { display: grid; width: 100%; min-height: 44px; padding: 4px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.peg-joint span { font-size: 15px; }
+.peg-joints li.on .peg-joint span { font-weight: 600; }
+.peg-joint small { color: var(--text-2); font-size: var(--fs-sm); }
+.peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
+.peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.peg-panel .btn svg { width: 16px; height: 16px; }
