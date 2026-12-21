@@ -268,7 +268,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       if (cameOutOtherwise) {
         // Nothing comes after it: it is kept as it is now, and that is said once.
         keepAfter = !!id;
-        toast('The last cut came out a little differently from when it was made, because cutting is more careful in this version. Have a look at its parts.', 'warning', 10000);
+        toast('The last cut came out a little differently in this version than when it was made. Have a look at its parts.', 'warning', 10000);
       }
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
