@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
+import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -114,6 +114,19 @@ it('reads back a split that was filled and connected, and an old one without tha
     { connector: { kind: 'plug', gapMm: 0.7 } }, { connector: { kind: 'plug', gapMm: Number.NaN } }, { connector: { kind: 'plug', gapMm: Infinity } },
     { fill: true, deeper: { depthMm: 5, gapMm: 0.1 } }, { connector: { kind: 'plug', gapMm: 0.1 }, deeper: { depthMm: 5, gapMm: 0.1 } }]) expect(bad(more)).toBeNull();
   expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
+});
+
+it('reads back a split with a flat seat as thick as it was made, and one from before without a seat', () => {
+  const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, seat: { thickMm: 1.2 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  // Whatever the thickness is now, the saved one is kept.
+  expect((readRecipe({ ...r, cuts: [{ ...step, seat: { thickMm: 3 } }] })!.cuts[0] as ObjectStep).seat).toEqual({ thickMm: 3 });
+  // Before: nothing about it, so no seat is made when it is made again.
+  const old = readRecipe({ ...r, cuts: [{ part: step.part, object: step.object, fill: step.fill, connector: step.connector }] })!;
+  expect('seat' in old.cuts[0]!).toBe(false);
+  for (const seat of [null, true, {}, { thickMm: 0 }, { thickMm: -1 }, { thickMm: 21 }, { thickMm: Number.NaN }, { thickMm: '1.2' }]) expect(readRecipe({ ...r, cuts: [{ ...step, seat }] })).toBeNull();
+  // A deeper cut is its own way: never with a seat.
+  expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper: { depthMm: 5, gapMm: 0.1 }, seat: { thickMm: 1.2 } }] })).toBeNull();
 });
 
 it('reads back a part enhanced and a part divided in two along a line (CX-36), and refuses damaged ones', () => {

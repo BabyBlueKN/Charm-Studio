@@ -14,12 +14,19 @@ describe('words for a clean split', () => {
     expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Rectangles · needs next to no support, under 0.01 cm³');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: null })).toBe('No connector: no room behind it');
     expect(connectorLine({ filled: false, connectors: [], why: 'held', supportMm3: null })).toBe('No connector: held from all around');
+    // A flat seat is said after the rest, and only when one was made.
+    expect(connectorLine({ ...plug, supportMm3: 0, seat: true })).toBe('Plug · stands on it with no support · flat seat');
+    expect(connectorLine({ ...plug, supportMm3: 0, seat: false })).toBe('Plug · stands on it with no support');
+    expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: 4, seat: true })).toBe('No connector: no room behind it · flat seat to lie on');
   });
   it('tells what happened after the split', () => {
     expect(cleanWords([plug], true, true, 0, null)).toBe('Split off. The hidden sides are filled and the object got a plug to stand on.');
     expect(cleanWords([{ ...plug, filled: false }], true, true, 1, null)).toBe('Split off. The object got a plug to stand on. One object lies in the surface, so it was left as cut.');
     expect(cleanWords([plug, bars], true, true, 0, null)).toBe('Split off. The hidden sides are filled and both objects got a connector to stand on.');
     expect(cleanWords([plug], true, false, 0, null)).toBe('Split off. The hidden sides are filled.');
+    // An object in the surface that got a flat seat is not called left as cut; one beside it that got none still is.
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null)).toBe('Split off. The object got a plug to stand on. It lies in the surface, so it got a flat seat to lie on.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }, { ...bars, seat: true }, bars], true, true, 3, null)).toBe('Split off. All 3 objects got a connector to stand on. 2 objects lie in the surface, so they got a flat seat to lie on. One object lies in the surface, so it was left as cut.');
     expect(cleanWords([{ filled: false, connectors: [], why: 'small', supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got no connector: too small for one.');
     expect(cleanWords([plug], true, true, 0, 'There is nothing to fill here.')).toBe('Split off, but it could not be filled and connected: There is nothing to fill here.');
   });

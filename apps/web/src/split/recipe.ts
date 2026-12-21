@@ -16,7 +16,11 @@ export interface ObjectStep {
   fill?: boolean;
   /** The connector each object gets, with the room around it. Missing: none. */
   connector?: { kind: ConnectorChoice; gapMm: number };
+  /** Objects that lie in the surface get a flat seat, this thick at their thinnest edge (`cleanSplit`). Missing in recipes from before: none. */
+  seat?: { thickMm: number };
 }
+/** What a saved seat may be, whatever the settings are now, mm. */
+const SEAT_RANGE_MM = [0.2, 20] as const;
 export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
 /** The most points a line drawn across a part may have: the drawing keeps no more, and a saved step with more is damaged. */
 export const LINE_MOST = 2000;
@@ -77,7 +81,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const [gapLeast, gapMost] = splitterDefaults.pegs.gapRangeMm;
   const clean = (c: ObjectStep): boolean => (c.fill === undefined || typeof c.fill === 'boolean')
     && (c.connector === undefined || ((CONNECTORS as readonly unknown[]).includes(c.connector?.kind) && Number.isFinite(c.connector.gapMm) && c.connector.gapMm >= gapLeast && c.connector.gapMm <= gapMost))
-    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)); // a deeper cut is its own way: never with these
+    && (c.seat === undefined || (Number.isFinite(c.seat?.thickMm) && c.seat.thickMm >= SEAT_RANGE_MM[0] && c.seat.thickMm <= SEAT_RANGE_MM[1]))
+    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined && c.seat === undefined)); // a deeper cut is its own way: never with these
   const object = (c: ObjectStep): boolean => {
     // A split made on a lighter copy (a trial that was taken out) cannot be made again the same: the steps after it would land elsewhere.
     if (!clean(c) || 'lighter' in c) return false;

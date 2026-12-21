@@ -6,10 +6,10 @@ export const CONNECTOR_NAMES: Record<ConnectorChoice, string> = { auto: 'Automat
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
-  if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}`;
+  if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
   const names = [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and '), cm3 = (c.supportMm3 ?? 0) / 1000;
   // Only an estimate of nothing is called no support; a little is said as a little, and none known as that.
-  return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}`;
+  return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}${c.seat ? ' · flat seat' : ''}`;
 }
 
 /** A plain name for a colour, as people say it: for a colour part that has no number any more once the parts are made. */
@@ -50,6 +50,8 @@ export function cleanWords(objects: readonly (PartClean | undefined)[], fill: bo
     ? `the object got ${CONNECTOR_WORDS[kinds[0]!]} to stand on`
     : `${joined.length === objects.length ? (objects.length === 2 ? 'both' : `all ${objects.length}`) : `${joined.length} of ${objects.length}`} objects got a connector to stand on`;
   const what = filled && got ? `The hidden sides are filled and ${got}.` : filled ? 'The hidden sides are filled.' : got ? `${got[0]!.toUpperCase()}${got.slice(1)}.` : '';
-  const left = unfilled ? ` ${unfilled === 1 ? 'One object lies' : `${unfilled} objects lie`} in the surface, so ${unfilled === 1 ? 'it was' : 'they were'} left as cut.` : '';
-  return `Split off.${what && ` ${what}`}${left}`;
+  const seats = objects.filter((o) => o?.seat).length, flat = !seats ? '' : one ? ' It lies in the surface, so it got a flat seat to lie on.' : ` ${seats === 1 ? 'One object lies' : `${seats} objects lie`} in the surface, so ${seats === 1 ? 'it' : 'they'} got a flat seat to lie on.`;
+  // An object in the surface that got a seat was not left as cut.
+  const still = Math.max(0, unfilled - seats), left = still ? ` ${still === 1 ? 'One object lies' : `${still} objects lie`} in the surface, so ${still === 1 ? 'it was' : 'they were'} left as cut.` : '';
+  return `Split off.${what && ` ${what}`}${flat}${left}`;
 }

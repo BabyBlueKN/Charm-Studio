@@ -99,6 +99,12 @@ export const splitterDefaults = {
   clean: {
     fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none',
     /**
+     * A flat seat (owner, 2026-12-20): an object that lies in the surface like a skin gets a flat face where it meets the rest, so it has
+     * a printable thickness and can lie flat, and a connector fits. It is as thick at its thinnest edge as the wall around a peg hole
+     * (`pegs.wallMm`), and the rest keeps a wall that thick beside it. NOT TESTED in print.
+     */
+    seat: true,
+    /**
      * `ledgeMm`: what stays as it is around the edge of a face, so the seam is tight. `behindMm`: material left behind a connector.
      * `deepMm`: how long a plug or rectangle is, and `mostDeepMm` the longest peg (a peg is as long as it is wide): short, because their
      * walls are filament that printing in one piece would not need; the parts are glued. `leastDeepMm`: the shortest that still places
