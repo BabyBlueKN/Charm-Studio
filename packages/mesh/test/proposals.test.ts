@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, colourGroups, connect, cutColours, jointPicks, loadEngine, packChoice, regionTree, unpackChoice } from '../src/index';
+import { checkMesh, colourGroups, connect, cutColours, jointPicks, loadEngine, packChoice, regionTree, triangleArea, unpackChoice, type GroupNotes } from '../src/index';
 import { sphere } from './shapes';
 
 function figure(n: number) {
@@ -279,4 +279,23 @@ it('never gives more parts than asked for, the small things of several colours c
   expect(checked.map((g) => !!g.whole)).toEqual([false, false, true]);
   const kept = unpackChoice(cut.mesh, checked[2]!.object);
   cut.mesh.source.forEach((_, t) => { const [x, y, z] = cut.at(t); if (y < 0 && eye(x, z) < 5.5) expect(kept[t]).toBe(1); });
+});
+
+it('keeps the body the largest when a colour goes with another to stay within the part limit, and says which went where', () => {
+  const eye = (x: number, z: number) => Math.hypot(x, z + 13), MAGENTA = [220, 40, 170], WHITE = [250, 250, 250], BLACK = [10, 10, 10];
+  // Bands: blue below (the body, with an eye in it), red, a narrow magenta one, white, black on top. Five colours and the eye: six parts.
+  const { mesh, rgb } = painted(128, (x, y, z) => (y < 0 && eye(x, z) < 2 ? BLACK : y < 0 && eye(x, z) < 4.5 ? WHITE : z < -6 ? BLUE : z < 6 ? RED : z < 9.5 ? MAGENTA : z < 14 ? WHITE : BLACK));
+  const free: GroupNotes = { nested: 0, merged: 0, whole: 0 };
+  expect(colourGroups(mesh, rgb, 6, 2, 0.4, SIZES, free)).toHaveLength(6);
+  expect(free.limited).toEqual([]);
+  const notes: GroupNotes = { nested: 0, merged: 0, whole: 0 };
+  const groups = colourGroups(mesh, rgb, 5, 2, 0.4, SIZES, notes);
+  expect(groups.map((g) => !!g.whole)).toEqual([false, false, false, false, true]);
+  expect(groups[0]!.rgb).toEqual(BLUE);
+  // Magenta covers the least and is most like red; with it red would cover more than the body, so the body takes it instead.
+  expect(notes.limited).toEqual([{ from: MAGENTA, to: BLUE, body: true }]);
+  const area = groups.map((g) => unpackChoice(mesh, g.object).reduce((s, yes, t) => s + (yes ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0));
+  for (const a of area.slice(1)) expect(a).toBeLessThanOrEqual(area[0]!);
+  // Red is as it was painted: nothing of the magenta band is in it.
+  expect(area[groups.findIndex((g) => g.rgb[0] === RED[0] && g.rgb[2] === RED[2])]!).toBeLessThan(1600);
 });

@@ -41,6 +41,16 @@ describe('words for a clean split', () => {
     expect(groupWords({ nested: 0, merged: 0, whole: 0 })).toBe('');
     expect(groupWords({ nested: 4, merged: 1, whole: 2 })).toBe(' 2 small things of several colours, such as the eyes, are not split by their colours: they come off together as one part, each whole. One patch is too small to be a part and goes with the colour around it.');
   });
+
+  it('says which colours went with another to stay within the part limit', () => {
+    const white = [250, 250, 250], yellow = [240, 220, 40], pink = [220, 40, 170], blue = [40, 90, 220], red = [220, 40, 40], dark = [180, 20, 20];
+    expect(groupWords({ nested: 0, merged: 0, whole: 0, limited: [] })).toBe('');
+    expect(groupWords({ nested: 0, merged: 0, whole: 0, limited: [{ from: white, to: yellow }] })).toBe(' To stay within the part limit, the white goes with the yellow part. Raise the part limit to keep it apart.');
+    expect(groupWords({ nested: 0, merged: 0, whole: 0, limited: [{ from: white, to: yellow }, { from: pink, to: blue, body: true }, { from: dark, to: red }] }))
+      .toBe(' To stay within the part limit, the white goes with the yellow part, the pink stays on the body and one shade of red goes with the other red part. Raise the part limit to keep them apart.');
+    expect(groupWords({ nested: 0, merged: 1, whole: 1, limited: [{ from: pink, to: blue, body: true }] }))
+      .toBe(' One small thing of several colours, such as an eye, is not split by its colours: it comes off whole. One patch is too small to be a part and goes with the colour around it. To stay within the part limit, the pink stays on the body. Raise the part limit to keep it apart.');
+  });
 });
 
 describe('the review of a split by colour', () => {

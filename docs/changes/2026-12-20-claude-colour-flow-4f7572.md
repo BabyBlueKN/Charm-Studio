@@ -18,6 +18,10 @@
   - **The eyes stay whole when the part limit trims the colours.** With the part of small things of several colours over the limit, that part stays as it was found and a place is kept for it; the colour that covers the least goes with the colour most like it until all fit. Before (review 1), fewer colours were told apart from the start, which could send a pupil to the body and the white of the eye to another colour.
   - **After "Split apart" of a joined part that was left on the body, the keyboard goes on at the first colour's "Cut off" button,** not at a tick that is off.
 
+- **Review 3 follow-ups:**
+  - **The body stays the largest colour when colours go together to fit the part limit.** A colour that would cover more than the body with what it takes in is passed over for the next most like it; at the last the body takes the colour itself.
+  - **A colour that goes with another to fit the part limit is said in words,** under the list: "To stay within the part limit, the white goes with the yellow part. Raise the part limit to keep it apart." (or "stays on the body").
+
 ## Test results
 
 ### 2026-12-20 - colour review, Windows, Chrome
@@ -43,3 +47,10 @@
 - PASS - Chrome `model-split clean-split`, port 5181: 36 passed, 9.1 min. The review test now also joins, leaves on the body and splits apart, and expects the first "Cut off" button to have the focus (fails on the review list of review 1: checked).
 - PASS - `npx tsc -p tsconfig.json --noEmit`; `npx eslint --max-warnings 0` on the changed files; `node tools/fold-changes.mjs --check`.
 - NOT TESTED - a colour that cannot be cut out with the real cutting worker in the browser (the test uses a stand-in worker); a six-colour model at the default limit of 6 (same code path as the limit of 3 that is tested); the joined part's volume and reopening a saved joined split in the browser test; a screen reader; `a11y`; full suite and build.
+
+### 2026-12-21 - colour review, review 3 follow-ups, Windows, Chrome
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 30 files, 273 tests. New: the body stays the largest when a colour is merged at the limit, on the reviewer's banded ball (fails without the guard: checked); the words for colours merged at the limit.
+- PASS - Chrome `model-split clean-split`, port 5181: 36 passed, 9.4 min.
+- PASS - `npx tsc -p tsconfig.json --noEmit`; `npx eslint --max-warnings 0` on the changed files; `node tools/fold-changes.mjs --check`.
+- NOT TESTED - the words about the part limit as shown in the browser (only the words themselves and the notes they are made from); the rest as listed under review 2.

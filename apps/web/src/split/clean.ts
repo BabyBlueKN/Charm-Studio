@@ -42,12 +42,18 @@ function partWords(colours?: readonly ShownColour[]): string {
 }
 
 /** What the grouping by colour did so that every part can be made, after the line that starts the list. */
-export function groupWords(notes: { nested: number; merged: number; whole: number } | undefined): string {
+export function groupWords(notes: { nested: number; merged: number; whole: number; limited?: readonly { from: readonly number[]; to: readonly number[]; body?: boolean }[] } | undefined): string {
   if (!notes) return '';
   const nested = notes.whole === 1 ? ' One small thing of several colours, such as an eye, is not split by its colours: it comes off whole.'
     : notes.whole ? ` ${notes.whole} small things of several colours, such as the eyes, are not split by their colours: they come off together as one part, each whole.` : '';
   const merged = notes.merged ? ` ${notes.merged === 1 ? 'One patch is' : `${notes.merged} patches are`} too small to be a part and ${notes.merged === 1 ? 'goes' : 'go'} with the colour around ${notes.merged === 1 ? 'it' : 'them'}.` : '';
-  return nested + merged;
+  // Colours that had to go with another to stay within the part limit: said by name, with what to do about it.
+  const went = (notes.limited ?? []).map(({ from, to, body }) => {
+    const a = colourName(from), b = colourName(to);
+    return `${a === b ? `one shade of ${a}` : `the ${a}`} ${body ? 'stays on the body' : `goes with the ${a === b ? 'other ' : ''}${b} part`}`;
+  });
+  const limited = went.length ? ` To stay within the part limit, ${went.length > 1 ? `${went.slice(0, -1).join(', ')} and ${went.at(-1)}` : went[0]}. Raise the part limit to keep ${went.length > 1 ? 'them' : 'it'} apart.` : '';
+  return nested + merged + limited;
 }
 
 const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;

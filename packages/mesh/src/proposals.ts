@@ -112,6 +112,8 @@ export interface GroupNotes {
   nested: number;
   /** Patches too small to be a part: they come off with the colour around them. */
   merged: number;
+  /** Colours that go with another so that there are no more parts than asked for: which, with which, and whether that is the body. */
+  limited?: { from: [number, number, number]; to: [number, number, number]; body?: true }[];
 }
 
 /**
@@ -260,11 +262,12 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   of.forEach((c, t) => { if (c !== 255) area[c]! += triangleArea(mesh.positions, mesh.indices, t); });
   const main = area.indexOf(Math.max(...area));
   if (parts) {
-    const made = asParts(mesh, of, main, parts);
-    if (notes) Object.assign(notes, made);
+    const made = asParts(mesh, of, main, parts), limited: NonNullable<GroupNotes['limited']> = [];
+    if (notes) Object.assign(notes, made, { limited });
     // The small things of several colours are a part more than the colours. With them over the limit they stay as they were found, each
     // whole, and a place is kept for them: the colour that covers the least goes with the colour most like it, until all fit. (Fewer
     // colours told apart from the start would paint an eye anew, and its pupil and its white could come off as parts of their own.)
+    // The body stays the largest: a colour that would outgrow it with what it takes in is passed over, and the body takes it at the last.
     while (of.includes(WHOLE)) {
       const here = colours.map((_, i) => i).filter((i) => of.includes(i));
       if (here.length + 1 <= most || here.length < 2) break;
@@ -272,8 +275,9 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
       of.forEach((c, t) => { if (c < colours.length) covers[c]! += triangleArea(mesh.positions, mesh.indices, t); });
       const least = here.filter((i) => i !== main).sort((a, b) => covers[a]! - covers[b]! || a - b)[0]!;
       const far = (i: number) => colours[i]!.rgb.reduce((s, v, k) => s + (v - colours[least]!.rgb[k]!) ** 2, 0);
-      const like = here.filter((i) => i !== least).sort((a, b) => far(a) - far(b) || a - b)[0]!;
+      const like = here.filter((i) => i !== least).sort((a, b) => far(a) - far(b) || a - b).find((i) => i === main || covers[i]! + covers[least]! <= covers[main]!) ?? main;
       of.forEach((c, t) => { if (c === least) of[t] = like; });
+      limited.push({ from: colours[least]!.rgb, to: colours[like]!.rgb, ...(like === main && { body: true as const }) });
     }
   }
   // Every colour that is shown, also one only on repaired places (no triangle of the model as opened): it has nothing a choice could
