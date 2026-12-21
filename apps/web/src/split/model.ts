@@ -534,7 +534,9 @@ export function clearChoice(): void {
 export const choiceWidths = (): Promise<number[][]> => { const { choice } = get(); return ask(async (a) => (choice ? Promise.all(choice.picks.map((p) => a.widths(choice.part, p.triangle))) : [])); };
 /** Escape: one step back from what is being set up. */
 export function cancelModel(): void {
-  if (get().choice) clearChoice();
+  if (get().plan && !get().plan!.edit) dropPlan();
+  else if (get().plan?.edit) cancelPlanEdit();
+  else if (get().choice) clearChoice();
   else setPlane(null);
 }
 
@@ -794,7 +796,8 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles));
     if (me !== session) return null;
     stored = step;
-    made = [partOf(r.part, old.way, old.number)];
+    const p = partOf(r.part, old.way, old.number);
+    made = [old.clean ? { ...p, clean: old.clean } : p];
     said = `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
   } else if ('repair' in step) {
     const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
@@ -874,9 +877,8 @@ export async function splitByItself(most: number, plate: PlateSize): Promise<voi
         if (!goesOn()) break;
       }
       if (!goesOn()) break;
-      // What does not fit comes first, then what saves most.
-      const worth = (k: string): number => { const i = ideas.get(k)!.idea!; return i.why === 'size' ? Infinity : i.beforeMm3 - i.afterMm3; };
-      const key = mine.filter((k) => ideas.get(k)!.idea).sort((a, b) => worth(b) - worth(a) || 0)[0];
+      // Only to fit the printer: a straight cut through a figure that fits leaves a seam that does not look natural (owner, 2026-12-21).
+      const key = mine.find((k) => ideas.get(k)!.idea?.why === 'size');
       if (!key) break;
       const was = new Set(get().now.parts.map((p) => p.key));
       set({ busy: `Making cut ${cuts + 1}…` });
@@ -901,7 +903,7 @@ export async function splitByItself(most: number, plate: PlateSize): Promise<voi
     const left = mine.filter((k) => ideas.get(k)?.fits === false).length + sizes.filter((w) => !fitsHow(w.turned.size, plate) && !fitsHow(w.stands.size, plate)).length;
     set((n) => ({ busy: null, splitting: null, ...(cuts && { lay: { ...n.lay, on: true } }) }));
     if (cuts) keep();
-    toast(`${cuts ? `Made ${cuts} ${cuts === 1 ? 'cut' : 'cuts'}. Now there are ${get().now.parts.length} parts.` : stopped ? 'Stopped. Nothing was cut.' : 'Nothing was cut: no straight cut would save enough support.'}${left ? ` ${left === 1 ? 'One part is' : `${left} parts are`} still too big for the printer: allow more parts.` : ''}`, left ? 'warning' : 'success', 8000);
+    toast(`${cuts ? `Made ${cuts} ${cuts === 1 ? 'cut' : 'cuts'}. Now there are ${get().now.parts.length} parts.` : stopped ? 'Stopped. Nothing was cut.' : 'Nothing was cut: every part fits the printer.'}${left ? ` ${left === 1 ? 'One part is' : `${left} parts are`} still too big for the printer: allow more parts.` : ''}`, left ? 'warning' : 'success', 8000);
   } catch (e) {
     if (me === session) fail(e);
   } finally {
@@ -1027,7 +1029,7 @@ const mayLay = (s: ModelState): boolean => s.lay.on && !s.splitting && s.phase =
 /** Waits until nothing is being worked out any more. */
 export async function quiet(): Promise<void> {
   for (;;) {
-    await Promise.all([choosingLine, spotLine, placing]);
+    await Promise.all([choosingLine, spotLine, placing, planDrawn]);
     const s = get();
     if (s.phase === 'none') return;
     const open = s.phase === 'open' && !!s.health && !s.busy && !s.finding && !s.splitting && remaking !== session;
@@ -1225,6 +1227,7 @@ export function planWhy(i: PlanItemData): string {
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
+  if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
   if (!bits.length) bits.push('it prints better on its own');
   return bits.join(', ');
@@ -1239,8 +1242,9 @@ export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && i.on 
  * cancelled), then the parts worth cutting off are found and shown. Nothing is cut: `cutPlan` does that once the plan is right.
  */
 export async function planParts(most: number, plate: PlateSize): Promise<void> {
+  if (get().busy || get().phase !== 'open' || !get().health?.ready) return;
+  if (get().plan) dropPlan();
   const s = get(), me = session;
-  if (s.busy || s.phase !== 'open' || !s.health?.ready) return;
   clearTimeout(looking);
   asked++;
   const keys = s.now.parts.map((p) => p.key).filter((k) => !s.hidden.includes(k));
@@ -1253,7 +1257,8 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
     // Before: what the check found rough on the model as it was opened is made smooth, keeping its colours.
     const rough = get().rough, triangles = [...new Set(rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
     let part = key;
-    if (triangles.length && get().now.parts.length === 1 && key === '0') {
+    // Not when there is something to redo, or steps of the recipe still to make: taking the smoothing back must leave them as they were.
+    if (triangles.length && get().now.parts.length === 1 && key === '0' && !get().future.length && !get().rest.length) {
       set({ busy: 'Making rough places smooth first…' });
       await make({ part: '0', smooth: { spots: [], triangles, keepColours: true } }, 0);
       if (me !== session) return;
@@ -1267,7 +1272,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
     const { items, straight, ...shown } = await ask((a) => a.plan(part, { widthMm: plate.widthMm, depthMm: plate.depthMm, heightMm: plate.heightMm }, allowed));
     if (me !== session) return;
     if (!items.length) {
-      if (after && get().now === after) takeBack();
+      if (after && get().now === after) unsmooth();
       set({ busy: null });
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
@@ -1275,16 +1280,23 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
     set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto' })), shown, edit: null, straight, smoothed, after, pegs: true } });
   } catch (e) {
     if (me !== session) return;
-    if (after && get().now === after) takeBack();
+    if (after && get().now === after) unsmooth();
     fail(e);
   }
 }
 
 /** The objects of the plan, blank where a part is not in it. */
 const shownObjects = (plan: PlanState): string[] => plan.items.map((i) => (i.on ? i.object : ''));
-let showing = 0, clicks: Promise<void> = Promise.resolve();
+let showing = 0, clicks: Promise<void> = Promise.resolve(), editNo = 0;
+/** The plan being drawn, so that what waits for the app to be quiet also waits for it. */
+export let planDrawn: Promise<void> = Promise.resolve();
 /** Draws the plan, or the part being changed with its clicks. Always from the plan as kept, so that a change never builds on one shown before. */
-async function showPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<void> {
+function showPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<void> {
+  const job = drawPlan(edit);
+  planDrawn = job;
+  return job;
+}
+async function drawPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<void> {
   const plan = get().plan, me = session, mine = ++showing;
   if (!plan) return;
   set({ finding: edit ? 'Changing it…' : null, problem: null });
@@ -1299,8 +1311,10 @@ async function showPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec
 }
 /** Changes by clicks wait for the one before, so that each adds to what the last one made. */
 function queueEdit(change: (e: NonNullable<PlanState['edit']>) => Parameters<typeof showPlan>[0] | null): Promise<void> {
+  const mine = editNo;
   clicks = clicks.then(async () => {
-    const e = get().plan?.edit, next = e && change(e);
+    // A click made while changing one part never goes to the next part changed.
+    const e = mine === editNo ? get().plan?.edit : null, next = e && change(e);
     if (next) await showPlan(next);
   });
   return clicks;
@@ -1311,6 +1325,7 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   if (!plan || !item || plan.edit) return;
   if (change.connector && flatCut(item)) {
     if (change.connector !== 'auto' && change.connector !== 'peg' && change.connector !== 'none') throw new Error('A flat cut is joined by pegs or by nothing: choose peg or none.');
+    if (change.connector === 'none' && get().pegs.on) throw new Error('Pegs are on for every flat joint of this model. Turn pegs off under Pegs first.');
     const pegs = change.connector !== 'none';
     set({ plan: { ...plan, pegs, items: plan.items.map((it) => (flatCut(it) ? { ...it, connector: change.connector! } : it)) } });
   }
@@ -1322,8 +1337,10 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
 /** Starts changing a part of the plan: a click adds the thing under it, or takes it away when it is already in. */
 export function editPlanItem(index: number): void {
   const plan = get().plan, item = plan?.items[index];
-  if (!plan || !item || plan.edit || get().busy) return;
+  if (!plan || !item || get().busy) return;
+  if (plan.edit) throw new Error(plan.edit.index === index ? 'This part is being changed already.' : 'Another part of the plan is being changed: keep or cancel that first.');
   if (!changeable(item)) throw new Error(item.kind === 'colour' ? 'Take this part into the plan first.' : 'A flat cut goes where its joint is: it cannot be changed by clicks. Take it out of the plan instead.');
+  editNo++;
   set({ plan: { ...plan, edit: { index, ops: [], steps: 0, objects: shownObjects(plan) } } });
   void queueEdit((e) => ({ index: e.index, ops: [] }));
 }
@@ -1345,6 +1362,7 @@ export async function keepPlanEdit(): Promise<void> {
   const plan = get().plan;
   if (!plan?.edit) return;
   const { index, objects } = plan.edit;
+  editNo++;
   set({ plan: { ...plan, edit: null, items: plan.items.map((it, i) => (i === index && objects[index] ? { ...it, object: objects[index] } : it)) } });
   void showPlan();
 }
@@ -1352,6 +1370,7 @@ export function cancelPlanEdit(): void {
   const plan = get().plan;
   if (!plan?.edit) return;
   showing++;
+  editNo++;
   set({ finding: null, plan: { ...plan, edit: null } });
   void showPlan();
 }
@@ -1361,8 +1380,14 @@ export const dropPlan = (): void => {
   if (get().busy || !plan) return;
   showing++;
   set({ plan: null, problem: null, finding: null });
-  if (plan.after && get().now === plan.after) takeBack();
+  if (plan.after && get().now === plan.after) unsmooth();
 };
+/** Takes back the smoothing made for a plan, leaving nothing to redo: there was nothing before it either. */
+function unsmooth(): void {
+  takeBack();
+  set({ future: [] });
+  keep();
+}
 
 /**
  * Cuts the parts of the plan, one after the other, each filled and with its connector; then smooths rough places along the new seams. Only
@@ -1371,7 +1396,7 @@ export const dropPlan = (): void => {
 export async function cutPlan(most?: number): Promise<void> {
   const s = get(), me = session, plan = s.plan;
   if (!plan || plan.edit || s.busy) return;
-  const items = plan.items.filter((i) => i.on), limit = Math.min(most ?? plan.most, plan.most), hidden = new Set(s.hidden);
+  const items = plan.items.filter((i) => i.on), limit = Math.min(most ?? plan.most, plan.most), before = new Set(s.now.parts.map((p) => p.key)), hidden = new Set(s.hidden.filter((k) => before.has(k)));
   if (!items.length) return;
   cutting = me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });
@@ -1382,9 +1407,15 @@ export async function cutPlan(most?: number): Promise<void> {
   const ours = (k: string): boolean => (k === plan.part || k.startsWith(`${plan.part}.`)) && !hidden.has(k);
   const body = (): string[] => get().now.parts.map((p) => p.key).filter((k) => ours(k) && !made.some((m) => k === m || k.startsWith(`${m}.`)));
   /** After a cut: too many parts, and it is taken back. */
+  let future = get().future, cuts = 0;
   const tooMany = (name: string): boolean => {
-    if (get().now.parts.length <= limit) return false;
+    if (get().now.parts.length <= limit) {
+      cuts++;
+      return false;
+    }
+    // Taken back for good: it cannot be redone either.
     takeBack();
+    set({ future });
     over.push(name);
     return true;
   };
@@ -1397,6 +1428,7 @@ export async function cutPlan(most?: number): Promise<void> {
         continue;
       }
       set({ busy: `Cutting off ${name} (${n + 1} of ${items.length})…` });
+      future = get().future;
       try {
         if (item.kind === 'plane') {
           // Last: what is left of the planned part, cut through where the plan put the cut.
@@ -1408,8 +1440,8 @@ export async function cutPlan(most?: number): Promise<void> {
           if (plan.pegs) pegged = true;
           continue;
         }
-        // A limb is on the body; an area of colour may be on a limb cut off before, such as the yellow under a tail.
-        const among = item.plane ? body() : get().now.parts.map((p) => p.key).filter(ours), at = await ask((a) => a.locate(item.object, among));
+        // Anywhere on the planned part or what came of it: an ear on a head cut off before, the yellow under a tail.
+        const among = get().now.parts.map((p) => p.key).filter(ours), at = await ask((a) => a.locate(item.object, among));
         if (me !== session) return;
         if (!at) throw new Error('It is no longer there.');
         if (item.plane) {
@@ -1450,7 +1482,9 @@ export async function cutPlan(most?: number): Promise<void> {
         if (!cut) throw last ?? new Error('It could not be cut.');
         if (tooMany(name)) continue;
         if (item.name) renamePart(`${at}.1`, item.name);
-        made.push(`${at}.1`);
+        // Everything chosen that came off, not only the first piece: what stays is the largest piece of the rest.
+        const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = fresh.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), fresh[0]!);
+        made.push(...fresh.filter((p) => p !== rest).map((p) => p.key));
       } catch (e) {
         if (me !== session) return;
         if (stops(e)) throw e;
@@ -1459,7 +1493,8 @@ export async function cutPlan(most?: number): Promise<void> {
     }
     // After: rough places along the new seams are made smooth, keeping colours. Only on the planned part and what was cut from it.
     let smoothed = 0;
-    for (const key of get().now.parts.map((p) => p.key).filter(ours)) {
+    // Only the parts the cuts made, and only when something was cut.
+    for (const key of cuts ? get().now.parts.map((p) => p.key).filter((k) => ours(k) && !before.has(k)) : []) {
       if (!goesOn()) break;
       const r = await ask((a) => a.rough(key, true));
       if (me !== session) return;

@@ -150,6 +150,14 @@ describe('areas round a corner', () => {
       expect(Math.min(top, front)).toBeLessThan(0.1 * Math.max(top, front));
     }
   });
+  it('works on a dense area of over 100,000 triangles', () => {
+    const b = partOf(engine.Manifold.cube([40, 40, 40]).refine(200)), on = paintBy(b, (c) => Number(c[2] > 40 - 1e-3 || c[1] < 1e-3));
+    expect(wrapped(b, on, sizes)).toHaveLength(2);
+  });
+  it('leaves an area whole when one side of the turn is a thin strip', () => {
+    const b = box(), on = paintBy(b, (c) => Number((c[2] > 40 - 1e-3 && Math.abs(c[0] - 20) < 15) || (c[1] < 1e-3 && c[2] > 39 && Math.abs(c[0] - 20) < 15)));
+    expect(wrapped(b, on, sizes)).toEqual([on]);
+  });
   it('leaves a flat area whole', () => {
     const b = box(), on = paintBy(b, (c) => Number(c[2] > 40 - 1e-3 && Math.abs(c[0] - 20) < 8));
     expect(wrapped(b, on, sizes)).toEqual([on]);

@@ -153,10 +153,12 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
     function mask(t: number): boolean { return !!whole[t]; }
     // An area that wraps round a corner, such as the yellow of a belly that goes on under a tail, is two parts, met where it turns: one
     // piece would print with support on its finished face (owner, 2026-12-21).
-    return wrapped(mesh, whole, sizes, near).map((on) => {
-      // Taken with it, of the main colour: what is small takes the area's colour.
-      const toPiece = small(mesh, near, (t) => !!on[t] && paint[t] === main, sizes.leastPatchMm2);
-      return { kind: 'colour' as const, name: '', triangles: on, ...(colour >= 0 && { slivers: { toMain, toPiece, colour } }) };
+    const pieces = wrapped(mesh, whole, sizes, near);
+    return pieces.map((on) => {
+      // Taken with it, of the main colour: what is small takes the colour of this piece. Left on the rest: only what is beside this piece.
+      const toPiece = small(mesh, near, (t) => !!on[t] && paint[t] === main, sizes.leastPatchMm2), mine = pieces.length > 1 ? mainColour(mesh, paint, on, main) : colour;
+      const left = pieces.length > 1 ? touching(near, toMain, on, whole) : toMain;
+      return { kind: 'colour' as const, name: '', triangles: on, ...(mine >= 0 && { slivers: { toMain: left, toPiece, colour: mine } }) };
     });
   });
 }
@@ -180,7 +182,9 @@ export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, s
   if (ts.length < 8) return [on];
   const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   // Two groups by the way they face: start from the two that face most apart, then settle.
-  const first = normals[areas.indexOf(Math.max(...areas))]!;
+  let big = 0;
+  areas.forEach((a, i) => { if (a > areas[big]!) big = i; });
+  const first = normals[big]!;
   let ends: [Vec3, Vec3] = [first, normals.reduce((w, q) => (dot(q, first) < dot(w, first) ? q : w), first)];
   const group = new Uint8Array(ts.length);
   for (let round = 0; round < 12; round++) {
@@ -194,13 +198,65 @@ export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, s
   }
   const total = areas.reduce((s, a) => s + a, 0), share = [0, 0];
   group.forEach((g, i) => { share[g]! += areas[i]!; });
-  if (dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(...share) < sizes.turnShare * total) return [on];
+  if (dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(share[0]!, share[1]!) < sizes.turnShare * total) return [on];
   const one = new Uint8Array(on.length);
   group.forEach((g, i) => { if (g) one[ts[i]!] = 1; });
   // Smoothed, and kept within the area.
   const a = smoothOutline({ positions: p, indices: x }, one, sizes.outlineMm, near), b = Uint8Array.from(on, (v, t) => v & (1 - a[t]!));
   a.forEach((v, t) => { a[t] = v & on[t]!; });
-  return a.includes(1) && b.includes(1) ? [b, a] : [on];
+  // Two whole pieces, each large enough, or the area stays one: the turn alone does not make two printable parts.
+  const ok = (q: Uint8Array): boolean => { const all = areaOf(p, x, q); return all >= sizes.turnShare * total && largestPiece(p, x, near, q) >= 0.9 * all; };
+  return ok(a) && ok(b) ? [b, a] : [on];
+}
+
+/** The area of the largest joined piece of `on`, mm2. */
+function largestPiece(p: Float32Array, x: Uint32Array, near: Int32Array, on: Uint8Array): number {
+  const seen = new Uint8Array(on.length);
+  let most = 0;
+  for (let t = 0; t < on.length; t++) {
+    if (!on[t] || seen[t]) continue;
+    const todo = [t];
+    let sum = 0;
+    seen[t] = 1;
+    while (todo.length) {
+      const u = todo.pop()!;
+      sum += triangleArea(p, x, u);
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * u + k]!;
+        if (o >= 0 && on[o] && !seen[o]) { seen[o] = 1; todo.push(o); }
+      }
+    }
+    most = Math.max(most, sum);
+  }
+  return most;
+}
+const areaOf = (p: Float32Array, x: Uint32Array, on: Uint8Array): number => {
+  let sum = 0;
+  on.forEach((v, t) => { if (v) sum += triangleArea(p, x, t); });
+  return sum;
+};
+/** Of the triangles in `list`, the joined groups that touch `on` or touch nothing of the area at all. */
+function touching(near: Int32Array, list: Uint32Array, on: Uint8Array, area: Uint8Array): Uint32Array {
+  const inList = new Uint8Array(on.length), seen = new Uint8Array(on.length), out: number[] = [];
+  for (const t of list) inList[t] = 1;
+  for (const t of list) {
+    if (seen[t]) continue;
+    const group = [t];
+    let mine = false, any = false;
+    seen[t] = 1;
+    for (let i = 0; i < group.length; i++) {
+      const u = group[i]!;
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * u + k]!;
+        if (o < 0) continue;
+        if (on[o]) mine = true;
+        if (area[o]) any = true;
+        if (inList[o] && !seen[o]) { seen[o] = 1; group.push(o); }
+      }
+    }
+    if (mine || !any) for (const u of group) out.push(u);
+  }
+  return Uint32Array.from(out);
 }
 
 /** The triangles where `inside` holds that lie in joined pieces smaller than `leastMm2`. */
@@ -219,7 +275,7 @@ function small({ positions: p, indices: x }: TriMesh, near: Int32Array, inside: 
         if (o >= 0 && !seen[o] && inside(o)) { seen[o] = 1; todo.push(o); }
       }
     }
-    if (sum < leastMm2) out.push(...todo);
+    if (sum < leastMm2) for (const u of todo) out.push(u);
   }
   return Uint32Array.from(out);
 }
@@ -301,7 +357,8 @@ export function smoothOutline({ positions: p, indices: x }: TriMesh, on: Uint8Ar
     share.push(mine);
   }
   if (!share.length) return on;
-  const best = share.indexOf(Math.max(...share));
+  let best = 0;
+  share.forEach((v, i) => { if (v > share[best]!) best = i; });
   return Uint8Array.from(out, (q, t) => Number(q && seen[t] === best));
 }
 
@@ -440,6 +497,8 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
       return out;
     };
     const none = total([]), all = [...pieces.map((_, k) => k), ...(across ? [ACROSS] : [])];
+    // The search leaves room for saying afterwards what each one adds: two plans each.
+    const budget = Math.max(2, sizes.mostTries - 2 * all.length - 2);
     // What goes in or out of the plan in one move: a candidate, or a mirrored pair of them.
     const moves: number[][] = [], paired = new Map<string, number[]>();
     for (const k of all) {
@@ -456,7 +515,7 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
         for (const m of moves) {
           // Past the budget, only plans already judged are weighed.
           const t = take.includes(m[0]!) ? take.filter((j) => !m.includes(j)) : [...take, ...m].sort((a, b) => a - b);
-          if (tries >= sizes.mostTries && !memo.has(t.join(','))) continue;
+          if (tries >= budget && !memo.has(t.join(','))) continue;
           const c = total(t).cost;
           if (c < bestCost - 1e-6) [best, bestCost] = [t, c];
         }

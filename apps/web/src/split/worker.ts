@@ -259,6 +259,8 @@ export interface PlanItemData {
   name: string; kind: 'limb' | 'colour' | 'plane';
   /** Worth it: in the plan to begin with. */
   chosen: boolean;
+  /** Worth it, but left out so as not to make more parts than allowed. */
+  limited?: boolean;
   /** What it takes, as kept with the model (`packChoice`). */
   object: string;
   /** A limb is cut flat along its joint, so that its edge is clean and it lies on that face to print. */
@@ -671,7 +673,7 @@ const api = {
       colours = c.map((q) => q.rgb);
       paint = Uint8Array.from(mesh.source, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; });
       // As the saved project has them: patches too small to print take the colour around them.
-      paint = withoutSpecks(mesh, paint, D.project.leastPatchMm2, D.project.nozzleMm);
+      paint = withoutSpecks(mesh, paint, D.project.leastPatchMm2);
     }
     let total = 0;
     for (let t = 0; t < n; t++) total += triangleArea(mesh.positions, mesh.indices, t);
@@ -716,7 +718,7 @@ const api = {
         i.triangles.forEach((v, t) => { if (v && paint![t] !== 255) area.set(paint![t]!, (area.get(paint![t]!) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
         for (const [c, a] of area) if (a > most) [best, most] = [c, a];
       }
-      const base = { chosen: taken.has(i), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
+      const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
       if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
       return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(i.kind === 'limb' && i.plane && { plane: i.plane }), suggested: i.kind === 'limb' ? 'peg' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
     });

@@ -95,7 +95,7 @@ function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: b
               {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
               <small>{planWhy(item)}</small>
             </span>
-            <select value={flatCut(item) ? (plan.pegs ? 'peg' : 'none') : item.connector} disabled={blocked || !item.on} aria-label={`Connector for ${item.name || `part ${i + 1}`}`} data-testid="plan-connector" onChange={(e) => setPlanItem(i, { connector: e.target.value as ConnectorChoice })}>
+            <select value={flatCut(item) ? (plan.pegs || pegsOn ? 'peg' : 'none') : item.connector} disabled={blocked || !item.on || (flatCut(item) && pegsOn)} title={flatCut(item) && pegsOn ? 'Pegs are on for every flat joint of this model. Turn them off under Pegs to cut without.' : undefined} aria-label={`Connector for ${item.name || `part ${i + 1}`}`} data-testid="plan-connector" onChange={(e) => setPlanItem(i, { connector: e.target.value as ConnectorChoice })}>
               {!flatCut(item) && <option value="auto">Automatic ({CONNECTOR_WORDS[item.suggested].toLowerCase()})</option>}
               {(Object.keys(CONNECTOR_WORDS) as (keyof typeof CONNECTOR_WORDS)[]).filter((k) => !flatCut(item) || k === 'peg' || k === 'none').map((k) => <option key={k} value={k}>{CONNECTOR_WORDS[k]}</option>)}
             </select>
