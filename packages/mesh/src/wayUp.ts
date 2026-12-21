@@ -10,6 +10,8 @@ export interface WaySizes {
   leastShare: number;
   /** How much more support counts that rests on the finished surface than on a hidden face, such as a cut face. Missing: 1. */
   visibleTimes?: number;
+  /** What share of the space under overhangs a slicer fills with support, as it counts against the rest. Missing: 1. */
+  supportShare?: number;
 }
 export interface WayUp {
   /** What points down to the plate, in the part as it is. */
@@ -134,13 +136,13 @@ function look({ p, x, n, inner, hidden, cell }: Ready, down: Vec3, overhangDeg: 
 }
 
 /** Support, a rough surface, support that stays inside, and hardly anything that holds the part on the plate, worse the taller it is: in mm3 of support. */
-const cost = (w: Seen, visibleTimes = 1): number => w.supportMm3 + w.touchedMm2 + (visibleTimes - 1) * w.skinTouchedMm2 + 20 * w.shutInMm3 + (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
+const cost = (w: Seen, visibleTimes = 1, supportShare = 1): number => supportShare * w.supportMm3 + w.touchedMm2 + (visibleTimes - 1) * w.skinTouchedMm2 + 20 * w.shutInMm3 + (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
 
 /** What a part needs when a side of it points down. */
 export function wayOf(mesh: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySizes, 'overhangDeg'>): WayUp {
   return plain(look(readyFor(mesh), down, overhangDeg));
 }
-const plain = (w: Seen, visibleTimes = 1): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, skinTouchedMm2: w.skinTouchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w, visibleTimes) });
+const plain = (w: Seen, visibleTimes = 1, supportShare = 1): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, skinTouchedMm2: w.skinTouchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w, visibleTimes, supportShare) });
 
 /** The part as it stands, and the way that needs least support; the same one when turning it would save little. `care`: less than 1 looks less closely, 0 only at its six sides. `hidden`: 1 for each triangle that will not be seen, such as a cut face. */
 export function bestWayUp(mesh: TriMesh, sizes: WaySizes, care = 1, hidden: Uint8Array | null = null) {
@@ -172,7 +174,7 @@ export function wayChoices(mesh: TriMesh, sizes: WaySizes, goal: WayGoal) {
   return { now, best, unavailable: !eligible.length, picks: picks.map(w => ({ ...w, angle: angle(w) })) };
 }
 
-function search(mesh: TriMesh, { overhangDeg, leastMm3, leastShare, visibleTimes = 1 }: WaySizes, care: number, candidates?: WayUp[], hidden: Uint8Array | null = null) {
+function search(mesh: TriMesh, { overhangDeg, leastMm3, leastShare, visibleTimes = 1, supportShare = 1 }: WaySizes, care: number, candidates?: WayUp[], hidden: Uint8Array | null = null) {
   const ready = readyFor(mesh, care, hidden), now = look(ready, [0, 0, -1], overhangDeg), same = (a: Vec3, b: Vec3, cos: number): boolean => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > cos;
   // The flat sides, such as cut faces: the normals that most of the surface shares.
   const bins = new Map<number, { area: number; sum: Vec3 }>();
@@ -196,12 +198,12 @@ function search(mesh: TriMesh, { overhangDeg, leastMm3, leastShare, visibleTimes
     const z = 1 - (2 * i + 1) / N, r = Math.sqrt(1 - z * z), f = i * Math.PI * (3 - Math.sqrt(5));
     add([r * Math.cos(f), r * Math.sin(f), z], 0.995);
   }
-  candidates?.push(plain(now, visibleTimes));
+  candidates?.push(plain(now, visibleTimes, supportShare));
   let best = now;
   const attempt = (d: Vec3): void => {
     const w = look(ready, d, overhangDeg);
-    candidates?.push(plain(w, visibleTimes));
-    if (cost(w, visibleTimes) < cost(best, visibleTimes)) best = w;
+    candidates?.push(plain(w, visibleTimes, supportShare));
+    if (cost(w, visibleTimes, supportShare) < cost(best, visibleTimes, supportShare)) best = w;
   };
   ways.forEach(attempt);
   // A little to every side of the best, unless it lies on a flat side.
@@ -212,8 +214,8 @@ function search(mesh: TriMesh, { overhangDeg, leastMm3, leastShare, visibleTimes
       attempt(d.map((q) => q / l) as Vec3);
     }
   }
-  const saved = cost(now, visibleTimes) - cost(best, visibleTimes);
-  return { now: plain(now, visibleTimes), best: plain(saved >= leastMm3 && saved >= leastShare * cost(now, visibleTimes) ? best : now, visibleTimes) };
+  const saved = cost(now, visibleTimes, supportShare) - cost(best, visibleTimes, supportShare);
+  return { now: plain(now, visibleTimes, supportShare), best: plain(saved >= leastMm3 && saved >= leastShare * cost(now, visibleTimes, supportShare) ? best : now, visibleTimes, supportShare) };
 }
 
 /** Puts a part on the plate: `down` points down, its lowest point is at 0, its footprint is as small as it can be turned, the longer side along x, the middle at 0. */

@@ -127,9 +127,9 @@ export const splitterDefaults = {
   /**
    * Planning a split for printing (`planCuts`): a slicer fills `supportShare` of the space under overhangs; support on the finished surface counts `visibleTimes` as much; a change of filament costs
    * `changeMm3` of support (flushed filament and time), counted at `layerMm`; a seam along a colour edge counts `colourSeamShare`. Areas of
-   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean. NOT TESTED in print.
+   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean; slivers under `leastPatchMm2` (as the saved project) take the colour around them. At most `mostAreas` areas and `mostTries` plans are judged, to bound time and memory. An area that wraps round a corner (two groups of faces more than `turnDeg` apart, each at least `turnShare` of it) is cut in two where it turns. NOT TESTED in print.
    */
-  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5 },
+  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5, leastPatchMm2: 2, mostAreas: 16, mostTries: 300, turnDeg: 60, turnShare: 0.2 },
   /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.

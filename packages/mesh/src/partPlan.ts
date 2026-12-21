@@ -10,7 +10,7 @@ import { withSolids, type Engine } from './engine';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
-import { bestWayUp, type WayUp } from './wayUp';
+import { bestWayUp } from './wayUp';
 import { seamsOf, suggestCut, type PlateBox, type SplitSizes } from './autoSplit';
 
 export interface PlanSizes extends SplitSizes {
@@ -30,6 +30,17 @@ export interface PlanSizes extends SplitSizes {
   supportShare: number;
   /** Teeth in the outline of an area of colour smaller than this are smoothed away before it is cut, mm. */
   outlineMm: number;
+  /** Patches of colour smaller than this take the colour around them when the parts are saved, mm2. */
+  leastPatchMm2: number;
+  /** At most so many areas of colour are looked at, the largest. */
+  mostAreas: number;
+  /** At most so many plans are judged; the search stops there with the best so far. */
+  mostTries: number;
+  /** An area whose faces turn more than this between two groups, each at least `turnShare` of it, is cut in two where it turns, degrees. */
+  turnDeg: number;
+  turnShare: number;
+  /** A straight cut through the whole part may be planned to print better, not only to fit. Off: such a seam looks unnatural. */
+  straightToo?: boolean;
   /** How thick an area of colour is taken to be, to judge how it prints, mm. */
   skinMm: number;
 }
@@ -41,8 +52,8 @@ export interface PartCandidate {
   triangles: Uint8Array;
   /** A limb's joint: the cut is flat there, its normal toward the limb. */
   plane?: Plane;
-  /** An area of colour as it was before its outline was smoothed. */
-  raw?: Uint8Array;
+  /** For an area of colour: what of it, once its outline is smoothed, is too small to print in its own colour, and the colour of the area. */
+  slivers?: { toMain: Uint32Array; toPiece: Uint32Array; colour: number };
   /** Candidates with the same pair are a mirrored pair, two arms or two eyes: the plan takes both or neither. */
   pair?: string;
 }
@@ -58,6 +69,8 @@ export interface PartIdea {
   afterMm3: number;
   /** What is saved after the seam and the extra part are paid. */
   gainMm3: number;
+  /** Its mirrored pair, as the candidate had it: the two go in or out together. */
+  pair?: string;
   /** In the plan; else it is offered, but does not pay. What it saves is that of it and its pair, if it has one. */
   chosen: boolean;
   /** Of that, support, and filament changes. */
@@ -103,28 +116,24 @@ export function colourChanges({ positions: p, indices: x }: TriMesh, paint: Uint
 
 /**
  * Areas of colours that could be split off: what is not the main colour, joined where it touches, so that an eye comes with its pupil and
- * its light and a shell with its rim. Too small, too large, or the cut faces of earlier cuts, and it is left.
+ * its light and a shell with its rim. Too small, too large, or the cut faces of earlier cuts, and it is left; of the rest, the `mostAreas`
+ * largest. Each outline is smoothed (`outlineMm`); the slivers that leaves, under `leastPatchMm2`, take the colour around them when the parts
+ * are saved, and are given with it so that the plan counts them so.
  */
-export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm'>): PartCandidate[] {
-  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3), area = new Float64Array(64);
+export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare'>): PartCandidate[] {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   let all = 0;
-  for (let t = 0; t < n; t++) {
-    const a = triangleArea(p, x, t);
-    all += a;
-    if (paint[t]! !== 255) area[paint[t]! % 64]! += a;
-  }
-  const main = mainColour(mesh, paint), seen = new Uint8Array(n), out: PartCandidate[] = [];
+  for (let t = 0; t < n; t++) all += triangleArea(p, x, t);
+  const main = mainColour(mesh, paint), seen = new Uint8Array(n), found: { triangles: number[]; area: number }[] = [];
   const other = (t: number): boolean => paint[t] !== 255 && paint[t] !== main;
   for (let t = 0; t < n; t++) {
     if (seen[t] || !other(t)) continue;
-    const todo = [t], mask = new Uint8Array(n), colours = new Map<number, number>();
+    const todo = [t];
     let sum = 0;
     seen[t] = 1;
     for (let i = 0; i < todo.length; i++) {
-      const u = todo[i]!, a = triangleArea(p, x, u);
-      mask[u] = 1;
-      sum += a;
-      colours.set(paint[u]!, (colours.get(paint[u]!) ?? 0) + a);
+      const u = todo[i]!;
+      sum += triangleArea(p, x, u);
       for (let k = 0; k < 3; k++) {
         const o = near[3 * u + k]!;
         if (o >= 0 && !seen[o] && other(o)) {
@@ -133,10 +142,86 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
         }
       }
     }
-    if (sum < sizes.leastAreaMm2 || sum > sizes.mostAreaShare * all) continue;
-    out.push({ kind: 'colour', name: '', triangles: smoothOutline(mesh, mask, sizes.outlineMm, near), raw: mask });
+    if (sum >= sizes.leastAreaMm2 && sum <= sizes.mostAreaShare * all) found.push({ triangles: todo, area: sum });
   }
-  return out;
+  return found.sort((a, b) => b.area - a.area).slice(0, sizes.mostAreas).flatMap(({ triangles }) => {
+    const raw = new Uint8Array(n);
+    for (const t of triangles) raw[t] = 1;
+    const whole = smoothOutline(mesh, raw, sizes.outlineMm, near), colour = mainColour(mesh, paint, raw, main);
+    // Left on the rest, of the area's colours: what is small takes the main colour.
+    const toMain = small(mesh, near, (t) => !!raw[t] && !mask(t), sizes.leastPatchMm2);
+    function mask(t: number): boolean { return !!whole[t]; }
+    // An area that wraps round a corner, such as the yellow of a belly that goes on under a tail, is two parts, met where it turns: one
+    // piece would print with support on its finished face (owner, 2026-12-21).
+    return wrapped(mesh, whole, sizes, near).map((on) => {
+      // Taken with it, of the main colour: what is small takes the area's colour.
+      const toPiece = small(mesh, near, (t) => !!on[t] && paint[t] === main, sizes.leastPatchMm2);
+      return { kind: 'colour' as const, name: '', triangles: on, ...(colour >= 0 && { slivers: { toMain, toPiece, colour } }) };
+    });
+  });
+}
+
+/**
+ * An area as one piece, or as two when it wraps round a corner: its faces fall in two groups by the way they face, more than `turnDeg` apart,
+ * each with at least `turnShare` of the area. The line between them is smoothed as an outline is.
+ */
+export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'outlineMm'>, near = neighboursOf(x, p.length / 3)): Uint8Array[] {
+  const ts: number[] = [], normals: Vec3[] = [], areas: number[] = [];
+  on.forEach((v, t) => {
+    if (!v) return;
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, d = 3 * x[3 * t + 2]!;
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[d]! - p[a]!, vy = p[d + 1]! - p[a + 1]!, vz = p[d + 2]! - p[a + 2]!;
+    const m: Vec3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...m);
+    if (!l) return;
+    ts.push(t);
+    normals.push(m.map((q) => q / l) as Vec3);
+    areas.push(l / 2);
+  });
+  if (ts.length < 8) return [on];
+  const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // Two groups by the way they face: start from the two that face most apart, then settle.
+  const first = normals[areas.indexOf(Math.max(...areas))]!;
+  let ends: [Vec3, Vec3] = [first, normals.reduce((w, q) => (dot(q, first) < dot(w, first) ? q : w), first)];
+  const group = new Uint8Array(ts.length);
+  for (let round = 0; round < 12; round++) {
+    const sum: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
+    normals.forEach((q, i) => {
+      const g = dot(q, ends[1]) > dot(q, ends[0]) ? 1 : 0;
+      group[i] = g;
+      for (let k = 0; k < 3; k++) sum[g][k]! += areas[i]! * q[k]!;
+    });
+    ends = sum.map((v) => { const l = Math.hypot(...v) || 1; return v.map((q) => q / l) as Vec3; }) as [Vec3, Vec3];
+  }
+  const total = areas.reduce((s, a) => s + a, 0), share = [0, 0];
+  group.forEach((g, i) => { share[g]! += areas[i]!; });
+  if (dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(...share) < sizes.turnShare * total) return [on];
+  const one = new Uint8Array(on.length);
+  group.forEach((g, i) => { if (g) one[ts[i]!] = 1; });
+  // Smoothed, and kept within the area.
+  const a = smoothOutline({ positions: p, indices: x }, one, sizes.outlineMm, near), b = Uint8Array.from(on, (v, t) => v & (1 - a[t]!));
+  a.forEach((v, t) => { a[t] = v & on[t]!; });
+  return a.includes(1) && b.includes(1) ? [b, a] : [on];
+}
+
+/** The triangles where `inside` holds that lie in joined pieces smaller than `leastMm2`. */
+function small({ positions: p, indices: x }: TriMesh, near: Int32Array, inside: (t: number) => boolean, leastMm2: number): Uint32Array {
+  const n = x.length / 3, seen = new Uint8Array(n), out: number[] = [];
+  for (let t = 0; t < n; t++) {
+    if (seen[t] || !inside(t)) continue;
+    const todo = [t];
+    let sum = 0;
+    seen[t] = 1;
+    for (let i = 0; i < todo.length; i++) {
+      const u = todo[i]!;
+      sum += triangleArea(p, x, u);
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * u + k]!;
+        if (o >= 0 && !seen[o] && inside(o)) { seen[o] = 1; todo.push(o); }
+      }
+    }
+    if (sum < leastMm2) out.push(...todo);
+  }
+  return Uint32Array.from(out);
 }
 
 /**
@@ -175,25 +260,29 @@ export function smoothOutline({ positions: p, indices: x }: TriMesh, on: Uint8Ar
       if (o >= 0 && depth[o]! < 0) { depth[o] = depth[u]! + 1; todo.push(o); }
     }
   }
-  let v = Float32Array.from(on), w = new Float32Array(n);
-  const area = new Float32Array(n);
-  for (const t of todo) area[t] = triangleArea(p, x, t);
+  // Only the triangles near the edge, numbered among themselves; the rest keep their value.
+  const local = new Int32Array(n).fill(-1);
+  todo.forEach((t, i) => { local[t] = i; });
+  const m = todo.length, area = new Float32Array(m);
+  let v = new Float32Array(m), w = new Float32Array(m);
+  todo.forEach((t, i) => { area[i] = triangleArea(p, x, t); v[i] = on[t]!; });
   for (let s = 0; s < steps; s++) {
-    w.set(v);
-    for (const t of todo) {
-      let sum = area[t]! * v[t]!, weight = area[t]!;
+    for (let i = 0; i < m; i++) {
+      const t = todo[i]!;
+      let sum = area[i]! * v[i]!, weight = area[i]!;
       for (let k = 0; k < 3; k++) {
         const o = near[3 * t + k]!;
         if (o < 0) continue;
-        const a = area[o] || area[t]!;
-        sum += a * v[o]!;
+        const j = local[o]!, a = j >= 0 ? area[j]! : area[i]!;
+        sum += a * (j >= 0 ? v[j]! : on[o]!);
         weight += a;
       }
-      w[t] = weight > 0 ? sum / weight : v[t]!;
+      w[i] = sum / weight;
     }
     [v, w] = [w, v];
   }
-  const out = Uint8Array.from(v, (q) => Number(q > 0.5));
+  const out = Uint8Array.from(on);
+  todo.forEach((t, i) => { out[t] = Number(v[i]! > 0.5); });
   // The piece that holds most of the choice; specks the blur left go.
   const seen = new Int32Array(n).fill(-1), share: number[] = [];
   for (let t = 0; t < n; t++) {
@@ -248,8 +337,9 @@ function edgeOf({ positions: p, indices: x, source }: Local, mask: Uint8Array, f
  * The cuts that together make a part print best, in no particular order; none when none pays. A part too big for the printer gets the
  * straight cut that helps it fit, and only that. Parts are judged together, as they help together: an arm cut off does little while the
  * other arm still needs support, an eye cut off saves no changes while the mouth keeps its colour in the same layers. So all of them are
- * taken, and then, one at a time, the one whose leaving out saves most is left out, until leaving out any costs more. A straight cut
- * through the whole part is weighed against that plan; the better one is given.
+ * taken, and then, one at a time, the move (a candidate, or a mirrored pair) whose leaving out saves most is left out, until leaving out any
+ * costs more; and the same from none, adding; the better plan is given. A straight cut through the whole part is not planned to print
+ * better (only with `straightToo`): its seam would look unnatural.
  */
 export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: PlanSizes, paint: Uint8Array | null, candidates: readonly PartCandidate[], rgb?: Uint8Array | null): { ideas: PartIdea[]; fits: boolean } {
   const straight = suggestCut(engine, part, plate, sizes, rgb);
@@ -259,43 +349,45 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
   }
   const n = part.indices.length / 3, P = part.positions, X = part.indices;
   const change = (on: ((t: number) => boolean) | null, down: Vec3, colours = paint): number => (colours ? colourChanges(part, colours, on, down, sizes.layerMm) : 0);
-  // The main colour, and the colour each area is mostly: what its rim, smoothed into the main colour, is printed in.
-  const main = paint ? mainColour(part, paint) : -1, mostly = candidates.map((c) => (paint && c.raw ? mainColour(part, paint, c.raw, main) : -1));
+  const main = paint ? mainColour(part, paint) : -1;
   const ways = { ...sizes, leastMm3: 0, leastShare: 0 };
-  const coarse = withSolids((own) => {
-    const all = prepare(engine, part, own), whole = own(engine.Manifold.union(all.bodies.map((b) => b.solid()))), box = whole.boundingBox();
-    return own(whole.asOriginal()).simplify(Math.hypot(...[0, 1, 2].map((k) => box.max[k]! - box.min[k]!)) * COARSE);
-  });
-  try {
+  // Every solid made here is let go at the end, also when something fails on the way.
+  return withSolids((keep) => {
+    const coarse = keep(withSolids((own) => {
+      const all = prepare(engine, part, own), whole = own(engine.Manifold.union(all.bodies.map((b) => b.solid()))), box = whole.boundingBox();
+      return own(whole.asOriginal()).simplify(Math.hypot(...[0, 1, 2].map((k) => box.max[k]! - box.min[k]!)) * COARSE);
+    }));
     const coarseId = coarse.originalID();
     /** What printing a piece costs, as the way-up search counts it (finished surface touched counting `visibleTimes`, too little to stand on), but only the share of the space under overhangs that a slicer fills. */
-    const costOf = (w: WayUp): number => w.costMm3 - (1 - sizes.supportShare) * w.supportMm3;
     /** Support of a piece laid its best way, the faces of its cuts hidden. */
     const judge = (solid: Manifold): { cost: number; support: number; down: Vec3 } => {
       if (solid.isEmpty()) return { cost: 0, support: 0, down: [0, 0, -1] };
       const mesh = read(solid, coarseId), hidden = Uint8Array.from(mesh.source, (s) => Number(s === -1)), { best } = bestWayUp(mesh, ways, CLOSE, hidden);
-      return { cost: costOf(best), support: best.supportMm3, down: best.down };
+      return { cost: best.costMm3, support: best.supportMm3, down: best.down };
     };
     // What each candidate is on its own: the room a limb takes out of the part, or the cap an area of colour comes off as.
-    const pieces = withSolids(() => candidates.map((c, at) => {
+    const pieces = candidates.map((c) => {
       const line = edgeOf(part, c.triangles, sizes.frontTimes) * sizes.seamMm3 * (c.kind === 'colour' ? sizes.colourSeamShare : 1);
       if (c.kind === 'limb' && c.plane) {
         const room = roomOf(engine, part, c);
-        const limb = room && coarse.intersect(room);
-        if (!room || !limb || limb.isEmpty() || limb.volume() < 1e-3 * coarse.volume()) { room?.delete(); limb?.delete(); return null; }
-        const seen = judge(limb);
-        limb.delete();
-        return { c, at, line, room, cost: seen.cost, support: seen.support, down: seen.down };
+        if (!room) return null;
+        keep(room);
+        const seen = withSolids((own) => {
+          const limb = own(coarse.intersect(room));
+          return limb.isEmpty() || limb.volume() < 1e-3 * coarse.volume() ? null : judge(limb);
+        });
+        return seen && { c, line, room, cost: seen.cost, support: seen.support, down: seen.down };
       }
       const skin = skinOf(part, c.triangles, sizes.skinMm);
       if (!skin) return null;
       const { best } = bestWayUp(skin.mesh, ways, CLOSE, skin.hidden);
-      return { c, at, line, room: null, cost: costOf(best), support: best.supportMm3, down: best.down };
-    })).filter((x): x is NonNullable<typeof x> => !!x);
-    // The straight cut too, made last, through what is left: a round body needs support whichever way it lies, its halves none.
-    const across = straight.idea && (() => {
-      const { normal, point } = straight.idea.plane, k = normal.findIndex((v) => Math.abs(v) > 0.999);
-      return { plane: straight.idea.plane, at: normal[0] * point[0] + normal[1] * point[1] + normal[2] * point[2], line: k < 0 ? 0 : seamsOf(part, rgb ?? null, sizes)(k, point[k]!) * sizes.seamMm3 };
+      return { c, line, room: null, cost: best.costMm3, support: best.supportMm3, down: best.down };
+    }).filter((x): x is NonNullable<typeof x> => !!x);
+    // A straight cut right through the body is never made only to print better: it leaves a seam where the figure has none (owner,
+    // 2026-12-21). It is made only to fit the printer, above. Kept here, off, should a choice ever ask for it.
+    const across = !sizes.straightToo || !straight.idea ? null : (() => {
+      const { normal, point } = straight.idea!.plane, k = normal.findIndex((v) => Math.abs(v) > 0.999);
+      return { plane: straight.idea!.plane, at: normal[0] * point[0] + normal[1] * point[1] + normal[2] * point[2], line: k < 0 ? 0 : seamsOf(part, rgb ?? null, sizes)(k, point[k]!) * sizes.seamMm3 };
     })();
     const ACROSS = pieces.length, side = new Uint8Array(n);
     if (across) for (let t = 0; t < n; t++) {
@@ -306,24 +398,24 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
     interface Total { cost: number; support: number; changes: number }
     const memo = new Map<string, Total>();
     /** All of printing the part with these cut off. A triangle in two of them goes with the first. */
+    let tries = 0;
     const total = (take: readonly number[]): Total => {
       const name = take.join(',');
       const known = memo.get(name);
       if (known) return known;
+      tries++;
       const owner = new Int16Array(n).fill(-1);
       const cut = take.includes(ACROSS) && across, some = take.filter((k) => k !== ACROSS);
       for (const k of some) pieces[k]!.c.triangles.forEach((v, t) => { if (v && owner[t]! < 0) owner[t] = k; });
       // Where a smoothed outline left a sliver of one colour in the other, the sliver is too small to print and takes the colour around it, as it does when the parts are saved.
       let colours = paint;
-      if (paint && some.some((k) => pieces[k]!.c.raw)) {
+      if (paint && some.some((k) => pieces[k]!.c.slivers)) {
         colours = paint.slice();
         for (const k of some) {
-          const { raw } = pieces[k]!.c, d = mostly[pieces[k]!.at]!;
-          if (!raw || d < 0) continue;
-          for (let t = 0; t < n; t++) {
-            if (owner[t] === k && colours[t] === main) colours[t] = d;
-            else if (raw[t] && owner[t]! < 0) colours[t] = main;
-          }
+          const sl = pieces[k]!.c.slivers;
+          if (!sl) continue;
+          for (const t of sl.toPiece) if (owner[t] === k) colours[t] = sl.colour;
+          for (const t of sl.toMain) if (owner[t]! < 0 && main >= 0) colours[t] = main;
         }
       }
       const rests = withSolids((own) => {
@@ -362,7 +454,10 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
       for (;;) {
         let best: number[] | null = null, bestCost = now.cost;
         for (const m of moves) {
-          const t = take.includes(m[0]!) ? take.filter((j) => !m.includes(j)) : [...take, ...m].sort((a, b) => a - b), c = total(t).cost;
+          // Past the budget, only plans already judged are weighed.
+          const t = take.includes(m[0]!) ? take.filter((j) => !m.includes(j)) : [...take, ...m].sort((a, b) => a - b);
+          if (tries >= sizes.mostTries && !memo.has(t.join(','))) continue;
+          const c = total(t).cost;
           if (c < bestCost - 1e-6) [best, bestCost] = [t, c];
         }
         if (!best) return take;
@@ -380,13 +475,10 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
       const [a, b] = chosen ? [total(plan.filter((j) => !m.includes(j))), total(plan)] : [total(plan), total([...plan, ...m].sort((x, y) => x - y))], q = k === ACROSS ? null : pieces[k]!;
       const why = a.changes - b.changes > (sizes.supportShare * (a.support - b.support)) / sizes.changeMm3 ? 'colours' as const : 'support' as const;
       const common = { chosen, why, beforeMm3: a.cost, afterMm3: b.cost, gainMm3: a.cost - b.cost, supportBeforeMm3: a.support, supportAfterMm3: b.support, changesBefore: a.changes, changesAfter: b.changes };
-      return q ? { kind: q.c.kind, name: q.c.name, ...(q.c.plane && { plane: q.c.plane }), triangles: q.c.triangles, ...common } : { kind: 'plane' as const, name: '', plane: across!.plane, ...common };
+      return q ? { kind: q.c.kind, name: q.c.name, ...(q.c.plane && { plane: q.c.plane }), ...(q.c.pair && { pair: q.c.pair }), triangles: q.c.triangles, ...common } : { kind: 'plane' as const, name: '', plane: across!.plane, ...common };
     });
-    for (const q of pieces) q.room?.delete();
     return { ideas, fits: true };
-  } finally {
-    coarse.delete();
-  }
+  });
 }
 
 /** The solid a limb takes: its own surface a little larger all round, cut flat at the joint. Null when it has too few points. */
@@ -404,9 +496,7 @@ function roomOf(engine: Engine, part: Local, c: PartCandidate): Manifold | null 
   if (points.length < 4) return null;
   const mid = points.reduce((m, q) => m.map((v, k) => v + q[k]! / points.length) as Vec3, [0, 0, 0] as Vec3);
   const grown = points.map((q) => { const d = Math.hypot(...q.map((v, k) => v - mid[k]!)) || 1; return q.map((v, k) => v + ((v - mid[k]!) / d) * ROOM_MM) as Vec3; });
-  const hull = engine.Manifold.hull(grown), room = hull.trimByPlane(nn, nn[0] * point[0] + nn[1] * point[1] + nn[2] * point[2]);
-  hull.delete();
-  return room;
+  return withSolids((own) => own(engine.Manifold.hull(grown)).trimByPlane(nn, nn[0] * point[0] + nn[1] * point[1] + nn[2] * point[2]));
 }
 
 /**

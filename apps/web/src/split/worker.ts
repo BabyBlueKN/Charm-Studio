@@ -276,9 +276,11 @@ export interface PlanData extends PlanShown { items: PlanItemData[]; fits: boole
 const PLAN_TINTS: [number, number, number][] = [[230, 75, 60], [60, 140, 230], [250, 190, 40], [90, 190, 110], [170, 100, 210], [240, 130, 190], [60, 200, 200], [150, 110, 70], [120, 120, 240], [200, 220, 80]];
 function planShape(mesh: Mesh, objects: string[], tints: [number, number, number][], only?: number): PlanShown {
   const near = neighboursOf(mesh.indices, mesh.positions.length / 3), edge: number[] = [], points: number[] = [], colour: number[] = [], taken = new Uint8Array(mesh.indices.length / 3);
+  // Blank ones are not in the plan: the colours count only the others, as the list does.
+  let shade = 0;
   objects.forEach((object, i) => {
     if (!object) return;
-    const on = unpackChoice(mesh, object), linear = tints[i % tints.length]!.map((v) => (v / 255) ** 2.2), faint = linear.map((v) => 0.4 * v + 0.35);
+    const on = unpackChoice(mesh, object), linear = tints[shade++ % tints.length]!.map((v) => (v / 255) ** 2.2), faint = linear.map((v) => 0.4 * v + 0.35);
     on.forEach((yes, t) => {
       if (!yes || taken[t]) return;
       // A triangle in two parts of the plan goes with the one that is cut first.
@@ -668,11 +670,14 @@ const api = {
       const { of, colours: c } = paletteOf(placed, rgb, D.filaments.most);
       colours = c.map((q) => q.rgb);
       paint = Uint8Array.from(mesh.source, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; });
+      // As the saved project has them: patches too small to print take the colour around them.
+      paint = withoutSpecks(mesh, paint, D.project.leastPatchMm2, D.project.nozzleMm);
     }
     let total = 0;
     for (let t = 0; t < n; t++) total += triangleArea(mesh.positions, mesh.indices, t);
     const candidates: PartCandidate[] = [];
-    if (paint) candidates.push(...colourCandidates(mesh, paint, D.partPlan));
+    const sizes = { ...D.wayUp, ...D.autoSplit, ...D.partPlan, leastPatchMm2: D.project.leastPatchMm2 };
+    if (paint) candidates.push(...colourCandidates(mesh, paint, sizes));
     const limbs = findLimbs(mesh, D.limbs);
     for (const l of limbs) {
       // Two of a kind on opposite sides, two arms or two legs, are a pair.
@@ -680,15 +685,30 @@ const api = {
       const pair = like.length === 2 && Math.sign(like[0]!.tip[0]) !== Math.sign(like[1]!.tip[0]) ? `limb ${l.kind}` : undefined;
       candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles: l.triangles, plane: l.plane, ...(pair && { pair }) });
     }
+    // The order of cutting, which is also the order the plan gives a triangle in two of them to the first: small areas of colour, limbs,
+    // large areas, and last a straight cut through what is left.
+    const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += triangleArea(mesh.positions, mesh.indices, t); }); return a; };
+    const rank = (i: { kind: string; triangles?: Uint8Array }): number => (i.kind === 'plane' ? 3 : i.kind === 'colour' && areaOf(i.triangles) < D.partPlan.smallShare * total ? 0 : i.kind === 'limb' ? 1 : 2);
     nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'));
-    const { ideas, fits } = planCuts(engine, mesh, plate, { ...D.wayUp, ...D.autoSplit, ...D.partPlan }, paint, candidates, rgb && localColours(mesh, rgb));
-    // At most as many parts as allowed, the ones that save most.
-    // All that was looked at, the ones that pay taken: at most as many as allowed, the ones that save most.
-    const taken = new Set(ideas.filter((i) => i.chosen).sort((a, b) => b.gainMm3 - a.gainMm3).slice(0, Math.max(0, most - 1)));
-    const areaOf = (i: PartIdea): number => { let a = 0; i.triangles?.forEach((v, t) => { if (v) a += triangleArea(mesh.positions, mesh.indices, t); }); return a; };
-    // The order of cutting: small areas of colour, limbs, large areas, a straight cut through what is left.
-    const rank = (i: PartIdea): number => (i.kind === 'plane' ? 3 : i.kind === 'colour' && areaOf(i) < D.partPlan.smallShare * total ? 0 : i.kind === 'limb' ? 1 : 2);
-    const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || Number(taken.has(b)) - Number(taken.has(a)) || b.gainMm3 - a.gainMm3);
+    const ranks = new Map(candidates.map((c) => [c, rank(c)]));
+    candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
+    // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
+    const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
+    // The ones that pay, at most as many as allowed: the ones that save most, a mirrored pair both or neither.
+    const groups = new Map<string, PartIdea[]>();
+    for (const i of ideas.filter((i) => i.chosen)) {
+      const g = i.pair ?? `one ${groups.size}`;
+      groups.set(g, [...(groups.get(g) ?? []), i]);
+    }
+    const taken = new Set<PartIdea>();
+    let room = Math.max(0, most - 1);
+    for (const g of [...groups.values()].sort((a, b) => b[0]!.gainMm3 - a[0]!.gainMm3)) {
+      if (g.length > room) continue;
+      for (const i of g) taken.add(i);
+      room -= g.length;
+    }
+    const order = new Map(ideas.map((i, k) => [i, k]));
+    const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
     const items = list.map((i): PlanItemData => {
       let best = -1, most = 0;
       if (paint && i.triangles) {

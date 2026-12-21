@@ -6,7 +6,7 @@ import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { cancelPlanEdit, cutPlan, dropPlan, editPlanItem, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planWhy, setLay, setPlanItem, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, flatCut, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planWhy, setLay, setPlanItem, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import type { ConnectorChoice } from './recipe';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 
@@ -47,7 +47,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
   return (
     <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto">
       {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : plan ? (
-        <PlanList plan={plan} blocked={!!busy || !!s.finding} onCut={async () => cutPlan(await plate(), most)} />
+        <PlanList plan={plan} pegsOn={s.pegs.on} blocked={!!busy || !!s.finding} onCut={() => cutPlan()} />
       ) : (
         <>
           <p className="hint">Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.</p>
@@ -62,7 +62,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
   );
 }
 
-function PlanList({ plan, blocked, onCut }: { plan: PlanState; blocked: boolean; onCut: () => Promise<void> }) {
+function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: boolean; blocked: boolean; onCut: () => Promise<void> }) {
   const { items, edit } = plan, on = items.filter((i) => i.on).length;
   let shade = 0;
   const tints = items.map((i) => (i.on && i.object ? PLAN_TINTS[shade++ % PLAN_TINTS.length]! : 'transparent'));
@@ -72,18 +72,18 @@ function PlanList({ plan, blocked, onCut }: { plan: PlanState; blocked: boolean;
       <>
         <p className="hint" data-testid="plan-edit-hint">Changing {item.name || 'this part'}. Click on the model to add the thing under the pointer, or click inside it to take that away.</p>
         <div className="row-buttons">
-          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-smaller" onClick={() => planGrow(-1)}><Minus aria-hidden /> Smaller</button>
-          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-larger" onClick={() => planGrow(1)}><Plus aria-hidden /> Larger</button>
-          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-undo-click" onClick={planUndoClick}><Undo2 aria-hidden /> Undo click</button>
+          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-smaller" onClick={() => void planGrow(-1)}><Minus aria-hidden /> Smaller</button>
+          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-larger" onClick={() => void planGrow(1)}><Plus aria-hidden /> Larger</button>
+          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-undo-click" onClick={() => void planUndoClick()}><Undo2 aria-hidden /> Undo click</button>
         </div>
-        <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="plan-keep" onClick={keepPlanEdit}>Keep this change</button>
+        <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="plan-keep" onClick={() => void keepPlanEdit()}>Keep this change</button>
         <button type="button" className="btn" disabled={blocked} onClick={cancelPlanEdit}>Cancel</button>
       </>
     );
   }
   return (
     <>
-      <p className="hint" data-testid="plan-hint">These parts would print better on their own. Check each one on the model, change it if needed, then cut.{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
+      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own. Check each one on the model, change it if needed, then cut. The others do not pay, but you can take them too.' : 'None of these pays on its own, but you can still take any of them.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
       <ul className="choice-list plan-list" data-testid="plan-list">
         {items.map((item, i) => (
           <li key={i} data-testid="plan-item">
@@ -92,18 +92,18 @@ function PlanList({ plan, blocked, onCut }: { plan: PlanState; blocked: boolean;
               <span className="swatch" style={{ background: tints[i] }} aria-hidden />
             </label>
             <span className="plan-what">
-              <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />
-              <small>{item.chosen ? planWhy(item) : `Not worth it on its own: ${planWhy(item).replace('it prints better on its own', 'it saves little')}`}</small>
+              {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
+              <small>{planWhy(item)}</small>
             </span>
-            <select value={item.connector} disabled={blocked || !item.on} aria-label={`Connector for ${item.name || `part ${i + 1}`}`} data-testid="plan-connector" onChange={(e) => setPlanItem(i, { connector: e.target.value as ConnectorChoice })}>
-              <option value="auto">Automatic ({CONNECTOR_WORDS[item.suggested].toLowerCase()})</option>
-              {(Object.keys(CONNECTOR_WORDS) as (keyof typeof CONNECTOR_WORDS)[]).filter((k) => !item.plane || k === 'peg' || k === 'none').map((k) => <option key={k} value={k}>{CONNECTOR_WORDS[k]}</option>)}
+            <select value={flatCut(item) ? (plan.pegs ? 'peg' : 'none') : item.connector} disabled={blocked || !item.on} aria-label={`Connector for ${item.name || `part ${i + 1}`}`} data-testid="plan-connector" onChange={(e) => setPlanItem(i, { connector: e.target.value as ConnectorChoice })}>
+              {!flatCut(item) && <option value="auto">Automatic ({CONNECTOR_WORDS[item.suggested].toLowerCase()})</option>}
+              {(Object.keys(CONNECTOR_WORDS) as (keyof typeof CONNECTOR_WORDS)[]).filter((k) => !flatCut(item) || k === 'peg' || k === 'none').map((k) => <option key={k} value={k}>{CONNECTOR_WORDS[k]}</option>)}
             </select>
-            <button type="button" className="icon-btn" disabled={blocked || !item.on || !item.object} title="Change it" aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => editPlanItem(i)}><Pencil size={16} /></button>
+            <button type="button" className="icon-btn" disabled={blocked || !changeable(item)} title={flatCut(item) ? 'A flat cut goes where its joint is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => editPlanItem(i)}><Pencil size={16} /></button>
           </li>
         ))}
       </ul>
-      {items.some((i) => i.on && i.plane) && <p className="hint">Arms, legs, a head or a tail are cut flat at the joint, so the edge is clean and the part lies on that face to print. Pegs join every flat joint.</p>}
+      {items.some((i) => i.on && flatCut(i)) && <p className="hint">Arms, legs, a head or a tail are cut flat at the joint, so the edge is clean and the part lies on that face to print. Pegs or nothing join all flat cuts alike{pegsOn ? '; pegs are already on for this model, so they get pegs' : ''}.</p>}
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut {on === 1 ? 'this part' : `these ${on} parts`}</button>
       <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>

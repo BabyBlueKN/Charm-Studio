@@ -13,7 +13,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
-  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cutPlan, dropPlan, planWhy,
+  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, flatCut, cutPlan, dropPlan, planWhy,
   splitOff, startBase, startChoosing, startMend, startSpots, undoModel, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { fitsHow, plateOf, useSplitPrinter } from './plates';
@@ -105,7 +105,7 @@ async function state(): Promise<object> {
     }),
     printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.pegProblem && { problem: s.pegProblem }) },
     ...(s.choice && { choice: await choiceNow() }),
-    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, kind: i.kind, connector: i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, why: planWhy(i) })), notes: 'Each part of the plan is drawn in its own colour on the model. Nothing is cut until plan_cut.' } }),
+    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, connector: flatCut(i) ? (s.plan!.pegs ? 'peg' : 'none') : i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own; take it only if the user wants it. Flat cuts (limbs, the straight cut) share one connector: peg or none. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
     stepsToUndo: s.past.length, stepsToRedo: s.future.length,
     notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
   };
@@ -195,6 +195,7 @@ async function step(a: Step): Promise<Answer> {
     }
     case 'plan_change': {
       const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1;
+      if (a.connector && flatCut(plan.items[i]!) && a.connector !== 'peg' && a.connector !== 'none' && a.connector !== 'auto') stop('A flat cut (a limb or the straight cut) is joined by pegs or by nothing: use "peg" or "none". It is one setting for all flat cuts.');
       setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector }) });
       await quiet();
       missed();
@@ -203,20 +204,25 @@ async function step(a: Step): Promise<Answer> {
     case 'plan_adjust': {
       const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1, rays = aimed(a.at);
       if (rays.some((r) => r.id !== plan.part)) stop('All points must be on the part that is planned.');
-      editPlanItem(i);
-      await quiet();
-      for (const r of rays) {
-        planClick(r.from, r.way);
-        await quiet();
-        missed();
+      if (!changeable(plan.items[i]!)) stop(plan.items[i]!.kind === 'colour' ? 'Take this part into the plan first (plan_change with on: true).' : 'A flat cut goes where its joint is and cannot be adjusted. Leave it out of the plan instead.');
+      try {
+        editPlanItem(i);
+        for (const r of rays) {
+          await planClick(r.from, r.way);
+          if (get().problem) stop(get().problem!);
+        }
+        await keepPlanEdit();
+      } catch (e) {
+        // A change that failed leaves the plan as it was, not half changed.
+        cancelPlanEdit();
+        throw e;
       }
-      keepPlanEdit();
       await quiet();
       return planned();
     }
     case 'plan_cut': {
       if (!get().plan) stop('There is no plan. Use plan_parts first.');
-      await cutPlan(plateOf(await loadCatalog(), useSplitPrinter.getState().id), within(a.most ?? D.autoSplit.mostRange[1], D.autoSplit.mostRange, 'most'));
+      await cutPlan(a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most'));
       changed();
       say(`Cut the parts of the plan: now ${get().now.parts.length} parts.`);
       break;
@@ -291,6 +297,11 @@ async function step(a: Step): Promise<Answer> {
 /** The plan, with pictures of it from the front and the back. */
 async function planned(): Promise<Answer> {
   await drawn();
+  // Pictures only when the user allows them for this model, checked now: planning takes a while.
+  if (useLink.getState().picturesOf !== modelNow() || !viewOfModel.view) {
+    const { plan } = (await state()) as { plan?: unknown };
+    return { ok: true, text: JSON.stringify({ plan, pictures: [], notes: 'The user has not allowed pictures of this model, so there are none of the plan. Describe it to the user from the list and let them check it on the model. Cut only when the user says so.' }) };
+  }
   const shots = (['front', 'back'] as const).map((side) => take(whole(side), side, true)), { plan } = (await state()) as { plan?: unknown };
   return { ok: true, text: JSON.stringify({ plan, pictures: shots.map(({ picture, side }) => ({ picture, side })), notes: 'Each part of the plan has its own colour. Check that each takes all of what it should, such as the whole eye with its light and its edge; plan_adjust if not. Cut only when the user says so.' }), pictures: shots.map((p) => p.data) };
 }

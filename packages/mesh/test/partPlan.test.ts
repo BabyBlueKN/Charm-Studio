@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, planCuts, smoothOutline, type Engine, type Vec3 } from '../src';
+import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, planCuts, smoothOutline, triangleArea, wrapped, type Engine, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -69,8 +69,9 @@ describe('planning cuts for printing', () => {
     const triangles = Uint8Array.from({ length: part.indices.length / 3 }, (_, t) => Number(mid(part, t)[0] > 30 + 1e-3));
     const { ideas, fits } = planCuts(engine, part, plate, { ...sizes, leastSavedMm3: 0, leastSavedShare: 0 }, null, [{ kind: 'limb', name: 'Arm', triangles, plane: { normal: [1, 0, 0], point: [30, 15, 30] } }]);
     expect(fits).toBe(true);
-    // The arm is offered; the plan takes it, or a straight cut that takes off the arm at the back, and then nothing needs support.
-    expect(ideas.find((i) => i.kind === 'limb')).toBeDefined();
+    // The arm is taken, and no straight cut right through the body: that seam would look unnatural.
+    expect(ideas.find((i) => i.kind === 'limb')).toMatchObject({ chosen: true });
+    expect(ideas.some((i) => i.kind === 'plane')).toBe(false);
     const chosen = ideas.filter((i) => i.chosen);
     expect(chosen.length).toBeGreaterThan(0);
     for (const c of chosen) {
@@ -121,5 +122,36 @@ describe('outline of an area', () => {
   it('leaves it as it is at 0 mm', () => {
     const b = top(), on = paintBy(b, (c) => Number(c[2] > 3.9 && c[0] < 20));
     expect(smoothOutline(b, on, 0)).toBe(on);
+  });
+});
+
+describe('slivers of a smoothed outline', () => {
+  it('gives the small ones to the colour around them, as the saved project does, and keeps a large one', () => {
+    const b = partOf(engine.Manifold.cube([40, 40, 4]).refine(80));
+    // A square with one thin tooth (a sliver once smoothed) and, joined by a thin neck, a large lobe that stays its own colour.
+    const paint = paintBy(b, (c) => Number(c[2] > 3.9 && ((Math.abs(c[0] - 15) < 8 && Math.abs(c[1] - 20) < 8) || (c[0] > 22 && c[0] < 23.5 && Math.abs(c[1] - 20) < 1) || (c[0] >= 23 && c[0] < 26 && Math.abs(c[1] - 20) < 0.5) || (c[0] >= 26 && c[0] < 36 && Math.abs(c[1] - 20) < 6))));
+    const [area] = colourCandidates(b, paint, { ...sizes, leastAreaMm2: 1 });
+    expect(area?.slivers).toBeDefined();
+    const areaOf = (ts: Iterable<number>): number => { let a = 0; for (const t of ts) a += triangleArea(b.positions, b.indices, t); return a; };
+    // Nothing given to the main colour is a large piece: the lobe, if the smoothing left it out, stays.
+    expect(areaOf(area!.slivers!.toMain)).toBeLessThan(10);
+  });
+});
+
+describe('areas round a corner', () => {
+  const box = () => partOf(engine.Manifold.cube([40, 40, 40]).refine(40));
+  it('cuts an area that goes over an edge in two, where it turns', () => {
+    const b = box(), on = paintBy(b, (c) => Number(Math.abs(c[0] - 20) < 8 && ((c[2] > 40 - 1e-3 && c[1] < 12) || (c[1] < 1e-3 && c[2] > 28))));
+    const parts = wrapped(b, on, sizes);
+    expect(parts).toHaveLength(2);
+    // Each is one face of the box.
+    for (const part of parts) {
+      const top = [...part.keys()].filter((t) => part[t] && mid(b, t)[2] > 40 - 1e-3).length, front = [...part.keys()].filter((t) => part[t] && mid(b, t)[1] < 1e-3).length;
+      expect(Math.min(top, front)).toBeLessThan(0.1 * Math.max(top, front));
+    }
+  });
+  it('leaves a flat area whole', () => {
+    const b = box(), on = paintBy(b, (c) => Number(c[2] > 40 - 1e-3 && Math.abs(c[0] - 20) < 8));
+    expect(wrapped(b, on, sizes)).toEqual([on]);
   });
 });
