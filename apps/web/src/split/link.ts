@@ -206,16 +206,17 @@ async function step(a: Step): Promise<Answer> {
       if (rays.some((r) => r.id !== plan.part)) stop('All points must be on the part that is planned.');
       if (plan.edit) stop('The user is changing a part of the plan. Wait until they are done, then try again.');
       if (!changeable(plan.items[i]!)) stop(plan.items[i]!.kind === 'colour' ? 'Take this part into the plan first (plan_change with on: true).' : 'A flat cut goes where its joint is and cannot be adjusted. Leave it out of the plan instead.');
+      let mine = -1;
       try {
-        editPlanItem(i);
+        mine = editPlanItem(i);
         for (const r of rays) {
-          await planClick(r.from, r.way);
+          await planClick(r.from, r.way, mine);
           if (get().problem) stop(get().problem!);
         }
-        await keepPlanEdit();
+        await keepPlanEdit(mine);
       } catch (e) {
-        // A change that failed leaves the plan as it was, not half changed.
-        cancelPlanEdit();
+        // A change that failed leaves the plan as it was, not half changed; a change the user started since is left alone.
+        if (mine >= 0) cancelPlanEdit(mine);
         throw e;
       }
       await quiet();

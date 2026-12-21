@@ -77,13 +77,13 @@ function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: b
           <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-undo-click" onClick={() => void planUndoClick()}><Undo2 aria-hidden /> Undo click</button>
         </div>
         <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="plan-keep" onClick={() => void keepPlanEdit()}>Keep this change</button>
-        <button type="button" className="btn" disabled={blocked} onClick={cancelPlanEdit}>Cancel</button>
+        <button type="button" className="btn" disabled={blocked} onClick={() => cancelPlanEdit()}>Cancel</button>
       </>
     );
   }
   return (
     <>
-      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own. Check each one on the model, change it if needed, then cut. The others do not pay, but you can take them too.' : 'None of these pays on its own, but you can still take any of them.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
+      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own. Check each one on the model, change it if needed, then cut. Each of the others says why it is left out; you can take them too.' : 'None of these pays on its own, but you can still take any of them.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
       <ul className="choice-list plan-list" data-testid="plan-list">
         {items.map((item, i) => (
           <li key={i} data-testid="plan-item">
@@ -99,7 +99,7 @@ function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: b
               {!flatCut(item) && <option value="auto">Automatic ({CONNECTOR_WORDS[item.suggested].toLowerCase()})</option>}
               {(Object.keys(CONNECTOR_WORDS) as (keyof typeof CONNECTOR_WORDS)[]).filter((k) => !flatCut(item) || k === 'peg' || k === 'none').map((k) => <option key={k} value={k}>{CONNECTOR_WORDS[k]}</option>)}
             </select>
-            <button type="button" className="icon-btn" disabled={blocked || !changeable(item)} title={flatCut(item) ? 'A flat cut goes where its joint is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => editPlanItem(i)}><Pencil size={16} /></button>
+            <button type="button" className="icon-btn" disabled={blocked || !changeable(item)} title={flatCut(item) ? 'A flat cut goes where its joint is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
           </li>
         ))}
       </ul>

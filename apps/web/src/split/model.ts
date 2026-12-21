@@ -1029,7 +1029,9 @@ const mayLay = (s: ModelState): boolean => s.lay.on && !s.splitting && s.phase =
 /** Waits until nothing is being worked out any more. */
 export async function quiet(): Promise<void> {
   for (;;) {
-    await Promise.all([choosingLine, spotLine, placing, planDrawn]);
+    const drawing = planDrawn;
+    await Promise.all([choosingLine, spotLine, placing, drawing]);
+    if (drawing !== planDrawn) continue;
     const s = get();
     if (s.phase === 'none') return;
     const open = s.phase === 'open' && !!s.health && !s.busy && !s.finding && !s.splitting && remaking !== session;
@@ -1310,8 +1312,7 @@ async function drawPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec
   }
 }
 /** Changes by clicks wait for the one before, so that each adds to what the last one made. */
-function queueEdit(change: (e: NonNullable<PlanState['edit']>) => Parameters<typeof showPlan>[0] | null): Promise<void> {
-  const mine = editNo;
+function queueEdit(change: (e: NonNullable<PlanState['edit']>) => Parameters<typeof showPlan>[0] | null, mine = editNo): Promise<void> {
   clicks = clicks.then(async () => {
     // A click made while changing one part never goes to the next part changed.
     const e = mine === editNo ? get().plan?.edit : null, next = e && change(e);
@@ -1334,18 +1335,20 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   set({ plan: { ...now, items: now.items.map((it, i) => (i === index ? { ...it, ...fixed, ...(fixed.name !== undefined && { name: fixed.name.slice(0, 80) }) } : it)) } });
   if (change.on !== undefined) void showPlan();
 }
-/** Starts changing a part of the plan: a click adds the thing under it, or takes it away when it is already in. */
-export function editPlanItem(index: number): void {
+/** Starts changing a part of the plan: a click adds the thing under it, or takes it away when it is already in. Returns which change it is. */
+export function editPlanItem(index: number): number {
   const plan = get().plan, item = plan?.items[index];
-  if (!plan || !item || get().busy) return;
+  if (!plan || !item || get().busy) throw new Error('The plan cannot be changed now.');
   if (plan.edit) throw new Error(plan.edit.index === index ? 'This part is being changed already.' : 'Another part of the plan is being changed: keep or cancel that first.');
   if (!changeable(item)) throw new Error(item.kind === 'colour' ? 'Take this part into the plan first.' : 'A flat cut goes where its joint is: it cannot be changed by clicks. Take it out of the plan instead.');
-  editNo++;
+  const mine = ++editNo;
   set({ plan: { ...plan, edit: { index, ops: [], steps: 0, objects: shownObjects(plan) } } });
   void queueEdit((e) => ({ index: e.index, ops: [] }));
+  return mine;
 }
-export function planClick(from: Vec3, way: Vec3): Promise<void> {
-  return queueEdit((e) => ({ index: e.index, ops: e.ops, ray: { from, way } }));
+/** `of`: the change the click belongs to; it is dropped when that change is over. */
+export function planClick(from: Vec3, way: Vec3, of = editNo): Promise<void> {
+  return queueEdit((e) => ({ index: e.index, ops: e.ops, ray: { from, way } }), of);
 }
 /** The thing clicked last, one size larger or smaller. */
 export function planGrow(by: number): Promise<void> {
@@ -1357,18 +1360,18 @@ export function planUndoClick(): Promise<void> {
 }
 /** Waits for the clicks still being worked out. */
 export const planSettled = (): Promise<void> => clicks;
-export async function keepPlanEdit(): Promise<void> {
+export async function keepPlanEdit(of = editNo): Promise<void> {
   await clicks;
   const plan = get().plan;
-  if (!plan?.edit) return;
+  if (!plan?.edit || of !== editNo) return;
   const { index, objects } = plan.edit;
   editNo++;
   set({ plan: { ...plan, edit: null, items: plan.items.map((it, i) => (i === index && objects[index] ? { ...it, object: objects[index] } : it)) } });
   void showPlan();
 }
-export function cancelPlanEdit(): void {
+export function cancelPlanEdit(of = editNo): void {
   const plan = get().plan;
-  if (!plan?.edit) return;
+  if (!plan?.edit || of !== editNo) return;
   showing++;
   editNo++;
   set({ finding: null, plan: { ...plan, edit: null } });
@@ -1407,15 +1410,15 @@ export async function cutPlan(most?: number): Promise<void> {
   const ours = (k: string): boolean => (k === plan.part || k.startsWith(`${plan.part}.`)) && !hidden.has(k);
   const body = (): string[] => get().now.parts.map((p) => p.key).filter((k) => ours(k) && !made.some((m) => k === m || k.startsWith(`${m}.`)));
   /** After a cut: too many parts, and it is taken back. */
-  let future = get().future, cuts = 0;
+  let cuts = 0;
   const tooMany = (name: string): boolean => {
     if (get().now.parts.length <= limit) {
       cuts++;
       return false;
     }
-    // Taken back for good: it cannot be redone either.
+    // Taken back for good: it cannot be redone, and nothing else can, as the worker has the parts of this cut under the keys a redo would use.
     takeBack();
-    set({ future });
+    set({ future: [] });
     over.push(name);
     return true;
   };
@@ -1428,7 +1431,6 @@ export async function cutPlan(most?: number): Promise<void> {
         continue;
       }
       set({ busy: `Cutting off ${name} (${n + 1} of ${items.length})…` });
-      future = get().future;
       try {
         if (item.kind === 'plane') {
           // Last: what is left of the planned part, cut through where the plan put the cut.

@@ -70,6 +70,13 @@ describe('the edge of an object that is cut off', () => {
     expect(areaWhere(piece, (t) => piece.source[t]! >= 0 && chosen[piece.source[t]!] === 1) / got).toBeGreaterThan(0.97);
   });
 
+  it('keeps nearly all of a small long patch, whose corners smoothing would round off', () => {
+    // A rectangle 3 by 7 mm on triangles of about 1 mm: smoothed alone, it lost about an eighth.
+    const e = Math.hypot(...E1), m = connect(sphere(R, 64)), chosen = pick(m, (c) => dot(c, AXIS) > 19 && Math.abs(dot(c, E1)) < 1.5 * e && Math.abs(dot(c, E2)) < 3.5 * e), r = cutObject(engine, m, chosen), piece = r.parts[0]!.mesh;
+    expect(r.gates.failed).toEqual([]);
+    const wanted = areaWhere(m, (t) => chosen[t] === 1), got = areaWhere(piece, (t) => piece.source[t]! >= 0);
+    expect(got / wanted).toBeGreaterThan(0.9);
+  });
   it('keeps a small round patch, and its size', () => {
     const m = ball(), chosen = pick(m, (c) => dot(c, AXIS) > 19.8), r = cutObject(engine, m, chosen), piece = r.parts[0]!.mesh;
     expect(r.gates.failed).toEqual([]);

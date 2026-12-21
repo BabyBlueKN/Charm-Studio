@@ -167,7 +167,7 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
  * An area as one piece, or as two when it wraps round a corner: its faces fall in two groups by the way they face, more than `turnDeg` apart,
  * each with at least `turnShare` of the area. The line between them is smoothed as an outline is.
  */
-export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'outlineMm'>, near = neighboursOf(x, p.length / 3)): Uint8Array[] {
+export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'outlineMm' | 'leastAreaMm2'>, near = neighboursOf(x, p.length / 3)): Uint8Array[] {
   const ts: number[] = [], normals: Vec3[] = [], areas: number[] = [];
   on.forEach((v, t) => {
     if (!v) return;
@@ -205,7 +205,7 @@ export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, s
   const a = smoothOutline({ positions: p, indices: x }, one, sizes.outlineMm, near), b = Uint8Array.from(on, (v, t) => v & (1 - a[t]!));
   a.forEach((v, t) => { a[t] = v & on[t]!; });
   // Two whole pieces, each large enough, or the area stays one: the turn alone does not make two printable parts.
-  const ok = (q: Uint8Array): boolean => { const all = areaOf(p, x, q); return all >= sizes.turnShare * total && largestPiece(p, x, near, q) >= 0.9 * all; };
+  const ok = (q: Uint8Array): boolean => { const all = areaOf(p, x, q); return all >= Math.max(sizes.turnShare * total, sizes.leastAreaMm2) && largestPiece(p, x, near, q) >= 0.98 * all; };
   return ok(a) && ok(b) ? [b, a] : [on];
 }
 
