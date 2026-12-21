@@ -311,7 +311,9 @@ function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[]; whol
   const list = useRef<HTMLUListElement>(null), focus = useRef<number | null>(null);
   useEffect(() => {
     if (focus.current === null) return;
-    list.current?.querySelector<HTMLInputElement>(`input[data-first="${focus.current}"]`)?.focus();
+    // A part left on the body cannot be ticked: there the keyboard goes on at its button to cut it off after all.
+    const box = list.current?.querySelector<HTMLInputElement>(`input[data-first="${focus.current}"]`);
+    (box?.disabled ? list.current?.querySelector<HTMLButtonElement>(`button[data-leave="${focus.current}"]`) : box)?.focus();
     focus.current = null;
   });
   // The swatches are for the eye only: the colours are said in words where a part is named for a screen reader.
@@ -331,7 +333,7 @@ function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[]; whol
               <label className="check"><input type="checkbox" checked={chosen.includes(first)} disabled={blocked || u.left} aria-label={`Choose ${name} to join`} data-testid="colour-pick" data-first={first} onChange={(e) => setPicked(e.target.checked ? [...picked, first] : picked.filter((i) => i !== first))} />{u.members.map(swatch)}<span>{named(u.members)}{about(u.members)}{u.left && <small>stays on the body</small>}</span></label>
               {u.members.length > 1 && <button type="button" className="btn" disabled={blocked} aria-label={`Split ${name} apart`} data-testid="colour-split" onClick={() => { splitColours(first); setPicked(picked.filter((i) => i !== first)); focus.current = first; }}>Split apart</button>}
               {/* The words say what a press does, so it is no toggle with a pressed state: that would say the opposite of the words. */}
-              <button type="button" className="btn" disabled={blocked} aria-label={u.left ? `Cut off ${name} after all` : `Leave ${name} on the body`} data-testid="colour-leave" onClick={() => { leaveColour(first, !u.left); setPicked(picked.filter((i) => i !== first)); }}>{u.left ? 'Cut off' : 'Leave on body'}</button>
+              <button type="button" className="btn" disabled={blocked} aria-label={u.left ? `Cut off ${name} after all` : `Leave ${name} on the body`} data-testid="colour-leave" data-leave={first} onClick={() => { leaveColour(first, !u.left); setPicked(picked.filter((i) => i !== first)); }}>{u.left ? 'Cut off' : 'Leave on body'}</button>
             </li>
           );
         })}

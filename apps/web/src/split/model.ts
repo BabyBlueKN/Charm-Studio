@@ -162,6 +162,11 @@ function newDesk(): Desk {
   worker.onerror = () => end(new Lost('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
   return { api: Comlink.wrap<ModelWorkerApi>(worker), lost, end };
 }
+/** For tests only: a worker given as it is, in place of one started for a file, so that what the app does with its answers can be tested. */
+export function workerForTest(api: Partial<ModelWorkerApi>): void {
+  desk = { api: api as unknown as Comlink.Remote<ModelWorkerApi>, lost: new Promise<never>(() => undefined), end: () => undefined };
+  session = ++lastSession;
+}
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;

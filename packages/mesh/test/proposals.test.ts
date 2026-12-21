@@ -251,15 +251,32 @@ it('refuses an eye of several colours on a model that is repaired all over, inst
 it('never gives more parts than asked for, the small things of several colours counted', () => {
   const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6);
   // Blue, with an eye (white, black pupil) on the front, a white band on the back and a black one below: three colours, four parts.
-  const { mesh, rgb } = painted(128, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : y > 12 ? [250, 250, 250] : z < -14 ? [10, 10, 10] : BLUE));
+  const { mesh, rgb, at } = painted(128, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : y > 12 ? [250, 250, 250] : z < -14 ? [10, 10, 10] : BLUE));
   const free = colourGroups(mesh, rgb, 6, 2, 0.4, SIZES);
   expect(free.map((g) => !!g.whole)).toEqual([false, false, false, true]);
-  for (const most of [4, 3, 2]) {
+  const eyes = free.at(-1)!.object, inEye = unpackChoice(mesh, eyes);
+  // The pupil and the white around it, both.
+  let pupil = 0, white = 0;
+  mesh.source.forEach((_, t) => { const [x, y, z] = at(t); if (y < 0 && eye(x, z) < 2.5) { pupil++; expect(inEye[t]).toBe(1); } else if (y < 0 && eye(x, z) > 3.5 && eye(x, z) < 5.5) { white++; expect(inEye[t]).toBe(1); } });
+  expect(pupil).toBeGreaterThan(10);
+  expect(white).toBeGreaterThan(10);
+  // With two parts only two colours are told apart from the start, so there is no eye of several colours to find.
+  expect(colourGroups(mesh, rgb, 2, 2, 0.4, SIZES)).toHaveLength(2);
+  for (const most of [4, 3]) {
     const notes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, rgb, most, 2, 0.4, SIZES, notes);
-    expect(groups.length).toBeLessThanOrEqual(most);
-    expect(groups.length).toBeGreaterThanOrEqual(2);
+    expect(groups).toHaveLength(most);
     expect(groups.every((g) => g.object !== '')).toBe(true);
-    // What is said of the grouping is of the parts given.
-    expect(notes.whole > 0).toBe(groups.some((g) => g.whole));
+    // The eye stays whole, pupil and white together, as it was found: only the colours are fewer. Before, fewer colours were told
+    // apart from the start, and the pupil went to the body and the white to a colour.
+    expect(groups.map((g) => !!g.whole)).toEqual([...Array.from({ length: most - 1 }, () => false), true]);
+    expect(groups.at(-1)!.object).toBe(eyes);
+    expect(groups[0]!.rgb).toEqual(BLUE);
+    expect(notes.whole).toBe(1);
   }
+  // The same on a part that was cut, where what the colours read back as is checked: the eye is still one part.
+  const cut = painted(128, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : y > 12 ? [250, 250, 250] : z < -14 ? [10, 10, 10] : BLUE), (_x, _y, z) => z > 19);
+  const checked = colourGroups(cut.mesh, cut.rgb, 3, 2, 0.4, SIZES);
+  expect(checked.map((g) => !!g.whole)).toEqual([false, false, true]);
+  const kept = unpackChoice(cut.mesh, checked[2]!.object);
+  cut.mesh.source.forEach((_, t) => { const [x, y, z] = cut.at(t); if (y < 0 && eye(x, z) < 5.5) expect(kept[t]).toBe(1); });
 });

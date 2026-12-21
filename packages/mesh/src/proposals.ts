@@ -246,12 +246,6 @@ const WHOLE = 254;
  * colours together, shown in the colour that covers the most of them. Never more than `most` parts, those things counted.
  */
 export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
-  const groups = groupsOf(mesh, rgb, most, leastMm2, widthMm, parts, notes);
-  // The small things of several colours are a part more than the colours. With them over the limit, one colour fewer is told apart.
-  return groups.length > most && most > 1 ? groupsOf(mesh, rgb, most - 1, leastMm2, widthMm, parts, notes) : groups;
-}
-
-function groupsOf(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
   // A cut face has no paint. Give it no vote in the palette, and let
   // unpackChoice fill it from the surrounding rim when the cut is replayed.
   const skin = mesh.source.includes(-1) ? { positions: mesh.positions, indices: mesh.indices.filter((_, i) => mesh.source[Math.floor(i / 3)] !== -1) } : mesh;
@@ -268,6 +262,19 @@ function groupsOf(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, 
   if (parts) {
     const made = asParts(mesh, of, main, parts);
     if (notes) Object.assign(notes, made);
+    // The small things of several colours are a part more than the colours. With them over the limit they stay as they were found, each
+    // whole, and a place is kept for them: the colour that covers the least goes with the colour most like it, until all fit. (Fewer
+    // colours told apart from the start would paint an eye anew, and its pupil and its white could come off as parts of their own.)
+    while (of.includes(WHOLE)) {
+      const here = colours.map((_, i) => i).filter((i) => of.includes(i));
+      if (here.length + 1 <= most || here.length < 2) break;
+      const covers = new Float64Array(colours.length);
+      of.forEach((c, t) => { if (c < colours.length) covers[c]! += triangleArea(mesh.positions, mesh.indices, t); });
+      const least = here.filter((i) => i !== main).sort((a, b) => covers[a]! - covers[b]! || a - b)[0]!;
+      const far = (i: number) => colours[i]!.rgb.reduce((s, v, k) => s + (v - colours[least]!.rgb[k]!) ** 2, 0);
+      const like = here.filter((i) => i !== least).sort((a, b) => far(a) - far(b) || a - b)[0]!;
+      of.forEach((c, t) => { if (c === least) of[t] = like; });
+    }
   }
   // Every colour that is shown, also one only on repaired places (no triangle of the model as opened): it has nothing a choice could
   // keep, and the check below says whether that matters. Left out here, its area would be shared out unseen.

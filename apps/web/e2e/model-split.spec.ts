@@ -1351,6 +1351,17 @@ test('a split by colour is reviewed before it is made: a colour left on the body
   // Every colour left on the body: there is nothing to make.
   await page.getByTestId('undo').click();
   await page.getByTestId('auto-colour').click();
-  for (const i of [1, 0]) await page.getByTestId('colour-leave').nth(i).click();
+  // Joined, left on the body, then split apart: both stay on the body. Their ticks are off, so the keyboard goes on at the first
+  // one's button to cut it off after all, not at a tick that cannot be used.
+  for (const i of [0, 1]) await page.getByTestId('colour-pick').nth(i).check();
+  await page.getByTestId('colour-join').click();
+  await page.getByTestId('colour-leave').click();
+  await page.getByTestId('colour-split').click();
+  await expect(rows).toHaveCount(3);
+  for (const i of [1, 2]) await expect(rows.nth(i)).toContainText('stays on the body');
+  for (const i of [0, 1]) await expect(page.getByTestId('colour-pick').nth(i)).toBeDisabled();
+  await expect(page.getByTestId('colour-leave').nth(0)).toBeFocused();
+  await expect(page.getByTestId('colour-leave').nth(0)).toBeEnabled();
+  await expect(page.getByTestId('colour-leave').nth(0)).toHaveAccessibleName(/^Cut off Part 2, (red|green), after all$/);
   await expect(page.getByTestId('make-colours')).toBeDisabled();
 });
