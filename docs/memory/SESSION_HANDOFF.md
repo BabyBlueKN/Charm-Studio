@@ -6,7 +6,10 @@
 - Owner, 2026-12-21: printability check + fixes first; Strength preset later and only for non-cookie parts; Claude agents here do the work. [O]
 - Assigned: W-62a (`claude/printability-check`, analysis in `packages/mesh`) and W-62c (`claude/no-support-fixes`, overhang chamfer and teardrop holes, schema 25), in parallel, in worktrees beside the main checkout. W-62b (UI) waits for W-62a. [P]
 - This session has no node_modules and no installs: CI on draft PRs is the only test run. Nothing here was sliced or printed. [V]
-- Next: review both agent PRs against the diff and CI, then dispatch W-62b. [P]
+- W-62a accepted by lead review: PR #180 (`printCheck`, `printCheckDefaults`, 14 tests), CI green on 0a5b31c. Follow-up passed to W-62b: memory use of `resting()` on multi-shell meshes with long sliver triangles. [V]
+- Merging #178 and #180 was blocked by this session's auto-mode guard; both are green and waiting for the owner to merge or allow merging. [V]
+- W-62b dispatched: Claude agent, branch `claude/print-check-ui` on top of 0a5b31c, draft PR against `claude/printability-check`. W-62c still running. [P]
+- Next: review W-62c and W-62b; rebase W-62b's PR onto main once #180 is merged. [P]
 
 **Session 2026-12-19 afternoon (Claude, lead), roadmap quick items and print settings**
 
