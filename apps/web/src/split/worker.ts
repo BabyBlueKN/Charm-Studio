@@ -352,7 +352,7 @@ const api = {
     if (!rgb) throw new Error('This model has no colours. Try splitting at joints.');
     const local = localColours(mesh, rgb);
     const { project, filaments } = splitterDefaults;
-    const notes: GroupNotes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
+    const notes: GroupNotes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
     if (groups.length < 2) throw new Error('Only one colour covers enough of this part. Try splitting at joints.');
     const positions = new Float32Array(mesh.indices.length * 3), tint = new Float32Array(positions.length);
     const indices = mesh.indices.map((v, i) => {
@@ -366,6 +366,13 @@ const api = {
       });
     }
     return Comlink.transfer({ groups, notes, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
+  },
+
+  /** Colour parts joined as one part (the owner's review of a split by colour): one mask with the triangles of all of them. */
+  joinMasks(key: string, masks: string[]): string {
+    const mesh = part(key), all = new Uint8Array(mesh.source.length);
+    for (const m of masks) unpackChoice(mesh, m).forEach((yes, t) => { if (yes) all[t] = 1; });
+    return packChoice(mesh, all);
   },
 
   /** Changes what is chosen on a part. A click on something chosen takes it away again. */

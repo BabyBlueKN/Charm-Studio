@@ -99,13 +99,16 @@ export interface PartSizes {
   /** A patch smaller than this, or narrower than `widthMm` on average, is too small to be a part of its own: it joins its neighbour. */
   leastMm2: number;
   widthMm: number;
-  /** A thing of several colours close together (one patch with others inside it) smaller than this is not split: it stays with the rest. */
+  /**
+   * A thing of several colours close together (one patch with others inside it) smaller than this is not split by its colours: all such
+   * things together, as the eyes, come off as one part, each with all its colours.
+   */
   clusterMm2: number;
 }
 export interface GroupNotes {
-  /** Small things of several colours that are not split by colour, as an eye: they stay with the rest. */
-  ignored: number;
-  /** Patches that lie inside another patch: with a small one they stay with the rest (`ignored`), with a large one they come off with it. */
+  /** Small things of several colours that are not split by colour, as an eye: together they come off as one part, each whole. */
+  whole: number;
+  /** Patches that lie inside another patch: they come off with it. */
   nested: number;
   /** Patches too small to be a part: they come off with the colour around them. */
   merged: number;
@@ -157,12 +160,12 @@ function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
 
 /**
  * Makes the colours of a split into parts that can be made. A patch that lies wholly inside one other patch, which is not of the main
- * colour, goes with it: when the two together are small (an eye with its pupil and its light) all of it stays with the rest, as it is not
- * worth splitting by colour; when larger it comes off as one part with its colours. Then a patch too small or too thin to
- * be a part joins the patch it shares the most edge with. Changes `of`; gives back how many patches each rule moved.
+ * colour, goes with it: when the two together are small (an eye with its pupil and its light) it is not split by its colours, and all
+ * such things come off together as one part, each whole (WHOLE); when larger it comes off as one part with its colours. Then a patch
+ * too small or too thin to be a part joins the patch it shares the most edge with. Changes `of`; gives back how many patches each rule moved.
  */
 function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes): GroupNotes {
-  const notes = { nested: 0, merged: 0, ignored: 0 }, several = new Uint8Array(of.length);
+  const notes = { nested: 0, merged: 0, whole: 0 }, several = new Uint8Array(of.length);
   for (let round = 0; round < 6; round++) {
     const { patch, list } = patchesOf(mesh, of);
     // Inside out: the smallest first, so a light in a pupil in an eye ends with the eye.
@@ -197,12 +200,13 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
       } else if (taker[i]) several[t] = 1;
     }
   }
-  // A small thing of several colours close together, such as an eye, is not split by its colours: it stays with the rest, all of it.
+  // A small thing of several colours close together, such as an eye, is not split by its colours: all such things come off together as
+  // one part (both eyes), each with all its colours. They are marked WHOLE, apart from every colour, and are never taken in elsewhere.
   {
     const { patch, list } = patchesOf(mesh, of), small = list.map((me) => me.colour !== main && me.area < sizes.clusterMm2), has = new Uint8Array(list.length);
     for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && several[t]) has[patch[t]!] = 1;
-    notes.ignored = list.filter((_, i) => small[i] && has[i]).length;
-    for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && small[patch[t]!] && has[patch[t]!]) of[t] = main;
+    notes.whole = list.filter((_, i) => small[i] && has[i]).length;
+    for (let t = 0; t < patch.length; t++) if (patch[t]! >= 0 && small[patch[t]!] && has[patch[t]!]) of[t] = WHOLE;
   }
   // Too small to be a part. Not the main colour's patches: they stay, as the rest.
   // One after another, the smallest first: two small patches side by side join once, rather than both taking the other's colour.
@@ -214,7 +218,7 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
     let joined = 0;
     for (const i of order) {
       const me = list[i]!;
-      if (me.colour === main || root(i) !== i) continue;
+      if (me.colour === main || me.colour === WHOLE || root(i) !== i) continue;
       if (area[i]! >= sizes.leastMm2 && 2 * area[i]! >= sizes.widthMm * edge[i]!) continue;
       const to = [...next[i]!].map(([j, l]) => [root(j), l] as const).filter(([k]) => k !== i), by = new Map<number, number>();
       for (const [k, l] of to) by.set(k, (by.get(k) ?? 0) + l);
@@ -234,6 +238,13 @@ function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes):
   return notes;
 }
 
+/** In `of`: the small things of several colours, as the eyes, that come off together as one part. Not a colour of the palette. */
+const WHOLE = 254;
+
+/**
+ * The parts of a split by colour: the main colour first (the rest), then one per colour, then, `whole`, the small things of several
+ * colours together, shown in the colour that covers the most of them. Never more than `most` parts, those things counted.
+ */
 export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
   // A cut face has no paint. Give it no vote in the palette, and let
   // unpackChoice fill it from the surrounding rim when the cut is replayed.
@@ -251,16 +262,41 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   if (parts) {
     const made = asParts(mesh, of, main, parts);
     if (notes) Object.assign(notes, made);
+    // The small things of several colours are a part more than the colours. With them over the limit they stay as they were found, each
+    // whole, and a place is kept for them: the colour that covers the least goes with the colour most like it, until all fit. (Fewer
+    // colours told apart from the start would paint an eye anew, and its pupil and its white could come off as parts of their own.)
+    while (of.includes(WHOLE)) {
+      const here = colours.map((_, i) => i).filter((i) => of.includes(i));
+      if (here.length + 1 <= most || here.length < 2) break;
+      const covers = new Float64Array(colours.length);
+      of.forEach((c, t) => { if (c < colours.length) covers[c]! += triangleArea(mesh.positions, mesh.indices, t); });
+      const least = here.filter((i) => i !== main).sort((a, b) => covers[a]! - covers[b]! || a - b)[0]!;
+      const far = (i: number) => colours[i]!.rgb.reduce((s, v, k) => s + (v - colours[least]!.rgb[k]!) ** 2, 0);
+      const like = here.filter((i) => i !== least).sort((a, b) => far(a) - far(b) || a - b)[0]!;
+      of.forEach((c, t) => { if (c === least) of[t] = like; });
+    }
   }
+  // Every colour that is shown, also one only on repaired places (no triangle of the model as opened): it has nothing a choice could
+  // keep, and the check below says whether that matters. Left out here, its area would be shared out unseen.
   const order = [main, ...colours.map((_, i) => i).filter((i) => i !== main)].filter((i) => of.includes(i));
-  const groups = order.map((i) => ({ rgb: colours[i]!.rgb, object: packChoice(mesh, of.map((c) => Number(c === i))) }));
+  const groups: { rgb: [number, number, number]; object: string; whole?: true }[] = order.map((i) => ({ rgb: colours[i]!.rgb, object: packChoice(mesh, of.map((c) => Number(c === i))) }));
+  if (of.includes(WHOLE)) {
+    // Shown in the colour that covers the most of them.
+    const mask = of.map((c) => Number(c === WHOLE)), seen = new Float64Array(colours.length);
+    let k = 0;
+    mesh.source.forEach((s, t) => { if (s === -1) return; if (mask[t]) seen[palette.of[k]!]! += triangleArea(mesh.positions, mesh.indices, t); k++; });
+    order.push(WHOLE);
+    groups.push({ rgb: colours[seen.indexOf(Math.max(...seen))]!.rgb, object: packChoice(mesh, mask), whole: true });
+  }
   // Every triangle as opened, each once and in order: a choice reads back exactly as it was made, so there is nothing to check.
   let plain = true;
   for (let t = 0; t < mesh.source.length && plain; t++) plain = mesh.source[t]! >= 0 && (t === 0 || mesh.source[t]! > mesh.source[t - 1]!);
   if (plain) return groups;
+  // Checked first, with every colour and the small things of several colours; only then is anything left out.
   const kept = sameWhenMade(mesh, of, order, groups);
   // A colour that reads back as nothing (only on repaired places, small enough to pass) is left out: there is nothing of it to cut, and
-  // an empty choice could not be saved. The rest stays first.
+  // an empty choice could not be saved. The rest stays first, also when all of it is on repaired places: it is what the others leave,
+  // and its own choice is never cut.
   return groups.filter((_, g) => g === 0 || kept[g]);
 }
 

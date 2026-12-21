@@ -1,5 +1,5 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowLeft, Bandage, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, joinColours, leaveColour, splitColours, unitsOf, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, LINE_MOST, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -20,7 +20,7 @@ import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import type { MeshIssueKind } from '@charm-studio/mesh';
-import { CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
+import { colourName, CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
 import './split.css';
 
 const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
@@ -305,6 +305,51 @@ function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; kind:
   );
 }
 
+/**
+ * The owner's review of a split by colour, before anything is cut: each colour part can stay on the body, and several can be joined as
+ * one part (the eyes and the mouth) and split apart again. Part 1, the largest colour, is the body.
+ */
+/** `children`: what else is chosen for the split with its parts, such as smooth seams, shown under the list. */
+function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: number[]; whole?: boolean }[]; plan?: { leave: number[]; joins: number[][] }; blocked: boolean; children?: ReactNode }) {
+  const [picked, setPicked] = useState<number[]>([]), units = unitsOf(groups.length, plan);
+  // After Join or Split apart the button that was pressed is gone or off: the part it made is where the keyboard goes on.
+  const list = useRef<HTMLUListElement>(null), focus = useRef<number | null>(null);
+  useEffect(() => {
+    if (focus.current === null) return;
+    // A part left on the body cannot be ticked: there the keyboard goes on at its button to cut it off after all.
+    const box = list.current?.querySelector<HTMLInputElement>(`input[data-first="${focus.current}"]`);
+    (box?.disabled ? list.current?.querySelector<HTMLButtonElement>(`button[data-leave="${focus.current}"]`) : box)?.focus();
+    focus.current = null;
+  });
+  // The swatches are for the eye only: the colours are said in words where a part is named for a screen reader.
+  const colours = (m: number[]) => [...new Set(m.map((i) => (groups[i]!.whole ? 'several colours' : colourName(groups[i]!.rgb))))].join(' and ');
+  const swatch = (i: number) => <span key={i} className="swatch" style={{ background: `rgb(${groups[i]!.rgb.join(',')})` }} aria-hidden />;
+  const named = (m: number[]) => (m.length === 1 ? `Part ${m[0]! + 1}` : `Parts ${m.slice(0, -1).map((i) => i + 1).join(', ')} and ${m.at(-1)! + 1}, as one`);
+  const about = (m: number[]) => (m.some((i) => groups[i]!.whole) ? <small>small things of several colours, such as the eyes, each whole</small> : null);
+  const chosen = picked.filter((i) => units.some((u) => u.members[0] === i && !u.left));
+  return (
+    <>
+      <ul className="choice-list colour-review" data-testid="colour-review" ref={list}>
+        <li data-testid="colour-part">{swatch(0)}<span>Part 1<span className="sr-only">, {colours([0])}</span><small>the body, the largest colour</small></span></li>
+        {units.map((u) => {
+          const first = u.members[0]!, name = `${named(u.members)}, ${colours(u.members)},`;
+          return (
+            <li key={u.members.join('+')} data-testid="colour-part" className={u.left ? 'left' : ''}>
+              <label className="check"><input type="checkbox" checked={chosen.includes(first)} disabled={blocked || u.left} aria-label={`Choose ${name} to join`} data-testid="colour-pick" data-first={first} onChange={(e) => setPicked(e.target.checked ? [...picked, first] : picked.filter((i) => i !== first))} />{u.members.map(swatch)}<span>{named(u.members)}{about(u.members)}{u.left && <small>stays on the body</small>}</span></label>
+              {u.members.length > 1 && <button type="button" className="btn" disabled={blocked} aria-label={`Split ${name} apart`} data-testid="colour-split" onClick={() => { splitColours(first); setPicked(picked.filter((i) => i !== first)); focus.current = first; }}>Split apart</button>}
+              {/* The words say what a press does, so it is no toggle with a pressed state: that would say the opposite of the words. */}
+              <button type="button" className="btn" disabled={blocked} aria-label={u.left ? `Cut off ${name} after all` : `Leave ${name} on the body`} data-testid="colour-leave" data-leave={first} onClick={() => { leaveColour(first, !u.left); setPicked(picked.filter((i) => i !== first)); }}>{u.left ? 'Cut off' : 'Leave on body'}</button>
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" className="btn" disabled={blocked || chosen.length < 2} data-testid="colour-join" onClick={() => { joinColours(chosen.flatMap((f) => units.find((u) => u.members[0] === f)!.members)); setPicked([]); focus.current = Math.min(...chosen); }}>Join as one part</button>
+      <p className="hint">Tick two or more to join them as one part, such as the eyes and the mouth. A part left on the body stays attached to it.</p>
+      {children}
+    </>
+  );
+}
+
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector, seat: splitterDefaults.clean.seat });
@@ -333,12 +378,11 @@ function ObjectSection({ most }: { most: number }) {
       ) : choice?.groups ? (
         <>
           <p className="hint" data-testid="colour-hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.{groupWords(choice.notes)}</p>
-          <ul className="choice-list">
-            {choice.groups.map((g, i) => <li key={i} data-testid="colour-part"><span className="swatch" style={{ background: `rgb(${g.rgb.join(',')})` }} aria-hidden />Part {i + 1}</li>)}
-          </ul>
-          <label className="check" title="The parts meet along a smooth line where two colours touch, not along the small steps of the model's triangles"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours</label>
+          <ColourReview groups={choice.groups} plan={choice.plan} blocked={blocked}>
+            <label className="check" title="The parts meet along a smooth line where two colours touch, not along the small steps of the model's triangles"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours</label>
+          </ColourReview>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams); }}>Make parts</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (
