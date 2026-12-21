@@ -175,8 +175,15 @@ describe('natural parts', () => {
       { kind: 'colour' as const, name: 'eye', triangles: mask(eye) },
       { kind: 'colour' as const, name: 'shell', triangles: mask((c) => back(c) && !top(c)) },
       { kind: 'colour' as const, name: 'patch', triangles: mask(patch) },
+      // A second, smaller shell (a belly) stays on the body; the other piece of the first, cut where it turns, goes with it.
+      { kind: 'colour' as const, name: 'belly', triangles: mask((c) => c[1] < 1e-3 && c[2] < 20) },
     ];
-    expect([...naturalParts(b, cands, paint, { smallShare: 0.03, inlayShare: 0.9, shellMainShare: 0.05 })].sort()).toEqual([0, 1, 2]);
+    const sizes = { smallShare: 0.03, inlayShare: 0.9, shellMainShare: 0.05 };
+    for (const t of cands[4]!.triangles.keys()) if (cands[4]!.triangles[t]) paint[t] = 4;
+    expect([...naturalParts(b, cands, paint, sizes)].sort()).toEqual([0, 1, 2]);
+    const under = { kind: 'colour' as const, name: 'under', triangles: mask((c) => c[2] < 1e-3 && c[1] > 30), whole: 7 };
+    for (const t of under.triangles.keys()) if (under.triangles[t]) paint[t] = 2;
+    expect([...naturalParts(b, [...cands.slice(0, 2), { ...cands[2]!, whole: 7 }, ...cands.slice(3), under], paint, sizes)].sort()).toEqual([0, 1, 2, 5]);
   });
 });
 

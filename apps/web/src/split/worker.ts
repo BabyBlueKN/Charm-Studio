@@ -686,7 +686,7 @@ const api = {
     const candidates: PartCandidate[] = [];
     const sizes = { ...D.wayUp, ...D.autoSplit, ...D.partPlan, leastPatchMm2: D.project.leastPatchMm2 };
     // The colour of each triangle as in the file, for the rim of small areas such as the silver edge of an eye.
-    const own = (t: number): [number, number, number] | null => { const f = mesh.source[t]!; return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
+    const own = (t: number): [number, number, number] | null => { const s = mesh.source[t]!, f = Math.max(s, likeOf(s)); return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
     if (paint) candidates.push(...colourCandidates(mesh, paint, sizes, own));
     const limbs = findLimbs(mesh, D.limbs);
     for (const l of limbs) {

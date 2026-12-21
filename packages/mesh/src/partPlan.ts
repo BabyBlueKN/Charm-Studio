@@ -45,8 +45,8 @@ export interface PlanSizes extends SplitSizes {
   rimHue: number;
   /**
    * Natural parts first (owner, 2026-12-21): the plan always takes each limb, each small area lying at least `inlayShare` on one limb
-   * (eyes and mouth on a head), and each large area of its own colour with at most `shellMainShare` of the main colour in it (a shell),
-   * largest first, none half on one already taken. The estimates then add what else pays.
+   * (eyes and mouth on a head), and one shell: the largest area of its own colour, with at most `shellMainShare` of the main colour in
+   * it, and its other piece if it was cut in two where it turns (a belly going on under a tail). The estimates then add what else pays.
    */
   natural: boolean;
   inlayShare: number;
@@ -74,6 +74,8 @@ export interface PartCandidate {
   slivers?: { toMain: Uint32Array; toPiece: Uint32Array; colour: number };
   /** Candidates with the same pair are a mirrored pair, two arms or two eyes: the plan takes both or neither. */
   pair?: string;
+  /** The pieces of one area cut in two where it turns (`wrapped`) share this. */
+  whole?: number;
 }
 
 export interface PartIdea {
@@ -168,6 +170,7 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
     // pieces it touches, such as the back of a shell with its white edge, leaving the front plates on the body.
     if (sum > sizes.smallShare * all) found.push(...piecesOf(mesh, paint, near, todo).filter((q) => q.area >= sizes.leastAreaMm2 && q.area < sum - 1e-6 && q.area <= sizes.mostAreaShare * all));
   }
+  let wholes = 0;
   return found.sort((a, b) => b.area - a.area).slice(0, sizes.mostAreas).flatMap(({ triangles, area }) => {
     const raw = new Uint8Array(n);
     for (const t of triangles) raw[t] = 1;
@@ -181,12 +184,12 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
     function mask(t: number): boolean { return !!whole[t]; }
     // An area that wraps round a corner, such as the yellow of a belly that goes on under a tail, is two parts, met where it turns: one
     // piece would print with support on its finished face (owner, 2026-12-21).
-    const pieces = wrapped(mesh, whole, sizes, near);
+    const pieces = wrapped(mesh, whole, sizes, near), id = wholes++;
     return pieces.map((on) => {
       // Taken with it, of the main colour: what is small takes the colour of this piece. Left on the rest: only what is beside this piece.
       const toPiece = small(mesh, near, (t) => !!on[t] && paint[t] === main, sizes.leastPatchMm2), mine = pieces.length > 1 ? mainColour(mesh, paint, on, main) : colour;
       const left = pieces.length > 1 ? touching(near, toMain, on, whole) : toMain;
-      return { kind: 'colour' as const, name: '', triangles: on, ...(mine >= 0 && { slivers: { toMain: left, toPiece, colour: mine } }) };
+      return { kind: 'colour' as const, name: '', triangles: on, ...(pieces.length > 1 && { whole: id }), ...(mine >= 0 && { slivers: { toMain: left, toPiece, colour: mine } }) };
     });
   });
 }
@@ -265,8 +268,8 @@ export function withoutHoles({ positions: p, indices: x }: TriMesh, on: Uint8Arr
 }
 
 /**
- * The candidates the figure is made of, by index, as `PlanSizes.natural` says: every limb, the small areas on a limb (eyes, a mouth), and the
- * large areas of their own colour (a shell), largest first and none half on one already taken.
+ * The candidates the figure is made of, by index, as `PlanSizes.natural` says: every limb, the small areas on a limb (eyes, a mouth), and
+ * one shell: the largest area of its own colour, with its other piece if it was cut in two where it turns.
  */
 export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[], paint: Uint8Array | null, sizes: Pick<PlanSizes, 'smallShare' | 'inlayShare' | 'shellMainShare'>): Set<number> {
   const { positions: p, indices: x } = part, n = x.length / 3, main = paint ? mainColour(part, paint) : -1;
@@ -280,7 +283,8 @@ export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[]
   };
   candidates.forEach((c, i) => { if (c.kind === 'limb') out.add(i); });
   const limbs = [...out];
-  const order = candidates.map((_, i) => i).filter((i) => candidates[i]!.kind === 'colour').sort((a, b) => areas[b]! - areas[a]!), shells: number[] = [];
+  const order = candidates.map((_, i) => i).filter((i) => candidates[i]!.kind === 'colour').sort((a, b) => areas[b]! - areas[a]!);
+  let shell: PartCandidate | null = null;
   for (const i of order) {
     const c = candidates[i]!, area = areas[i]!;
     if (area < sizes.smallShare * all) {
@@ -289,8 +293,8 @@ export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[]
     }
     let ofMain = 0;
     if (paint && main >= 0) for (let t = 0; t < n; t++) if (c.triangles[t] && paint[t] === main) ofMain += triangleArea(p, x, t);
-    if (ofMain > sizes.shellMainShare * area || shells.some((j) => share(c.triangles, candidates[j]!.triangles, area) >= 0.5)) continue;
-    shells.push(i);
+    if (ofMain > sizes.shellMainShare * area || (shell && (shell.whole === undefined || c.whole !== shell.whole))) continue;
+    shell ??= c;
     out.add(i);
   }
   return out;
