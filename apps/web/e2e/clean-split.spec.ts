@@ -232,4 +232,18 @@ test('an eye painted on a ball gets a plug nearly its size, and a long patch on 
   for (const f of await saved(page)) expect(bad(f).slice(0, 2)).toEqual([]);
   await shot(page, 'patch');
   await fits(page);
+
+  // Smooth seams between the colours were on, as they are for a new split. Another day: made again from what was kept, with the
+  // same seam, so the same parts.
+  const volumes = (await saved(page)).map(stlVolume).sort((a, b) => a - b), connector = await line.innerText();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  const kept = page.getByRole('button', { name: 'Open patch' });
+  await expect(kept).toContainText('2 parts');
+  await kept.click();
+  await expect(parts).toHaveCount(2);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await expect(line).toHaveText(connector);
+  expect((await saved(page)).map(stlVolume).sort((a, b) => a - b)).toEqual(volumes);
 });

@@ -36,6 +36,11 @@
   - **However small the part, it is never swapped for its connector:** what may be left behind is at most a tenth of the part, as well as at most 0.05 mm³ plus 0.5 % of it. A piece of 0.048 mm³ was swapped for its plug.
   - **The skin and the faces of cuts are each looked along on their own** when finding what a line crosses (25 places each), so a wide base of cut faces does not thin out the places on a narrow upright.
 
+- **Review 6 fixes (Codex, REVISE).**
+  - **A line is also looked along where the skin and the faces of cuts lie together, as before**, so a crossing found that way is not lost now that each is also looked along on its own.
+  - **Each place on the line is looked at once**, so a part is not counted more often than it was seen when two of those rectangles are the same.
+- **Review 7 (Codex, ACCEPT).** One test follow-up done: the test of the skin and cut faces together now uses where a real divided part lies on the screen (from the review), for a quick line and a long one.
+
 ## Test results
 
 ### 2026-12-20 - CX-36, Windows, Chrome
@@ -78,3 +83,13 @@
 
 - PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 38 files, 292 tests; tsc and eslint clean; Chrome `model-split -g "CX-36"` 2 passed. The timing test of Enhance on 90 000 triangles now counts the work of its own thread only: in a full run it also counted the tests of other threads and failed at 5.3 s.
 - New: a peg larger than a piece of 0.048 mm³ is left out (fails without the fix); a narrow upright on a wide base of cut faces gets its 25 places (75 in all).
+
+### 2026-12-20 - CX-36 review 6 fixes, Windows
+
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 38 files, 294 tests; tsc and eslint clean.
+- New: each place on the line once (fails without the fix); the places of the skin and cut faces together reach an upright between them (looks along the given rectangles; that the 3D view now passes the rectangle of both together is NOT TESTED by an automated test, it needs the 3D view).
+- The timing test of Enhance types the thread counter so that `tsc` passes on Node with and without it.
+
+### 2026-12-21 - CX-36 review 7 follow-up, Windows
+
+- PASS - `packages/render/test/thinOut.test.ts`: 5 tests; the together test uses overlapping rectangles of a real divided part (each alone misses the upright, together reach it). Still NOT TESTED by an automated test: that the 3D view passes the rectangle of both together (needs the 3D view); Codex checked it in a reconstructed 3D scene.

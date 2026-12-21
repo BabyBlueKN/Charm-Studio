@@ -67,7 +67,7 @@ export function dividePart(engine: Engine, part: Local, line: readonly Vec3[], a
   });
   const all = volume(part), sized = pieces.flatMap((m) => (m ? [{ mesh: m, volumeMm3: volume(m) }] : [])).sort((a, b) => a.volumeMm3 - b.volumeMm3);
   if (sized.length < 2 || sized[0]!.volumeMm3 < LEAST_SHARE * all) throw new MeshError('still-joined', 'This line does not cut the part in two. Draw it across the part, from one edge to the other.');
-  const made = cleanSplit(engine, held, [{ ...sized[0]!, chosen: true }, { ...sized[1]!, chosen: false }], { ...sizes, fill: false });
+  const made = cleanSplit(engine, held, [{ ...sized[0]!, chosen: true }, { ...sized[1]!, chosen: false }], { ...sizes, fill: false, cleanup: 1 }); // as it was made and tested; a newer cleanup belongs in the sizes kept with the step
   return { ...made, parts: made.parts.map((q) => ({ ...q, mesh: back(q.mesh) })) };
 }
 
