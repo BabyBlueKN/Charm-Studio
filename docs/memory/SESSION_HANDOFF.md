@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-21 (Claude, lead, cloud session), support-free printing (W-62)**
+
+- Research on support-free design, breakaway supports and export presets condensed into `docs/research/SUPPORT_FREE_PRINTING.md`, with a gap list against what Charm already has (height ranges, Fast / Fine / Ultra fine, Way up, cut and pegs, brim, seam, ironing exist). [V]
+- Owner, 2026-12-21: printability check + fixes first; Strength preset later and only for non-cookie parts; Claude agents here do the work. [O]
+- Assigned: W-62a (`claude/printability-check`, analysis in `packages/mesh`) and W-62c (`claude/no-support-fixes`, overhang chamfer and teardrop holes, schema 25), in parallel, in worktrees beside the main checkout. W-62b (UI) waits for W-62a. [P]
+- This session has no node_modules and no installs: CI on draft PRs is the only test run. Nothing here was sliced or printed. [V]
+- Next: review both agent PRs against the diff and CI, then dispatch W-62b. [P]
+
 **Session 2026-12-19 afternoon (Claude, lead), roadmap quick items and print settings**
 
 - Owner decision 2026-12-19: saved cookie files may carry print settings. The save page offers Fast, Fine detail (default), Ultra fine detail and Shapes only (`printing/exportQuality.ts`, `ui/save/QualityPicker.tsx`). Fine detail follows the Optimise page. R23.5 section 4 settings go on every cookie part. Files are named `-<Quality>-NotSliced`. PR 150. [V]
