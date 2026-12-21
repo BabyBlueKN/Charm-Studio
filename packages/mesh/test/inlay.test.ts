@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutInlay, loadEngine, MeshError, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutInlay, loadEngine, pegParts, MeshError, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 
 const D = splitterDefaults, sizes = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm };
 let engine: Engine;
@@ -53,6 +53,17 @@ describe('an inlay: something small in the surface, cut straight back', () => {
     const gone = volume(part) - volume(inlay!.mesh) - volume(body!.mesh);
     expect(gone).toBeGreaterThan(0);
     expect(gone).toBeLessThan(1.3 * sizes.gapMm * 2 * Math.PI * 7 * (cut.depthMm + 4));
+  });
+
+  it('takes one square peg in its flat back, though it is thin', () => {
+    // The back of an eye with its 45 degree seat counts as flat, so it gets one large peg, shallow enough for a thin eye (Squirtle's
+    // eyes are under 6 mm thick: small pegs found no room there).
+    const { part, chosen } = eye(), cut = cutInlay(engine, part, chosen, sizes);
+    const { joints } = pegParts(engine, cut.parts.map((p) => p.mesh), D.pegs);
+    expect(joints).toHaveLength(1);
+    expect(joints[0]!.why).toBeNull();
+    expect(joints[0]!.pegs).toHaveLength(1);
+    expect(joints[0]!.pegs[0]!.widthMm).toBeGreaterThanOrEqual(3);
   });
 
   it('sits in a hole with the same slant, touches it only at the surface and on the seat, and comes straight out', () => {

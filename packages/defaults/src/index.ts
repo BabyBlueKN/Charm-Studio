@@ -95,9 +95,11 @@ export const splitterDefaults = {
      * and the ends of its holes are slanted at 45 degrees over `roof` times its width, to a point where its depth allows that with
      * `straightMm` left straight, so a part standing on its cut face prints the roof of its hole without support (measured on a
      * 20 mm peg, 12 mm deep: a level roof counts as 4.9 cm3 of support, slanted over a quarter 1.3 cm3, to a point none). The pegs
-     * are loose and glued in, as the small ones. `flat`: how exactly a face has to face one way to count as flat. NOT TESTED in print.
+     * are loose and glued in, as the small ones. `flat`: how exactly a face has to face one way to count as flat; 0.9 so that the flat
+     * back of an eye or a mouth with its 45 degree seat counts (measured on Squirtle: each eye then takes one 5 mm peg, 2.5 to 3.75 mm
+     * into each part, where small pegs found no room; the mouth one 12 mm peg in place of two of 5 mm). NOT TESTED in print.
      */
-    big: { mostMm: 20, leastMm: 3, stepMm: 1, deep: [0.75, 0.5] as readonly number[], mostDeepMm: 12, roof: 0.5, straightMm: 2, flat: 0.98 },
+    big: { mostMm: 20, leastMm: 3, stepMm: 1, deep: [0.75, 0.5] as readonly number[], mostDeepMm: 12, roof: 0.5, straightMm: 2, flat: 0.9 },
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },

@@ -421,7 +421,7 @@ function nameAreas(mesh: Mesh, areas: PartCandidate[]): void {
     });
     return { mid: mid.map((v) => v / (area || 1)) as Vec3, front: n[1] < 0 && -n[1] > 0.5 * Math.hypot(...n), area };
   });
-  const tall = zHi - zLo, named = new Set<number>();
+  const tall = zHi - zLo, named = new Set<number>(areas.flatMap((c, i) => (c.name ? [i] : [])));
   let k = 0;
   // Two alike areas mirrored left and right are a pair; on the front of the upper half, they are the eyes.
   for (let i = 0; i < areas.length; i++) for (let j = i + 1; j < areas.length; j++) {
@@ -434,6 +434,16 @@ function nameAreas(mesh: Mesh, areas: PartCandidate[]): void {
     areas[i]!.pair = areas[j]!.pair = `area ${n}`;
     named.add(i).add(j);
   }
+  // A small area alone in the middle of the front of the upper half, below the eyes, is the mouth.
+  const whole = facts.reduce((n, f) => n + f.area, 0), wide = Math.max(...facts.map((f) => Math.abs(f.mid[0]))) || 1;
+  const eyeZ = areas.flatMap((c, i) => (c.name?.endsWith(' eye') ? [facts[i]!.mid[2]] : []));
+  let mouth = -1;
+  facts.forEach((f, i) => {
+    if (named.has(i) || !f.front || f.mid[2] < zLo + tall / 2 || Math.abs(f.mid[0]) > 0.15 * wide || f.area > 0.08 * whole) return;
+    if (eyeZ.length && f.mid[2] > Math.min(...eyeZ)) return;
+    if (mouth < 0 || f.area > facts[mouth]!.area) mouth = i;
+  });
+  if (mouth >= 0) { areas[mouth]!.name = 'Mouth'; named.add(mouth); }
   areas.forEach((c, i) => { if (!named.has(i)) c.name = `Area ${++k}`; });
 }
 
@@ -826,7 +836,7 @@ const api = {
       }
       stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });
       const { slivers: _, whole: __, ...rest } = c;
-      candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true };
+      candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true, name: shells.length ? `Shell ${shells.length + 1}` : 'Shell' };
       cut.triangles.forEach((v, t) => { if (v) gone[t] = 1; });
       shells.push(cut.triangles);
     }

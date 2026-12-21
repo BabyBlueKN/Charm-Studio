@@ -1635,6 +1635,9 @@ export async function cutPlan(most?: number): Promise<void> {
         if (stops(e)) throw e;
       }
     }
+    // What is left of the planned part, the largest piece without a name, is the body.
+    const left = get().now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !get().names[p.key]);
+    if (made.length && left.length) renamePart(left.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)).key, 'Body');
     // Limbs and the straight cut are joined by pegs, all of them as one setting.
     if (pegged && !get().pegs.on) setPegs({ on: true });
     set((n) => ({ busy: null, splitting: null, plan: null, lay: { ...n.lay, on: true } }));
