@@ -16,7 +16,7 @@ import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import { cleanWords, skippedWords, unitsOf, type ColourPlan } from './clean';
+import { cleanWords, cutUnits, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
 
@@ -541,13 +541,15 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
   cutting = me;
   set({ busy: says.shaping, problem: null });
   try {
-    const masks = s.choice.groups && await Promise.all(unitsOf(s.choice.groups.length, s.choice.plan).filter((u) => !u.left).map((u) => (u.members.length === 1 ? s.choice!.groups![u.members[0]!]!.object : ask((a) => a.joinMasks(part, u.members.map((i) => s.choice!.groups![i]!.object))))));
+    // The colours go along with the masks, so that one that cannot be cut is named as it was listed, whatever was joined or left.
+    const units = s.choice.groups && cutUnits(s.choice.groups, s.choice.plan);
+    const masks = units && await Promise.all(units.map((u) => (u.colours.length === 1 ? u.colours[0]!.object : ask((a) => a.joinMasks(part, u.colours.map((g) => g.object))))));
     if (masks && !masks.length) throw new Error('Every colour is left on the body, so there is nothing to cut off. Turn one back on, or cancel.');
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
     const more = clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm: s.pegs.gapMm } } : depthMm > 0 ? { deeper: { depthMm, gapMm: s.pegs.gapMm } } : {};
     await make({ part, object, ...more }, 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
-    }, s.choice.limit);
+    }, s.choice.limit, units?.map((u) => u.colours.map(({ rgb, whole }) => ({ rgb, whole }))));
     if (me !== session) return;
     done(part);
     // The next click is answered sooner when the objects on the rest are known.
@@ -566,6 +568,8 @@ const plan = (): ColourPlan => get().choice?.plan ?? { leave: [], joins: [] };
 const setPlan = (p: ColourPlan): void => { const c = get().choice; if (c?.groups && !get().busy) set({ choice: { ...c, plan: p } }); };
 /** A colour part (with any it is joined to) stays on the body, or is cut off again. */
 export function leaveColour(i: number, on: boolean): void {
+  // Never the body (0), nor a part that is not in the list.
+  if (!Number.isInteger(i) || i < 1 || i >= (get().choice?.groups?.length ?? 0)) return;
   const p = plan(), members = p.joins.find((j) => j.includes(i)) ?? [i];
   setPlan({ ...p, leave: on ? [...new Set([...p.leave, ...members])] : p.leave.filter((m) => !members.includes(m)) });
 }
@@ -770,7 +774,8 @@ export async function repairModel(aroundMm: number, fit: boolean): Promise<void>
 const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`);
 
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
-async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number): Promise<PlaceData[] | null> {
+/** `colours`, of a split by colour: for each mask of the step the colour parts it was made of, to name one that could not be cut. */
+async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));
@@ -791,9 +796,8 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       warn = !!failed;
     }
     if (skipped?.length) {
-      // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colour the list showed for them.
-      const shown = get().choice?.groups, same = shown && Array.isArray(step.object) && shown.length === step.object.length + 1;
-      said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, ...(same && shown[k.index + 1] && { rgb: shown[k.index + 1]!.rgb }) })))}`;
+      // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colours the list showed for them.
+      said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, colours: colours?.[k.index] })))}`;
       warn = true;
     }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.

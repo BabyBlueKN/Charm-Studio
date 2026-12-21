@@ -1309,9 +1309,18 @@ test('a split by colour is reviewed before it is made: a colour left on the body
   await page.getByTestId('auto-colour').click();
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('the body');
-  // Left on the body: only the other colour is cut off.
-  await page.getByTestId('colour-leave').nth(1).click();
+  // Left on the body: only the other colour is cut off. The button says what a press does, with the colour in words, and never
+  // claims a pressed state that says the opposite.
+  const leave = page.getByTestId('colour-leave').nth(1);
+  await expect(leave).toHaveAccessibleName(/^Leave Part 3, (red|green), on the body$/);
+  await expect(leave).toHaveText('Leave on body');
+  await expect(leave).not.toHaveAttribute('aria-pressed', /.*/);
+  await leave.click();
   await expect(rows.nth(2)).toContainText('stays on the body');
+  await expect(leave).toHaveAccessibleName(/^Cut off Part 3, (red|green), after all$/);
+  await expect(leave).toHaveText('Cut off');
+  await expect(leave).not.toHaveAttribute('aria-pressed', /.*/);
+  await expect(page.getByTestId('colour-pick').nth(0)).toHaveAccessibleName(/^Choose Part 2, (red|green), to join$/);
   await expect(page.getByTestId('colour-pick').nth(1)).toBeDisabled();
   await fits(page);
   await page.getByTestId('make-colours').click();
@@ -1326,8 +1335,14 @@ test('a split by colour is reviewed before it is made: a colour left on the body
   await page.getByTestId('colour-join').click();
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('Parts 2 and 3, as one');
+  // The keyboard goes on at the part that was made, not at a button that is off now.
+  await expect(page.getByTestId('colour-pick').nth(0)).toBeFocused();
+  await page.getByTestId('colour-pick').nth(0).check();
   await page.getByTestId('colour-split').click();
   await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('colour-pick').nth(0)).toBeFocused();
+  // The tick of the joined part does not stay on one of its colours.
+  for (const i of [0, 1]) await expect(page.getByTestId('colour-pick').nth(i)).not.toBeChecked();
   for (const i of [0, 1]) await page.getByTestId('colour-pick').nth(i).check();
   await page.getByTestId('colour-join').click();
   await fits(page);

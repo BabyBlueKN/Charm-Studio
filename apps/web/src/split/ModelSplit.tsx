@@ -20,7 +20,7 @@ import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import type { MeshIssueKind } from '@charm-studio/mesh';
-import { CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
+import { colourName, CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
 import './split.css';
 
 const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
@@ -307,27 +307,37 @@ function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: Conne
  */
 function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[]; whole?: boolean }[]; plan?: { leave: number[]; joins: number[][] }; blocked: boolean }) {
   const [picked, setPicked] = useState<number[]>([]), units = unitsOf(groups.length, plan);
+  // After Join or Split apart the button that was pressed is gone or off: the part it made is where the keyboard goes on.
+  const list = useRef<HTMLUListElement>(null), focus = useRef<number | null>(null);
+  useEffect(() => {
+    if (focus.current === null) return;
+    list.current?.querySelector<HTMLInputElement>(`input[data-first="${focus.current}"]`)?.focus();
+    focus.current = null;
+  });
+  // The swatches are for the eye only: the colours are said in words where a part is named for a screen reader.
+  const colours = (m: number[]) => [...new Set(m.map((i) => (groups[i]!.whole ? 'several colours' : colourName(groups[i]!.rgb))))].join(' and ');
   const swatch = (i: number) => <span key={i} className="swatch" style={{ background: `rgb(${groups[i]!.rgb.join(',')})` }} aria-hidden />;
   const named = (m: number[]) => (m.length === 1 ? `Part ${m[0]! + 1}` : `Parts ${m.slice(0, -1).map((i) => i + 1).join(', ')} and ${m.at(-1)! + 1}, as one`);
   const about = (m: number[]) => (m.some((i) => groups[i]!.whole) ? <small>small things of several colours, such as the eyes, each whole</small> : null);
   const chosen = picked.filter((i) => units.some((u) => u.members[0] === i && !u.left));
   return (
     <>
-      <ul className="choice-list colour-review" data-testid="colour-review">
-        <li data-testid="colour-part">{swatch(0)}<span>Part 1<small>the body, the largest colour</small></span></li>
+      <ul className="choice-list colour-review" data-testid="colour-review" ref={list}>
+        <li data-testid="colour-part">{swatch(0)}<span>Part 1<span className="sr-only">, {colours([0])}</span><small>the body, the largest colour</small></span></li>
         {units.map((u) => {
-          const first = u.members[0]!, name = named(u.members);
+          const first = u.members[0]!, name = `${named(u.members)}, ${colours(u.members)},`;
           return (
             <li key={u.members.join('+')} data-testid="colour-part" className={u.left ? 'left' : ''}>
-              <label className="check"><input type="checkbox" checked={chosen.includes(first)} disabled={blocked || u.left} aria-label={`Choose ${name} to join`} data-testid="colour-pick" onChange={(e) => setPicked(e.target.checked ? [...picked, first] : picked.filter((i) => i !== first))} />{u.members.map(swatch)}<span>{name}{about(u.members)}{u.left && <small>stays on the body</small>}</span></label>
-              {u.members.length > 1 && <button type="button" className="btn" disabled={blocked} aria-label={`Split ${name} apart`} data-testid="colour-split" onClick={() => splitColours(first)}>Split apart</button>}
-              <button type="button" className="btn" disabled={blocked} aria-pressed={u.left} aria-label={u.left ? `Cut off ${name} after all` : `Leave ${name} on the body`} data-testid="colour-leave" onClick={() => { leaveColour(first, !u.left); setPicked(picked.filter((i) => i !== first)); }}>{u.left ? 'Cut off' : 'Leave on body'}</button>
+              <label className="check"><input type="checkbox" checked={chosen.includes(first)} disabled={blocked || u.left} aria-label={`Choose ${name} to join`} data-testid="colour-pick" data-first={first} onChange={(e) => setPicked(e.target.checked ? [...picked, first] : picked.filter((i) => i !== first))} />{u.members.map(swatch)}<span>{named(u.members)}{about(u.members)}{u.left && <small>stays on the body</small>}</span></label>
+              {u.members.length > 1 && <button type="button" className="btn" disabled={blocked} aria-label={`Split ${name} apart`} data-testid="colour-split" onClick={() => { splitColours(first); setPicked(picked.filter((i) => i !== first)); focus.current = first; }}>Split apart</button>}
+              {/* The words say what a press does, so it is no toggle with a pressed state: that would say the opposite of the words. */}
+              <button type="button" className="btn" disabled={blocked} aria-label={u.left ? `Cut off ${name} after all` : `Leave ${name} on the body`} data-testid="colour-leave" onClick={() => { leaveColour(first, !u.left); setPicked(picked.filter((i) => i !== first)); }}>{u.left ? 'Cut off' : 'Leave on body'}</button>
             </li>
           );
         })}
       </ul>
-      <button type="button" className="btn" disabled={blocked || chosen.length < 2} data-testid="colour-join" onClick={() => { joinColours(chosen.flatMap((f) => units.find((u) => u.members[0] === f)!.members)); setPicked([]); }}>Join as one part</button>
-      <p className="hint">Tick two or more to join them as one part, such as the eyes and the mouth. A part left on the body is printed with it, in the body's colour.</p>
+      <button type="button" className="btn" disabled={blocked || chosen.length < 2} data-testid="colour-join" onClick={() => { joinColours(chosen.flatMap((f) => units.find((u) => u.members[0] === f)!.members)); setPicked([]); focus.current = Math.min(...chosen); }}>Join as one part</button>
+      <p className="hint">Tick two or more to join them as one part, such as the eyes and the mouth. A part left on the body stays attached to it.</p>
     </>
   );
 }

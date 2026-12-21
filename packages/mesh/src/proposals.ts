@@ -160,9 +160,9 @@ function patchesOf({ positions: p, indices: x }: TriMesh, of: Uint8Array) {
 
 /**
  * Makes the colours of a split into parts that can be made. A patch that lies wholly inside one other patch, which is not of the main
- * colour, goes with it: when the two together are small (an eye with its pupil and its light) all of it stays with the rest, as it is not
- * worth splitting by colour; when larger it comes off as one part with its colours. Then a patch too small or too thin to
- * be a part joins the patch it shares the most edge with. Changes `of`; gives back how many patches each rule moved.
+ * colour, goes with it: when the two together are small (an eye with its pupil and its light) it is not split by its colours, and all
+ * such things come off together as one part, each whole (WHOLE); when larger it comes off as one part with its colours. Then a patch
+ * too small or too thin to be a part joins the patch it shares the most edge with. Changes `of`; gives back how many patches each rule moved.
  */
 function asParts(mesh: TriMesh, of: Uint8Array, main: number, sizes: PartSizes): GroupNotes {
   const notes = { nested: 0, merged: 0, whole: 0 }, several = new Uint8Array(of.length);
@@ -243,9 +243,15 @@ const WHOLE = 254;
 
 /**
  * The parts of a split by colour: the main colour first (the rest), then one per colour, then, `whole`, the small things of several
- * colours together, shown in the colour that covers the most of them.
+ * colours together, shown in the colour that covers the most of them. Never more than `most` parts, those things counted.
  */
 export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
+  const groups = groupsOf(mesh, rgb, most, leastMm2, widthMm, parts, notes);
+  // The small things of several colours are a part more than the colours. With them over the limit, one colour fewer is told apart.
+  return groups.length > most && most > 1 ? groupsOf(mesh, rgb, most - 1, leastMm2, widthMm, parts, notes) : groups;
+}
+
+function groupsOf(mesh: Local, rgb: Uint8Array, most: number, leastMm2: number, widthMm: number, parts?: PartSizes, notes?: GroupNotes) {
   // A cut face has no paint. Give it no vote in the palette, and let
   // unpackChoice fill it from the surrounding rim when the cut is replayed.
   const skin = mesh.source.includes(-1) ? { positions: mesh.positions, indices: mesh.indices.filter((_, i) => mesh.source[Math.floor(i / 3)] !== -1) } : mesh;
@@ -263,8 +269,9 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
     const made = asParts(mesh, of, main, parts);
     if (notes) Object.assign(notes, made);
   }
-  // A colour only on repaired places (no triangle of the model as opened) has nothing a choice could keep.
-  const order = [main, ...colours.map((_, i) => i).filter((i) => i !== main)].filter((i) => mesh.source.some((s, t) => s >= 0 && of[t] === i));
+  // Every colour that is shown, also one only on repaired places (no triangle of the model as opened): it has nothing a choice could
+  // keep, and the check below says whether that matters. Left out here, its area would be shared out unseen.
+  const order = [main, ...colours.map((_, i) => i).filter((i) => i !== main)].filter((i) => of.includes(i));
   const groups: { rgb: [number, number, number]; object: string; whole?: true }[] = order.map((i) => ({ rgb: colours[i]!.rgb, object: packChoice(mesh, of.map((c) => Number(c === i))) }));
   if (of.includes(WHOLE)) {
     // Shown in the colour that covers the most of them.
@@ -278,9 +285,11 @@ export function colourGroups(mesh: Local, rgb: Uint8Array, most: number, leastMm
   let plain = true;
   for (let t = 0; t < mesh.source.length && plain; t++) plain = mesh.source[t]! >= 0 && (t === 0 || mesh.source[t]! > mesh.source[t - 1]!);
   if (plain) return groups;
+  // Checked first, with every colour and the small things of several colours; only then is anything left out.
   const kept = sameWhenMade(mesh, of, order, groups);
   // A colour that reads back as nothing (only on repaired places, small enough to pass) is left out: there is nothing of it to cut, and
-  // an empty choice could not be saved. The rest stays first.
+  // an empty choice could not be saved. The rest stays first, also when all of it is on repaired places: it is what the others leave,
+  // and its own choice is never cut.
   return groups.filter((_, g) => g === 0 || kept[g]);
 }
 

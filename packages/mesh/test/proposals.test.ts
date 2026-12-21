@@ -71,7 +71,7 @@ it('still makes the other colours when one cannot be cut out, and says which', a
   expect(() => cutColours(engine, mesh, [packChoice(mesh, speck)], undefined, [])).toThrow();
 });
 
-it('leaves a small eye of several colours with the rest, keeps a large one as one part, and lets a speck go with the colour around it', async () => {
+it('takes a small eye of several colours off whole, keeps a large one as one part of its colour, and lets a speck go with the colour around it', async () => {
   const mesh = connect(sphere(20, 96)), rgb = new Uint8Array(mesh.indices.length);
   const at = (t: number) => [0, 1, 2].map((k) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0));
   mesh.source.forEach((_, t) => {
@@ -224,4 +224,42 @@ it('leaves out a colour that reads back as nothing, so that every colour given c
   const groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 });
   expect(groups.map((g) => g.rgb)).toEqual([BLUE]);
   expect(groups.every((g) => g.object !== '')).toBe(true);
+});
+
+const SIZES = { leastMm2: 25, widthMm: 2, clusterMm2: 400 };
+
+it('refuses a colour that is only on repaired places, also when it is not the largest', () => {
+  // Blue covers the most; the red cap is all on places repaired since the model was opened, green is as opened. Read again, the red
+  // would silently be part of the body. Before, red was left out ahead of the check, and blue and green came back as if all was well.
+  const { mesh, rgb, at } = painted(96, (_x, _y, z) => (z > 10 ? RED : z < -10 ? GREEN : BLUE));
+  const cap = { ...mesh, source: mesh.source.map((s, t) => (at(t)[2] > 10 ? -2 : s)) };
+  expect(() => colourGroups(cap, rgb, 6, 2, 0.4, SIZES)).toThrow(/repaired or made smooth/);
+  expect(() => colourGroups(cap, rgb, 6, 2, 0.4)).toThrow(/repaired or made smooth/);
+});
+
+it('refuses an eye of several colours on a model that is repaired all over, instead of a part with nothing to cut', () => {
+  const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6);
+  const { mesh, rgb } = painted(96, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : BLUE));
+  // As opened, the eye comes off whole.
+  const opened = colourGroups(mesh, rgb, 6, 2, 0.4, SIZES);
+  expect(opened.map((g) => !!g.whole)).toEqual([false, true]);
+  // Repaired all over: before, the eye came back alone, with an empty choice.
+  const all = { ...mesh, source: mesh.source.map(() => -2) };
+  expect(() => colourGroups(all, rgb, 6, 2, 0.4, SIZES)).toThrow(/repaired or made smooth/);
+});
+
+it('never gives more parts than asked for, the small things of several colours counted', () => {
+  const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6);
+  // Blue, with an eye (white, black pupil) on the front, a white band on the back and a black one below: three colours, four parts.
+  const { mesh, rgb } = painted(128, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : y > 12 ? [250, 250, 250] : z < -14 ? [10, 10, 10] : BLUE));
+  const free = colourGroups(mesh, rgb, 6, 2, 0.4, SIZES);
+  expect(free.map((g) => !!g.whole)).toEqual([false, false, false, true]);
+  for (const most of [4, 3, 2]) {
+    const notes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, rgb, most, 2, 0.4, SIZES, notes);
+    expect(groups.length).toBeLessThanOrEqual(most);
+    expect(groups.length).toBeGreaterThanOrEqual(2);
+    expect(groups.every((g) => g.object !== '')).toBe(true);
+    // What is said of the grouping is of the parts given.
+    expect(notes.whole > 0).toBe(groups.some((g) => g.whole));
+  }
 });
