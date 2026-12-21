@@ -16,9 +16,13 @@ done
 if [ -n "${CHARM_BOX:-}" ]; then  # the model comparison scripts, only when comparing
   mkdir -p "$APP/compare"
   for f in common.sh run-all.sh install-hunyuan21.sh run_hunyuan21.py install-trellis2.sh run_trellis2.py \
-           install-trellis.sh run_trellis.py install-triposg.sh run_triposg.py paint_hunyuan2.py cutout.py convert_dinov3.py; do
+           install-trellis.sh run_trellis.py install-triposg.sh run_triposg.py paint_hunyuan2.py cutout.py convert_dinov3.py \
+           trellis2-pack.sh trellis2-restore.sh trellis2-run.sh; do
     curl -fsSL "https://raw.githubusercontent.com/BabyBlueKN/Charm-Studio/$CHARM_REV/workers/image-to-3d/compare/$f" -o "$APP/compare/$f"
   done
+fi
+if [ "${CHARM_GATEWAY_ONLY:-0}" = 1 ]; then  # TRELLIS.2 from the global volume: no worker install
+  cd "$APP"; echo "start: gateway only"; exec python server.py
 fi
 if [ ! -x "$ROOT/venv/bin/python" ]; then
   python -m venv --system-site-packages "$ROOT/venv"
