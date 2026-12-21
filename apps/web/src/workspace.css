@@ -35,6 +35,10 @@
   --warn-text: #8a5a00;
   --error-bg: #fdecec;
   --error-text: #9b2c2c;
+  --ok-bg: #eaf7ec;
+  --ok-text: #1d6831;
+  /* Print check map on a part (W-62b): what prints well. Overhangs use --warn, bridges that hold --accent, what needs support --error. */
+  --check-fine: #b9c0cb;
   /* 2D artwork view */
   --canvas: #fafbfc;
   --grid: rgba(60, 72, 96, 0.09);
@@ -143,6 +147,9 @@
   --warn-text: #f0cf8a;
   --error-bg: #40201f;
   --error-text: #ffb8b8;
+  --ok-bg: #1b3021;
+  --ok-text: #93dca4;
+  --check-fine: #7d8796;
   --canvas: #171a20;
   --grid: rgba(200, 210, 230, 0.07);
   --grid-major: rgba(200, 210, 230, 0.16);
