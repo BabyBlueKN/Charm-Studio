@@ -22,6 +22,7 @@ PY
 log "test run"
 CHARM_OFFLINE=0 bash "$HERE/trellis2-run.sh" "$1"  # online once, so any file TRELLIS.2 fetches at load is cached
 log "pack"
+command -v zstd > /dev/null || { apt-get update -q > /dev/null && apt-get install -y -q zstd > /dev/null; }
 unset HF_TOKEN
 rm -rf "$HF_HOME/token" "$HF_HOME/stored_tokens"
 NAME=trellis2-$(git -C "$CMP/TRELLIS.2" rev-parse --short HEAD).tar.zst
