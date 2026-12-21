@@ -140,6 +140,25 @@ def view_directions(front):
     return {"front": d, "back": -d, "left": -right, "right": right}
 
 
+def turned(direction, degrees: float):
+    """`direction` turned about the vertical (Y) axis."""
+    a = np.radians(degrees)
+    x, y, z = np.asarray(direction, np.float64)
+    return np.array([x * np.cos(a) + z * np.sin(a), y, -x * np.sin(a) + z * np.cos(a)])
+
+
+def fit_turned(vertices, faces, direction, rgba, turns=range(-60, 61, 10)):
+    """The best fit of an extra picture taken from somewhat round the side (a back three-quarter
+    render, 2026-12-21): tries the camera turned about the vertical axis. Returns (direction, fit)."""
+    best = (np.asarray(direction, np.float64), None)
+    for degrees in turns:
+        d = turned(direction, degrees)
+        fitted = fit_view(vertices, faces, d, rgba)
+        if fitted is not None and (best[1] is None or fitted[3] > best[1][3]):
+            best = (d, fitted)
+    return best
+
+
 def to_image(points, direction):
     """World points to view coordinates: x right, y down, depth along the view."""
     right, up, d = view_axes(direction)
@@ -344,7 +363,18 @@ def project_views(mesh, views: dict, size: int | None = None, lines: bool = Fals
     views = {"front": views["front"], **{k: v for k, v in views.items() if k != "front"}}  # front first
     for name, rgba in views.items():
         direction = directions[name]
-        fitted = fits[front_sign] if name == "front" else fit_view(vertices, faces, direction, rgba)
+        turn = 0
+        if name == "front":
+            fitted = fits[front_sign]
+        else:
+            fitted = fit_view(vertices, faces, direction, rgba)
+            if fitted is None or fitted[3] < MIN_EXTRA_OUTLINE:
+                # Not taken straight on: find how far round the camera was.
+                turned_direction, turned_fit = fit_turned(vertices, faces, direction, rgba)
+                if turned_fit is not None and (fitted is None or turned_fit[3] > fitted[3]):
+                    turn = int(round(np.degrees(np.arctan2(np.cross(direction, turned_direction)[1],
+                                                           np.dot(direction, turned_direction)))))
+                    direction, fitted = turned_direction, turned_fit
         if fitted is None or fitted[3] < (MIN_OUTLINE if name == "front" else MIN_EXTRA_OUTLINE):
             report["views"][name] = {"used": False, "outline": round(fitted[3], 4) if fitted else 0.0}
             continue
@@ -362,6 +392,8 @@ def project_views(mesh, views: dict, size: int | None = None, lines: bool = Fals
         mixed += mix
         total += weight
         report["views"][name] = {"used": True, "outline": round(iou, 4), "share": round(float((weight > 0.5).mean()), 4)}
+        if turn:
+            report["views"][name]["turnedDegrees"] = turn
     report["facing"] = "+Z" if front_sign > 0 else "-Z"
     if not total.any():
         report["projected"] = False

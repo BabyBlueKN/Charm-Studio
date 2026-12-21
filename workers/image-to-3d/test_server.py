@@ -319,6 +319,21 @@ class ProjectTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.project.project_views(mesh, {"back": thin})
 
+    def test_a_picture_taken_from_round_the_side_is_found_by_turning(self):
+        import numpy as np
+        import trimesh
+
+        mesh = trimesh.creation.box(extents=(2.0, 1.0, 0.4))  # wide and thin: turning changes its outline
+        vertices, faces = np.asarray(mesh.vertices), np.asarray(mesh.faces)
+        camera = self.project.turned([0.0, 0.0, 1.0], 40)
+        xy, _ = self.project.to_image(vertices, camera)
+        picture = np.zeros((400, 400, 4))
+        _, _, depth = self.project.rasterize(xy[faces] * 150 + [200, 200], 400, 400, depth=np.zeros((len(faces), 3)))
+        picture[np.isfinite(depth)] = (0.8, 0.3, 0.2, 1)
+        direction, fitted = self.project.fit_turned(vertices, faces, [0.0, 0.0, 1.0], picture)
+        self.assertGreater(fitted[3], 0.9)
+        self.assertGreater(abs(np.degrees(np.arctan2(direction[0], direction[2]))), 25)
+
     def test_thin_lines_go_and_wide_dark_areas_stay(self):
         import numpy as np
 
