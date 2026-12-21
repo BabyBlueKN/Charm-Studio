@@ -310,6 +310,9 @@ class Generator:
                 pictures = {"front": project.to_rgba(picture), **{k: project.to_rgba(v) for k, v in extra.items()}}
                 try:
                     projection = project.project_views(mesh, pictures)
+                    if projection["projected"]:
+                        # Smaller triangles where colours meet: one colour per triangle in print.
+                        mesh = project.split_where_colours_change(mesh)
                 except ValueError as error:
                     projection = {"projected": False, "error": str(error)}
                 times["projectSeconds"] = round(time.monotonic() - began, 2)

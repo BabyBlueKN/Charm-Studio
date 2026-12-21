@@ -319,6 +319,37 @@ class ProjectTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.project.project_views(mesh, {"back": thin})
 
+    def test_thin_lines_go_and_wide_dark_areas_stay(self):
+        import numpy as np
+
+        picture = np.zeros((1000, 1000, 4))
+        picture[..., :] = (0.9, 0.8, 0.2, 1)  # yellow
+        picture[500:502, 100:900, :3] = 0.05  # a 2-pixel black line
+        picture[200:204, 100:900, :3] = (0.55, 0.45, 0.1)  # a darker yellow fold line, 4 px
+        picture[750:900, 400:550, :3] = 0.05  # a wide dark area (a pupil)
+        out = self.project.without_lines(picture)
+        np.testing.assert_allclose(out[500, 500, :3], (0.9, 0.8, 0.2), atol=0.01)
+        np.testing.assert_allclose(out[202, 500, :3], (0.9, 0.8, 0.2), atol=0.01)
+        np.testing.assert_allclose(out[820, 470, :3], 0.05, atol=0.01)
+
+    def test_triangles_split_only_where_colours_change(self):
+        import numpy as np
+        from PIL import Image
+
+        mesh = textured_box()
+        texture = np.zeros((512, 512, 3), np.uint8)
+        texture[:] = (200, 180, 40)
+        texture[:, 80:84] = (20, 20, 20)  # one dark line inside the front's tile
+        mesh.visual.material.baseColorTexture = Image.fromarray(texture)
+        before = len(mesh.faces)
+        split = self.project.split_where_colours_change(mesh, rounds=1)
+        self.assertGreater(len(split.faces), before)
+        self.assertLess(len(split.faces), before * 1.5)  # only the triangles on the edge
+        self.assertEqual(len(split.visual.uv), len(split.vertices))
+        np.testing.assert_allclose(split.bounds, mesh.bounds)
+        capped = self.project.split_where_colours_change(mesh, limit=before + 30)
+        self.assertLessEqual(len(capped.faces), before + 30)
+
     def test_rasterize_covers_each_pixel_once_with_the_nearest_triangle(self):
         import numpy as np
 

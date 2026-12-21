@@ -26,6 +26,9 @@ import numpy as np
 
 VIEWS = ("front", "back", "left", "right")
 MIN_OUTLINE = 0.6  # below this the picture does not fit the model and is not used
+# An extra (drawn) view must fit about as well as a good front picture: on Belle the drawn sides
+# fitted 0.79 and 0.81 and painted a second rose and a smeared face on the side (2026-12-21).
+MIN_EXTRA_OUTLINE = 0.85
 
 
 # ---------------------------------------------------------------- colour
@@ -143,21 +146,28 @@ def to_image(points, direction):
     return np.stack([points @ right, -(points @ up)], -1), points @ d
 
 
-def without_lines(rgba, dark: float = 32.0, width: float = 0.006):
-    """The picture with its thin dark drawn lines (outlines, fold lines) replaced by the colour
-    beside them. A printer colours whole triangles, so a line thinner than a triangle prints as a
-    row of black specks (seen in the 3D Editor, 2026-12-21), and at figure sizes it is thinner than
-    a nozzle anyway. Dark areas wider than `width` of the picture's height (pupils, hair shadow)
-    stay."""
+def without_lines(rgba, dark: float = 32.0, contrast: float = 14.0, width: float = 0.006):
+    """The picture with its thin drawn lines (outlines, fold lines, hair strands) replaced by the
+    colour beside them. A printer colours whole triangles, so a line thinner than a triangle prints
+    as a row of dark specks (seen in the 3D Editor, 2026-12-21), and at figure sizes it is thinner
+    than a nozzle anyway. A line is near black (L below `dark`) or clearly darker than what is
+    around it (`contrast` in L below the local median: brown strands on brown hair); only the thin
+    parts go, so dark areas wider than `width` of the picture's height (pupils) stay."""
     from scipy import ndimage
 
     rgba = np.array(rgba, np.float64)
     solid = rgba[..., 3] > 0.5
-    line = solid & (rgb_to_lab(rgba[..., :3])[..., 0] < dark)
+    light = rgb_to_lab(rgba[..., :3])[..., 0]
+    # Local median lightness over about 3 % of the height, at a quarter size for speed.
+    small = ndimage.zoom(np.where(solid, light, np.nan), 0.25, order=0)
+    small = np.where(np.isnan(small), np.nanmedian(small), small)
+    around = ndimage.median_filter(small, size=max(3, round(0.03 * small.shape[0])))
+    around = ndimage.zoom(around, (light.shape[0] / around.shape[0], light.shape[1] / around.shape[1]), order=1)
+    line = solid & ((light < dark) | (light < around - contrast))
     radius = max(1, round(width * rgba.shape[0] / 2))
     disk = np.hypot(*np.mgrid[-radius:radius + 1, -radius:radius + 1]) <= radius
-    thin = line & ~ndimage.binary_opening(line, structure=disk)
-    thin = ndimage.binary_dilation(thin, iterations=1) & solid & ~ndimage.binary_opening(line, structure=disk)
+    wide = ndimage.binary_opening(line, structure=disk)
+    thin = ndimage.binary_dilation(line & ~wide, iterations=1) & solid & ~wide
     if not thin.any():
         return rgba
     keep = solid & ~thin
@@ -304,6 +314,8 @@ def project_views(mesh, views: dict, size: int | None = None, lines: bool = Fals
         edge = ndimage.distance_transform_edt(picture_mask(rgba))
         fade = np.clip((edge[iy, ix] - 2) / max(4.0, 0.012 * h), 0, 1)
         inside = (px >= 0) & (px < w) & (py >= 0) & (py < h)
+        # Full weight from about 53 degrees off square, none beyond about 75: stricter (from 60
+        # degrees) paled the front of the curved face and rose on Belle (2026-12-21).
         weight = np.clip((facing - 0.25) / 0.35, 0, 1) ** 1.5 * fade * (visible & inside)
         colour = sample(rgba[..., :3], px, py)
         return colour, weight, iou
@@ -333,7 +345,7 @@ def project_views(mesh, views: dict, size: int | None = None, lines: bool = Fals
     for name, rgba in views.items():
         direction = directions[name]
         fitted = fits[front_sign] if name == "front" else fit_view(vertices, faces, direction, rgba)
-        if fitted is None or fitted[3] < MIN_OUTLINE:
+        if fitted is None or fitted[3] < (MIN_OUTLINE if name == "front" else MIN_EXTRA_OUTLINE):
             report["views"][name] = {"used": False, "outline": round(fitted[3], 4) if fitted else 0.0}
             continue
         colour, weight, iou = colours_from(name, direction, fitted)
@@ -415,6 +427,42 @@ def palette_shift(seen_base, seen_picture, base, groups: int = 12, spread: float
     return out
 
 
+def split_where_colours_change(mesh, limit: int = 1_200_000, rounds: int = 3, change: float = 8.0):
+    """Splits each triangle whose texture holds more than one colour (Lab range above `change`)
+    into four, up to `rounds` times and `limit` triangles. The 3D Editor and a multi-colour printer
+    give each triangle one colour, so a colour edge drawn across big triangles prints as a jagged
+    row; smaller triangles there follow it (Meshy's models have about 730k). The shape does not
+    change: new corners lie on the old triangles. Returns the new mesh."""
+    from PIL import Image
+
+    material = mesh.visual.material
+    for _ in range(rounds):
+        texture = base_texture(mesh)
+        size = texture.shape[0]
+        uv = np.asarray(mesh.visual.uv, np.float64)
+        tri = np.stack([uv[:, 0] * texture.shape[1], (1 - uv[:, 1]) * size], -1)[mesh.faces]
+        face, _, _ = rasterize(tri, size, texture.shape[1])
+        covered = face >= 0
+        f = face[covered]
+        lab = rgb_to_lab(texture[covered])
+        spread = np.zeros(len(mesh.faces))
+        for c in range(3):
+            high = np.full(len(mesh.faces), -np.inf)
+            low = np.full(len(mesh.faces), np.inf)
+            np.maximum.at(high, f, lab[:, c])
+            np.minimum.at(low, f, lab[:, c])
+            spread = np.maximum(spread, np.where(np.isfinite(high), high - low, 0))
+        chosen = np.nonzero(spread > change)[0]
+        room = (limit - len(mesh.faces)) // 3
+        if not len(chosen) or room <= 0:
+            break
+        if len(chosen) > room:
+            chosen = chosen[np.argsort(-spread[chosen])[:room]]
+        mesh = mesh.subdivide(face_index=chosen)
+        mesh.visual.material = material
+    return mesh
+
+
 def set_texture(mesh, image):
     """The new colours as a plain, matte material (the generated metal look made the colours dark)."""
     from trimesh.visual.material import PBRMaterial
@@ -457,6 +505,7 @@ def main(argv=None):
     for name in ("back", "left", "right"):
         parser.add_argument("--" + name)
     parser.add_argument("--lines", action="store_true", help="keep the picture's thin drawn lines")
+    parser.add_argument("--no-split", action="store_true", help="keep the triangles as they are")
     args = parser.parse_args(argv)
     mesh = load_mesh(args.model)
     views = {"front": to_rgba(Image.open(args.front))}
@@ -464,6 +513,11 @@ def main(argv=None):
         if getattr(args, name):
             views[name] = to_rgba(Image.open(getattr(args, name)))
     report = project_views(mesh, views, lines=args.lines)
+    if report["projected"] and not args.no_split:
+        began = time.monotonic()
+        mesh = split_where_colours_change(mesh)
+        report["splitSeconds"] = round(time.monotonic() - began, 2)
+    report["triangles"] = int(len(mesh.faces))
     mesh.export(args.out, file_type="glb")
     print(json.dumps(report, indent=1))
 
