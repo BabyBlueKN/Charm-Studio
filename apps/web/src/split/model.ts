@@ -228,6 +228,10 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me);
     remaking = me;
+    held = null;
+    checkedBefore = r.checked === 1;
+    // A recipe from before is kept once all of it is made again, with what each step made: so it is judged by that from then on.
+    let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made));
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
       let made = false;
@@ -253,20 +257,23 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       }
       if (cameOutOtherwise && i + 1 < r.cuts.length) {
         // The steps after it were made for the parts as they were: on other parts they would cut something else, or nothing.
+        // While they wait, what is stored keeps this step as it was kept (`recipeNow`), so that it is held back the next time too.
         remaking = 0;
-        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently from when it was made, because cutting is more careful in this version. The cuts after it were made for the parts as they were, so they are missing here. They stay stored with the model until you cut, undo or change its size.` });
+        const after = r.cuts.length - i - 1;
+        held = { session: me, at: i, made: step.made };
+        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently in this version. ${after === 1 ? 'The 1 cut after it is kept for now; making a new cut or undoing removes it.' : `The ${after} cuts after it are kept for now; making a new cut or undoing removes them.`}` });
         placeSoon();
         return layLater();
       }
       if (cameOutOtherwise) {
         // Nothing comes after it: it is kept as it is now, and that is said once.
-        const n = get().now;
-        set({ now: { ...n, cuts: [...n.cuts.slice(0, -1), { ...n.cuts.at(-1)!, made: madeNow }] } });
+        keepAfter = !!id;
         toast('The last cut came out a little differently from when it was made, because cutting is more careful in this version. Have a look at its parts.', 'warning', 10000);
       }
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
     remaking = 0;
+    if (keepAfter) keep();
     placeSoon();
     layLater();
   } catch (e) {
@@ -811,8 +818,16 @@ export async function repairModel(aroundMm: number, fit: boolean): Promise<void>
 
 const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`);
 
-/** Of the step made last, while kept steps are made again: it gave other parts than it was kept with (`madeOtherwise`); and what it made now. */
-let cameOutOtherwise = false, madeNow: number[] = [];
+/** Of the step made last, while kept steps are made again: it gave other parts than it was kept with (`madeOtherwise`). */
+let cameOutOtherwise = false;
+/**
+ * A kept step that came out otherwise, while the steps after it wait (`rest`): where it is among the cuts, and what it was kept with
+ * (nothing, in a recipe from before). In the model it has what it made now; what is stored has it as it was kept for as long as steps
+ * wait, so that they are held back the next time too. Once they are gone (a new cut, undo, another size) it is stored as it is now.
+ */
+let held: { session: number; at: number; made: number[] | undefined } | null = null;
+/** Whether the recipe that was opened had its steps kept with what they made (`Recipe.checked`). */
+let checkedBefore = true;
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
 async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
@@ -897,13 +912,10 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       return partOf(d, way, ++next);
     });
   }
-  // Kept with what it made, so that it shows when it comes out otherwise another day. Made again and otherwise: what it was kept with
-  // stays, so that it shows the next time too, as long as the steps after it wait.
+  // Kept with what it made, so that it shows when it comes out otherwise another day.
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
-  cameOutOtherwise = again && madeOtherwise(step, volumes, safer);
-  madeNow = madeOf(volumes);
-  const { made: _was, ...plain } = stored, kept = cameOutOtherwise ? step.made : again ? (step.made ?? madeNow) : madeNow;
-  stored = { ...plain, ...(kept && { made: kept }) } as CutStep;
+  cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
+  stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes) };
   const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, now = { parts: [...from.parts.slice(0, i).map(others), ...made, ...from.parts.slice(i + 1).map(others)], cuts: [...from.cuts, stored] };
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);
@@ -1186,8 +1198,14 @@ export function renamePart(key: string, name: string): void {
 export const hidePart = (key: string): void => set((s) => ({ hidden: s.hidden.includes(key) ? s.hidden.filter((k) => k !== key) : [...s.hidden, key] }));
 
 const recipeNow = (): Recipe => {
-  const s = get();
-  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
+  const s = get(), waiting = s.rest.length > 0, back = waiting && held?.session === session && held.at < s.now.cuts.length ? held : null;
+  // While steps wait behind one that came out otherwise, that one is stored as it was kept, and the recipe as it was: see `held`.
+  const cuts = s.now.cuts.map((c, i) => {
+    if (i !== back?.at) return c;
+    const { made: _now, ...plain } = c;
+    return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
+  });
+  return { version: 1, ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'pointIn' | 'around'> | null } = { picture: null, view: null };

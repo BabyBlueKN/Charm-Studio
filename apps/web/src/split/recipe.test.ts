@@ -203,16 +203,29 @@ it('finds a kept step that gives other parts than it was kept with', () => {
   expect(sameMade(madeOf([0.68062]), [0.79])).toBe(false);
   const step: CutStep = { part: '0', object: ['AgIQCA==', 'DAg='], fill: true, connector: { kind: 'auto', gapMm: 0.15 } };
   // Kept with what it made: by that, whatever the checks say.
-  expect(madeOtherwise({ ...step, made: kept }, now, false)).toBe(true);
-  expect(madeOtherwise({ ...step, made: kept }, before, true)).toBe(false);
-  // From before, with nothing kept: only when a newer check held something back, which it did not then.
-  expect(madeOtherwise(step, now, true)).toBe(true);
-  expect(madeOtherwise(step, now, false)).toBe(false);
-  expect(madeOtherwise(plane, [1, 2], false)).toBe(false);
-  // What a step made is read back with it, on any kind of step; anything else in its place is damaged.
-  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ ...step, made: kept }, { ...plane, made: [0.4, 0.28] }], names: {} };
+  for (const checked of [true, false]) {
+    expect(madeOtherwise({ ...step, made: kept }, now, false, checked)).toBe(true);
+    expect(madeOtherwise({ ...step, made: kept }, before, true, checked)).toBe(false);
+  }
+  // From before, with nothing kept in the whole recipe: only when a newer check held something back, which it did not then.
+  expect(madeOtherwise(step, now, true, false)).toBe(true);
+  expect(madeOtherwise(step, now, false, false)).toBe(false);
+  expect(madeOtherwise(plane, [1, 2], false, false)).toBe(false);
+  // CX-35e review 3, finding 2: in a recipe that was kept with what its steps made, a step without says nothing: the checks were
+  // there when it was kept (the checks came into the app before these volumes did, if their change is merged first).
+  expect(madeOtherwise(step, now, true, true)).toBe(false);
+  // What a step made is read back with it, on any kind of step, and that the recipe was kept so.
+  const r = { version: 1, checked: 1, tallMm: 100, turns: 0, cuts: [{ ...step, made: kept }, { ...plane, made: [0.4, 0.28] }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
-  for (const made of [[], [1, -1], [1, Number.NaN], ['1'], 3, null]) expect(readRecipe({ ...r, cuts: [{ ...step, made }] })).toBeNull();
+  const { checked: _, ...old } = r;
+  expect('checked' in readRecipe(structuredClone(old))!).toBe(false);
+  for (const checked of [0, 2, true, '1', null]) expect(readRecipe({ ...r, checked })).toBeNull();
+  // CX-35e review 3: volumes that cannot be read are left out, as if the step had none; the cuts are not lost for them.
+  for (const made of [[], [1, -1], [1, Number.NaN], ['1'], 3, null, { 0: 1 }]) {
+    const read = readRecipe({ ...r, cuts: [{ ...step, made }, r.cuts[1]] })!;
+    expect(read.cuts).toEqual([step, r.cuts[1]]);
+    expect('made' in read.cuts[0]!).toBe(false);
+  }
 });
 
 it('reads back a part enhanced and a part divided in two along a line (CX-36), and refuses damaged ones', () => {

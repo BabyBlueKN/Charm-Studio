@@ -82,10 +82,12 @@ export const madeOf = (volumesMm3: readonly number[]): number[] => volumesMm3.ma
 /** Whether a step made again gave the parts it gave when it was kept: as many, each of the same volume but for rounding. */
 export const sameMade = (made: readonly number[], volumesMm3: readonly number[]): boolean => made.length === volumesMm3.length && made.every((v, i) => Math.abs(v - volumesMm3[i]!) <= 1e-3 + 1e-4 * v);
 /**
- * Whether a kept step, made again, came out otherwise than when it was kept. With the volumes it was kept with: by those. Without (a
- * recipe from before): when a check that is newer than the step held something back (`CleanSplit.safer`), which it did not then.
+ * Whether a kept step, made again, came out otherwise than when it was kept. With the volumes it was kept with: by those. Without
+ * them, and only in a recipe that was never kept with any (`checked` missing: one from before 2026-12-21): when a check that is newer
+ * than the step held something back (`CleanSplit.safer`), which it did not then. In a recipe that is `checked`, a step without volumes
+ * says nothing: the checks were there when it was kept.
  */
-export const madeOtherwise = (step: CutStep, volumesMm3: readonly number[], safer: boolean): boolean => (step.made ? !sameMade(step.made, volumesMm3) : safer);
+export const madeOtherwise = (step: CutStep, volumesMm3: readonly number[], safer: boolean, checked: boolean): boolean => (step.made ? !sameMade(step.made, volumesMm3) : !checked && safer);
 /**
  * The step of a split as it is kept. A split by colour (a list of masks) is never deeper: it is filled and connected, or as cut.
  * `clean`: fill and connector as asked; `depthMm`: of one object, how much of the inside goes along.
@@ -98,7 +100,8 @@ export function splitStep(part: string, object: string | string[], clean: { fill
     ...(colours && { smoothSeam }),
   };
 }
-export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
+/** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
+export interface Recipe { version: 1; checked?: number; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
 export const defaultRecipe = (o: Opened): Recipe => {
   const turns = o.up === 'y' ? 1 : 0, high = o.size[turns ? 1 : 2]!, { shortestMm, tallestMm, usualMm } = splitterDefaults.height;
@@ -169,16 +172,23 @@ export function readRecipe(raw: unknown): Recipe | null {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c)) return false;
-    if (c.made !== undefined && !(Array.isArray(c.made) && c.made.length > 0 && c.made.length <= 10000 && c.made.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0))) return false;
     return 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;
+  if (r.checked !== undefined && r.checked !== 1) return null;
+  // What a step made is only there to compare with: one that cannot be read is left out, as if the step had none, and the cuts stay.
+  const sound = (made: unknown): boolean => Array.isArray(made) && made.length > 0 && made.length <= 10000 && made.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  const plain = r.cuts.map((c) => {
+    if (!('made' in c) || sound(c.made)) return c;
+    const { made: _bad, ...rest } = c;
+    return rest as CutStep;
+  });
   // A divide keeps only the sizes it names, so nothing else it carries can reach the connector.
-  const cuts = r.cuts.map((c) => ('divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
-  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  const cuts = plain.map((c) => ('divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
+  return { version: 1, ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 /** What was chosen for a part, or else for the part it was cut from. */

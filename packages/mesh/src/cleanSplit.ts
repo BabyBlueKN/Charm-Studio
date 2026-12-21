@@ -152,8 +152,9 @@ export function cleanSplit(engine: Engine, whole: Local, cut: readonly ObjectPar
       try {
         const forced = seam?.(++attempt, leave);
         if (forced !== undefined) throw new PartFailed(forced);
-        const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours, leave));
-        return { ...made, safer: safer || made.safer, ...(kind !== sizes.kind && { parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) }) };
+        // What a newer check holds back in a try counts, also when the try does not pass in the end and another is made without it.
+        const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind }, colours, leave, () => { safer = true; }));
+        return { ...made, safer, ...(kind !== sizes.kind && { parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) }) };
       } catch (e) {
         if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
         // Whatever went wrong, the split itself stays.
@@ -189,8 +190,7 @@ class PartFailed extends MeshError {
   }
 }
 
-function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>): CleanSplit {
-  let safer = false;
+function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>, heldBack: () => void): CleanSplit {
   const tags: Tag[] = [], solid = (m: Local): Manifold => solidOf(engine, own, m, tags), tagged = (m: Local): [Manifold, Tag] => [solid(m), tags.at(-1)!];
   // A split kept before the newest cleanup is made again as it was then.
   const fine = (sizes.cleanup ?? CLEANUP) >= 2, stitched = (m: Local): Local => stitch(m, fine);
@@ -403,7 +403,7 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
       // larger than a thin part, standing apart from it, would otherwise be kept instead of the part).
       const was = o.now.volume(), lost = own(o.now.subtract(made)).volume();
       if (!Number.isFinite(lost) || lost > Math.min(0.05 + 0.005 * was, 0.1 * was)) {
-        safer = true;
+        heldBack();
         return { connector: null, why: 'unsafe', supportMm3: null };
       }
       const closed = !strict || sealed(stitched(read(tidy(made), o.tag)));
@@ -493,7 +493,7 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     if (!touched[i] || lumps(solidAt(now, i, done[i]!.mesh)) <= bodiesBefore(i)) continue;
     throw new PartFailed(parts[i]!.chosen && !leave.has(i) ? i : null, true);
   }
-  return { parts: done, unfilled, failed: null, safer };
+  return { parts: done, unfilled, failed: null, safer: false };
 }
 
 /**

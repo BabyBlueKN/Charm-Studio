@@ -34,10 +34,20 @@
 - Medium, a split kept before the checks of CX-36 can come out otherwise even with cleanup 1 (the rod of review 1: its top band was kept as its connector, 1.94 mm3; it is the band now, 0.68 mm3), and the steps after it would then be made on other parts. The checks stay. Two things find it:
   - Every step is now kept with the volumes of the parts it made (`made`, mm3). Made again, a step that gives another number of parts or other volumes (beyond 0.001 mm3 + 0.01 %) came out otherwise.
   - A step from before has no volumes kept. For it `cleanSplit` says when one of the newer checks held something back (`CleanSplit.safer`: a connector that would have stood in for its part, or cut a part into more pieces), which it did not then.
-  - Either way the step is made as it comes out now, the steps after it are not made, and the model says so: "Cut 1 of 2 came out differently from when it was made, because cutting is more careful in this version. The cuts after it were made for the parts as they were, so they are missing here. They stay stored with the model until you cut, undo or change its size." When it is the last step, it is kept as it is now and a message says so once.
+  - Either way the step is made as it comes out now, the steps after it are not made, and the model says so (the words were changed in review 3, below). When it is the last step, it is kept as it is now and a message says so once.
   - A step from before whose result changed for another reason than those two checks is not found. OUTSTANDING.
 - Low, `readRecipe` took `smoothSeam` and `cleanup` on steps that are no split off (a straight cut with `smoothSeam: 1, cleanup: 300`). Refused now on every other kind of step.
 - Review 2's note on finding 2 of review 1 stands: `uncapped` checks the number of hollows and their space together, not each hollow by itself. OUTSTANDING.
+
+### Review 3 fixes (CX-35e, review of 2608180, 2026-12-21)
+
+- High, a cut that was held back stayed held back for good: the step that came out differently kept the volumes it was kept with (or none), also after the steps that waited behind it were gone, by a new cut or by undo. So the next time the model was opened it was judged changed again, and the new cut after it, made on the parts of now, was held back, and lost with the cut after that. Now the step in the model always has what it made now. What is stored has it as it was kept only while steps wait behind it (`held` and `recipeNow` in model.ts); once they are gone, by a new cut, undo or another size, it is stored as it is now, a step from before included.
+- Medium, a step from before was judged by `CleanSplit.safer` alone, which takes the checks of CX-36 to be newer than the recipe. If CX-36 (PR #182) is merged before this change, recipes kept in between have those checks and no volumes, and would be held back for nothing. A recipe now says that it was kept with what its steps made (`checked: 1`, written with every recipe from now on, but not while steps of a recipe from before wait), and `safer` only counts in a recipe without that and for a step without volumes. On the order of merging: a recipe kept by a version with CX-36 and without this change, in which one of those checks held something back when it was first made, is still held back once on the first opening after this change, since nothing in it tells it from an older one; after a new cut or undo it is kept as it is. Merging this change together with or before PR #182 leaves no such recipes.
+- A recipe from before that is made again in full is now kept right away with what each step made and with `checked`, so that it is judged by volumes from then on. The same when the last step came out differently: it is kept as it is now, which was only said before and not stored.
+- Volumes of a step that cannot be read (`made` damaged) are left out, as if the step had none. Before, the whole recipe was refused and the cuts lost.
+- The words when cuts are held back: "Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut or undoing removes it." ("The 2 cuts after it are kept for now; … removes them.")
+- The assistant is told what to do when a split by colour is looked at: "Ask the user to press “Make parts” or “Cancel” in the app; after that an object can be chosen."
+- `cleanSplit`: what a newer check holds back in one try counts also when that try does not pass in the end and another is made (`safer` was lost then).
 
 ## Test results
 
@@ -137,3 +147,17 @@ Made-up models only. Each new test of the geometry was run with its fix taken ou
 - `npx vitest run packages/mesh apps/web/src/split packages/render`: 33 files, 322 tests, PASS (151 s).
 - `npx playwright test --project=chrome model-split clean-split` (port 5182), one whole pass on this commit: 38 of 38 passed (7.4 min).
 - NOT TESTED: a real recipe kept by the app before 2026-12-21 that comes out otherwise (the Chrome test writes other volumes into a new one; the rod is tested in the geometry, not through the app); the assistant refusal with a real MCP client other than the test's; the owner's models; time of the wider search for the nearest triangle on a large model other than the 398,160 triangle test (limit 1.25 times, passes).
+
+### Review 3 fixes (2026-12-21, automated)
+
+- e2e/model-split.spec.ts "a kept cut that comes out differently holds back the cuts after it, and they stay stored", a box cut twice, in Chrome:
+  - opened again as kept: three parts, nothing said, the stored cuts unchanged;
+  - other volumes written into the first cut: two parts, the new words, both cuts stored with the first as it was written; the same on a second opening;
+  - then a new cut: three parts, nothing said, the first cut stored with the volumes it has now; opened again: three parts, nothing said, stored cuts unchanged;
+  - held back once more, then undo: no parts, nothing said, no cuts stored; opened again the same; cut again and opened again: two parts, nothing said. PASS.
+  - The same test against the commit before (2608180): NOT RUN (its words differ, so it would fail at the first message; the fault is the one the review describes).
+- apps/web/src/split/recipe.test.ts: `madeOtherwise` with and without `checked` (a step without volumes in a checked recipe is not held back, whatever `safer` says); `checked` is read back, and anything but 1 refused; damaged `made` is left out and the cuts stay. PASS.
+- `npx tsc -p tsconfig.json --noEmit`: PASS. `npx eslint --max-warnings 0` on the changed files: PASS. `node tools/fold-changes.mjs --check`: PASS.
+- `npx vitest run packages/mesh apps/web/src/split packages/render`: 33 files, 322 tests: 321 passed, 1 failed on time only while other agents ran tests on the same machine (hollow.test.ts "misses no hollow thinner than its cells in a large part" ran into its 120 s limit; not touched by this change). That file alone right after: 7 of 7 PASS (77 s).
+- `npx playwright test --project=chrome model-split clean-split` (port 5182), one whole pass on this commit: 38 of 38 passed (11.7 min). After it only the test itself got one more step (a recipe from before, without volumes and without `checked`, made again in full: two parts, nothing said, and stored with both right away); that test alone again: PASS.
+- NOT TESTED: a recipe from before (no volumes, no `checked`) held back by `safer` through the app, and its being kept after a new cut (the rod is tested in the geometry and the rule in recipe.test.ts; the Chrome test writes other volumes into a new recipe); `safer` carried over a try that fails (no test of its own); the words for more than one waiting cut, in Chrome.
