@@ -103,7 +103,7 @@ function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: b
           </li>
         ))}
       </ul>
-      {items.some((i) => i.on && flatCut(i)) && <p className="hint">Arms, legs, a head or a tail are cut flat at the joint, so the edge is clean and the part lies on that face to print. Pegs or nothing join all flat cuts alike{pegsOn ? '; pegs are already on for this model, so they get pegs' : ''}.</p>}
+      {items.some((i) => i.on && flatCut(i)) && <p className="hint" data-testid="plan-limb-hint">{items.some((i) => i.on && i.seam === 'colour') ? 'An arm, leg or tail that comes out of another colour is cut where it goes in, so the seam is hidden along that edge and no stub stays on the body. Others, and a head, are cut flat at the joint. Pegs or nothing join all of them alike' : 'Arms, legs, a head or a tail are cut flat at the joint, so the edge is clean and the part lies on that face to print. Pegs or nothing join all flat cuts alike'}{pegsOn ? '; pegs are already on for this model, so they get pegs' : ''}.</p>}
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut {on === 1 ? 'this part' : `these ${on} parts`}</button>
       <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>

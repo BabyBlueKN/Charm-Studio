@@ -10,7 +10,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
-import { colourCandidates, findLimbs, neighboursOf, planCuts, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
+import { colourCandidates, findLimbs, limbAtColour, neighboursOf, planCuts, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
 import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
@@ -265,6 +265,12 @@ export interface PlanItemData {
   object: string;
   /** A limb is cut flat along its joint, so that its edge is clean and it lies on that face to print. */
   plane?: Plane;
+  /**
+   * Of a limb, where its seam lies. 'flat': through the joint, along `plane`. 'colour': it comes out of another colour, an arm out of a
+   * shell, and is cut along the edge of `object`, where it goes in, so that the seam is hidden there and no stub stays on the body; the
+   * plane is then only what it falls back to when that cut cannot be made.
+   */
+  seam?: 'flat' | 'colour';
   rgb: [number, number, number];
   why: PartIdea['why'];
   /** The connector that Automatic is expected to make: the same rule as `cleanSplit`, worked out before the cut. */
@@ -687,7 +693,9 @@ const api = {
       // Two of a kind on opposite sides, two arms or two legs, are a pair.
       const like = limbs.filter((o) => o.kind === l.kind && o.kind !== 'other');
       const pair = like.length === 2 && Math.sign(like[0]!.tip[0]) !== Math.sign(like[1]!.tip[0]) ? `limb ${l.kind}` : undefined;
-      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles: l.triangles, plane: l.plane, ...(pair && { pair }) });
+      // Out of another colour, an arm out of a shell: cut where it goes in, with the stub that would else be left on the body.
+      const edge = paint && limbAtColour(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm });
+      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles: edge ? edge.triangles : l.triangles, plane: l.plane, ...(edge && { atEdge: true }), ...(pair && { pair }) });
     }
     // The order of cutting, which is also the order the plan gives a triangle in two of them to the first: small areas of colour, limbs,
     // large areas, and last a straight cut through what is left.
@@ -722,7 +730,7 @@ const api = {
       }
       const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
       if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
-      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(i.kind === 'limb' && i.plane && { plane: i.plane }), suggested: i.kind === 'limb' ? 'peg' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(i.kind === 'limb' && i.plane && { plane: i.plane, seam: i.atEdge ? 'colour' as const : 'flat' as const }), suggested: i.kind === 'limb' ? 'peg' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
     });
     return { ...planShape(mesh, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
   },

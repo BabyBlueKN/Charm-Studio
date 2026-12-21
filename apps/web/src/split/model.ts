@@ -1235,7 +1235,7 @@ export function planWhy(i: PlanItemData): string {
   if (!bits.length) bits.push('it prints better on its own');
   return bits.join(', ');
 }
-/** Cut flat: limbs and the straight cut. Pegs join them, as one setting for all of them. */
+/** Limbs and the straight cut: cut flat, or a limb where it enters another colour (`seam`). Pegs join them, as one setting for all of them. */
 export const flatCut = (i: Pick<PlanItemData, 'kind'>): boolean => i.kind !== 'colour';
 /** A part of the plan can be changed by clicks: an area of colour that is in the plan. A flat cut goes where its joint is. */
 export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && i.on && !!i.object;
@@ -1448,6 +1448,28 @@ export async function cutPlan(most?: number): Promise<void> {
         if (me !== session) return;
         if (!at) throw new Error('It is no longer there.');
         if (item.plane) {
+          // A limb that comes out of another colour: along that edge, as it is, so that the two faces mate. Pegs join it again.
+          if (item.seam === 'colour') {
+            let cut = false;
+            try {
+              await make({ part: at, object: item.object }, 0);
+              if (me !== session) return;
+              done(at, true);
+              cut = true;
+            } catch (e) {
+              if (me !== session) return;
+              if (stops(e)) throw e;
+              // It cannot be cut there: flat at the joint, below.
+            }
+            if (cut) {
+              if (tooMany(name)) continue;
+              if (item.name) renamePart(`${at}.1`, item.name);
+              const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = fresh.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), fresh[0]!);
+              made.push(...fresh.filter((p) => p !== rest).map((p) => p.key));
+              if (plan.pegs) pegged = true;
+              continue;
+            }
+          }
           // A limb: flat along its joint, through that place only, so that its edge is clean. Pegs join it again.
           const place = await ask((a) => a.limbPlace(at, item.plane!));
           if (me !== session) return;
@@ -1514,7 +1536,7 @@ export async function cutPlan(most?: number): Promise<void> {
         if (stops(e)) throw e;
       }
     }
-    // Flat cuts are joined by pegs, all of them as one setting.
+    // Limbs and the straight cut are joined by pegs, all of them as one setting.
     if (pegged && !get().pegs.on) setPegs({ on: true });
     set((n) => ({ busy: null, splitting: null, plan: null, lay: { ...n.lay, on: true } }));
     keep();

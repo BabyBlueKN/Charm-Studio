@@ -148,6 +148,14 @@ export const splitterDefaults = {
     stubby: 0.45, mostSpill: 0.3, step: 0.2, tries: 8, turns: [15, 30, 45] as readonly number[], moves: 0.2, starts: 3, finer: [0.35, 0.15] as readonly number[], gain: 0.6,
     stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] as readonly number[],
   },
+  /**
+   * A limb that comes out of another colour, an arm out of a shell, is cut where it goes in (packages/mesh/src/limbEdge.ts): its colour is
+   * followed onto the body up to `reach` times the radius of the joint; at least `leastColourShare` of the edge must then lie along a
+   * change of colour, and the skin of the body taken along is at most `mostStub` times that of the limb, or the cut stays flat. A line
+   * through the limb's own colour counts `farther` more at the end of the reach than at the joint. Chosen on two figures and on made-up
+   * ones, NOT TESTED on prints.
+   */
+  limbEdge: { reach: 3, leastColourShare: 0.6, mostStub: 1, farther: 0.5 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
