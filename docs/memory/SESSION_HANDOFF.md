@@ -9,7 +9,8 @@
 - W-62a accepted by lead review: PR #180 (`printCheck`, `printCheckDefaults`, 14 tests), CI green on 0a5b31c. Follow-up passed to W-62b: memory use of `resting()` on multi-shell meshes with long sliver triangles. [V]
 - Merging #178 and #180 was blocked by this session's auto-mode guard; both are green and waiting for the owner to merge or allow merging. [V]
 - W-62b dispatched: Claude agent, branch `claude/print-check-ui` on top of 0a5b31c, draft PR against `claude/printability-check`. W-62c still running. [P]
-- Next: review W-62c and W-62b; rebase W-62b's PR onto main once #180 is merged. [P]
+- W-62c accepted by lead review: PR #179 (overhang chamfer `'overhang'` edges, teardrop primitive and `commands.teardropHole`, schema 25), CI green on b2028fc. Merges cleanly with #180 and #178. [V]
+- Next: review W-62b; after the owner merges #180, retarget W-62b's PR to main. [P]
 
 **Session 2026-12-19 afternoon (Claude, lead), roadmap quick items and print settings**
 
