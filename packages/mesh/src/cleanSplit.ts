@@ -14,7 +14,7 @@ import type { ObjectPart } from './object';
 import { findScars, repairPart } from './repair';
 import { connect, edges, triangleArea, volume, volumes, weld } from './topology';
 import { TriTree } from './tree';
-import { MeshError, type TriMesh, type Vec3 } from './types';
+import { MeshError, painted, type TriMesh, type Vec3 } from './types';
 import { wayOf } from './wayUp';
 
 export type ConnectorKind = 'auto' | 'plug' | 'bars' | 'peg' | 'none';
@@ -129,7 +129,9 @@ export type CleanSeam = (attempt: number, left: ReadonlySet<number>) => number |
  * `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the
  * parts come back as they were. `seam`: for tests only.
  */
-export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null, seam?: CleanSeam): CleanSplit {
+export function cleanSplit(engine: Engine, whole: Local, cut: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null, seam?: CleanSeam): CleanSplit {
+  // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
+  const parts = cut.map((p) => (p.mesh.shown ? { ...p, mesh: painted(p.mesh) } : p));
   const plain = (failed: string | null): CleanSplit => ({ parts: parts.map((p) => ({ ...p, filled: false, connectors: [], why: p.chosen ? (failed ? 'unsafe' : 'off') : null, supportMm3: null, down: null })), unfilled: 0, failed });
   if (!sizes.fill && sizes.kind === 'none') return plain(null);
   // First all of it. If that does not pass its checks: without connectors. If that does not either: the parts as they were cut.

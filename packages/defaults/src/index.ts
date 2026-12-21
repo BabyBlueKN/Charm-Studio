@@ -99,6 +99,11 @@ export const splitterDefaults = {
   clean: {
     fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none',
     /**
+     * A split by colour cuts along a smooth line through each painted edge, not along the steps of its triangles ("Smooth seams between
+     * colours", on for a new split; CX-35e). Kept with the step. NOT TESTED in print.
+     */
+    smoothSeam: true,
+    /**
      * `ledgeMm`: what stays as it is around the edge of a face, so the seam is tight. `behindMm`: material left behind a connector.
      * `deepMm`: how long a plug or rectangle is, and `mostDeepMm` the longest peg (a peg is as long as it is wide): short, because their
      * walls are filament that printing in one piece would not need; the parts are glued. `leastDeepMm`: the shortest that still places

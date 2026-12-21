@@ -141,6 +141,18 @@ it('keeps the cleanup a split was filled and connected with, and makes one from 
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', cleanup: 2 }] })).toBeNull();
 });
 
+it('keeps whether a split by colour had smooth seams, and reads one from before as it was: without', () => {
+  const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 }, cleanup: 2 }, r = { version: 1, tallMm: 100, turns: 0, cuts: [{ ...step, smoothSeam: true }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  const off = { ...r, cuts: [{ ...step, smoothSeam: false }] };
+  expect(readRecipe(structuredClone(off))).toEqual(off);
+  // From before: nothing about it, and nothing is added.
+  expect('smoothSeam' in readRecipe({ ...r, cuts: [step] })!.cuts[0]!).toBe(false);
+  // Not a yes or no, or on a split that is not by colour: damaged.
+  for (const smoothSeam of [1, 'yes', null]) expect(readRecipe({ ...r, cuts: [{ ...step, smoothSeam }] })).toBeNull();
+  expect(readRecipe({ ...r, cuts: [{ ...step, object: 'BQo=', smoothSeam: true }] })).toBeNull();
+});
+
 it('reads back a part enhanced and a part divided in two along a line (CX-36), and refuses damaged ones', () => {
   const enhance = { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, fits: 5 }, divide = { line: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], along: [0, 0, -1], connector: { kind: 'bars', gapMm: 0.15 } };
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', enhance }, { part: '0.1', divide }], names: {} };

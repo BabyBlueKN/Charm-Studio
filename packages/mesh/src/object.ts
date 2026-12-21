@@ -14,6 +14,7 @@ import { connect, edges, triangleArea, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
+/** `mesh.shown`: only after a smooth seam (see `TriMesh`). */
 export interface ObjectPart { mesh: Local; volumeMm3: number; /** Belongs to what was chosen. */ chosen: boolean }
 export interface ObjectCut {
   /** What was chosen first, then the rest, each largest first. */
@@ -51,7 +52,7 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
   for (const [i, [shift, smooth]] of tries.entries()) {
     try {
       return withSolids((own) => {
-        const shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, (stage) => onStage(stage, Math.max(1, i + 4 - tries.length)), shapes, deeper, room, smooth), r = cut(true);
+        const shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, Math.max(1, i + 4 - tries.length)), shapes, deeper, room, smooth), r = cut(true);
         if (!deeper) return r;
         // Cut twice, each time checked: the rest with room for the object, and the object as it is.
         return { ...r, parts: [...cut(false).parts.filter((p) => p.chosen), ...r.parts.filter((p) => !p.chosen)], blocked: [...shapes.values()].some((c) => c.shafts.some((h) => h.blocked)) };
@@ -67,7 +68,8 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
 
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
 /** What cuts each body, worked out once. */
-type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[] }>;
+/** `stepped`: triangles of the model around which the seam kept its steps, though a smooth one was asked for. */
+type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[] }>;
 
 /** Straight back from every object that the cutter takes off a body. */
 function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, { depthMm, gapMm }: Deeper): Shaft[] {
@@ -117,7 +119,7 @@ function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, o
   }
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean): ObjectCut {
+function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean): ObjectCut {
   const skin = skinOf(model, mine, hollow);
   const { originalId, bodies } = prepare(engine, model, own), pieces: Piece[] = [];
   const add = (mesh: Local, body: number, taken: boolean, solid?: Manifold): void => {
@@ -130,8 +132,10 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
     const whole = solid();
     let shape = shapes.get(body);
     if (!shape) {
-      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth));
-      shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [] });
+      // The cutter is made of the skin without hollows: its triangles, as the model numbers them.
+      const outer = part.source.filter((t) => !hollow[t]), stepped: number[] = [];
+      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth, (steps) => outer.forEach((t, i) => { if (!steps || steps[i]) stepped.push(t); })));
+      shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [], stepped });
     }
     const cutter = shape.shafts.length ? own(engine.Manifold.union([shape.cutter, ...shape.shafts.map((h) => (room ? h.room : h.plug))])) : shape.cutter;
     onStage('cutting');
@@ -202,10 +206,19 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
   }
   if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Choose a little more or less and try again.`);
   // Along a smooth seam the skin shows the colour of the part it is on: the seam is where the colours meet, not the steps beside it.
-  const shown = smooth ? shownAs(model, mine, hollow, skin, done, (t) => !source || source[model.source[t]!] !== -1) : null;
+  // Where the seam kept its steps the cut is the one without a smooth seam, and so is what is shown.
+  const stepped = new Uint8Array(mine.length);
+  for (const { stepped: list } of shapes.values()) for (const t of list) stepped[t] = 1;
+  const shown = smooth ? shownAs(model, mine, hollow, skin, done, (t) => !source || source[model.source[t]!] !== -1, stepped) : null;
+  // Where a piece lies (`source`, which the checks go by) and what it is shown as (`shown`) are kept apart. A model that came with
+  // `shown` from a cut before hands it on.
+  const lies = (s: number): number => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!), looks = (s: number): number => (s < 0 ? -1 : colour ? colour[model.source[s]!]! : lies(s));
   return {
     parts: done
-      .map(({ mesh, chosen }, i) => ({ mesh: { ...mesh, source: (shown?.[i] ?? mesh.source).map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(mesh), chosen }))
+      .map(({ mesh, chosen }, i) => {
+        const as = shown?.[i] ?? mesh.source;
+        return { mesh: { ...mesh, source: mesh.source.map(lies), ...((colour || as !== mesh.source) && { shown: as.map(looks) }) }, volumeMm3: volume(mesh), chosen };
+      })
       .sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.volumeMm3 - a.volumeMm3),
     gates,
     blocked: false,
@@ -310,9 +323,10 @@ const SHOWN_RINGS = 12;
  * other side of the edge that was chosen, the nearest triangle of the side it is on now. So a sliver between the steps and the seam has
  * the colour of its part. An island that went to the other side as a whole, such as a speck that stays with the rest, stays as it was
  * painted. `real`: whether a triangle of the model can be shown as: not a face made by an earlier cut, which has no colour. Such a face
- * is never shown as anything else either: it stays a cut face, wherever the seam leaves it, and counts for no side.
+ * is never shown as anything else either: it stays a cut face, wherever the seam leaves it, and counts for no side. `stepped`: triangles
+ * around which the seam kept its steps: a piece of one is shown as it is without a smooth seam, the triangle it was cut from.
  */
-function shownAs(model: Local, mine: Uint8Array, hollow: Uint8Array, { island, islands }: Skin, parts: readonly { mesh: Local; chosen: boolean }[], real: (t: number) => boolean): Int32Array[] {
+function shownAs(model: Local, mine: Uint8Array, hollow: Uint8Array, { island, islands }: Skin, parts: readonly { mesh: Local; chosen: boolean }[], real: (t: number) => boolean, stepped: Uint8Array): Int32Array[] {
   const { positions: p, indices: x } = model, right = new Float64Array(islands), wrong = new Float64Array(islands);
   for (const { mesh, chosen } of parts) mesh.source.forEach((s, t) => {
     if (s >= 0 && !hollow[s] && real(s)) ((mine[s] === 1) === chosen ? right : wrong)[island[s]!]! += triangleArea(mesh.positions, mesh.indices, t);
@@ -344,7 +358,7 @@ function shownAs(model: Local, mine: Uint8Array, hollow: Uint8Array, { island, i
     const { positions: q, indices: y } = mesh;
     let out: Int32Array | undefined;
     mesh.source.forEach((s, t) => {
-      if (s < 0 || hollow[s] || !real(s) || (mine[s] === 1) === chosen || wrong[island[s]!]! > right[island[s]!]!) return;
+      if (s < 0 || hollow[s] || stepped[s] || !real(s) || (mine[s] === 1) === chosen || wrong[island[s]!]! > right[island[s]!]!) return;
       const a = 3 * y[3 * t]!, b = 3 * y[3 * t + 1]!, c = 3 * y[3 * t + 2]!, cx = (q[a]! + q[b]! + q[c]!) / 3, cy = (q[a + 1]! + q[b + 1]! + q[c + 1]!) / 3, cz = (q[a + 2]! + q[b + 2]! + q[c + 2]!) / 3;
       let best = -1, least = Infinity;
       for (const o of others(s)) {
@@ -364,7 +378,8 @@ const areaOf = ({ positions, indices }: TriMesh): number => {
 };
 
 /** A solid that holds the inside of the object and nothing else of the model. */
-function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean): Manifold {
+/** `kept`: hears, of a smooth seam, the triangles of `part` around which it keeps its steps: null for all of them. */
+function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void): Manifold {
   const { positions: p, indices: x } = part, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   on.forEach((yes, t) => {
     if (yes) for (let i = 0; i < 9; i++) {
@@ -380,7 +395,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
   const X = n[0], Y = X * n[1], cells = Y * n[2];
 
   // How far a point is from the object's skin, against how far from the rest: 0 halfway.
-  const [own, other] = surfaces(part, on, from, from.map((v, k) => v + step * n[k]!) as Vec3, smooth);
+  const [own, other] = surfaces(part, on, from, from.map((v, k) => v + step * n[k]!) as Vec3, smooth, kept);
   let skin = 0;
   const exact = (a: number, b: number, c: number): number => {
     const u = own.nearest(a, b, c, 3 * cap), v = other.nearest(a, b, c, Math.min(3 * cap, u + cap));
@@ -491,8 +506,9 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
  * The skin of the object and that of the rest, as far as they matter inside the box. Triangles make a ragged edge, so the edge is first
  * smoothed over the points, and triangles it runs through are divided.
  */
-function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Vec3, max: Vec3, smooth: boolean): [TriTree, TriTree] {
+function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Vec3, max: Vec3, smooth: boolean, kept?: (steps: Uint8Array | null) => void): [TriTree, TriTree] {
   const fair = smooth ? faired(p, x, on) : null;
+  if (smooth) kept?.(fair ? fair.steps : null);
   if (fair) return divided(p, x, on, min, max, fair.value, fair.steps);
   const points = p.length / 3, count = new Float32Array(points), start = new Float32Array(points);
   on.forEach((yes, t) => {

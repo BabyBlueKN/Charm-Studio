@@ -21,6 +21,8 @@ export interface ObjectStep {
    * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill` or `connector`.
    */
   cleanup?: number;
+  /** Of a split by colour (a list in `object`): the seams follow a smooth line, not the steps of the triangles. Missing in recipes from before: not smooth. */
+  smoothSeam?: boolean;
 }
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
 export const CLEANUP = 2;
@@ -95,6 +97,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   const object = (c: ObjectStep): boolean => {
     // A split made on a lighter copy (a trial that was taken out) cannot be made again the same: the steps after it would land elsewhere.
     if (!clean(c) || 'lighter' in c) return false;
+    if (c.smoothSeam !== undefined && !(typeof c.smoothSeam === 'boolean' && Array.isArray(c.object))) return false;
     if (Array.isArray(c.object)) return c.object.length > 0 && c.object.length < splitterDefaults.autoSplit.mostRange[1] && c.object.every(mask) && c.deeper === undefined;
     return mask(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
   };

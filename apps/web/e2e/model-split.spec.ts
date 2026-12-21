@@ -1268,9 +1268,20 @@ test('review joints and colours before splitting the balls, undo each batch once
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(3);
   await expect(parts).toHaveCount(0);
-  // Filling and connecting stay on, as they are for everyone: the parts still have to be closed.
+  // Filling and connecting stay on, as they are for everyone: the parts still have to be closed. So do smooth seams between the colours,
+  // and the split keeps that it was made with them.
+  await expect(page.getByTestId('smooth-seams')).toBeChecked();
+  await expect(page.getByLabel('Smooth seams between colours')).toBeVisible();
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(3);
+  const keptSteps = (): Promise<{ smoothSeam?: boolean; object?: unknown }[]> => page.evaluate(() => new Promise((done) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onsuccess = () => {
+      const all = r.result.transaction('recipes').objectStore('recipes').getAll();
+      all.onsuccess = () => { r.result.close(); done((all.result as { recipe: { cuts: { smoothSeam?: boolean; object?: unknown }[] } }[])[0]!.recipe.cuts); };
+    };
+  }));
+  await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(true);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
   const files = Object.values(unzipSync(readFileSync(await download.path())));
   expect(files).toHaveLength(3);
@@ -1295,8 +1306,11 @@ test('review joints and colours before splitting the balls, undo each batch once
   await page.getByTestId('choose-stop').click();
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(2);
+  // Switched off: the seams follow the triangles, as before, and that is kept too.
+  await page.getByTestId('smooth-seams').uncheck();
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(2);
+  await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(false);
   await expect(page.getByTestId('auto-joints')).toBeDisabled();
   await expect(page.getByTestId('auto-colour')).toBeDisabled();
 });

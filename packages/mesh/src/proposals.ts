@@ -6,7 +6,7 @@ import type { Engine } from './engine';
 import { paletteOf, withoutSpecks } from './palette';
 import { inRegion, neighboursOf, regionsAt, type RegionTree } from './regions';
 import { triangleArea, volume } from './topology';
-import { MeshError, type TriMesh, type Vec3 } from './types';
+import { MeshError, painted, type TriMesh, type Vec3 } from './types';
 
 /** Fraction of a triangle above a plane, given sorted vertex heights. */
 function above(lo: number, mid: number, hi: number, z: number): number {
@@ -321,15 +321,33 @@ function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: O
   const plane = dividingPlane(mesh, on);
   if (plane) {
     try {
-      const cut = cutAtPlane(engine, mesh, plane);
+      // A straight cut names the triangle each piece lies on. Where the part shows some as another (`shown`), it is asked for the
+      // triangles of the part itself, and both are read from those.
+      const { shown } = mesh, cut = cutAtPlane(engine, shown ? { positions: mesh.positions, indices: mesh.indices, source: Int32Array.from(mesh.source.keys()) } : mesh, plane);
       if (cut.parts.some((p) => p.side === 1) && cut.parts.some((p) => p.side === -1)) {
-        return cut.parts.map((p) => ({ mesh: { ...p.mesh, source: p.mesh.source! }, chosen: p.side === 1, volumeMm3: p.volumeMm3 }));
+        return cut.parts.map((p) => {
+          const from = p.mesh.source!;
+          return { mesh: shown ? { ...p.mesh, source: from.map((t) => (t < 0 ? -1 : mesh.source[t]!)), shown: from.map((t) => (t < 0 ? -1 : shown[t]!)) } : { ...p.mesh, source: from }, chosen: p.side === 1, volumeMm3: p.volumeMm3 };
+        });
       }
     } catch (e) {
       if (!(e instanceof MeshError)) throw e;
     }
   }
   return cutObject(engine, mesh, on, stage, null, smoothSeam).parts;
+}
+
+/** Several meshes as one, with what they are shown as (`shown`) where any of them has that. */
+function together(meshes: Local[]): Local {
+  const all = concat(meshes);
+  if (meshes.length === 1 || !meshes.some((m) => m.shown)) return all;
+  const shown = new Int32Array(all.source.length);
+  let at = 0;
+  for (const m of meshes) {
+    shown.set(m.shown ?? m.source, at);
+    at += m.source.length;
+  }
+  return { ...all, shown };
 }
 
 /** Keep each colour together even if it occurs on opposite sides. Every
@@ -344,14 +362,15 @@ export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?:
   for (const [index, text] of masks.entries()) {
     let cut: ObjectPart[];
     try {
-      cut = separate(engine, rest, unpackChoice(rest, text), stage, smoothSeam);
+      // What is chosen goes by what the part shows; the cut and its checks by where each piece lies.
+      cut = separate(engine, rest, unpackChoice(painted(rest), text), stage, smoothSeam);
     } catch (e) {
       if (!(e instanceof MeshError) || !skipped) throw e;
       failed.push({ index, why: e.message });
       continue;
     }
-    const group = concat(cut.filter((p) => p.chosen).map((p) => p.mesh));
-    rest = concat(cut.filter((p) => !p.chosen).map((p) => p.mesh));
+    const group = together(cut.filter((p) => p.chosen).map((p) => p.mesh));
+    rest = together(cut.filter((p) => !p.chosen).map((p) => p.mesh));
     parts.push({ mesh: group, chosen: true, volumeMm3: volume(group) });
   }
   if (!parts.length && failed.length) throw new MeshError('cut-failed', failed[0]!.why);

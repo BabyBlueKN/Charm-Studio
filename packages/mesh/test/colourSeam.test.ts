@@ -1,6 +1,6 @@
 /** The seam of a cut along a painted edge: a round patch on a ball, painted triangle by triangle, so that its edge is a line of steps. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkMesh, cleanSplit, clearKeeps, connect, cutColours, cutObject, loadEngine, packChoice, triangleArea, volume, type CleanSizes, type Engine, type ObjectPart, type TriMesh } from '../src/index';
+import { checkCut, checkMesh, cleanSplit, clearKeeps, connect, cutColours, cutObject, loadEngine, packChoice, painted, triangleArea, volume, type CleanSizes, type Engine, type ObjectPart, type TriMesh } from '../src/index';
 import { box, sphere } from './shapes';
 
 let engine: Engine;
@@ -66,13 +66,13 @@ const toLine = (q: number[], [a, b]: [number[], number[]]): number => {
 /** Skin on the wrong part: of the patch on the rest, and of the rest on the patch, mm2. */
 function slivers(parts: readonly ObjectPart[], on: Uint8Array): number {
   let area = 0;
-  for (const { mesh, chosen } of parts) mesh.source.forEach((s, t) => { if (s >= 0 && (on[s] === 1) !== chosen) area += triangleArea(mesh.positions, mesh.indices, t); });
+  for (const { mesh, chosen } of parts) painted(mesh).source.forEach((s, t) => { if (s >= 0 && (on[s] === 1) !== chosen) area += triangleArea(mesh.positions, mesh.indices, t); });
   return area;
 }
 /** Skin on all parts that shows as chosen (1) or as the rest (0), mm2. */
 function shown(parts: readonly ObjectPart[], on: Uint8Array, yes: number): number {
   let area = 0;
-  for (const { mesh } of parts) mesh.source.forEach((s, t) => { if (s >= 0 && on[s] === yes) area += triangleArea(mesh.positions, mesh.indices, t); });
+  for (const { mesh } of parts) painted(mesh).source.forEach((s, t) => { if (s >= 0 && on[s] === yes) area += triangleArea(mesh.positions, mesh.indices, t); });
   return area;
 }
 const solid = (m: TriMesh) => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
@@ -112,15 +112,15 @@ describe('a smooth seam', () => {
     // the steps, as before, the cut leaves some.
     expect(slivers(steps, on)).toBeGreaterThan(0.3);
     expect(slivers(smooth, on)).toBe(0);
-    expect(smooth.every((p) => p.mesh.source.every((s) => s >= -1 && s < on.length))).toBe(true);
+    expect(smooth.every((p) => painted(p.mesh).source.every((s) => s >= -1 && s < on.length))).toBe(true);
     // What a piece of skin is shown as is the triangle it lies on, or one beside it, no further than two triangles away.
-    for (const { mesh } of smooth) mesh.source.forEach((s, t) => {
+    for (const { mesh } of smooth) painted(mesh).source.forEach((s, t) => {
       if (s >= 0) expect(Math.hypot(...middle(mesh, t).map((v, k) => v - middle(m, s)[k]!))).toBeLessThan(2 * longestMm);
     });
     // And all of the skin is still there, each colour with the area that was painted, but for what the line moved.
-    const painted = (yes: number): number => on.reduce((sum, v, t) => sum + (v === yes ? triangleArea(m.positions, m.indices, t) : 0), 0);
-    expect(Math.abs(shown(smooth, on, 1) - painted(1))).toBeLessThan(0.02 * painted(1));
-    expect(Math.abs(shown(smooth, on, 0) - painted(0))).toBeLessThan(0.02 * painted(1));
+    const inColour = (yes: number): number => on.reduce((sum, v, t) => sum + (v === yes ? triangleArea(m.positions, m.indices, t) : 0), 0);
+    expect(Math.abs(shown(smooth, on, 1) - inColour(1))).toBeLessThan(0.02 * inColour(1));
+    expect(Math.abs(shown(smooth, on, 0) - inColour(0))).toBeLessThan(0.02 * inColour(1));
   });
 
   it('gives the same parts every time', () => {
@@ -129,6 +129,35 @@ describe('a smooth seam', () => {
     expect(b.map((p) => [...p.mesh.indices])).toEqual(a.map((p) => [...p.mesh.indices]));
     // With the same colours: a split made again from what was kept shows as it did.
     expect(b.map((p) => [...p.mesh.source])).toEqual(a.map((p) => [...p.mesh.source]));
+    expect(a.some((p) => p.mesh.shown)).toBe(true);
+    expect(b.map((p) => [...painted(p.mesh).source])).toEqual(a.map((p) => [...painted(p.mesh).source]));
+  });
+
+  // CX-35e review 1, finding 7: what a piece is shown as is kept apart from where it lies, so the checks of the cut still hold for
+  // the parts as they are handed back.
+  it('hands back parts that pass the checks of the cut again, with what they are shown as beside where they lie', () => {
+    const m = connect(sphere(R, 24)), on = patch(m, 0.6), smooth = cutObject(engine, m, on, undefined, null, true).parts;
+    const again = checkCut(m, smooth.map((p) => p.mesh), null, false);
+    expect(again.failed).toEqual([]);
+    expect(again.passed).toBe(true);
+    // Where each piece lies is the triangle it was cut from: its middle lies on it.
+    const x = m.indices, dot = (q: number[], r: number[]): number => q[0]! * r[0]! + q[1]! * r[1]! + q[2]! * r[2]!;
+    let moved = 0;
+    for (const { mesh } of smooth) {
+      expect(mesh.shown).toHaveLength(mesh.source.length);
+      mesh.source.forEach((s, t) => {
+        if (s < 0) return expect(mesh.shown![t]).toBe(-1);
+        const c = middle(mesh, t), a = point(m, x[3 * s]!), u = point(m, x[3 * s + 1]!).map((v, k) => v - a[k]!), w = point(m, x[3 * s + 2]!).map((v, k) => v - a[k]!), d = c.map((v, k) => v - a[k]!);
+        const det = dot(u, u) * dot(w, w) - dot(u, w) ** 2, g = (dot(d, u) * dot(w, w) - dot(d, w) * dot(u, w)) / det, h = (dot(d, w) * dot(u, u) - dot(d, u) * dot(u, w)) / det;
+        expect(Math.min(g, h, 1 - g - h)).toBeGreaterThan(-1e-3);
+        if (mesh.shown![t] !== s) moved++;
+      });
+    }
+    // And some are shown as another triangle: the colours of before, by `painted`.
+    expect(moved).toBeGreaterThan(50);
+    expect(slivers(smooth, on)).toBe(0);
+    // Without a smooth seam nothing is shown otherwise, and nothing says so.
+    expect(cutObject(engine, m, on).parts.every((p) => p.mesh.shown === undefined)).toBe(true);
   });
 
   it('shows nothing otherwise when the seam is not asked to be smooth', () => {
@@ -161,8 +190,52 @@ describe('a smooth seam', () => {
     for (const on of [row, patch(connect(sphere(R, 36)), 0.1)]) {
       const of = on === row ? m : connect(sphere(R, 36)), steps = cutObject(engine, of, on).parts, smooth = cutObject(engine, of, on, undefined, null, true).parts;
       expect(smooth.map((p) => [...p.mesh.positions])).toEqual(steps.map((p) => [...p.mesh.positions]));
+      // CX-35e review 1, finding 8: the same triangles too, and each shown as the same: nothing is shown otherwise where the steps stay.
+      expect(smooth.map((p) => [...p.mesh.indices])).toEqual(steps.map((p) => [...p.mesh.indices]));
+      expect(smooth.map((p) => [...p.mesh.source])).toEqual(steps.map((p) => [...p.mesh.source]));
+      expect(smooth.map((p) => [...painted(p.mesh).source])).toEqual(steps.map((p) => [...p.mesh.source]));
       expectSound(of, smooth);
     }
+  });
+
+  // CX-35e review 1, finding 8: one large patch whose seam is made smooth and one small one that keeps its steps, chosen together.
+  it('shows the skin around a small patch that keeps its steps as without a smooth seam, beside a large one that is made smooth', () => {
+    const m = connect(sphere(R, 36)), far = unit([-1, -0.4, 0.3]), large = patch(m, 0.5), small = patch(m, 0.1, far), on = Uint8Array.from(large, (v, t) => v | small[t]!);
+    expect(small.reduce((n, v) => n + v, 0)).toBeLessThan(20);
+    const steps = cutObject(engine, m, on).parts, smooth = cutObject(engine, m, on, undefined, null, true).parts;
+    expectSound(m, smooth);
+    // Around the small patch (within 4 mm of its rim): every triangle of every part, by the part it is on, what it lies on and what it
+    // is shown as: how many there are of each and their area. And the points: the same places. The cutter is worked out for the whole
+    // choice at once, so the numbers differ a little: points by less than 0.001 mm.
+    const near = (mesh: TriMesh, t: number): boolean => from(middle(mesh, t), far) < 0.1 + 4 / R;
+    const around = (parts: readonly ObjectPart[]): Map<string, [number, number]> => {
+      const all = new Map<string, [number, number]>();
+      for (const { mesh, chosen } of parts) {
+        const as = painted(mesh).source;
+        mesh.source.forEach((lies, t) => {
+          if (!near(mesh, t)) return;
+          const key = `${chosen} lies ${lies} shown ${as[t]}`, sum = all.get(key) ?? [0, 0];
+          all.set(key, [sum[0] + 1, sum[1] + triangleArea(mesh.positions, mesh.indices, t)]);
+        });
+      }
+      return all;
+    };
+    const corners = (parts: readonly ObjectPart[]): number[][] => parts.flatMap(({ mesh }) => [...mesh.source.keys()].filter((t) => near(mesh, t)).flatMap((t) => [0, 1, 2].map((k) => point(mesh, mesh.indices[3 * t + k]!))));
+    const plain = around(steps), now = around(smooth), were = corners(steps);
+    expect(plain.size).toBeGreaterThan(40);
+    expect([...now.keys()].sort()).toEqual([...plain.keys()].sort());
+    for (const [key, [count, area]] of plain) {
+      expect(now.get(key)![0]).toBe(count);
+      expect(Math.abs(now.get(key)![1] - area)).toBeLessThan(2e-3);
+    }
+    // Skin shown as a triangle of the other side is there, as the steps leave it: nothing was moved to its own side here.
+    expect([...plain.keys()].some((key) => { const [, chosen, lies, shown] = /^(\w+) lies (-?\d+) shown (-?\d+)$/.exec(key)!; return lies === shown && +lies! >= 0 && (on[+lies!] === 1) !== (chosen === 'true'); })).toBe(true);
+    for (const q of corners(smooth)) expect(Math.min(...were.map((w) => Math.hypot(q[0]! - w[0]!, q[1]! - w[1]!, q[2]! - w[2]!)))).toBeLessThan(1e-3);
+    // The large patch is made smooth all the same, and shows no skin of the other colour; the small one has what the steps leave.
+    expect(roughness({ ...smooth[0]!.mesh, indices: smooth[0]!.mesh.indices.filter((_, i) => from(middle(smooth[0]!.mesh, Math.floor(i / 3)), AXIS) < 1), source: smooth[0]!.mesh.source.filter((_, t) => from(middle(smooth[0]!.mesh, t), AXIS) < 1) }, 0.5).lengthMm).toBeLessThan(1.04 * 2 * Math.PI * R * Math.sin(0.5));
+    const nearLarge = (parts: readonly ObjectPart[]): number => parts.reduce((sum, { mesh, chosen }) => sum + painted(mesh).source.reduce((n, s, t) => n + (s >= 0 && (on[s] === 1) !== chosen && from(middle(mesh, t), AXIS) < 1 ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0), 0);
+    expect(nearLarge(steps)).toBeGreaterThan(0.1);
+    expect(nearLarge(smooth)).toBe(0);
   });
 
   it('splits three colours along smooth seams', () => {
@@ -172,7 +245,7 @@ describe('a smooth seam', () => {
     expectSound(m, parts);
     expect(roughness(parts[1]!.mesh, 0.5).lengthMm).toBeLessThan(1.04 * 2 * Math.PI * R * Math.sin(0.5));
     // Each part shows its own colour and no other: the rest first, then the colours as they were asked for.
-    parts.forEach(({ mesh }, i) => mesh.source.forEach((s, t) => {
+    parts.forEach(({ mesh }, i) => painted(mesh).source.forEach((s, t) => {
       if (s >= 0 && masks.findIndex((on) => on[s]) + 1 !== i) throw new Error(`part ${i} shows triangle ${t} in the colour of part ${masks.findIndex((on) => on[s]) + 1}`);
     }));
   });
@@ -191,7 +264,7 @@ describe('a smooth seam', () => {
     for (const [rows, angle] of [[24, 0.6], [36, 0.25]] as const) {
       const m = connect(sphere(R, rows)), on = patch(m, angle), smooth = cutObject(engine, m, on, undefined, null, true).parts, all = [...on.keys()];
       let moved = 0, worst = 0;
-      for (const { mesh, chosen } of smooth) mesh.source.forEach((s, t) => {
+      for (const { mesh, chosen } of smooth) painted(mesh).source.forEach((s, t) => {
         if (s < 0) return;
         const c = middle(mesh, t), own = far(m, s, c);
         // Shown as the triangle it lies on: nothing was changed for it.
@@ -213,9 +286,9 @@ describe('a smooth seam', () => {
     const m = connect(sphere(R, 24)), lower = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(middle(m, t)[2]! < 0)), axis = unit([1, 0.2, 0.45]);
     const round = Uint8Array.from(patch(m, 0.6, axis), (v, t) => (lower[t] ? 0 : v)), masks = [lower, round].map((on) => packChoice(m, on));
     /** Skin shown as painted that lies on the flat face between the halves, away from its rim, mm2 and triangles. */
-    const painted = (parts: readonly ObjectPart[]): [number, number] => {
+    const onFace = (parts: readonly ObjectPart[]): [number, number] => {
       let area = 0, count = 0;
-      for (const { mesh } of parts) mesh.source.forEach((s, t) => {
+      for (const { mesh } of parts) painted(mesh).source.forEach((s, t) => {
         const corners = [0, 1, 2].map((k) => point(mesh, mesh.indices[3 * t + k]!));
         if (s < 0 || !corners.every((q) => Math.abs(q[2]!) < 1e-3) || Math.hypot(...middle(mesh, t)) > R - 0.5) return;
         area += triangleArea(mesh.positions, mesh.indices, t);
@@ -228,8 +301,8 @@ describe('a smooth seam', () => {
     // The patch does reach the face: its part has a piece of it.
     const flat = (p: ObjectPart): number => p.mesh.source.reduce((sum, s, t) => sum + (s < 0 && [0, 1, 2].every((k) => Math.abs(point(p.mesh, p.mesh.indices[3 * t + k]!)[2]!) < 1e-3) ? triangleArea(p.mesh.positions, p.mesh.indices, t) : 0), 0);
     expect(flat(smooth[2]!)).toBeGreaterThan(5);
-    expect(painted(steps)).toEqual([0, 0]);
-    expect(painted(smooth)).toEqual([0, 0]);
+    expect(onFace(steps)).toEqual([0, 0]);
+    expect(onFace(smooth)).toEqual([0, 0]);
     expectSound(m, smooth);
   });
 
