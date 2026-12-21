@@ -7,7 +7,7 @@ export { connect, volume } from './topology';
 export { partPicture, place, type Look, type PartPicture, type Placement } from './display';
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
-export { inRegion, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
+export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
 export { cutObject, type Deeper, type ObjectCut, type ObjectPart, type ObjectStage } from './object';
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
@@ -23,4 +23,6 @@ export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes }
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
+export { colourCandidates, colourChanges, planCuts, smoothOutline, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';

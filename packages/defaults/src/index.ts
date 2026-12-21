@@ -123,7 +123,22 @@ export const splitterDefaults = {
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
-  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 6, mostRange: [2, 20] as const },
+  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 12, mostRange: [2, 20] as const },
+  /**
+   * Planning a split for printing (`planCuts`): a slicer fills `supportShare` of the space under overhangs; support on the finished surface counts `visibleTimes` as much; a change of filament costs
+   * `changeMm3` of support (flushed filament and time), counted at `layerMm`; a seam along a colour edge counts `colourSeamShare`. Areas of
+   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean. NOT TESTED in print.
+   */
+  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5 },
+  /**
+   * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
+   * on made-up ones, NOT TESTED on prints.
+   */
+  limbs: {
+    points: 30000, samples: 32, leastLength: 0.06, mostShare: 0.45, leastGrowth: 1.5, mostInner: 0.35, moreGrowth: 1.4, flare: 2, flareGrowth: 2.5, flareTo: 1.3,
+    stubby: 0.45, mostSpill: 0.3, step: 0.2, tries: 8, turns: [15, 30, 45] as readonly number[], moves: 0.2, starts: 3, finer: [0.35, 0.15] as readonly number[], gain: 0.6,
+    stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] as readonly number[],
+  },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */

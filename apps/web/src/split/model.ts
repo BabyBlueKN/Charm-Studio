@@ -17,6 +17,7 @@ import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, 
 import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, skippedWords } from './clean';
+import type { PlanItemData, PlanOp, PlanShown } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
@@ -114,10 +115,24 @@ export interface ModelState {
   finding: string | null;
   apart: number;
   byPart: boolean;
+  /** The parts that Split it for me would cut, to be looked at and changed first. Nothing is cut until it is confirmed. */
+  plan: PlanState | null;
+}
+export interface PlanItem extends PlanItemData { on: boolean; connector: ConnectorChoice }
+export interface PlanState {
+  part: string;
+  items: PlanItem[];
+  shown: PlanShown;
+  /** A part of the plan being changed by clicks. */
+  edit: { index: number; ops: PlanOp[]; steps: number; objects: string[] } | null;
+  /** Some part is too big for the printer: straight cuts are made after these. */
+  straight: boolean;
+  /** Made smooth before planning: how many rough places. */
+  smoothed: number;
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
@@ -477,6 +492,7 @@ export function startChoosing(): void {
 export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'drop'): void {
   const s = get();
   if (s.busy) return;
+  if (s.plan?.edit) return void (part === s.plan.part && planClick(from, way));
   if (s.spots) {
     if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });
     return void showSpots(part, s.spots, { from, way, radiusMm: s.spotMm });
@@ -1185,5 +1201,236 @@ export async function saveProject(job: { catalog: BambuCatalog; printerId: strin
   } catch (e) {
     if (me === session) fail(e);
     return null;
+  }
+}
+
+/* ------------------------------------------------------------------ Split it for me: plan, look, change, then cut */
+
+/** The words for why a planned part pays. */
+export function planWhy(i: PlanItemData): string {
+  const bits: string[] = [];
+  if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
+  if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
+  if (!bits.length) bits.push('it prints better on its own');
+  return bits.join(', ');
+}
+
+/**
+ * Plans the split of the model: rough places on the model as opened are made smooth first, then the parts worth cutting off are found and
+ * shown. Nothing is cut: `cutPlan` does that once the plan is right.
+ */
+export async function planParts(most: number, plate: PlateSize): Promise<void> {
+  const s = get(), me = session;
+  if (s.busy || s.phase !== 'open' || !s.health?.ready) return;
+  clearTimeout(looking);
+  asked++;
+  const keys = s.now.parts.map((p) => p.key).filter((k) => !s.hidden.includes(k));
+  const key = s.selected && keys.includes(s.selected) ? s.selected : keys.reduce((a, b) => (s.now.parts.find((p) => p.key === a)!.volumeMm3 >= s.now.parts.find((p) => p.key === b)!.volumeMm3 ? a : b), keys[0]!);
+  if (!key) return;
+  set({ ...IDLE, busy: 'Looking at the model…' });
+  try {
+    let smoothed = 0;
+    // Before: what the check found rough on the model as it was opened is made smooth, keeping its colours.
+    const rough = get().rough, triangles = [...new Set(rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
+    let part = key;
+    if (triangles.length && get().now.parts.length === 1 && key === '0') {
+      set({ busy: 'Making rough places smooth first…' });
+      await make({ part: '0', smooth: { spots: [], triangles, keepColours: true } }, 0);
+      if (me !== session) return;
+      done('0');
+      smoothed = rough!.triangles.length;
+      part = get().now.parts[0]!.key;
+    }
+    set({ busy: 'Finding the parts that print better on their own…' });
+    const { items, straight, ...shown } = await ask((a) => a.plan(part, { widthMm: plate.widthMm, depthMm: plate.depthMm, heightMm: plate.heightMm }, Math.max(1, most - get().now.parts.length + 1)));
+    if (me !== session) return;
+    if (!items.some((i) => i.chosen) && !items.length) {
+      set({ busy: null });
+      toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
+      return;
+    }
+    set({ busy: null, selected: part, plan: { part, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto' })), shown, edit: null, straight, smoothed } });
+  } catch (e) {
+    if (me === session) fail(e);
+  }
+}
+async function showPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<void> {
+  const plan = get().plan, me = session;
+  if (!plan) return;
+  const objects = plan.edit?.objects ?? plan.items.map((i) => i.object), on = plan.items.map((i) => i.on);
+  set({ finding: edit ? 'Changing it…' : null, problem: null });
+  try {
+    const shown = await ask((a) => a.planShow(plan.part, edit ? objects : objects.filter((o, i) => on[i] && o), edit));
+    const now = get().plan;
+    if (me !== session || !now || now.part !== plan.part) return;
+    set({ finding: null, plan: { ...now, shown, ...(edit && { edit: { index: edit.index, ops: shown.ops ?? edit.ops, steps: shown.steps ?? 0, objects: shown.objects ?? objects } }) } });
+  } catch (e) {
+    if (me === session) set({ finding: null, problem: words(e) });
+  }
+}
+/** Takes a part in or out of the plan, names it, or chooses its connector. */
+export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' | 'name' | 'connector'>>): void {
+  const plan = get().plan;
+  if (!plan?.items[index] || plan.edit) return;
+  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...it, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) } : it)) } });
+  if (change.on !== undefined) void showPlan();
+}
+/** Starts changing a part of the plan: a click adds the thing under it, or takes it away when it is already in. */
+export function editPlanItem(index: number): void {
+  const plan = get().plan;
+  if (!plan?.items[index] || plan.edit || get().busy) return;
+  set({ plan: { ...plan, edit: { index, ops: [], steps: 0, objects: plan.items.map((i) => i.object) } } });
+  void showPlan({ index, ops: [] });
+}
+export function planClick(from: Vec3, way: Vec3): void {
+  const e = get().plan?.edit;
+  if (e) void showPlan({ index: e.index, ops: e.ops, ray: { from, way } });
+}
+/** The thing clicked last, one size larger or smaller. */
+export function planGrow(by: number): void {
+  const e = get().plan?.edit;
+  if (e?.ops.length) void showPlan({ index: e.index, ops: e.ops, grow: by });
+}
+/** Takes back the last click. */
+export function planUndoClick(): void {
+  const e = get().plan?.edit;
+  if (!e?.ops.length) return;
+  const plan = get().plan!;
+  set({ plan: { ...plan, edit: { ...e, objects: plan.items.map((i) => i.object) } } });
+  void showPlan({ index: e.index, ops: e.ops.slice(0, -1) });
+}
+export function keepPlanEdit(): void {
+  const plan = get().plan;
+  if (!plan?.edit) return;
+  const { index, objects } = plan.edit;
+  set({ plan: { ...plan, edit: null, items: plan.items.map((it, i) => (i === index ? { ...it, object: objects[index]! } : it)) } });
+  void showPlan();
+}
+export function cancelPlanEdit(): void {
+  const plan = get().plan;
+  if (!plan?.edit) return;
+  set({ plan: { ...plan, edit: null } });
+  void showPlan();
+}
+export const dropPlan = (): void => { if (!get().busy) set({ plan: null, problem: null }); };
+
+/** Cuts the parts of the plan, one after the other, each filled and with its connector; then smooths rough places along the new seams. */
+export async function cutPlan(plate: PlateSize, most: number): Promise<void> {
+  const s = get(), me = session, plan = s.plan;
+  if (!plan || plan.edit || s.busy) return;
+  const items = plan.items.filter((i) => i.on);
+  if (!items.length) return set({ plan: null });
+  cutting = me;
+  set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });
+  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [];
+  let pegged = false;
+  const goesOn = (): boolean => me === session && get().splitting === 'on';
+  try {
+    for (const [n, item] of items.entries()) {
+      if (!goesOn() || get().now.parts.length >= most) break;
+      const keys = get().now.parts.map((p) => p.key).filter((k) => !get().hidden.includes(k));
+      if (item.kind === 'plane') {
+        // Last: what is left of the body, cut through, where the plan put the cut.
+        const body = get().now.parts.filter((p) => keys.includes(p.key)).sort((a, b) => b.volumeMm3 - a.volumeMm3)[0];
+        if (!body) continue;
+        set({ busy: `Cutting ${item.name.toLowerCase()} (${n + 1} of ${items.length})…` });
+        try {
+          if (await make({ part: body.key, plane: item.plane!, at: null }, 0)) throw new Error('The cut goes through other places than planned.');
+          if (me !== session) return;
+          done(body.key);
+          made.push(body.key);
+          if (item.connector !== 'none') pegged = true;
+        } catch (e) {
+          if (me !== session) return;
+          if (e instanceof Error && OUT_OF_MEMORY.test(e.message)) throw e;
+          skipped.push(item.name);
+        }
+        continue;
+      }
+      const at = await ask((a) => a.locate(item.object, keys));
+      if (me !== session) return;
+      if (!at) {
+        skipped.push(item.name);
+        continue;
+      }
+      set({ busy: `Cutting off ${item.name || 'a part'} (${n + 1} of ${items.length})…` });
+      if (item.plane) {
+        // A limb: flat along its joint, through that place only, so that its edge is clean. Pegs join it again.
+        const place = await ask((a) => a.limbPlace(at, item.plane!));
+        if (me !== session) return;
+        const was = new Set(get().now.parts.map((p) => p.key));
+        try {
+          if (!place || (await make({ part: at, plane: item.plane, at: [place.at] }, place.of))) throw new Error('The cut goes through other places than planned.');
+          if (me !== session) return;
+          done(at);
+        } catch (e) {
+          if (me !== session) return;
+          if (e instanceof Error && OUT_OF_MEMORY.test(e.message)) throw e;
+          skipped.push(item.name || 'a part');
+          continue;
+        }
+        const n2 = item.plane.normal, side = (p: ModelPart): number => p.min.reduce((sum, v, k) => sum + ((v + p.max[k]!) / 2 - item.plane!.point[k]!) * n2[k]!, 0);
+        const limb = get().now.parts.filter((p) => !was.has(p.key)).sort((a, b) => side(b) - side(a))[0];
+        if (limb && item.name) renamePart(limb.key, item.name);
+        if (limb) made.push(limb.key);
+        if (item.connector !== 'none') pegged = true;
+        continue;
+      }
+      // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
+      const tries: Pick<Extract<CutStep, { object: unknown }>, 'fill' | 'connector'>[] = item.connector === 'none' ? [{ fill: true, connector: { kind: 'none', gapMm } }, {}] : [{ fill: true, connector: { kind: item.connector, gapMm } }, { fill: true, connector: { kind: 'none', gapMm } }, {}];
+      let cut = false;
+      for (const more of tries) {
+        try {
+          await make({ part: at, object: item.object, ...more }, 0);
+          if (me !== session) return;
+          done(at);
+          cut = true;
+          break;
+        } catch (e) {
+          if (me !== session) return;
+          if (e instanceof Error && OUT_OF_MEMORY.test(e.message)) throw e;
+        }
+      }
+      if (!cut) {
+        skipped.push(item.name || 'a part');
+        continue;
+      }
+      if (item.name) renamePart(`${at}.1`, item.name);
+      made.push(`${at}.1`);
+    }
+    // After: rough places along the new seams are made smooth, keeping colours.
+    let smoothed = 0;
+    for (const key of get().now.parts.map((p) => p.key)) {
+      if (!goesOn()) break;
+      const r = await ask((a) => a.rough(key, true));
+      if (me !== session) return;
+      const triangles = [...new Set(r.triangles.flat())].sort((a, b) => a - b);
+      if (!triangles.length) continue;
+      set({ busy: 'Making the seams smooth…' });
+      try {
+        await make({ part: key, smooth: { spots: [], triangles, keepColours: true } }, 0);
+        if (me !== session) return;
+        done(key);
+        smoothed += r.triangles.length;
+      } catch (e) {
+        if (me !== session) return;
+        if (e instanceof Error && OUT_OF_MEMORY.test(e.message)) throw e;
+      }
+    }
+    // Limbs cut flat are joined by pegs, all of them as one setting.
+    if (pegged && !get().pegs.on) setPegs({ on: true });
+    set((n) => ({ busy: null, splitting: null, plan: null, lay: { ...n.lay, on: true } }));
+    keep();
+    const parts = get().now.parts.length;
+    toast(`Cut off ${made.length} ${made.length === 1 ? 'part' : 'parts'}; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${plan.straight ? ' Some part is still too big for the printer: Split it straight next.' : ''}`, skipped.length ? 'warning' : 'success', 10000);
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+    if (me === session) {
+      if (get().splitting) set({ splitting: null });
+      placeSoon();
+      layLater();
+    }
   }
 }

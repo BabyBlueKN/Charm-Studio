@@ -50,7 +50,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking } = useModel(), clicking = choosing || (!!spots && !around);
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking, plan } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -120,7 +120,8 @@ function View() {
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
   useEffect(() => view.current?.setLooping(!!around), [around]);
-  useEffect(() => view.current?.setChoice(choice?.part ?? null, choice, splitterDefaults.choiceColour), [choice]);
+  const planShown = plan && { ...plan.shown, picks: [] };
+  useEffect(() => view.current?.setChoice(choice?.part ?? plan?.part ?? null, choice ?? planShown, splitterDefaults.choiceColour), [choice, plan?.shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another size or way up: show all of it again.
   useEffect(() => {
     const p = useModel.getState().now.parts[0];

@@ -10,6 +10,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
+import { colourCandidates, findLimbs, neighboursOf, planCuts, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
 import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
@@ -252,6 +253,119 @@ async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   }
 }
 
+/** One change to a planned part: the thing around a triangle at one of its sizes, added or taken away. */
+export interface PlanOp { triangle: number; step: number; add: boolean }
+export interface PlanItemData {
+  name: string; kind: 'limb' | 'colour' | 'plane';
+  /** Worth it: in the plan to begin with. */
+  chosen: boolean;
+  /** What it takes, as kept with the model (`packChoice`). */
+  object: string;
+  /** A limb is cut flat along its joint, so that its edge is clean and it lies on that face to print. */
+  plane?: Plane;
+  rgb: [number, number, number];
+  why: PartIdea['why'];
+  /** The connector that Automatic is expected to make: the same rule as `cleanSplit`, worked out before the cut. */
+  suggested: 'plug' | 'bars' | 'peg';
+  supportSavedMm3: number; changesSaved: number; gainMm3: number;
+}
+export interface PlanShown { positions: Float32Array; indices: Uint32Array; tint: Float32Array; edge: Float32Array; objects?: string[]; ops?: PlanOp[]; steps?: number }
+export interface PlanData extends PlanShown { items: PlanItemData[]; fits: boolean; /** Some part is too big for the printer: straight cuts come after. */ straight: boolean }
+
+/** Colours that tell the planned parts apart, the rest stays grey. */
+const PLAN_TINTS: [number, number, number][] = [[230, 75, 60], [60, 140, 230], [250, 190, 40], [90, 190, 110], [170, 100, 210], [240, 130, 190], [60, 200, 200], [150, 110, 70], [120, 120, 240], [200, 220, 80]];
+function planShape(mesh: Mesh, objects: string[], tints: [number, number, number][], only?: number): PlanShown {
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), edge: number[] = [], points: number[] = [], colour: number[] = [], taken = new Uint8Array(mesh.indices.length / 3);
+  objects.forEach((object, i) => {
+    if (!object) return;
+    const on = unpackChoice(mesh, object), linear = tints[i % tints.length]!.map((v) => (v / 255) ** 2.2), faint = linear.map((v) => 0.4 * v + 0.35);
+    on.forEach((yes, t) => {
+      if (!yes || taken[t]) return;
+      // A triangle in two parts of the plan goes with the one that is cut first.
+      taken[t] = 1;
+      for (let k = 0; k < 3; k++) {
+        const v = 3 * mesh.indices[3 * t + k]!;
+        points.push(mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!);
+        colour.push(...(only === undefined || only === i ? linear : faint));
+      }
+      if (only !== undefined && only !== i) return;
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o >= 0 && on[o]) continue;
+        for (const v of [mesh.indices[3 * t + k]!, mesh.indices[3 * t + ((k + 1) % 3)]!]) edge.push(mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!);
+      }
+    });
+  });
+  const positions = Float32Array.from(points);
+  return { positions, indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), tint: Float32Array.from(colour), edge: Float32Array.from(edge) };
+}
+/**
+ * The connector Automatic would make for what is cut off along `on`, as `cleanSplit` decides it from the cut face: a peg for an end that
+ * stands out at least 1.5 times the size of its face, rectangles along a face at least 2.2 times as long as it is wide, else a plug.
+ */
+function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars' | 'peg' {
+  const p = mesh.positions, x = mesh.indices, n: Vec3 = [0, 0, 0], pts: Vec3[] = [];
+  on.forEach((yes, t) => {
+    if (!yes) return;
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    n[0] += uy * vz - uz * vy;
+    n[1] += uz * vx - ux * vz;
+    n[2] += ux * vy - uy * vx;
+    if (pts.length < 20000) pts.push([p[a]!, p[a + 1]!, p[a + 2]!]);
+  });
+  const dir = toward ?? n, l = Math.hypot(...dir) || 1, w = dir.map((v) => v / l) as Vec3;
+  const k = Math.abs(w[0]) < 0.6 ? 0 : 1, e: Vec3 = k ? [0, 1, 0] : [1, 0, 0], d = e[0] * w[0] + e[1] * w[1] + e[2] * w[2];
+  const u0 = e.map((v, i) => v - d * w[i]!) as Vec3, ul = Math.hypot(...u0), u = u0.map((v) => v / ul) as Vec3, v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+  const A = pts.map((q) => q[0] * u[0] + q[1] * u[1] + q[2] * u[2]), B = pts.map((q) => q[0] * v[0] + q[1] * v[1] + q[2] * v[2]), H = pts.map((q) => q[0] * w[0] + q[1] * w[1] + q[2] * w[2]);
+  const ma = A.reduce((s, q) => s + q, 0) / A.length, mb = B.reduce((s, q) => s + q, 0) / B.length;
+  let xx = 0, xy = 0, yy = 0;
+  A.forEach((a, i) => { xx += (a - ma) ** 2; xy += (a - ma) * (B[i]! - mb); yy += (B[i]! - mb) ** 2; });
+  const turn = Math.atan2(2 * xy, xx - yy) / 2, c = Math.cos(turn), s = Math.sin(turn);
+  const L = A.map((a, i) => c * (a - ma) + s * (B[i]! - mb)), W = A.map((a, i) => -s * (a - ma) + c * (B[i]! - mb));
+  const long = Math.max(...L) - Math.min(...L), wide = Math.max(...W) - Math.min(...W), high = Math.max(...H) - Math.min(...H), size = Math.sqrt(Math.max(1e-6, (Math.PI / 4) * long * wide));
+  return high >= 1.5 * size ? 'peg' : long >= 2.2 * wide ? 'bars' : 'plug';
+}
+/** Left and right as the figure sees it: it looks to -y, so its left is +x. */
+function limbName(kind: string, tip: Vec3): string {
+  const side = tip[0] > 0 ? 'Left' : 'Right';
+  return kind === 'arm' ? `${side} arm` : kind === 'leg' ? `${side} leg` : kind === 'ear' ? `${side} ear` : kind === 'head' ? 'Head' : kind === 'tail' ? 'Tail' : 'Part';
+}
+/** Names areas of colour by where they are: two alike, side by side on the front of the upper half, are the eyes. */
+function nameAreas(mesh: Mesh, areas: PartCandidate[]): void {
+  let zLo = Infinity, zHi = -Infinity;
+  for (let i = 2; i < mesh.positions.length; i += 3) [zLo, zHi] = [Math.min(zLo, mesh.positions[i]!), Math.max(zHi, mesh.positions[i]!)];
+  const facts = areas.map((c) => {
+    const mid: Vec3 = [0, 0, 0], n: Vec3 = [0, 0, 0];
+    let area = 0;
+    c.triangles.forEach((v, t) => {
+      if (!v) return;
+      const a = 3 * mesh.indices[3 * t]!, b = 3 * mesh.indices[3 * t + 1]!, d = 3 * mesh.indices[3 * t + 2]!, p = mesh.positions, w = triangleArea(p, mesh.indices, t);
+      area += w;
+      for (let k = 0; k < 3; k++) mid[k]! += (w * (p[a + k]! + p[b + k]! + p[d + k]!)) / 3;
+      const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[d]! - p[a]!, vy = p[d + 1]! - p[a + 1]!, vz = p[d + 2]! - p[a + 2]!;
+      n[1] += uz * vx - ux * vz;
+      n[0] += uy * vz - uz * vy;
+      n[2] += ux * vy - uy * vx;
+    });
+    return { mid: mid.map((v) => v / (area || 1)) as Vec3, front: n[1] < 0 && -n[1] > 0.5 * Math.hypot(...n), area };
+  });
+  const tall = zHi - zLo, named = new Set<number>();
+  let k = 0;
+  // Two alike areas mirrored left and right are a pair; on the front of the upper half, they are the eyes.
+  for (let i = 0; i < areas.length; i++) for (let j = i + 1; j < areas.length; j++) {
+    const a = facts[i]!, b = facts[j]!;
+    if (named.has(i) || named.has(j) || a.front !== b.front) continue;
+    if (Math.max(a.area, b.area) > 1.6 * Math.min(a.area, b.area) || Math.abs(a.mid[0] + b.mid[0]) > 0.15 * Math.abs(a.mid[0] - b.mid[0]) || Math.abs(a.mid[2] - b.mid[2]) > 0.1 * tall || Math.abs(a.mid[1] - b.mid[1]) > 0.1 * tall) continue;
+    const eyes = a.front && a.mid[2] > zLo + tall / 2 && b.mid[2] > zLo + tall / 2, n = ++k;
+    areas[i]!.name = eyes ? (a.mid[0] > 0 ? 'Left eye' : 'Right eye') : `Area ${n}, ${a.mid[0] > 0 ? 'left' : 'right'}`;
+    areas[j]!.name = eyes ? (b.mid[0] > 0 ? 'Left eye' : 'Right eye') : `Area ${n}, ${b.mid[0] > 0 ? 'left' : 'right'}`;
+    areas[i]!.pair = areas[j]!.pair = `area ${n}`;
+    named.add(i).add(j);
+  }
+  areas.forEach((c, i) => { if (!named.has(i)) c.name = `Area ${++k}`; });
+}
+
 const api = {
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
@@ -285,8 +399,11 @@ const api = {
     return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count, at }) => ({ kind, count, shown: at.length })) };
   },
   /** Rough places of the model as it was opened, worst first, each as its triangles and as a place to show. */
-  rough(): { places: PlaceData[]; triangles: number[][]; roughMm: number[] } {
-    const mesh = part('0'), { positions: q, indices: x } = mesh, list = findRough(mesh);
+  /** `key`: another part than the model as it was opened; `seams`: only rough places along the faces of its cuts. */
+  rough(key = '0', seams = false): { places: PlaceData[]; triangles: number[][]; roughMm: number[] } {
+    const mesh = part(key), { positions: q, indices: x } = mesh, near = seams ? neighboursOf(x, q.length / 3) : null;
+    const bySeam = (r: { triangles: number[] }): boolean => r.triangles.some((t) => mesh.source[t] === -1 || [0, 1, 2].some((k) => { const o = near![3 * t + k]!; return o >= 0 && mesh.source[o] === -1; }));
+    const list = findRough(mesh).filter((r) => !seams || bySeam(r));
     return {
       triangles: list.map((r) => r.triangles),
       roughMm: list.map((r) => r.roughMm),
@@ -536,6 +653,96 @@ const api = {
   async testPiece(): Promise<{ name: string; bytes: Uint8Array }> {
     const { testGapsMm, ...sizes } = splitterDefaults.pegs, bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsMm, sizes)]);
     return Comlink.transfer({ name: 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
+  },
+
+  /**
+   * The parts that are worth cutting off a part for printing, in the order they are to be cut: areas of colours such as eyes first, then
+   * limbs at their joints, then large areas such as a shell. Each with why, and all of them coloured on the part.
+   */
+  async plan(key: string, plate: PlateBox, most: number): Promise<PlanData> {
+    const engine = await ready(), mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
+    dropCutter(); // its memory is needed
+    const D = splitterDefaults, n = mesh.indices.length / 3;
+    let paint: Uint8Array | null = null, colours: [number, number, number][] = [];
+    if (rgb && placed) {
+      const { of, colours: c } = paletteOf(placed, rgb, D.filaments.most);
+      colours = c.map((q) => q.rgb);
+      paint = Uint8Array.from(mesh.source, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; });
+    }
+    let total = 0;
+    for (let t = 0; t < n; t++) total += triangleArea(mesh.positions, mesh.indices, t);
+    const candidates: PartCandidate[] = [];
+    if (paint) candidates.push(...colourCandidates(mesh, paint, D.partPlan));
+    const limbs = findLimbs(mesh, D.limbs);
+    for (const l of limbs) {
+      // Two of a kind on opposite sides, two arms or two legs, are a pair.
+      const like = limbs.filter((o) => o.kind === l.kind && o.kind !== 'other');
+      const pair = like.length === 2 && Math.sign(like[0]!.tip[0]) !== Math.sign(like[1]!.tip[0]) ? `limb ${l.kind}` : undefined;
+      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles: l.triangles, plane: l.plane, ...(pair && { pair }) });
+    }
+    nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'));
+    const { ideas, fits } = planCuts(engine, mesh, plate, { ...D.wayUp, ...D.autoSplit, ...D.partPlan }, paint, candidates, rgb && localColours(mesh, rgb));
+    // At most as many parts as allowed, the ones that save most.
+    // All that was looked at, the ones that pay taken: at most as many as allowed, the ones that save most.
+    const taken = new Set(ideas.filter((i) => i.chosen).sort((a, b) => b.gainMm3 - a.gainMm3).slice(0, Math.max(0, most - 1)));
+    const areaOf = (i: PartIdea): number => { let a = 0; i.triangles?.forEach((v, t) => { if (v) a += triangleArea(mesh.positions, mesh.indices, t); }); return a; };
+    // The order of cutting: small areas of colour, limbs, large areas, a straight cut through what is left.
+    const rank = (i: PartIdea): number => (i.kind === 'plane' ? 3 : i.kind === 'colour' && areaOf(i) < D.partPlan.smallShare * total ? 0 : i.kind === 'limb' ? 1 : 2);
+    const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || Number(taken.has(b)) - Number(taken.has(a)) || b.gainMm3 - a.gainMm3);
+    const items = list.map((i): PlanItemData => {
+      let best = -1, most = 0;
+      if (paint && i.triangles) {
+        const area = new Map<number, number>();
+        i.triangles.forEach((v, t) => { if (v && paint![t] !== 255) area.set(paint![t]!, (area.get(paint![t]!) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
+        for (const [c, a] of area) if (a > most) [best, most] = [c, a];
+      }
+      const base = { chosen: taken.has(i), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
+      if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
+      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(i.kind === 'limb' && i.plane && { plane: i.plane }), suggested: i.kind === 'limb' ? 'peg' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+    });
+    return { ...planShape(mesh, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
+  },
+  /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
+  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {
+    const mesh = part(key);
+    if (!edit) return planShape(mesh, objects, PLAN_TINTS);
+    const known = await objectsOf(key), { tree } = known, ops = edit.ops.map((o) => ({ ...o }));
+    const apply = (): Uint8Array => {
+      const on = unpackChoice(mesh, objects[edit.index]!);
+      for (const o of ops) inRegion(tree, regionOf(tree, o)).forEach((v, t) => { if (v) on[t] = o.add ? 1 : 0; });
+      return on;
+    };
+    if (edit.ray) {
+      const t = rayHit(mesh, edit.ray.from, edit.ray.way);
+      if (t >= 0 && mesh.source[t] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
+      if (t >= 0) ops.push({ triangle: t, step: regionsAt(tree, t).best, add: !apply()[t] });
+    }
+    if (edit.grow && ops.length) {
+      const o = ops.at(-1)!;
+      o.step = Math.max(0, Math.min(regionsAt(tree, o.triangle).regions.length - 1, o.step + edit.grow));
+    }
+    const on = apply();
+    if (!on.includes(1)) throw new Error('Nothing would be left of this part. Undo the last click, or take the part out of the plan.');
+    const list = objects.slice();
+    list[edit.index] = packChoice(mesh, on);
+    const last = ops.at(-1);
+    return { ...planShape(mesh, list, PLAN_TINTS, edit.index), objects: list, ops, steps: last ? regionsAt(tree, last.triangle).regions.length : 0 };
+  },
+  /** Where a flat cut goes through a part: of the places it makes there, the one at `plane.point`, and how many there are. */
+  async limbPlace(key: string, plane: Plane): Promise<{ at: Spot; of: number } | null> {
+    const exact = (await cutterOf(key)).places(plane), spots = exact.map(spotOf);
+    if (!spots.length) return null;
+    const far = spots.map((q) => Math.hypot(...q.centre.map((v, k) => v - plane.point[k]!)));
+    return { at: spots[far.indexOf(Math.min(...far))]!, of: spots.length };
+  },
+  /** Which of these parts has most of what `object` chose, or null when none has any of it. */
+  locate(object: string, keys: string[]): string | null {
+    let best: string | null = null, most = 0;
+    for (const key of keys) {
+      const n = unpackChoice(part(key), object).reduce((a, v) => a + v, 0);
+      if (n > most) [best, most] = [key, n];
+    }
+    return best;
   },
 
   /** The cut that would help a part most, or null. */

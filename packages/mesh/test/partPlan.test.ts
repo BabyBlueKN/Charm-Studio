@@ -1,0 +1,125 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Manifold } from 'manifold-3d';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, planCuts, smoothOutline, type Engine, type Vec3 } from '../src';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+const partOf = (m: Manifold) => { const g = m.getMesh(), c = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }); return { ...c, source: Int32Array.from({ length: c.indices.length / 3 }, (_, t) => t) }; };
+const sizes = { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit, ...splitterDefaults.partPlan }, plate = { widthMm: 256, depthMm: 256, heightMm: 256 };
+const mid = (m: { positions: Float32Array; indices: Uint32Array }, t: number): Vec3 => [0, 1, 2].map((k) => (m.positions[3 * m.indices[3 * t]! + k]! + m.positions[3 * m.indices[3 * t + 1]! + k]! + m.positions[3 * m.indices[3 * t + 2]! + k]!) / 3) as Vec3;
+const paintBy = (m: { positions: Float32Array; indices: Uint32Array }, f: (c: Vec3) => number): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => f(mid(m, t)));
+const DOWN: Vec3 = [0, 0, -1];
+
+describe('filament changes', () => {
+  // Fine triangles, so that each lies within a colour.
+  const block = () => partOf(engine.Manifold.cube([10, 10, 10]).refine(20));
+  it('counts none for colours one above the other, one at the layer where they meet', () => {
+    const b = block();
+    expect(colourChanges(b, paintBy(b, (c) => (c[2] < 5 ? 0 : 1)), null, DOWN, 0.2)).toBeLessThanOrEqual(2);
+  });
+  it('counts one in every layer for colours side by side', () => {
+    const b = block(), n = colourChanges(b, paintBy(b, (c) => (c[0] < 5 ? 0 : 1)), null, DOWN, 0.2);
+    expect(n).toBeGreaterThanOrEqual(49);
+    expect(n).toBeLessThanOrEqual(51);
+  });
+  it('counts only what is asked for', () => {
+    const b = block(), paint = paintBy(b, (c) => (c[0] < 5 ? 0 : 1));
+    expect(colourChanges(b, paint, (t) => paint[t] === 0, DOWN, 0.2)).toBe(0);
+  });
+});
+
+describe('areas of colour', () => {
+  it('finds two eyes, each with its pupil, and leaves the main colour', () => {
+    const ball = partOf(engine.Manifold.sphere(30, 160));
+    const eye = (c: Vec3, x: number): number => Math.hypot(c[0] - x, c[2] - 10) < 3 ? 2 : Math.hypot(c[0] - x, c[2] - 10) < 7 ? 1 : 0;
+    const paint = paintBy(ball, (c) => (c[1] < 0 ? Math.max(eye(c, -10), eye(c, 10)) : 0));
+    const found = colourCandidates(ball, paint, sizes);
+    expect(found).toHaveLength(2);
+    // Each takes its white and its pupil.
+    for (const f of found) expect(new Set([...f.triangles.keys()].filter((t) => f.triangles[t]).map((t) => paint[t]))).toEqual(new Set([1, 2]));
+  });
+  it('skips specks and what covers most of the part', () => {
+    const ball = partOf(engine.Manifold.sphere(30, 160));
+    expect(colourCandidates(ball, paintBy(ball, (c) => (Math.hypot(c[0], c[2]) < 1 && c[1] < 0 ? 1 : 0)), sizes)).toHaveLength(0);
+    expect(colourCandidates(ball, paintBy(ball, (c) => (c[0] > 2 ? 1 : 0)), sizes)).toHaveLength(0);
+  });
+});
+
+describe('support on the finished surface', () => {
+  it('counts what rests on support apart for faces that are not seen', () => {
+    // A top of 40 x 40 on a leg of 10 x 10: its underside rests on support.
+    const table = partOf(engine.Manifold.union(engine.Manifold.cube([10, 10, 30]).translate([15, 15, 0]), engine.Manifold.cube([40, 40, 5]).translate([0, 0, 30])));
+    const under = Uint8Array.from({ length: table.indices.length / 3 }, (_, t) => Number(Math.abs(mid(table, t)[2] - 30) < 1e-3));
+    const stand = { ...sizes, leastMm3: 1e9 };
+    const seen = bestWayUp(table, stand, 1).now, hidden = bestWayUp(table, stand, 1, under).now;
+    expect(seen.skinTouchedMm2).toBeGreaterThan(1000);
+    expect(hidden.skinTouchedMm2).toBe(0);
+    expect(hidden.touchedMm2).toBeCloseTo(seen.touchedMm2);
+    // Counting it more makes the way it stands cost more, only where it is seen.
+    expect(bestWayUp(table, { ...stand, visibleTimes: 4 }, 1).now.costMm3).toBeGreaterThan(bestWayUp(table, { ...stand, visibleTimes: 4 }, 1, under).now.costMm3);
+  });
+});
+
+describe('planning cuts for printing', () => {
+  it('plans cuts after which a body with arms out to two sides needs no support', () => {
+    // A body with one arm reaching out to the side and one to the back: however it lies, one of them hangs in the air.
+    const body = engine.Manifold.cube([30, 30, 60]), arm = engine.Manifold.cylinder(40, 6, 6, 48).rotate([0, 90, 0]).translate([30, 15, 30]), back = engine.Manifold.cylinder(40, 6, 6, 48).rotate([-90, 0, 0]).translate([15, 30, 40]);
+    const part = partOf(engine.Manifold.union([body, arm, back]));
+    const triangles = Uint8Array.from({ length: part.indices.length / 3 }, (_, t) => Number(mid(part, t)[0] > 30 + 1e-3));
+    const { ideas, fits } = planCuts(engine, part, plate, { ...sizes, leastSavedMm3: 0, leastSavedShare: 0 }, null, [{ kind: 'limb', name: 'Arm', triangles, plane: { normal: [1, 0, 0], point: [30, 15, 30] } }]);
+    expect(fits).toBe(true);
+    // The arm is offered; the plan takes it, or a straight cut that takes off the arm at the back, and then nothing needs support.
+    expect(ideas.find((i) => i.kind === 'limb')).toBeDefined();
+    const chosen = ideas.filter((i) => i.chosen);
+    expect(chosen.length).toBeGreaterThan(0);
+    for (const c of chosen) {
+      expect(c.gainMm3).toBeGreaterThan(0);
+      expect(c.supportAfterMm3).toBeLessThan(50);
+    }
+  });
+  it('cuts off a patch of another colour when the filament changes it saves pay for the seam', () => {
+    const block = partOf(engine.Manifold.cube([40, 40, 40]).refine(40));
+    // A square of another colour on the front: in one piece, every layer it reaches has a change.
+    const paint = paintBy(block, (c) => (c[1] < 1e-3 && Math.abs(c[0] - 20) < 8 && Math.abs(c[2] - 20) < 8 ? 1 : 0));
+    const [patch] = colourCandidates(block, paint, sizes);
+    expect(patch).toBeDefined();
+    const { ideas } = planCuts(engine, block, plate, sizes, paint, [{ ...patch!, name: 'Patch' }]);
+    const idea = ideas.find((i) => i.kind === 'colour')!;
+    expect(idea).toMatchObject({ chosen: true, why: 'colours' });
+    expect(idea.changesBefore).toBeGreaterThan(70);
+    // Its corners are rounded off to look clean, so a few changes stay where they were.
+    expect(idea.changesAfter).toBeLessThan(0.2 * idea.changesBefore);
+    // Printed in one colour, it is not worth a seam.
+    expect(planCuts(engine, block, plate, sizes, null, [{ ...patch!, name: 'Patch' }]).ideas.filter((i) => i.chosen)).toHaveLength(0);
+  });
+  it('leaves a block alone', () => {
+    expect(planCuts(engine, partOf(engine.Manifold.cube([40, 40, 40])), plate, sizes, null, []).ideas.filter((i) => i.chosen)).toHaveLength(0);
+  });
+});
+
+describe('outline of an area', () => {
+  // A patch on the top of a block whose edge has teeth 1 mm deep and 1 mm wide.
+  const top = () => partOf(engine.Manifold.cube([40, 40, 4]).refine(80));
+  /** How far the right edge of an area wanders from row to row (rows 0.5 mm apart), mm: the teeth make it 0.5. */
+  const wander = (m: { positions: Float32Array; indices: Uint32Array }, on: Uint8Array): number => {
+    const right = new Map<number, number>();
+    on.forEach((v, t) => { if (v) { const c = mid(m, t), row = Math.floor(c[1] * 2); if (row > 22 && row < 56) right.set(row, Math.max(right.get(row) ?? -Infinity, c[0])); } });
+    const xs = [...right.values()], mean = xs.reduce((s, v) => s + v, 0) / xs.length;
+    return Math.sqrt(xs.reduce((s, v) => s + (v - mean) ** 2, 0) / xs.length);
+  };
+  it('takes the teeth away, and keeps the area where it was', () => {
+    const b = top(), toothed = paintBy(b, (c) => Number(c[2] > 3.9 && Math.abs(c[0] - 20) < 10 + (Math.floor(c[1]) % 2) && Math.abs(c[1] - 20) < 10));
+    const smooth = smoothOutline(b, toothed, 1.5);
+    expect(wander(b, toothed)).toBeGreaterThan(0.4);
+    expect(wander(b, smooth)).toBeLessThan(0.25);
+    const count = (m: Uint8Array): number => m.reduce((s, v) => s + v, 0);
+    expect(Math.abs(count(smooth) - count(toothed))).toBeLessThan(0.15 * count(toothed));
+    // Nothing off the top.
+    smooth.forEach((v, t) => { if (v) expect(mid(b, t)[2]).toBeGreaterThan(3.9); });
+  });
+  it('leaves it as it is at 0 mm', () => {
+    const b = top(), on = paintBy(b, (c) => Number(c[2] > 3.9 && c[0] < 20));
+    expect(smoothOutline(b, on, 0)).toBe(on);
+  });
+});

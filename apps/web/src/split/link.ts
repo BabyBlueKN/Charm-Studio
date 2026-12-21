@@ -13,7 +13,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
-  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself,
+  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cutPlan, dropPlan, planWhy,
   splitOff, startBase, startChoosing, startMend, startSpots, undoModel, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { fitsHow, plateOf, useSplitPrinter } from './plates';
@@ -104,7 +104,9 @@ async function state(): Promise<object> {
       };
     }),
     printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.pegProblem && { problem: s.pegProblem }) },
-    ...(s.choice && { choice: await choiceNow() }), stepsToUndo: s.past.length, stepsToRedo: s.future.length,
+    ...(s.choice && { choice: await choiceNow() }),
+    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, kind: i.kind, connector: i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, why: planWhy(i) })), notes: 'Each part of the plan is drawn in its own colour on the model. Nothing is cut until plan_cut.' } }),
+    stepsToUndo: s.past.length, stepsToRedo: s.future.length,
     notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
   };
 }
@@ -184,6 +186,42 @@ async function step(a: Step): Promise<Answer> {
       say(get().now === before ? 'Looked for cuts that save support: none is worth it.' : `Split the model by itself: now ${get().now.parts.length} parts.`);
       break;
     }
+    case 'plan_parts': {
+      await planParts(within(a.most ?? D.autoSplit.mostParts, D.autoSplit.mostRange, 'most'), plateOf(await loadCatalog(), useSplitPrinter.getState().id));
+      missed();
+      if (!get().plan) { say('Planned: no part would print better on its own.'); break; }
+      await quiet();
+      return planned();
+    }
+    case 'plan_change': {
+      const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1;
+      setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector }) });
+      await quiet();
+      missed();
+      break;
+    }
+    case 'plan_adjust': {
+      const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1, rays = aimed(a.at);
+      if (rays.some((r) => r.id !== plan.part)) stop('All points must be on the part that is planned.');
+      editPlanItem(i);
+      await quiet();
+      for (const r of rays) {
+        planClick(r.from, r.way);
+        await quiet();
+        missed();
+      }
+      keepPlanEdit();
+      await quiet();
+      return planned();
+    }
+    case 'plan_cut': {
+      if (!get().plan) stop('There is no plan. Use plan_parts first.');
+      await cutPlan(plateOf(await loadCatalog(), useSplitPrinter.getState().id), within(a.most ?? D.autoSplit.mostRange[1], D.autoSplit.mostRange, 'most'));
+      changed();
+      say(`Cut the parts of the plan: now ${get().now.parts.length} parts.`);
+      break;
+    }
+    case 'plan_cancel': dropPlan(); break;
     case 'cut': {
       const p = wantPart(a.part), name = named(p.key);
       aim(WAYS[a.direction ?? stop('A cut needs a "direction".')], a.share ?? 0.5);
@@ -249,6 +287,12 @@ async function step(a: Step): Promise<Answer> {
   }
   await quiet();
   return { ok: true, text: JSON.stringify({ done: a.step, ...(await state()) }) };
+}
+/** The plan, with pictures of it from the front and the back. */
+async function planned(): Promise<Answer> {
+  await drawn();
+  const shots = (['front', 'back'] as const).map((side) => take(whole(side), side, true)), { plan } = (await state()) as { plan?: unknown };
+  return { ok: true, text: JSON.stringify({ plan, pictures: shots.map(({ picture, side }) => ({ picture, side })), notes: 'Each part of the plan has its own colour. Check that each takes all of what it should, such as the whole eye with its light and its edge; plan_adjust if not. Cut only when the user says so.' }), pictures: shots.map((p) => p.data) };
 }
 /** What is chosen, with a picture of it. */
 async function chosen(from?: Seen): Promise<Answer> {
