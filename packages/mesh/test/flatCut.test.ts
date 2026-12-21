@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { connect, cutAtPlane, findPlaces, loadEngine, naturalParts, printablePlane, shellPlane, triangleArea, wayOf, type Engine, type Plane, type Vec3 } from '../src';
+import { connect, cutAtPlane, findPlaces, lineOf, lineRing, loadEngine, naturalParts, printablePlane, shellPlane, skinFor, triangleArea, wayOf, type Engine, type Plane, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -31,9 +31,75 @@ function hanging(): { part: Part; limb: { triangles: Uint8Array; plane: Plane; t
   return { part, limb: { triangles: Uint8Array.from({ length: n }, (_, t) => Number(mid(part, t)[0] > 38)), plane: JOINT, tip: [55, 15, 10], neckMm2: Math.PI * ARM * ARM } };
 }
 
+/** As on a model without a line where the limb joins: no crease counts as one. */
+const plain = { ...sizes, ringShare: 2 };
+
 describe('the flat cut of a limb', () => {
-  it('is turned at the joint until the limb stands on its cut face without support', () => {
-    const { part, limb } = hanging(), cut = printablePlane(part, limb, sizes);
+  it('finds the crease where a limb joins the body, and puts the seam nearer to it as far as the limb still stands on its cut face', () => {
+    const { part, limb } = hanging(), skin = skinFor(part), ring = lineRing(part, limb, sizes, null, skin)!;
+    // The crease goes all the way round the arm where it comes out of the body, at x = 30, and lies in one plane.
+    expect(ring.openMm).toBeLessThan(0.05 * ring.lineMm);
+    expect(ring.lineMm).toBeGreaterThan(0.8 * 2 * Math.PI * ARM);
+    expect(ring.unevenMm).toBeLessThan(1);
+    expect(ring.plane.point[0]).toBeGreaterThan(29.5);
+    expect(ring.plane.point[0]).toBeLessThan(31.5);
+    // The sharp edges of the body are no line: they stand out. The crease is one, on the arm's side of it.
+    const line = lineOf(skin, null, sizes);
+    let inLine = 0;
+    for (let t = 0; t < part.indices.length / 3; t++) {
+      const x = mid(part, t)[0];
+      if (x < 25) expect(line(t)).toBe(0);
+      else if (x > 30 && x < 31) inLine = Math.max(inLine, line(t));
+    }
+    expect(inLine).toBeGreaterThan(0.9);
+    // In the crease itself the forearm would hang level over the plate, and the arm has nothing else to lie on. So the plane is
+    // turned as without a line, and comes nearer the crease than the joint that was found.
+    const cut = printablePlane(part, limb, sizes, null, null, skin)!, far = printablePlane(part, limb, plain, null, null, skin)!;
+    expect(cut.supportMm3).toBeLessThan(sizes.freeMm3);
+    expect(cut.lies).toBeNull();
+    expect(cut.ring!.offMm).toBeLessThan(cut.ring!.offBefore! - 2);
+    expect(far.ring).toBeNull();
+    expect(standing(part, cut.plane)).toMatchObject({ parts: 2 });
+    expect(standing(part, cut.plane).supportMm3).toBeLessThan(sizes.freeMm3);
+  });
+
+  it('puts the seam in the crease of a leg that prints on its sole, and says that it lies that way', () => {
+    // A leg straight out of the side of the body that ends in a round foot with a flat sole. Its joint was found 7 mm out.
+    const M = engine.Manifold, part = partOf(M.union([M.cube([30, 30, 60]), M.cylinder(22, ARM, ARM, 48).rotate([0, 90, 0]).translate([28, 15, 35]), M.sphere(10, 64).translate([58, 15, 35]).trimByPlane([-1, 0, 0], -58)]).refineToLength(1.2));
+    const limb = { triangles: Uint8Array.from({ length: part.indices.length / 3 }, (_, t) => Number(mid(part, t)[0] > 37)), plane: { normal: [1, 0, 0] as Vec3, point: [37, 15, 35] as Vec3 }, tip: [58, 15, 35] as Vec3, neckMm2: Math.PI * ARM * ARM };
+    const cut = printablePlane(part, limb, sizes)!;
+    // The seam lies in the crease, which is the side of the body: the joint lay 7 mm from it.
+    expect(cut.ring!.offBefore).toBeGreaterThan(5);
+    expect(cut.ring!.offMm).toBeLessThan(0.6);
+    expect(cut.ring!.farMm).toBeLessThan(1.5);
+    expect(cut.plane.normal[0]).toBeGreaterThan(0.99);
+    expect(cut.plane.point[0]).toBeGreaterThan(30.1);
+    expect(cut.plane.point[0]).toBeLessThan(31.5);
+    // Standing on that face the round of the foot hangs over the plate, however the plane is turned; on its sole the leg needs
+    // nothing, and lies on all of the sole.
+    expect(cut.supportMm3).toBeGreaterThan(200);
+    expect(cut.lies!.supportMm3 + cut.lies!.touchedMm2).toBeLessThan(sizes.freeMm3);
+    expect(cut.lies!.contactMm2).toBeGreaterThan(0.8 * Math.PI * 10 * 10);
+    expect(cut.lies!.down[0]).toBeGreaterThan(0.99);
+    // The cut itself: one leg through one place, which needs as little on its sole.
+    const places = findPlaces(engine, part, cut.plane), away = places.map((q) => Math.hypot(...q.centre.map((v, k) => v - cut.plane.point[k]!)));
+    const { parts } = cutAtPlane(engine, part, cut.plane, [places[away.indexOf(Math.min(...away))]!.id]), leg = parts.find((p) => p.cutAt.some((c) => c.side === 'above'))!;
+    expect(parts).toHaveLength(2);
+    expect(wayOf(leg.mesh, cut.lies!.down, sizes).supportMm3).toBeLessThan(sizes.freeMm3);
+    expect(standing(part, cut.plane).supportMm3).toBeGreaterThan(200);
+    // Without the line, the plane stays where the limb needs least standing on its face: out by the joint.
+    expect(printablePlane(part, limb, plain)!.lies).toBeNull();
+  });
+
+  it('takes no plane whose cut would run on through more than the limb', () => {
+    const { part, limb } = hanging();
+    // With no allowance at all for what the line through the skin goes round, every plane is refused.
+    expect(printablePlane(part, limb, { ...plain, faceMost: 0.5, faceMm2: 0 })).toBeNull();
+    expect(printablePlane(part, limb, plain)).not.toBeNull();
+  });
+
+  it('is turned at the joint until the limb stands on its cut face without support, where the model has no line there', () => {
+    const { part, limb } = hanging(), cut = printablePlane(part, limb, plain);
     expect(cut).not.toBeNull();
     const { plane, before, supportMm3, turnDeg, triangles } = cut!;
     // Square through the joint, the forearm lies level above the plate: it needs support all along.

@@ -189,13 +189,31 @@ export const splitterDefaults = {
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
    * leaving the joint counts against it (`stay`), moving in toward the body for it (`inGain`). A shell is cut by one plane fitted to its
    * edge and moved in until only `shellLefts` of it stays on the body; an area with which more than `shellMostBite` of its size in
-   * skin of the body would come off is no shell and stays cut along its own edge. Each number is explained in the file. Chosen on two figures, NOT
-   * TESTED on prints.
+   * skin of the body would come off is no shell and stays cut along its own edge (0.28: a turtle's shell measured 0.27 once its
+   * limbs were cut in their creases, a belly painted on a round body 0.30).
+   * Where a line that the model already has goes round the limb at its joint, a crease or a change of colour (owner, 2026-12-21, as
+   * the KitCut add-on for Blender puts a seam in a groove), the seam is put in it: a triangle lies in a line within `lineMm` of a
+   * change of colour or where the skin rises around it by `creaseAt` per mm; the line must go `ringShare` of the way round and lie
+   * within `ringFlat` radii of one plane, which is tried too, moved by `ringMoves`. A seam one radius from the line costs `lineGain`
+   * times what leaving the joint costs. The best is then turned and moved finer (`fineTurns`, `fineMoves`) toward the line while it
+   * prints as well, to within `freeMm3`. A limb that needs support standing on a face in the line but not lying another way on at
+   * least `liesMm2` of itself, a leg on its sole, is cut in the line (`others` planes are looked at so, with `otherCare`). No plane
+   * is taken whose cut would go round more than `faceMost` times what its seam does, and `faceMm2`.
+   * Each number is explained in the file. Chosen on two figures, NOT TESTED on prints.
    */
   flatCut: {
-    turns: [15, 30, 45, 60] as readonly number[], ways: 8, moves: [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5] as readonly number[], mostMore: 2, leastLess: 0.7, reach: 2.5, belowMm: 1, close: 16,
-    stay: 0.003, inGain: 1, colourGain: 0.5, shellTurns: [5, 10, 15, 20] as readonly number[], shellLefts: [0.02] as readonly number[], shellBite: 0.5, shellLeft: 3, shellMostBite: 0.25, shellSame: 0.3,
+    turns: [15, 30, 45] as readonly number[], ways: 8, moves: [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] as readonly number[], mostMore: 2, leastLess: 0.7, reach: 2.5, belowMm: 1, close: 16,
+    stay: 0.003, inGain: 1, colourGain: 0.5, lineMm: 1.5, creaseAt: 0.2, lineGain: 6, freeMm3: 50, fineTurns: [6, 3, 1.5] as readonly number[], fineMoves: [0.1, 0.05, 0.025] as readonly number[], ringAt: 0.5, ringShare: 0.6, ringOut: 0.5, ringFlat: 0.4, ringMoves: [-0.2, -0.1, 0, 0.1, 0.2] as readonly number[], others: 4, otherCare: 0.5, faceMost: 1.3, faceMm2: 20, liesMm2: 20, shellTurns: [5, 10, 15, 20] as readonly number[], shellLefts: [0.02] as readonly number[], shellBite: 0.5, shellLeft: 3, shellMostBite: 0.28, shellSame: 0.3,
   },
+  /**
+   * A small thing that lies in the surface, an eye or a mouth, cut straight back as a plug (packages/mesh/src/inlay.ts; owner,
+   * 2026-12-21, as the KitCut add-on for Blender cuts a region by its groove): along its outline, followed in steps of `stepMm`,
+   * straight back to a flat back `depthsMm` behind its lowest point (the deepest that leaves `behindMm` of the body behind it). The
+   * lower edge of the back is slanted at 45 degrees over `taperMm`, and so is the hole: a tapered seat. Above that the hole is wider
+   * by the gap of the pegs, except for `clean.sizes.ledgeMm` at the surface. What stands out more than `mostHigh` times the width of
+   * its face is no inlay. NOT TESTED in print.
+   */
+  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */

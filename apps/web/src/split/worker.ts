@@ -289,8 +289,15 @@ export interface PlanItemData {
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
   standsMm3?: number;
   turned?: boolean;
+  /**
+   * Of a limb cut flat where a line goes round it that the model already has, a crease or a change of colour: how far the seam lies
+   * from that line on average and at most, mm, and how far the plane of the joint as it was found would lie on average.
+   */
+  line?: { offMm: number; farMm: number; beforeMm: number | null };
+  /** The part is expected to print lying another way than on its cut face, a leg on its sole: `standsMm3` is then for that way, and this is what it would need on the cut face. */
+  lies?: { onFaceMm3: number };
   /** Of a shell cut flat: skin of the shell that stays on the body and skin of the body that comes off with it, mm2. Its edge is not flat, so one plane cannot follow it. */
-  shell?: { leftMm2: number; biteMm2: number; unevenMm: number };
+  shell?: { leftMm2: number; biteMm2: number; unevenMm: number; offMm: number; farMm: number };
   /** Of a large area of colour that is not cut flat: what one plane would take of the body with it, mm2. Too much: it is cut along its own edge. */
   notFlat?: { biteMm2: number; unevenMm: number };
   rgb: [number, number, number];
@@ -744,7 +751,7 @@ const api = {
     const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += skin.area[t]!; }); return a; };
     const small = (c: { kind: string; triangles?: Uint8Array; flat?: boolean }): boolean => c.kind === 'colour' && !c.flat && areaOf(c.triangles) < D.partPlan.smallShare * total;
     // No flat cut goes through a small area that is a part of its own, an eye or a mouth on a head: those come off whole.
-    const whole = new Uint8Array(n), gone = new Uint8Array(n), stands = new Map<Uint8Array, { standsMm3?: number; turned?: boolean; shell?: NonNullable<PlanItemData['shell']>; notFlat?: NonNullable<PlanItemData['notFlat']> }>();
+    const whole = new Uint8Array(n), gone = new Uint8Array(n), stands = new Map<Uint8Array, { standsMm3?: number; turned?: boolean; line?: NonNullable<PlanItemData['line']>; lies?: NonNullable<PlanItemData['lies']>; shell?: NonNullable<PlanItemData['shell']>; notFlat?: NonNullable<PlanItemData['notFlat']> }>();
     if (paint) {
       const first = [...candidates, ...limbs.map((l): PartCandidate => ({ kind: 'limb', name: '', triangles: l.triangles }))];
       for (const k of naturalParts(mesh, first, paint, D.partPlan)) if (small(first[k]!)) first[k]!.triangles.forEach((v, t) => { if (v) whole[t] = 1; });
@@ -753,13 +760,21 @@ const api = {
       // Two of a kind on opposite sides, two arms or two legs, are a pair.
       const like = limbs.filter((o) => o.kind === l.kind && o.kind !== 'other');
       const pair = like.length === 2 && Math.sign(like[0]!.tip[0]) !== Math.sign(like[1]!.tip[0]) ? `limb ${l.kind}` : undefined;
-      // Always flat (owner, 2026-12-21): the plane of the joint, turned and moved until the limb stands on its cut face without support.
+      // Always flat (owner, 2026-12-21): the plane of the joint, turned and moved until the limb stands on its cut face without support,
+      // and of such planes the one whose seam lies in a line the model already has there. A limb that needs support on a face in
+      // that line but none lying another way, a leg on its sole, is cut in the line and said to lie that way.
       const cut = printablePlane(mesh, l, flat, paint, whole, skin), triangles = cut ? cut.triangles : l.triangles;
-      if (cut) stands.set(triangles, { standsMm3: cut.supportMm3, turned: cut.turnDeg > 0 || Math.abs(cut.moveMm) > 1e-6 });
+      if (cut) stands.set(triangles, {
+        standsMm3: cut.lies ? cut.lies.supportMm3 : cut.supportMm3, turned: cut.turnDeg > 0 || Math.abs(cut.moveMm) > 1e-6,
+        ...(cut.ring && { line: { offMm: cut.ring.offMm, farMm: cut.ring.farMm, beforeMm: cut.ring.offBefore } }), ...(cut.lies && { lies: { onFaceMm3: cut.supportMm3 } }),
+      });
       triangles.forEach((v, t) => { if (v) gone[t] = 1; });
       candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles, plane: cut ? cut.plane : l.plane, ...(pair && { pair }) });
     }
     // A shell is cut by one flat plane as well, after the limbs: fitted to its edge and moved in until the whole edge is on its side.
+    // One plane, though its seam cannot follow an edge that bends (measured on a turtle's shell, 2026-12-21: two planes that meet
+    // along the edge, and a cut along the edge with walls at 45 degrees down to a flat face, both needed far more support and left
+    // faces that do not print; docs/changes/2026-12-21-claude-kitcut-joints.md). How far the seam lies from the edge is said.
     // What comes off is all that lies beyond the plane. An area that no plane takes off, or only with too much of the body (a belly
     // painted on a round body is no shell), stays an area cut along its own edge, and says so.
     const shells: Uint8Array[] = [];
@@ -770,7 +785,7 @@ const api = {
         stands.set(c.triangles, { notFlat: { biteMm2: cut.biteMm2, unevenMm: cut.unevenMm } });
         continue;
       }
-      stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm } });
+      stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });
       const { slivers: _, whole: __, ...rest } = c;
       candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true };
       cut.triangles.forEach((v, t) => { if (v) gone[t] = 1; });
