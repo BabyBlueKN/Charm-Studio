@@ -93,3 +93,9 @@
 ### 2026-12-21 - CX-36 review 7 follow-up, Windows
 
 - PASS - `packages/render/test/thinOut.test.ts`: 5 tests; the together test uses overlapping rectangles of a real divided part (each alone misses the upright, together reach it). Still NOT TESTED by an automated test: that the 3D view passes the rectangle of both together (needs the 3D view); Codex checked it in a reconstructed 3D scene.
+
+### 2026-12-21 - Lead: main merged in after CX-35c, Windows
+
+- The merge conflict in `worker.ts` was comment-only: kept `handOn`, with main's note on skipped colours.
+- CI typecheck found `step.object` read on a step that can be a divide (`model.ts`, naming skipped colours). It is now read only from a step that has one.
+- PASS - `npm run typecheck`, eslint on `model.ts`, `npx vitest run packages/mesh apps/web/src/split` (25 files, 267 tests).

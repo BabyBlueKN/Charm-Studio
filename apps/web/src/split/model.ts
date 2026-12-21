@@ -827,7 +827,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     }
     if (skipped?.length) {
       // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colour the list showed for them.
-      const shown = get().choice?.groups, same = shown && Array.isArray(step.object) && shown.length === step.object.length + 1;
+      const shown = get().choice?.groups, chose = 'object' in step ? step.object : null, same = shown && Array.isArray(chose) && shown.length === chose.length + 1;
       said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, ...(same && shown[k.index + 1] && { rgb: shown[k.index + 1]!.rgb }) })))}`;
       warn = true;
     }
