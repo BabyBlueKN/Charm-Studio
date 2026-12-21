@@ -14,3 +14,7 @@ on one picture, for the comparison in docs/research/IMAGE_TO_3D.md. Start the Po
 | `install-triposg.sh`, `run_triposg.py`, `paint_hunyuan2.py` | TripoSG shape painted by Hunyuan3D-2 full paint | MIT shape; Tencent 2.0 licence paint |
 
 The owner's pictures and the resulting models stay on the Pod and in Claude's scratchpad, never in the repo.
+
+## TRELLIS.2 without reinstalling
+
+`trellis2-pack.sh <picture>` (once, with `HF_TOKEN` for DINOv3) builds TRELLIS.2, checks one run and saves the install as one archive on the global volume mounted at `/gv`. Later Pods: create with the global volume at `/gv`, `CHARM_GATEWAY_ONLY=1` and `CHARM_BOX`, then `trellis2-restore.sh` and `trellis2-run.sh <picture>` (offline, no token). The archive holds non-commercial and gated parts: it stays private to the owner's RunPod account.
