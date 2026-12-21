@@ -18,6 +18,8 @@ export interface ObjectStep {
   connector?: { kind: ConnectorChoice; gapMm: number };
 }
 export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
+/** The most points a line drawn across a part may have: the drawing keeps no more, and a saved step with more is damaged. */
+export const LINE_MOST = 2000;
 export type ConnectorChoice = (typeof CONNECTORS)[number];
 /** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
@@ -36,7 +38,24 @@ export interface PegChoice { on: boolean; gapMm: number }
 export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
 /** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
 export interface LayChoice { on: boolean; stay: string[] }
-export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep;
+/** A part enhanced (CX-36): finer triangles and a smooth surface, with the settings it was made with, so it is made again the same. */
+export interface EnhanceStep { part: string; enhance: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number; /** How many times four triangles for one it made: made again exactly so. */ levels?: number } }
+/**
+ * A part in two pieces along a line drawn across it (CX-36): points in the part's own place, in order, and the way the cut goes in
+ * (the way it was looked at). The smaller piece gets the connector across the new face.
+ */
+/** The sizes a connector across a divided face was made with, kept with the step so it is made again the same. */
+export interface DivideSizes { endGapMm: number; aroundMm: number; widthsMm: number[]; overhangDeg: number; ledgeMm: number; behindMm: number; deepMm: number; mostDeepMm: number; leastDeepMm: number; insetsMm: number[] }
+export const DIVIDE_SIZE_KEYS = ['endGapMm', 'aroundMm', 'widthsMm', 'overhangDeg', 'ledgeMm', 'behindMm', 'deepMm', 'mostDeepMm', 'leastDeepMm', 'insetsMm'] as const satisfies readonly (keyof DivideSizes)[];
+const DIVIDE_SIZE_LISTS = ['widthsMm', 'insetsMm'] as const;
+/** What a saved size may be, whatever the settings are now: a damaged file is refused, a file from another version is still read. */
+const DIVIDE_SIZE_RANGE: Record<(typeof DIVIDE_SIZE_KEYS)[number], [number, number]> = {
+  endGapMm: [0, 5], aroundMm: [0, 50], widthsMm: [0.5, 100], overhangDeg: [0, 89], ledgeMm: [0, 10], behindMm: [0, 20], deepMm: [0.1, 50], mostDeepMm: [0.1, 50], leastDeepMm: [0.1, 50], insetsMm: [0, 50],
+};
+/** The most a saved Enhance may ask for, whatever the settings are now: the worker still refuses one with too many triangles. */
+const ENHANCE_MOST = { levels: 6, fits: 20 };
+export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number }; sizes?: DivideSizes } }
+export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | EnhanceStep | DivideStep;
 export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
 export const defaultRecipe = (o: Opened): Recipe => {
@@ -79,11 +98,39 @@ export function readRecipe(raw: unknown): Recipe | null {
   const area = (a: DrawnArea | undefined): boolean => a === undefined || (three(a?.eye) && Array.isArray(a.ways) && a.ways.length >= 3 && a.ways.every(way) && facing(a.ways));
   const listed = (t: number[] | undefined): boolean => t === undefined || (Array.isArray(t) && t.length > 0 && t.every((i) => Number.isSafeInteger(i) && i >= 0));
   const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
-  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
+  const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+  const whole = (v: unknown, lo: number, hi: number): boolean => num(v, lo, hi) && Number.isInteger(v);
+  const enhance = (c: EnhanceStep): boolean => {
+    const e = c.enhance;
+    return !!e && typeof e === 'object' && num(e.creaseDeg, 1e-6, 179.999) && num(e.smoothDeg, 1e-6, 179.999) && whole(e.maxLevels, 1, ENHANCE_MOST.levels) && whole(e.fits, 0, ENHANCE_MOST.fits)
+      && (e.levels === undefined || whole(e.levels, 1, e.maxLevels));
+  };
+  // Each size by its own kind: a list where a list is meant, a number where a number is; anything else that it names is left out below.
+  const sizes = (z: DivideSizes | undefined): boolean => z === undefined || (!!z && typeof z === 'object' && !Array.isArray(z) && DIVIDE_SIZE_KEYS.every((k) => {
+    const v: unknown = z[k], [lo, hi] = DIVIDE_SIZE_RANGE[k];
+    return (DIVIDE_SIZE_LISTS as readonly string[]).includes(k) ? Array.isArray(v) && v.length > 0 && v.length <= 16 && v.every((x) => num(x, lo, hi)) : num(v, lo, hi);
+  }));
+  const divide = (c: DivideStep): boolean => {
+    const d = c.divide;
+    if (!d || typeof d !== 'object' || !Array.isArray(d.line) || d.line.length < 2 || d.line.length > LINE_MOST || !d.line.every(three) || !way(d.along)) return false;
+    // Seen along the cut, the line must go somewhere: points that all lie on one another are no line.
+    const l = Math.hypot(...d.along), w = d.along.map((v) => v / l), flat = d.line.map((q) => q.map((v, k) => v - w[k]! * (q[0]! * w[0]! + q[1]! * w[1]! + q[2]! * w[2]!)));
+    if (!flat.some((q) => Math.hypot(q[0]! - flat[0]![0]!, q[1]! - flat[0]![1]!, q[2]! - flat[0]![2]!) > 1e-6)) return false;
+    return (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
+  };
+  // Exactly one kind of step: one that also names another kind (even empty) is damaged.
+  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'enhance', 'divide'] as const;
+  const known = (c: CutStep): boolean => {
+    if (KINDS.filter((k) => k in c).length !== 1) return false;
+    return 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'divide' in c ? divide(c) : straight(c);
+  };
+  if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;
-  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  // A divide keeps only the sizes it names, so nothing else it carries can reach the connector.
+  const cuts = r.cuts.map((c) => ('divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
+  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 /** What was chosen for a part, or else for the part it was cut from. */

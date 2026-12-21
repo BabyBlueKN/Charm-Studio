@@ -83,6 +83,8 @@ Wanted, all in the 3D Splitter:
 **Status (2026-12-19, CX-35, in review):**
 - S6, S7: built in the 3D Splitter as **Fill and connect after splitting**, on by default for Split off, Split at joints and Split by colour. The rest is made whole where the object sat and the object gives up exactly that, so the seam outside meets; an object that lies in the surface, such as a painted eye, is left as cut and the app says so.
 - S8: built. Automatic gives a plug to a small round object, rectangles along a long flat one and a peg to an end; Plug, Rectangles, Peg or None can be chosen instead, one choice for the whole split (to change one part: undo and split again). The gap is the one under Pegs (0.15 mm by default). The hole is always deeper than the connector by the end gap (0.4 mm by default, never less than the side gap), so the fit is loose all round and meant to be glued; nothing grips. Each part in the list says its connector and the app's estimate of the support it needs standing on it. Rectangles and pegs leave a little estimated support on some shapes, and so can a plug. Connector sizes are NOT TESTED in print.
+- S2 (CX-36, in review): built as **Enhance** in the 3D Splitter: finer triangles and a smooth surface for the selected part, sharp edges, cut faces and colours kept, refused over 1,500,000 triangles. One step.
+- S10 (CX-36, in review): built as **Divide in two** under Cut straight: a line drawn across a part cuts it straight in, the smaller piece gets the chosen connector across the new face. One step. Fit not print-tested.
 - S11: Hollow and Pegs work on a part that was split off (unit tested on a tail end); not yet checked in the browser.
 
 Done when, on our own test figures:
