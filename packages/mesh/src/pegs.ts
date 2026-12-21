@@ -17,6 +17,16 @@ export interface PegSizes {
   wallMm: number;
   mouthMm: number;
   edge: number;
+  /**
+   * A flat joint, where one plane cut two parts apart, gets one large peg in the middle of its face instead (owner, 2026-12-21, as the
+   * KitCut add-on for Blender does): the widest square from `mostMm` down to `leastMm` in steps of `stepMm` that leaves the wall, as
+   * near the middle of the face as it fits. It goes `deep` times its width into each part, the deepest that fits first, at most
+   * `mostDeepMm`. Its ends, and the ends of its holes, are slanted at 45 degrees over `roof` times its width (0.5: to a point), as
+   * far as `straightMm` of it stays straight in each part: a part that stands on its cut face to print has the hole open to the
+   * plate, and its roof is then built without support. `flat`: a face counts as flat
+   * when its pieces face the same way to within this (1: exactly). Missing: small pegs everywhere, as before.
+   */
+  big?: { mostMm: number; leastMm: number; stepMm: number; deep: readonly number[]; mostDeepMm: number; roof: number; straightMm: number; flat: number };
 }
 export interface Peg {
   /** On the cut face, in the middle of the peg. */
@@ -27,6 +37,8 @@ export interface Peg {
   side: Vec3;
   widthMm: number;
   lengthMm: number;
+  /** Its ends are slanted over this length, and so are the ends of its holes, mm. Missing: a tenth of its width, and holes with flat ends. */
+  roofMm?: number;
 }
 /** Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, or they could not be put together any more. */
 export type NoPeg = 'no-room' | 'around' | 'held' | 'lock';
@@ -44,7 +56,7 @@ const AGAINST = { share: 0.02, steep: -0.1 };
 const TRIES = 6;
 
 interface Spot { at: Vec3; normal: Vec3; area: number }
-interface Face { spots: Spot[]; area: number; way: Vec3; centre: Vec3 }
+interface Face { spots: Spot[]; area: number; way: Vec3; centre: Vec3; /** 1 when all of it faces one way. */ flat: number }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
@@ -114,7 +126,10 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
         return true;
       };
       const drop = (peg: Peg): void => { for (const i of [a, b]) holes[i] = holes[i]!.filter((h) => h.peg !== peg); };
-      for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop));
+      // A flat face, where a plane cut the two apart: one large peg in its middle. Else small ones, where the face has room. Two
+      // parts that meet in several faces, the halves of a ring, get one for each.
+      const big = sizes.big;
+      for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat));
       if (!joint.pegs.length) return { ...joint, why: 'no-room' };
       placed.push({ contact, way: main.way, pegs: joint.pegs });
       const from = group[b]!, to = group[a]!;
@@ -178,7 +193,7 @@ export function pegsToPrint(engine: Engine, pegs: readonly Peg[], sizes: PegSize
       y += high + space;
       high = 0;
     }
-    const flat: Peg = { at: [x + p.lengthMm / 2, y + p.widthMm / 2, p.widthMm / 2], way: [1, 0, 0], side: [0, 1, 0], widthMm: p.widthMm, lengthMm: p.lengthMm }, m = pegMesh(engine, flat, sizes);
+    const flat: Peg = { at: [x + p.lengthMm / 2, y + p.widthMm / 2, p.widthMm / 2], way: [1, 0, 0], side: [0, 1, 0], widthMm: p.widthMm, lengthMm: p.lengthMm, ...(p.roofMm !== undefined && { roofMm: p.roofMm }) }, m = pegMesh(engine, flat, sizes);
     x += p.lengthMm + space;
     high = Math.max(high, p.widthMm);
     return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) };
@@ -210,14 +225,17 @@ function meshOf(s: Manifold): TriMesh {
 }
 
 /** The shape of a peg, wider on every side and longer at both ends. `mouth`: wider still around the cut face. A bare peg has slanted ends. */
-function prism(engine: Engine, { at, way, side, widthMm, lengthMm }: Peg, wider: number, longer: number, mouth: number, edge: number, wall = 0): Manifold {
-  const third = cross(way, side), h = lengthMm / 2 + longer, tip = wider || longer ? 0 : 0.1 * widthMm;
+function prism(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm }: Peg, wider: number, longer: number, mouth: number, edge: number, wall = 0): Manifold {
+  const third = cross(way, side), h = lengthMm / 2 + longer, tip = roofMm ?? (wider || longer ? 0 : 0.1 * widthMm);
   const ring = (half: number, z: number): Vec3[] => {
-    const c = edge * widthMm + (half - widthMm / 2) * 0.586;
+    const c = Math.max(0, Math.min(half, edge * widthMm + (half - widthMm / 2) * 0.586));
     return [[half, half - c], [half - c, half], [c - half, half], [-half, half - c], [-half, c - half], [c - half, -half], [half - c, -half], [half, c - half]].map(([u, v]) => along(along(along(at, way, z), side, u!), third, v!));
   };
   const half = widthMm / 2 + wider, hull = (points: Vec3[]): Manifold => engine.Manifold.hull(points);
-  const body = hull(tip ? [...ring(half - tip, -h), ...ring(half, tip - h), ...ring(half, h - tip), ...ring(half - tip, h)] : [...ring(half, -h), ...ring(half, h)]);
+  // A slanted end leans at 45 degrees on every side, also where its corners are cut: the corners get narrower by 0.586 of what the
+  // sides come in, so past `square` it is a square, and that goes on to the end.
+  const square = Math.min(tip, (edge * widthMm + (half - widthMm / 2) * 0.586) / 0.586), between = square < tip - 1e-9 ? [...ring(half - square, tip - square - h), ...ring(half - square, h - tip + square)] : [];
+  const body = hull(tip ? [...ring(half - tip, -h), ...between, ...ring(half, tip - h), ...ring(half, h - tip), ...ring(half - tip, h)] : [...ring(half, -h), ...ring(half, h)]);
   if (!mouth) return body;
   // A wall around a slope of 45 degrees reaches further along the peg as well.
   const up = 0.1 + wall * Math.tan(Math.PI / 8);
@@ -295,7 +313,7 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
     const spots = keys.map((k) => cells.get(k)!), area = spots.reduce((s, q) => s + q.area, 0), sum = spots.reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), centre = spots.reduce<Vec3>((s, q) => along(s, q.at, q.area / area), [0, 0, 0]);
     const length = Math.hypot(...sum);
     // As long as the face is flat: 1 for a plane, 0 for a ball.
-    faces.push({ area, centre, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
+    faces.push({ area, centre, flat: length / area, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
   }
   return faces.sort((a, b) => b.area - a.area);
 }
@@ -307,8 +325,11 @@ const cornerOf = (widthMm: number, wider: number, edge: number): number => {
 };
 
 /** One or two pegs for one face, all the same way. `fits` has the last word on each, and keeps the place for it; `drop` gives it back. */
-function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm, deep, gapMm, endGapMm, wallMm, mouthMm, edge }: PegSizes, fits: (p: Peg) => boolean, drop: (p: Peg) => void): Peg[] {
-  const most = Math.max(...widthsMm) * Math.max(...deep) + endGapMm + wallMm, reach = most + Math.max(...widthsMm), step = 0.5;
+function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm: small, deep: smallDeep, gapMm, endGapMm, wallMm, mouthMm, edge, big }: PegSizes, fits: (p: Peg) => boolean, drop: (p: Peg) => void, large = false): Peg[] {
+  // One large peg: every width from the widest down, and how deep each goes.
+  const one = large && big ? big : null, widthsMm = one ? Array.from({ length: Math.max(1, Math.floor((one.mostMm - one.leastMm) / one.stepMm) + 1) }, (_, i) => one.mostMm - i * one.stepMm) : small, deep = one ? one.deep : smallDeep;
+  const depthOf = (factor: number, widthMm: number): number => (one ? Math.min(factor * widthMm, one.mostDeepMm) : factor * widthMm);
+  const most = Math.max(...widthsMm.map((w) => depthOf(Math.max(...deep), w))) + endGapMm + wallMm, reach = most + Math.max(...widthsMm), step = 0.5;
   const lo = [0, 1, 2].map((k) => face.spots.reduce((m, s) => Math.min(m, s.at[k]!), Infinity) - reach), hi = [0, 1, 2].map((k) => face.spots.reduce((m, s) => Math.max(m, s.at[k]!), -Infinity) + reach);
   const fine = Math.max(0.7, Math.sqrt(face.area / 3000));
   // Everything a hole has to stay away from: the skin, and the faces of other cuts.
@@ -333,12 +354,14 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
   });
   // Holes that are there already, as a line and how far their corners reach from it.
   const taken = sides.map((s) => s.taken.map((h) => ({ from: along(h.at, h.way, -h.lengthMm / 2 - endGapMm), to: along(h.at, h.way, h.lengthMm / 2 + endGapMm), wide: cornerOf(h.widthMm, gapMm, edge) })));
-  const steps = Math.ceil(most / step), tight = cornerOf(Math.min(...widthsMm), gapMm + wallMm, edge), wide = 1.5 * cornerOf(Math.max(...widthsMm), gapMm + wallMm + mouthMm, edge);
+  const steps = Math.ceil(most / step), tight = cornerOf(Math.min(...widthsMm), gapMm + wallMm, edge), wide = (one ? 1 : 1.5) * cornerOf(Math.max(...widthsMm), gapMm + wallMm + mouthMm, edge) + 0.1;
   // How wide the room around the axis of a peg is, down to each depth, in both parts. More than plenty, or too little for any peg, is not measured.
   const rooms = face.spots.filter((s) => dot(s.normal, way) > 0.8).map(({ at }) => {
     const room = new Float32Array(steps + 1);
     let least = wide;
-    for (let i = 0; i <= steps && least >= tight; i++) {
+    for (let i = 0; i <= steps && (one || least >= tight); i++) {
+      // For one large peg: the room at each depth by itself, so that what lies beside the peg is told from what lies beyond its end.
+      if (one) least = wide;
       for (const [h, t] of skin.entries()) {
         const q = along(at, way, (h ? 1 : -1) * i * step);
         if (t.idx.length) least = Math.min(least, t.nearest(q[0], q[1], q[2], Math.max(1e-6, least)));
@@ -349,16 +372,44 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
     return { at, room };
   });
   const any = unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
-  let one: Peg | null = null;
+  if (one) {
+    // Its flat sides along the face where the face is longest, and as near the middle of the face as it fits.
+    let xx = 0, xy = 0, yy = 0;
+    const other = cross(way, any);
+    for (const s of face.spots) {
+      const d = along(s.at, face.centre, -1), a = dot(d, any), b = dot(d, other);
+      xx += s.area * a * a; xy += s.area * a * b; yy += s.area * b * b;
+    }
+    const turn = Math.atan2(2 * xy, xx - yy) / 2, side = unit(along([any[0] * Math.cos(turn), any[1] * Math.cos(turn), any[2] * Math.cos(turn)], other, Math.sin(turn)));
+    for (const widthMm of widthsMm) for (const factor of deep) {
+      const depth = depthOf(factor, widthMm), down = Math.min(steps, Math.ceil((depth + endGapMm) / step)), need = cornerOf(widthMm, gapMm + wallMm, edge) + 0.05, mouth = cornerOf(widthMm, gapMm + wallMm + mouthMm, edge) + 0.05;
+      // Room on every side down to half its depth, where the part may get narrower, and a wall left beyond its end. The room is
+      // measured all round each point, so near the end it is the skin beyond the end that is nearest: that may be as near as the
+      // wall, and from there it gets further by what the point lies higher. `fits` has the exact word, also on the lower half.
+      const roomy = (room: Float32Array): boolean => {
+        if (room[down]! < wallMm + gapMm || room[1]! < mouth) return false;
+        for (let i = 1; 2 * i <= down; i++) if (room[i]! < Math.min(need, room[down]! + (down - i) * step - 0.05)) return false;
+        return true;
+      };
+      let fit = rooms.filter((r) => roomy(r.room));
+      for (let round = 0; round < TRIES && fit.length; round++) {
+        const at = fit.reduce((m, r) => (apart(r.at, face.centre) < apart(m.at, face.centre) ? r : m)).at, p: Peg = { at, way, side, widthMm, lengthMm: 2 * depth, roofMm: Math.min(one.roof * widthMm, Math.max(0, depth - one.straightMm)) };
+        if (fits(p)) return [p];
+        fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm);
+      }
+    }
+    return [];
+  }
+  let one_: Peg | null = null;
   for (const factor of deep) for (const widthMm of widthsMm) {
     const depth = factor * widthMm, down = Math.min(steps, Math.ceil((depth + endGapMm) / step)), need = cornerOf(widthMm, gapMm + wallMm, edge) + 0.05, mouth = cornerOf(widthMm, gapMm + wallMm + mouthMm, edge) + 0.05;
     let fit = rooms.filter((r) => r.room[down]! >= need && r.room[1]! >= mouth);
     const peg = (at: Vec3, side: Vec3): Peg => ({ at, way, side, widthMm, lengthMm: 2 * depth }), without = (at: Vec3): void => { fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm); };
     const all = fit;
-    // Two, unless one alone can be much stouter. The one found before makes room while they are tried.
-    const before: Peg | null = one;
+    // Two, unless one_ alone can be much stouter. The one_ found before makes room while they are tried.
+    const before: Peg | null = one_;
     if (before) drop(before);
-    for (let round = 0; round < TRIES && widthMm >= 0.6 * (one?.widthMm ?? 0) && fit.length > 1; round++) {
+    for (let round = 0; round < TRIES && widthMm >= 0.6 * (one_?.widthMm ?? 0) && fit.length > 1; round++) {
       let first = fit[0]!, second = fit[0]!, far = 0;
       for (let turn = 0; turn < 4; turn++) {
         const from = second;
@@ -378,13 +429,13 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
     }
     if (before) fits(before);
     fit = all;
-    for (let round = 0; round < TRIES && !one && fit.length; round++) {
+    for (let round = 0; round < TRIES && !one_ && fit.length; round++) {
       const p = peg(fit.reduce((m, r) => (r.room[down]! > m.room[down]! ? r : m)).at, any);
-      if (fits(p)) one = p;
+      if (fits(p)) one_ = p;
       else without(p.at);
     }
   }
-  return one ? [one] : [];
+  return one_ ? [one_] : [];
 }
 
 /** How far a point is from a line with two ends. */

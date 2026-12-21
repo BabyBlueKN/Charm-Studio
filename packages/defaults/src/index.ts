@@ -88,6 +88,16 @@ export const splitterDefaults = {
     colour: '#f2c230',
     /** Slanted edges of the peg, times its width. */
     edge: 0.15,
+    /**
+     * A flat joint (a limb, a shell, a straight cut) gets one large square peg in the middle of its face, not several small ones (owner,
+     * 2026-12-21, as the KitCut add-on for Blender does): the widest from `mostMm` down to `leastMm` in steps of `stepMm` that leaves
+     * `wallMm` around its hole, `deep` times its width into each part (the deepest that fits first, at most `mostDeepMm`). Its ends
+     * and the ends of its holes are slanted at 45 degrees over `roof` times its width, to a point where its depth allows that with
+     * `straightMm` left straight, so a part standing on its cut face prints the roof of its hole without support (measured on a
+     * 20 mm peg, 12 mm deep: a level roof counts as 4.9 cm3 of support, slanted over a quarter 1.3 cm3, to a point none). The pegs
+     * are loose and glued in, as the small ones. `flat`: how exactly a face has to face one way to count as flat. NOT TESTED in print.
+     */
+    big: { mostMm: 20, leastMm: 3, stepMm: 1, deep: [0.75, 0.5] as readonly number[], mostDeepMm: 12, roof: 0.5, straightMm: 2, flat: 0.98 },
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },

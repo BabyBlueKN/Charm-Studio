@@ -1,10 +1,12 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, pegsToPrint, pegTestPiece, volume, type Engine, type PegJoint, type TriMesh } from '../src';
+import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, pegsToPrint, pegTestPiece, volume, wayOf, type Engine, type PegJoint, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
 const sizes = splitterDefaults.pegs;
+/** As where the faces are not flat: small pegs, several where there is room. */
+const { big: _big, ...small } = sizes;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 const meshOf = (s: Manifold): TriMesh => {
@@ -13,13 +15,64 @@ const meshOf = (s: Manifold): TriMesh => {
 };
 const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
 const halves = (s: Manifold, z: number, normal: [number, number, number] = [0, 0, 1]): Local[] => cutAtPlane(engine, meshOf(s), { normal, point: [0, 0, z] }).parts.map((p) => p.mesh as Local);
-const pegged = (parts: Local[]): { parts: Local[]; joints: PegJoint[] } => pegParts(engine, parts, sizes);
+const pegged = (parts: Local[], with_: typeof small = sizes): { parts: Local[]; joints: PegJoint[] } => pegParts(engine, parts, with_);
 /** Room between a peg and a part, and that nothing overlaps. */
 const gap = (peg: TriMesh, part: TriMesh): number => solidOf(peg).minGap(solidOf(part), 2);
 
 describe('pegs', () => {
-  it('gives a wide cut two pegs, with the gap asked for and a whole wall around them', () => {
-    const parts = halves(engine.Manifold.cube([40, 20, 40], true), 2), { parts: out, joints } = pegged(parts);
+  it('gives a flat joint one large square peg in the middle of its face, with slanted ends and a hole to match', () => {
+    const parts = halves(engine.Manifold.cube([40, 30, 40], true), 2), { parts: out, joints } = pegged(parts);
+    expect(joints).toHaveLength(1);
+    const [peg, ...more] = joints[0]!.pegs;
+    expect(more).toHaveLength(0);
+    // The widest that leaves the wall around its hole, also at its corners and around its wider mouth, in whole millimetres.
+    expect(peg!.widthMm).toBeGreaterThanOrEqual(17);
+    expect(peg!.widthMm).toBeLessThanOrEqual(30 - 2 * sizes.wallMm - 2 * sizes.gapMm);
+    expect(Math.hypot(peg!.at[0], peg!.at[1])).toBeLessThan(0.6);
+    expect(peg!.at[2]).toBeCloseTo(2, 6);
+    // As deep into each part as the defaults say, and never deeper than the longest.
+    expect(peg!.lengthMm / 2).toBeLessThanOrEqual(sizes.big.mostDeepMm);
+    expect(peg!.lengthMm / 2).toBeGreaterThanOrEqual(Math.min(sizes.big.mostDeepMm, sizes.big.deep.at(-1)! * peg!.widthMm));
+    expect(peg!.roofMm).toBeCloseTo(Math.min(sizes.big.roof * peg!.widthMm, peg!.lengthMm / 2 - sizes.big.straightMm), 6);
+    for (const p of out) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+    for (const p of out) expect(gap(pegMesh(engine, peg!, sizes), p)).toBeCloseTo(sizes.gapMm, 2);
+    // The ends of the peg and of its holes are slanted to a point, so a part that stands on its cut face needs no support for
+    // the roof of its hole: as little as before it had one. A level roof would.
+    const up = (p: TriMesh, i: number): number => wayOf(p, [0, 0, i ? -1 : 1], splitterDefaults.wayUp).supportMm3;
+    const order = out.map((p) => Math.max(...Array.from(p.positions).filter((_, k) => k % 3 === 2)) > 10 ? 1 : 0);
+    out.forEach((p, i) => expect(up(p, order[i]!)).toBeLessThan(1));
+    const level = pegParts(engine, parts, { ...sizes, big: { ...sizes.big, roof: 0 } });
+    level.parts.forEach((p, i) => expect(up(p, order[i]!)).toBeGreaterThan(1000));
+    const solid = pegMesh(engine, peg!, sizes);
+    let low = Infinity, high = -Infinity;
+    for (let i = 2; i < solid.positions.length; i += 3) { low = Math.min(low, solid.positions[i]!); high = Math.max(high, solid.positions[i]!); }
+    expect(high - low).toBeCloseTo(peg!.lengthMm, 6);
+  });
+  it('says there is no room where a flat face is too narrow for any peg, and never leaves a wide one without', () => {
+    expect(pegged(halves(engine.Manifold.cube([40, 4, 40], true), 2)).joints[0]).toMatchObject({ pegs: [], why: 'no-room' });
+    for (const [x, y, least] of [[8, 8, 3], [12, 30, 6], [25, 25, 16], [60, 45, 20]] as const) {
+      const [joint] = pegged(halves(engine.Manifold.cube([x, y, 40], true), 2)).joints;
+      expect(joint!.pegs).toHaveLength(1);
+      // A part that is not much higher than the peg is deep still gets the widest: what lies beyond its end is not what lies beside it.
+      if (x === 60) expect(joint!.pegs[0]).toMatchObject({ widthMm: sizes.big.mostMm, lengthMm: 2 * sizes.big.mostDeepMm });
+      expect(joint!.pegs[0]!.widthMm).toBeGreaterThanOrEqual(least);
+      expect(joint!.pegs[0]!.widthMm).toBeLessThanOrEqual(Math.min(x, y) - 2 * sizes.wallMm);
+    }
+  });
+  it('gives the halves of a ring one large peg in each of the two faces they meet in', () => {
+    const ring = engine.Manifold.cylinder(16, 40, 40, 96, true).subtract(engine.Manifold.cylinder(20, 24, 24, 96, true)), parts = halves(ring, 0, [1, 0, 0]), { parts: out, joints } = pegged(parts);
+    expect(joints).toHaveLength(1);
+    expect(joints[0]!.pegs).toHaveLength(2);
+    // One on each side of the hole of the ring, in the middle of its face of 16 x 16 mm.
+    expect(joints[0]!.pegs.map((p) => Math.sign(p.at[1])).sort()).toEqual([-1, 1]);
+    for (const p of joints[0]!.pegs) {
+      expect(Math.hypot(Math.abs(p.at[1]) - 32, p.at[2])).toBeLessThan(1);
+      expect(p.widthMm).toBeGreaterThanOrEqual(8);
+    }
+    for (const p of out) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+  });
+  it('gives a wide cut two small pegs where faces are not flat, with the gap asked for and a whole wall around them', () => {
+    const parts = halves(engine.Manifold.cube([40, 20, 40], true), 2), { parts: out, joints } = pegged(parts, small);
     expect(joints).toHaveLength(1);
     const pegs = joints[0]!.pegs;
     expect(pegs).toHaveLength(2);
@@ -32,7 +85,7 @@ describe('pegs', () => {
     expect(gone).toBeLessThan(1.35 * solid);
   });
   it('uses one thinner peg where there is room for no more', () => {
-    const [joint] = pegged(halves(engine.Manifold.cylinder(60, 5, 5, 48, true), 0)).joints;
+    const [joint] = pegged(halves(engine.Manifold.cylinder(60, 5, 5, 48, true), 0), small).joints;
     expect(joint!.pegs).toHaveLength(1);
     expect(joint!.pegs[0]!.widthMm).toBeLessThan(6);
     expect(Math.hypot(joint!.pegs[0]!.at[0], joint!.pegs[0]!.at[1])).toBeLessThan(0.6);
@@ -82,7 +135,7 @@ describe('pegs', () => {
     apartInside(parts, r);
   });
   it('uses the room there is in a slab, also right above the floor', () => {
-    const parts = cutAll([meshOf(engine.Manifold.cube([40, 40, 40], true).translate([0, 0, 20])) as Local], [0, 0, 1], [0, 0, 8]), r = pegged(parts);
+    const parts = cutAll([meshOf(engine.Manifold.cube([40, 40, 40], true).translate([0, 0, 20])) as Local], [0, 0, 1], [0, 0, 8]), r = pegged(parts, small);
     expect(r.joints[0]!.pegs).toHaveLength(2);
     parts.forEach((p, i) => expect(checkMesh(engine, r.parts[i]!)).toMatchObject({ ready: true, shells: 1 }));
   });
@@ -99,7 +152,7 @@ describe('pegs', () => {
     expect(pegged([skin(engine.Manifold.sphere(20, 64).subtract(ball)), skin(ball)]).joints[0]).toMatchObject({ why: 'around', pegs: [] });
   });
   it('lays the pegs flat on the plate, apart', () => {
-    const pegs = pegged(halves(engine.Manifold.cube([40, 20, 40], true), 2)).joints[0]!.pegs, m = pegsToPrint(engine, pegs, sizes);
+    const pegs = pegged(halves(engine.Manifold.cube([40, 20, 40], true), 2), small).joints[0]!.pegs, m = pegsToPrint(engine, pegs, sizes);
     expect(checkMesh(engine, m)).toMatchObject({ ready: true, shells: 2 });
     let low = Infinity, high = -Infinity;
     for (let i = 2; i < m.positions.length; i += 3) { low = Math.min(low, m.positions[i]!); high = Math.max(high, m.positions[i]!); }
