@@ -112,6 +112,21 @@ describe('pegs', () => {
     expect(r.joints.filter((j) => j.pegs.length)).toHaveLength(3);
     apartInside(parts, r);
   });
+  it('gives a joint held by other pegs a peg of its own where the faces are large and the parts still go together, and none to a seated part', () => {
+    // A ring of three: a slab on the side touches both a body and the head on it (as a shell touches a body and a head).
+    const [main, slab] = halves(engine.Manifold.cube([40, 40, 60], true), 10, [-1, 0, 0]);
+    const parts = [...cutAll([main!], [0, 0, 1], [0, 0, 0]), slab!];
+    expect(parts).toHaveLength(3);
+    const ring = (r: { joints: PegJoint[] }): number => r.joints.filter((j) => j.pegs.length).length;
+    const all = pegged(parts), tree = pegParts(engine, parts, { ...sizes, heldMm2: undefined }), seated = pegParts(engine, parts, sizes, [2]);
+    expect(all.joints).toHaveLength(3);
+    expect(ring(tree)).toBe(2);
+    expect(tree.joints.filter((j) => j.why === 'held')).toHaveLength(1);
+    expect(ring(all)).toBe(3);
+    apartInside(parts, all);
+    expect(seated.joints.filter((j) => j.parts.includes(2)).every((j) => j.why === 'seated' && !j.pegs.length)).toBe(true);
+    expect(ring(seated)).toBe(1);
+  });
   it('keeps holes apart that come from both sides of a slice', () => {
     for (const thick of [12, 15]) {
       const parts = cutAll(halves(engine.Manifold.cube([40, 40, 60], true), 0).sort((a, b) => a.positions[2]! - b.positions[2]!).slice(-1), [0, 0, 1], [0, 0, thick]).concat(halves(engine.Manifold.cube([40, 40, 60], true), 0).filter((p) => Math.min(...p.positions.filter((_, i) => i % 3 === 2)) < -1));

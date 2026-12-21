@@ -27,6 +27,8 @@ export interface PegSizes {
    * when its pieces face the same way to within this (1: exactly). Missing: small pegs everywhere, as before.
    */
   big?: { mostMm: number; leastMm: number; stepMm: number; deep: readonly number[]; mostDeepMm: number; roof: number; straightMm: number; flat: number };
+  /** Two parts that other pegs hold together already still get a peg of their own when they meet in at least this, mm² (a head on a body). Missing: never. */
+  heldMm2?: number;
 }
 export interface Peg {
   /** On the cut face, in the middle of the peg. */
@@ -40,8 +42,11 @@ export interface Peg {
   /** Its ends are slanted over this length, and so are the ends of its holes, mm. Missing: a tenth of its width, and holes with flat ends. */
   roofMm?: number;
 }
-/** Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, or they could not be put together any more. */
-export type NoPeg = 'no-room' | 'around' | 'held' | 'lock';
+/**
+ * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
+ * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
+ */
+export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated';
 export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; why: NoPeg | null }
 
 /** Faces of two parts this close together were one face of the cut. */
@@ -90,7 +95,7 @@ export const joinsOf = (parts: readonly Local[]): { parts: [number, number]; cen
  * Places the pegs and makes their holes, the largest joint first. Every peg is checked against the exact parts and the holes already there
  * before it counts, so what comes later knows what is taken.
  */
-export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes): { parts: Local[]; joints: PegJoint[] } {
+export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes, seated: readonly number[] = []): { parts: Local[]; joints: PegJoint[] } {
   // Never less room at the end than at the sides.
   const sizes = { ...given, endGapMm: Math.max(given.endGapMm, given.gapMm) };
   const { contacts, tree } = contactsOf(parts);
@@ -110,11 +115,12 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
     const holes = parts.map((): { peg: Peg; solid: Manifold }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i);
     const joints = contacts.map((contact): PegJoint => {
       const { parts: [a, b], faces, area } = contact, main = faces[0]!, joint: PegJoint = { parts: [a, b], centre: main.centre, areaMm2: area, pegs: [], why: null };
-      // In a ring, not every joint can have pegs.
-      if (group[a] === group[b]) return { ...joint, why: 'held' };
+      if (seated.includes(a) || seated.includes(b)) return { ...joint, why: 'seated' };
+      // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
+      if (group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
-      if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts)) return { ...joint, why: 'lock' };
+      if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts)) return { ...joint, why: group[a] === group[b] ? 'held' : 'lock' };
       const fits = (peg: Peg): boolean => {
         const { gapMm: g, endGapMm: e, wallMm: w, mouthMm: m } = sizes, room = own(prism(engine, peg, g + w, e + w, m, sizes.edge, w));
         for (const i of [a, b]) for (const h of holes[i]!) if (meet(room, h.solid) && both(room, h.solid) > 1e-6) return false;
@@ -173,9 +179,18 @@ function comesApart(parts: readonly number[], placed: readonly Placed[], contact
         grew = true;
       }
     }
+    // Pegs all round a ring hold every part on one side: this joint does not come apart by itself.
+    if (parts.every((i) => side.has(i))) return false;
     const back: Vec3 = [-pull.way[0], -pull.way[1], -pull.way[2]];
     const free = contacts.every(({ parts: [a, b], faces }) => !parts.includes(a) || !parts.includes(b) || side.has(a) === side.has(b) || !against(faces, side.has(b) ? pull.way : back));
     return free && comesApart(parts.filter((i) => side.has(i)), mine, contacts) && comesApart(parts.filter((i) => !side.has(i)), mine, contacts);
+  }) || parts.some((i) => {
+    // Or one part, the last one put on, slides off all its pegs at once: they all point the same way out of it.
+    const out = mine.filter((j) => j.contact.parts.includes(i)).map((j): Vec3 => (j.contact.parts[1] === i ? j.way : [-j.way[0], -j.way[1], -j.way[2]]));
+    if (!out.length || out.some((w) => dot(w, out[0]!) < 0.999)) return false;
+    const w = out[0]!, back: Vec3 = [-w[0], -w[1], -w[2]];
+    const free = contacts.every(({ parts: [a, b], faces }) => (a !== i && b !== i) || !parts.includes(a) || !parts.includes(b) || !against(faces, b === i ? w : back));
+    return free && comesApart(parts.filter((k) => k !== i), mine, contacts);
   });
 }
 

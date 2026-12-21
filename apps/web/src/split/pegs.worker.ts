@@ -7,8 +7,9 @@ type Mesh = TriMesh & { source: Int32Array };
 /** `holed`: the parts with holes for pegs, as they look. `parts`: these with the rooms inside. `roomsMm3`: for each part, 0 without a room, null when it failed and the part is still solid. */
 export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[] }
 const api = {
-  async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[]): Promise<Finished> {
-    const engine = await loadEngine(wasmUrl), { parts: holed, joints } = pegs ? pegParts(engine, given, pegs) : { parts: given, joints: [] };
+  /** `seated`: the parts that sit in a tapered seat, and take no peg. */
+  async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = []): Promise<Finished> {
+    const engine = await loadEngine(wasmUrl), { parts: holed, joints } = pegs ? pegParts(engine, given, pegs, seated) : { parts: given, joints: [] };
     // One part that cannot be made hollow does not stop the others.
     const made = holed.map((p, i) => {
       try {

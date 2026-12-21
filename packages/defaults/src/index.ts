@@ -100,6 +100,11 @@ export const splitterDefaults = {
      * into each part, where small pegs found no room; the mouth one 12 mm peg in place of two of 5 mm). NOT TESTED in print.
      */
     big: { mostMm: 20, leastMm: 3, stepMm: 1, deep: [0.75, 0.5] as readonly number[], mostDeepMm: 12, roof: 0.5, straightMm: 2, flat: 0.9 },
+    /**
+     * Two parts that other pegs hold together already, in a ring of parts, still get a peg of their own when they meet in at least
+     * this, mm² (the owner, 2026-12-21: the head needs a peg). An eye or a mouth in its tapered seat never takes one. NOT TESTED in print.
+     */
+    heldMm2: 400,
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },

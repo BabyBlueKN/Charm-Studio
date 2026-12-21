@@ -560,7 +560,7 @@ function BaseSection() {
   );
 }
 
-const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together' } as const;
+const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together', seated: 'it sits in its tapered seat and needs no peg' } as const;
 
 function HollowSection() {
   const L = useLengths(), s = useModel(), part = selectedPart(s), { now, joined, pegProblem, busy, health } = s;
