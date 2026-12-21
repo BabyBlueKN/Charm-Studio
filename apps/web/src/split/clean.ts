@@ -41,8 +41,12 @@ export function groupWords(notes: { nested: number; merged: number; ignored: num
 }
 
 const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;
-/** What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. */
-export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null): string {
+/**
+ * What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. `unfilled`: how
+ * many objects lie in the surface, and `seated`: how many of those got a flat seat. Both count the same thing: each piece by itself,
+ * also when two of one colour are one part.
+ */
+export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null, seated = 0): string {
   if (failed) return `Split off, but it could not be filled and connected: ${failed}`;
   const joined = objects.filter((o) => o?.connectors.length), filled = fill && objects.some((o) => o?.filled), one = objects.length === 1;
   const kinds = [...new Set(joined.flatMap((o) => o!.connectors.map((c) => c.kind)))];
@@ -50,8 +54,9 @@ export function cleanWords(objects: readonly (PartClean | undefined)[], fill: bo
     ? `the object got ${CONNECTOR_WORDS[kinds[0]!]} to stand on`
     : `${joined.length === objects.length ? (objects.length === 2 ? 'both' : `all ${objects.length}`) : `${joined.length} of ${objects.length}`} objects got a connector to stand on`;
   const what = filled && got ? `The hidden sides are filled and ${got}.` : filled ? 'The hidden sides are filled.' : got ? `${got[0]!.toUpperCase()}${got.slice(1)}.` : '';
-  const seats = objects.filter((o) => o?.seat).length, flat = !seats ? '' : one ? ' It lies in the surface, so it got a flat seat to lie on.' : ` ${seats === 1 ? 'One object lies' : `${seats} objects lie`} in the surface, so ${seats === 1 ? 'it' : 'they'} got a flat seat to lie on.`;
-  // An object in the surface that got a seat was not left as cut.
-  const still = Math.max(0, unfilled - seats), left = still ? ` ${still === 1 ? 'One object lies' : `${still} objects lie`} in the surface, so ${still === 1 ? 'it was' : 'they were'} left as cut.` : '';
+  // An object in the surface that got a seat was not left as cut. "It" only when it is the one thing that came off.
+  const seats = Math.max(0, seated), still = Math.max(0, unfilled - seats);
+  const flat = !seats ? '' : one && seats === 1 && !still ? ' It lies in the surface, so it got a flat seat to lie on.' : ` ${seats === 1 ? 'One object lies' : `${seats} objects lie`} in the surface, so ${seats === 1 ? 'it' : 'they'} got a flat seat to lie on.`;
+  const left = still ? ` ${still === 1 ? 'One object lies' : `${still} objects lie`} in the surface, so ${still === 1 ? 'it was' : 'they were'} left as cut.` : '';
   return `Split off.${what && ` ${what}`}${flat}${left}`;
 }

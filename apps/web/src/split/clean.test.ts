@@ -25,8 +25,13 @@ describe('words for a clean split', () => {
     expect(cleanWords([plug, bars], true, true, 0, null)).toBe('Split off. The hidden sides are filled and both objects got a connector to stand on.');
     expect(cleanWords([plug], true, false, 0, null)).toBe('Split off. The hidden sides are filled.');
     // An object in the surface that got a flat seat is not called left as cut; one beside it that got none still is.
-    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null)).toBe('Split off. The object got a plug to stand on. It lies in the surface, so it got a flat seat to lie on.');
-    expect(cleanWords([{ ...plug, filled: false, seat: true }, { ...bars, seat: true }, bars], true, true, 3, null)).toBe('Split off. All 3 objects got a connector to stand on. 2 objects lie in the surface, so they got a flat seat to lie on. One object lies in the surface, so it was left as cut.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null, 1)).toBe('Split off. The object got a plug to stand on. It lies in the surface, so it got a flat seat to lie on.');
+    // Seats are counted as the objects in the surface are: each piece by itself. Two patches of one colour are one part, and two objects.
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 2, null, 2)).toBe('Split off. The object got a plug to stand on. 2 objects lie in the surface, so they got a flat seat to lie on.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 2, null, 1)).toBe('Split off. The object got a plug to stand on. One object lies in the surface, so it got a flat seat to lie on. One object lies in the surface, so it was left as cut.');
+    // Never more seats said than there are, and none without the count of them.
+    expect(cleanWords([{ ...plug, filled: false, seat: true }], true, true, 1, null)).toBe('Split off. The object got a plug to stand on. One object lies in the surface, so it was left as cut.');
+    expect(cleanWords([{ ...plug, filled: false, seat: true }, { ...bars, seat: true }, bars], true, true, 3, null, 2)).toBe('Split off. All 3 objects got a connector to stand on. 2 objects lie in the surface, so they got a flat seat to lie on. One object lies in the surface, so it was left as cut.');
     expect(cleanWords([{ filled: false, connectors: [], why: 'small', supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got no connector: too small for one.');
     expect(cleanWords([plug], true, true, 0, 'There is nothing to fill here.')).toBe('Split off, but it could not be filled and connected: There is nothing to fill here.');
   });

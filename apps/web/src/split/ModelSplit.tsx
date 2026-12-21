@@ -298,7 +298,7 @@ function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; kind:
           </label>
           <p className="hint">Both parts get their hidden sides filled, so the seam stays tight, and each object gets a connector it can stand on while it prints. The fit is loose, to be glued: it uses the room around a peg, {L.len(gap, 2)}, set under Pegs, and has not been print-tested yet.</p>
           <label className="check"><input type="checkbox" checked={seat} disabled={blocked} data-testid="clean-seat" onChange={(e) => onChange(on, kind, e.target.checked)} /> Flat seat under thin parts</label>
-          <p className="hint">A part that lies in the surface like a skin, such as a shell or a patch, gets a flat underside and takes a little of the inside with it, so it is thick enough to print and can lie flat. What you see of the model stays the same. Not print-tested yet.</p>
+          <p className="hint">Where possible, thin patches get a flat underside to help them lie flat for printing. Not print-tested yet.</p>
         </>
       )}
     </>

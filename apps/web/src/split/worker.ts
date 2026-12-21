@@ -70,6 +70,8 @@ export interface ObjectCutData {
   blocked: boolean;
   /** Of filling and connecting: objects left as they were cut, as they lie in the surface; why nothing could be changed, in words. */
   unfilled?: number;
+  /** How many of the objects that `unfilled` counts got a flat seat. */
+  seated?: number;
   failed?: string | null;
   /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
   /** Colours that could not be cut out: their place in the list asked for, why, and their colour as painted. */
@@ -421,7 +423,7 @@ const api = {
     const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
     const made = handOn(key, c?.parts ?? r.parts, c);
     // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
   },
 
   /**

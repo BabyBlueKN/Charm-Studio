@@ -12,6 +12,8 @@ beforeAll(async () => { engine = await loadEngine(); });
 
 type Local = TriMesh & { source: Int32Array };
 const SIZES: CleanSizes = { fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] };
+/** As the app asks for a flat seat: on, as thick as the wall around a peg hole. */
+const SEAT: Partial<CleanSizes> = { seat: true, seatMm: 1.2 };
 const meshOf = (s: Manifold, edge = 1.5): Local => {
   const q = s.refineToLength(edge).getMesh();
   return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
@@ -179,6 +181,22 @@ describe('a clean split', () => {
     expect(t.overlapMm3).toBeLessThan(0.2);
     expect(t.skinKept).toBeGreaterThan(0.999);
     expect(t.skinKept).toBeLessThan(1.001);
+    // With a flat seat, as the app asks for one: the eye lies in the surface, so it gets a flat underside, and still a plug.
+    const flat = split(m, pick(m, (c) => Math.hypot(c[1], c[2]) < 3.2 && c[0] > 0), SEAT).clean, [seated, round] = flat.parts as [CleanSplit['parts'][0], CleanSplit['parts'][0]];
+    console.log(`eye: without a seat plug ${eye.connectors[0]!.areaMm2.toFixed(2)} mm2, support ${eye.supportMm3!.toFixed(2)} mm3; with a seat (${seated.seat}) ${seated.connectors.map((c) => `${c.kind} ${c.areaMm2.toFixed(2)} mm2`).join('+')}, support ${seated.supportMm3!.toFixed(2)} mm3`);
+    expect(flat.failed).toBeNull();
+    for (const p of flat.parts) expect(sound(p.mesh)).toBe(true);
+    expect([seated.seat, round.seat, seated.filled, flat.unfilled, flat.seated]).toEqual([true, true, false, 1, 1]);
+    expect(seated.connectors.map((c) => c.kind)).toEqual(['plug']);
+    // The plug stands inside the seat, so it is smaller than the one of the eye as cut, and the eye needs a little support around it.
+    expect(seated.connectors[0]!.areaMm2).toBeGreaterThan(0.4 * eye.connectors[0]!.areaMm2);
+    expect(seated.connectors[0]!.areaMm2).toBeLessThan(eye.connectors[0]!.areaMm2);
+    expect(seated.connectors[0]!.depthMm).toBeGreaterThan(1.5);
+    expect(seated.supportMm3).toBeLessThan(20);
+    const s = together(m, flat.parts);
+    expect(s.overlapMm3).toBeLessThan(0.2);
+    expect(s.skinKept).toBeGreaterThan(0.999);
+    expect(s.skinKept).toBeLessThan(1.001);
   });
 
   it('gives a long patch rectangles along its length, and a tail end a peg', () => {
@@ -197,6 +215,17 @@ describe('a clean split', () => {
     expect(end.clean.parts[0]!.connectors.map((c) => c.kind)).toEqual(['peg']);
     expect(end.clean.parts[0]!.connectors[0]!.areaMm2).toBeGreaterThan(8);
     expect(together(tail, end.clean.parts).overlapMm3).toBeLessThan(0.5);
+    // A flat seat is only for what lies in the surface. The end of a tail stands out: with a seat asked for, as the app does, it is made
+    // exactly as without, with the same peg and the same support.
+    const flat = split(tail, pick(tail, (c) => c[0] > 30), SEAT).clean, [was, now] = [end.clean.parts[0]!, flat.parts[0]!];
+    console.log(`tail: without a seat peg ${was.connectors[0]!.areaMm2.toFixed(2)} mm2, support ${was.supportMm3!.toFixed(2)} mm3; with a seat asked for (${now.seat}) ${now.connectors.map((c) => `${c.kind} ${c.areaMm2.toFixed(2)} mm2`).join('+')}, support ${now.supportMm3!.toFixed(2)} mm3`);
+    expect([flat.failed, flat.unfilled, flat.seated]).toEqual([null, 0, 0]);
+    expect(flat.parts.map((p) => p.seat)).toEqual([false, false]);
+    expect(now.connectors.map((c) => [c.kind, c.areaMm2, c.depthMm])).toEqual(was.connectors.map((c) => [c.kind, c.areaMm2, c.depthMm]));
+    expect(now.connectors[0]!.areaMm2).toBeGreaterThan(20);
+    expect(now.supportMm3).toBe(was.supportMm3);
+    expect(now.supportMm3).toBeLessThan(20);
+    expect(flat.parts.map((p) => p.volumeMm3)).toEqual(end.clean.parts.map((p) => p.volumeMm3));
   });
 
   it('leaves a part that failed as it was cut, and lets nothing of the others into its place', () => {
