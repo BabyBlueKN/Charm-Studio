@@ -66,10 +66,10 @@ export interface PartCandidate {
   /** A limb's joint: the cut is flat there, its normal toward the limb. */
   plane?: Plane;
   /**
-   * A limb that comes out of another colour (`limbAtColour`): `triangles` is the limb with its stub, and it is cut along their edge, where
-   * the colour changes, not flat. The plane then only serves to judge how it prints.
+   * An area of colour that is cut flat along `plane` like a limb, and not along its own edge: a shell (`shellPlane`). `triangles` is then
+   * all that comes off, and it is one of the parts the figure is made of.
    */
-  atEdge?: boolean;
+  flat?: boolean;
   /** For an area of colour: what of it, once its outline is smoothed, is too small to print in its own colour, and the colour of the area. */
   slivers?: { toMain: Uint32Array; toPiece: Uint32Array; colour: number };
   /** Candidates with the same pair are a mirrored pair, two arms or two eyes: the plan takes both or neither. */
@@ -85,8 +85,8 @@ export interface PartIdea {
   why: 'size' | 'support' | 'colours' | 'natural';
   plane?: Plane;
   triangles?: Uint8Array;
-  /** Of a limb: cut along the edge of `triangles`, where its colour ends on the body, and not flat along `plane`. */
-  atEdge?: boolean;
+  /** Of an area of colour: cut flat along `plane`, as the candidate had it. */
+  flat?: boolean;
   /** What printing the part costs now, and its pieces after the cut, in mm3 of support: estimates. */
   beforeMm3: number;
   afterMm3: number;
@@ -284,13 +284,16 @@ export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[]
   candidates.forEach((c, i) => { if (c.kind === 'limb') out.add(i); });
   const limbs = [...out];
   const order = candidates.map((_, i) => i).filter((i) => candidates[i]!.kind === 'colour').sort((a, b) => areas[b]! - areas[a]!);
-  let shell: PartCandidate | null = null;
+  // A shell that is already given its flat cut is the shell.
+  let shell: PartCandidate | null = candidates.find((c) => c.kind === 'colour' && c.flat) ?? null;
+  candidates.forEach((c, i) => { if (c.kind === 'colour' && c.flat) out.add(i); });
   for (const i of order) {
     const c = candidates[i]!, area = areas[i]!;
     if (area < sizes.smallShare * all) {
       if (limbs.some((l) => share(c.triangles, candidates[l]!.triangles, area) >= sizes.inlayShare)) out.add(i);
       continue;
     }
+    if (c.flat) continue;
     let ofMain = 0;
     if (paint && main >= 0) for (let t = 0; t < n; t++) if (c.triangles[t] && paint[t] === main) ofMain += triangleArea(p, x, t);
     if (ofMain > sizes.shellMainShare * area || (shell && (shell.whole === undefined || c.whole !== shell.whole))) continue;
@@ -591,10 +594,9 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
     };
     // What each candidate is on its own: the room a limb takes out of the part, or the cap an area of colour comes off as.
     const pieces = candidates.map((c) => {
-      // A limb cut where it enters another colour: its seam shows less where the colours meet, as that of an area of colour does.
-      const meet = c.atEdge && paint ? (t: number, o: number): number => (paint[t] !== paint[o] && paint[t] !== 255 && paint[o] !== 255 ? sizes.colourSeamShare : 1) : undefined;
-      const line = edgeOf(part, c.triangles, sizes.frontTimes, meet) * sizes.seamMm3 * (c.kind === 'colour' ? sizes.colourSeamShare : 1);
-      if (c.kind === 'limb' && c.plane) {
+      const line = edgeOf(part, c.triangles, sizes.frontTimes) * sizes.seamMm3 * (c.kind === 'colour' ? sizes.colourSeamShare : 1);
+      // Cut flat, a limb or a shell: what the plane takes off, standing as it prints best.
+      if (c.plane && (c.kind === 'limb' || c.flat)) {
         const room = roomOf(engine, part, c);
         if (!room) return null;
         keep(room);
@@ -707,7 +709,7 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
       const [a, b] = chosen ? [total(plan.filter((j) => !m.includes(j))), total(plan)] : [total(plan), total([...plan, ...m].sort((x, y) => x - y))], q = k === ACROSS ? null : pieces[k]!;
       const why = fixed.includes(k) ? 'natural' as const : a.changes - b.changes > (sizes.supportShare * (a.support - b.support)) / sizes.changeMm3 ? 'colours' as const : 'support' as const;
       const common = { chosen, why, beforeMm3: a.cost, afterMm3: b.cost, gainMm3: a.cost - b.cost, supportBeforeMm3: a.support, supportAfterMm3: b.support, changesBefore: a.changes, changesAfter: b.changes };
-      return q ? { kind: q.c.kind, name: q.c.name, ...(q.c.plane && { plane: q.c.plane }), ...(q.c.atEdge && { atEdge: true }), ...(q.c.pair && { pair: q.c.pair }), triangles: q.c.triangles, ...common } : { kind: 'plane' as const, name: '', plane: across!.plane, ...common };
+      return q ? { kind: q.c.kind, name: q.c.name, ...(q.c.plane && { plane: q.c.plane }), ...(q.c.flat && { flat: true }), ...(q.c.pair && { pair: q.c.pair }), triangles: q.c.triangles, ...common } : { kind: 'plane' as const, name: '', plane: across!.plane, ...common };
     });
     return { ideas, fits: true };
   });

@@ -105,7 +105,7 @@ async function state(): Promise<object> {
     }),
     printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.pegProblem && { problem: s.pegProblem }) },
     ...(s.choice && { choice: await choiceNow() }),
-    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: flatCut(i) ? (s.plan!.pegs || s.pegs.on ? 'peg' : 'none') : i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam (of a limb): flat = cut flat through its joint; colour = cut where it enters another colour, such as an arm where it goes into a shell, so the seam is hidden along that edge. Limbs and the straight cut share one connector: peg or none. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
+    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: flatCut(i) ? (s.plan!.pegs || s.pegs.on ? 'peg' : 'none') : i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
     stepsToUndo: s.past.length, stepsToRedo: s.future.length,
     notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
   };
@@ -195,7 +195,7 @@ async function step(a: Step): Promise<Answer> {
     }
     case 'plan_change': {
       const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1;
-      if (a.connector && flatCut(plan.items[i]!) && a.connector !== 'peg' && a.connector !== 'none' && a.connector !== 'auto') stop('A flat cut (a limb or the straight cut) is joined by pegs or by nothing: use "peg" or "none". It is one setting for all flat cuts.');
+      if (a.connector && flatCut(plan.items[i]!) && a.connector !== 'peg' && a.connector !== 'none' && a.connector !== 'auto') stop('A flat cut (a limb, a shell or the straight cut) is joined by pegs or by nothing: use "peg" or "none". It is one setting for all flat cuts.');
       setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector }) });
       await quiet();
       missed();
@@ -205,7 +205,7 @@ async function step(a: Step): Promise<Answer> {
       const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1, rays = aimed(a.at);
       if (rays.some((r) => r.id !== plan.part)) stop('All points must be on the part that is planned.');
       if (plan.edit) stop('The user is changing a part of the plan. Wait until they are done, then try again.');
-      if (!changeable(plan.items[i]!)) stop(plan.items[i]!.kind === 'colour' ? 'Take this part into the plan first (plan_change with on: true).' : 'A flat cut goes where its joint is and cannot be adjusted. Leave it out of the plan instead.');
+      if (!changeable(plan.items[i]!)) stop(!flatCut(plan.items[i]!) ? 'Take this part into the plan first (plan_change with on: true).' : 'A flat cut goes where its plane is and cannot be adjusted. Leave it out of the plan instead.');
       let mine = -1;
       try {
         mine = editPlanItem(i);

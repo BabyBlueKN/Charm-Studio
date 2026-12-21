@@ -1230,15 +1230,25 @@ export function planWhy(i: PlanItemData): string {
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
-  if (i.why === 'natural' && i.chosen) return `A part of its own: it comes off along a joint or a colour line${bits.length ? ` (${bits.join(', ')})` : ''}`;
+  if (i.why === 'natural' && i.chosen) return `A part of its own: ${flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
   if (!bits.length) bits.push('it prints better on its own');
-  return bits.join(', ');
+  const flat = flatWords(i);
+  return flat ? `${bits.join(', ')}; ${flat}` : bits.join(', ');
 }
-/** Limbs and the straight cut: cut flat, or a limb where it enters another colour (`seam`). Pegs join them, as one setting for all of them. */
-export const flatCut = (i: Pick<PlanItemData, 'kind'>): boolean => i.kind !== 'colour';
-/** A part of the plan can be changed by clicks: an area of colour that is in the plan. A flat cut goes where its joint is. */
-export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && i.on && !!i.object;
+/** How a part that is cut flat prints: standing on its cut face. Estimates, as all of the plan. */
+function flatWords(i: PlanItemData): string | null {
+  if (i.seam !== 'flat' || i.standsMm3 === undefined) return null;
+  const needs = i.standsMm3 < splitterDefaults.wayUp.leastMm3 ? 'without support' : `with about ${(i.standsMm3 / 1000).toFixed(1)} cm³ of support`;
+  if (i.shell) return `cut flat by one plane, to print on that face with the dome up, ${needs}${i.shell.unevenMm > 1 ? `. Its edge is not flat (up to ${Math.round(i.shell.unevenMm)} mm off), so ${(i.shell.biteMm2 / 100).toFixed(0)} cm² of the body comes off with it` : ''}`;
+  return `cut flat${i.turned ? ', turned at the joint' : ' at the joint'} so that it prints standing on that face ${needs}`;
+}
+/** Why a large area of colour is not cut flat. */
+const notFlatWords = (i: PlanItemData): string => (i.notFlat ? `. Not cut flat: its edge is up to ${Math.round(i.notFlat.unevenMm)} mm off flat, and one plane would take ${(i.notFlat.biteMm2 / 100).toFixed(0)} cm² of the body with it` : '');
+/** Limbs, a shell and the straight cut: cut flat along a plane. Pegs join them, as one setting for all of them. */
+export const flatCut = (i: Pick<PlanItemData, 'kind' | 'plane'>): boolean => i.kind !== 'colour' || !!i.plane;
+/** A part of the plan can be changed by clicks: an area of colour that is in the plan. A flat cut goes where its plane is. */
+export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && i.on && !!i.object;
 
 /**
  * Plans the split of the model: rough places on the model as opened are made smooth first (one step, undone again if the plan is
@@ -1341,7 +1351,7 @@ export function editPlanItem(index: number): number {
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || get().busy) throw new Error('The plan cannot be changed now.');
   if (plan.edit) throw new Error(plan.edit.index === index ? 'This part is being changed already.' : 'Another part of the plan is being changed: keep or cancel that first.');
-  if (!changeable(item)) throw new Error(item.kind === 'colour' ? 'Take this part into the plan first.' : 'A flat cut goes where its joint is: it cannot be changed by clicks. Take it out of the plan instead.');
+  if (!changeable(item)) throw new Error(!flatCut(item) ? 'Take this part into the plan first.' : 'A flat cut goes where its plane is: it cannot be changed by clicks. Take it out of the plan instead.');
   const mine = ++editNo;
   set({ plan: { ...plan, edit: { index, ops: [], steps: 0, objects: shownObjects(plan) } } });
   void queueEdit((e) => ({ index: e.index, ops: [] }));
@@ -1448,35 +1458,7 @@ export async function cutPlan(most?: number): Promise<void> {
         if (me !== session) return;
         if (!at) throw new Error('It is no longer there.');
         if (item.plane) {
-          // A limb that comes out of another colour: along that edge, as it is, so that the two faces mate. Pegs join it again.
-          if (item.seam === 'colour') {
-            let cut = false;
-            try {
-              await make({ part: at, object: item.object }, 0);
-              if (me !== session) return;
-              done(at, true);
-              cut = true;
-            } catch (e) {
-              if (me !== session) return;
-              if (stops(e)) throw e;
-              // It cannot be cut there: flat at the joint, below.
-            }
-            // More than the limb and the rest: crumbs where its edge meets a part cut before. Taken back, and cut flat at the joint.
-            if (cut && get().now.parts.filter((p) => p.key.startsWith(`${at}.`)).length > 2) {
-              takeBack();
-              set({ future: [] });
-              cut = false;
-            }
-            if (cut) {
-              if (tooMany(name)) continue;
-              if (item.name) renamePart(`${at}.1`, item.name);
-              const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = fresh.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), fresh[0]!);
-              made.push(...fresh.filter((p) => p !== rest).map((p) => p.key));
-              if (plan.pegs) pegged = true;
-              continue;
-            }
-          }
-          // A limb: flat along its joint, through that place only, so that its edge is clean. Pegs join it again.
+          // A limb or a shell: flat along its plane, through that place only, so that its edge is clean and it stands on that face to print. Pegs join it again.
           const place = await ask((a) => a.limbPlace(at, item.plane!));
           if (me !== session) return;
           const was = new Set(get().now.parts.map((p) => p.key));

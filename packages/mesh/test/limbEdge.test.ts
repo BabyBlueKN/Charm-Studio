@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { connect, cutObject, limbAtColour, loadEngine, planCuts, triangleArea, type Engine, type Plane, type Vec3 } from '../src';
+import { connect, cutObject, limbAtColour, loadEngine, triangleArea, type Engine, type Plane, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -85,17 +85,5 @@ describe('a limb that comes out of another colour', () => {
     expect(arm[0]!.volumeMm3).toBeGreaterThan(0.98 * rod);
     expect(arm[0]!.volumeMm3).toBeLessThan(1.3 * rod);
     expect(parts[0]!.volumeMm3 + parts[1]!.volumeMm3).toBeCloseTo(30 * 30 * 60 + rod, -2);
-  });
-
-  it('is planned with a seam that shows less than the flat cut in the open', () => {
-    const { part, paint, limb } = figure('opening'), found = limbAtColour(part, paint, limb, sizes)!;
-    const plan = { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit, ...splitterDefaults.partPlan, leastSavedMm3: 0, leastSavedShare: 0 }, plate = { widthMm: 256, depthMm: 256, heightMm: 256 };
-    const flat = planCuts(engine, part, plate, plan, paint, [{ kind: 'limb', name: 'Arm', triangles: limb.triangles, plane: JOINT }]).ideas.find((i) => i.kind === 'limb')!;
-    const edge = planCuts(engine, part, plate, plan, paint, [{ kind: 'limb', name: 'Arm', triangles: found.triangles, plane: JOINT, atEdge: true }]).ideas.find((i) => i.kind === 'limb')!;
-    expect(flat.atEdge).toBeUndefined();
-    expect(edge.atEdge).toBe(true);
-    expect(edge.triangles).toBe(found.triangles);
-    // The longer seam along the colours counts less than the shorter one through the arm.
-    expect(edge.gainMm3).toBeGreaterThan(flat.gainMm3);
   });
 });
