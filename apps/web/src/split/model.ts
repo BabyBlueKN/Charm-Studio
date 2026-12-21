@@ -1461,6 +1461,12 @@ export async function cutPlan(most?: number): Promise<void> {
               if (stops(e)) throw e;
               // It cannot be cut there: flat at the joint, below.
             }
+            // More than the limb and the rest: crumbs where its edge meets a part cut before. Taken back, and cut flat at the joint.
+            if (cut && get().now.parts.filter((p) => p.key.startsWith(`${at}.`)).length > 2) {
+              takeBack();
+              set({ future: [] });
+              cut = false;
+            }
             if (cut) {
               if (tooMany(name)) continue;
               if (item.name) renamePart(`${at}.1`, item.name);

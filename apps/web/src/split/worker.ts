@@ -667,7 +667,7 @@ const api = {
 
   /**
    * The parts that are worth cutting off a part for printing, in the order they are to be cut: areas of colours such as eyes first, then
-   * limbs at their joints, then large areas such as a shell. Each with why, and all of them coloured on the part.
+   * large areas such as a shell, then limbs at their joints. Each with why, and all of them coloured on the part.
    */
   async plan(key: string, plate: PlateBox, most: number): Promise<PlanData> {
     const engine = await ready(), mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
@@ -697,10 +697,11 @@ const api = {
       const edge = paint && limbAtColour(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm });
       candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles: edge ? edge.triangles : l.triangles, plane: l.plane, ...(edge && { atEdge: true }), ...(pair && { pair }) });
     }
-    // The order of cutting, which is also the order the plan gives a triangle in two of them to the first: small areas of colour, limbs,
-    // large areas, and last a straight cut through what is left.
+    // The order of cutting, which is also the order the plan gives a triangle in two of them to the first: small areas of colour, large
+    // areas such as a shell, limbs, and last a straight cut through what is left. A shell comes off the part it was planned on whole: cut
+    // after the limbs that go into it, it came apart in pieces.
     const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += triangleArea(mesh.positions, mesh.indices, t); }); return a; };
-    const rank = (i: { kind: string; triangles?: Uint8Array }): number => (i.kind === 'plane' ? 3 : i.kind === 'colour' && areaOf(i.triangles) < D.partPlan.smallShare * total ? 0 : i.kind === 'limb' ? 1 : 2);
+    const rank = (i: { kind: string; triangles?: Uint8Array }): number => (i.kind === 'plane' ? 3 : i.kind === 'colour' && areaOf(i.triangles) < D.partPlan.smallShare * total ? 0 : i.kind === 'limb' ? 2 : 1);
     nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'));
     const ranks = new Map(candidates.map((c) => [c, rank(c)]));
     candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
@@ -721,6 +722,18 @@ const api = {
     }
     const order = new Map(ideas.map((i, k) => [i, k]));
     const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
+    // A limb cut where it goes into another colour leaves out what a part cut before it takes, such as the edge of a shell: cut after that
+    // part, it would come off in crumbs.
+    const claimed = new Uint8Array(n);
+    for (const [k, was] of list.entries()) {
+      if (!taken.has(was) || !was.triangles) continue;
+      let i = was;
+      if (i.kind === 'limb' && i.atEdge) {
+        i = list[k] = { ...i, triangles: i.triangles!.map((v, t) => (v && !claimed[t] ? 1 : 0)) };
+        taken.add(i);
+      }
+      i.triangles!.forEach((v, t) => { if (v) claimed[t] = 1; });
+    }
     const items = list.map((i): PlanItemData => {
       let best = -1, most = 0;
       if (paint && i.triangles) {
