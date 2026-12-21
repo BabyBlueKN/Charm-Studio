@@ -171,6 +171,12 @@ export const splitterDefaults = {
    */
   limbEdge: { reach: 3, leastColourShare: 0.6, mostStub: 1, farther: 0.5 },
   /**
+   * A seam drawn by hand, dot by dot (Draw dots): points `stepMm` apart, made smoother `rounds` times; a groove at least `grooveDeg`
+   * sharp costs only 1 - `groove` of the way to follow, and a dot put down within `snapMm` of one moves into it. A closed seam lying
+   * within `flatMm`, or `flatShare` of its width, of a plane is cut flat along that plane. Chosen on a test post, NOT TESTED on prints.
+   */
+  seam: { stepMm: 1, rounds: 12, groove: 0.8, grooveDeg: 40, flatMm: 1.5, flatShare: 0.06, snapMm: 3 },
+  /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
    * leaving the joint counts against it (`stay`), moving in toward the body for it (`inGain`). A shell is cut by one plane fitted to its

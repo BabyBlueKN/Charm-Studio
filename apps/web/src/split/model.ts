@@ -18,7 +18,7 @@ import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, skippedWords } from './clean';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
-import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
+import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
 
 export interface ModelPart {
   key: string;
@@ -74,6 +74,11 @@ export interface ModelState {
   /** The cut being set up; null while the model is only looked at. */
   plane: Plane | null;
   drawing: boolean;
+  /**
+   * A seam being drawn dot by dot on one part (`part`, once the first dot is down): the dots in order, whether the loop is closed,
+   * whether grooves of the model draw the line, and the smooth line as worked out for the dots there are now.
+   */
+  dots: { part: string | null; points: Vec3[]; closed: boolean; groove: boolean; seam: SeamData | null } | null;
   places: PlaceData[] | null;
   /** Places that are not to be cut. */
   kept: number[];
@@ -139,7 +144,7 @@ export interface PlanState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
@@ -409,6 +414,81 @@ export const drawCut = (): void => {
   set({ ...IDLE, drawing: true });
 };
 
+/* ------------------------------------------------------------------ a seam drawn dot by dot */
+
+/** Starts drawing a seam: each click puts a dot on the part, joined to the last one along its skin. */
+export function startDots(): void {
+  if (get().busy) return;
+  asked++;
+  set({ ...IDLE, dots: { part: null, points: [], closed: false, groove: true, seam: null } });
+}
+export function stopDots(): void {
+  if (!get().dots) return;
+  asked++;
+  set({ dots: null, problem: null });
+}
+/** Seams are worked out one after the other; only the answer for the newest dots is shown. */
+let seamTurn = 0;
+function redrawSeam(): void {
+  const d = get().dots, me = session, turn = ++seamTurn;
+  if (!d?.part || d.points.length < 2) return void (d && set({ dots: { ...d, seam: null } }));
+  const { part, points, closed, groove } = d;
+  void ask((a) => a.seam(part, points, closed, groove)).then((seam) => {
+    const now = get().dots;
+    if (me === session && turn === seamTurn && now) set({ dots: { ...now, seam } });
+  }, (e: unknown) => { if (me === session && turn === seamTurn) set({ problem: words(e) }); });
+}
+/** A click on a part while drawing dots: a dot where it meets the skin. */
+async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
+  const d = get().dots, me = session;
+  if (!d) return;
+  if (d.closed) return set({ problem: 'The loop is closed. Take the last dot away to change it, or cut along it.' });
+  if (d.part && d.part !== part) return set({ problem: `The dots are on ${partNamed(get(), get().now.parts.find((p) => p.key === d.part)!)}. Put the next one there too, or start again.` });
+  const at = await ask((a) => a.seamDot(part, from, way, d.groove));
+  const now = get().dots;
+  if (me !== session || !now || !at || (now.part && now.part !== part)) return;
+  set({ selected: part, problem: null, dots: { ...now, part, points: [...now.points, at] } });
+  redrawSeam();
+}
+export function undoDot(): void {
+  const d = get().dots;
+  if (!d?.points.length) return;
+  set({ problem: null, dots: d.closed ? { ...d, closed: false } : { ...d, points: d.points.slice(0, -1), part: d.points.length > 1 ? d.part : null } });
+  redrawSeam();
+}
+/** Joins the last dot back to the first: a loop around the part. */
+export function closeDots(): void {
+  const d = get().dots;
+  if (!d || d.closed) return;
+  if (d.points.length < 3) return set({ problem: 'Put at least three dots around the part before closing the loop.' });
+  set({ problem: null, dots: { ...d, closed: true } });
+  redrawSeam();
+}
+export function followGrooves(on: boolean): void {
+  const d = get().dots;
+  if (!d) return;
+  set({ dots: { ...d, groove: on } });
+  redrawSeam();
+}
+/**
+ * Cuts along the closed loop: flat, along the plane it lies on, through the place the loop goes round. The cut is set up as one drawn
+ * across the model, so it can still be moved, and is cut with Cut here.
+ */
+export async function cutAlongSeam(): Promise<void> {
+  const d = get().dots, me = session;
+  if (!d?.part || !d.seam || get().busy) return;
+  if (!d.seam.closed) return set({ problem: 'Close the loop first: press Enter or Close the loop.' });
+  if (!d.seam.flat || !d.seam.plane) return set({ problem: `This loop bends ${d.seam.unevenMm.toFixed(1)} mm away from flat, so one flat cut cannot follow it. Put the dots closer to one ring around the part, or let them follow a groove.` });
+  const plane = d.seam.plane, part = d.part;
+  asked++;
+  set({ ...IDLE, selected: part, plane });
+  const places = await ask((a) => a.places(part, plane));
+  if (me !== session || get().plane !== plane) return;
+  // The place the loop goes round is cut; others the plane goes through stay.
+  const far = places.map((p) => Math.hypot(p.centre[0] - plane.point[0], p.centre[1] - plane.point[1], p.centre[2] - plane.point[2])), near = far.indexOf(Math.min(...far));
+  set({ places, kept: places.filter((_, i) => i !== near).map((p) => p.id), problem: null });
+}
+
 /** The model a look is running for. */
 let lookingFor = 0;
 async function look(): Promise<void> {
@@ -503,6 +583,7 @@ export function startChoosing(): void {
 export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'drop'): void {
   const s = get();
   if (s.busy) return;
+  if (s.dots) return void addDot(part, from, way).catch((e: unknown) => set({ problem: words(e) }));
   if (s.plan?.edit) return void (part === s.plan.part && planClick(from, way));
   if (s.spots) {
     if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });

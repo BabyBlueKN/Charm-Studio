@@ -26,5 +26,6 @@ export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Conn
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { limbAtColour, type LimbEdge, type LimbEdgeSizes } from './limbEdge';
 export { printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type ShellCut, type Skin } from './flatCut';
+export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';

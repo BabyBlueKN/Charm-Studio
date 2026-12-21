@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut } from '@charm-studio/render';
@@ -9,6 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
+  closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam,
   aim, changeChoice, chooseAt, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
@@ -50,7 +51,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking, plan } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking, plan } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -120,6 +121,22 @@ function View() {
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
   useEffect(() => view.current?.setLooping(!!around), [around]);
+  useEffect(() => view.current?.setDotting(!!dots), [dots]);
+  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed } : null), [dots]);
+  // While drawing dots: Enter closes the loop, Backspace takes the last dot away, Escape stops.
+  useEffect(() => {
+    if (!dots) return;
+    const key = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const act = { Enter: closeDots, Backspace: undoDot, Escape: stopDots }[e.key];
+      if (!act) return;
+      e.preventDefault();
+      act();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [!!dots]); // eslint-disable-line react-hooks/exhaustive-deps
   const planShown = plan && { ...plan.shown, picks: [] };
   useEffect(() => view.current?.setChoice(choice?.part ?? plan?.part ?? null, choice ?? planShown, splitterDefaults.choiceColour), [choice, plan?.shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // Another size or way up: show all of it again.
@@ -387,7 +404,9 @@ function CutSection() {
           <div className="split-ways" role="group" aria-label="Which way to cut">
             {WAY_LIST.map((w) => <button key={w.way} type="button" aria-pressed={way === w} className={way === w ? 'on' : ''} disabled={blocked} data-testid={`model-cut-${w.way}`} onClick={() => aim(WAYS[w.way])}>{w.label}</button>)}
             <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={blocked} data-testid="model-cut-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>
+            <button type="button" aria-pressed={!!s.dots} className={s.dots ? 'on' : ''} disabled={blocked} data-testid="model-cut-dots" onClick={s.dots ? stopDots : startDots}><Spline aria-hidden /> Draw dots</button>
           </div>
+          {s.dots && <DotsPanel />}
           {plane && ends && <NumberField label={way ? way.from : 'Move the cut'} value={two(at)} min={0} max={two(long)} step={0.5} disabled={blocked} testId="model-cut-at" onCommit={(v) => aim(plane.normal, v / long)} />}
           {/* Not the slider of the number: this one moves the cut while it is dragged. */}
           {plane && ends && <input type="range" className="cut-slider" min={0} max={1000} value={Math.round((1000 * at) / long)} aria-label="Move the cut" aria-valuetext={L.len(at, 1)} disabled={blocked} data-testid="model-cut-slide" onChange={(e) => aim(plane.normal, Number(e.target.value) / 1000)} />}
@@ -407,6 +426,23 @@ function CutSection() {
         </>
       )}
     </Section>
+  );
+}
+
+/** Drawing a seam dot by dot, as in a drawing program: the line follows the skin, and grooves when asked, and is made smooth. */
+function DotsPanel() {
+  const L = useLengths(), d = useModel((s) => s.dots)!, busy = useModel((s) => !!s.busy), seam = d.seam, n = d.points.length;
+  return (
+    <div className="dots-panel" data-testid="dots-panel">
+      <p className="hint">{!n ? 'Click on the model to put down dots around the part, where it should come off. Each dot is joined to the last along the surface.' : d.closed ? 'The loop is closed.' : `${n} ${n === 1 ? 'dot' : 'dots'}. Keep clicking around the part, then press Enter or Close the loop. Backspace takes the last dot away.`}</p>
+      <label className="check"><input type="checkbox" checked={d.groove} disabled={busy} data-testid="dots-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves<small>The line snaps into a groove or hem near the dots, so the seam hides there.</small></label>
+      {seam?.closed && <p className={`hint${seam.flat ? '' : ' warn'}`} data-testid="dots-flat">{seam.flat ? `Flat enough to cut along: it lies within ${L.len(seam.unevenMm, 1)} of one plane. ${L.len(seam.lengthMm, 0)} around.` : `This loop bends ${L.len(seam.unevenMm, 1)} away from flat, so one flat cut cannot follow it. Move the dots onto one ring around the part.`}</p>}
+      <div className="split-ways" role="group" aria-label="Dots">
+        <button type="button" disabled={busy || !n} data-testid="dots-undo" onClick={undoDot}><Undo2 aria-hidden /> Take the last dot away</button>
+        <button type="button" disabled={busy || d.closed || n < 3} data-testid="dots-close" onClick={closeDots}><CircleDot aria-hidden /> Close the loop</button>
+      </div>
+      <button type="button" className="btn btn-primary btn-main" disabled={busy || !seam?.closed || !seam.flat} data-testid="dots-use" onClick={() => void cutAlongSeam()}><Scissors aria-hidden /> Cut along the loop</button>
+    </div>
   );
 }
 
