@@ -72,6 +72,7 @@ export interface ObjectCutData {
   unfilled?: number;
   failed?: string | null;
   /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
+  /** Colours that could not be cut out: their place in the list asked for, why, and their colour as painted. */
   skipped?: { index: number; why: string }[];
 }
 /** `room`: the other parts that were changed, by the name they had. */
@@ -414,6 +415,7 @@ const api = {
         ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down } }),
       };
     });
+    // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
     return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
   },
 
