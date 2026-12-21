@@ -28,6 +28,7 @@ async function ready(page: Page) {
 
 /** Open Get ready to print and wait for the verdict and the map; logs how long that took. */
 async function openCheck(page: Page, label: string, verdict: string | RegExp) {
+  await expect(page.getByTestId('rb-way-up')).toBeEnabled();
   const start = Date.now();
   await page.getByTestId('rb-way-up').click();
   const panel = page.getByRole('dialog', { name: 'Get ready to print' });
@@ -132,9 +133,14 @@ test('a 3D model opened from a file is checked too, without the chamfer', async 
   await page.getByTestId('designs-open-input').setInputFiles({ name: 'tee.stl', mimeType: 'model/stl', buffer: Buffer.from(stl) });
   await expect(page.getByText(/guessed millimetres/)).toBeVisible();
   await page.getByTestId('open-shapes').click();
+  // The shapes arrive from their worker a moment later, as a design of their own, with nothing chosen.
+  const roots = () => page.evaluate(() => {
+    const p = (window as unknown as { __charmStudio: { useApp: { getState(): { project: { rootIds: string[]; nodes: Record<string, { kind: string }> } } } } }).__charmStudio.useApp.getState().project;
+    return p.rootIds.map((id) => p.nodes[id]!.kind);
+  });
+  await expect.poll(roots, { timeout: 60_000 }).toEqual(['mesh']);
   await page.evaluate(async () => {
     const cs = (window as unknown as { __charmStudio: Studio }).__charmStudio;
-    await cs.kernel.whenIdle();
     cs.actions.setSelection([cs.useApp.getState().project.rootIds[0]!]);
     await cs.kernel.whenIdle();
   });
