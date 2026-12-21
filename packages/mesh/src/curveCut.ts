@@ -7,6 +7,9 @@
  *
  * The wall is what a cone with its point on the loop, opening downward, sweeps out as it goes round the loop: every point of it then
  * lies under the loop at that slope, whatever outline the loop has, and where the cones do not reach the floor is left.
+ * How wide each cone is, is evened out along the loop, so that the cone under a high point of the loop does not stand out of the wall
+ * beside it as a round bite. An evened wall is more upright where the loop climbs; where the skin under the loop leans in further
+ * than that, the piece does not come free, and the cut is made again with every cone as wide as its own point allows.
  *
  * The tool that cuts is a closed solid: the floor, the wall up to the loop, a low collar straight up from the loop so that the tool
  * comes out of the skin, and a lid that rises inward from the collar. Floor and wall divide the part; collar and lid only close the
@@ -38,9 +41,23 @@ export interface CurveCutSizes {
   /** The tool follows the loop in steps of this length, mm, and in no more than `mostSteps`: a drawn line that zigzags along small triangles is evened out to it. */
   stepMm: number;
   mostSteps: number;
+  /**
+   * How far in the wall reaches at the floor may change along the loop, mm per mm: under 1, and the smaller, the more evenly the edge
+   * of the floor runs. At 1 the cone under a high point of the loop is so much wider than the one beside it that it stands out of the
+   * wall as a round bite.
+   */
+  evenIn: number;
+  /**
+   * Under a point of the loop the wall comes no nearer to any lower point of the loop than this share of how far the two lie apart,
+   * seen along the cut: under 1. At 1 the wall under a point where the loop climbs touches the loop below it; the smaller, the more
+   * upright the wall there, and the nearer it runs to the skin the loop climbs.
+   */
+  clearIn: number;
+  /** The slope of the wall is evened out over this length along the loop, mm. */
+  evenMm: number;
 }
 
-export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240 };
+export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3 };
 
 export interface CurveCutPart {
   mesh: TriMesh & { source: Int32Array };
@@ -63,6 +80,8 @@ export interface CurveCut {
   wallMm2: number;
   /** How far the seam on the skin lies from the loop as drawn, at most, mm. */
   seamOffMm: number;
+  /** The wall was evened out along the loop; false: the piece only came free with the wall as steep as each point of the loop allows, and the face may have bites where the loop climbs. */
+  even: boolean;
   gates: GateReport;
 }
 
@@ -77,7 +96,7 @@ const LEAST_STEPS = 64;
 /** What is left over smaller than this is no part, mm3. */
 const CRUMB_MM3 = 1e-3;
 /** Corners round a cone. */
-const ROUND = 32;
+const ROUND = 48;
 const FLOOR = 0, WALL = 1, LID = 2;
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -120,7 +139,7 @@ function roomIn(b: readonly [number, number][]): number {
  * The cutting tool for a loop, `way` pointing to the side that comes off. Throws when the loop, seen along `way`, crosses itself, or
  * leaves no floor.
  */
-function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, sizes: CurveCutSizes): Tool {
+function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, sizes: CurveCutSizes, even: boolean): Tool {
   const c: Vec3 = [0, 0, 0];
   for (const q of drawn) for (let k = 0; k < 3; k++) c[k]! += q[k]! / drawn.length;
   const e: Vec3 = Math.abs(way[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0], u = unit(cross(way, e)), v = cross(way, u);
@@ -153,11 +172,38 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
     }
     return most;
   };
-  const down = at.map((q, i) => Math.max(STEEPEST, Math.min(lean, (sizes.mostIn * room) / (q[2] + HAIR_MM - floor), fits(i, q[2], -1)))), up = at.map((_, i) => Math.max(STEEPEST, Math.min(1, fits(i, lift[i]! - sizes.collarMm, 1))));
+  // The wall, as steep as each point of the loop allows on its own. At any height its outline is then the loop's less a disc round
+  // every point of the loop above that height, as wide as the cone there is, and where the loop climbs the discs differ by as much as
+  // their points lie apart: the larger one reaches the smaller one's point, and the face has a round bite there, down to the loop.
+  const deep = at.map((q) => q[2] + HAIR_MM - floor), plain = at.map((q, i) => Math.max(STEEPEST, Math.min(lean, (sizes.mostIn * room) / deep[i]!, fits(i, q[2], -1))));
+  // Evened out: a disc stays `clearIn` of the way short of every lower point of the loop at that point's height, which makes a cone
+  // steeper, and at the floor two discs differ by `evenIn` of how far they lie apart at most, which takes the reach of a cone back to
+  // that of its neighbours. And from one cone to the next the slope changes little by little: each takes the steepest slope within
+  // `evenMm` along the loop, and then the mean of those within the same length, half of it at a time. That has no corner in it, which
+  // would stand in the wall as a crease from the loop to the floor. A cone only gets steeper by any of this, so the wall still prints.
+  const evened = (): number[] => {
+    const share = (q: number): number => Math.min(1, Math.max(0, q)), arc = [0];
+    for (let i = 0; i < n; i++) arc.push(arc[i]! + away(i, (i + 1) % n));
+    const most = at.map((q, i) => Math.max(STEEPEST, Math.min(plain[i]!, share(sizes.clearIn) * fits(i, q[2], -1))) * deep[i]!);
+    const reach = most.map((r, i) => most.reduce((m, t, j) => Math.min(m, t + share(sizes.evenIn) * away(i, j)), r));
+    const within = (i: number, j: number, mm: number): boolean => { const d = Math.abs(arc[i]! - arc[j]!); return Math.min(d, arc[n]! - d) <= mm; };
+    const over = (of: number[], mm: number, how: (near: number[]) => number): number[] => of.map((_, i) => how(of.filter((__, j) => within(i, j, mm))));
+    const mean = (near: number[]): number => near.reduce((a, b) => a + b, 0) / near.length, half = Math.max(0, sizes.evenMm) / 2;
+    return over(over(over(reach.map((r, i) => r / deep[i]!), 2 * half, (near) => Math.min(...near)), half, mean), half, mean).map((q) => Math.max(STEEPEST, q));
+  };
+  const down = even ? evened() : plain, up = at.map((_, i) => Math.max(STEEPEST, Math.min(1, fits(i, lift[i]! - sizes.collarMm, 1))));
   // From one point of the loop to the next both cones lean alike, the steeper way: what they sweep out between them is then no wider than either.
-  const swept = (from: number[], to: number, slope: number[]): Manifold => own(engine.Manifold.union(at.map((q, i) => {
+  // The cones of an evened wall are steep where the loop climbs, and a steep cone leaves a sheet thinner than a hair standing between
+  // itself and the side of the tool, which is that hair wider than the loop. So an evened wall is taken straight down outside the tool
+  // as well, from as far under the loop as it lies outside it: what is left of the sheet is a strip that leans like any wall.
+  const outside = at.map((q, i): [number, number] => {
+    const a = at[(i - 1 + n) % n]!, b = at[(i + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [q[0] + (2 * OUT_MM * (b[1] - a[1])) / l, q[1] - (2 * OUT_MM * (b[0] - a[0])) / l];
+  });
+  const curtain = (i: number, from: number, to: number): Vec3[] => [[...outside[i]!, from - 2 * OUT_MM], [...outside[i]!, to]];
+  const swept = (from: number[], to: number, slope: number[], closed: boolean): Manifold => own(engine.Manifold.union(at.map((q, i) => {
     const j = (i + 1) % n, s = Math.min(slope[i]!, slope[j]!);
-    return own(engine.Manifold.hull([...cone(q, from[i]!, to, s), ...cone(at[j]!, from[j]!, to, s)]));
+    return own(engine.Manifold.hull([...cone(q, from[i]!, to, s), ...cone(at[j]!, from[j]!, to, s), ...(closed ? [...curtain(i, from[i]!, to), ...curtain(j, from[j]!, to)] : [])]));
   })));
   let prism: Manifold;
   try {
@@ -166,7 +212,7 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
   } finally {
     outline.delete();
   }
-  const local = own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), swept(at.map((q) => q[2] + HAIR_MM), floor - 1, down), swept(lift, top + 1, up)]));
+  const local = own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), swept(at.map((q) => q[2] + HAIR_MM), floor - 1, down, even), swept(lift, top + 1, up, false)]));
   const shape = own(local.transform([...u, 0, ...v, 0, ...way, 0, ...c, 1])), m = shape.getMesh64(), p = m.vertProperties, x = m.triVerts, kind = new Uint8Array(x.length / 3), floorAt: Vec3 = [0, 0, 0];
   if (m.numProp !== 3 || !(shape.volume() > 0) || shape.decompose().map(own).length !== 1) throw new MeshError('cut-failed', 'The cut along this loop could not be built. Draw the loop a little differently.');
   let floorMm2 = 0, wallMm2 = 0;
@@ -257,7 +303,7 @@ function evenly(loop: readonly Vec3[], stepMm: number, most: number): Vec3[] {
   return points;
 }
 
-interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number }
+interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; even: boolean }
 
 /**
  * Cuts `mesh` along the closed `loop`, which lies on its skin. The side that comes off is the one `toward` points to; without it, the
@@ -281,9 +327,9 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     // Every crumb is kept: its skin has to end up on one of the two parts.
     const pieces = (m: Manifold): Manifold[] => m.decompose().map(own);
     const why: { first: MeshError | null } = { first: null };
-    const attempt = (way: Vec3): Tried | null => {
+    const attemptAs = (way: Vec3, even: boolean): Tried | null => {
       try {
-        const tool = toolFor(engine, own, points, way, sizes), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
+        const tool = toolFor(engine, own, points, way, sizes, even), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
         const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
         const within = pieces(inside), beside = pieces(outside), plug = within.filter(floored), body = beside.filter(floored);
         if (!plug.length) throw new MeshError('misses-model', 'This loop does not go round any material.');
@@ -308,13 +354,16 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
         // The seam is the loop that was drawn.
         const piece = read(taken, originalId), seamOffMm = seamOff(piece, points);
         if (!(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
-        return { piece, rest, tool, way, seamOffMm };
+        return { piece, rest, tool, way, seamOffMm, even };
       } catch (e) {
         if (!(e instanceof MeshError) || isFatal(e)) throw e;
-        why.first ??= e;
+        if (!even) why.first ??= e;
         return null;
       }
     };
+    // With the wall evened out; and where the piece does not come free like that, because the skin under the loop leans in further than
+    // an evened wall, with the wall as steep as each point allows.
+    const attempt = (way: Vec3): Tried | null => attemptAs(way, true) ?? attemptAs(way, false);
     let best = attempt(first);
     // The other side, when this one would not come off, or is the larger and nobody asked for it.
     if (!toward && (!best || volume(best.piece) > 0.5 * home.volume)) {
@@ -328,6 +377,6 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Draw the loop a little differently and try again.`);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, gates };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, even: best.even, gates };
   });
 }

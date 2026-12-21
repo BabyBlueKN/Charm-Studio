@@ -122,6 +122,57 @@ describe('a cut along a loop that is not flat', () => {
     expect(cut.parts[0].volumeMm3).toBeGreaterThan(25 * 0.95 * Math.abs(outline.reduce((s, q, i) => s + (q[0] * outline[(i + 1) % 120]![1] - q[1] * outline[(i + 1) % 120]![0]) / 2, 0)));
   });
 
+  it('makes an even wall under a loop that climbs steeply: no bite in the edge of the floor, no comb of creases', () => {
+    // Round a post at 30 mm, but over 60 degrees of the way round the loop climbs 12 mm and comes down again.
+    const R = 12, M = engine.Manifold, post = meshOf(M.cylinder(70, R, R, 96).refineToLength(1.5));
+    const loop = Array.from({ length: 180 }, (_, i): Vec3 => { const a = (Math.PI * i) / 90, t = Math.abs(2 * i - 180) / 30; return [R * Math.cos(a), R * Math.sin(a), 30 + (t < 1 ? 6 + 6 * Math.cos(Math.PI * t) : 0)]; });
+    const cut = cutAlongLoop(engine, post, loop, CURVE_CUT_SIZES, [0, 0, 1], true), { positions: p, indices: x, source } = cut.parts[0].mesh;
+    expect(cut.gates.passed).toBe(true);
+    expect(cut.even).toBe(true);
+    expect(cut.seamOffMm).toBeLessThan(0.3);
+    expect(wayOf(cut.parts[0].mesh, cut.down, { overhangDeg: 50 }).supportMm3).toBeLessThan(1);
+    const corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
+    const faces = Array.from({ length: source.length }, (_, t) => {
+      const [a, b, c] = [0, 1, 2].map((k) => corner(x[3 * t + k]!)) as [Vec3, Vec3, Vec3], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...n);
+      return { n: n.map((q) => q / (l || 1)), mm2: l / 2 };
+    });
+    const floor = (t: number): boolean => source[t]! < 0 && -faces[t]!.n[2]! > 0.9999;
+    // The edge of the floor, as the corner of the floor furthest out in every 5 degrees round the post. Under the climb the cone of
+    // the highest point used to reach 5.4 mm in where the wall beside it reached 1 mm: a round bite, the edge 6.6 mm from the middle.
+    const edge = new Array<number>(72).fill(0);
+    for (let t = 0; t < source.length; t++) if (floor(t)) for (let k = 0; k < 3; k++) { const q = corner(x[3 * t + k]!), at = Math.floor((Math.atan2(q[1], q[0]) / Math.PI + 2) * 36) % 72; edge[at] = Math.max(edge[at]!, Math.hypot(q[0], q[1])); }
+    const filled = edge.filter((r) => r > 0);
+    expect(filled.length).toBeGreaterThan(60);
+    expect(Math.min(...filled)).toBeGreaterThan(9.5);
+    expect(cut.floorMm2).toBeGreaterThan(365);
+    // Creases of more than 10 degrees between two faces of the wall, 0.7 mm and more from the loop: there were 35 mm of them, where
+    // the cones of one stretch of the loop were made to lean alike, stretch by stretch.
+    const far = (q: Vec3): number => Math.min(...loop.map((a, i) => { const b = loop[(i + 1) % loop.length]!, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], r = [q[0] - a[0], q[1] - a[1], q[2] - a[2]], f = Math.max(0, Math.min(1, (r[0]! * d[0]! + r[1]! * d[1]! + r[2]! * d[2]!) / (d[0]! ** 2 + d[1]! ** 2 + d[2]! ** 2))); return Math.hypot(r[0]! - f * d[0]!, r[1]! - f * d[1]!, r[2]! - f * d[2]!); }));
+    const name = (q: Vec3): string => q.map((c) => Math.round(c * 1e4)).join(','), sides = new Map<string, { t: number[]; a: Vec3; b: Vec3 }>();
+    for (let t = 0; t < source.length; t++) {
+      if (source[t]! >= 0 || floor(t) || faces[t]!.mm2 < 1e-4) continue;
+      for (let k = 0; k < 3; k++) {
+        const a = corner(x[3 * t + k]!), b = corner(x[3 * t + ((k + 1) % 3)]!), key = [name(a), name(b)].sort().join(' ');
+        if (!sides.has(key)) sides.set(key, { t: [], a, b });
+        sides.get(key)!.t.push(t);
+      }
+    }
+    let creased = 0;
+    for (const { t, a, b } of sides.values()) {
+      if (t.length !== 2 || Math.min(far(a), far(b)) < 0.7) continue;
+      const m = faces[t[0]!]!.n, o = faces[t[1]!]!.n;
+      if (m[0]! * o[0]! + m[1]! * o[1]! + m[2]! * o[2]! < Math.cos(Math.PI / 18)) creased += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    }
+    expect(creased).toBeLessThan(5);
+    // Where the floor lies askew under the climb, the skin under the loop leans in further than an even wall: the piece still comes
+    // off, with the wall as it was.
+    const askew = cutAlongLoop(engine, post, loop, CURVE_CUT_SIZES, [0, 0, 1]);
+    expect(askew.gates.passed).toBe(true);
+    expect(askew.even).toBe(false);
+    expect(askew.seamOffMm).toBeLessThan(0.3);
+  });
+
   it('refuses where the part is too thin behind the loop for a flat face', () => {
     // A post on a plate 0.6 mm thick: a floor 1 mm under the loop would lie under the plate.
     const M = engine.Manifold, model = meshOf(M.union([M.cube([60, 60, 0.6], true), M.cylinder(20, 8, 8, 64)]).refineToLength(1.5));

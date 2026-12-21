@@ -193,9 +193,13 @@ export const splitterDefaults = {
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
    * lowest point of the seam, at least `leastFloorMm2`; the piece stands on that floor without support. The seam is followed in steps
    * of `stepMm`, `mostSteps` at most; the tool reaches `collarMm` out of the skin; a cut whose seam would lie more than `nearMm` from
-   * the line as drawn is refused. Chosen on a test post and one figure, NOT TESTED on prints.
+   * the line as drawn is refused. The wall is evened out where the seam climbs: how far in it reaches at the floor changes by `evenIn`
+   * mm per mm along the seam at most, under a point of the seam it stays `clearIn` of the way short of every lower point of the seam,
+   * and its slope is evened over `evenMm` along the seam (measured on one arm of a 150 mm figure: the deepest bay in the edge of the
+   * floor 4.4 mm before, 1.9 mm with these; at 0.3 for `clearIn`, or 6 mm for `evenMm`, the cut came out of the skin). Where the piece
+   * does not come free with an even wall, it is cut as before. Chosen on a test post and one figure, NOT TESTED on prints.
    */
-  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240 },
+  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3 },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
