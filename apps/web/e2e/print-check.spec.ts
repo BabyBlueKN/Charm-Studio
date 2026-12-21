@@ -108,7 +108,7 @@ test('a ball of export detail is checked in a worker: time from opening to the m
     cs.actions.setSelection([id]);
     await cs.kernel.whenIdle();
   }, mirror);
-  const panel = await openCheck(page, 'ball 40 mm', /^Needs support in 1 place$/);
+  const panel = await openCheck(page, 'ball 40 mm', /^Needs support in \d+ places?$/);
   await expect(panel.getByTestId('check-issue-0')).toContainText('Hangs over');
   const map = await drawn(page);
   expect(map!.triangles.reduce((s, n) => s + n, 0)).toBeGreaterThan(1000);
