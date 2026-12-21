@@ -334,6 +334,23 @@ class ProjectTest(unittest.TestCase):
         self.assertGreater(fitted[3], 0.9)
         self.assertGreater(abs(np.degrees(np.arctan2(direction[0], direction[2]))), 25)
 
+    def test_a_shape_with_no_colours_takes_the_nearest_paint(self):
+        import numpy as np
+        import trimesh
+
+        painted = textured_box()
+        shape = trimesh.creation.box(extents=(2.0, 2.0, 2.0)).subdivide()  # another size, no colours
+        out = self.project.paint_from(shape, painted, size=256)
+        self.assertEqual(len(out.faces), len(shape.faces))
+        np.testing.assert_allclose(out.bounds, shape.bounds)
+        covered, position, _ = self.project.texels(out, 256)
+        colours = self.project.base_texture(out).reshape(-1, 3)[covered.reshape(-1)]
+        source = self.project.base_texture(painted)
+        # Every colour on the new shape is one of the painted model's colours.
+        palette = np.unique((source.reshape(-1, 3) * 255).round(), axis=0)
+        found = np.unique((colours * 255).round(), axis=0)
+        self.assertTrue(all((np.abs(palette - c).sum(1) < 2).any() for c in found))
+
     def test_thin_lines_go_and_wide_dark_areas_stay(self):
         import numpy as np
 

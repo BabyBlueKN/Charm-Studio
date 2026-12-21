@@ -9,6 +9,9 @@ D3_REV=9429fd8
 cd "$CMP"
 [ -d Direct3D-V3 ] || git clone -q https://github.com/DreamTechAI/Direct3D-V3.git
 git -C Direct3D-V3 checkout -q "$D3_REV"
+# transformers 5 calls DINOv3's position embedding rotary_emb; Direct3D-V3 was written for rope_embeddings.
+sed -i 's/positions = backbone.rope_embeddings(image)/positions = backbone.rope_embeddings(image) if hasattr(backbone, "rope_embeddings") else backbone.rotary_emb(image)/' \
+  Direct3D-V3/direct3d/models/image_encoder.py
 [ -d VecShape ] || git clone -q https://github.com/DreamTechAI/VecShape.git
 log "packages"
 pip install -q "transformers>=4.57" "diffusers>=0.41.0" "accelerate>=0.26" pyfqmr "scikit-image>=0.22,<0.27" einops safetensors

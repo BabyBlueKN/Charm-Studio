@@ -284,10 +284,12 @@ def base_texture(mesh):
     return np.asarray(image.convert("RGB"), np.float64) / 255
 
 
-def project_views(mesh, views: dict, size: int | None = None, lines: bool = False) -> dict:
+def project_views(mesh, views: dict, size: int | None = None, lines: bool = False, smooth: bool = True) -> dict:
     """Lays the pictures in `views` (name -> RGBA float image 0..1; "front" needed) onto the
     mesh's texture. Changes mesh.visual in place; returns a report. Thin dark drawn lines are
-    taken out first unless `lines` (see without_lines)."""
+    taken out first unless `lines` (see without_lines). `smooth` runs a median filter over the
+    texture; leave it off for a texture made by paint_from, whose neighbouring squares belong to
+    unrelated triangles."""
     from PIL import Image
     from scipy import ndimage
 
@@ -422,7 +424,7 @@ def project_views(mesh, views: dict, size: int | None = None, lines: bool = Fals
     # blends at a distance do not pull in the old paint or black between UV islands.
     _, (ri, ci) = ndimage.distance_transform_edt(~covered, return_indices=True)
     out[~covered] = out[ri, ci][~covered]
-    if not lines:
+    if not lines and smooth:
         # A printer (and the 3D Editor) gives each triangle the colour at its centre, so a line a
         # few texels wide in the paint becomes a row of dark triangles; a 5-texel median removes
         # such lines (also those the paint model drew) and keeps the colour areas.
@@ -495,6 +497,62 @@ def split_where_colours_change(mesh, limit: int = 1_200_000, rounds: int = 3, ch
     return mesh
 
 
+def paint_from(shape, painted, size: int = 4096, cell: int = 6):
+    """`shape` (a mesh with no colours, such as Direct3D-V3's) with a texture holding, for each
+    triangle, the colour of the nearest surface of `painted` (another model of the same picture,
+    such as TRELLIS.2's): a starting paint for project_views. The two are lined up by their
+    bounding boxes. Each triangle gets its own small square of the texture (two triangles per
+    `cell`-texel square), so no UV unwrapping is needed: the 3D Editor and a printer give each
+    triangle one colour anyway. Returns the textured mesh (corners are no longer shared)."""
+    import trimesh
+    from PIL import Image
+    from scipy.spatial import cKDTree
+
+    faces = np.asarray(shape.faces)
+    columns = size // cell
+    if len(faces) > 2 * columns * columns:
+        raise ValueError("Too many triangles for one texture: lower the triangle count")
+
+    def lined_up(mesh, points):
+        low, high = mesh.bounds
+        return (points - (low + high) / 2) / (high - low)[1]
+
+    covered, position, _ = texels(painted, base_texture(painted).shape[0])
+    colours = base_texture(painted).reshape(-1, 3)[covered.reshape(-1)]
+    tree = cKDTree(lined_up(painted, position))
+    centres = shape.vertices[faces].mean(1)
+    _, nearest = tree.query(lined_up(shape, centres), workers=-1)
+    face_colour = colours[nearest]
+
+    index = np.arange(len(faces))
+    square, upper = index // 2, index % 2
+    x0 = (square % columns) * cell
+    y0 = (square // columns) * cell
+    inset = 0.5
+    lo, hi = inset, cell - inset
+    # Lower-left triangle of the square, or upper-right; pixel corners, then to UV (v up).
+    corners_a = np.array([[lo, hi - 1], [hi - 1, lo], [lo, lo]])
+    corners_b = np.array([[hi, lo + 1], [lo + 1, hi], [hi, hi]])
+    px = np.where(upper[:, None, None] == 1, corners_b[None], corners_a[None]) + np.stack([x0, y0], -1)[:, None, :]
+    uv = np.stack([px[..., 0] / size, 1 - px[..., 1] / size], -1).reshape(-1, 2)
+    vertices = shape.vertices[faces].reshape(-1, 3)
+    # Keep the smooth shading of the shared corners (split corners alone shade as flat facets).
+    normals = np.asarray(shape.vertex_normals)[faces].reshape(-1, 3)
+    out = trimesh.Trimesh(vertices, np.arange(len(faces) * 3).reshape(-1, 3), vertex_normals=normals, process=False)
+    # Fill squares: each triangle paints the texels whose centres it holds.
+    image = np.zeros((size, size, 3))
+    for k in range(cell):
+        for j in range(cell):
+            upper_texel = (j + 0.5) + (k + 0.5) > cell
+            chosen = upper == int(upper_texel)
+            image[y0[chosen] + k, x0[chosen] + j] = face_colour[chosen]
+    from trimesh.visual.material import PBRMaterial
+    from trimesh.visual.texture import TextureVisuals
+    out.visual = TextureVisuals(uv=uv, material=PBRMaterial(
+        baseColorTexture=Image.fromarray((image * 255).round().astype(np.uint8)), metallicFactor=0.0, roughnessFactor=0.9))
+    return out
+
+
 def set_texture(mesh, image):
     """The new colours as a plain, matte material (the generated metal look made the colours dark)."""
     from trimesh.visual.material import PBRMaterial
@@ -538,13 +596,16 @@ def main(argv=None):
         parser.add_argument("--" + name)
     parser.add_argument("--lines", action="store_true", help="keep the picture's thin drawn lines")
     parser.add_argument("--no-split", action="store_true", help="keep the triangles as they are")
+    parser.add_argument("--paint-from", help="a coloured model of the same picture, for a model with no colours")
     args = parser.parse_args(argv)
     mesh = load_mesh(args.model)
+    if args.paint_from:
+        mesh = paint_from(mesh, load_mesh(args.paint_from))
     views = {"front": to_rgba(Image.open(args.front))}
     for name in ("back", "left", "right"):
         if getattr(args, name):
             views[name] = to_rgba(Image.open(getattr(args, name)))
-    report = project_views(mesh, views, lines=args.lines)
+    report = project_views(mesh, views, lines=args.lines, smooth=not args.paint_from)
     if report["projected"] and not args.no_split:
         began = time.monotonic()
         mesh = split_where_colours_change(mesh)
