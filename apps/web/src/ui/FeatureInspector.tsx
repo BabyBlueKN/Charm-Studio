@@ -6,9 +6,12 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, History, Trash2 } from 'lucide-react';
 import {
   commands,
+  EDGE_SELECTOR_HINTS,
   EDGE_SELECTOR_LABELS,
-  EDGE_SELECTORS,
+  edgeSelectorsFor,
   FEATURE_LABELS,
+  hasFixedPrintPart,
+  rootOf,
   type EdgeSelector,
   type Feature,
   type LoftNode,
@@ -17,7 +20,7 @@ import {
   type SweepNode,
 } from '@charm-studio/document';
 import type { PropertiesResult } from '@charm-studio/kernel/browser';
-import { docStore, toast } from '../state/app';
+import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { openSketchDialog } from '../sketch/SketchDialog';
 import { useSimple } from '../state/uiMode';
@@ -87,9 +90,12 @@ export function SweepSection({ n, locked }: { n: SweepNode; locked: boolean }) {
 function FeatureFields({ n, f, locked }: { n: SceneNode; f: Feature; locked: boolean }) {
   const set = (patch: Partial<Feature>) => tryCommit(() => commands.updateFeature(docStore, n.id, f.id, patch));
   const tid = (k: string) => `feat-${f.kind}-${k}`;
+  // Cookie parts keep the standard's shape and print position: no overhang chamfer for them.
+  const cookie = useApp((s) => !!s.project.nodes[n.id] && hasFixedPrintPart(s.project, rootOf(s.project, n.id)));
   switch (f.kind) {
     case 'fillet':
-    case 'chamfer':
+    case 'chamfer': {
+      const choices = edgeSelectorsFor(f.kind).filter((c) => c !== 'overhang' || !cookie || f.edges === 'overhang');
       return (
         <>
           {f.kind === 'fillet' ? (
@@ -99,12 +105,14 @@ function FeatureFields({ n, f, locked }: { n: SceneNode; f: Feature; locked: boo
           )}
           <label className="field">
             <span className="field-label">Edges</span>
-            <select value={f.edges} disabled={locked} data-testid={tid('edges')} onChange={(e) => act(() => commands.updateFeature(docStore, n.id, f.id, { edges: e.target.value as EdgeSelector } as Partial<Feature>))()}>
-              {EDGE_SELECTORS.map((s) => <option key={s} value={s}>{EDGE_SELECTOR_LABELS[s]}</option>)}
+            <select value={f.edges} disabled={locked} data-testid={tid('edges')} title={EDGE_SELECTOR_HINTS[f.edges]} onChange={(e) => act(() => commands.updateFeature(docStore, n.id, f.id, { edges: e.target.value as EdgeSelector } as Partial<Feature>))()}>
+              {choices.map((c) => <option key={c} value={c} title={EDGE_SELECTOR_HINTS[c]}>{EDGE_SELECTOR_LABELS[c]}</option>)}
             </select>
           </label>
+          {f.edges === 'overhang' && <p className="hint" data-testid={tid('overhang-hint')}>{EDGE_SELECTOR_HINTS.overhang}</p>}
         </>
       );
+    }
     case 'shell':
       return (
         <>

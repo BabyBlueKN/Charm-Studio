@@ -8,7 +8,9 @@
 import {
   assembleWire,
   basicFaceExtrusion,
+  cast,
   genericSweep,
+  getOC,
   loft,
   makeCircle,
   makeFace,
@@ -24,7 +26,9 @@ import {
   type Shape3D,
   type Wire,
 } from 'replicad';
-import type { Feature, LoftNode, SketchNode, SweepNode, EdgeSelector } from '@charm-studio/document';
+import { modelingDefaults } from '@charm-studio/defaults';
+import { FILLET_OVERHANG, type Feature, type LoftNode, type SketchNode, type SweepNode, type EdgeSelector } from '@charm-studio/document';
+import { isWasmFault } from './fault';
 import { reverseLoop, sketchProfile, type Loop, type Segment, type SketchData, type SketchRegion, type Vec2 } from '@charm-studio/sketch';
 
 type V3 = [number, number, number];
@@ -294,7 +298,7 @@ function boundsZ(shape: Shape3D): { min: V3; max: V3 } {
   return { min, max };
 }
 
-function edgeFilter(shape: Shape3D, sel: EdgeSelector) {
+function edgeFilter(shape: Shape3D, sel: Exclude<EdgeSelector, 'overhang'>) {
   if (sel === 'all') return undefined;
   if (sel === 'vertical') return (f: EdgeFinder) => f.inDirection('Z');
   // Edges lying entirely in the top (or bottom) plane of the object's own bounds.
@@ -318,10 +322,148 @@ function hollow(shape: Shape3D, t: number): Shape3D {
   }
 }
 
-function applyOne(shape: Shape3D, f: Feature): Shape3D {
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const safeFree = (x: { delete(): void } | null | undefined) => {
+  try {
+    x?.delete();
+  } catch {
+    /* already freed */
+  }
+};
+
+/** Both ends of an edge and three points between, on its exact curve; null for an edge without one. */
+function edgeSamples(e: Edge): V3[] | null {
+  const oc = getOC();
+  const c = (() => {
+    try {
+      return new oc.BRepAdaptor_Curve(e.wrapped as never);
+    } catch (err) {
+      if (isWasmFault(err)) throw err;
+      return null;
+    }
+  })();
+  if (!c) return null;
+  try {
+    const a = c.FirstParameter(), b = c.LastParameter();
+    return [0, 0.25, 0.5, 0.75, 1].map((t) => {
+      const q = c.Value(a + (b - a) * t);
+      const v: V3 = [q.X(), q.Y(), q.Z()];
+      q.delete();
+      return v;
+    });
+  } finally {
+    c.delete();
+  }
+}
+
+function normalOf(face: Face, at: V3): V3 {
+  const v = face.normalAt(at);
+  try {
+    const [x, y, z] = v.toTuple() as V3;
+    const l = Math.hypot(x, y, z);
+    return l > 0 ? [x / l, y / l, z / l] : [0, 0, 0];
+  } finally {
+    v.delete();
+  }
+}
+
+/**
+ * The overhang edges of a solid lying with `up` (world +Z in the solid's own frame) pointing away
+ * from the plate: every sharp edge between two faces where at least one of them points down more
+ * steeply than `modelingDefaults.overhang.maxDeg` from vertical all along the edge, and that is not
+ * on the plate. The plate is the lowest point of the part's edges: a part resting on a curved point
+ * keeps its lowest edges as they are. The caller owns (and deletes) the edges.
+ */
+export function overhangEdges(shape: Shape3D, up: V3 = [0, 0, 1]): Edge[] {
+  const o = modelingDefaults.overhang;
+  const steep = Math.sin((o.maxDeg * Math.PI) / 180) + 1e-9;
+  const smooth = Math.cos((o.smoothEdgeDeg * Math.PI) / 180);
+  const round = (v: V3) => v.map((c) => c.toFixed(5)).join(',');
+  const byEdge = new Map<string, { edge: Edge; at: V3[]; faces: V3[][] }>();
+  for (const face of shape.faces) {
+    try {
+      const planar = face.geomType === 'PLANE';
+      let flat: V3 | null = null;
+      for (const edge of face.edges) {
+        let kept = false;
+        try {
+          const at = edgeSamples(edge);
+          if (!at) continue;
+          const ends = [round(at[0]!), round(at[4]!)].sort();
+          const key = `${ends[0]}|${ends[1]}|${round(at[2]!)}`;
+          const normals = planar ? at.map(() => (flat ??= normalOf(face, at[2]!))) : at.map((q) => normalOf(face, q));
+          let entry = byEdge.get(key);
+          if (!entry) {
+            entry = { edge, at, faces: [] };
+            byEdge.set(key, entry);
+            kept = true;
+          }
+          entry.faces.push(normals);
+        } finally {
+          if (!kept) safeFree(edge);
+        }
+      }
+    } finally {
+      safeFree(face);
+    }
+  }
+  const entries = [...byEdge.values()];
+  const plate = Math.min(...entries.flatMap((e) => e.at.map((q) => dot(q, up))));
+  const out: Edge[] = [];
+  for (const e of entries) {
+    const [a, b] = e.faces;
+    // Two faces meet at a real edge: a seam inside one face, or a loose edge, is never chamfered.
+    const pick = e.faces.length === 2 && a && b &&
+      (a.every((n) => dot(n, up) < -steep) || b.every((n) => dot(n, up) < -steep)) &&
+      !e.at.every((q) => dot(q, up) <= plate + o.plateToleranceMm) &&
+      dot(a[2]!, b[2]!) < smooth;
+    if (pick) out.push(e.edge);
+    else safeFree(e.edge);
+  }
+  return out;
+}
+
+/** Chamfer exactly these edges with OCCT (material is added in an inside corner, cut from an outside edge). */
+function chamferEdges(shape: Shape3D, d: number, edges: readonly Edge[]): Shape3D {
+  const oc = getOC();
+  const mk = new oc.BRepFilletAPI_MakeChamfer(shape.wrapped as never);
+  try {
+    for (const e of edges) mk.Add(d, e.wrapped as never);
+    const made = mk.Shape();
+    try {
+      return cast(made) as Shape3D;
+    } finally {
+      safeFree(made as { delete(): void });
+    }
+  } finally {
+    mk.delete();
+  }
+}
+
+/** The overhang chamfer: nothing to do (nothing sticks out) leaves the solid as it is. */
+function overhangChamfer(shape: Shape3D, d: number, up: V3): Shape3D {
+  const edges = overhangEdges(shape, up);
+  try {
+    if (!edges.length) return shape;
+    try {
+      return chamferEdges(shape, d, edges);
+    } catch (e) {
+      if (isWasmFault(e)) throw e;
+      throw new Error(`Chamfer of ${d} mm does not fit the edges under the parts that stick out. Use a smaller size.`, { cause: e });
+    }
+  } finally {
+    for (const e of edges) safeFree(e);
+  }
+}
+
+function applyOne(shape: Shape3D, f: Feature, up: V3): Shape3D {
   switch (f.kind) {
     case 'fillet':
     case 'chamfer': {
+      if (f.edges === 'overhang') {
+        if (f.kind === 'fillet') throw new Error(FILLET_OVERHANG);
+        return overhangChamfer(shape, f.distanceMm, up);
+      }
       const filter = edgeFilter(shape, f.edges);
       const r = f.kind === 'fillet' ? f.radiusMm : f.distanceMm;
       try {
@@ -357,13 +499,16 @@ function applyOne(shape: Shape3D, f: Feature): Shape3D {
   }
 }
 
-/** Apply the active features in order. Consumes `shape`; returns the new owned shape. */
-export function applyFeatures(shape: Shape3D, features: readonly Feature[] | undefined): Shape3D {
+/**
+ * Apply the active features in order. Consumes `shape`; returns the new owned shape. `up` is world +Z
+ * in the object's own frame (`localUp`), which the overhang chamfer needs: as the part lies on the plate.
+ */
+export function applyFeatures(shape: Shape3D, features: readonly Feature[] | undefined, up: V3 = [0, 0, 1]): Shape3D {
   let s = shape;
   for (const [i, f] of (features ?? []).entries()) {
     if (f.suppressed) continue;
     try {
-      const next = applyOne(s, f);
+      const next = applyOne(s, f, up);
       if (next !== s) s.delete();
       s = next;
     } catch (e) {

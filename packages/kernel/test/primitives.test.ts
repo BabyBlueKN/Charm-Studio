@@ -18,6 +18,7 @@ const variants: Record<string, PrimitiveParams[]> = {
   torus: [{ majorRadius: 25, minorRadius: 2.5 }],
   wedge: [{ width: 40, depth: 8, height: 12 }],
   polygon: [{ sides: 3, diameter: 30, height: 5 }, { sides: 5, diameter: 17, height: 4 }, { sides: 64, diameter: 40, height: 2 }],
+  teardrop: [{ diameter: 6.5, length: 40, tipAngle: 30 }, { diameter: 25, length: 3, tipAngle: 60 }, { diameter: 3.2, length: 11, tipAngle: 52.5 }],
 };
 
 describe('parametric primitives are exact B-rep solids', () => {

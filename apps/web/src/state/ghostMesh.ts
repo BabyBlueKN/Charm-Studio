@@ -79,5 +79,14 @@ export function primitiveGhost(kind: PrimitiveKind, p: PrimitiveParams): GhostTr
         indices: [0, 1, 2, 3, 5, 4, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 0, 2, 5, 0, 5, 3],
       };
     }
+    case 'teardrop': {
+      const r = g('diameter') / 2, l = g('length'), t = (g('tipAngle') * Math.PI) / 180;
+      // The section counter-clockwise (Y right, Z up): the point, then round the bottom between the two touching points.
+      const s = prism([[0, r + r / Math.sin(t)], ...arc(0, r, r, Math.PI - t, 2 * Math.PI + t, ROUND / 2)], l);
+      // Stood on its end; laid along X by turning the axes round (x → y → z → x), so every triangle still faces out.
+      const positions: number[] = [];
+      for (let i = 0; i < s.positions.length; i += 3) positions.push(s.positions[i + 2]! - l / 2, s.positions[i]!, s.positions[i + 1]!);
+      return { positions, indices: s.indices };
+    }
   }
 }

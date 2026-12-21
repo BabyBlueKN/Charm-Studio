@@ -1,5 +1,5 @@
-import { cleanNumber, eulerDegFromMat4, mat4, quatFromEulerDeg, type Mat4, type Vec3 } from '@charm-studio/core';
-import type { NodeId, Project, Transform } from './types';
+import { cleanNumber, eulerDegFromMat4, mat4, quatFromEulerDeg, vec3, type Mat4, type Vec3 } from '@charm-studio/core';
+import type { NodeId, Project, SceneNode, Transform } from './types';
 
 export const identityTransform = (): Transform => ({
   position: [0, 0, 0],
@@ -73,6 +73,25 @@ export function worldMatrix(project: Project, id: NodeId): number[] {
   let m = mat4.identity();
   for (let i = chain.length - 1; i >= 0; i--) m = mat4.multiply(m, transformToMatrix(chain[i]!));
   return m;
+}
+
+/**
+ * Up (world +Z, away from the plate) in a node's own frame, from its turn and mirroring and those of
+ * the groups it is in. Moving a part does not change it. Unit length, float noise removed.
+ */
+export function localUp(nodes: Readonly<Record<NodeId, SceneNode>>, id: NodeId): Vec3 {
+  const chain: Transform[] = [];
+  for (let cur: NodeId | null = id; cur; ) {
+    const n: SceneNode | undefined = nodes[cur];
+    if (!n) break;
+    chain.push(n.transform);
+    cur = n.parentId;
+  }
+  let up: Vec3 = [0, 0, 1];
+  // world = T_root · … · T_node; undo the outermost first. Translation does not turn a direction.
+  for (let i = chain.length - 1; i >= 0; i--) up = mat4.transformDirection(mat4.invertRigid(transformToMatrix(chain[i]!)), up);
+  const u = vec3.normalize(up);
+  return [cleanNumber(u[0], 12), cleanNumber(u[1], 12), cleanNumber(u[2], 12)];
 }
 
 /** Matrix of the parent frame (identity for top-level nodes). */

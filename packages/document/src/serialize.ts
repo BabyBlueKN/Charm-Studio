@@ -8,7 +8,7 @@ import { CURRENT_SCHEMA_VERSION } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
 import { brimFixed, fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
-import { validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
+import { hasOverhangChamfer, validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
 export const FILE_FORMAT = 'charm-studio-project';
 /** Files saved before the rename to Charm Studio (v1.0.0 and earlier) still open. */
@@ -199,6 +199,8 @@ export const migrations: Record<number, Migration> = {
   22: (raw) => ({ ...raw, schemaVersion: 23 }),
   // Fit records and receiver cuts are optional. No historical fits are inferred.
   23: (raw) => ({ ...raw, schemaVersion: 24 }),
+  // Teardrop holes and the overhang chamfer (W-62c) are new choices. Saved parts keep their shapes and edges.
+  24: (raw) => ({ ...raw, schemaVersion: 25 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -332,6 +334,8 @@ export function validateProject(raw: unknown): Project {
     if (node.ironing !== undefined && !['off', 'topmost', 'top'].includes(node.ironing)) fail('Invalid part ironing');
     if (node.seam !== undefined && !['aligned', 'nearest', 'back', 'random'].includes(node.seam)) fail('Invalid part seam');
     if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
+    // Cookie parts keep the standard's shape: no overhang chamfer on them (schema 25).
+    if (fixedPrintPart(node.kind) && hasOverhangChamfer(node.features)) fail('Invalid overhang chamfer');
     if (node.kind === 'mesh' && node.paint !== undefined) {
       const paint = node.paint;
       if (!paint || !Array.isArray(paint.colours) || !paint.colours.length || paint.colours.length > 16 ||

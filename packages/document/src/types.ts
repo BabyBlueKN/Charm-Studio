@@ -31,7 +31,9 @@ export type PrimitiveKind =
   | 'pyramid'
   | 'torus'
   | 'wedge'
-  | 'polygon';
+  | 'polygon'
+  /** Schema 25: a round hole with a pointed top, lying along local X (W-62c). */
+  | 'teardrop';
 
 export type PrimitiveParams = Record<string, number>;
 
