@@ -139,6 +139,28 @@ describe('overhang chamfer in the document', () => {
     expect(() => parseProject(JSON.stringify(raw))).toThrow(/Invalid overhang chamfer/);
   });
 
+  it('refuses a saved file with an overhang chamfer on any part grouped with a cookie part, as the command does', () => {
+    const s = new DocumentStore(createProject());
+    const [h] = commands.addHandles(s, [{ revision: 'V7.1', at: [0, 0] }]);
+    const b = commands.addPrimitive(s, 'box', { offset: [60, 0, 0] });
+    commands.addFeature(s, b, { ...defaultFeature('chamfer'), distanceMm: 0.75, edges: 'top' } as never);
+    const g = commands.group(s, [h!, b]);
+    // The command refuses an overhang chamfer on the plain child of that group.
+    const f = s.project.nodes[b]!.features![0]!.id;
+    expect(() => commands.updateFeature(s, b, f, { edges: 'overhang' } as never)).toThrow(/Cookie parts/);
+    expect(() => commands.addFeature(s, b, { ...defaultFeature('chamfer'), edges: 'overhang' } as never)).toThrow(/Cookie parts/);
+    // The same chamfer written into the file by hand is refused on open.
+    const raw = JSON.parse(serializeProject(s.project));
+    expect(raw.project.nodes[g].kind).toBe('group');
+    raw.project.nodes[b].features[0].edges = 'overhang';
+    expect(() => parseProject(JSON.stringify(raw))).toThrow(/Invalid overhang chamfer/);
+    // Outside the group the box may carry it.
+    const alone = new DocumentStore(createProject());
+    const box = commands.addPrimitive(alone, 'box');
+    commands.addFeature(alone, box, { ...defaultFeature('chamfer'), distanceMm: 0.75, edges: 'overhang' } as never);
+    expect(() => parseProject(serializeProject(alone.project))).not.toThrow();
+  });
+
   it('knows which way is up in a part: its turn and mirroring and those of its groups, not its place', () => {
     const s = new DocumentStore(createProject());
     const a = commands.addPrimitive(s, 'box');

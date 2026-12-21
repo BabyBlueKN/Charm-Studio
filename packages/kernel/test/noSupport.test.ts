@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, measureArea, measureVolume, type Shape3D } from 'replicad';
 import { commands, createProject, defaultFeature, DocumentStore, localUp, matrixToTransform, primitiveDefs, worldMatrix, type Feature, type NodeId, type PrimitiveNode } from '@charm-studio/document';
-import { applyFeatures, overhangEdges } from '../src/occt/advanced';
+import { applyFeatures, lowestAlong, overhangEdges } from '../src/occt/advanced';
 import { applyTransform, Evaluator } from '../src/occt/evaluator';
 import { buildPrimitive } from '../src/occt/primitives';
 import { setupOCCT } from './helpers';
@@ -258,5 +258,19 @@ describe('teardrop hole', () => {
     s.undo();
     expect((await run()).volume).toBeCloseTo(round.volume!, 6);
     ev.reset();
+  });
+});
+
+describe('overhang chamfer on parts with very many edges', () => {
+  it('finds the lowest point of more than 100k edges without overflowing the stack', () => {
+    const edges = 120_000;
+    const samples: V3[][] = [];
+    for (let i = 0; i < edges; i++) samples.push(Array.from({ length: 5 }, (_, k): V3 => [i, k, 3 + ((i * 7 + k) % 11)]));
+    samples[77_777]![2] = [0, 0, -4.5];
+    // Spreading all 600k points into Math.min is what threw RangeError before.
+    expect(() => Math.min(...samples.flatMap((s) => s.map((q) => q[2])))).toThrow(RangeError);
+    expect(lowestAlong(samples, [0, 0, 1])).toBe(-4.5);
+    expect(lowestAlong(samples, [0, 0, -1])).toBe(-13);
+    expect(lowestAlong([], [0, 0, 1])).toBe(Infinity);
   });
 });

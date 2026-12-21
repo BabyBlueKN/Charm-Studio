@@ -6,7 +6,7 @@
 - A **fillet** refuses Overhang edges with a reason: a rounded edge still ends in a level, flat underside. The choice is not offered for fillets.
 - **Teardrop**: a new basic shape (Add → Basic shapes), a round shape with a pointed top lying along X, point up: diameter 10, length 20, point angle 45° from vertical (30 to 60). It works as a solid or a hole.
 - **Make it a teardrop hole**: a button under Dimensions on a cylinder that is a hole. A round hole lying flat (axis within 1° of level, the way it prints) becomes a teardrop of exactly the same diameter and length, on the same axis and middle, point straight up, in one undo step; only the point above the circle is cut away as well. It is dimmed with the reason for a hole that stands upright (no support needed), is tilted, is oval, has extra shaping, is locked, or is part of a cookie set.
-- Neither fix is offered on cookie parts (stamps, cutters, handles, lock parts); their shape and print position follow the standard. A saved file with an overhang chamfer on one is refused.
+- Neither fix is offered on cookie parts (stamps, cutters, handles, lock parts); their shape and print position follow the standard. A saved file with an overhang chamfer on one, or on any part in a top-level group that holds one, is refused (the same rule as the commands). Finding the overhang edges no longer fails on parts with very many edges (long engraved text).
 - All values are in `modelingDefaults.overhang` (45°, 0.01 mm plate tolerance, 1° smooth edge, 1° level tolerance) and `primitiveDefaults.teardrop`. The assistant's 3D Editor tool knows the teardrop shape.
 - Design format: schema 25. The teardrop shape and the `overhang` edge choice are new; older projects open unchanged.
 
@@ -21,3 +21,9 @@
 - The teardrop shape: exact volume and bounds for the defaults and three other sizes; its placing ghost is closed and the same size.
 - Browser: `advanced.spec.ts` gained one test (passed in both runs): Bevel with Overhang edges leaves a box on the plate as it is and, turned 30°, takes away the exact volume; a teardrop from Add; a cylinder hole shows the button dimmed with the reason while upright, and lying down becomes a teardrop of the same size.
 - Not done: slicing a part with an overhang chamfer or a teardrop hole in Bambu Studio, or printing one. That 45° prints without support is the usual rule of thumb, not measured on the owner's printers. Nobody has looked at the screens yet.
+
+### 2026-12-21 No-support fixes, review round (W-62c)
+
+- Run locally after merging main (#176, #178; main is still schema 24, so this stays schema 25): typecheck clean, lint 0 errors (6 old warnings), document and kernel no-support tests 20 passed.
+- A saved file is now refused when an overhang chamfer is on a plain part grouped with a handle, as the command already refused it; the same box alone keeps it (new test).
+- The lowest point for the plate check is found with a plain loop (`lowestAlong`): 120,000 edges of five points each give the right answer for up and down, where spreading the same points into `Math.min` throws RangeError (new test).

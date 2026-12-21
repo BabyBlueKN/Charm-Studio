@@ -368,6 +368,19 @@ function normalOf(face: Face, at: V3): V3 {
 }
 
 /**
+ * The lowest height of any sample point along `up`. A plain loop: spreading every point into
+ * Math.min overflows the call stack on a part with many edges (long engraved text).
+ */
+export function lowestAlong(samples: ReadonlyArray<ReadonlyArray<V3>>, up: V3): number {
+  let low = Infinity;
+  for (const pts of samples) for (const q of pts) {
+    const h = dot(q, up);
+    if (h < low) low = h;
+  }
+  return low;
+}
+
+/**
  * The overhang edges of a solid lying with `up` (world +Z in the solid's own frame) pointing away
  * from the plate: every sharp edge between two faces where at least one of them points down more
  * steeply than `modelingDefaults.overhang.maxDeg` from vertical all along the edge, and that is not
@@ -418,7 +431,7 @@ export function overhangEdges(shape: Shape3D, up: V3 = [0, 0, 1]): Array<{ edge:
     }
   }
   const entries = [...byEdge.values()];
-  const plate = Math.min(...entries.flatMap((e) => e.at.map((q) => dot(q, up))));
+  const plate = lowestAlong(entries.map((e) => e.at), up);
   const found: Array<{ edge: Edge; concave: boolean; ends: string[] }> = [];
   for (const e of entries) {
     const [a, b] = e.faces;
