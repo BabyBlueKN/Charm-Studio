@@ -1,0 +1,191 @@
+/**
+ * A small thing that lies in the surface, an eye or a mouth, cut straight back as a plug (owner, 2026-12-21, as the KitCut add-on for
+ * Blender cuts a region by its groove): along its own outline, made smooth, straight back along the way it faces to a set depth, with
+ * a flat back. Its side walls are upright and its back is flat, so it prints face up standing on its back with nothing under its
+ * face, and no face of the cut is ragged or stepped. The lower edge of its back is slanted at 45 degrees and the hole in the body has
+ * the same slant: a tapered seat on the flat back, which centres the plug as it is pushed in until its back lies on the floor of the
+ * hole. Above the slant the hole is wider by the gap, except along the edge at the surface, where the two touch so that no gap shows.
+ */
+import type { CrossSection, Manifold } from 'manifold-3d';
+import { checkMesh } from './check';
+import { concat, prepare, read, type Local } from './cut';
+import { isFatal, withSolids, type Engine } from './engine';
+import { checkCut } from './gates';
+import type { ObjectCut } from './object';
+import { neighboursOf } from './regions';
+import { connect, triangleArea, volume } from './topology';
+import { MeshError, type TriMesh, type Vec3 } from './types';
+
+export interface InlaySizes {
+  /** How far the flat back lies behind the lowest point of the thing, mm: tried from the first to the last, the deepest that the body has room for. */
+  depthsMm: readonly number[];
+  /** The lower edge of the back is slanted over this much, mm. */
+  taperMm: number;
+  /** Points along the outline are this far apart, mm: teeth of the triangles smaller than that are smoothed away. */
+  stepMm: number;
+  /** Material that stays behind the hole, mm. */
+  behindMm: number;
+  /** Room between the upright walls of the plug and of its hole, mm; and how far down from the surface the two touch. */
+  gapMm: number;
+  ledgeMm: number;
+  /** The plug is at most this many times as high as its face is wide: what stands out further is no plug. */
+  mostHigh: number;
+}
+export interface InlayCut extends ObjectCut {
+  /** The way out of the body: the plug prints with this up. */
+  way: Vec3;
+  /** Its flat back, mm2; how far that lies behind the lowest point of the face, mm; and the share of the outline's area that the back has. */
+  areaMm2: number;
+  depthMm: number;
+  share: number;
+}
+
+/** The wall of the slant passes this far outside the outline, so that nothing is left standing beside it, mm. */
+const OUT_MM = 0.05;
+
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The longest edge of what is chosen, as corners of the model in order. Null when it has none. */
+function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): Vec3[] | null {
+  const near = neighboursOf(x, p.length / 3), next = new Map<number, number[]>();
+  for (let t = 0; t < chosen.length; t++) if (chosen[t]) for (let k = 0; k < 3; k++) {
+    const o = near[3 * t + k]!;
+    if (o >= 0 && chosen[o]) continue;
+    const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!;
+    next.set(a, [...(next.get(a) ?? []), b]);
+  }
+  let best: Vec3[] | null = null, most = 0;
+  for (const start of [...next.keys()]) {
+    const loop: number[] = [];
+    let v = start;
+    for (let to = next.get(v)?.pop(); to !== undefined; to = next.get(v)?.pop()) {
+      loop.push(v);
+      v = to;
+      if (v === start) break;
+    }
+    if (v !== start || loop.length < 3) continue;
+    const points = loop.map((i): Vec3 => [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!]);
+    let long = 0;
+    points.forEach((q, i) => { const o = points[(i + 1) % points.length]!; long += Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]); });
+    if (long > most) [best, most] = [points, long];
+  }
+  return best;
+}
+
+/**
+ * Cuts what is chosen out as a plug (see the top of this file). Throws when it is no thing that lies in the surface (it faces every
+ * way, or stands out too far), when the body has no room behind it, or when a part would fail its checks: then nothing is cut.
+ * `chosen`: 1 for each triangle of `mesh` that the plug is to have.
+ */
+export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes): InlayCut {
+  const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), { positions: p, indices: x } = model;
+  if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
+  // The way it faces, taken over all of it.
+  const sum: Vec3 = [0, 0, 0];
+  let all = 0;
+  for (let t = 0; t < mine.length; t++) {
+    if (!mine[t]) continue;
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    const n: Vec3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    for (let k = 0; k < 3; k++) sum[k]! += n[k]! / 2;
+    all += Math.hypot(...n) / 2;
+  }
+  const facing = Math.hypot(...sum), raw = outlineOf(model, mine);
+  if (!(facing > 0.3 * all) || !raw) throw new MeshError('bad-pick', 'What was chosen faces every way: it does not lie in the surface, so it cannot be cut straight back.');
+  const w: Vec3 = [sum[0] / facing, sum[1] / facing, sum[2] / facing], e: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c: Vec3 = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], lc = Math.hypot(...c);
+  const u: Vec3 = [c[0] / lc, c[1] / lc, c[2] / lc], v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+  let low = Infinity, top = -Infinity;
+  for (let t = 0; t < mine.length; t++) if (mine[t]) for (let k = 0; k < 3; k++) {
+    const i = 3 * x[3 * t + k]!, h = p[i]! * w[0] + p[i + 1]! * w[1] + p[i + 2]! * w[2];
+    [low, top] = [Math.min(low, h), Math.max(top, h)];
+  }
+  // The outline seen along the way out: across, across, and how high the skin lies there. Evenly spaced, its teeth smoothed away.
+  const flat = raw.map((q): Vec3 => [dot(q, u), dot(q, v), dot(q, w)]), lengths = flat.map((q, i) => { const o = flat[(i + 1) % flat.length]!; return Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]); });
+  const long = lengths.reduce((a, b) => a + b, 0), count = Math.max(12, Math.round(long / sizes.stepMm));
+  let ring: Vec3[] = [];
+  for (let i = 0, k = 0, done = 0; i < count; i++) {
+    const want = (i * long) / count;
+    while (k < flat.length - 1 && done + lengths[k]! < want) done += lengths[k++]!;
+    const a = flat[k]!, b = flat[(k + 1) % flat.length]!, f = lengths[k]! ? (want - done) / lengths[k]! : 0;
+    ring.push([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])]);
+  }
+  for (let round = 0; round < 2; round++) ring = ring.map((q, i) => { const a = ring[(i + count - 1) % count]!, b = ring[(i + 1) % count]!; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4, (a[2] + 2 * q[2] + b[2]) / 4]; });
+  let turn = 0;
+  ring.forEach((q, i) => { const o = ring[(i + 1) % count]!; turn += q[0] * o[1] - o[0] * q[1]; });
+  if (turn < 0) ring.reverse();
+  const faceMm2 = Math.abs(turn) / 2;
+  if (!(faceMm2 > 0) || top - low > sizes.mostHigh * Math.sqrt(faceMm2)) throw new MeshError('bad-pick', 'What was chosen stands out too far to be cut straight back.');
+  // The way in from each point: square to the outline as it runs there, which goes round with the inside on its left.
+  const into = ring.map((_, i): [number, number] => {
+    const a = ring[(i + count - 1) % count]!, b = ring[(i + 1) % count]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l];
+  });
+  const world = (a: number, b: number, h: number): Vec3 => [a * u[0] + b * v[0] + h * w[0], a * u[1] + b * v[1] + h * w[1], a * u[2] + b * v[2] + h * w[2]];
+  const turned = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0];
+
+  return withSolids((own) => {
+    const sections: CrossSection[] = [];
+    try {
+      const { originalId, bodies } = prepare(engine, model, own), outline = new engine.CrossSection([ring.map(([a, b]): [number, number] => [a, b])]);
+      sections.push(outline);
+      const block = (from: number, to: number): Manifold => own(own(own(outline.extrude(to - from)).translate([0, 0, from])).transform(turned));
+      // Pieces between one point of the outline and the next, each a hull of two sections given as (how far in from the outline, how high).
+      const swept = (profile: (i: number) => [number, number][]): Manifold | null => {
+        const pieces: Manifold[] = [], at = (i: number): Vec3[] => profile(i).map(([by, h]) => world(ring[i]![0] + by * into[i]![0], ring[i]![1] + by * into[i]![1], h));
+        for (let i = 0; i < count; i++) {
+          const a = at(i), b = at((i + 1) % count);
+          if (!a.length || !b.length) continue;
+          try {
+            const piece = own(engine.Manifold.hull([...a, ...b]));
+            if (piece.volume() > 0) pieces.push(piece);
+          } catch (err) {
+            if (isFatal(err)) throw err;
+            /* two sections at one place */
+          }
+        }
+        return pieces.length ? own(engine.Manifold.union(pieces)) : null;
+      };
+      const has = (m: Local): number => { let n = 0; for (const s of m.source) if (s >= 0 && mine[s]) n++; return n; };
+      const home = bodies.map((b, i) => ({ i, n: has(b.part) })).sort((a, b) => b.n - a.n)[0]!.i, whole = bodies[home]!.solid();
+      let last: MeshError = new MeshError('too-deep', 'The body has no room behind what was chosen for a plug.');
+      for (const depthMm of sizes.depthsMm) {
+        const floor = low - depthMm, taper = Math.min(sizes.taperMm, depthMm / 2);
+        // Room behind it: the body must be whole under the floor of the hole.
+        const behind = block(floor - sizes.behindMm, floor);
+        if (!(own(whole.intersect(behind)).volume() >= 0.995 * behind.volume())) continue;
+        const slant = swept(() => [[-OUT_MM, floor + taper + OUT_MM], [taper + 0.01, floor - 0.01], [-OUT_MM, floor - 0.01]]);
+        const shape = slant ? own(block(floor, top + 1).subtract(slant)) : block(floor, top + 1);
+        const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
+        if (!taken.length || !has(taken[0]!.mesh)) continue;
+        const plug = taken[0]!, rest = own(whole.subtract(plug.solid)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).filter((q) => q.mesh.indices.length).sort((a, b) => volume(b.mesh) - volume(a.mesh));
+        if (!rest.length) continue;
+        const others = bodies.filter((_, i) => i !== home).map((o) => o.part);
+        // First as the two fit exactly, which is checked like any cut; then the hole is made wider beside the upright walls.
+        const exact = [{ mesh: plug.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...rest.slice(1).map((q) => ({ mesh: q.mesh, chosen: false }))];
+        const gates = checkCut(model, exact.map((q) => q.mesh), null, false);
+        if (!gates.passed) {
+          last = new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}).`);
+          continue;
+        }
+        const room = sizes.gapMm > 0 ? swept((i) => (ring[i]![2] - sizes.ledgeMm > floor + taper + 0.05 ? [[0.01, floor + taper], [-sizes.gapMm, floor + taper], [-sizes.gapMm, ring[i]![2] - sizes.ledgeMm], [0.01, ring[i]![2] - sizes.ledgeMm]] : [])) : null;
+        const body = room ? read(own(rest[0]!.solid.subtract(room)), originalId) : rest[0]!.mesh;
+        if (room && !checkMesh(engine, body).ready) {
+          last = new MeshError('cut-failed', 'The hole for the plug did not pass its checks.');
+          continue;
+        }
+        exact[1] = { mesh: concat([body, ...others]), chosen: false };
+        let areaMm2 = 0;
+        const q = plug.mesh;
+        for (let t = 0; t < q.source.length; t++) if (q.source[t]! < 0 && [0, 1, 2].every((k) => { const i = 3 * q.indices[3 * t + k]!; return Math.abs(q.positions[i]! * w[0] + q.positions[i + 1]! * w[1] + q.positions[i + 2]! * w[2] - floor) < 0.01; })) areaMm2 += triangleArea(q.positions, q.indices, t);
+        const source = mesh.source;
+        return {
+          parts: exact.map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
+          gates, blocked: false, way: w, areaMm2, depthMm, share: areaMm2 / faceMm2,
+        };
+      }
+      throw last;
+    } finally {
+      for (const s of sections) s.delete();
+    }
+  });
+}

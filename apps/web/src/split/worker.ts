@@ -12,6 +12,7 @@ import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop } from '@charm-studio/mesh';
+import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
 import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
@@ -344,6 +345,32 @@ function planShape(mesh: Mesh, objects: string[], tints: [number, number, number
  * in the body), else from the cut face: a peg for an end that stands out at least 1.5 times the size of its face, rectangles along a
  * face at least 2.2 times as long as it is wide, else a plug.
  */
+/** Whether what is chosen is small enough on its part to be cut as an inlay: the same share as a small area in the plan. */
+function smallOn(mesh: Mesh, on: Uint8Array): boolean {
+  let all = 0, mine = 0;
+  for (let t = 0; t < on.length; t++) {
+    const a = triangleArea(mesh.positions, mesh.indices, t);
+    all += a;
+    if (on[t]) mine += a;
+  }
+  return mine > 0 && mine < splitterDefaults.partPlan.smallShare * all;
+}
+/**
+ * What is chosen cut straight back as an inlay (`cutInlay`), with what it needs printed face up on its flat back. Null when it is not
+ * small, does not lie in the surface or has no room behind it: then it is cut along its own edge as before.
+ */
+function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number): (InlayCut & { clean: PartClean }) | null {
+  if (!smallOn(mesh, on)) return null;
+  const D = splitterDefaults;
+  try {
+    const cut = cutInlay(engine, mesh, on, { ...D.inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm }), down = cut.way.map((v) => -v) as Vec3;
+    const connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share };
+    return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, D.wayUp).supportMm3, down } };
+  } catch (e) {
+    if (isFatal(e)) throw e;
+    return null;
+  }
+}
 function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars' | 'peg' | 'seat' {
   const p = mesh.positions, x = mesh.indices, n: Vec3 = [0, 0, 0], pts: Vec3[] = [];
   on.forEach((yes, t) => {
@@ -563,6 +590,18 @@ const api = {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     const skipped: { index: number; why: string }[] = [];
+    // Something small that lies in the surface, an eye or a mouth, is cut straight back to a flat back with a tapered seat (owner,
+    // 2026-12-21): it prints face up on that back. Only for Automatic; whatever cannot be cut so is cut as before.
+    const inlay = clean?.kind === 'auto' && !Array.isArray(object) && !deeper ? inlayOf(engine, mesh, unpackChoice(mesh, object), clean.gapMm) : null;
+    if (inlay) {
+      onStage?.('checking', 1);
+      const made = inlay.parts.map((p, i) => {
+        const name = `${key}.${i + 1}`;
+        parts.set(name, p.mesh);
+        return { ...dataOf(name), chosen: p.chosen, out: p.chosen ? inlay.way : wayOut(p.mesh), ...(p.chosen && { clean: inlay.clean }) };
+      });
+      return Comlink.transfer({ parts: made, blocked: false, unfilled: 0, failed: null }, made.flatMap(buffersOf));
+    }
     const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
@@ -835,7 +874,7 @@ const api = {
       const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
       if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
       const cutFlat = !!i.plane && (i.kind === 'limb' || !!i.flat);
-      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(cutFlat && { plane: i.plane!, seam: 'flat' as const }), ...stands.get(i.triangles!), suggested: cutFlat ? 'peg' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(cutFlat && { plane: i.plane!, seam: 'flat' as const }), ...stands.get(i.triangles!), suggested: cutFlat ? 'peg' : i.kind === 'colour' && smallOn(mesh, i.triangles!) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
     });
     return { ...planShape(mesh, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
   },
