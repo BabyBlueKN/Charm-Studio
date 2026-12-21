@@ -4,6 +4,7 @@
  * relaxed like a soap film, which the skin of the model holds and cuts off. That the parts have the skin that was chosen is checked afterwards.
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
+import { splitterDefaults } from '@charm-studio/defaults';
 import { around, concat, prepare, read, type Local, type Own, type Piece } from './cut';
 import { roundingOf } from './bodies';
 import { wayOut } from './choice';
@@ -318,10 +319,13 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
   // How far a point is from the object's skin, against how far from the rest: 0 halfway.
   const [own, other] = surfaces(part, on, from, from.map((v, k) => v + step * n[k]!) as Vec3);
   let skin = 0;
-  const exact = (a: number, b: number, c: number): number => {
+  // `even`: just off the skin the plain difference hardly changes across the edge, so the cut wavers there. This one grows evenly with the way from the edge.
+  const exact = (a: number, b: number, c: number, even = false): number => {
     const u = own.nearest(a, b, c, 3 * cap), v = other.nearest(a, b, c, Math.min(3 * cap, u + cap));
     skin = Math.min(u, v);
-    return skin === Infinity ? -cap : Math.max(-cap, Math.min(cap, v - u));
+    if (skin === Infinity) return -cap;
+    const d = even && Number.isFinite(u + v) ? Math.sign(v - u) * Math.sqrt(Math.abs(v - u) * (u + v)) : v - u;
+    return Math.max(-cap, Math.min(cap, d));
   };
 
   const solid = inside(part, from, step, n), near = solid.slice(), deep = solid.slice();
@@ -396,7 +400,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
     if (Math.abs(sum) > 2.5 * step && !split) return sum;
     // Close to the skin the exact value counts, and it goes over into the film smoothly. Behind a crease a whole wedge of points is as near to
     // the one side as to the other: there the film decides.
-    const value = exact(v[0], v[1], v[2]) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
+    const value = exact(v[0], v[1], v[2], true) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
     return value * (1 - blend) + sum * blend;
   };
   const around = room - 2 * step, edge = Math.max(Math.min(0.6, Math.max(0.1, 0.8 * step)), most(1.2e7, around));
@@ -423,9 +427,12 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
   return out;
 }
 
+/** How the edge of an object is made a smooth line, see `splitterDefaults.outline`. */
+const OUTLINE = splitterDefaults.outline;
+
 /**
  * The skin of the object and that of the rest, as far as they matter inside the box. Triangles make a ragged edge, so the edge is first
- * smoothed over the points, and triangles it runs through are divided.
+ * smoothed over the points, and triangles it runs through are divided. A piece that the smoothing would take away stays as it was chosen.
  */
 function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Vec3, max: Vec3): [TriTree, TriTree] {
   const points = p.length / 3, count = new Float32Array(points), start = new Float32Array(points);
@@ -437,7 +444,7 @@ function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Ve
     }
   });
   let value = start.map((s, v) => (count[v] ? s / count[v]! : 0));
-  const rounds = smoothing(p, x, on);
+  const { rounds, held, island, islands, real } = smoothing(p, x, on);
   for (let round = 0; round < rounds; round++) {
     const sum = new Float32Array(points), n = new Float32Array(points);
     for (let t = 0; t < x.length; t += 3) {
@@ -449,29 +456,58 @@ function surfaces({ positions: p, indices: x }: TriMesh, on: Uint8Array, min: Ve
     }
     value = sum.map((s, v) => (n[v] ? s / n[v]! : 0));
   }
+  // A point with only chosen triangles around it, or with none, stays on its side: so the line stays in the triangles that touch the edge.
+  if (held) for (let v = 0; v < points; v++) {
+    if (!count[v] || Math.abs(start[v]!) !== count[v]) continue;
+    value[v] = start[v]! > 0 ? Math.max(value[v]!, OUTLINE.held) : Math.min(value[v]!, -OUTLINE.held);
+  }
+  // Which corner of a triangle is alone on its side of the line, or -1; and how much of the triangle is then on the side of that corner.
+  const alone = (t: number): number => {
+    const a = value[x[t]!]! >= 0, b = value[x[t + 1]!]! >= 0, c = value[x[t + 2]!]! >= 0;
+    return a === b ? (b === c ? -1 : 2) : b === c ? 0 : 1;
+  };
+  const along = (a: number, v: number): number => value[a]! / (value[a]! - value[v]!);
+  // How much of each connected piece of the choice, and of the rest, stays on its side.
+  const whole = new Float64Array(islands), stays = new Float64Array(islands);
+  if (rounds) for (let t = 0; t < x.length; t += 3) {
+    const i = island[t / 3]!, area = triangleArea(p, x, t / 3), k = alone(t), mine = on[t / 3] === 1;
+    whole[i]! += area;
+    if (k < 0) stays[i]! += value[x[t]!]! >= 0 === mine ? area : 0;
+    else {
+      const a = x[t + k]!, share = along(a, x[t + ((k + 1) % 3)]!) * along(a, x[t + ((k + 2) % 3)]!);
+      stays[i]! += area * (value[a]! >= 0 === mine ? share : 1 - share);
+    }
+  }
   const lists: [number[], number[]] = [[], []];
   for (let t = 0; t < x.length; t += 3) {
     const c = [x[t]!, x[t + 1]!, x[t + 2]!] as const;
     if ([0, 1, 2].some((k) => c.every((v) => p[3 * v + k]! < min[k]!) || c.every((v) => p[3 * v + k]! > max[k]!))) continue;
-    const side = rounds ? c.map((v) => value[v]! >= 0) : Array<boolean>(3).fill(on[t / 3] === 1), corner = (v: number): number[] => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
-    if (side[0] === side[1] && side[1] === side[2]) {
-      lists[side[0] ? 0 : 1].push(...c.flatMap(corner));
+    const corner = (v: number): number[] => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], i = island[t / 3]!;
+    // A piece that counts and that the smoothing would take away stays as it was chosen. Specks at the edge go with what is around them.
+    const smooth = rounds > 0 && (whole[i]! < real || stays[i]! >= OUTLINE.keepShare * whole[i]!), k = smooth ? alone(t) : -1;
+    if (k < 0) {
+      const mine = smooth ? value[c[0]]! >= 0 : on[t / 3] === 1;
+      lists[mine ? 0 : 1].push(...c.flatMap(corner));
       continue;
     }
-    const k = side[0] === side[1] ? 2 : side[1] === side[2] ? 0 : 1, a = c[k]!, b = c[(k + 1) % 3]!, d = c[(k + 2) % 3]!;
+    const a = c[k]!, b = c[(k + 1) % 3]!, d = c[(k + 2) % 3]!;
     const between = (v: number): number[] => {
-      const s = value[a]! / (value[a]! - value[v]!), q = corner(v);
+      const s = along(a, v), q = corner(v);
       return corner(a).map((u, i) => u + s * (q[i]! - u));
     };
-    const ab = between(b), ad = between(d), A = corner(a), B = corner(b), D = corner(d);
-    lists[side[k] ? 0 : 1].push(...A, ...ab, ...ad);
-    lists[side[k] ? 1 : 0].push(...ab, ...B, ...D, ...ab, ...D, ...ad);
+    const ab = between(b), ad = between(d), A = corner(a), B = corner(b), D = corner(d), side = value[a]! >= 0;
+    lists[side ? 0 : 1].push(...A, ...ab, ...ad);
+    lists[side ? 1 : 0].push(...ab, ...B, ...D, ...ab, ...D, ...ad);
   }
   return lists.map((l) => new TriTree(Float32Array.from(l), Uint32Array.from({ length: l.length / 3 }, (_, i) => i))) as [TriTree, TriTree];
 }
 
-/** How often the edge can be smoothed before that eats into the smallest thing chosen. With few, large triangles the edge is left as it was chosen. */
-function smoothing(p: Float32Array, x: Uint32Array, on: Uint8Array): number {
+/**
+ * How often the edge is smoothed, and the connected pieces of the choice and of the rest. Something large is smoothed as often as does
+ * not eat into the smallest thing chosen. Anything that is several triangles across is smoothed a few times at least, so that its
+ * edge is never a staircase of triangles. With few, large triangles the edge is left as it was chosen.
+ */
+function smoothing(p: Float32Array, x: Uint32Array, on: Uint8Array): { rounds: number; held: boolean; island: Int32Array; islands: number; /** A connected piece smaller than this is a speck, mm2. */ real: number } {
   const { island, islands } = skinOf({ positions: p, indices: x }, on), area = new Float64Array(islands), side = new Uint8Array(islands);
   let all = 0, n = 0;
   on.forEach((yes, t) => {
@@ -484,8 +520,9 @@ function smoothing(p: Float32Array, x: Uint32Array, on: Uint8Array): number {
     }
   });
   const least = Math.sqrt(area.reduce((m, a, i) => (side[i] && a > 0.01 * all ? Math.min(m, a) : m), Infinity)), long = Math.sqrt((2.3 * all) / n);
-  const rounds = Math.floor((0.1 * least) ** 2 / (0.3 * long * long));
-  return rounds < 2 ? 0 : Math.min(12, rounds);
+  const many = Math.floor((0.1 * least) ** 2 / (0.3 * long * long)), rounds = many < 2 ? 0 : Math.min(12, many), few = least >= OUTLINE.acrossTriangles * long ? OUTLINE.rounds : 0;
+  // Smoothed only a few times, the line also stays in the triangles at the edge: it is small, and so is what may be taken from it.
+  return { rounds: Math.max(few, rounds), held: few > rounds, island, islands, real: 0.01 * all };
 }
 
 /**

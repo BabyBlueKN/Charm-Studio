@@ -113,6 +113,15 @@ export const splitterDefaults = {
      */
     part: { leastMm2: 25, widthMm: 2, clusterMm2: 400 },
   },
+  /**
+   * The edge of an object that is split off (`cutObject`): a smooth line over the surface, not a staircase along the triangles of the
+   * model. `rounds`: how often the edge is smoothed at least, each time over about one triangle. `acrossTriangles`: only something at
+   * least this many triangles across is smoothed, so a model of few, large triangles keeps the edge that was chosen. `keepShare`: a
+   * patch that would keep less than this share of its area stays as it was chosen. `held`: where the edge is smoothed only `rounds`
+   * times, a point with nothing but chosen triangles around it, or with none, stays this far on its side (1 is deep inside), so the
+   * line moves by less than a triangle. Chosen on spheres of 0.7 to 1.6 mm triangles by measuring the edge, NOT TESTED in print.
+   */
+  outline: { rounds: 4, acrossTriangles: 4, keepShare: 0.5, held: 0.05 },
   /** A spot of the surface made smooth: how far around a click. */
   spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },
   /**
