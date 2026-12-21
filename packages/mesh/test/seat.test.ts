@@ -378,7 +378,7 @@ describe('a flat seat, after review', () => {
       const plain = cleanSplit(engine, m, cut, { ...SIZES, kind }), flat = cleanSplit(engine, m, cut, { ...SEAT, kind });
       expect([flat.parts[0]!.seat, flat.seated, flat.parts[0]!.connectors.length]).toEqual([true, 1, kind === 'auto' ? 1 : 0]);
       // The seat is made, then the part is said to have failed: once.
-      const calls: [number, number[]][] = [], again = cleanSplit(engine, m, cut, { ...SEAT, kind }, null, undefined, { seated: (n, parts) => (calls.push([n, [...parts]]), n === 1 ? parts[0] : undefined) });
+      const calls: [number, number[]][] = [], again = cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: { seated: (n, parts) => (calls.push([n, [...parts]]), n === 1 ? parts[0] : undefined) } });
       // Asked once, after the first seat: the second try makes no seat, so there is nothing to ask about.
       expect(calls).toEqual([[1, [0]]]);
       expect([again.failed, again.seated, again.unfilled]).toEqual([null, 0, 1]);
@@ -390,9 +390,9 @@ describe('a flat seat, after review', () => {
       same(again, plain);
       whole(m, again, 80);
       // Blaming no part takes the seat from all that had one, with the same end.
-      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, undefined, { seated: (n) => (n === 1 ? null : undefined) }), plain);
+      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: { seated: (n) => (n === 1 ? null : undefined) } }), plain);
       // A probe that says nothing changes nothing.
-      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, undefined, { seated: () => undefined, finished: () => undefined }), flat);
+      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: { seated: () => undefined, finished: () => undefined } }), flat);
     }
   });
 
@@ -403,20 +403,100 @@ describe('a flat seat, after review', () => {
       expect(flat.parts[0]!.seat).toBe(true);
       // The check is given the finished part with its skin gone, though every check before it passed: only it can tell.
       const seen: [number, number][] = [], lost: CleanProbe = { finished: (n, part, mesh) => (seen.push([n, part]), n === 1 && part === 0 ? { ...mesh, source: mesh.source.map(() => -1) } : undefined) };
-      const again = cleanSplit(engine, m, cut, { ...SEAT, kind }, null, undefined, lost);
+      const again = cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: lost });
       // Asked about the rest and the part of the first try; the second has no seat, and so nothing to check.
       expect(seen).toEqual([[1, 1], [1, 0]]);
       expect([again.failed, again.seated, again.parts[0]!.seat]).toEqual([null, 0, false]);
       same(again, plain);
+      // The other ways once, with a connector: each is a whole split again.
+      if (kind === 'none') continue;
       // A little of its skin gone is enough: one triangle in twenty.
       const some: CleanProbe = { finished: (n, part, mesh) => (n === 1 && part === 0 ? { ...mesh, source: mesh.source.map((from, t) => (t % 20 ? from : -1)) } : undefined) };
-      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, undefined, some), plain);
+      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: some }), plain);
       // The skin of the part come to the rest: the rest is given the part as it was cut in its place.
       const moved: CleanProbe = { finished: (n, part) => (n === 1 && part === 1 ? cut[0]!.mesh : undefined) };
-      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, undefined, moved), plain);
+      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: moved }), plain);
       // The rest with skin of its own that it had not as cut, which is none of the part's: that is not this check's to refuse.
       const other: CleanProbe = { finished: (n, part, mesh) => (n === 1 && part === 1 ? { ...mesh, source: mesh.source.map((from) => (from === -1 ? cut[1]!.mesh.source.find((q) => q >= 0)! : from)) } : undefined) };
-      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, undefined, other), flat);
+      same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: other }), flat);
     }
+  }, 180_000);
+
+  const FRAME: [V, V, V] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  /** A block with a square foot of half-width `foot` and a square head of half-width `head`, `tall` high: narrower above, it is held in a pocket. */
+  const wedge = (foot: number, head: number, tall: number, at = 0): Manifold => engine.Manifold.hull([[-foot, -foot, at], [foot, -foot, at], [foot, foot, at], [-foot, foot, at], [-head, -head, at + tall], [head, -head, at + tall], [head, head, at + tall], [-head, head, at + tall]]);
+
+  it('finds a part held by walls that lean in over it, however little they lean from its way out (review 3)', () => {
+    // Through the whole split, with no seat asked for: a patch 10 mm square in the top of a box, 2.5 deep, its walls undercut.
+    // Its connector may only be made when the patch comes out.
+    const m = meshOf(engine.Manifold.cube([30, 30, 14], true), 1);
+    for (const deg of [0, 5, 10, 14]) {
+      const cut = cutWith(m, wedge(5, 5 - 2 * Math.tan((deg * Math.PI) / 180), 2.5, 5));
+      for (const fill of [true, false]) {
+        const patch = cleanSplit(engine, m, cut, { ...SIZES, fill }).parts[0]!;
+        console.log(`walls undercut by ${deg} degrees (fill ${fill}): ${patch.connectors.map((c) => c.kind).join('+') || `no connector (${patch.why})`}`);
+        if (deg) expect([patch.connectors.length, patch.why]).toEqual([0, 'held']);
+        else expect(patch.connectors.length).toBe(1);
+      }
+    }
+    // The check by itself, in a pocket of its own shape: from 3 degrees, all the way and for a pull of 2 mm.
+    for (const deg of [3, 10, 14, 20, 30, 45]) {
+      const part = wedge(5, 5 - 2 * Math.tan((deg * Math.PI) / 180), 2), rest = engine.Manifold.cube([30, 30, 5], true).translate([0, 0, -0.5]).subtract(part);
+      expect([deg, heldIn(engine, part, rest, FRAME, null), heldIn(engine, part, rest, FRAME, 2)]).toEqual([deg, true, true]);
+    }
+    // Walls that lean the other way, or stand straight, hold nothing.
+    for (const head of [5, 5.3]) {
+      const part = wedge(5, head, 2);
+      expect(heldIn(engine, part, engine.Manifold.cube([30, 30, 5], true).translate([0, 0, -0.5]).subtract(part), FRAME, null)).toBe(false);
+    }
+  });
+
+  it('finds a lip beside walls that lean by a hair, and tells a film from a lip by how thick it is (review 3)', () => {
+    // A part 10 x 10 x 3 in a pocket with a lip 1 x 1 x 0.3 over one edge. The walls of the pocket lean in by nothing, by 0.002
+    // and by 0.01 mm over their height: that film along the walls may not make the lip a film too.
+    for (const lean of [0, 0.002, 0.01]) {
+      const part = wedge(5, 5 - lean, 3), open = engine.Manifold.cube([30, 30, 6.3]).translate([-15, -15, -3]).subtract(part).subtract(engine.Manifold.cube([10 - 2 * lean, 10 - 2 * lean, 1], true).translate([0, 0, 3.5]));
+      expect([lean, heldIn(engine, part, open, FRAME, null)]).toEqual([lean, false]);
+      expect([lean, heldIn(engine, part, open.add(engine.Manifold.cube([1, 1, 0.3]).translate([5 - lean - 1, -0.5, 3])), FRAME, null)]).toEqual([lean, true]);
+    }
+    // A rim all around that reaches in over the part: 0.03 mm is a film (`WAY_FILM_MM` is 0.04), 0.05 mm and more holds.
+    const block = engine.Manifold.cube([10, 10, 3], true).translate([0, 0, 1.5]), rim = (over: number): Manifold => engine.Manifold.cube([30, 30, 6.3]).translate([-15, -15, -3]).subtract(block).subtract(engine.Manifold.cube([10 - 2 * over, 10 - 2 * over, 1], true).translate([0, 0, 3.5]));
+    expect([0.03, 0.05, 0.08, 0.12, 0.3].map((over) => heldIn(engine, block, rim(over), FRAME, null))).toEqual([false, true, true, true, true]);
+    // Turned any way, with its way out turned along: the same answers.
+    const turn = [23, 61, 17].map((d) => (d * Math.PI) / 180), [sx, sy, sz] = turn.map(Math.sin) as V, [cx, cy, cz] = turn.map(Math.cos) as V;
+    const R = [[cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx], [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx], [-sy, cy * sx, cy * cx]], T = [R[0]![0]!, R[1]![0]!, R[2]![0]!, 0, R[0]![1]!, R[1]![1]!, R[2]![1]!, 0, R[0]![2]!, R[1]![2]!, R[2]![2]!, 0, 3, -7, 11, 1] as Parameters<Manifold['transform']>[0];
+    const frame = [0, 1, 2].map((k) => [R[0]![k]!, R[1]![k]!, R[2]![k]!] as V) as [V, V, V], turned = (part: Manifold, rest: Manifold): boolean => heldIn(engine, part.transform(T), rest.transform(T), frame, null);
+    const tail = wedge(5, 4.4, 2), roofed = engine.Manifold.cube([30, 30, 6]).translate([-15, -15, -3]).subtract(block).subtract(engine.Manifold.cube([10, 10, 3], true).translate([0, 0, 4])).add(engine.Manifold.cube([12, 2, 1], true).translate([0, 0, 23]));
+    expect([turned(block, rim(0.03)), turned(block, rim(0.3)), turned(tail, engine.Manifold.cube([30, 30, 5]).translate([-15, -15, -3]).subtract(tail)), turned(block, roofed)]).toEqual([false, true, true, true]);
+  });
+
+  it('tells in good time that nothing is in the way when the walls around a large part lean by a hair (review 3)', () => {
+    // The round patch in its plate again, the wall around it leaning in by 0.01 mm: thousands of faces that each fill no more than a film.
+    const round = engine.Manifold.cylinder(1.2, 20, 19.99, 1024), patch = round.refineToLength(0.35), rest = engine.Manifold.cube([80, 80, 6], true).translate([0, 0, -1.8]).subtract(round).add(engine.Manifold.cube([3, 3, 150]).translate([16, 16, 1.2])).refineToLength(0.6);
+    heldIn(engine, patch, rest, FRAME, 6); // once before it is timed
+    const t0 = performance.now(), free = heldIn(engine, patch, rest, FRAME, null), t1 = performance.now();
+    console.log(`way out of ${patch.numTri()} triangles past ${rest.numTri()}, walls leaning by 0.01 mm: free in ${Math.round(t1 - t0)} ms`);
+    expect(free).toBe(false);
+    // Measured at about a tenth of this; before, it took seconds.
+    expect(t1 - t0).toBeLessThan(1000);
+  });
+
+  it('counts no face that filling makes as skin: next to a seat, what the last check reads of the rest has none (review 3)', () => {
+    // A ball with a dome on top, which the ball is made whole under, and a patch painted on its side, which gets a seat.
+    const m = meshOf(engine.Manifold.sphere(25, 96).add(engine.Manifold.sphere(9, 64).translate([0, 0, 28])));
+    const cut = cutColours(engine, m, [packChoice(m, pick(m, (c) => Math.hypot(...c) > 25.03)), packChoice(m, pick(m, (c) => Math.hypot(c[1], c[2]) < 8 && c[0] > 0 && Math.hypot(...c) <= 25.03))]);
+    const at = cut.findIndex((p) => !p.chosen), read: Local[] = [], made = cleanSplit(engine, m, cut, { ...SEAT, kind: 'none' }, null, { probe: { finished: (_, part, mesh) => (part === at ? void read.push(mesh) : undefined) } }), rest = made.parts[at]!;
+    expect(made.failed).toBeNull();
+    expect(made.parts.map((p) => [p.chosen, p.filled, p.seat]).sort()).toEqual([[false, true, true], [true, false, true], [true, true, false]]);
+    // The rest as it is handed on has the faces that filling made under the dome, each made like a triangle of the model. (No
+    // connector is asked for: the hole of a plug would take most of them away again.)
+    const filled = area(rest.mesh, (t) => rest.mesh.source[t]! < -1);
+    expect(filled).toBeGreaterThan(50);
+    // The model had no repaired face. So what the last check of the skin read of the rest has none either: it reads the rest
+    // again without what filling made, not the part as handed on.
+    expect(read).toHaveLength(1);
+    expect(read[0]!).not.toBe(rest.mesh);
+    expect(area(read[0]!, (t) => read[0]!.source[t]! < -1)).toBe(0);
+    expect(area(read[0]!, (t) => read[0]!.source[t]! >= 0)).toBeCloseTo(area(rest.mesh, (t) => rest.mesh.source[t]! >= 0), 1);
   });
 });

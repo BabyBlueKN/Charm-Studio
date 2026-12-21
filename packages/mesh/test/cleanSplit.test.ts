@@ -236,7 +236,7 @@ describe('a clean split', () => {
     expect(usual.failed).toBeNull();
     expect(usual.parts.map((p) => p.connectors.length)).toEqual([1, 1, 0]);
     expect(together(m, usual.parts).overlapMm3).toBeLessThan(0.02);
-    const again = cleanSplit(engine, m, cut, SIZES, null, (n, left) => (tries.push([n, ...left]), n === 1 ? 0 : undefined));
+    const again = cleanSplit(engine, m, cut, SIZES, null, { seam: (n, left) => (tries.push([n, ...left]), n === 1 ? 0 : undefined) });
     expect(tries).toEqual([[1], [2, 0]]);
     expect(again.failed).toBeNull();
     for (const p of again.parts) expect(sound(p.mesh)).toBe(true);
@@ -258,7 +258,7 @@ describe('a clean split', () => {
     const m = twice(), cut = cutObject(engine, m, pick(m, dome)).parts;
     // Each try fails for a part that has not failed yet: the longest way through.
     let tries = 0;
-    const made = cleanSplit(engine, m, cut, SIZES, null, (n, left) => (tries = n, [0, 1].find((i) => !left.has(i)) ?? null));
+    const made = cleanSplit(engine, m, cut, SIZES, null, { seam: (n, left) => (tries = n, [0, 1].find((i) => !left.has(i)) ?? null) });
     expect(tries).toBe(3);
     expect(made.failed).not.toBeNull();
     expect(made.parts.map((p) => p.mesh)).toEqual(cut.map((p) => p.mesh));
@@ -266,7 +266,7 @@ describe('a clean split', () => {
     expect(together(m, made.parts).overlapMm3).toBeLessThan(0.01);
     // With none to blame the next try is without connectors, and that is the last.
     tries = 0;
-    expect(cleanSplit(engine, m, cut, SIZES, null, (n) => (tries = n, null)).failed).not.toBeNull();
+    expect(cleanSplit(engine, m, cut, SIZES, null, { seam: (n) => (tries = n, null) }).failed).not.toBeNull();
     expect(tries).toBe(2);
   });
 

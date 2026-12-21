@@ -137,12 +137,18 @@ export interface CleanProbe {
   seated?: (attempt: number, parts: readonly number[]) => number | null | undefined;
   finished?: (attempt: number, part: number, mesh: Local) => Local | undefined;
 }
+/**
+ * For tests only, never for the app: ways to make a try fail (`CleanSeam`, `CleanProbe`).
+ * @internal
+ */
+export interface CleanTesting { seam?: CleanSeam; probe?: CleanProbe }
 
 /**
  * `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the
- * parts come back as they were. `seam`, `probe`: for tests only.
+ * parts come back as they were. `testing`: for tests only.
  */
-export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null, seam?: CleanSeam, probe?: CleanProbe): CleanSplit {
+export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours?: Uint8Array | null, testing?: CleanTesting): CleanSplit {
+  const { seam, probe } = testing ?? {};
   const plain = (failed: string | null): CleanSplit => ({ parts: parts.map((p) => ({ ...p, filled: false, connectors: [], why: p.chosen ? (failed ? 'unsafe' : 'off') : null, supportMm3: null, down: null, seat: false })), unfilled: 0, seated: 0, failed });
   const seat = !!sizes.seat && (sizes.seatMm ?? 0) > 0;
   if (!sizes.fill && sizes.kind === 'none' && !seat) return plain(null);
@@ -633,7 +639,7 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
   }
   // Faces of the rest that look back along the way out, higher than the lowest point of the object, within reach of its highest, over
   // what it covers. Each is drawn back as far as the object is pulled, and no further than the object reaches.
-  const far = framed(b), blocks: { corners: Vec3[]; back: number; areaMm2: number }[] = [];
+  const far = framed(b), blocks: { corners: Vec3[]; back: number }[] = [];
   for (let t = 0; t < b.triVerts.length; t += 3) {
     const i = 3 * b.triVerts[t]!, j = 3 * b.triVerts[t + 1]!, k = 3 * b.triVerts[t + 2]!, high = Math.max(far[i + 2]!, far[j + 2]!, far[k + 2]!);
     if (!(high > min[2]) || (reach !== null && !(Math.min(far[i + 2]!, far[j + 2]!, far[k + 2]!) < max[2] + reach))) continue;
@@ -642,6 +648,9 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
     // How it faces: the part of its normal along the way out, by its size.
     const ex = far[j]! - far[i]!, ey = far[j + 1]! - far[i + 1]!, ez = far[j + 2]! - far[i + 2]!, fx = far[k]! - far[i]!, fy = far[k + 1]! - far[i + 1]!, fz = far[k + 2]! - far[i + 2]!, along = ex * fy - ey * fx, size = Math.hypot(ey * fz - ez * fy, ez * fx - ex * fz, along);
     if (!(along < -1e-7 * size)) continue;
+    // A face that leans so little that, drawn back, it fills no more than a film: where the two touch along the seam. Told face by
+    // face, before any are put together: so a film beside a real lip cannot thin the lip out to a film as well.
+    if (Math.min(reach ?? Infinity, high - min[2]) * (-along / size) < WAY_FILM_MM) continue;
     const g0 = Math.max(0, column(x0) - 1), g1 = Math.min(nx - 1, column(x1) + 1), h1 = Math.min(ny - 1, row(y1) + 1);
     let over = false;
     for (let y = Math.max(0, row(y0) - 1); y <= h1 && !over; y++) {
@@ -651,7 +660,7 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
     if (!over) continue;
     const c = [b.numProp * b.triVerts[t]!, b.numProp * b.triVerts[t + 1]!, b.numProp * b.triVerts[t + 2]!];
     const back = Math.min(reach ?? Infinity, high - min[2]), corners = c.map((i) => [b.vertProperties[i]!, b.vertProperties[i + 1]!, b.vertProperties[i + 2]!] as Vec3);
-    blocks.push({ corners, back, areaMm2: size / 2 });
+    blocks.push({ corners, back });
   }
   // The first that are in the way end it; what was made for each lot is freed before the next.
   for (let i = 0; i < blocks.length; i += WAY_AT_ONCE) {
@@ -673,11 +682,12 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
       const lot = blocks.slice(i, i + WAY_AT_ONCE).flatMap((f) => { const block = drawn(f.corners, -f.back); return block ? [{ ...f, block }] : []; }), lies = behind(lot.map((f) => f.block));
       if (!lies) return false;
       // Is the rest really there? Where faces lie on each other, a sheet without thickness can be left in a solid: a face with
-      // nothing behind it. So each face that the object lies behind is asked what of the rest lies right in front of it.
+      // nothing behind it. So each face that the object lies behind is asked what of the rest lies right in front of it: a good
+      // share of what was put there to ask, however the face leans.
       const mine = lot.filter((f) => own(f.block.intersect(lies)).volume() > 0).flatMap((f) => { const front = drawn(f.corners, WAY_FRONT_MM); return front ? [{ ...f, front }] : []; });
       if (!mine.length) return false;
       const there = own(own(engine.Manifold.union(mine.map((f) => f.front))).intersect(rest));
-      return !!behind(mine.filter((f) => own(f.front.intersect(there)).volume() > 0.25 * WAY_FRONT_MM * f.areaMm2).map((f) => f.block));
+      return !!behind(mine.filter((f) => own(f.front.intersect(there)).volume() > 0.25 * f.front.volume()).map((f) => f.block));
     });
     if (hit) return true;
   }
@@ -826,10 +836,11 @@ function seatOf(
   // It has to come out: it sits in walls and can leave only straight out. Pulled that way, all the way until it has passed
   // everything of the rest that lies in front of it, it may meet nothing: not the walls, not a lip thinner than a hair, and not a
   // roof further out.
-  if (heldIn(engine, made, rest, [u, v, w], null)) return null;
+  // Asked last: it costs the most.
   // Only what was a closed solid as it was cut can be asked to stay one.
   if (sealed(stitched(mesh)) && !sealed(stitched(flat))) return 'open';
   if (closed(base) && !closed(rest)) return 'open';
+  if (heldIn(engine, made, rest, [u, v, w], null)) return null;
   return { object: made, rest, under, above, down: w.map((q) => -q) as Vec3, areaMm2: inner.area(), at: plane, skin: had };
 }
 

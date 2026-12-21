@@ -22,6 +22,11 @@
   - **A lip thinner than a step could hold a part unseen.** A part was pulled out in steps of 0.5 mm, so something thinner could lie between two steps. Now nothing is stepped: every face of the rest that looks back along the way out is drawn back along it as far as the part is pulled, and the part may not lie in what that fills. This holds for a seated part (all the way out) and for the connector of any part (as far as before). Where the two only touch along the seam, by a film thinner than 0.04 mm on average, that is not counted as in the way: a start value, not print-tested.
   - **The check was slow on large models.** Only faces of the rest over what the part covers, seen along the way out, are looked at, and the rest is no longer cut up for it. What is made on the way is freed at once.
   - **Two paths had no test of their own.** A test can now make a try fail after the seat was made, and can hand the last check of the skin a part with its skin gone: the part is made again without its seat, and comes out as without one, triangle for triangle.
+- **Review 3 fixes (2026-12-21).** A third review found the cases of review 2 fixed, and the new check of the way out wrong in two ways:
+  - **Walls that lean in over a part were not seen as holding it.** To tell a face of the rest from a sheet without thickness, a little of the rest is looked for right in front of the face; that was held against a measure that a face leaning less than about 14.5 degrees from the way out could never reach, so such a face was dropped. A patch with undercut walls then got a plug though it cannot come out, also without a seat. Now it is held against what was put there to ask.
+  - **A real lip beside a film along the seam counted as a film.** The film was told from the whole piece, so a film joined to a lip thinned it out. Now each face is told by itself, before any are put together: one that, drawn back, fills no more than 0.04 mm is a film. The piece is still looked at after.
+  - **Walls that lean by a hair made the check slow** (seconds on a large part): those faces are films and are now dropped before anything is made of them. On a seat the check of the way out is now the last one asked.
+  - **For tests,** the two ways to make a try fail are one argument, marked as not for the app.
 
 ## Test results
 
@@ -79,3 +84,18 @@
 - NOT TESTED - the owner's turtle, or any model from a file; how long a whole split with several seats takes on a large model (only the check of the way out was timed).
 - NOT TESTED - a part cut from a model that was split, filled and connected before: whether faces that an earlier filling made count as seen there was not looked into. If they do, such a part may be refused a seat that it could have had; it cannot lose skin by that.
 - NOT TESTED in print: thickness, room, fit, and the film of 0.04 mm.
+
+### 2026-12-21 - flat seat, review 3 fixes, Windows
+
+- PASS - `npx tsc -p tsconfig.json --noEmit`.
+- PASS - `npx eslint --max-warnings 0` on the changed files.
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 315 tests in 33 files, 201 s, with other agents' tests running on the machine at the same time.
+- PASS - Chrome, from `apps/web` on port 5183: `npx playwright test --project=chrome model-split clean-split`: 37 passed, 7.1 min.
+- PASS - `node tools/fold-changes.mjs --check`.
+- The new tests (`packages/mesh/test/seat.test.ts`, "review 3"), each run on the code of review 2 first, where it failed:
+  - Walls undercut (patch 10 mm square, 2.5 mm deep, in the top of a box 30 x 30 x 14 mm, no seat asked for, Automatic, with filling and without): before, a plug at 5 degrees; after, no connector ("held") at 5, 10 and 14 degrees, and a plug with straight walls. The check by itself: held from 3 to 45 degrees, all the way and for a pull of 2 mm; free with straight walls and with walls that open outward.
+  - Lip 1 x 1 x 0.3 mm over a part 10 x 10 x 3 mm, the walls leaning by 0, 0.002 and 0.01 mm: before, free with leaning walls; after, held for all three, and free without the lip. A rim all around that reaches over the part by 0.03 mm is free; by 0.05, 0.08, 0.12 and 0.3 mm it is held. Turned in space with the way out turned along: the same.
+  - Time with walls leaning by 0.01 mm (70,908 triangles in 243,054): before 5.6 s; after 43 ms (the test allows 1 s).
+  - Faces that filling made, next to a seat (a ball with a dome that is filled under and a patch that gets a seat, no connector): the rest as handed on has about 154 mm2 of them; what the last check of the skin reads of the rest has none. With the telling apart taken out by hand, or the check made to read the part as handed on, this test failed: seen once each. (On the code of review 2 it failed only because the argument for tests was different.)
+- The long test of the last skin check now makes 8 splits instead of 12 and has 180 s.
+- NOT TESTED - the owner's turtle, or any model from a file; a whole split with several seats on a large model; anything in print, the film of 0.04 mm among it.
