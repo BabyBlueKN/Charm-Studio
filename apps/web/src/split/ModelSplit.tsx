@@ -436,12 +436,12 @@ function DotsPanel() {
     <div className="dots-panel" data-testid="dots-panel">
       <p className="hint">{!n ? 'Click on the model to put down dots around the part, where it should come off. Each dot is joined to the last along the surface.' : d.closed ? 'The loop is closed.' : `${n} ${n === 1 ? 'dot' : 'dots'}. Keep clicking around the part, then press Enter or Close the loop. Backspace takes the last dot away.`}</p>
       <label className="check"><input type="checkbox" checked={d.groove} disabled={busy} data-testid="dots-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves<small>The line snaps into a groove or hem near the dots, so the seam hides there.</small></label>
-      {seam?.closed && <p className={`hint${seam.flat ? '' : ' warn'}`} data-testid="dots-flat">{seam.flat ? `Flat enough to cut along: it lies within ${L.len(seam.unevenMm, 1)} of one plane. ${L.len(seam.lengthMm, 0)} around.` : `This loop bends ${L.len(seam.unevenMm, 1)} away from flat, so one flat cut cannot follow it. Move the dots onto one ring around the part.`}</p>}
+      {seam?.closed && <p className="hint" data-testid="dots-flat">{seam.flat ? `Flat: it lies within ${L.len(seam.unevenMm, 1)} of one plane, so it is cut straight across. ${L.len(seam.lengthMm, 0)} around.` : `It bends ${L.len(seam.unevenMm, 1)} away from flat, so it is cut along the line itself, with a flat face behind it for the piece to stand on. ${L.len(seam.lengthMm, 0)} around.`}</p>}
       <div className="split-ways" role="group" aria-label="Dots">
         <button type="button" disabled={busy || !n} data-testid="dots-undo" onClick={undoDot}><Undo2 aria-hidden /> Take the last dot away</button>
         <button type="button" disabled={busy || d.closed || n < 3} data-testid="dots-close" onClick={closeDots}><CircleDot aria-hidden /> Close the loop</button>
       </div>
-      <button type="button" className="btn btn-primary btn-main" disabled={busy || !seam?.closed || !seam.flat} data-testid="dots-use" onClick={() => void cutAlongSeam()}><Scissors aria-hidden /> Cut along the loop</button>
+      <button type="button" className="btn btn-primary btn-main" disabled={busy || !seam?.closed} data-testid="dots-use" onClick={() => void cutAlongSeam()}><Scissors aria-hidden /> Cut along the loop</button>
     </div>
   );
 }
