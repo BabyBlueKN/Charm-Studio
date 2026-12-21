@@ -372,14 +372,21 @@ function normalOf(face: Face, at: V3): V3 {
  * from the plate: every sharp edge between two faces where at least one of them points down more
  * steeply than `modelingDefaults.overhang.maxDeg` from vertical all along the edge, and that is not
  * on the plate. The plate is the lowest point of the part's edges: a part resting on a curved point
- * keeps its lowest edges as they are. The caller owns (and deletes) the edges.
+ * keeps its lowest edges as they are.
+ *
+ * `concave` marks an inside corner (the chamfer adds a gusset there). Where an inside corner and an
+ * outside edge of this set meet at a corner, the outside edge is left out: OCCT cannot chamfer both
+ * cleanly there (an invalid solid, found on a T of two boxes), and the gusset matters more, since it
+ * holds the part up. The caller owns (and deletes) the edges.
  */
-export function overhangEdges(shape: Shape3D, up: V3 = [0, 0, 1]): Edge[] {
+export function overhangEdges(shape: Shape3D, up: V3 = [0, 0, 1]): Array<{ edge: Edge; concave: boolean }> {
   const o = modelingDefaults.overhang;
+  const oc = getOC();
   const steep = Math.sin((o.maxDeg * Math.PI) / 180) + 1e-9;
   const smooth = Math.cos((o.smoothEdgeDeg * Math.PI) / 180);
   const round = (v: V3) => v.map((c) => c.toFixed(5)).join(',');
-  const byEdge = new Map<string, { edge: Edge; at: V3[]; faces: V3[][] }>();
+  /** Per edge: its first face's oriented tangent at the middle, and every face's normals along it. */
+  const byEdge = new Map<string, { edge: Edge; at: V3[]; ends: string[]; along: V3; faces: V3[][] }>();
   for (const face of shape.faces) {
     try {
       const planar = face.geomType === 'PLANE';
@@ -394,7 +401,10 @@ export function overhangEdges(shape: Shape3D, up: V3 = [0, 0, 1]): Edge[] {
           const normals = planar ? at.map(() => (flat ??= normalOf(face, at[2]!))) : at.map((q) => normalOf(face, q));
           let entry = byEdge.get(key);
           if (!entry) {
-            entry = { edge, at, faces: [] };
+            // The face lies to the left of its edge, seen from outside, in the edge's direction in that face.
+            const chord: V3 = [at[3]![0] - at[1]![0], at[3]![1] - at[1]![1], at[3]![2] - at[1]![2]];
+            const sign = edge.wrapped.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED ? -1 : 1;
+            entry = { edge, at, ends, along: [chord[0] * sign, chord[1] * sign, chord[2] * sign], faces: [] };
             byEdge.set(key, entry);
             kept = true;
           }
@@ -409,7 +419,7 @@ export function overhangEdges(shape: Shape3D, up: V3 = [0, 0, 1]): Edge[] {
   }
   const entries = [...byEdge.values()];
   const plate = Math.min(...entries.flatMap((e) => e.at.map((q) => dot(q, up))));
-  const out: Edge[] = [];
+  const found: Array<{ edge: Edge; concave: boolean; ends: string[] }> = [];
   for (const e of entries) {
     const [a, b] = e.faces;
     // Two faces meet at a real edge: a seam inside one face, or a loose edge, is never chamfered.
@@ -417,24 +427,56 @@ export function overhangEdges(shape: Shape3D, up: V3 = [0, 0, 1]): Edge[] {
       (a.every((n) => dot(n, up) < -steep) || b.every((n) => dot(n, up) < -steep)) &&
       !e.at.every((q) => dot(q, up) <= plate + o.plateToleranceMm) &&
       dot(a[2]!, b[2]!) < smooth;
-    if (pick) out.push(e.edge);
-    else safeFree(e.edge);
+    if (!pick) {
+      safeFree(e.edge);
+      continue;
+    }
+    // Into the first face from the edge is n × t; an inside corner when that runs out along the second face's normal.
+    const na = a[2]!, t = e.along;
+    const into: V3 = [na[1] * t[2] - na[2] * t[1], na[2] * t[0] - na[0] * t[2], na[0] * t[1] - na[1] * t[0]];
+    found.push({ edge: e.edge, concave: dot(into, b[2]!) > 0, ends: e.ends });
+  }
+  const inside = new Set(found.filter((f) => f.concave).flatMap((f) => f.ends));
+  const out: Array<{ edge: Edge; concave: boolean }> = [];
+  for (const f of found) {
+    if (!f.concave && f.ends.some((k) => inside.has(k))) safeFree(f.edge);
+    else out.push({ edge: f.edge, concave: f.concave });
   }
   return out;
 }
 
-/** Chamfer exactly these edges with OCCT (material is added in an inside corner, cut from an outside edge). */
+/** OCCT's own check of a solid. */
+function isValidSolid(s: Shape3D): boolean {
+  const c = new (getOC().BRepCheck_Analyzer)(s.wrapped as never, true, false, false);
+  try {
+    return c.IsValid();
+  } finally {
+    c.delete();
+  }
+}
+
+/**
+ * Chamfer exactly these edges with OCCT (material is added in an inside corner, cut from an outside
+ * edge). A result OCCT itself finds invalid is refused, never passed on.
+ */
 function chamferEdges(shape: Shape3D, d: number, edges: readonly Edge[]): Shape3D {
   const oc = getOC();
   const mk = new oc.BRepFilletAPI_MakeChamfer(shape.wrapped as never);
   try {
     for (const e of edges) mk.Add(d, e.wrapped as never);
     const made = mk.Shape();
-    try {
-      return cast(made) as Shape3D;
-    } finally {
-      safeFree(made as { delete(): void });
+    const out = (() => {
+      try {
+        return cast(made) as Shape3D;
+      } finally {
+        safeFree(made as { delete(): void });
+      }
+    })();
+    if (!isValidSolid(out)) {
+      safeFree(out);
+      throw new Error('The chamfered solid is not valid.');
     }
+    return out;
   } finally {
     mk.delete();
   }
@@ -442,7 +484,7 @@ function chamferEdges(shape: Shape3D, d: number, edges: readonly Edge[]): Shape3
 
 /** The overhang chamfer: nothing to do (nothing sticks out) leaves the solid as it is. */
 function overhangChamfer(shape: Shape3D, d: number, up: V3): Shape3D {
-  const edges = overhangEdges(shape, up);
+  const edges = overhangEdges(shape, up).map((f) => f.edge);
   try {
     if (!edges.length) return shape;
     try {

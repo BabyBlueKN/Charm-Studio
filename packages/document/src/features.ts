@@ -12,7 +12,9 @@ import { checkSketch, SKETCH_LIMITS, type SketchData } from '@charm-studio/sketc
  * `overhang` (schema 25, chamfers only): the edges of every face that points down more steeply than
  * `modelingDefaults.overhang.maxDeg` from vertical, the way the part lies on the plate (its own turn
  * and mirroring and those of the groups it is in), except the edges on the plate. A 45° chamfer there
- * adds a sloped gusset in an inside corner and slants an outside edge, so neither needs support.
+ * adds a sloped gusset in an inside corner and slants an outside edge, so neither needs support. An
+ * outside edge that meets one of those inside corners at a corner is left as it is (the kernel's
+ * `overhangEdges` says why).
  */
 export type EdgeSelector = 'all' | 'vertical' | 'top' | 'bottom' | 'topAndBottom' | 'overhang';
 export const EDGE_SELECTORS: readonly EdgeSelector[] = ['all', 'vertical', 'top', 'bottom', 'topAndBottom', 'overhang'];

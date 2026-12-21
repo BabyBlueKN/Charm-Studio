@@ -50,42 +50,64 @@ function overhangs(s: Shape3D, up: V3 = [0, 0, 1]) {
   return { plate: all.filter((f) => f.down < -STEEP && f.high - plate < 1e-6), rest: all.filter((f) => f.down < -STEEP && f.high - plate >= 1e-6) };
 }
 const freeAll = (xs: Array<{ delete(): void }>) => xs.forEach((x) => x.delete());
+/** A T: a 10 × 10 × 20 stem under a 30 × 10 × 5 bar, so each arm sticks out 10 mm. */
+function tShape(): Shape3D {
+  const stem = box(10, 10, 20), bar = box(30, 10, 5).translate([0, 0, 20]) as Shape3D;
+  const t = stem.fuse(bar) as Shape3D;
+  freeAll([stem, bar]);
+  return t;
+}
 
 describe('overhang chamfer', () => {
   it('leaves a box resting on the plate as it is: nothing sticks out, so nothing changes', () => {
     const b = box(20, 14, 9);
-    const edges = overhangEdges(b);
-    expect(edges).toHaveLength(0);
+    expect(overhangEdges(b)).toHaveLength(0);
     const out = applyFeatures(b, [chamfer(1.5)]);
     expect(measureVolume(out)).toBeCloseTo(20 * 14 * 9, 9);
     expect(faces(out)).toHaveLength(6);
     out.delete();
   });
 
-  it('a T of two boxes: a gusset under each arm, its outer edges slanted, and only the middle of the underside left flat', () => {
-    const stem = box(10, 10, 20);
-    const bar = box(30, 10, 5).translate([0, 0, 20]) as Shape3D;
-    const t = stem.fuse(bar) as Shape3D;
-    freeAll([stem, bar]);
+  it('a T of two boxes: a 45° gusset under each arm and a 45° cut on its outer edge; volume added and taken away exactly', () => {
+    const t = tShape();
     const before = overhangs(t);
     expect(before.rest.map((f) => f.area)).toEqual([100, 100].map((a) => expect.closeTo(a, 6)));
-    const edges = overhangEdges(t);
-    // Each arm's underside: the inside corner with the stem, the outer edge and both side edges.
-    expect(edges).toHaveLength(8);
-    freeAll(edges);
+    // Under each arm: the inside corner with the stem and the outer edge. The side edges meet the
+    // inside corner at a corner, where OCCT cannot chamfer both, so they are left as they are.
+    const found = overhangEdges(t);
+    expect(found.filter((f) => f.concave)).toHaveLength(2);
+    expect(found.filter((f) => !f.concave)).toHaveLength(2);
+    for (const f of found) {
+      const a = f.edge.startPoint, z = f.edge.endPoint, [p, q] = [a.toTuple(), z.toTuple()];
+      freeAll([a, z]);
+      // All run along Y at the arms' level: the inside corners at x = ±5, the outer edges at x = ±15.
+      expect([Math.abs(p[1] - q[1]), p[2], q[2], Math.abs(p[0])]).toEqual([10, 20, 20, f.concave ? 5 : 15].map((v) => expect.closeTo(v, 9)));
+      f.edge.delete();
+    }
     const d = 2;
     const out = applyFeatures(t, [chamfer(d)]);
     expect(valid(out)).toBe(true);
+    // Each gusset adds d²/2 × 10 and each outer cut takes the same away.
+    expect(measureVolume(out)).toBeCloseTo(10 * 10 * 20 + 30 * 10 * 5, 6);
     const after = overhangs(out);
-    // The plate keeps the stem's foot; under each arm a (10 - 2d)² flat stays between the slanted edges, at the arm's level.
+    // The plate keeps the stem's foot; under each arm a (10 - 2d) × 10 flat stays between the two slopes, at the arm's level.
     expect(after.plate.map((f) => f.area)).toEqual([expect.closeTo(100, 6)]);
-    expect(after.rest.map((f) => f.area)).toEqual([36, 36].map((a) => expect.closeTo(a, 6)));
+    expect(after.rest.map((f) => f.area)).toEqual([60, 60].map((a) => expect.closeTo(a, 6)));
     for (const f of after.rest) expect([f.low, f.high]).toEqual([expect.closeTo(20, 6), expect.closeTo(20, 6)]);
     // Every new face is 45° or flatter: steeper ones are only the level undersides counted above.
     expect(faces(out).filter((f) => f.down < -STEEP && f.down > -1 + 1e-6)).toEqual([]);
     const bb = out.boundingBox, [min, max] = bb.bounds;
     bb.delete();
     expect([min[0], max[0], min[2], max[2]]).toEqual([-15, 15, 0, 25].map((v) => expect.closeTo(v, 6)));
+    // Smaller and larger chamfers stay exact: gusset in, cut out.
+    for (const k of [0.5, 4]) {
+      const again = tShape();
+      const o2 = applyFeatures(again, [chamfer(k)]);
+      expect(valid(o2), String(k)).toBe(true);
+      expect(measureVolume(o2)).toBeCloseTo(3500, 6);
+      expect(overhangs(o2).rest.map((f) => f.area)).toEqual([(10 - 2 * k) * 10, (10 - 2 * k) * 10].map((a) => expect.closeTo(a, 6)));
+      o2.delete();
+    }
     out.delete();
   });
 
@@ -94,9 +116,10 @@ describe('overhang chamfer', () => {
     const inner = box(10, 10, 10).translate([0, 0, 10]) as Shape3D;
     const hollow = outer.cut(inner) as Shape3D;
     freeAll([outer, inner]);
-    const edges = overhangEdges(hollow);
-    expect(edges).toHaveLength(4);
-    freeAll(edges);
+    const found = overhangEdges(hollow);
+    // The ceiling's four edges, all inside corners.
+    expect(found.map((f) => f.concave)).toEqual([true, true, true, true]);
+    freeAll(found.map((f) => f.edge));
     const d = 1.5;
     const out = applyFeatures(hollow, [chamfer(d)]);
     expect(valid(out)).toBe(true);
@@ -116,9 +139,9 @@ describe('overhang chamfer', () => {
       commands.setTransform(s, id, { rotation: [0, turn, 0] });
       const up = localUp(s.project.nodes, id);
       const b = box(30, 20, 10);
-      const edges = overhangEdges(b, up);
+      const found = overhangEdges(b, up), edges = found.map((f) => f.edge);
       // The edge across the low side rests on the plate; the one across the high side and both long ones are chamfered.
-      expect(edges).toHaveLength(3);
+      expect(found.map((f) => f.concave)).toEqual([false, false, false]);
       const across = edges.filter((e) => {
         const a = e.startPoint, z = e.endPoint, [p, q] = [a.toTuple(), z.toTuple()];
         freeAll([a, z]);
