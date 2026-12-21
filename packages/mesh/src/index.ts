@@ -29,3 +29,4 @@ export { printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, t
 export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
+export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes } from './curveCut';

@@ -177,6 +177,14 @@ export const splitterDefaults = {
    */
   seam: { stepMm: 1, rounds: 12, groove: 0.8, grooveDeg: 40, flatMm: 1.5, flatShare: 0.06, snapMm: 3 },
   /**
+   * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
+   * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
+   * lowest point of the seam, at least `leastFloorMm2`; the piece stands on that floor without support. The seam is followed in steps
+   * of `stepMm`, `mostSteps` at most; the tool reaches `collarMm` out of the skin; a cut whose seam would lie more than `nearMm` from
+   * the line as drawn is refused. Chosen on a test post and one figure, NOT TESTED on prints.
+   */
+  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240 },
+  /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
    * leaving the joint counts against it (`stay`), moving in toward the body for it (`inGain`). A shell is cut by one plane fitted to its

@@ -11,6 +11,7 @@ import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-
 import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
+import { CURVE_CUT_SIZES, cutAlongLoop } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
 import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
@@ -114,6 +115,8 @@ function seamSkinOf(key: string, groove: boolean): SeamSkin {
   return skin;
 }
 export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number }
+/** A cut along a seam that is not flat: the parts as after any cut, largest first; the piece that came off, the flat floor it stands on and what then points down. */
+export interface SeamCutData extends CutData { piece: string; plane: Plane; down: Vec3; floorMm2: number; depthMm: number; seamOffMm: number }
 
 const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
 const part = (key: string): Mesh => {
@@ -631,6 +634,22 @@ const api = {
   seam(key: string, dots: Vec3[], closed: boolean, groove: boolean): SeamData {
     const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, closed, sizes);
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
+  },
+  /**
+   * Cuts a part along a closed seam drawn by hand that does not lie flat: the piece inside the seam comes off with a flat floor behind it
+   * to stand on. `toward`: the side that comes off, when not the one the skin at the seam faces. The new parts are named as after any cut.
+   */
+  async seamCut(key: string, dots: Vec3[], groove: boolean, toward?: Vec3): Promise<SeamCutData> {
+    const engine = await ready(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, true, sizes);
+    if (!seam.closed) throw new Error('Close the loop first: it needs at least three dots.');
+    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, toward);
+    dropCutter();
+    const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh as Mesh);
+      return { ...dataOf(name), side: p.side };
+    });
+    return Comlink.transfer({ parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {
