@@ -17,7 +17,7 @@ export interface ObjectStep {
   /** The connector each object gets, with the room around it. Missing: none. */
   connector?: { kind: ConnectorChoice; gapMm: number };
 }
-export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
+export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'seat', 'none'] as const;
 export type ConnectorChoice = (typeof CONNECTORS)[number];
 /** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
 export interface BaseStep { part: string; base: { at: number; upTo: number } }

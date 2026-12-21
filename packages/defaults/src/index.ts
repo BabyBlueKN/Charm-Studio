@@ -93,18 +93,32 @@ export const splitterDefaults = {
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
   /**
    * After every Split off: what was hidden is filled, and each object gets a connector that it can also stand on (owner S7, S8). `connector`:
-   * 'auto' chooses from its shape (plug, rectangles or peg). Connector sizes start from the peg gap (`pegs.gapMm`), the strip of
+   * 'auto' chooses from its shape (a tapered seat for what lies in the surface, else plug, rectangles or peg). Connector sizes start from the peg gap (`pegs.gapMm`), the strip of
    * `repair.aroundMm`, the widths of `pegs.widthsMm` and the overhang of `wayUp`. NOT TESTED: nothing has been printed with them yet.
    */
   clean: {
-    fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none',
+    fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none',
     /**
      * `ledgeMm`: what stays as it is around the edge of a face, so the seam is tight. `behindMm`: material left behind a connector.
      * `deepMm`: how long a plug or rectangle is, and `mostDeepMm` the longest peg (a peg is as long as it is wide): short, because their
      * walls are filament that printing in one piece would not need; the parts are glued. `leastDeepMm`: the shortest that still places
      * a part. `insetsMm`: how much narrower a connector is tried when the widest has no room. NOT TESTED in print.
      */
-    sizes: { ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[] },
+    sizes: {
+      ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[],
+      /**
+       * The tapered seat of a part that lies in the surface, such as an eye or an area of colour (owner, 2026-12-20 and 2026-12-21). From
+       * the finished edge its side walls lean in by `wallDeg` from upright, for `taperMm` below the lowest point of its face; then, where
+       * the body has room, straight down for `deepMm` as a plug, else a flat end there. With less room the slanted walls are shorter, but
+       * the middle of the part is never thinner than `leastMm`. Where the edge lies higher, as on a part that follows a curve of the
+       * body, the walls are steeper, so the end is flat all over and the part is thicker there. The flat end is at least `endShare` of
+       * the face and `endMm2`, so the part stands on it face up. `flat`: Automatic gives a seat first to what rises and falls by less
+       * than this times the size of its face (a round patch on a ball is under 0.3; half a ball standing out is 0.56); anything else
+       * gets one only when its shape gave it no other connector. The two touch for `ledgeMm` along the edge; further in the hole is
+       * wider by the gap of the pegs. NOT TESTED in print: every one of these sizes is a first guess.
+       */
+      seat: { wallDeg: 45, taperMm: 2, leastMm: 1.2, endShare: 0.25, endMm2: 4, flat: 0.5 },
+    },
     /**
      * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
      * and glue as a part of its own and comes off with the colour around it (NOT TESTED in print: about a 5 by 5 mm patch). A thing of

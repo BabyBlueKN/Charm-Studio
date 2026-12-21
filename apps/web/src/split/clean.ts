@@ -2,7 +2,7 @@
 import type { ConnectorChoice } from './recipe';
 import type { PartClean } from './worker';
 
-export const CONNECTOR_NAMES: Record<ConnectorChoice, string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', none: 'None' };
+export const CONNECTOR_NAMES: Record<ConnectorChoice, string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
@@ -27,7 +27,7 @@ export function groupWords(notes: { nested: number; merged: number; ignored: num
   return nested + merged;
 }
 
-const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;
+const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg', seat: 'a tapered seat' } as const;
 /** What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. */
 export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null): string {
   if (failed) return `Split off, but it could not be filled and connected: ${failed}`;

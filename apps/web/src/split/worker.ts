@@ -63,7 +63,7 @@ export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'dro
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
 export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, an estimate; null without one. */
-export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null }
+export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
@@ -274,7 +274,7 @@ export interface PlanItemData {
   rgb: [number, number, number];
   why: PartIdea['why'];
   /** The connector that Automatic is expected to make: the same rule as `cleanSplit`, worked out before the cut. */
-  suggested: 'plug' | 'bars' | 'peg';
+  suggested: 'plug' | 'bars' | 'peg' | 'seat';
   supportSavedMm3: number; changesSaved: number; gainMm3: number;
 }
 export interface PlanShown { positions: Float32Array; indices: Uint32Array; tint: Float32Array; edge: Float32Array; objects?: string[]; ops?: PlanOp[]; steps?: number }
@@ -310,10 +310,12 @@ function planShape(mesh: Mesh, objects: string[], tints: [number, number, number
   return { positions, indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), tint: Float32Array.from(colour), edge: Float32Array.from(edge) };
 }
 /**
- * The connector Automatic would make for what is cut off along `on`, as `cleanSplit` decides it from the cut face: a peg for an end that
- * stands out at least 1.5 times the size of its face, rectangles along a face at least 2.2 times as long as it is wide, else a plug.
+ * The connector Automatic would make for what is cut off along `on`, as `cleanSplit` decides it: a tapered seat for what lies flat in
+ * the surface (its skin rises and falls by less than `seat.flat` times the size of its face; `cleanSplit` then still needs room for it
+ * in the body), else from the cut face: a peg for an end that stands out at least 1.5 times the size of its face, rectangles along a
+ * face at least 2.2 times as long as it is wide, else a plug.
  */
-function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars' | 'peg' {
+function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars' | 'peg' | 'seat' {
   const p = mesh.positions, x = mesh.indices, n: Vec3 = [0, 0, 0], pts: Vec3[] = [];
   on.forEach((yes, t) => {
     if (!yes) return;
@@ -334,6 +336,9 @@ function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars
   const turn = Math.atan2(2 * xy, xx - yy) / 2, c = Math.cos(turn), s = Math.sin(turn);
   const L = A.map((a, i) => c * (a - ma) + s * (B[i]! - mb)), W = A.map((a, i) => -s * (a - ma) + c * (B[i]! - mb));
   const long = Math.max(...L) - Math.min(...L), wide = Math.max(...W) - Math.min(...W), high = Math.max(...H) - Math.min(...H), size = Math.sqrt(Math.max(1e-6, (Math.PI / 4) * long * wide));
+  // As `flatness` measures it: against the face as it is seen along the way it faces, which is half of what its triangles add up to.
+  const seen = Math.sqrt(Math.max(1e-6, Math.hypot(...n) / 2));
+  if (!toward && high < splitterDefaults.clean.sizes.seat.flat * seen) return 'seat';
   return high >= 1.5 * size ? 'peg' : long >= 2.2 * wide ? 'bars' : 'plug';
 }
 /** Left and right as the figure sees it: it looks to -y, so its left is +x. */

@@ -37,7 +37,7 @@ export function PrinterField({ testId }: { testId: string }) {
 
 /** The colours that tell the parts of a plan apart on the model: as the worker draws them. */
 const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb(90,190,110)', 'rgb(170,100,210)', 'rgb(240,130,190)', 'rgb(60,200,200)', 'rgb(150,110,70)', 'rgb(120,120,240)', 'rgb(200,220,80)'];
-const CONNECTOR_WORDS: Record<Exclude<ConnectorChoice, 'auto'>, string> = { plug: 'Plug', bars: 'Rectangles', peg: 'Peg', none: 'None' };
+const CONNECTOR_WORDS: Record<Exclude<ConnectorChoice, 'auto'>, string> = { plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
   const s = useModel(), { busy, health, splitting, now, plan } = s, { mostRange } = splitterDefaults.autoSplit;
