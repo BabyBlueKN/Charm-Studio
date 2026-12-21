@@ -147,7 +147,7 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
   return found.sort((a, b) => b.area - a.area).slice(0, sizes.mostAreas).flatMap(({ triangles }) => {
     const raw = new Uint8Array(n);
     for (const t of triangles) raw[t] = 1;
-    const whole = smoothOutline(mesh, raw, sizes.outlineMm, near), colour = mainColour(mesh, paint, raw, main);
+    const whole = withoutHoles(mesh, smoothOutline(mesh, raw, sizes.outlineMm, near), near), colour = mainColour(mesh, paint, raw, main);
     // Left on the rest, of the area's colours: what is small takes the main colour.
     const toMain = small(mesh, near, (t) => !!raw[t] && !mask(t), sizes.leastPatchMm2);
     function mask(t: number): boolean { return !!whole[t]; }
@@ -207,6 +207,33 @@ export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, s
   // Two whole pieces, each large enough, or the area stays one: the turn alone does not make two printable parts.
   const ok = (q: Uint8Array): boolean => { const all = areaOf(p, x, q); return all >= Math.max(sizes.turnShare * total, sizes.leastAreaMm2) && largestPiece(p, x, near, q) >= 0.98 * all; };
   return ok(a) && ok(b) ? [b, a] : [on];
+}
+
+/**
+ * `on` with the holes it surrounds taken in, such as the white light in an eye: left on the rest, it would stand as an island in the
+ * middle of the seat. A hole is what of the rest touches nothing but `on` and is smaller than `on` itself.
+ */
+export function withoutHoles({ positions: p, indices: x }: TriMesh, on: Uint8Array, near = neighboursOf(x, p.length / 3)): Uint8Array {
+  const n = x.length / 3, out = on.slice(), seen = new Uint8Array(n), most = areaOf(p, x, on);
+  for (let t = 0; t < n; t++) {
+    if (on[t] || seen[t]) continue;
+    const group = [t];
+    let sum = 0, open = false, touches = false;
+    seen[t] = 1;
+    for (let i = 0; i < group.length; i++) {
+      const u = group[i]!;
+      sum += triangleArea(p, x, u);
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * u + k]!;
+        if (o < 0) open = true;
+        else if (on[o]) touches = true;
+        else if (!seen[o]) { seen[o] = 1; group.push(o); }
+      }
+    }
+    // A loose shell elsewhere touches nothing of `on`: it is no hole in it.
+    if (!open && touches && sum < most) for (const u of group) out[u] = 1;
+  }
+  return out;
 }
 
 /** The area of the largest joined piece of `on`, mm2. */

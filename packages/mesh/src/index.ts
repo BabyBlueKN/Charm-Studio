@@ -25,4 +25,4 @@ export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes }
 export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
-export { colourCandidates, colourChanges, planCuts, smoothOutline, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
+export { colourCandidates, colourChanges, planCuts, smoothOutline, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';

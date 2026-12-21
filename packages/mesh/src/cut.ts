@@ -167,7 +167,15 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
   // A part on both sides of the plane stays where it is. A loose body beside the plane, such as an eye in a head, goes with the largest part there.
   const sideOf = (l: (typeof local)[number]): -1 | 0 | 1 => (l.members.every((q) => q.side === 'above') ? 1 : l.members.every((q) => q.side === 'below') ? -1 : 0);
   const reached = local.filter((l) => l.members.some((q) => q.places.length)).sort((a, b) => volume(b.mesh) - volume(a.mesh));
+  // A loose speck that the plane does not touch, such as a stray shell in a generated model, is no part of its own: it stays with the largest
+  // part on its side, as it was in the model before.
+  const specks = new Set(reached.length ? local.filter((l) => !reached.includes(l) && Math.abs(volume(l.mesh)) < SPECK_MM3) : []);
+  for (const l of specks) {
+    const to = reached.find((r) => r.members.some((q) => q.side === l.members[0]!.side)) ?? reached[0]!;
+    to.mesh = concat([to.mesh, l.mesh]);
+  }
   const parts = local
+    .filter((l) => !specks.has(l))
     .map((l): CutPart => {
       const cutAt = l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side })));
       return {
@@ -192,6 +200,9 @@ function unit({ normal, point }: Plane): UnitPlane {
   const n = normal.map((v) => v / l) as Vec3;
   return { normal: n, offset: n[0] * point[0] + n[1] * point[1] + n[2] * point[2] };
 }
+
+/** A loose body smaller than this is not a part of its own, mm3. */
+const SPECK_MM3 = 1;
 
 /** Something that begins or ends this close to the plane makes the answer depend on rounding, also in files with two decimals. */
 const CLOSE = 0.009;

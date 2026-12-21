@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, planCuts, smoothOutline, triangleArea, wrapped, type Engine, type Vec3 } from '../src';
+import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, planCuts, smoothOutline, triangleArea, withoutHoles, wrapped, type Engine, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -135,6 +135,19 @@ describe('slivers of a smoothed outline', () => {
     const areaOf = (ts: Iterable<number>): number => { let a = 0; for (const t of ts) a += triangleArea(b.positions, b.indices, t); return a; };
     // Nothing given to the main colour is a large piece: the lobe, if the smoothing left it out, stays.
     expect(areaOf(area!.slivers!.toMain)).toBeLessThan(10);
+  });
+});
+
+describe('holes in an area', () => {
+  it('takes in a hole it surrounds, such as the light in an eye, but not a loose shell elsewhere', () => {
+    const b = partOf(engine.Manifold.union([engine.Manifold.cube([40, 40, 40]), engine.Manifold.cube([2, 2, 2]).translate([50, 0, 0])]).refine(20));
+    const eye = (c: Vec3): boolean => c[2] > 40 - 1e-3 && Math.hypot(c[0] - 20, c[1] - 20) < 10, light = (c: Vec3): boolean => Math.hypot(c[0] - 18, c[1] - 22) < 2.5;
+    const on = paintBy(b, (c) => Number(eye(c) && !light(c))), out = withoutHoles(b, on);
+    for (let t = 0; t < on.length; t++) {
+      const c = mid(b, t);
+      if (eye(c)) expect(out[t]).toBe(1);
+      if (c[0] > 45) expect(out[t]).toBe(0);
+    }
   });
 });
 
