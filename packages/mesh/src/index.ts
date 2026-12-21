@@ -18,12 +18,13 @@ export { insideLoop } from './loop';
 export { placesAround } from './marks';
 export { findScars, loopArea, smoothArea, smoothSpots, spotAround, type SmoothLoop, type SmoothSpot, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
-export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, wayOf, type WaySizes, type WayUp } from './wayUp';
+export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { limbAtColour, type LimbEdge, type LimbEdgeSizes } from './limbEdge';
+export { printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type ShellCut, type Skin } from './flatCut';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';

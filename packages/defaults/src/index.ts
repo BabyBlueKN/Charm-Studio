@@ -170,6 +170,18 @@ export const splitterDefaults = {
    * ones, NOT TESTED on prints.
    */
   limbEdge: { reach: 3, leastColourShare: 0.6, mostStub: 1, farther: 0.5 },
+  /**
+   * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
+   * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
+   * leaving the joint counts against it (`stay`), moving in toward the body for it (`inGain`). A shell is cut by one plane fitted to its
+   * edge and moved in until only `shellLefts` of it stays on the body; an area with which more than `shellMostBite` of its size in
+   * skin of the body would come off is no shell and stays cut along its own edge. Each number is explained in the file. Chosen on two figures, NOT
+   * TESTED on prints.
+   */
+  flatCut: {
+    turns: [15, 30, 45, 60] as readonly number[], ways: 8, moves: [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5] as readonly number[], mostMore: 2, leastLess: 0.7, reach: 2.5, belowMm: 1, close: 16,
+    stay: 0.003, inGain: 1, colourGain: 0.5, shellTurns: [5, 10, 15, 20] as readonly number[], shellLefts: [0.02] as readonly number[], shellBite: 0.5, shellLeft: 3, shellMostBite: 0.25, shellSame: 0.3,
+  },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */

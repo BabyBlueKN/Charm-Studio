@@ -265,7 +265,7 @@ function acrossOf(x: Uint32Array): Int32Array {
 }
 
 /** The direction a cloud of points is thinnest in. `sums`: xx, xy, xz, yy, yz, zz about its middle. */
-function thinnest([xx, xy, xz, yy, yz, zz]: number[]): Vec3 {
+export function thinnest([xx, xy, xz, yy, yz, zz]: number[]): Vec3 {
   // The largest direction of (trace - C) is the smallest of C.
   const t = xx! + yy! + zz!;
   let best: Vec3 = [0, 0, 1], most = -1;

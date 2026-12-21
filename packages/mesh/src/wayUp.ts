@@ -41,7 +41,7 @@ const ON_PLATE_MM = 0.15;
 type Seen = Omit<WayUp, 'costMm3'> & { shadeMm2: number };
 interface Ready { p: Float32Array; x: Uint32Array; n: Float32Array; inner: Uint8Array; hidden: Uint8Array | null; cell: number }
 
-function readyFor(mesh: TriMesh, care = 1, hidden: Uint8Array | null = null): Ready {
+function readyFor(mesh: TriMesh, care = 1, hidden: Uint8Array | null = null, open = false): Ready {
   const { positions: p, indices: x } = mesh, tris = x.length / 3, n = new Float32Array(x.length), inner = new Uint8Array(tris), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   if (!tris) throw new MeshError('bad-file', 'This part is empty.');
   for (let i = 0; i < p.length; i++) {
@@ -56,7 +56,8 @@ function readyFor(mesh: TriMesh, care = 1, hidden: Uint8Array | null = null): Re
     n[3 * t + 1] = ny / l;
     n[3 * t + 2] = nz / l;
   }
-  const { shell, shells } = edges(x);
+  // A piece of skin that is not closed has no rooms inside to look for.
+  const { shell, shells } = open ? { shell: new Int32Array(0), shells: 1 } : edges(x);
   if (shells > 1) {
     const space = volumes(mesh, shell, shells);
     for (let t = 0; t < tris; t++) inner[t] = Number(space[shell[t]!]! < 0);
@@ -141,6 +142,13 @@ const cost = (w: Seen, visibleTimes = 1, supportShare = 1): number => supportSha
 /** What a part needs when a side of it points down. */
 export function wayOf(mesh: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySizes, 'overhangDeg'>): WayUp {
   return plain(look(readyFor(mesh), down, overhangDeg));
+}
+/**
+ * What a piece of skin needs when it stands with `down` to the plate, the plate at its lowest point: for judging a part before it is cut,
+ * from the triangles it will have. The skin need not be closed; the face it stands on can be missing.
+ */
+export function supportOf(skin: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySizes, 'overhangDeg'>): WayUp {
+  return plain(look(readyFor(skin, 1, null, true), down, overhangDeg));
 }
 const plain = (w: Seen, visibleTimes = 1, supportShare = 1): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, skinTouchedMm2: w.skinTouchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w, visibleTimes, supportShare) });
 
