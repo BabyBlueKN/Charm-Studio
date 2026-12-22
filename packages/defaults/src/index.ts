@@ -99,6 +99,12 @@ export const splitterDefaults = {
   clean: {
     fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none',
     /**
+     * A flat seat (owner, 2026-12-20): an object that lies in the surface like a skin gets a flat face where it meets the rest, so it has
+     * a printable thickness and can lie flat, and a connector fits. It is as thick at its thinnest edge as the wall around a peg hole
+     * (`pegs.wallMm`), and the rest keeps a wall that thick beside it. NOT TESTED in print.
+     */
+    seat: true,
+    /**
      * A split by colour cuts along a smooth line through each painted edge, not along the steps of its triangles ("Smooth seams between
      * colours", on for a new split; CX-35e). Kept with the step. NOT TESTED in print.
      */
