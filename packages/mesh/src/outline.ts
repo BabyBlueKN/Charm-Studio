@@ -5,7 +5,8 @@
 import earcut from 'earcut';
 import type { TriMesh, Vec3 } from './types';
 
-export interface Outline { areaMm2: number; centre: Vec3; face: TriMesh }
+/** `rim`: how many of the first points of `face` go round it, in order; the rest go round its holes. */
+export interface Outline { areaMm2: number; centre: Vec3; face: TriMesh; rim: number }
 
 interface Ring { points: Vec3[]; flat: number[]; area: number; holes: Ring[] }
 
@@ -59,7 +60,7 @@ function faceOf(r: Ring): Outline {
     sum += area;
     for (let k = 0; k < 3; k++) centre[k]! += (area * (points[a]![k]! + points[b]![k]! + points[c]![k]!)) / 3;
   }
-  return { areaMm2: sum, centre: sum ? (centre.map((v) => v / sum) as Vec3) : points[0]!, face: { positions: Float32Array.from(points.flat()), indices: Uint32Array.from(list) } };
+  return { areaMm2: sum, centre: sum ? (centre.map((v) => v / sum) as Vec3) : points[0]!, face: { positions: Float32Array.from(points.flat()), indices: Uint32Array.from(list) }, rim: r.points.length };
 }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

@@ -6,8 +6,9 @@ import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, flatCut, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planWhy, setLay, setPlanItem, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planWhy, setLay, setPlanItem, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import type { ConnectorChoice } from './recipe';
+import { DotsPanel } from './DotsPanel';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 
 const cm3 = (v: number): string => `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`;
@@ -46,7 +47,12 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
     <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto">
-      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : plan ? (
+      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : s.dots?.plan ? (
+        <>
+          <p className="hint" data-testid="plan-line-hint">Changing where <strong>{s.dots.plan.state.items[s.dots.plan.index]!.name || 'this part'}</strong> is cut off. Nothing is cut yet.</p>
+          <DotsPanel />
+        </>
+      ) : plan ? (
         <PlanList plan={plan} pegsOn={s.pegs.on} blocked={!!busy || !!s.finding} onCut={() => cutPlan()} />
       ) : (
         <>
@@ -100,7 +106,7 @@ function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: b
               {!flatCut(item) && <option value="auto">Automatic ({CONNECTOR_WORDS[item.suggested].toLowerCase()})</option>}
               {(Object.keys(CONNECTOR_WORDS) as (keyof typeof CONNECTOR_WORDS)[]).filter((k) => !flatCut(item) || k === 'peg' || k === 'none').map((k) => <option key={k} value={k}>{CONNECTOR_WORDS[k]}</option>)}
             </select>
-            <button type="button" className="icon-btn" disabled={blocked || !changeable(item)} title={flatCut(item) ? 'A flat cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
+            <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
           </li>
         ))}
       </ul>

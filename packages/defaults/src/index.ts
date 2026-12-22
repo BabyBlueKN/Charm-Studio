@@ -207,6 +207,11 @@ export const splitterDefaults = {
    */
   seam: { stepMm: 1, rounds: 12, groove: 0.8, grooveDeg: 40, flatMm: 1.5, flatShare: 0.06, snapMm: 3, cornerDeg: 55 },
   /**
+   * Dots put on a planned cut so that it can be changed (CX-45b): `first` to begin with, more where the line through them strays more than
+   * `nearMm` from the cut, `most` at most, at least `apartMm` apart.
+   */
+  placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
+  /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
    * lowest point of the seam, at least `leastFloorMm2`; the piece stands on that floor without support. The seam is followed in steps

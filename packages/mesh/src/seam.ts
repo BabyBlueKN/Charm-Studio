@@ -127,7 +127,7 @@ function intoGroove(skin: SeamSkin, dot: Placed, mm: number): Placed {
 interface Placed { at: Vec3; corner: number; triangle: number }
 
 /** The point of the skin nearest to `q`, the triangle it lies on, and the corner of that triangle nearest to it. */
-function onSkin(skin: SeamSkin, q: Vec3): Placed {
+export function onSkin(skin: SeamSkin, q: Vec3): Placed {
   const t = skin.tree.nearestTriangle(q[0], q[1], q[2]), { positions: p, indices: x } = skin;
   if (t < 0) return { at: q, corner: 0, triangle: -1 };
   const at = nearestOnTriangle(p, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, q);

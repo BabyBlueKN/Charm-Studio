@@ -14,6 +14,7 @@ import { jointKey, type DivideSizes, type DrawnArea, type LightenStep } from './
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
+import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
@@ -1099,6 +1100,17 @@ const api = {
     if (!spots.length) return null;
     const far = spots.map((q) => Math.hypot(...q.centre.map((v, k) => v - plane.point[k]!)));
     return { at: spots[far.indexOf(Math.min(...far))]!, of: spots.length };
+  },
+  /** Dots on the line of a planned cut, to change it by (CX-45b): along the edge it follows, or round the place its plane goes through. */
+  planDots(key: string, cut: { plane?: Plane; edge?: { loop: Vec3[] } }): PlacedDots {
+    let loop = cut.edge?.loop;
+    if (!loop && cut.plane) {
+      const { normal, point } = cut.plane, long = Math.hypot(...normal), n = normal.map((v) => v / long) as Vec3, off = (o: { centre: Vec3 }): number => Math.hypot(...o.centre.map((v, k) => v - point[k]!));
+      const at = outlines(part(key), n, n[0] * point[0] + n[1] * point[1] + n[2] * point[2]).reduce<ReturnType<typeof outlines>[number] | null>((a, b) => (!a || off(b) < off(a) ? b : a), null);
+      if (at) loop = Array.from({ length: at.rim }, (_, i) => [at.face.positions[3 * i]!, at.face.positions[3 * i + 1]!, at.face.positions[3 * i + 2]!] as Vec3);
+    }
+    if (!loop) throw new Error('This cut has no line to put dots on.');
+    return placeDots(seamSkinOf(key, false), loop, splitterDefaults.placeDots, { ...SEAM_SIZES, ...splitterDefaults.seam });
   },
   /** Which of these parts has most of what `object` chose, or null when none has any of it. */
   locate(object: string, keys: string[]): string | null {

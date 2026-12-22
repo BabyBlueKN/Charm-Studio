@@ -2284,3 +2284,68 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   expect(await page.getByTestId('model-part').allInnerTexts()).toEqual(parts);
 });
+
+test('The line of a planned cut opens as dots, is changed, goes back into the plan and is cut along (CX-45b)', async ({ page }) => {
+  test.setTimeout(400_000);
+  await start(page);
+  await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
+  await page.getByTestId('auto-plan').click();
+  const list = page.getByTestId('plan-list'), items = page.getByTestId('plan-item'), dots = page.getByTestId('dots-list').getByRole('button');
+  await expect(list).toBeVisible({ timeout: 120_000 });
+  // One limb only, to keep it short.
+  let arm = -1;
+  for (const [i, item] of (await items.all()).entries()) {
+    const name = await item.locator('.plan-name').first().evaluate((e) => (e as HTMLInputElement).value ?? e.textContent);
+    if (arm < 0 && /arm/i.test(name)) arm = i;
+    await item.getByRole('checkbox').first().setChecked(arm === i);
+  }
+  expect(arm).toBeGreaterThanOrEqual(0);
+  const row = items.nth(arm), adjust = row.getByTestId('plan-adjust');
+  // Opened and left as it is: nothing changes.
+  await adjust.click();
+  await expect(page.getByTestId('dots-keep')).toBeEnabled({ timeout: 30_000 });
+  const n = await dots.count();
+  expect(n).toBeGreaterThanOrEqual(3);
+  await page.getByTestId('dots-cancel').click();
+  await expect(list).toBeVisible();
+  await expect(row).not.toContainText('the line you changed');
+  // A dot taken away, back, and away again.
+  await adjust.click();
+  await expect(dots).toHaveCount(n);
+  await dots.first().click();
+  await page.getByTestId('dots-remove').click();
+  await expect(dots).toHaveCount(n - 1);
+  await page.getByTestId('dots-back').click();
+  await expect(dots).toHaveCount(n);
+  await page.getByTestId('dots-forth').click();
+  await expect(dots).toHaveCount(n - 1);
+  await page.getByTestId('dots-keep').click();
+  await expect(row).toContainText('along the line you changed');
+  // The dots are there again as they were left.
+  await adjust.click();
+  await expect(dots).toHaveCount(n - 1);
+  await page.getByTestId('dots-cancel').click();
+  await expect(row).toContainText('along the line you changed');
+  // The tail is behind the figure: the view turns, so that some of its dots are seen and can be chosen there.
+  const names = await items.locator('.plan-name').evaluateAll((e) => e.map((x) => (x as HTMLInputElement).value ?? x.textContent)), tail = items.nth(names.indexOf('Tail'));
+  await tail.getByRole('checkbox').first().check();
+  await tail.getByTestId('plan-adjust').click();
+  await expect(page.getByTestId('dots-keep')).toBeEnabled({ timeout: 30_000 });
+  await page.waitForTimeout(600);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  const canvas = (await page.locator('.parts-canvas').boundingBox())!, shown = await page.evaluate(() => (window as never as { __charmStudio: { splitter: { dotsShown(): { dots: ([number, number] | null)[] } } } }).__charmStudio.splitter.dotsShown().dots);
+  let seen = 0;
+  for (const [i, at] of shown.entries()) {
+    if (!at) continue;
+    await page.mouse.click(canvas.x + at[0], canvas.y + at[1]);
+    if ((await dots.nth(i).getAttribute('aria-pressed')) === 'true') seen++;
+  }
+  expect(seen).toBeGreaterThan(1);
+  await page.getByTestId('dots-cancel').click();
+  await tail.getByRole('checkbox').first().uncheck();
+  await page.getByTestId('plan-cut').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 200_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 });
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(page.getByTestId('model-parts')).toContainText(/arm/i);
+});

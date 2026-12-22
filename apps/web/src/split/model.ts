@@ -83,7 +83,7 @@ export interface ModelState {
    * A seam being drawn dot by dot on one part (`part`, once the first dot is down): the dots in order, whether the loop is closed,
    * whether grooves of the model draw the line, and the smooth line as worked out for the dots there are now.
    */
-  dots: { part: string | null; points: Vec3[]; closed: boolean; groove: boolean; seam: SeamData | null } | null;
+  dots: { part: string | null; points: Vec3[]; closed: boolean; groove: boolean; seam: SeamData | null; plan?: PlanLine } | null;
   /**
    * The edits to `dots` that can be taken back and made again, and the dot chosen to be taken away by key (CX-45a). They belong to the
    * dots whose `points` are `of`: dots put down some other way (as from a plan) start with no steps to take back. Only the screen.
@@ -143,7 +143,13 @@ export interface ModelState {
   /** The parts that Split it for me would cut, to be looked at and changed first. Nothing is cut until it is confirmed. */
   plan: PlanState | null;
 }
-export interface PlanItem extends PlanItemData { on: boolean; connector: ConnectorChoice | 'seat' }
+/** The dots are those of a cut of the plan, put there to change it (CX-45b): the plan, which waits, and the dots as they were put. */
+export interface PlanLine { state: PlanState; index: number; now: Shown; start: { points: Vec3[]; groove: boolean } }
+export interface PlanItem extends PlanItemData {
+  on: boolean; connector: ConnectorChoice | 'seat';
+  /** Its line was changed by hand: the dots it goes through now. */
+  drawn?: { points: Vec3[]; groove: boolean };
+}
 export interface PlanState {
   part: string;
   items: PlanItem[];
@@ -521,11 +527,15 @@ export function startDots(): void {
   drag = null;
   set({ ...IDLE, dots: { part: null, points: [], closed: false, groove: true, seam: null } });
 }
+/** The plan that waits while the line of one of its cuts is changed, unless the model has changed since. */
+const waitingPlan = (): PlanState | null => { const p = get().dots?.plan; return p && p.now === get().now ? p.state : null; };
+/** Gives up drawing. Dots of a planned cut are dropped, and the plan is there again as it was. */
 export function stopDots(): void {
   if (!get().dots) return;
   asked++;
   drag = null;
-  set({ dots: null, dotEdit: null, problem: null });
+  const plan = waitingPlan();
+  set({ dots: null, dotEdit: null, problem: null, ...(plan && { plan }) });
 }
 /**
  * Seams are worked out one after the other, and only for the newest dots: while one is worked out, edits made meanwhile wait for it, then
@@ -782,24 +792,74 @@ export function followGrooves(on: boolean): void {
   set({ dots: { ...d, groove: on } });
   redrawSeam();
 }
-/**
- * Cuts along the closed loop: flat, along the plane it lies on, through the place the loop goes round. The cut is set up as one drawn
- * across the model, so it can still be moved, and is cut with Cut here.
- */
-export async function cutAlongSeam(): Promise<void> {
-  const me = session;
+/** The closed line for the dots as they are now, once it is worked out; null, and said why, when there is none. */
+async function lineReady(me: number): Promise<(NonNullable<ModelState['dots']> & { part: string; seam: SeamData }) | null> {
   await dotLine;
-  // Only along the line for the dots as they are now: not as they were a moment ago, nor before another file was opened and closed.
+  // Only the line for the dots as they are now: not as they were a moment ago, nor before another file was opened and closed.
   while (seamWork) await seamWork;
   const old = get().dots;
   if (me === session && old?.seam && !seamFits(old)) {
     redrawSeam();
     while (seamWork) await seamWork;
   }
-  const { dots: d, dotEdit } = get();
-  if (me !== session || !d?.part || !d.seam || get().busy) return;
-  if (!seamFits(d)) return set({ problem: 'The line is not ready yet. Try again in a moment.' });
-  if (!d.seam.closed) return set({ problem: 'Close the loop first: press Enter or Close the loop.' });
+  const { dots: d } = get();
+  if (me !== session || !d?.part || !d.seam || get().busy) return null;
+  const problem = !seamFits(d) ? 'The line is not ready yet. Try again in a moment.' : !d.seam.closed ? 'Close the loop first: press Enter or Close the loop.' : null;
+  if (problem) return set({ problem }), null;
+  return { ...d, part: d.part, seam: d.seam };
+}
+/**
+ * Puts dots on the line of a cut of the plan, to change it as one drawn by hand (CX-45b). The plan waits: `keepPlanLine` puts the line
+ * into it, `stopDots` leaves the cut as it was. Nothing is cut.
+ */
+export async function editPlanLine(index: number): Promise<void> {
+  const plan = get().plan, item = plan?.items[index], me = session, mine = ++asked;
+  if (!plan || !item || plan.edit || get().busy) return;
+  if (!lineCan(item)) throw new Error('Only a limb or a shell that is in the plan has a line to change.');
+  set({ finding: 'Putting dots on its line…', problem: null });
+  try {
+    const start = item.drawn ?? { points: (await ask((a) => a.planDots(plan.part, { ...(item.plane && { plane: item.plane }), ...(item.edge && { edge: { loop: item.edge.loop } }) }))).dots, groove: false };
+    // Told apart by their arrays: each time new ones, so that no edit made before belongs to them.
+    if (me !== session || mine !== asked || get().plan !== plan) return void (me === session && get().plan && set({ finding: null }));
+    const points = start.points.map((p) => [...p] as Vec3);
+    drag = null;
+    set({ ...IDLE, selected: plan.part, dots: { part: plan.part, points, closed: true, groove: start.groove, seam: null, plan: { state: plan, index, now: get().now, start: { points, groove: start.groove } } } });
+    redrawSeam();
+  } catch (e) {
+    if (me === session && mine === asked) set({ finding: null, problem: words(e) });
+  }
+}
+/** The line through the dots becomes that of the planned cut they were put on: flat when it lies flat, or else along the line itself. */
+export async function keepPlanLine(): Promise<void> {
+  const me = session;
+  if (!get().dots?.plan) return;
+  const d = await lineReady(me), plan = waitingPlan();
+  if (!d?.plan || !plan) return;
+  const { index, start } = d.plan, item = plan.items[index]!;
+  const loop = (points: Vec3[]): DotLoop => ({ part: d.part, points, closed: true });
+  // Nothing was changed: the cut stays as it was worked out.
+  if (d.groove === start.groove && same(loop(start.points), loop(d.points))) return stopDots();
+  const { seam } = d, was = item.edge?.way ?? item.plane!.normal, line: Vec3[] = [];
+  if (!seam.plane) return set({ problem: 'This line goes round nothing that can be cut off. Move the dots further apart.' });
+  for (let i = 0; i < seam.line.length; i += 3) line.push([seam.line[i]!, seam.line[i + 1]!, seam.line[i + 2]!]);
+  // The part comes off to the same side as before.
+  const plane = { normal: (dot(seam.plane.normal, was) < 0 ? seam.plane.normal.map((v) => -v) : seam.plane.normal) as Vec3, point: seam.plane.point };
+  const { edge, line: _, shell: _s, standsMm3: _m, turned: _t, lies: _l, notFlat: _n, ...rest } = item;
+  // A cut that followed an edge goes on doing so. One that was flat stays flat while the line does.
+  const cut = edge ? { seam: 'edge' as const, plane, edge: { ...edge, loop: line, flat: plane } } : seam.flat ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
+  asked++;
+  drag = null;
+  set({ dots: null, dotEdit: null, problem: null, plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...rest, ...cut, drawn: { points: d.points, groove: d.groove } } : it)) } });
+}
+/**
+ * Cuts along the closed loop: flat, along the plane it lies on, through the place the loop goes round. The cut is set up as one drawn
+ * across the model, so it can still be moved, and is cut with Cut here.
+ */
+export async function cutAlongSeam(): Promise<void> {
+  if (get().dots?.plan) return;
+  const me = session, d = await lineReady(me);
+  if (!d) return;
+  const { dotEdit } = get();
   if (!d.seam.flat || !d.seam.plane) {
     // Along the curve, with a flat floor behind it for the piece to stand on.
     const step = { part: d.part, seam: { dots: d.points, groove: d.groove }, cleanup: DRAWN_CLEANUP };
@@ -1879,7 +1939,7 @@ export async function saveProject(job: { catalog: BambuCatalog; printerId: strin
 /* ------------------------------------------------------------------ Split it for me: plan, look, change, then cut */
 
 /** The words for why a planned part pays. */
-export function planWhy(i: PlanItemData): string {
+export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
@@ -1891,13 +1951,15 @@ export function planWhy(i: PlanItemData): string {
   return flat ? `${bits.join(', ')}; ${flat}` : bits.join(', ');
 }
 /** How a part is cut along its own edge: where the seam lies, and what is behind it. */
-function edgeWords(i: PlanItemData): string | null {
+function edgeWords(i: PlanItemData & Pick<PlanItem, 'drawn'>): string | null {
   if (i.seam !== 'edge' || !i.edge) return null;
+  if (i.drawn) return 'cut along the line you changed, with a flat face behind it that takes one large peg. Cut flat instead if it does not come free there';
   const behind = 'behind the seam the cut runs inward to a flat face that takes one large peg, so support is only needed where it is hidden';
   return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
-function flatWords(i: PlanItemData): string | null {
+function flatWords(i: PlanItemData & Pick<PlanItem, 'drawn'>): string | null {
+  if (i.drawn && i.seam === 'flat') return 'cut flat along the line you changed';
   if (i.seam !== 'flat' || i.standsMm3 === undefined) return null;
   const needs = i.standsMm3 < splitterDefaults.wayUp.leastMm3 ? 'without support' : `with about ${(i.standsMm3 / 1000).toFixed(1)} cm³ of support`;
   if (i.shell) return `cut flat by one plane, to print on that face with the dome up, ${needs}${i.shell.unevenMm > 1 ? `. Its edge is not flat (up to ${Math.round(i.shell.unevenMm)} mm off), so the seam lies ${Math.round(i.shell.offMm)} mm from it on average and ${(i.shell.biteMm2 / 100).toFixed(0)} cm² of the body comes off with it` : ''}`;
@@ -1909,6 +1971,8 @@ function flatWords(i: PlanItemData): string | null {
 const notFlatWords = (i: PlanItemData): string => (i.notFlat ? `. Not cut flat: its edge is up to ${Math.round(i.notFlat.unevenMm)} mm off flat, and one plane would take ${(i.notFlat.biteMm2 / 100).toFixed(0)} cm² of the body with it` : '');
 /** Limbs, a shell and the straight cut: cut flat along a plane. Pegs join them, as one setting for all of them. */
 export const flatCut = (i: Pick<PlanItemData, 'kind' | 'plane'>): boolean => i.kind !== 'colour' || !!i.plane;
+/** The cut of a part of the plan has a line that can be changed by dots: a limb or a shell that is in the plan. */
+export const lineCan = (i: PlanItem): boolean => i.on && i.kind !== 'plane' && !!i.plane;
 /** A part of the plan can be changed by clicks: an area of colour that is in the plan. A flat cut goes where its plane is. */
 export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && i.on && !!i.object;
 
@@ -2014,7 +2078,7 @@ export function editPlanItem(index: number): number {
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || get().busy) throw new Error('The plan cannot be changed now.');
   if (plan.edit) throw new Error(plan.edit.index === index ? 'This part is being changed already.' : 'Another part of the plan is being changed: keep or cancel that first.');
-  if (!changeable(item)) throw new Error(!flatCut(item) ? 'Take this part into the plan first.' : 'A flat cut goes where its plane is: it cannot be changed by clicks. Take it out of the plan instead.');
+  if (!changeable(item)) throw new Error(!flatCut(item) ? 'Take this part into the plan first.' : 'This part is cut along a line: change that by its dots, not by clicks.');
   const mine = ++editNo;
   set({ plan: { ...plan, edit: { index, ops: [], steps: 0, objects: shownObjects(plan) } } });
   void queueEdit((e) => ({ index: e.index, ops: [] }));
