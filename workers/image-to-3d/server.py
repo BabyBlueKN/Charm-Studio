@@ -16,8 +16,9 @@ bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_T
 Every request needs "Authorization: Bearer <CHARM_GATEWAY_TOKEN>". Pictures and models live only
 in memory, are never logged, and are dropped when the client deletes the job or after RESULT_TTL
 seconds. One job runs at a time, for at most CHARM_JOB_MINUTES. With no request for
-CHARM_IDLE_MINUTES the Pod removes itself, so a forgotten Pod stops billing; if RunPod will not
-remove it, or a job hangs, the gateway exits so the container stops.
+CHARM_IDLE_MINUTES, or when a job hangs, the Pod removes itself, so it stops billing. If RunPod will
+not remove it, the gateway exits; RunPod may then restart the container, so the Pod's stopAt is the
+last stop.
 """
 from __future__ import annotations
 
@@ -113,14 +114,14 @@ class State:
 
     def hung(self) -> bool:
         """Marks a job that has worked longer than the limit as failed. The generator cannot be
-        stopped from outside, so the caller then exits and the container stops."""
+        stopped from outside, so the caller then removes the Pod."""
         if self.job_seconds <= 0:
             return False
         now = time.monotonic()
         with self.lock:
             for job in self.jobs.values():
                 if job["status"] == "working" and now - job["began"] > self.job_seconds:
-                    job.update(status="failed", error="The model took too long; the Pod is stopping",
+                    job.update(status="failed", error="The model took too long; the Pod is being removed",
                                seconds=round(now - job["began"], 2), made=now)
                     return True
         return False
@@ -129,17 +130,22 @@ class State:
         while True:
             time.sleep(self.tick)
             if self.hung():
-                print("job: over the time limit, stopping the gateway", flush=True)
-                return self.exit(3)
+                print("job: over the time limit, removing this Pod", flush=True)
+                return self.remove_or_exit(3)
             if self.idle_seconds > 0 and not self.busy() and time.monotonic() - self.last_seen > self.idle_seconds:
                 print("idle: removing this Pod", flush=True)
-                for attempt in range(REMOVE_TRIES):
-                    if self.remove_pod():
-                        return None
-                    if attempt + 1 < REMOVE_TRIES:
-                        time.sleep(self.tick)
-                print("idle: RunPod did not remove the Pod; stopping the gateway", flush=True)
-                return self.exit(4)
+                return self.remove_or_exit(4)
+
+    def remove_or_exit(self, code: int):
+        """Removes the Pod, with retries. Exits only if that fails: RunPod can restart a container
+        whose main process ended, and a restarted Pod bills until the idle limit or stopAt."""
+        for attempt in range(REMOVE_TRIES):
+            if self.remove_pod():
+                return
+            if attempt + 1 < REMOVE_TRIES:
+                time.sleep(self.tick)
+        print("RunPod did not remove the Pod; stopping the gateway (RunPod may restart it)", flush=True)
+        self.exit(code)
 
 
 def remove_this_pod() -> bool:
@@ -147,15 +153,15 @@ def remove_this_pod() -> bool:
     pod = os.environ.get("RUNPOD_POD_ID")
     tool = shutil.which("runpodctl")
     if not (pod and tool):
-        print("idle: cannot remove the Pod by itself (no runpodctl or RUNPOD_POD_ID)", flush=True)
+        print("cannot remove the Pod by itself (no runpodctl or RUNPOD_POD_ID)", flush=True)
         return False
     try:
         done = subprocess.run([tool, "remove", "pod", pod], check=False, timeout=60, capture_output=True)
     except (OSError, subprocess.TimeoutExpired) as error:
-        print("idle: runpodctl failed:", type(error).__name__, flush=True)
+        print("runpodctl failed:", type(error).__name__, flush=True)
         return False
     if done.returncode != 0:
-        print("idle: runpodctl exited", done.returncode, done.stderr.decode(errors="replace")[:300], flush=True)
+        print("runpodctl exited", done.returncode, done.stderr.decode(errors="replace")[:300], flush=True)
     return done.returncode == 0
 
 

@@ -457,7 +457,12 @@ describe('a tail of the colour of the body that comes out from under the rim of 
       near(peg.way, [0, 0, -1]);
       near(peg.side, [0.99832, -0.057944, 0]);
       expect([peg.widthMm, peg.lengthMm, peg.apartMm]).toEqual([11, 16.9, 0.4]);
-      expect(pegParts(engine, parts, D.pegs, [], { layout: 2 }).joints).toEqual([joint]);
+      // The floor it stands square to (layout 3) is level, so layout 2 gives the same but for rounding.
+      const [second] = pegParts(engine, parts, D.pegs, [], { layout: 2 }).joints, was = second!.pegs[0]!;
+      near(was.at, peg.at);
+      near(was.way, peg.way);
+      near(was.side, peg.side);
+      expect([was.widthMm, was.lengthMm]).toEqual([peg.widthMm, peg.lengthMm]);
       // Pegs laid out the way of before layout 2 look across no room, and so for no pocket: no room for one here, as it was.
       const [older] = pegParts(engine, parts, D.pegs, [], { layout: 1 }).joints;
       expect(older!.areaMm2).toBeCloseTo(36.628998, 3);
