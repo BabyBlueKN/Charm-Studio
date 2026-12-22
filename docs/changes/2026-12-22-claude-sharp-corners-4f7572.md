@@ -31,4 +31,6 @@
 - New `apps/web/src/split/worker.drawn.test.ts`: two drawn cuts made the old way give the same points and volumes, by a hash, as the code of main (b80c4328), which was run on the same test. A new cut gives the same again after its project is written out and read.
 - `recipe.test.ts`: the number is kept and read, other numbers are refused, and a step from before is read as it was. The reader of main (b80c4328), run by hand on the same steps: refuses `cleanup: 7`, reads a step without it, and also reads one with an unknown field.
 - Time for a loop of 8 dots on a ball of 2.07 million triangles, two runs each: 3.5 and 4.7 s before, 5.4 and 5.6 s now.
+- Full checks with main up to #199 and CX-45a merged in: Chrome on the dev server, model-split, clean-split and a11y, 54 of 54; on the production build, model-split, 48 of 48. All unit tests: 1805 passed, 7 skipped, 3 failed on time limits while run together (two in packages/kernel, Enhance on 90 000 triangles); those three files passed when run one at a time. The right-click fix of CX-45a came in after that, and these were not run again.
+- Three rounds of independent review: the first two asked for changes, the third accepted. Not covered by it: the browser, the build, scanned models, and thin ears with Follow grooves on.
 - No physical prints or slicing.
