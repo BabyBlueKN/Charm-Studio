@@ -55,6 +55,8 @@ export interface PlateInput {
   filamentMapMode?: string;
   /** Extruder (1-based) of each filament on this plate. */
   filamentMaps?: number[];
+  /** "by object": each object is printed whole before the next, in their order here. The project's setting when left out. */
+  printSequence?: 'by layer' | 'by object';
 }
 
 export interface ProjectInput {
@@ -211,6 +213,7 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     ms.push(kv('    ', 'locked', 'false'));
     if (pl.filamentMapMode) ms.push(kv('    ', 'filament_map_mode', pl.filamentMapMode));
     if (pl.filamentMaps) ms.push(kv('    ', 'filament_maps', pl.filamentMaps.join(' ')));
+    if (pl.printSequence) ms.push(kv('    ', 'print_sequence', pl.printSequence));
     for (const i of pl.objects) {
       ms.push('    <model_instance>\n');
       ms.push(kv('      ', 'object_id', String(2 * i + 2)));

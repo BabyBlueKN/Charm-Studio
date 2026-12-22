@@ -15,7 +15,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { inksOfModel, partNamed, saveProject, useModel } from './model';
 import { PrinterField } from './PrintSection';
-import { useSplitPrinter } from './plates';
+import { chooseOrder, useOrder, useSplitPrinter, type Order } from './plates';
 import type { Ink } from './worker';
 
 const D = splitterDefaults.filaments;
@@ -24,16 +24,16 @@ const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.rou
 
 /** All parts in one file for Bambu Studio, with these filaments. */
 function ProjectSave({ catalog, plan, left, most }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; most: number }) {
-  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), [chosen, setChosen] = useState<boolean | null>(null), painted = chosen ?? now.parts.length === 1;
+  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), [chosen, setChosen] = useState<boolean | null>(null), painted = chosen ?? now.parts.length === 1, order = useOrder((o) => o.order), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   const { spools, to } = useMemo(() => spoolsToPrint(plan, left), [plan, left]);
   /** What was said about the last file, as long as nothing changed. */
-  const [said, setSaid] = useState<{ of: unknown[]; text: string } | null>(null), of = [now, printer, painted, plan, left], still = said?.of.every((v, i) => v === of[i]);
+  const [said, setSaid] = useState<{ of: unknown[]; text: string } | null>(null), of = [now, printer, painted, plan, left, order], still = said?.of.every((v, i) => v === of[i]);
   const save = async (): Promise<void> => {
     const filaments = spools.map((s) => {
       const product = filamentById(catalog, s.productId)!;
       return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
     });
-    const text = await saveProject({ catalog, printerId: printer!, filaments, most, to, painted });
+    const text = await saveProject({ catalog, printerId: printer!, filaments, most, to, painted, purgeMm3: inTurn ? splitterDefaults.purge.sizes[order] : undefined, alone: several && order === 'plates' });
     if (text) setSaid({ of, text });
   };
   return (
@@ -49,6 +49,29 @@ function ProjectSave({ catalog, plan, left, most }: { catalog: BambuCatalog; pla
         </select>
       </label>
       <p className="hint">{painted ? 'Changing filament within a part takes much longer and wastes filament.' : `${now.parts.length > 1 ? 'Each part gets' : 'It gets'} the colour it has most of. ${now.parts.length > 1 ? 'Parts of one colour lie on the same plate, so nothing is wasted on changing filament.' : ''}`}</p>
+      {several && (
+        <>
+          <label className="field long-choice">
+            <span>Print order</span>
+            <select value={inTurn ? 'normal' : order} data-testid="project-order" onChange={(e) => chooseOrder(e.target.value as Order)}>
+              <option value="layers">All parts together</option>
+              <option value="plates">One part on each plate</option>
+              <option value="normal">One part after another</option>
+            </select>
+          </label>
+          {inTurn && (
+            <label className="field long-choice">
+              <span>Purge piece</span>
+              <select value={order} data-testid="project-purge" onChange={(e) => chooseOrder(e.target.value as Order)}>
+                <option value="small">Small, uses less filament</option>
+                <option value="normal">Normal</option>
+                <option value="large">Large, for light colours next to dark ones</option>
+              </select>
+            </label>
+          )}
+          <p className="hint" data-testid="project-order-hint">{inTurn ? 'Bambu Studio leaves out its prime tower when parts are printed one after another. So each part with several colours gets a block next to it that takes the first plastic after every change. In Bambu Studio, move the two together, and throw the block away afterwards. One part on each plate uses less filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This changes filament the fewest times, but if one part fails, all of them do.'}</p>
+        </>
+      )}
       <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void save()}><Download aria-hidden /> Save the project</button>
       <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : still ? said!.text : ''}</p>
     </>

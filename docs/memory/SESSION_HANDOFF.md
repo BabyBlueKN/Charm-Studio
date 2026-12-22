@@ -4,10 +4,12 @@
 
 - The lead session moved to the owner's other computer. The app is hosted there for the owner's own devices only (PR 198); machine facts are not kept in this public repository. Codex is not installed there yet, so a separate Claude agent reviews instead. [V]
 - Merged after lead review, all five CI checks green on the exact commit: 200 (CX-45a, edit dots), 202 (sharp corners), 201 (CX-41, tail as its own part). [V]
-- Each kind of saved step is judged by its own cleanup number: 5 for split-offs and a cut with a foot (`CLEANUP`), 7 for cuts along drawn dots (`DRAWN_CLEANUP`), 6 still reserved for CX-43. One number for all made a model with both kinds unreadable while 201 and 202 were being combined. [V]
+- Each kind of saved step is judged by its own cleanup number: 5 for split-offs and a cut with a foot (`CLEANUP`), 7 for cuts along drawn dots (`DRAWN_CLEANUP`), 6 for eyes with a plug (CX-43). One number for all made a model with both kinds unreadable while 201 and 202 were being combined. [V]
 - PR 196 (CX-45d, Make lighter) read by the lead, its late Cancel fix included, and combined with the three above. [V]
 - Handles are saved at 100 % infill; a report that they get 15 % is wrong. A project file shows 15 % as its general setting, and every cookie part has 100 % of its own, which goes before it. A file of handles only has 100 % as its general setting. Shapes only carries no settings, and the save page says to set 100 %. Read from saved files, not from a new slice. [V]
-- CX-48 is merged (PR 203); CX-45b place dots is built on `claude/place-dots`, on top of PR 196. CX-43 eye plug is built on `claude/eye-plug` (cleanup 6), with width and depth in the plan. Next: CX-42, CX-45c connector picker, CX-47 magnets, CX-44b, CX-46. [P]
+- Also merged: 203 (CX-48, limbs first), 196 (CX-45d, Make lighter), 204 (CX-45b, dots placed for you) and 205 (CX-43, eye plug, cleanup 6). Every splitter change is tried on the owner's two figures before it is merged (owner, 2026-12-22). [V]
+- CX-52, purge pieces for parts printed one after another (owner, 2026-12-22), is built on `claude/purge-piece`. The rule for where the piece stands is in BAMBU_COMPATIBILITY; check a saved project with `tools/bambu/purge-check.ts <file>`. Sliced, not printed. [V]
+- Worker agents on roadmap items (owner, 2026-12-22: Opus 5.6, effort from low to extra high by task), each in a folder and on a branch of its own, reviewed and merged by the lead: `claude/mouth-soles` (a connector for an open mouth and thin soles), `claude/print-ready-check` (CX-49), `claude/open-step` (W-26b), `claude/true-colour` (W-23c), `claude/short-lessons` (W-38), `claude/key-labels` (W-12). Next: CX-42, CX-51, CX-45c, CX-47, CX-50, CX-46, CX-44b. [P]
 - Waiting on the owner: print lock plate 29 and say how the click feels; the first real cookie set (C4). Nothing was sliced or printed in this session. [O]
 
 **Session 2026-12-21/22 (Claude, lead), all sessions under one lead**

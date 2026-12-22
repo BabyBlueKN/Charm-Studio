@@ -2360,3 +2360,42 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(page.getByTestId('model-parts')).toContainText(/arm/i);
 });
+
+test('painted parts are saved together, on a plate each, or one after another with a purge piece (CX-52)', async ({ page }) => {
+  await start(page);
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await page.getByTestId('model-cut-flat').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await page.getByTestId('inks-start').click();
+  await page.getByTestId('project-printer').selectOption('N2S');
+  // One colour for each part needs no choice.
+  await expect(page.getByTestId('project-order')).toHaveCount(0);
+  await page.getByTestId('project-colours').selectOption('painted');
+  await expect(page.getByTestId('project-order')).toHaveValue('layers');
+  const saved = async (): Promise<{ orders: (string | undefined)[]; pieces: number }> => {
+    const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-save').click()]);
+    const cfg = strFromU8(unzipSync(new Uint8Array(readFileSync((await d.path())!)))['Metadata/model_settings.config']!), plates = [...cfg.matchAll(/<plate>[\s\S]*?<\/plate>/g)].map((m) => m[0]);
+    return { orders: plates.map((p) => /key="print_sequence" value="([^"]+)"/.exec(p)?.[1]), pieces: [...cfg.matchAll(/<object id[\s\S]*?<\/object>/g)].filter((m) => m[0].includes('"Purge piece"')).length };
+  };
+  const together = await saved();
+  expect(together).toEqual({ orders: [undefined], pieces: 0 });
+  await page.getByTestId('project-order').selectOption({ label: 'One part on each plate' });
+  expect(await saved()).toEqual({ orders: [undefined, undefined], pieces: 0 });
+  await page.getByTestId('project-order').selectOption({ label: 'One part after another' });
+  await expect(page.getByTestId('project-order-hint')).toContainText('leaves out its prime tower');
+  await page.getByTestId('project-purge').selectOption('small');
+  const turns = await saved();
+  expect(turns.pieces).toBe(2);
+  expect(new Set(turns.orders)).toEqual(new Set(['by object']));
+  await expect(page.getByTestId('project-said')).toContainText(/with 2 purge pieces of about \d+ g in all to throw away/);
+  await page.getByTestId('project-save').scrollIntoViewIfNeeded();
+  await shot(page, 'project-turns');
+  await fits(page);
+  // The choice is kept in this browser.
+  await page.reload();
+  await page.getByRole('button', { name: /balls/ }).first().click();
+  await page.getByTestId('inks-start').click();
+  await page.getByTestId('project-colours').selectOption('painted');
+  await expect(page.getByTestId('project-purge')).toHaveValue('small');
+});
