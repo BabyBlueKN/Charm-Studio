@@ -1,7 +1,7 @@
 import { objectsChosen } from './workspace';
 import { closePages } from './pages';
 import { leaveModel } from '../split/model';
-import { planArrange, tellUnplaced } from '../printing/printing';
+import { layersFor, loadCatalog, planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
@@ -774,9 +774,9 @@ export function setRenderMode(mode: RenderMode): void {
 
 /** Make the photorealistic picture of the view as it is now, once the finest shapes are there. */
 export async function takePicture(): Promise<void> {
-  await kernel.whenIdle();
+  const [catalog] = await Promise.all([loadCatalog(), kernel.whenIdle()]);
   await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-  viewportRef.current?.takePicture();
+  viewportRef.current?.takePicture(layersFor(project(), useApp.getState().results, catalog));
 }
 
 /** Download the current view as a PNG (the photorealistic image when that mode is on). */

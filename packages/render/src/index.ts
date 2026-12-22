@@ -2,6 +2,7 @@ export * from './viewport';
 export { createBuildPlate, createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
 export { FINISHES, finishFromFilament, type FinishParams, type MaterialFinish } from './materials';
 export { DEFAULT_PHOTOREAL, PHOTOREAL_BACKGROUNDS, type PhotorealBackground, type PhotorealSettings } from './photoreal';
+export type { PrintLayers } from './photoSurface';
 export * from './detail';
 export { dimensionLines, dimensionGap, type DimensionLabel, type DimensionLines } from './dimensions';
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
