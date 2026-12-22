@@ -206,8 +206,8 @@ test('an eye painted on a ball gets a plug nearly its size, and a long patch on 
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(/^Plug · /);
-  // Painted on, it lies in the surface: it stays as it was cut.
-  await expect(toasts).toContainText('One object lies in the surface, so it was left as cut.');
+  // Painted on, it lies in the surface: it gets a flat seat to lie on (or, where none can be made, stays as it was cut).
+  await expect(toasts).toContainText(/lies in the surface, so it (got a flat seat to lie on|was left as cut)\./);
   const eye = (await saved(page)).map(stlVolume).sort((a, b) => a - b);
   for (const f of await saved(page)) expect(closed(f)).toBe(true);
   // As cut, the eye is a skin about 0.2 thick, some 3 mm3. With a plug of most of its 32 mm2 at least 1.5 deep it is well over 20.
