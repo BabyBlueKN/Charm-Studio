@@ -2364,6 +2364,10 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
 test('painted parts are saved together, on a plate each, or one after another with a purge piece (CX-52)', async ({ page }) => {
   await start(page);
   await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  // Small enough for both halves on one plate with room for the print head.
+  await page.getByTestId('model-height').fill('40');
+  await page.getByTestId('model-height').press('Enter');
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
@@ -2383,12 +2387,12 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.getByTestId('project-order').selectOption({ label: 'One part on each plate' });
   expect(await saved()).toEqual({ orders: [undefined, undefined], pieces: 0 });
   await page.getByTestId('project-order').selectOption({ label: 'One part after another' });
-  await expect(page.getByTestId('project-order-hint')).toContainText('leaves out its prime tower');
+  await expect(page.getByTestId('project-order-hint')).toContainText('makes no prime tower');
   await page.getByTestId('project-purge').selectOption('small');
   const turns = await saved();
   expect(turns.pieces).toBe(2);
   expect(new Set(turns.orders)).toEqual(new Set(['by object']));
-  await expect(page.getByTestId('project-said')).toContainText(/with 2 purge pieces of about \d+ g in all to throw away/);
+  await expect(page.getByTestId('project-said')).toContainText(/One plate prints its parts one after another, with 2 purge pieces of about \d+ g in all to throw away/);
   await page.getByTestId('project-save').scrollIntoViewIfNeeded();
   await shot(page, 'project-turns');
   await fits(page);
