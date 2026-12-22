@@ -13,7 +13,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, madeOf, madeOtherwise, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, madeOf, madeOtherwise, planTries, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, cutUnits, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -209,7 +209,7 @@ const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promi
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
 /** The worker refused a step as too large for the browser, or its library is full (`roomFor`): said as it is, and nothing else is tried. */
-const TOO_LARGE = /too large to (split|divide|enhance)|used all the memory the browser gives/i;
+const TOO_LARGE = /too large to (split|divide|enhance|make lighter)|used all the memory the browser gives/i;
 
 /**
  * A step is being made or looked for: noted for this tab until it ends. When the page is closed meanwhile (by the browser, out of memory,
@@ -990,7 +990,7 @@ export async function enhanceModel(): Promise<void> {
 }
 
 /** Whether the model is still whole: what only the whole model can have done to it, such as Make lighter. */
-export const uncut = (s: { now: { parts: ModelPart[] } }): boolean => s.now.parts.length === 1 && !s.now.parts[0]!.shape.cut.indices.length;
+export const uncut = (s: { now: { parts: ModelPart[]; cuts: CutStep[] } }): boolean => s.now.parts.length === 1 && !s.now.parts[0]!.shape.cut.indices.length && uncutSteps(s.now.cuts.filter((c) => !('lighten' in c)));
 /** What Make lighter did to the model, once it was: a second time would move the surface further than it may. */
 export const lighterOf = (s: { now: { cuts: CutStep[] } }): NonNullable<LightenStep['lighten']['done']> | undefined => s.now.cuts.flatMap((c) => ('lighten' in c && c.lighten.done ? [c.lighten.done] : []))[0];
 /** Make lighter (CX-45d): fewer triangles for the whole model before any cut, its shape, sharp edges and colours kept. One step to undo. */
@@ -1007,7 +1007,8 @@ export async function lightenModel(): Promise<void> {
     if (me === session) done(key);
   } catch (e) {
     if (me === session) {
-      if (e instanceof Stopped) set({ busy: null });
+      // What went wrong after it was stopped is no problem any more, unless the model itself is gone.
+      if (e instanceof Stopped || (stopping !== mine && !fatal(e))) set({ busy: null });
       else fail(e);
     }
   } finally {
@@ -1153,7 +1154,10 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     const r = await ask((a) => a.lighten(step.part, step.lighten, again ? undefined : stage));
     if (me !== session) return null;
     // Also when it was ready just as it was stopped.
-    if (!r || (!again && !stopping)) throw new Stopped();
+    if (!r || (!again && !stopping)) {
+      if (r) void ask((a) => a.forget([r.part.key])).catch(() => undefined);
+      throw new Stopped();
+    }
     stored = { ...step, lighten: { ...step.lighten, done: r.done } };
     made = [partOf(r.part, old.way, old.number)];
     said = lighterWords(r.done);
@@ -1915,11 +1919,11 @@ export async function cutPlan(most?: number): Promise<void> {
           continue;
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
-        const tries: Pick<Extract<CutStep, { object: unknown }>, 'fill' | 'connector'>[] = item.connector === 'none' ? [{ fill: true, connector: { kind: 'none', gapMm } }, {}] : [{ fill: true, connector: { kind: item.connector === 'seat' ? 'auto' : item.connector, gapMm } }, { fill: true, connector: { kind: 'none', gapMm } }, {}];
+        const tries = planTries(at, item.object, item.connector, gapMm);
         let last: unknown = null, cut = false;
-        for (const more of tries) {
+        for (const step of tries) {
           try {
-            await make({ part: at, object: item.object, ...more }, 0);
+            await make(step, 0);
             if (me !== session) return;
             done(at, true);
             cut = true;

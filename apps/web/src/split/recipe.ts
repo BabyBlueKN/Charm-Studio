@@ -106,6 +106,8 @@ const DIVIDE_SIZE_RANGE: Record<(typeof DIVIDE_SIZE_KEYS)[number], [number, numb
 /** The most a saved Enhance may ask for, whatever the settings are now: the worker still refuses one with too many triangles. */
 const ENHANCE_MOST = { levels: 6, fits: 20 };
 export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number }; sizes?: DivideSizes } }
+/** Whether the model can still be made lighter after these steps: only when they left it whole and it was not made lighter yet. The button and the reader both go by this. */
+export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) => 'enhance' in c || 'smooth' in c);
 export type CutStep = (StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | DivideStep) & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
@@ -137,6 +139,14 @@ export function splitStep(part: string, object: string | string[], clean: { fill
     ...(colours && { smoothSeam }),
   };
 }
+/**
+ * The steps tried in turn for a part of a plan: filled and connected as chosen, then without a connector, then as it is cut. They are
+ * steps like those of a split by hand, with the cleanup of now: without it an eye got no tapered back (found 2026-12-22).
+ */
+export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number): ObjectStep[] {
+  const filled = (kind: ConnectorChoice): ObjectStep => splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false);
+  return [...(connector === 'none' ? [] : [filled(connector === 'seat' ? 'auto' : connector)]), filled('none'), { part, object }];
+}
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
 export interface Recipe { version: 1 | 2; checked?: number; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
@@ -157,7 +167,8 @@ export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tal
 export function recipeProblem(raw: unknown): string | null {
   const r = raw as { pegs?: { layout?: unknown }; cuts?: unknown } | null;
   if (!r || typeof r !== 'object' || !Array.isArray(r.cuts) || !(typeof r.pegs?.layout === 'number' && r.pegs.layout >= 2)) return null;
-  const older = (r.cuts as { fill?: unknown; connector?: unknown; seat?: unknown; cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined) ? (typeof c.cleanup === 'number' ? c.cleanup : 1) : null)).filter((n): n is number => n !== null && n < 4);
+  // A split with no cleanup is let be: Split it for me kept its cuts so until 2026-12-22, beside pegs of layout 2, and it is made again as it was (cleanup 1).
+  const older = (r.cuts as { fill?: unknown; connector?: unknown; seat?: unknown; cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined) ? (typeof c.cleanup === 'number' ? c.cleanup : null) : null)).filter((n): n is number => n !== null && n < 4);
   return older.length ? `Its pegs are laid out in the newer way (layout ${r.pegs.layout}), which comes with cleanup 4, but a part was split off with cleanup ${Math.min(...older)}. No version makes that mix, so the file was probably joined from two or changed by hand.` : null;
 }
 
@@ -236,7 +247,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   // Only the whole model is made lighter, and once, as the surface would move further each time: after a step that takes it apart, or gives it faces of a cut, that was never made.
   const lightest = r.cuts.map((c) => 'lighten' in c).lastIndexOf(true);
-  if (r.cuts.slice(0, Math.max(0, lightest)).some((c) => !('enhance' in c || 'smooth' in c))) return null;
+  if (!uncutSteps(r.cuts.slice(0, Math.max(0, lightest)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;

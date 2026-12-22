@@ -163,8 +163,8 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
       crossed ??= pointTree(crossedAt(mesh));
       return [a, b].some((v) => crossed!.nearest(...v, 4 * moveMm) > 4 * moveMm);
     }).flatMap(([a]) => a), before);
-    // The library can take the foot of a hair away and leave the rest as a loose piece: the smallest shells are what is new.
-    if (health.shells > old.shells) leave('faults', loosePieces(made, health.shells - old.shells), before);
+    // The library can take the foot of a hair away and leave the rest as a loose piece.
+    if (health.shells > old.shells) leave('faults', loosePieces(made, mesh, tree), before);
     // Without a place that is known, less is tried; with one, the same again shows whether that was all.
     if (!tried.failed && (!health.ready || more.length || health.shells !== old.shells)) fail('faults', -1);
     if (model.closed && !sealed(made)) {
@@ -181,12 +181,17 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
   return none('unsafe');
 }
 
-/** The points of the `count` smallest shells. */
-function loosePieces({ positions: p, indices: x }: Local, count: number): number[] {
-  const { shell, shells } = edges(x), size = new Uint32Array(shells);
-  for (const s of shell) size[s]!++;
-  const small = new Set([...size.keys()].sort((a, b) => size[a]! - size[b]!).slice(0, count)), points = new Set<number>();
-  shell.forEach((s, t) => { if (small.has(s)) for (let k = 0; k < 3; k++) points.add(x[3 * t + k]!); });
+/** The points of the shells that came off: where several lie on one shell of the model, all but the largest. */
+function loosePieces({ positions: p, indices: x }: Local, mesh: Local, tree: TriTree): number[] {
+  const { shell, shells } = edges(x), old = edges(mesh.indices).shell, size = new Uint32Array(shells), on = new Int32Array(shells).fill(-1), largest = new Map<number, number>(), points = new Set<number>();
+  shell.forEach((s, t) => {
+    size[s]!++;
+    if (on[s]! >= 0) return;
+    const v = 3 * x[3 * t]!, near = tree.nearestTriangle(p[v]!, p[v + 1]!, p[v + 2]!);
+    if (near >= 0) on[s] = old[near]!;
+  });
+  on.forEach((o, s) => { if (!largest.has(o) || size[s]! > size[largest.get(o)!]!) largest.set(o, s); });
+  shell.forEach((s, t) => { if (largest.get(on[s]!) !== s) for (let k = 0; k < 3; k++) points.add(x[3 * t + k]!); });
   return [...points].flatMap((v) => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]);
 }
 /** Where a mesh is not closed any more once points at one place are one point, as in a file. */

@@ -167,12 +167,13 @@ describe('Make lighter', () => {
   });
 
   it('leaves a hair with a narrow foot alone, instead of letting it come loose', () => {
-    // Thin at the foot, wide above it: the library takes the foot away and the rest is a piece of its own.
-    const m = hairy(connect(sphere(30, 100)), [21000], undefined, 0.002, 0.05, 6, 0.5), r = lighten(engine, m, null, sizes);
+    // Thin at the foot, wide above it: the library takes the foot away and the rest is a piece of its own. A part of the model that is
+    // smaller than that piece is not taken for it.
+    const speck = box(1, 1, 1, 40, 0, 0), m = connect(join(speck, hairy(connect(sphere(30, 100)), [21000], undefined, 0.002, 0.05, 6, 0.5))), r = lighten(engine, m, null, sizes);
     expect(r.tries.some((t) => t.failed === 'faults' && t.places > 0)).toBe(true);
     expect(r.toleranceMm).toBe(0.02);
     expect(r.after).toBeLessThan(0.7 * r.before);
-    expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 1, issues: [] });
+    expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 2, issues: [] });
   });
 
   it('refuses a model that is not sound at the first try', () => {

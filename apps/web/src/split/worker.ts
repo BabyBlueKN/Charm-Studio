@@ -101,6 +101,7 @@ let engine: Promise<Engine> | null = null;
 let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
 let pegging: { end(): void } | null = null;
 let lightening: { end(): void } | null = null;
+const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
 const byIndex = (keys: string[], { shape, joints = {}, layout }: { shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number }): { shape?: PegShape; joints: [number, number, PegOverride][]; layout?: number } => ({
   ...(shape && { shape }),
@@ -699,13 +700,15 @@ const api = {
       if (missing || (look && !rgb)) throw new Error('The colours of this model could not be read, so they could not be kept. Nothing was changed.');
       const like = (s: number): number => Math.max(s, likeOf(s)), mixed = mixedTriangles;
       worker = new Worker(new URL('./lighten.worker.ts', import.meta.url), { type: 'module', name: 'lighter' });
-      worker.onerror = () => fails(new Error('The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.'));
+      worker.onerror = () => fails(new Error(LIGHTER_STOPPED));
       const r = await Promise.race([Comlink.wrap<LightenWorkerApi>(worker).make({
         mesh, paint: rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) },
         // A step saved before places were left alone has none.
         sizes: { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { again: { ...done, frozen: done.frozen ?? '' } }) },
         ...(checked?.mesh === mesh && { health: checked.health }),
-      }, onStage && Comlink.proxy((pass: number, stage: LightenStage) => { if (lightening === mine) onStage(pass, stage); })), stopped]);
+      }, onStage && Comlink.proxy((pass: number, stage: LightenStage) => { if (lightening === mine) onStage(pass, stage); })), stopped])
+        // A crash of the library in that worker is not one of the library here: the model stays open.
+        .catch((e: unknown) => { throw isFatal(e) ? new Error(LIGHTER_STOPPED) : e; });
       if (!r || lightening !== mine) return null;
       if (r.reason === 'other') throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
       if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');

@@ -106,6 +106,11 @@ describe('room in the browser for a split', () => {
     expect(await running).toBeNull();
     expect(job.ended).toBe(ended + 1);
     expect(() => api.links(['0.1'])).toThrow('no longer there');
+    // The library crashing in that worker is not one here: said without the words that mean this one is broken, and the model stays.
+    job.make = () => Promise.reject(new Error('memory access out of bounds'));
+    await expect(api.lighten('0', ask)).rejects.toThrow('The model could not be made lighter, perhaps because that needs more memory');
+    expect((await api.check()).ready).toBe(true);
+    job.make = () => new Promise(() => undefined);
     // Stopped before that worker is even there.
     const early = api.lighten('0', ask);
     api.noLighten();
