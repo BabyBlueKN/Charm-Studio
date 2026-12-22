@@ -88,6 +88,32 @@ export const splitterDefaults = {
     colour: '#f2c230',
     /** Slanted edges of the peg, times its width. */
     edge: 0.15,
+    /**
+     * A flat joint (a limb, a shell, a straight cut) gets one large square peg in the middle of its face, not several small ones (owner,
+     * 2026-12-21, as the KitCut add-on for Blender does): the widest from `mostMm` down to `leastMm` in steps of `stepMm` that leaves
+     * `wallMm` around its hole, `deep` times its width into each part (the deepest that fits first, at most `mostDeepMm`). Its ends
+     * and the ends of its holes are slanted at 45 degrees over `roof` times its width, to a point where its depth allows that with
+     * `straightMm` left straight, so a part standing on its cut face prints the roof of its hole without support (measured on a
+     * 20 mm peg, 12 mm deep: a level roof counts as 4.9 cm3 of support, slanted over a quarter 1.3 cm3, to a point none). The pegs
+     * are loose and glued in, as the small ones. `flat`: how exactly a face has to face one way to count as flat; 0.9 so that the flat
+     * back of an eye or a mouth with its 45 degree seat counts (measured on Squirtle: each eye then takes one 5 mm peg, 2.5 to 3.75 mm
+     * into each part, where small pegs found no room; the mouth one 12 mm peg in place of two of 5 mm). Lowered to 0.6 for the limbs
+     * cut along their edge (`edgeCut`), whose joint is a flat floor with a 45 degree wall all round (measured on Squirtle, 150 mm:
+     * at 0.9 each such limb took two pegs of 5 or 6 mm beside the middle, at 0.75 one arm still did, at 0.6 each takes one peg in the
+     * middle of its floor: the arms 16 mm, the legs 10 mm). NOT TESTED in print.
+     */
+    big: { mostMm: 20, leastMm: 3, stepMm: 1, deep: [0.75, 0.5] as readonly number[], mostDeepMm: 12, roof: 0.5, straightMm: 2, flat: 0.6 },
+    /**
+     * Two parts that other pegs hold together already, in a ring of parts, still get a peg of their own when they meet in at least
+     * this, mm² (the owner, 2026-12-21: the head needs a peg). An eye or a mouth in its tapered seat never takes one. NOT TESTED in print.
+     */
+    heldMm2: 400,
+    /**
+     * Pegs chosen by hand, joint by joint (owner, 2026-12-21: "manual control similar to KitCut to resize the peg or choose different
+     * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the
+     * largest that does, in steps of 0.5 mm. NOT TESTED in print.
+     */
+    hand: { widthMm: [3, 20] as const, depthMm: [2, 15] as const },
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
@@ -115,7 +141,9 @@ export const splitterDefaults = {
      * walls are filament that printing in one piece would not need; the parts are glued. `leastDeepMm`: the shortest that still places
      * a part. `insetsMm`: how much narrower a connector is tried when the widest has no room. NOT TESTED in print.
      */
-    sizes: { ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[] },
+    sizes: {
+      ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[],
+    },
     /**
      * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
      * and glue as a part of its own and comes off with the colour around it (NOT TESTED in print: about a 5 by 5 mm patch). A thing of
@@ -134,7 +162,106 @@ export const splitterDefaults = {
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
-  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 6, mostRange: [2, 20] as const },
+  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 12, mostRange: [2, 20] as const },
+  /**
+   * Planning a split for printing (`planCuts`): a slicer fills `supportShare` of the space under overhangs; support on the finished surface counts `visibleTimes` as much; a change of filament costs
+   * `changeMm3` of support (flushed filament and time), counted at `layerMm`; a seam along a colour edge counts `colourSeamShare`. Areas of
+   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean; slivers under `leastPatchMm2` (as the saved project) take the colour around them. At most `mostAreas` areas and `mostTries` plans are judged, to bound time and memory. An area that wraps round a corner (two groups of faces more than `turnDeg` apart, each at least `turnShare` of it) is cut in two where it turns. A small area takes in a rim up to `rimMm` beside it whose hue (colour over brightness, so shading does not count) is more than `rimHue` from the hue around it, such as the silver edge of an eye. With `natural` the parts the figure is made of are always planned (owner, 2026-12-21): every limb, each small area lying at least `inlayShare` on a limb (eyes, a mouth), and one shell: the largest area of its own colour, with at most `shellMainShare` of the main colour, and its other piece if it turns a corner. NOT TESTED in print.
+   */
+  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5, leastPatchMm2: 2, mostAreas: 16, mostTries: 300, turnDeg: 60, turnShare: 0.2, rimMm: 2.5, rimHue: 0.05, natural: true, inlayShare: 0.9, shellMainShare: 0.05 },
+  /**
+   * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
+   * on made-up ones, NOT TESTED on prints.
+   */
+  limbs: {
+    points: 30000, samples: 32, leastLength: 0.06, mostShare: 0.45, leastGrowth: 1.5, mostInner: 0.35, moreGrowth: 1.4, flare: 2, flareGrowth: 2.5, flareTo: 1.3,
+    stubby: 0.45, mostSpill: 0.3, step: 0.2, tries: 8, turns: [15, 30, 45] as readonly number[], moves: 0.2, starts: 3, finer: [0.35, 0.15] as readonly number[], gain: 0.6,
+    stay: 0.2, graze: 6, clear: 2, mostMore: 2, leastLess: 0.9, round: 0.5, behind: [0.5, 1, 1.5] as readonly number[],
+  },
+  /**
+   * A limb that comes out of another colour, an arm out of a shell, is cut where it goes in (packages/mesh/src/limbEdge.ts): its colour is
+   * followed onto the body up to `reach` times the radius of the joint; at least `leastColourShare` of the edge must then lie along a
+   * change of colour, and the skin of the body taken along is at most `mostStub` times that of the limb, or the cut stays flat. A line
+   * through the limb's own colour counts `farther` more at the end of the reach than at the joint. Chosen on two figures and on made-up
+   * ones, NOT TESTED on prints.
+   */
+  limbEdge: { reach: 3, leastColourShare: 0.6, mostStub: 1, farther: 0.5 },
+  /**
+   * A seam drawn by hand, dot by dot (Draw dots): points `stepMm` apart, made smoother `rounds` times; a groove at least `grooveDeg`
+   * sharp costs only 1 - `groove` of the way to follow, and a dot put down within `snapMm` of one moves into it. A closed seam lying
+   * within `flatMm`, or `flatShare` of its width, of a plane is cut flat along that plane. Chosen on a test post, NOT TESTED on prints.
+   */
+  seam: { stepMm: 1, rounds: 12, groove: 0.8, grooveDeg: 40, flatMm: 1.5, flatShare: 0.06, snapMm: 3 },
+  /**
+   * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
+   * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
+   * lowest point of the seam, at least `leastFloorMm2`; the piece stands on that floor without support. The seam is followed in steps
+   * of `stepMm`, `mostSteps` at most; the tool reaches `collarMm` out of the skin; a cut whose seam would lie more than `nearMm` from
+   * the line as drawn is refused. The wall is evened out where the seam climbs: how far in it reaches at the floor changes by `evenIn`
+   * mm per mm along the seam at most, under a point of the seam it stays `clearIn` of the way short of every lower point of the seam,
+   * and its slope is evened over `evenMm` along the seam (measured on one arm of a 150 mm figure: the deepest bay in the edge of the
+   * floor 4.4 mm before, 1.9 mm with these; at 0.3 for `clearIn`, or 6 mm for `evenMm`, the cut came out of the skin). Where the piece
+   * does not come free with an even wall, it is cut as before. Chosen on a test post and one figure, NOT TESTED on prints.
+   * The recess left in the rest is always deeper than the piece that goes into it (owner, 2026-12-21; the parts are glued): its floor
+   * lies `endGapMm` under the floor of the piece and its wall stands `gapMm` back from the wall of the piece, square to it, but for a
+   * strip `ledgeMm` wide under the seam, where the two touch so that no gap shows on the skin. These are the numbers of the pegs
+   * (`pegs.gapMm`, `pegs.endGapMm`) and of the tapered seats (`clean.sizes.ledgeMm`), and a test keeps them the same.
+   */
+  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2 },
+  /**
+   * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
+   * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
+   * `kinds`: which limbs; a head and a tail stay cut flat. The edge is followed in steps of `stepMm` and evened out over `evenMm`, so
+   * that the cut face has no crease at every triangle. The seam lies `outMm` outside the edge, on the body: a limb whose skin stands
+   * upright at its edge, or leans out over it, only comes off whole when the cut begins a little outside it (measured on a 150 mm
+   * figure: at 0 three of four limbs stayed joined beside the cut, at 0.5 all four came off). A limb whose cut cannot be made so is
+   * cut flat as before.
+   * A shell is cut along its rim the same way when it can come off so (`shell`): the rim is the edge of the shell's colour with every
+   * large area that lies at least `rimShare` on the shell's side of its flat cut, and of what is left of a limb cut flat when that is
+   * more than `leastLeft` of the limb; its outline is smoothed over `smoothMm`. The body comes out of the shell toward the side the
+   * shell does not face, with the flat floor inside the shell. The rim lies in a groove whose sides lean every way (a round bead on
+   * one side, the body leaning out over it on the other: 28% of the rim on a 150 mm turtle, where `away`, a cosine read from the
+   * triangles within `bandMm`, counts it), so the cut is not closed straight above the rim: it goes on outward through the groove
+   * (`groove`, packages/mesh/src/curveCut.ts), `reachMm` far, the way the skin within `bandMm` of the rim opens, evened over `evenMm`,
+   * rising outward by `riseDeg` and falling by `fallDeg` at most. What is joined to both sides across the groove, the root of a tail
+   * that goes through under the rim, is cut through beside the rim: up to `farShare` of the seam may lie further than
+   * `curveCut.nearMm` from the rim (4% on that turtle, 20 mm at most, round the root of its tail). A shell that does not come off
+   * so is cut flat as before. NOT TESTED in print.
+   */
+  edgeCut: { kinds: ['arm', 'leg'] as readonly string[], stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 } },
+  /**
+   * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
+   * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
+   * leaving the joint counts against it (`stay`), moving in toward the body for it (`inGain`). A shell is cut by one plane fitted to its
+   * edge and moved in until only `shellLefts` of it stays on the body; an area with which more than `shellMostBite` of its size in
+   * skin of the body would come off is no shell and stays cut along its own edge (0.28: a turtle's shell measured 0.27 once its
+   * limbs were cut in their creases, a belly painted on a round body 0.30).
+   * Where a line that the model already has goes round the limb at its joint, a crease or a change of colour (owner, 2026-12-21, as
+   * the KitCut add-on for Blender puts a seam in a groove), the seam is put in it: a triangle lies in a line within `lineMm` of a
+   * change of colour or where the skin rises around it by `creaseAt` per mm; the line must go `ringShare` of the way round and lie
+   * within `ringFlat` radii of one plane, which is tried too, moved by `ringMoves`. A seam one radius from the line costs `lineGain`
+   * times what leaving the joint costs. The best is then turned and moved finer (`fineTurns`, `fineMoves`) toward the line while it
+   * prints as well, to within `freeMm3`. A limb that needs support standing on a face in the line but not lying another way on at
+   * least `liesMm2` of itself, a leg on its sole, is cut in the line (`others` planes are looked at so, with `otherCare`). No plane
+   * is taken whose cut would go round more than `faceMost` times what its seam does, and `faceMm2`.
+   * Each number is explained in the file. Chosen on two figures, NOT TESTED on prints.
+   */
+  flatCut: {
+    turns: [15, 30, 45] as readonly number[], ways: 8, moves: [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1] as readonly number[], mostMore: 2, leastLess: 0.7, reach: 2.5, belowMm: 1, close: 16,
+    stay: 0.003, inGain: 1, colourGain: 0.5, lineMm: 1.5, creaseAt: 0.2, lineGain: 6, freeMm3: 50, fineTurns: [6, 3, 1.5] as readonly number[], fineMoves: [0.1, 0.05, 0.025] as readonly number[], ringAt: 0.5, ringShare: 0.6, ringOut: 0.5, ringFlat: 0.4, ringMoves: [-0.2, -0.1, 0, 0.1, 0.2] as readonly number[], others: 4, otherCare: 0.5, faceMost: 1.3, faceMm2: 20, liesMm2: 20, shellTurns: [5, 10, 15, 20] as readonly number[], shellLefts: [0.02] as readonly number[], shellBite: 0.5, shellLeft: 3, shellMostBite: 0.28, shellSame: 0.3,
+  },
+  /**
+   * A small thing that lies in the surface, an eye or a mouth, cut straight back as a plug (packages/mesh/src/inlay.ts; owner,
+   * 2026-12-21, as the KitCut add-on for Blender cuts a region by its groove): along its outline, followed in steps of `stepMm`,
+   * straight back to a flat back `depthsMm` behind its lowest point (the deepest that leaves `behindMm` of the body behind it). The
+   * lower edge of the back is slanted at 45 degrees over `taperMm`, and so is the hole: a tapered seat. Above that the hole is wider
+   * by the gap of the pegs, except for `clean.sizes.ledgeMm` at the surface. What stands out more than `mostHigh` times the width of
+   * its face is no inlay. The hole is always deeper than the plug (owner, 2026-12-21; the plug is glued in): its floor lies
+   * `endGapMm` under the back of the plug (the number of the pegs, `pegs.endGapMm`; a test keeps them the same), `behindMm` of the
+   * body stays behind that floor, and the slant of the hole stands back from that of the plug by the gap of the pegs as well.
+   * NOT TESTED in print.
+   */
+  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4, /** The plan suggests an inlay for what rises and falls by less than this times the size of its face. */ flat: 0.5 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */

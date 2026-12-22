@@ -65,7 +65,9 @@ describe('a hollow part', () => {
       expect(s.offset(0.4, 'Round').offset(-0.4, 'Round').subtract(s).offset(-0.05, 'Round').area()).toBeLessThan(0.5);
     }
     const block = meshOf(engine.Manifold.cube([50, 50, 80], true)), halves = cutAtPlane(engine, block, { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local), joined = pegParts(engine, halves, splitterDefaults.pegs);
-    expect(joined.joints[0]!.pegs).toHaveLength(2);
+    // One large peg, as every flat joint gets: its hole is the widest there can be to keep a wall around.
+    expect(joined.joints[0]!.pegs).toHaveLength(1);
+    expect(joined.joints[0]!.pegs[0]!.widthMm).toBe(splitterDefaults.pegs.big.mostMm);
     for (const part of joined.parts) expect(thinnest(part, roomOf(part, hollowPart(engine, part, sizes)!.mesh).points)).toBeGreaterThan(1.97);
   });
   it('makes a good part of a flat-topped or lying part hollow', () => {

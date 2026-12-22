@@ -1,12 +1,12 @@
 /** The Splitter's tools for an assistant. Pure (no workspace packages), so the preview server and the MCP adapter can load it in Node. */
 export const SIDES = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
 export type Side = (typeof SIDES)[number];
-export const STEPS = ['choose', 'let_go', 'resize', 'clear_choice', 'split_off', 'split_by_itself', 'cut', 'smooth', 'mend', 'base', 'hollow', 'pegs', 'turn_for_printing', 'leave_standing', 'name', 'show', 'undo', 'redo'] as const;
+export const STEPS = ['choose', 'let_go', 'resize', 'clear_choice', 'split_off', 'split_by_itself', 'plan_parts', 'plan_change', 'plan_adjust', 'plan_cut', 'plan_cancel', 'cut', 'smooth', 'mend', 'base', 'hollow', 'pegs', 'turn_for_printing', 'leave_standing', 'name', 'show', 'undo', 'redo'] as const;
 export type StepName = (typeof STEPS)[number];
 export interface PointAt { picture: number; x: number; y: number }
 export interface Step {
   step: StepName; part?: string; at?: PointAt[]; object?: number; size?: number; deeperMm?: number; name?: string; most?: number; direction?: 'side' | 'front' | 'flat'; share?: number;
-  radiusMm?: number; keepColours?: boolean; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number;
+  radiusMm?: number; keepColours?: boolean; connector?: 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none'; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number;
 }
 export interface Views { sides?: Side[]; part?: string; closer?: { picture: number; box: [number, number, number, number] } }
 export interface Advice { filaments: { colour: string; name: string; have: boolean; shop?: string; price?: string; note?: string }[]; notes?: string[] }
@@ -40,7 +40,9 @@ export const splitTools = [
       'choose (at: points on things to split off along their own edge, such as hair, an arm or an apple; several points make one part of several things): adds to the choice and answers with pictures of it from the front, the back and where you pointed. Check them before splitting off. let_go (at): takes things out of the choice again.',
       'resize (object: its number in the choice, size: which of its widthsMm, from 1): when too much or too little was chosen. The first guess is often a whole arm or body instead of the thing on it: compare widthsMm with how large the thing looks. clear_choice.',
       'split_off (name; deeperMm: how far a block behind the object reaches into the rest, so that it plugs in without pegs, 0 for none).',
-      'split_by_itself (most: how many parts this split may make, not counting the parts there are already): straight cuts until everything fits the printer and needs little support. Takes minutes on a large model.',
+      'split_by_itself (most: how many parts this split may make, not counting the parts there are already): straight cuts until every part fits the printer; nothing is cut when it fits already. Takes minutes on a large model.',
+      'plan_parts (most: how many parts the plan may make, not counting the parts there are already): plans the parts that print better on their own (faster, less support on the finished surface): eyes and other areas of colour, arms and legs at their joints. Shows them coloured on the model and lists them in splitter_state as "plan", each with a number, its connector and why. Nothing is cut yet.',
+      'plan_change (object: its number in the plan; on: take it or leave it; name; connector: auto, plug, bars, peg, seat (a tapered seat, for a part that lies in the surface) or none). plan_adjust (object, at: points): each point adds the thing under it to that part of the plan, or takes it away when it is in already, such as the silver edge of an eye; answers with pictures. plan_cut: cuts the parts of the plan, but only once the user has looked at the plan and said to cut. plan_cancel.',
       'cut (part, direction: side = left from right, front = front from back, flat = top from bottom; share: where, 0 to 1 from the left, the front or the bottom).',
       'smooth (at: points on ONE part, radiusMm, keepColours): levels bumps and scars left by a generator. Not for shape that should be there.',
       'mend (part, aroundMm, makeRoom): makes a part whole where something was cut off it. base (part, atMm, upToMm): a flat solid bottom, for feet under a dress; heights are suggested if left out.',
@@ -48,7 +50,7 @@ export const splitTools = [
     ].join('\n'),
     inputSchema: object({
       step: { type: 'string', enum: STEPS }, part: text, at: { type: 'array', minItems: 1, maxItems: LIMITS.points, items: object({ picture: { type: 'integer' }, x: share, y: share }, ['picture', 'x', 'y']) }, object: { type: 'integer', minimum: 1 }, size: { type: 'integer', minimum: 1 },
-      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number,
+      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, connector: { type: 'string', enum: ['auto', 'plug', 'bars', 'peg', 'seat', 'none'] }, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number,
     }, ['step']),
   },
   {

@@ -837,6 +837,70 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
 }
 
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`pegs chosen by hand, as in KitCut: shape, width, none, back to automatic, and kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'My ring.glb', ringGlb());
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return unzipSync(readFileSync(await file.path()));
+    };
+    const pegVolume = (files: Record<string, Uint8Array>) => Object.entries(files).filter(([n]) => n.startsWith('Pegs')).reduce((s, [, f]) => s + stlVolume(f), 0);
+    await page.getByTestId('pegs-on').check();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    const square = pegVolume(await save());
+    // Round for all: other pegs, as wide as fits a round one.
+    await page.getByTestId('pegs-shape-round').click();
+    await expect(page.getByTestId('pegs-shape-round')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/round peg/);
+    const round = pegVolume(await save());
+    expect(round).toBeGreaterThan(100);
+    expect(Math.abs(round - square)).toBeGreaterThan(10);
+
+    // One joint by hand: a hexagon, narrower.
+    await page.getByTestId('peg-joint').first().click();
+    await expect(page.getByTestId('peg-panel')).toBeVisible();
+    await page.getByTestId('peg-shape-hex').click();
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/hexagon peg.*chosen by you/);
+    await page.getByTestId('peg-width').fill('5');
+    await page.getByTestId('peg-width').press('Enter');
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/5(\.0)? mm wide/);
+    await expect(page.getByTestId('peg-width')).toHaveValue('5');
+    // Too wide for the place: the widest that fits, and it says so.
+    await page.getByTestId('peg-width').fill('40');
+    await page.getByTestId('peg-width').press('Enter');
+    await expect(page.getByTestId('peg-smaller')).toContainText(/40(\.0)? mm wide does not fit here/);
+    await page.getByTestId('apart').fill('100');
+    await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
+    await shot(page, `pegs-by-hand-${theme}`);
+    await fits(page);
+    // Kept with the model.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /My ring/ }).first().click();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    await expect(page.getByTestId('pegs-shape-round')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/hexagon peg.*chosen by you/);
+    // None here, then back to what the Splitter chooses.
+    await page.getByTestId('peg-joint').first().click();
+    await page.getByTestId('peg-off').click();
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/No peg: you took its peg away/);
+    await expect(page.getByTestId('peg-add')).toBeVisible();
+    await page.getByTestId('peg-auto').click();
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/round peg/);
+    await expect(page.getByTestId('peg-joint').first()).not.toContainText(/chosen by you/);
+    expect(pegVolume(await save())).toBeCloseTo(round, 0);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
   test(`hollow inside, with a solid bottom: saved, kept for parts cut later, and off again (${theme}, ${width} px)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await start(page, theme);
@@ -1377,6 +1441,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
 }
 
 test('review joints and colours before splitting the balls, undo each batch once', async ({ page }) => {
+  // Two batches of cuts, each filled, connected and pegged across the deeper recesses: about 45 s alone, more under load (lead, PR 177).
+  test.setTimeout(240_000);
   await start(page, 'light');
   // The small balls stand out more than half of each (out 50): a piece wider than it is long is no joint (CX-35g).
   await open(page, 'balls.obj', Buffer.from(ballsObj(50)));
@@ -1396,7 +1462,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   for (let i = 0; i < steps; i++) await page.getByTestId('choice-larger').first().click();
   await expect.poll(() => first.innerText()).toBe(size);
   await page.getByTestId('split-off').click();
-  await expect(parts).toHaveCount(3);
+  await expect(parts).toHaveCount(3, { timeout: 90_000 });
   await page.getByTestId('undo').click();
   await expect(parts).toHaveCount(0);
   await page.getByTestId('auto-colour').click();
@@ -1407,7 +1473,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   await expect(page.getByTestId('smooth-seams')).toBeChecked();
   await expect(page.getByLabel('Smooth seams between colours')).toBeVisible();
   await page.getByTestId('make-colours').click();
-  await expect(parts).toHaveCount(3);
+  await expect(parts).toHaveCount(3, { timeout: 90_000 });
   const keptSteps = (): Promise<{ smoothSeam?: boolean; object?: unknown }[]> => page.evaluate(() => new Promise((done) => {
     const r = indexedDB.open('charm-studio-models');
     r.onsuccess = () => {
@@ -1443,7 +1509,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   // Switched off: the seams follow the triangles, as before, and that is kept too.
   await page.getByTestId('smooth-seams').uncheck();
   await page.getByTestId('make-colours').click();
-  await expect(parts).toHaveCount(2);
+  await expect(parts).toHaveCount(2, { timeout: 90_000 });
   await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(false);
   // The model now has as many parts as "Parts, at most", which counts only the parts each split makes (CX-35g): both stay on.
   await expect(page.getByTestId('auto-joints')).toBeEnabled();
@@ -1472,6 +1538,9 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await start(page, 'light');
   await open(page, 'limbs.obj', Buffer.from(limbsObj()));
   const parts = page.getByTestId('model-part');
+  // Six at most, whatever the default is: the five joints make the model as many parts as that.
+  await page.getByTestId('auto-most').fill('6');
+  await page.getByTestId('auto-most').press('Enter');
   await expect(page.getByTestId('auto-most')).toHaveValue('6');
   await page.getByTestId('auto-joints').click();
   await expect(page.getByTestId('choice')).toHaveCount(5);

@@ -96,13 +96,23 @@ export class TriTree {
 
   /** Distance from a point to the nearest triangle, or Infinity when nothing is closer than `within`. */
   nearest(x: number, y: number, z: number, within = Infinity): number {
-    if (!this.order.length) return Infinity;
+    const [d] = this.closest(x, y, z, within);
+    return d;
+  }
+
+  /** The nearest triangle to a point, -1 when nothing is closer than `within`. */
+  nearestTriangle(x: number, y: number, z: number, within = Infinity): number {
+    return this.closest(x, y, z, within)[1];
+  }
+
+  private closest(x: number, y: number, z: number, within: number): [number, number] {
+    if (!this.order.length) return [Infinity, -1];
     const { bounds: b, stack, a, n, order, pos, idx } = this;
     const away = (node: number): number => {
       const o = 6 * node, dx = Math.max(b[o]! - x, 0, x - b[o + 3]!), dy = Math.max(b[o + 1]! - y, 0, y - b[o + 4]!), dz = Math.max(b[o + 2]! - z, 0, z - b[o + 5]!);
       return dx * dx + dy * dy + dz * dz;
     };
-    let best = within * within, found = false, top = 0;
+    let best = within * within, found = -1, top = 0;
     stack[top++] = 0;
     while (top) {
       const node = stack[--top]!;
@@ -119,11 +129,11 @@ export class TriTree {
         const t = 3 * order[i]!, d = toTriangle(pos, 3 * idx[t]!, 3 * idx[t + 1]!, 3 * idx[t + 2]!, x, y, z);
         if (d < best) {
           best = d;
-          found = true;
+          found = order[i]!;
         }
       }
     }
-    return found ? Math.sqrt(best) : Infinity;
+    return found >= 0 ? [Math.sqrt(best), found] : [Infinity, -1];
   }
 
   /** Whether a triangle lies across the straight line between two points. */

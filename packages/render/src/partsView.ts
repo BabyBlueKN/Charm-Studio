@@ -25,6 +25,8 @@ export interface PartItem {
   tint: string;
   /** Only shown: clicks go through it. */
   loose?: boolean;
+  /** Loose, but a plain click on it still counts (a peg): not while choosing, drawing or putting dots. */
+  clickable?: boolean;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -99,6 +101,9 @@ export class PartsView {
   private loop: { points: [number, number][]; svg: SVGSVGElement } | null = null;
   private readonly choice = new THREE.Group();
   private choiceOf: string | null = null;
+  private dotting = false;
+  private readonly seam = new THREE.Group();
+  private seamOf: string | null = null;
   private line: { from: [number, number]; svg: SVGSVGElement } | null = null;
   private down: [number, number] | null = null;
   private frame = 0;
@@ -122,7 +127,7 @@ export class PartsView {
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.sheet, this.lines, this.plates);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates);
     this.plates.visible = false;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
@@ -270,6 +275,37 @@ export class PartsView {
     if (on) this.renderer.domElement.focus({ preventScroll: true });
   }
 
+  /** While on, a click puts a dot on the part (`onSpot`), as for choosing. */
+  setDotting(on: boolean): void {
+    this.dotting = on;
+    this.renderer.domElement.style.cursor = on ? 'crosshair' : this.choosing ? 'pointer' : '';
+    if (on) this.renderer.domElement.focus({ preventScroll: true });
+  }
+
+  /** Shows a seam drawn on a part: its dots, and the line through them, in the part's own place. */
+  setSeam(id: string | null, seam: { line: Float32Array; dots: Float32Array; closed: boolean } | null): void {
+    for (const c of [...this.seam.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      c.geometry.dispose();
+      c.material.dispose();
+      c.removeFromParent();
+    }
+    this.seamOf = id;
+    if (id && seam) {
+      // A hair's breadth before the skin, so that it is not hidden in it.
+      const before = (shader: { vertexShader: string }): void => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = projectionMatrix * vec4(0.995 * mvPosition.xyz, 1.0);'); };
+      const line = new THREE.BufferGeometry(), dots = new THREE.BufferGeometry();
+      line.setAttribute('position', new THREE.BufferAttribute(seam.line, 3));
+      dots.setAttribute('position', new THREE.BufferAttribute(seam.dots, 3));
+      const stroke = new THREE.LineBasicMaterial({ color: '#ff3b6b', depthWrite: false }), spot = new THREE.PointsMaterial({ color: '#ffffff', size: 9, sizeAttenuation: false, depthWrite: false });
+      stroke.onBeforeCompile = spot.onBeforeCompile = before;
+      const drawn = seam.closed ? new THREE.LineLoop(line, stroke) : new THREE.Line(line, stroke), marks = new THREE.Points(dots, spot);
+      drawn.renderOrder = 6;
+      marks.renderOrder = 7;
+      this.seam.add(drawn, marks);
+    }
+    this.restyle();
+  }
+
   /** Lights up what is chosen on a part. */
   setChoice(id: string | null, shape: ChosenShape | null, colour = '#ffffff'): void {
     this.dropChoice();
@@ -368,7 +404,7 @@ export class PartsView {
     const { laid, apart } = this, eye = this.camera.position.clone(), target = this.controls.target.clone(), { near, far } = this.camera;
     this.setLaid(null);
     this.setApart(sight.apart);
-    const helpers = [this.ground, this.sheet, this.lines, ...(marks ? [] : [this.places, this.choice])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const helpers = [this.ground, this.sheet, this.lines, ...(marks ? [] : [this.places, this.choice, this.seam])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     for (const o of helpers) o.visible = false;
     for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
@@ -502,6 +538,9 @@ export class PartsView {
     const chosenOn = this.choiceOf ? this.shown.get(this.choiceOf) : undefined;
     this.choice.visible = !!chosenOn?.item.visible;
     if (chosenOn) this.choice.position.copy(chosenOn.group.position);
+    const seamOn = this.seamOf ? this.shown.get(this.seamOf) : undefined;
+    this.seam.visible = !!seamOn?.item.visible;
+    if (seamOn) this.seam.position.copy(seamOn.group.position);
     const c = this.cutting, s = c && this.shown.get(c.id);
     this.sheet.visible = !!s && s.item.visible;
     if (c && s) {
@@ -569,11 +608,11 @@ export class PartsView {
   }
 
   /** What is under the pointer, read from a picture of one pixel in which everything has a colour of its own. Needs no search tree, so a million triangles open at once. */
-  private pick(x: number, y: number): { place: number } | { part: string } | null {
-    const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [];
-    for (const [id, s] of this.shown) if (s.group.visible && !s.item.loose) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
+  private pick(x: number, y: number, loose = false): { place: number } | { part: string } | null {
+    const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
+    for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.lines, this.plates, ...[...this.shown.values()].filter((s) => s.item.loose).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const n = i + 1;
       mesh.material = new THREE.ShaderMaterial({
@@ -716,8 +755,8 @@ export class PartsView {
       return;
     }
     if (far > 4) return; // the view was turned
-    if (this.choosing) return void this.spot(to[0], to[1]);
-    const hit = this.pick(to[0], to[1]);
+    if (this.choosing || this.dotting) return void this.spot(to[0], to[1]);
+    const hit = this.pick(to[0], to[1], true);
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
     else this.events.onPart(hit ? hit.part : null);
   };
