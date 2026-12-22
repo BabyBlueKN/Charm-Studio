@@ -32,6 +32,15 @@
 - Outside the scope first given, by the lead's rule for this pass: `packages/mesh/src/pegs.ts`.
 - NOT TESTED in print.
 
+### Split it for me: no flat cut where a cut along the line can be made, and a level peg for every limb (CX-41, last pass)
+
+- In the app the owner's Squirtle still had its shell and its left arm cut flat, although both have a line to follow. A flat cut is what the app falls back to, and it did not say why. Two checks in `cutAlongLoop` refused them:
+  - The left arm: making the recess wider cut one speck of 0.0014 mm3 loose. A speck under 0.05 mm3 (`SPECK_MM3`), less than a printer can lay down, is now left away.
+  - The shell: 0.3 % of its flat floor was missing, where the pocket of the tail and the seat of an arm or leg cut off before go through it. For the rim of a shell, and only when the cut cannot be made with a whole floor, up to 1 % may now be missing (`RIM_FLOOR_OFF`).
+  - Both only let through cuts that were refused before, so saved splits are made again as they were.
+- The left arm then had no peg: its slanted walls lean the joint 14 degrees to one side (the legs 10), and along that way nothing slides. So peg layout 3 is now simpler and wider than the third pass says: wherever two parts lie apart in a flat floor, foot or no foot, pegs stand square to that floor (`FLOORED` in `packages/mesh/src/pegs.ts`; the pocket is no longer looked for), and the joint is seen from the smaller part, whatever their order. Layouts 1 and 2 are as they were.
+- NOT TESTED in print.
+
 ## Test results
 
 ### 2026-12-21 · Tail cut where it enters the shell (CX-41) · Windows, Node 26
@@ -79,30 +88,10 @@
 - Dead ends, measured at 150 mm: a foot of all the root's hull, or ended 2 mm beyond the plane, goes through the shell's floor and the shell's rim cut is refused (it falls back to a flat cut); a foot ended at the shell's floor leaves a web behind it that it catches on, and is left out; a foot that lies in the rest without a pocket takes the peg into the foot; a pocket of the plug's 0.15 mm makes the joint count as seated, with no peg.
 - Not done: no run in the app or the browser (typechecked; the worker's calls were run by the script only); only one real model; no slicing, no print. Self-review only, not an independent review.
 
-### 2026-12-22 · Peg along the way of the cut, assembly sweep, foot sparing other colours (CX-41, third pass) · Windows, Node 26
+### 2026-12-22 · CX-41, last pass
 
-- Peg layout 3: with a foot, layout 2 still gives the leaning peg of before and layout 3 the straight one; without a foot both give the same joints.
-- `packages/mesh/test/tailEdge.test.ts`, now 15 tests (3 new, 1 changed):
-  - A block with a post and a root beside the post that leaves the plug through its wall (two sizes): one peg, along the way of the cut to 1e-9 (the pegs code of before leaned it 1.4 and 3.0 degrees, measured outside the tests); the piece with its peg in it, moved out along the peg in 120 steps of 0.25 mm, goes into less than 0.001 mm3 of the rest with its hole and pocket; moved 0.5 mm sideways it goes into more than 1 mm3.
-  - The same post cut off without a foot: face, middle, peg place, direction, side and sizes equal what the pegs code of commit f00b5623 gave (held to 4 decimals), with layout 2 and with layout 1.
-  - Two balls and a tail with a root, with a round patch of another colour on the side of the root: by default the patch stays inside the foot (leaving it out would cost too much of the root); with more to spare the foot ends before it (under 10 % of the patch inside); a patch under the least area is let be.
-  - Changed: with a foot through the floor, `floorMm2` is the floor less the foot's 36 mm2.
-- `npx tsc -p tsconfig.json --noEmit`: passes. `npx eslint packages/mesh packages/defaults apps/web/src/split`: passes.
-- `npx vitest run packages/mesh/test/{tailEdge,curveCut,edgeLoop,limbs,limbEdge,pegs,inlay}.test.ts apps/web/src/split`: 16 files, 15 pass and 1 skipped; 129 tests pass, 2 skipped (skipped: `worker.memory.test.ts`, which skips itself, from main).
-- Measured on the owner's Squirtle (private file) by the script outside the repository, the plan's cuts and `pegParts` as they are; not run in the app. Second step is commit 9938b370:
-  - Sweep, at 100, 150 and 200 mm: the finished tail with its peg fixed in it, moved out along the peg in steps of 0.25 mm over 80, 120 and 160 mm, against the shell and the body in place with their holes, each alone and the two joined: largest overlap 0.0000 mm3 at every size, also at rest. Moved sideways instead, for comparison: 87, 375 and 970 mm3.
-  - Peg between tail and shell: 100 mm 4 x 4 mm, 3.0 mm into each part; 150 mm 8 x 8 mm, 6.0 mm (second step 6 x 6 mm, 4.7 mm); 200 mm 11 x 11 mm, 8.3 mm. It stands 0.00 degrees off the way the tail comes off at all three (second step 19 degrees at 150 mm; with the smaller foot and the pegs code of before 8.2, 7.3 and 7.3 degrees).
-  - The 11 other joints of the turtle, at each of the three sizes: the same pegs, places and reasons as with the pegs code of before, to 3 decimals.
-  - 150 mm: foot 2.95 cm3 (second step 4.48); tail part 46.1 cm3, 26 x 84 x 44 mm; flat floor left 170 mm2 of the tool's 263 (second step 107); gates pass. Other colours on the tail 139 mm2 (second step 380): white 86, brown 27, dark lines 13, two more 13; target under 60 not met (the tail's plug alone, without any foot, carries 49). Yellow 0 (48). Blue on the shell 4 mm2 (target under 50: met); 143 mm2 of the root's blue stays on the body, blue on blue (second step 118).
-  - 150 mm, shell: rim cut passes without the stop, seam 1.0 % further than 1.5 mm from the rim; brown 13 637, white 5 909 mm2 (second step 13 566 and 5 867).
-  - 150 mm, support, estimated: tail its best way 378 mm3 touching 254 mm2 of skin that shows; shell 12 166 mm3 touching 709 mm2.
-  - 100 mm: foot 0.82 cm3, floor left 58 mm2, other colours on the tail 68 mm2 (white 42), blue on the shell 14 mm2, rim cut passes (0.7 %). 200 mm: foot 7.0 cm3, floor left 290 mm2, other colours on the tail 233 mm2 (white 145), blue on the shell 8 mm2, rim cut passes (5.2 %).
-- Dead ends, measured at 150 mm: the cheapest plane before the white rim, tried 96 ways, costs 185 mm2 of the root's 897 (by the middle of the white, 239); planes patch by patch cost 78 and 31 mm2 for the two white patches and the foot is then refused; letting a later cut's floor have a small hole where a pocket goes through it worked but would change how saved cuts are made again, and was taken out.
-- Not done: no run in the app or the browser; only one real model; the visible 0.5 mm gap round the foot's outline was not measured, it follows from the pocket; no slicing, no print. Self-review only.
-
-### 2026-12-22 · UNFINISHED, stopped here for the move to another PC (CX-41)
-
-- Run in the app (Chrome, the owner's Squirtle, 150 mm): 11 parts, eyes and mouth with a tapered seat, opened again with 11 parts and no problem shown. Charmander: the same plan as on main; its limbs, tail and head stay on the body, left out by the limit of parts.
-- The app showed the peg between shell and tail as 6 mm wide where the script measured 8 x 8 mm: a joint was measured from the side of the part listed first, and the app lists the shell first. With peg layout 3 a joint beside a foot's pocket is seen from the smaller part; other joints are as in layout 2. On the script's cuts at 150 mm all 12 joints now come out the same in both orders, the tail's peg 8 x 8 mm; layouts 1 and 2 are as they were.
-- Open: the full checks after the merge of main (14d69bf4) have not been run on this branch. A full run before that merge had 8 failures, not all looked at.
-- Next, in order: merge main once PR 197 (planned cuts and their cleanup, also in this branch as 7a4d68bc) is in; find the cause of the 6 mm peg; types, lint, unit tests, build, `model-split` in Chrome; labelled pictures for the owner; open the PR.
+- Correction: an earlier note in this branch gave the order of the parts as the cause of the tail's 6 mm peg in the app. The order made a difference, but the peg is 6 mm in the app after that fix as well: 6 x 6 mm, 9.4 mm long. The 8 x 8 mm of the second and third pass was measured on a script's cuts, whose parts differ a little (its tail 46.1 cm3, the app's 47.6).
+- On the app's own parts of the owner's Squirtle at 150 mm, one peg each: shell 20 mm wide, head 20, legs 17, right arm 15, left arm 14, tail 6. Eyes and mouth have a tapered seat and no peg.
+- Each part moved out along its peg in steps of 0.5 mm, its peg in it, against each other part: legs and tail touch nothing; the arms and the shell graze a neighbour by at most 0.29 mm3. The shell goes on before the tail, and the head before the eyes.
+- New tests: a speck is left away and a larger piece still refused; a rim is cut with 0.5 % of its floor missing and refused with 3 %; a peg behind an uneven edge stands square to the floor in both orders, and layout 2 keeps its leaning one.
+- Known: a notch in the shell's white rim where the tail's root goes under it, a 0.5 mm gap round that root, and 139 mm2 of other colours on the tail.
