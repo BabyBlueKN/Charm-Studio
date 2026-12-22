@@ -96,3 +96,9 @@
 - New tests: a speck is left away and a larger piece still refused; a rim is cut with 0.5 % of its floor missing and refused with 3 %; a peg behind an uneven edge stands square to the floor in both orders, and layout 2 keeps its leaning one.
 - Known: a notch in the shell's white rim where the tail's root goes under it, a 0.5 mm gap round that root, and 139 mm2 of other colours on the tail.
 - After the merge of main (PR 197 to 199): types, lint and build pass; unit tests 1781 passed, 7 skipped, 2 timed out under load (cutter, duolock) and pass alone; `model-split` in Chrome 46 passed.
+
+### 2026-12-22 · Combined with sharp corners (PR 202) · Windows
+
+- A cut along drawn dots is judged by its own cleanup number (7), every other cut by `CLEANUP` (5). Without that, a model with a drawn cut would have been refused as made by a newer version. New test: a drawn cut at 7 and a cut with a foot at 5 in one model read back unchanged.
+- New test: the pegs of a drawn cut with sharp corners stand square to its flat floor, in either order of the parts.
+- Unit tests of the 3D Splitter page and of the cuts, pegs, inlays, tail and corners in `packages/mesh` pass; typecheck and lint pass. The browser tests are left to CI. Nothing sliced or printed.

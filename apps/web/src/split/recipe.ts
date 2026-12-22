@@ -80,7 +80,18 @@ export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
 /** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
 export interface LayChoice { on: boolean; stay: string[] }
 /** A part cut along a loop drawn on it dot by dot (Draw dots) that is not flat: the dots, in the part's own place, and whether the line followed grooves. */
-export interface SeamStep { part: string; seam: { dots: [number, number, number][]; groove: boolean } }
+export interface SeamStep {
+  part: string;
+  seam: { dots: [number, number, number][]; groove: boolean };
+  /**
+   * How the line through the dots was made: `DRAWN_CLEANUP`, with corners kept. Missing in recipes from before 2026-12-22: the line of then, so that it is
+   * cut again exactly so. Versions from before refuse a step with it, instead of cutting along another line; that is why it is `cleanup` and not a field
+   * of its own: they let any other field on this step pass, and would cut along the old line without a word.
+   */
+  cleanup?: number;
+}
+/** What a cut along drawn dots is made and kept with: turns of 55° or more at a dot stay corners. Its own number: `CLEANUP` is that of splits by object and colour. */
+export const DRAWN_CLEANUP = 7;
 /**
  * A part cut along a closed line on its skin that was worked out, not drawn (Split it for me: a limb where it goes into another colour, a
  * shell along its rim): the line, in the part's own place, and the way the piece comes off. Its flat floor lies across that way.
@@ -169,9 +180,14 @@ export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tal
 export function recipeProblem(raw: unknown): string | null {
   const r = raw as { pegs?: { layout?: unknown }; cuts?: unknown } | null;
   if (!r || typeof r !== 'object' || !Array.isArray(r.cuts)) return null;
-  // A cleanup this version does not know: a newer one kept the model, and its cuts could not be made again the same here.
-  const newer = (r.cuts as { cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && typeof c.cleanup === 'number' && Number.isInteger(c.cleanup) ? c.cleanup : 0)).filter((n) => n > CLEANUP);
-  if (newer.length) return `They are marked cleanup ${Math.max(...newer)}, which a newer version of Charm Studio wrote: this version knows up to ${CLEANUP}, and would make them otherwise.`;
+  // A cleanup this version does not know: a newer one kept the model, and its cuts could not be made again the same here. A cut along drawn
+  // dots counts by a number of its own (`DRAWN_CLEANUP`), all others by `CLEANUP`.
+  const newer = (r.cuts as { seam?: unknown; cleanup?: unknown }[]).flatMap((c) => {
+    if (!c || typeof c !== 'object' || typeof c.cleanup !== 'number' || !Number.isInteger(c.cleanup)) return [];
+    const known = c.seam !== undefined ? DRAWN_CLEANUP : CLEANUP;
+    return c.cleanup > known ? [{ is: c.cleanup, known }] : [];
+  }).sort((p, q) => q.is - p.is)[0];
+  if (newer) return `They are marked cleanup ${newer.is}, which a newer version of Charm Studio wrote: this version knows up to ${newer.known}, and would make them otherwise.`;
   // A foot came with cleanup 5: a cut along a line that has one beside an older cleanup, or none, was never made by any version.
   const feet = (r.cuts as { loop?: { foot?: unknown }; cleanup?: unknown }[]).filter((c) => c && typeof c === 'object' && c.loop && typeof c.loop === 'object' && c.loop.foot !== undefined && !(typeof c.cleanup === 'number' && c.cleanup >= FOOT_CLEANUP));
   if (feet.length) return `A limb is cut off with its root (a foot), which comes with cleanup ${FOOT_CLEANUP}, but that cut is marked ${typeof feet[0]!.cleanup === 'number' ? `cleanup ${feet[0]!.cleanup}` : 'with no cleanup'}. No version makes that mix, so the file was probably joined from two or changed by hand.`;
@@ -233,7 +249,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     // A foot came with cleanup 5, and is kept with it; a cleanup on a cut along a line without a foot is damaged.
     && (c.loop.footStop === undefined || (c.loop.foot !== undefined && !!c.loop.footStop && typeof c.loop.footStop === 'object' && way(c.loop.footStop.normal) && vec(c.loop.footStop.point)))
     && (c.loop.foot === undefined ? c.cleanup === undefined : Array.isArray(c.loop.foot) && c.loop.foot.length >= 4 && c.loop.foot.length <= FOOT_MOST && c.loop.foot.every(vec) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= FOOT_CLEANUP && (c.cleanup as number) <= CLEANUP);
-  const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean';
+  const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean' && (c.cleanup === undefined || c.cleanup === DRAWN_CLEANUP);
   const divide = (c: DivideStep): boolean => {
     const d = c.divide;
     if (!d || typeof d !== 'object' || !Array.isArray(d.line) || d.line.length < 2 || d.line.length > LINE_MOST || !d.line.every(three) || !way(d.along)) return false;
@@ -246,8 +262,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
-    // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged.
-    if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && 'loop' in c))) return false;
+    // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
+    if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
     return 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;

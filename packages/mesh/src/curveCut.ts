@@ -484,6 +484,22 @@ function seamOff({ positions: p, indices: x, source }: Local, loop: readonly Vec
   return { most, farShare: all ? far / all : 0 };
 }
 
+/** The loop in even steps of about `stepMm`, between `LEAST_STEPS` and `most` of them; from each of its `corners` to the next, so that those stay. */
+function betweenCorners(loop: readonly Vec3[], corners: readonly number[], stepMm: number, most: number): Vec3[] {
+  const n = loop.length, points: Vec3[] = [], runs = corners.map((c, k) => { const count = ((corners[(k + 1) % corners.length]! - c + n - 1) % n) + 1; return Array.from({ length: count + 1 }, (_, i) => loop[(c + i) % n]!); });
+  const long = runs.map((r) => r.reduce((s, q, i) => (i ? s + Math.hypot(...sub(q, r[i - 1]!)) : 0), 0)), all = long.reduce((s, l) => s + l, 0), count = Math.min(Math.max(LEAST_STEPS, most), Math.max(LEAST_STEPS, Math.round(all / stepMm)));
+  runs.forEach((r, k) => {
+    const steps = Math.max(1, Math.round((count * long[k]!) / all));
+    for (let s = 0, i = 1, past = 0; s < steps; s++) {
+      const to = (s * long[k]!) / steps;
+      let l = Math.hypot(...sub(r[i]!, r[i - 1]!));
+      while (i < r.length - 1 && past + l < to) { past += l; i++; l = Math.hypot(...sub(r[i]!, r[i - 1]!)); }
+      points.push(along(r[i - 1]!, (to - past) / (l || 1), sub(r[i]!, r[i - 1]!)));
+    }
+  });
+  return points;
+}
+
 /** The loop in even steps of about `stepMm`, between `LEAST_STEPS` and `most` of them. */
 function evenly(loop: readonly Vec3[], stepMm: number, most: number): Vec3[] {
   const n = loop.length, at = [0];
@@ -509,15 +525,17 @@ interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way
  * the piece that lies beyond the loop, what the rest has inside their hull and joined to the piece comes off with the piece (see
  * above); where that is nothing, or more than the piece itself, or would leave too little of the flat floor, or would not come free, or would leave
  * the rest in pieces, the cut is made without it (`footMm3` 0). `footStop`: a plane the foot's pocket ends at, on the side its
- * normal points to.
+ * normal points to. `byHand`: of a loop drawn by hand, which of its points are corners, that the cut keeps, and the way across it, for
+ * the floor; without it the cut follows the loop in even steps all round, where a corner may fall between two, and the floor lies across
+ * the plane the loop is nearest to.
  */
-export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, foot: readonly Vec3[] | null = null, footStop: Plane | null = null): CurveCut {
+export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, foot: readonly Vec3[] | null = null, footStop: Plane | null = null, byHand: { corners: readonly number[]; across: Vec3 } | null = null): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
   if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
-  const points = evenly(drawn, sizes.stepMm, sizes.mostSteps);
+  const kept = (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0), points = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
   if (toward && !(Math.hypot(...toward) > 0)) throw new MeshError('bad-pick', 'The way the piece comes off has no direction.');
   // The face of an earlier cut is no skin: a loop may go across it (the hollow a limb sat in, on the rim of a shell), and no seam is seen there.
-  const model = connect(mesh), shown = (triangle: number): boolean => model.source[triangle]! >= 0, normal = toward && exact ? unit(toward) : unit(planeOf(points).plane.normal);
+  const model = connect(mesh), shown = (triangle: number): boolean => model.source[triangle]! >= 0, normal = toward && exact ? unit(toward) : unit(byHand?.across ?? planeOf(points).plane.normal);
   return withSolids((own) => {
     const { originalId, bodies } = prepare(engine, model, own);
     // The body the loop lies on: the one whose skin is nearest to it.

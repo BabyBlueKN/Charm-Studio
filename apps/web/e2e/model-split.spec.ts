@@ -1828,6 +1828,345 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
   });
 }
 
+/** A ball 40 units across, as an OBJ file. */
+function ballObj(): string {
+  const m = sphere(20, 40), lines: string[] = [];
+  for (let v = 0; v < m.positions.length; v += 3) lines.push(`v ${m.positions[v]!.toFixed(4)} ${m.positions[v + 1]!.toFixed(4)} ${m.positions[v + 2]!.toFixed(4)}`);
+  for (let t = 0; t < m.indices.length; t += 3) lines.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
+  return `${lines.join('\n')}\n`;
+}
+
+test('Draw dots: drag a dot, add one on the line, take one away, undo and redo each, edit the closed loop, then cut (CX-45a)', async ({ page, baseURL }) => {
+  type P = [number, number, number];
+  type Dots = { points: P[]; closed: boolean; line: number[] | null; lineClosed: boolean | null } | null;
+  // Where the dots and the line really are can be read on the dev server only; the production build (127.0.0.1) is checked by what is shown.
+  const dev = baseURL!.startsWith('http://localhost:');
+  const dots = () => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { dots(): Dots } } }).__charmStudio.splitter.dots());
+  await start(page);
+  await open(page, 'ball.obj', Buffer.from(ballObj()));
+  const box = (await page.getByTestId('parts-view').boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  type At = readonly [number, number];
+  const list = page.getByTestId('dots-list').getByRole('button'), hint = page.getByTestId('dots-hint');
+  const far = (line: number[], i: number, p: P) => Math.hypot(line[3 * i]! - p[0], line[3 * i + 1]! - p[1], line[3 * i + 2]! - p[2]);
+  const nearest = (line: number[], p: P) => Array.from({ length: line.length / 3 }, (_, i) => i).reduce((b, i) => (far(line, i, p) < far(line, b, p) ? i : b));
+  /** `n` dots, closed or not. On the dev server also the line for them, which goes through every dot: smoothing never moves one. */
+  const settled = async (n: number, closed = false): Promise<P[]> => {
+    await expect(list).toHaveCount(n);
+    await expect(hint).toContainText(closed ? 'The loop is closed. You can still change it' : `${n} dots.`);
+    if (!dev) return [];
+    await expect.poll(async () => { const d = await dots(); return !!d?.line && d.points.length === n && d.closed === closed && d.lineClosed === closed && d.points.every((p) => far(d.line!, nearest(d.line!, p), p) < 0.01); }).toBe(true);
+    return (await dots())!.points;
+  };
+  /** A click on dot `i` where it should be on the screen chooses it: it is there, and the view has not turned. */
+  const isAt = async (i: number, at: At) => {
+    await page.mouse.click(...at);
+    await expect(page.getByTestId(`dots-dot-${i}`)).toHaveAttribute('aria-pressed', 'true');
+  };
+  const drag = async (from: At, to: At) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 });
+    await page.mouse.move(...to, { steps: 4 });
+    await page.mouse.up();
+  };
+  /** The place of the pink line nearest to a point of the screen, seen in a picture of it. */
+  const lineNear = async ([x, y]: At): Promise<At> => {
+    const half = 60, png = await page.screenshot({ clip: { x: x - half, y: y - half, width: 2 * half, height: 2 * half } });
+    const at = await page.evaluate(async ({ src, half: h }) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      const c = document.createElement('canvas'), g = c.getContext('2d')!;
+      [c.width, c.height] = [i.width, i.height];
+      g.drawImage(i, 0, 0);
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      let best: [number, number] | null = null, least = Infinity;
+      for (let v = 0; v < c.height; v++) for (let u = 0; u < c.width; u++) {
+        const k = 4 * (v * c.width + u), d = Math.hypot(u - h, v - h);
+        if (px[k]! > 220 && px[k + 1]! < 110 && px[k + 2]! > 80 && d < least) [best, least] = [[u - h, v - h], d];
+      }
+      return best;
+    }, { src: `data:image/png;base64,${png.toString('base64')}`, half });
+    expect(at, 'the line is in sight').not.toBeNull();
+    return [x + at![0], y + at![1]];
+  };
+
+  await page.getByTestId('model-cut-dots').click();
+  await expect(hint).toContainText('Click on the model');
+  // Three dots around the front of the ball.
+  const a: At = [cx - 90, cy - 60], b: At = [cx + 90, cy - 60], c: At = [cx, cy + 90], b2: At = [cx + 110, cy - 110];
+  for (const [i, at] of [a, b, c].entries()) {
+    await page.mouse.click(...at);
+    await expect(list).toHaveCount(i + 1);
+  }
+  const first = await settled(3);
+  await expect(hint).toContainText('Drag a dot to move it');
+
+  // Drag dot 2: it goes to the pointer, on the skin, and the view does not turn: dot 1 is where it was.
+  await drag(b, b2);
+  await isAt(1, b2);
+  await isAt(0, a);
+  const dragged = await settled(3);
+  if (dev) {
+    // On the skin of the ball, which stands on the ground: 20 from its middle.
+    expect(Math.hypot(dragged[1]![0], dragged[1]![1], dragged[1]![2] - 20)).toBeCloseTo(20, 0);
+    expect(dragged[1]).not.toEqual(first[1]);
+    expect([dragged[0], dragged[2]]).toEqual([first[0], first[2]]);
+  }
+  await shot(page, 'dots-dragged');
+
+  // A click on the line between dots 1 and 2 puts a dot there, in between; it is dot 2 now.
+  const put = await lineNear([(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]);
+  await page.mouse.click(...put);
+  const four = await settled(4);
+  await isAt(1, put);
+  await isAt(2, b2);
+  if (dev) expect([four[0], four[2], four[3]]).toEqual(dragged);
+
+  // A right-click on dot 1 takes that one away, not the last.
+  await page.mouse.click(...a, { button: 'right' });
+  const three = await settled(3);
+  await isAt(0, put);
+  await isAt(1, b2);
+  if (dev) expect(three).toEqual(four.slice(1));
+
+  // Each step back, one at a time: the right-click, the new dot, the drag, the last dot; then all of them again.
+  const back = page.getByTestId('dots-back'), forth = page.getByTestId('dots-forth'), canvas = page.getByTestId('parts-view').locator('canvas');
+  const same = (now: P[], was: P[]) => { if (dev) expect(now).toEqual(was); };
+  await back.click();
+  same(await settled(4), four);
+  await isAt(0, a);
+  await canvas.focus();
+  await page.keyboard.press('Control+z');
+  same(await settled(3), dragged);
+  await isAt(1, b2);
+  await back.click();
+  await isAt(1, b);
+  same(await settled(3), first);
+  await back.click();
+  await settled(2);
+  await forth.click();
+  same(await settled(3), first);
+  await forth.click();
+  await isAt(1, b2);
+  same(await settled(3), dragged);
+  await canvas.focus();
+  await page.keyboard.press('Control+y');
+  same(await settled(4), four);
+  await forth.click();
+  same(await settled(3), three);
+  await isAt(0, put);
+  await expect(forth).toBeDisabled();
+  // Back to the wide loop of dots 1, 2 and 3 for the rest.
+  await back.click();
+  await settled(4);
+  await back.click();
+  await settled(3);
+
+  // Close the loop, take that back and make it again, then go on changing it.
+  await page.getByTestId('dots-close').click();
+  await settled(3, true);
+  await back.click();
+  await settled(3);
+  await forth.click();
+  const loop = await settled(3, true);
+  // At the dots of this wide loop the line turns more than 55° within two points of it.
+  if (dev) {
+    const line = (await dots())!.line!, m = line.length / 3, pt = (i: number): P => [0, 1, 2].map((k) => line[3 * ((i + m) % m) + k]!) as P;
+    for (const [k, p] of loop.entries()) {
+      const at = nearest(line, p), u = pt(at).map((v, j) => v - pt(at - 2)[j]!), w = pt(at + 2).map((v, j) => v - pt(at)[j]!);
+      expect((Math.acos(u.reduce((t, v, j) => t + v * w[j]!, 0) / Math.hypot(...u) / Math.hypot(...w)) * 180) / Math.PI, `turn at dot ${k + 1}`).toBeGreaterThan(55);
+    }
+  }
+  // A dot on the line that closes the loop: it comes after the last one. Then it is dragged.
+  const shut = await lineNear([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]), moved: At = [shut[0] - 25, shut[1] + 10];
+  await page.mouse.click(...shut);
+  await settled(4, true);
+  await isAt(3, shut);
+  await drag(shut, moved);
+  await isAt(3, moved);
+  const wide = await settled(4, true);
+  if (dev) expect(wide.slice(0, 3)).toEqual(loop);
+  await shot(page, 'dots-closed-edit');
+  // By keyboard: dot 4 chosen in the list, Delete takes it away; the loop of three stays closed. Then back and forth.
+  await page.getByTestId('dots-dot-3').focus();
+  await expect(page.getByTestId('dots-remove')).toHaveText('Take dot 4 away');
+  await page.keyboard.press('Delete');
+  same(await settled(3, true), loop);
+  await back.click();
+  same(await settled(4, true), wide);
+  // Chosen by a click in the view, Backspace takes away that dot, not the last.
+  await isAt(1, b2);
+  await page.keyboard.press('Backspace');
+  same(await settled(3, true), [wide[0]!, wide[2]!, wide[3]!]);
+  await back.click();
+  same(await settled(4, true), wide);
+  await fits(page);
+
+  // Cut along the loop: one that lies flat is set up as a straight cut, made with Cut here; one that bends is cut along itself at once.
+  await page.getByTestId('dots-use').click();
+  await expect(page.getByTestId('model-cut-go').or(page.getByTestId('model-part').nth(1))).toBeVisible({ timeout: 60_000 });
+  if (await page.getByTestId('model-cut-go').isVisible()) await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 60_000 });
+  await expect(page.getByTestId('dots-panel')).toHaveCount(0);
+  await shot(page, 'dots-cut');
+  await fits(page);
+});
+
+test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus after Delete, and dots behind or hidden (CX-45a)', async ({ page }) => {
+  await start(page);
+  await open(page, 'ball.obj', Buffer.from(ballObj()));
+  const box = (await page.getByTestId('parts-view').boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  type At = readonly [number, number];
+  const list = page.getByTestId('dots-list').getByRole('button'), chosen = page.locator('[data-testid="dots-list"] [aria-pressed="true"]'), dot = (i: number) => page.getByTestId(`dots-dot-${i}`);
+  const canvas = page.getByTestId('parts-view').locator('canvas'), back = page.getByTestId('dots-back');
+  /** Nothing chosen, then a click there: whether it chose dot `i`. */
+  const isAt = async (i: number, at: At) => {
+    // A drag just let go chooses its dot when it has found its last place, which may be a moment after Escape: then once more.
+    await expect(async () => {
+      if (await chosen.count()) await page.keyboard.press('Escape');
+      await page.waitForTimeout(150);
+      expect(await chosen.count()).toBe(0);
+    }).toPass();
+    await page.mouse.click(...at);
+    await expect(dot(i)).toHaveAttribute('aria-pressed', 'true');
+  };
+  const a: At = [cx - 90, cy - 60], b: At = [cx + 90, cy - 60], c: At = [cx, cy + 90], b2: At = [cx + 110, cy - 110], c2: At = [cx + 40, cy + 110];
+  const three = async () => {
+    await page.getByTestId('model-cut-dots').click();
+    for (const [i, at] of [a, b, c].entries()) {
+      await page.mouse.click(...at);
+      await expect(list).toHaveCount(i + 1);
+    }
+  };
+  await three();
+
+  // Escape lets go of the chosen dot and keeps the dots, from the view and from the list.
+  await isAt(0, a);
+  await page.keyboard.press('Escape');
+  await expect(chosen).toHaveCount(0);
+  await expect(list).toHaveCount(3);
+  await dot(1).focus();
+  await page.keyboard.press('Escape');
+  await expect(chosen).toHaveCount(0);
+  await expect(list).toHaveCount(3);
+
+  // The right button pressed on one dot and let go on another, and a menu asked for over a dot after a press elsewhere, take nothing away.
+  // Windows asks for the menu when the button is let go, macOS and Linux when it is pressed: here both, so that each system tests both.
+  const menu = (at: At) => canvas.evaluate((e, [x, y]) => e.dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true })), [at[0], at[1]]);
+  await page.mouse.move(...a);
+  await page.mouse.down({ button: 'right' });
+  await menu(a);
+  await page.mouse.move(...b, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  await menu(a);
+  await expect(list).toHaveCount(3);
+  await isAt(1, b);
+  await isAt(0, a);
+  await expect(list).toHaveCount(3);
+
+  // A drag the page loses hold of ends where it was, and does not stand in the way of the next. Each is one step.
+  await page.evaluate(() => window.addEventListener('pointerdown', (e) => { (window as unknown as { pointer: number }).pointer = e.pointerId; }, true));
+  await page.mouse.move(...b);
+  await page.mouse.down();
+  await page.mouse.move(...b2, { steps: 6 });
+  await page.waitForTimeout(100);
+  await canvas.evaluate((e) => e.releasePointerCapture((window as unknown as { pointer: number }).pointer));
+  await page.mouse.move(cx, cy - 20, { steps: 4 });
+  await page.mouse.up();
+  await isAt(1, b2);
+  await page.mouse.move(...c);
+  await page.mouse.down();
+  await page.mouse.move(...c2, { steps: 6 });
+  await page.mouse.up();
+  await isAt(2, c2);
+  await back.click();
+  await isAt(2, c);
+  await isAt(1, b2);
+  await back.click();
+  await isAt(1, b);
+
+  // Taken away from the list, the focus goes to the dot with that number now, then to the one before, then to the model.
+  await dot(1).focus();
+  await page.keyboard.press('Delete');
+  await expect(list).toHaveCount(2);
+  await expect(dot(1)).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await expect(list).toHaveCount(1);
+  await expect(dot(0)).toBeFocused();
+  await page.getByTestId('dots-remove').click();
+  await expect(list).toHaveCount(0);
+  await expect(canvas).toBeFocused();
+  // The top bar goes through the steps of the dots too, though no cut was made.
+  await expect(page.getByTestId('undo')).toHaveAccessibleName(/^Undo the last change to the dots/);
+  for (const n of [1, 2, 3]) {
+    await page.getByTestId('undo').click();
+    await expect(list).toHaveCount(n);
+  }
+  await page.getByTestId('redo').click();
+  await expect(list).toHaveCount(2);
+  await page.getByTestId('undo').click();
+  await expect(list).toHaveCount(3);
+
+  // From the back: with See inside a dot is seen through the ball, and a click there takes hold of it.
+  await dot(1).click();
+  await canvas.focus();
+  for (let i = 0; i < 26; i++) await page.keyboard.press('ArrowLeft');
+  await page.getByTestId('see-inside').click();
+  await expect(page.getByTestId('see-inside')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(400);
+  await shot(page, 'dots-see-inside');
+  const png = (await page.screenshot({ clip: { x: cx - 180, y: cy - 180, width: 360, height: 360 } })).toString('base64');
+  const blue = await page.evaluate(async (src) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const k = document.createElement('canvas'), g = k.getContext('2d')!;
+    [k.width, k.height] = [i.width, i.height];
+    g.drawImage(i, 0, 0);
+    const px = g.getImageData(0, 0, k.width, k.height).data, at: number[][] = [];
+    for (let n = 0; n < px.length; n += 4) if (px[n]! < 90 && px[n + 1]! > 80 && px[n + 1]! < 140 && px[n + 2]! > 225) at.push([(n / 4) % k.width, Math.floor(n / 4 / k.width)]);
+    return at.length ? [0, 1].map((d) => at.reduce((t, q) => t + q[d]!, 0) / at.length) : null;
+  }, `data:image/png;base64,${png}`);
+  expect(blue, 'the chosen dot is seen through the ball').not.toBeNull();
+  const behind: At = [cx - 180 + blue![0]!, cy - 180 + blue![1]!];
+  await isAt(1, behind);
+  await expect(list).toHaveCount(3);
+  // Without it the dot is behind the ball: the same click puts a new dot on this side.
+  await page.getByTestId('see-inside').click();
+  await page.waitForTimeout(400);
+  // Held down, Escape repeats: it lets go of the dot, and does not go on to throw the dots away.
+  await expect(chosen).toHaveCount(1);
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Escape');
+  await page.keyboard.up('Escape');
+  await expect(chosen).toHaveCount(0);
+  await expect(list).toHaveCount(3);
+  await page.mouse.click(...behind);
+  await expect(list).toHaveCount(4);
+  await expect(chosen).toHaveCount(0);
+
+  // Escape with none chosen stops drawing.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('dots-panel')).toHaveCount(0);
+
+  // The dots of a hidden part cannot be clicked.
+  await page.getByTestId('model-cut-flat').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await page.getByTestId('model-fit').click();
+  await page.getByTestId('model-cut-dots').click();
+  const top: At = [cx, cy - 110];
+  await page.mouse.click(...top);
+  await expect(list).toHaveCount(1);
+  const hide = page.locator('.model-parts li.on').getByRole('button', { name: /^Hide/ });
+  await hide.click();
+  await page.mouse.click(...top);
+  await page.waitForTimeout(200);
+  await expect(chosen).toHaveCount(0);
+  await page.locator('.model-parts li').getByRole('button', { name: /^Show/ }).click();
+  await isAt(0, top);
+});
+
 // Until 2026-12-22 Split it for me kept its cuts without a cleanup, and the app then refused them beside its own pegs: the model opened with
 // none of its parts. The recipe is what main (14d69bf4) kept for this figure.
 test('a model that Split it for me kept without a cleanup opens with all its parts, as they were kept', async ({ page }) => {

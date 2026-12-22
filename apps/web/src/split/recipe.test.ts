@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLEANUP as CLEANUP_OF_MESH, footsIn, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -389,6 +389,29 @@ it('refuses pegs of layout 2 beside a part split off with an older cleanup, and 
   // Layout 1 beside an older cleanup is a model kept before: read as it is. So are cuts that were not filled or connected.
   expect(readRecipe({ ...r, version: 1, cuts: [{ ...split, cleanup: 2 }], pegs: { on: true, gapMm: 0.15, layout: 1 } })).not.toBeNull();
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=' }] })).not.toBeNull();
+});
+
+it('keeps with a cut along drawn dots how its line was made, and reads one from before without it', () => {
+  const dots = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], read = (more: object) => readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', seam: { dots, groove: true }, ...more }], names: {} });
+  expect(read({ cleanup: DRAWN_CLEANUP })!.cuts[0]).toEqual({ part: '0', seam: { dots, groove: true }, cleanup: DRAWN_CLEANUP });
+  expect(read({})!.cuts[0]).toEqual({ part: '0', seam: { dots, groove: true } });
+  // A number this version does not know is from a newer one; and nothing else of a split belongs on it.
+  for (const cleanup of [1, CLEANUP, DRAWN_CLEANUP + 1, '7', null]) expect(read({ cleanup })).toBeNull();
+  expect(read({ cleanup: DRAWN_CLEANUP, smoothSeam: true })).toBeNull();
+  // Other steps that are no split off still have none.
+  expect(readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 1] }, at: null, cleanup: DRAWN_CLEANUP }], names: {} })).toBeNull();
+});
+
+it('reads a cut along drawn dots and a cut with a foot in one model, each judged by its own cleanup', () => {
+  const dots = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], six = [[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [1, -1, 0], [1, 1, 0]];
+  const drawn = { part: '0', seam: { dots, groove: true }, cleanup: DRAWN_CLEANUP }, footed = { part: '0.1', loop: { points: six, way: [0, 0, 1], foot: six.slice(0, 4) }, cleanup: FOOT_CLEANUP };
+  const raw = (cuts: unknown[]) => ({ version: 1, tallMm: 100, turns: 0, cuts, names: {} });
+  expect(recipeProblem(raw([drawn, footed]))).toBeNull();
+  expect(readRecipe(raw([drawn, footed]))!.cuts).toEqual([drawn, footed]);
+  // The number of the one is not known for the other.
+  expect(recipeProblem(raw([drawn, { ...footed, cleanup: DRAWN_CLEANUP }]))).toContain(`knows up to ${CLEANUP}`);
+  expect(recipeProblem(raw([{ ...drawn, cleanup: DRAWN_CLEANUP + 1 }, footed]))).toContain(`knows up to ${DRAWN_CLEANUP}`);
+  expect(readRecipe(raw([{ ...drawn, cleanup: FOOT_CLEANUP }, footed]))).toBeNull();
 });
 
 // Until 2026-12-22 Split it for me kept its cuts without a cleanup, beside pegs of layout 2.
