@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine } from '@charm-studio/mesh';
+import { paintedFigure } from '../../../../packages/mesh/test/figure';
 import type { ModelWorkerApi } from './worker';
 
 let api!: ModelWorkerApi;
@@ -12,41 +13,11 @@ vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfe
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 
 const MiB = 2 ** 20;
-/**
- * A figure standing up (z): body, head on a neck, arms with hands, legs with feet, a tail; blue skin, a brown shell with a cream band,
- * a cream belly, green hands and feet, a dark cap, and two eyes, white with a black pupil. `edgeMm` sets how fine it is: 0.48 gives
- * 378,000 triangles, 0.33 gives 697,000. As an OBJ with a colour at each point, y up.
- */
-async function figure(edgeMm: number): Promise<string> {
-  const M = (await loadEngine()).Manifold;
-  let all = M.sphere(1, 128).scale([32, 26, 36]).add(M.sphere(22, 128).translate([0, -4, 62])).add(M.cylinder(14, 10, 10, 64).translate([0, -2, 32]));
-  for (const s of [-1, 1]) {
-    all = all.add(M.cylinder(30, 7, 6, 48).rotate([0, 90 * s, 0]).translate([26 * s, -4, 18])).add(M.sphere(7, 48).translate([56 * s, -4, 18]));
-    all = all.add(M.cylinder(26, 9, 8, 48).rotate([180, 0, 0]).translate([16 * s, -6, -22])).add(M.sphere(9, 48).translate([16 * s, -6, -48]));
-  }
-  all = all.add(M.cylinder(30, 6, 3, 48).rotate([-70, 0, 0]).translate([0, 20, -10]));
-  const g = all.refineToLength(edgeMm).getMesh(), p = g.vertProperties, lines: string[] = [];
-  for (let i = 0; i < p.length; i += 3) {
-    const x = p[i]!, y = p[i + 1]!, z = p[i + 2]!, outside = Math.hypot(x / 32, y / 26, z / 36) > 0.9;
-    let c = [0.3, 0.55, 0.85];
-    if (z > -30 && z < 30 && y > 4 && outside) c = Math.abs(z) < 1.2 ? [0.95, 0.9, 0.7] : [0.55, 0.35, 0.15];
-    if (z > -26 && z < 26 && y < -16 && outside) c = [0.95, 0.9, 0.7];
-    if (Math.abs(x) > 40 || z < -36) c = [0.35, 0.7, 0.3];
-    if (z > 76) c = [0.2, 0.3, 0.6];
-    for (const s of [-1, 1]) {
-      const d = Math.hypot(x - 9 * s, z - 66);
-      if (y < -18 && d < 5) c = d < 2.2 ? [0.05, 0.05, 0.05] : [1, 1, 1];
-    }
-    lines.push(`v ${x.toFixed(3)} ${z.toFixed(3)} ${(-y).toFixed(3)} ${c.join(' ')}`);
-  }
-  for (let t = 0; t < g.triVerts.length; t += 3) lines.push(`f ${g.triVerts[t]! + 1} ${g.triVerts[t + 1]! + 1} ${g.triVerts[t + 2]! + 1}`);
-  return lines.join('\n');
-}
-
-const clean = { fill: true, kind: splitterDefaults.clean.connector, gapMm: splitterDefaults.pegs.gapMm, cleanup: 2 };
+// As a new split is made: filled, connected and with flat seats.
+const clean = { fill: true, kind: splitterDefaults.clean.connector, gapMm: splitterDefaults.pegs.gapMm, cleanup: 3, seatMm: splitterDefaults.pegs.wallMm };
 async function opened(edgeMm: number): Promise<number> {
   await import('./worker');
-  const { triangles } = await api.open('figure.obj', new TextEncoder().encode(await figure(edgeMm)).buffer as ArrayBuffer);
+  const { triangles } = await api.open('figure.obj', new TextEncoder().encode(paintedFigure(await loadEngine(), edgeMm)).buffer as ArrayBuffer);
   api.settle(1, 0);
   expect((await api.check()).ready).toBe(true);
   return triangles;
@@ -80,7 +51,7 @@ describe.skipIf(!process.env.CHARM_MEMORY)('memory of a large painted figure in 
     const triangles = await opened(0.33);
     expect(triangles).toBeGreaterThan(650_000);
     const { groups = [] } = await api.byColour('0', 6), before = await api.memory();
-    await expect(api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, clean, true)).rejects.toThrow('This model is too large to split by colour in the browser. Try splitting it at the joints first, or making it smaller.');
+    await expect(api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, clean, true)).rejects.toThrow('This model is too large to split by colour in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.');
     expect(await api.memory()).toBe(before);
   }, 600_000);
 });

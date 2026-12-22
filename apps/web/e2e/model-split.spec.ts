@@ -1541,11 +1541,40 @@ test('a model worker the browser stops ends in words, and a page it closes while
   await page.evaluate(() => sessionStorage.setItem('charm-studio:splitter-working', 'balls'));
   await page.goto('/');
   await page.getByTestId('tab-splitter').click();
-  await expect(page.getByText('The page closed while “balls” was being split, most likely because the browser ran out of memory. Everything before that step is kept. Try splitting it at the joints first, or making it smaller.')).toBeVisible();
+  await expect(page.getByText('The page was closed or reloaded while the Splitter was working on “balls”. If the browser ran out of memory, try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. Everything before that step is kept.')).toBeVisible();
   await page.goto('/');
   await page.getByTestId('tab-splitter').click();
   await expect(page.getByTestId('model-open')).toBeVisible();
-  await expect(page.getByText(/The page closed while/)).toHaveCount(0);
+  await expect(page.getByText(/The page was closed or reloaded while/)).toHaveCount(0);
+});
+
+test('a kept split that is now too large for the browser is refused in words, and the cuts before it are made again (CX-35g)', async ({ page }) => {
+  await start(page, 'light');
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  const parts = page.getByTestId('model-part');
+  await cutFlat(page, 2);
+  await page.getByTestId('auto-colour').click();
+  await expect(page.getByTestId('colour-part').first()).toBeVisible();
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(3, { timeout: 60_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  // Opened again, the worker refuses the split as the cutting library does for a part too large for the browser (worker.test.ts tests
+  // the library's side): its answer is given here in its place, as the worker sends it.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, m: { id?: string; path?: string[] }, t: never) {
+      if (m?.path?.[0] !== 'cutOut') return post.call(this, m, t);
+      const message = 'This model is too large to split by colour in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
+      setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { id: m.id, type: 'HANDLER', name: 'throw', value: { isError: true, value: { message, name: 'Error', stack: '' } } } })), 50);
+    } as never;
+  });
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-problem')).toContainText('Cut 2 of 2 was not made again: This model is too large to split by colour in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. The cuts before it are here');
+  await expect(parts).toHaveCount(2);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
 });
 
 test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', async ({ page }) => {

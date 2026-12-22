@@ -17,7 +17,9 @@ function above(lo: number, mid: number, hi: number, z: number): number {
 
 /**
  * Wider than long: a piece that stands out of its rim's plane less than this times the width of the rim. Half a ball has 0.5, an arm far
- * more. Such a piece, as the top of a head sunk in a shell with no neck, is no joint pick. The same share as `stubby` of the limbs found by
+ * more. Such a piece, as the top of a head sunk in a shell with no neck, is not offered as a joint pick. Its length is measured from the
+ * plane of its rim, not from the body: a low stump whose rim reaches onto the body can stand out further from that plane, and can still be
+ * offered. The same share as `stubby` of the limbs found by
  * their shape (`findLimbs`, PR #177), which compares the cut face with the skin of the limb instead: for a round piece the two agree (half a
  * ball is 0.5 in both), but only length against width also sees a wide, low oval as stubby.
  */

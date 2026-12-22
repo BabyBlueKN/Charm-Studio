@@ -109,18 +109,23 @@ const parts = new Map<string, Mesh>();
 
 const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
 
+/** What helps when a split is too large: a straight cut, which is never refused, or a model with fewer triangles (not a smaller size). */
+const SMALLER = 'Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
+/** The library is full: only ending its worker gives the memory back, and closing the model does that. */
+export const FULL = 'The Splitter has used all the memory the browser gives it. Save your work, then close the model and open it again.';
+export type HeavyStep = keyof typeof splitterDefaults.memory.bytesPerTriangle | 'enhance';
 /**
- * Refuses a split before it starts, in words, when the cutting library would need more memory than is safe in a browser: the page would
- * close, or the library fail half way (CX-35g). `heldBytes`: what the library holds now; `triangles`: of the part to split. No solid
- * lives from one step to the next, so a step reuses what the library holds and makes it larger only by what it needs beyond that (a
- * split by colour done again, or a split at the joints after it, left the library as large as it was: worker.memory.test.ts).
+ * Refuses a step before it starts, in words, when the cutting library would need more memory than is safe in a browser: the page would
+ * close, or the library fail half way (CX-35g). `heldBytes`: what the library holds now; `triangles`: of the part. No solid lives from
+ * one step to the next, so a step reuses what the library holds and makes it larger only by what it needs beyond that (a split by
+ * colour done again, or a split at the joints after it, left the library as large as it was: worker.memory.test.ts). Enhance is
+ * refused only when the library is already full: it needs next to nothing of it.
  */
-export function roomFor(heldBytes: number, triangles: number, colours: boolean): void {
+export function roomFor(heldBytes: number, triangles: number, step: HeavyStep): void {
   const { mostBytes, bytesPerTriangle } = splitterDefaults.memory;
-  if (Math.max(heldBytes, bytesPerTriangle * triangles) <= mostBytes) return;
-  throw new Error(colours
-    ? 'This model is too large to split by colour in the browser. Try splitting it at the joints first, or making it smaller.'
-    : 'This part is too large to split this way in the browser. Try cutting it straight into smaller parts first, or making the model smaller.');
+  if (heldBytes > mostBytes) throw new Error(FULL);
+  if (step === 'enhance' || bytesPerTriangle[step] * triangles <= mostBytes) return;
+  throw new Error(`${step === 'colour' ? 'This model is too large to split by colour' : step === 'divide' ? 'This part is too large to divide' : 'This part is too large to split off this way'} in the browser. ${SMALLER}`);
 }
 
 const part = (key: string): Mesh => {
@@ -455,7 +460,7 @@ const api = {
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    roomFor(engineBytes(engine), mesh.indices.length / 3, Array.isArray(object));
+    roomFor(engineBytes(engine), mesh.indices.length / 3, Array.isArray(object) ? 'colour' : 'object');
     return splitPart(engine, key, mesh, object, deeper, limit, clean, smoothSeam, onStage);
   },
 
@@ -467,7 +472,7 @@ const api = {
   async divide(key: string, line: Vec3[], along: Vec3, kind: ConnectorKind, gapMm: number, sizes?: DivideSizes): Promise<ObjectCutData & { sizes: DivideSizes }> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    roomFor(engineBytes(engine), mesh.indices.length / 3, false);
+    roomFor(engineBytes(engine), mesh.indices.length / 3, 'divide');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
     const used: DivideSizes = sizes ?? { endGapMm, aroundMm, widthsMm: [...widthsMm], overhangDeg, ...splitterDefaults.clean.sizes, insetsMm: [...splitterDefaults.clean.sizes.insetsMm] };
     // The kind and the room around it as chosen, whatever else the sizes say.
@@ -482,6 +487,7 @@ const api = {
   async enhance(key: string, sizes: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number; levels?: number }, others: string[]): Promise<{ part: PartData; before: number; after: number; levels: number }> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
+    roomFor(engineBytes(engine), mesh.indices.length / 3, 'enhance');
     const r = enhance(mesh, { ...sizes, maxTriangles: splitterDefaults.enhance.maxTriangles });
     if (!r.mesh && r.reason === 'unsafe') throw new Error('This part could not be enhanced without its surface folding or passing through itself, so nothing was changed. It may already be smooth enough, or have very thin places.');
     if (!r.mesh) throw new Error(`Enhancing would give this part ${r.after.toLocaleString('en')} triangles, more than the ${splitterDefaults.enhance.maxTriangles.toLocaleString('en')} it may have. Cut it into smaller parts first, then enhance each.`);

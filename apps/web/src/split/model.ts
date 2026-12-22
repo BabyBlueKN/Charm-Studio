@@ -174,34 +174,45 @@ export function workerForTest(api: Partial<ModelWorkerApi>): void {
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
-/** The worker refused a split as too large for the browser (`roomFor`): said as it is, and nothing else is tried. */
-const TOO_LARGE = /too large to split/i;
+/** The worker refused a step as too large for the browser, or its library is full (`roomFor`): said as it is, and nothing else is tried. */
+const TOO_LARGE = /too large to (split|divide|enhance)|used all the memory the browser gives/i;
 
 /**
- * A step is being made: noted for this tab until it ends. When the browser closes the page meanwhile (it ran out of memory), the note is
- * still there when the page is opened again, and that is said (CX-35g).
+ * A step is being made or looked for: noted for this tab until it ends. When the page is closed meanwhile (by the browser, out of memory,
+ * or by a reload), the note is still there when the page is opened again, and that is said (CX-35g). `busyWith` counts the steps that
+ * run, so that the note stays until the last one ends.
  */
 const WORKING = 'charm-studio:splitter-working';
+let busyWith = 0;
 function working(name: string | null): void {
+  busyWith = Math.max(0, busyWith + (name === null ? -1 : 1));
   try {
-    if (name) sessionStorage.setItem(WORKING, name);
-    else sessionStorage.removeItem(WORKING);
+    if (name !== null) sessionStorage.setItem(WORKING, name);
+    else if (!busyWith) sessionStorage.removeItem(WORKING);
   } catch { /* no storage: nothing to say later */ }
 }
-/** What to say when the page was closed while a step was being made, once; else null. */
-export function closedWhileWorking(): string | null {
-  let name: string | null = null;
+/** Read once as the page starts, before any step can note itself: what was being worked on when the page closed, if anything. */
+const closedOn = ((): string | null => {
   try {
-    name = sessionStorage.getItem(WORKING);
+    const name = sessionStorage.getItem(WORKING);
     sessionStorage.removeItem(WORKING);
-  } catch { /* no storage */ }
-  return name === null ? null : `The page closed while “${name}” was being split, most likely because the browser ran out of memory. Everything before that step is kept. Try splitting it at the joints first, or making it smaller.`;
+    return name;
+  } catch {
+    return null;
+  }
+})();
+let closedSaid = false;
+/** What to say, once, when the page was closed or reloaded while a step of the Splitter was being made; else null. */
+export function closedWhileWorking(): string | null {
+  if (closedOn === null || closedSaid) return null;
+  closedSaid = true;
+  return `The page was closed or reloaded while the Splitter was working on “${closedOn}”. If the browser ran out of memory, try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. Everything before that step is kept.`;
 }
 /** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
 // The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
 const BROKEN = /unreachable|aborted\(|memory access out of bounds|table index is out of bounds|allocation failed|out of memory/i;
 const fatal = (e: unknown): boolean => e instanceof Lost || (e instanceof Error && BROKEN.test(e.message));
-const words = (e: unknown): string => (e instanceof Error ? (OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
+const words = (e: unknown): string => (e instanceof Error ? (!TOO_LARGE.test(e.message) && OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
 function fail(e: unknown): void {
   // After that the cutting library cannot be used again.
   if (fatal(e) && !(e instanceof Lost)) desk?.end(new Lost(`${words(e)} Close it and open it again.`));
@@ -269,7 +280,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made));
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
-      let made = false;
+      let made = false, refused: string | null = null;
       try {
         made = !(await make(step, 0));
       } catch (e) {
@@ -282,11 +293,13 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
           return giveUp();
         }
         console.warn('A kept cut could not be made again:', e);
+        // Refused as too large for the browser: that is said, with the steps before it made and all of them kept.
+        if (e instanceof Error && TOO_LARGE.test(e.message)) refused = e.message;
       }
       if (!mine()) return;
       if (!made) {
         remaking = 0;
-        set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
+        set({ busy: null, problem: refused ? `Cut ${i + 1} of ${r.cuts.length} was not made again: ${refused} The cuts before it are here; it and the ones after it stay stored with the model until you cut, undo or change its size.` : `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
         placeSoon();
         return layLater();
       }
@@ -515,12 +528,15 @@ function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promis
   choosingLine = choosingLine.then(async () => {
     if (!still()) return;
     set({ finding: proposal?.kind === 'colour' ? 'Grouping the colours...' : ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
+    working(get().name);
     try {
       const c = await ask(job);
       if (me === session && !c?.groups) ready = part;
       if (still()) set({ finding: null, ...(c ? { choice: c.groups || c.picks.length ? { limit: proposal?.limit ?? get().choice?.limit, ...c, part } : null } : {}) });
     } catch (e) {
       if (still()) set({ finding: null, problem: words(e), ...(proposal?.kind === 'colour' && { choosing: false }) });
+    } finally {
+      working(null);
     }
   });
 }
@@ -1057,7 +1073,7 @@ export async function splitByItself(most: number, plate: PlateSize): Promise<voi
         if (others) throw new Error('The cut goes through other places than expected.');
       } catch (e) {
         if (me !== session) return;
-        if (e instanceof Error && (OUT_OF_MEMORY.test(e.message) || TOO_LARGE.test(e.message))) throw e;
+        if (e instanceof Error && OUT_OF_MEMORY.test(e.message)) throw e;
         ideas.set(key, { ...ideas.get(key)!, idea: null }); // no clean cut there: this part stays
         continue;
       }

@@ -7,25 +7,51 @@ export type Engine = ManifoldToplevel;
 /** The memory of each engine, as the WebAssembly module made it: the library does not hand it out itself. */
 const memories = new WeakMap<Engine, WebAssembly.Memory>();
 
-/** `wasmUrl` is for the browser, where the bundler decides where the .wasm file lives. */
-export async function loadEngine(wasmUrl?: string): Promise<Engine> {
-  // The module makes its memory itself and keeps it private: it is taken from the instance as the module is made, then let be.
-  let memory: WebAssembly.Memory | undefined;
-  const { instantiate, instantiateStreaming } = WebAssembly;
-  const keep = <R extends WebAssembly.Instance | WebAssembly.WebAssemblyInstantiatedSource>(r: R): R => {
-    const instance = r instanceof WebAssembly.Instance ? r : r.instance;
-    memory = Object.values(instance.exports).find((v): v is WebAssembly.Memory => v instanceof WebAssembly.Memory) ?? memory;
-    return r;
-  };
-  WebAssembly.instantiate = ((...a: Parameters<typeof instantiate>) => instantiate(...a).then(keep)) as typeof instantiate;
-  if (instantiateStreaming) WebAssembly.instantiateStreaming = ((...a: Parameters<typeof instantiateStreaming>) => instantiateStreaming(...a).then(keep)) as typeof instantiateStreaming;
-  let engine: Engine;
-  try {
-    engine = await Module(wasmUrl ? { locateFile: () => wasmUrl } : undefined);
-  } finally {
-    WebAssembly.instantiate = instantiate;
-    if (instantiateStreaming) WebAssembly.instantiateStreaming = instantiateStreaming;
+/** Where the library's .wasm file is when no address is given: beside its module, in Node (tests and tools). */
+async function wasmNextToModule(): Promise<string> {
+  // A name the bundler does not follow: in the browser an address is always given, and this is never reached.
+  const node = 'node:module', { createRequire } = (await import(/* @vite-ignore */ node)) as typeof import('node:module');
+  return createRequire(import.meta.url).resolve('manifold-3d/manifold.wasm');
+}
+/** The library's WebAssembly, made from `source`: an address (streamed where the browser can, else from its bytes), or a file in Node. */
+async function instantiate(source: { url: string } | { file: string }, imports: WebAssembly.Imports): Promise<WebAssembly.WebAssemblyInstantiatedSource> {
+  if ('file' in source) {
+    const fs = 'node:fs/promises', { readFile } = (await import(/* @vite-ignore */ fs)) as typeof import('node:fs/promises');
+    return WebAssembly.instantiate(await readFile(source.file), imports);
   }
+  const { url } = source;
+  if (typeof WebAssembly.instantiateStreaming === 'function') {
+    try {
+      return await WebAssembly.instantiateStreaming(fetch(url), imports);
+    } catch {
+      // A server that does not say it is WebAssembly: the bytes are read as they are below.
+    }
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`The cutting library could not be loaded (${response.status}).`);
+  return WebAssembly.instantiate(await response.arrayBuffer(), imports);
+}
+
+/**
+ * `wasmUrl` is for the browser, where the bundler decides where the .wasm file lives. The module is made through Emscripten's
+ * `instantiateWasm`, so that its memory, which the library keeps to itself, is known from the instance (`engineBytes`); nothing global
+ * is changed, and each engine has its own.
+ */
+export async function loadEngine(wasmUrl?: string): Promise<Engine> {
+  const source = wasmUrl ? { url: wasmUrl } : { file: await wasmNextToModule() };
+  let memory: WebAssembly.Memory | undefined, failed!: (e: unknown) => void;
+  const broken = new Promise<never>((_, reject) => { failed = reject; });
+  const options = {
+    locateFile: () => ('url' in source ? source.url : source.file),
+    instantiateWasm(imports: WebAssembly.Imports, done: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void): object {
+      instantiate(source, imports).then(({ instance, module }) => {
+        memory = Object.values(instance.exports).find((v): v is WebAssembly.Memory => v instanceof WebAssembly.Memory);
+        done(instance, module);
+      }, failed);
+      return {}; // the exports come later, through `done`
+    },
+  };
+  const engine = await Promise.race([(Module as unknown as (o: typeof options) => Promise<Engine>)(options), broken]);
   engine.setup();
   if (memory) memories.set(engine, memory);
   return engine;
