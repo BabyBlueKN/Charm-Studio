@@ -27,6 +27,7 @@ export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from 
 export { sideOf } from './limbs';
 export { footAbove, limbAtColour, limbLoop, type LimbEdge, type LimbEdgeSizes, type LimbLoop, type LimbLoopSizes } from './limbEdge';
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
+export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';

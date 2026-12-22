@@ -4,7 +4,7 @@ import type { Vec3 } from '@charm-studio/core';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 
-import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsDone, dotSteps, dragDot, insertDot, startDots, undoDot, undoDots, useModel, workerForTest, type ModelPart } from './model';
+import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, startDots, undoDot, stopDots, undoDots, useModel, workerForTest, type ModelPart, type PlanState } from './model';
 
 const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
@@ -252,5 +252,68 @@ describe('Draw dots, with a worker that takes its time', () => {
     await dotsDone();
     await tick();
     expect(useModel.getState().problem).toBeNull();
+  });
+});
+
+describe('The line of a planned cut, changed by dots (CX-45b)', () => {
+  const item = { name: 'Left arm', kind: 'limb', chosen: true, object: 'x', plane: { normal: [0, 0, -1], point: [1, 0, 0] }, seam: 'flat', standsMm3: 0, line: { offMm: 0, farMm: 0, beforeMm: null }, why: 'natural', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, rgb: [0, 0, 0], suggested: 'peg', on: true, connector: 'auto' };
+  const plan = (more: object = {}): PlanState => ({ part: '0', items: [{ ...item, name: 'Head' }, { ...item, ...more }], shown: {}, edit: null, straight: false, smoothed: 0, after: null, most: 8, plate: {}, pegs: true } as never);
+  const now = () => useModel.getState();
+  let flat: boolean;
+  const open = async (p: PlanState) => {
+    vi.stubGlobal('window', globalThis);
+    [gate, bad, seams, flat] = [null, false, 0, true];
+    newWorker();
+    workerForTest({
+      planDots: async () => ({ dots: [[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0]], offMm: 0 }),
+      seamDot: async (_: string, [x]: Vec3): Promise<Vec3> => [x, 0, 0],
+      seam: async (_: string, points: Vec3[], closed: boolean) => ({ line: Float32Array.from(points.flat()), closed, flat, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 }),
+    } as never);
+    useModel.setState({ plan: p, dots: null, dotEdit: null });
+    await editPlanLine(1);
+    await tick();
+  };
+  afterEach(() => { stopDots(); useModel.setState({ plan: null }); vi.unstubAllGlobals(); });
+
+  it('puts dots on it while the plan waits, and leaves the cut as it was when nothing is changed', async () => {
+    const p = plan();
+    await open(p);
+    expect([xs(), now().dots?.closed, now().plan, past()]).toEqual([[1, 2, 3, 4], true, null, 0]);
+    await keepPlanLine();
+    expect(now().dots).toBeNull();
+    expect(now().plan).toBe(p);
+    // Changed, and given up.
+    await editPlanLine(1);
+    dragTo(0, 9, true);
+    await dotsDone();
+    stopDots();
+    expect(now().plan).toBe(p);
+  });
+
+  it('keeps a changed line flat while it is flat, the part coming off to the same side, and its dots for the next time', async () => {
+    await open(plan());
+    dragTo(0, 9, true);
+    await keepPlanLine();
+    const [head, arm] = now().plan!.items;
+    expect(head).toMatchObject({ name: 'Head', plane: item.plane, standsMm3: 0 });
+    expect(arm).toMatchObject({ seam: 'flat', plane: { normal: [-0, -0, -1], point: [9, 0, 0] }, drawn: { groove: false } });
+    // What was worked out for the plane before no longer holds.
+    expect([arm!.edge, arm!.standsMm3, arm!.line]).toEqual([undefined, undefined, undefined]);
+    await editPlanLine(1);
+    expect(xs()).toEqual([9, 2, 3, 4]);
+  });
+
+  it('follows a changed line that is not flat, and keeps the groove and the root of a cut along an edge', async () => {
+    await open(plan());
+    flat = false;
+    dragTo(1, 9, true);
+    await keepPlanLine();
+    expect(now().plan!.items[1]).toMatchObject({ seam: 'edge', edge: { loop: [[1, 0, 0], [9, 0, 0], [3, 0, 0], [4, 0, 0]], way: [-0, -0, -1] } });
+    const edge = { loop: [[1, 0, 0]], way: [0, 0, -1], offMm: 1, flat: item.plane, rim: true, foot: [[5, 5, 5]] };
+    await open(plan({ seam: 'edge', edge }));
+    dragTo(1, 9, true);
+    await keepPlanLine();
+    // Also when it happens to lie flat: the cut goes on along the edge.
+    expect(now().plan!.items[1]).toMatchObject({ seam: 'edge', edge: { rim: true, foot: edge.foot, way: edge.way, loop: [[1, 0, 0], [9, 0, 0], [3, 0, 0], [4, 0, 0]] } });
   });
 });

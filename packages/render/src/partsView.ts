@@ -1097,8 +1097,27 @@ export class PartsView {
 
   /** Seen along a plane, its places are lines. This moves the eye a little to one side of it, so that they can be seen. */
   private tip(normal: Vec3): void {
-    const n = new THREE.Vector3(...normal), { target } = this.controls, from = this.camera.position.clone().sub(target), far = from.length();
-    const to = from.clone().addScaledVector(n, far * 0.45).setLength(far), time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350, start = performance.now();
+    const from = this.camera.position.clone().sub(this.controls.target);
+    this.turnTo(from.clone().addScaledVector(new THREE.Vector3(...normal), from.length() * 0.45));
+  }
+  /**
+   * Turns the view, if need be, so that the line where a part comes off toward `way` is seen: from the side it comes off to, when it is seen
+   * from behind now. The least turn that does.
+   */
+  face(way: Vec3): void {
+    const w = new THREE.Vector3(...way).normalize(), now = this.camera.position.clone().sub(this.controls.target).normalize(), along = now.dot(w);
+    if (along > -0.5) return;
+    const side = now.addScaledVector(w, -along);
+    // Seen right from behind: over the top.
+    if (side.length() < 0.3) side.set(0, 0, 1).addScaledVector(w, -w.z);
+    if (side.length() < 0.3) side.set(0, -1, 0);
+    this.turnTo(side.normalize().multiplyScalar(0.7).addScaledVector(w, 0.7));
+  }
+  /** Moves the eye round the middle to where `to` points, over a moment. */
+  private turnTo(to: THREE.Vector3): void {
+    const { target } = this.controls, from = this.camera.position.clone().sub(target), far = from.length();
+    to.setLength(far);
+    const time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350, start = performance.now();
     const step = (now: number): void => {
       const t = time ? Math.min(1, (now - start) / time) : 1;
       this.camera.position.copy(target).add(from.clone().lerp(to, t * (2 - t)).setLength(far));
