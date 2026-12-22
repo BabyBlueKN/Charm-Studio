@@ -15,16 +15,51 @@ function above(lo: number, mid: number, hi: number, z: number): number {
   return mid > z ? 1 - (z - lo) ** 2 / ((mid - lo) * (hi - lo)) : (hi - z) ** 2 / ((hi - lo) * (hi - mid));
 }
 
+/**
+ * Wider than long: a piece that stands out of its rim's plane less than this times the width of the rim. Half a ball has 0.5, an arm far
+ * more. Such a piece, as the top of a head sunk in a shell with no neck, is no joint pick. The same share as `stubby` of the limbs found by
+ * their shape (`findLimbs`, PR #177), which compares the cut face with the skin of the limb instead: for a round piece the two agree (half a
+ * ball is 0.5 in both), but only length against width also sees a wide, low oval as stubby.
+ */
+export const STUBBY = 0.45;
+/** Directions in which the width of a rim is measured, over half a turn: the widest of them is within 0.5 % of the true width. */
+const WIDTH_TURNS = 16;
+
+/** The widest a set of points is across, seen along `n` (length 1). */
+function widthAcross(p: Float32Array, points: readonly number[], [nx, ny, nz]: readonly [number, number, number]): number {
+  // Two directions in the plane: across the axis `n` is least along, then across both.
+  const [ax, ay, az] = Math.abs(nx) < 0.6 ? [1, 0, 0] : Math.abs(ny) < 0.6 ? [0, 1, 0] : [0, 0, 1];
+  let ux = ay * nz - az * ny, uy = az * nx - ax * nz, uz = ax * ny - ay * nx;
+  const l = Math.hypot(ux, uy, uz);
+  ux /= l; uy /= l; uz /= l;
+  const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+  let widest = 0;
+  for (let i = 0; i < WIDTH_TURNS; i++) {
+    const c = Math.cos((Math.PI * i) / WIDTH_TURNS), s = Math.sin((Math.PI * i) / WIDTH_TURNS);
+    const dx = c * ux + s * vx, dy = c * uy + s * vy, dz = c * uz + s * vz;
+    let lo = Infinity, hi = -Infinity;
+    for (const a of points) {
+      const d = dx * p[a]! + dy * p[a + 1]! + dz * p[a + 2]!;
+      if (d < lo) lo = d;
+      if (d > hi) hi = d;
+    }
+    widest = Math.max(widest, hi - lo);
+  }
+  return widest;
+}
+
 /** Project the rim onto its mean plane. A neck has a small cross-section
  * compared with the skin it holds, and a tip well clear of that plane. */
 function hasNeck({ positions: p, indices: x }: TriMesh, tree: RegionTree, on: Uint8Array, area: number): boolean {
   let length = 0, nx = 0, ny = 0, nz = 0, count = 0, cx = 0, cy = 0, cz = 0;
+  const rim: number[] = [];
   on.forEach((yes, t) => {
     if (!yes) return;
     for (let k = 0; k < 3; k++) {
       if (on[tree.neighbours[3 * t + k]!]) continue;
       const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + (k + 1) % 3]!;
       const u = p[a]!, v = p[a + 1]!, w = p[a + 2]!;
+      rim.push(a);
       length += Math.hypot(u - p[b]!, v - p[b + 1]!, w - p[b + 2]!);
       nx += v * p[b + 2]! - w * p[b + 1]!;
       ny += w * p[b]! - u * p[b + 2]!;
@@ -45,7 +80,7 @@ function hasNeck({ positions: p, indices: x }: TriMesh, tree: RegionTree, on: Ui
     height = Math.max(height, (nx * p[a]! + ny * p[a + 1]! + nz * p[a + 2]! - base) / twice);
   });
   const radius = Math.sqrt(twice / (2 * Math.PI));
-  if (height < 0.55 * radius) return false;
+  if (height < 0.55 * radius || height < STUBBY * widthAcross(p, rim, [nx / twice, ny / twice, nz / twice])) return false;
   // The signed projection of the skin above a plane equals the section
   // through that plane. Compare the rim to slices a quarter radius away.
   const z = new Float64Array(p.length / 3);
