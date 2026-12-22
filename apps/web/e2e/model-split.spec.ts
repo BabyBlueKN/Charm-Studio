@@ -4,6 +4,8 @@ import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
+import { loadEngine } from '@charm-studio/mesh';
+import { paintedFigure } from '../../../packages/mesh/test/figure';
 import { ring, sphere } from '../../../packages/mesh/test/shapes';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -1825,3 +1827,67 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(await held()).toBeLessThan(withOverlays);
   });
 }
+
+// Until 2026-12-22 Split it for me kept its cuts without a cleanup, and the app then refused them beside its own pegs: the model opened with
+// none of its parts. The recipe is what main (14d69bf4) kept for this figure.
+test('a model that Split it for me kept without a cleanup opens with all its parts, as they were kept', async ({ page }) => {
+  test.setTimeout(400_000);
+  const old = JSON.parse(readFileSync(new URL('../src/split/fixtures/planned-no-cleanup.json', import.meta.url), 'utf8')) as { cuts: { made: number[] }[]; names: Record<string, string> };
+  await start(page);
+  await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
+  await page.waitForTimeout(500);
+  const recipe = (put: object | null) => page.evaluate((put) => new Promise<typeof old>((done, fail) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => fail(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('recipes', 'readwrite'), all = tx.objectStore('recipes').getAll();
+      all.onsuccess = () => {
+        const k = all.result[0] as { recipe: typeof old };
+        if (put) { k.recipe = put as typeof old; tx.objectStore('recipes').put(k); }
+        tx.oncomplete = () => { r.result.close(); done(k.recipe); };
+      };
+    };
+  }), put);
+  await recipe(old);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(12, { timeout: 300_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 });
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(page.getByText('The cuts of this model cannot be read')).toHaveCount(0);
+  for (const name of Object.values(old.names)) await expect(page.getByTestId('model-parts')).toContainText(name);
+  // Kept again after it was opened: the same cuts, giving the same volumes, still without a cleanup.
+  await page.waitForTimeout(500);
+  expect((await recipe(null)).cuts).toEqual(old.cuts);
+});
+
+test('Split it for me gives the eyes their tapered back, and the model opens again as it was cut', async ({ page }) => {
+  test.setTimeout(400_000);
+  await start(page);
+  await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
+  await page.getByTestId('auto-plan').click();
+  await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 120_000 });
+  // Only the eyes, to keep it short.
+  let eyes = 0;
+  for (const item of await page.getByTestId('plan-item').all()) {
+    const eye = /^(Area [67]|(Right|Left) eye)$/.test(await item.locator('.plan-name').first().evaluate((e) => (e as HTMLInputElement).value ?? e.textContent));
+    await item.getByRole('checkbox').first().setChecked(eye);
+    eyes += Number(eye);
+  }
+  expect(eyes).toBe(2);
+  await page.getByTestId('plan-cut').click();
+  await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 });
+  await expect(page.getByTestId('model-part')).toHaveCount(3);
+  await expect(page.getByTestId('model-parts').getByText(/Tapered seat/)).toHaveCount(2);
+  const parts = await page.getByTestId('model-part').allInnerTexts();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(3, { timeout: 120_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 });
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  expect(await page.getByTestId('model-part').allInnerTexts()).toEqual(parts);
+});
