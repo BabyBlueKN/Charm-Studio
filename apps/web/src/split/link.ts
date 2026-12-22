@@ -14,7 +14,7 @@ import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
   aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, flatCut, cutPlan, dropPlan, planWhy,
-  splitOff, startBase, startChoosing, startMend, startSpots, undoModel, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
+  splitOff, startBase, startChoosing, startMend, startSpots, undoModel, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { fitsHow, plateOf, useSplitPrinter } from './plates';
 import { hollowOf } from './recipe';
@@ -290,6 +290,17 @@ async function step(a: Step): Promise<Answer> {
     case 'name': { const p = partOf(a.part), old = named(p.key); renamePart(p.key, a.name ?? ''); say(`Named ${old} “${named(p.key)}”.`); break; }
     case 'show': { const p = partOf(a.part), hidden = get().hidden.includes(p.key); if (hidden === (a.on ?? true)) hidePart(p.key); break; }
     case 'undo': case 'redo': {
+      // While the user draws dots the steps are those of the dots, and no cut is touched.
+      if (get().dots) {
+        const undo = a.step === 'undo', { back, forth } = dotSteps(get()), was = get().dotEdit?.past.length ?? 0;
+        if (!(undo ? back : forth)) stop(`The user is drawing dots, and there is no change to them to ${undo ? 'take back' : 'make again'}. No cut was changed.`);
+        if (undo) undoDots(); else redoDots();
+        await dotsDone();
+        // Told by the steps, not by the dots: those also change while a dot is being moved.
+        if ((get().dotEdit?.past.length ?? 0) !== was + (undo ? -1 : 1)) stop('Nothing was changed: the user is moving a dot.');
+        say(undo ? 'Took the last change to the dots back. No cut was changed.' : 'Made the change to the dots again. No cut was changed.');
+        break;
+      }
       if (a.step === 'undo') undoModel(); else redoModel();
       changed();
       say(a.step === 'undo' ? 'Took the last step back.' : 'Made the step again.');

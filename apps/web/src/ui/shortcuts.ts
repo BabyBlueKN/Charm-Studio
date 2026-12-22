@@ -193,6 +193,8 @@ export function useShortcuts(): void {
       // A 3D model covers the design: the keys that mean something for it work on it, the others do nothing.
       if (useUiMode.getState().tab === 'splitter' && modelInView()) {
         if (isTextEntry(e.target)) return;
+        // One press, one step back: Escape held down must not go on to throw away what is being set up.
+        if (r.id === 'cancel' && e.repeat) return e.preventDefault();
         const forModel: Partial<Record<string, () => void>> = { undo: undoModel, redo: redoModel, cancel: cancelModel, open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
         forModel[r.id]?.();
         if (forModel[r.id] || ['save', 'saveAs', 'export'].includes(r.id)) e.preventDefault();
