@@ -12,9 +12,9 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **Plate 23 tried on 18 December ([results](TEST_SHEET_23.md)):** the knob failed (hard to print, turns past its stop and draws the bolt back; weak cover) and is dropped. The slide's cover barely stays in: its short end walls need to be thicker and its catch bigger. The lower bolt window works great. Codex is reviewing and optimizing the slide (LK-03).
 
-**Print next: [plate 27](32-GLUED_COVER.md)**: after the owner's plate 26 test, the cover is one closed piece glued in, the click is deeper (0.25 instead of 0.13), and the solid cap is 2.2 thick. Straight test rim, two housings, one spare of each part: 26 minutes, 4.59 g of PLA Tough+. [Test sheet 27](TEST_SHEET_27.md). Printed: [plate 26](31-CAP_BUTTON.md), with the owner's result.
+**Print next: [plate 29](34-SLIDE_OPTIMISED.md)**: the slide of plate 27, optimised. Its spring presses only at the two clicks and the button runs free between them; it is 0.7 lower and 0.8 shorter, and glue has wells to run into. Straight test rim, two housings, one spare of each part: 25 minutes, 4.25 g of PLA Tough+. [Test sheet 29](TEST_SHEET_29.md). It takes the place of [plate 27](32-GLUED_COVER.md), which has no print result. Printed: [plate 26](31-CAP_BUTTON.md), with the owner's result.
 
-**Also ready to print: [plate 28, the swing latch](33-SWING_LATCH.md)** (LK-05), from the owner's idea of a lever that swings another lever into the cutter. One lever on the stamp's back: the thumb turns one end, the other end is the bolt. One glued cover, only a slot in the cutter. Fits 75 of 84 outlines [C]; 52 minutes, 18.6 g. [Test sheet 28](TEST_SHEET_28.md). Not printed.
+**Turned down: [plate 28, the swing latch](33-SWING_LATCH.md)** (LK-05). The owner chose on 22 December to keep the slide. Not to be printed.
 
 **Dropped: [plate 25](30-ROBUST_LOCK.md)**, Codex's push bolt (LK-04), set aside by the owner before printing in favour of a wide cap on plate 24's button.
 
@@ -95,6 +95,7 @@ Please do not print full sets before that.
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
+| `cad/slide8.py`, `slide8_check.py`, `slide8_figure.py` | Plate 29, the slide optimised: shape (built on `cart7.py` and `cap7.py`), checks, before and after |
 | `cad/latch.py`, `latch_plate.py`, `latch_sets.py`, `latch_place.py`, `latch_figure.py`, `lever_concepts.py`, `scripts/outlines.ts` | The swing latch: shape, checks and test plate 28, three whole cutters, where it fits, pictures; the four lever ideas |
 | `cad/wedgeslide.py`, `wedge_check.py`, `wedge_sets.py`, `wedge_plate.py`, `wedge_hold.py` | The wedge slide: shape, checks, three whole cutters, test plate 16 and pictures |
 | `cad/cartslide.py`, `cart_check.py`, `cart_sets.py`, `cart_plate.py` | The slide with a snap-in cover: shape, checks, three whole cutters, test plate 17 and pictures |

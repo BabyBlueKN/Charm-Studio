@@ -1,5 +1,7 @@
 # Test sheet: plate 28, the swing latch
 
+> **Turned down by the owner on 22 December 2026, before printing.** The owner chose to keep the slide lock and improve it: see [plate 29](34-SLIDE_OPTIMISED.md). Kept as a record. **Do not print this plate.**
+
 See [how it works](33-SWING_LATCH.md). Not printed yet.
 
 ![Plate 28](figures/latch.png)

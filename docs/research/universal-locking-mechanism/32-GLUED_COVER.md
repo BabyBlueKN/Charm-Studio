@@ -1,5 +1,7 @@
 # Plate 27: one-piece glued cover, deeper click, thicker cap
 
+> Improved before printing: [plate 29](34-SLIDE_OPTIMISED.md) takes its place as the next print.
+
 18 December 2026. Plate 26 changed after the owner's test of it. Designed and checked by Claude; not printed.
 
 Marks: **[C]** calculated from the CAD, **[E]** estimated, **[A]** assumed, **[M]** the owner's observation. Lengths in mm.

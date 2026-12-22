@@ -1,5 +1,7 @@
 # Lever locks: the owner's two levers, and the swing latch (LK-05)
 
+> **Turned down by the owner on 22 December 2026, before printing.** The owner chose to keep the slide lock and improve it: see [plate 29](34-SLIDE_OPTIMISED.md). Kept as a record.
+
 22 December 2026. **A proposal. The standard (R23.5), the program and its defaults are unchanged. Nothing here has been printed.**
 Marks: **[C]** calculated from the drawings, **[E]** estimated, **[A]** assumed, **[S]** published, **[T]** found by the owner.
 
@@ -79,4 +81,4 @@ Two latches fit on **75 of the 84 outlines** [C]: 8 of 14 at 40 mm, 12 at 50, 13
 
 ## Next
 
-Print [plate 28](TEST_SHEET_28.md). If the cover holds and the click is right, the next step is a real 75 mm cutter and stamp.
+Nothing. [Plate 28](TEST_SHEET_28.md) is not to be printed.

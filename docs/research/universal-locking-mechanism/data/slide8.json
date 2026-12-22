@@ -1,0 +1,228 @@
+{
+ "note": "Calculated from the nominal CAD. Nothing printed.",
+ "checks": {
+  "button_in_the_cutter": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.1
+   },
+   "passed": true
+  },
+  "button_and_bolt": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.099
+   },
+   "passed": true
+  },
+  "bolt_in_the_cutter": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.1
+   },
+   "passed": true
+  },
+  "cover_and_bolt": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.09
+   },
+   "passed": true
+  },
+  "button_in_the_cover_except_the_click": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.08
+   },
+   "passed": true
+  },
+  "cover_in_its_pocket": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.0
+   },
+   "passed": true
+  },
+  "cover_side_gap_lifted_0_2": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.1
+   },
+   "passed": true
+  },
+  "cap_over_the_cutter_and_cover": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.2
+   },
+   "passed": true
+  },
+  "cap_on_the_post_glue_gap": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.05
+   },
+   "passed": true
+  },
+  "cap_lowered_onto_the_post": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.1
+   },
+   "passed": true
+  },
+  "spring_pressed_mm_from_open_to_shut": {
+   "value": [
+    0.05,
+    0.3,
+    0.3,
+    0.097,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.097,
+    0.3,
+    0.3,
+    0.05
+   ],
+   "passed": true
+  },
+  "solid_stop_at_both_ends_mm3_when_pushed_0_3_too_far": {
+   "value": [
+    1.599,
+    1.579
+   ],
+   "passed": true
+  },
+  "button_cannot_be_pulled_out_lifted_0_4_mm3": {
+   "value": 3.192,
+   "passed": true
+  },
+  "same_with_the_button_to_one_side_mm3": {
+   "value": 3.297,
+   "passed": true
+  },
+  "cover_and_button_go_in_over_the_bolt": {
+   "value": {
+    "max_mm3": 0,
+    "min_mm": 0.0
+   },
+   "passed": true
+  },
+  "open_nose_behind_the_cutters_inner_face_mm": {
+   "value": 1.08,
+   "passed": true
+  },
+  "shut_nose_in_the_stamp_mm": {
+   "value": 2.65,
+   "passed": true
+  },
+  "button_one_closed_solid_size_mm": {
+   "value": [
+    4.2,
+    8.0,
+    4.75
+   ],
+   "passed": true
+  },
+  "cap_one_closed_solid_size_mm": {
+   "value": [
+    9.1,
+    11.0,
+    2.2
+   ],
+   "passed": true
+  },
+  "cover_one_closed_solid_size_mm": {
+   "value": [
+    6.9,
+    16.76,
+    2.1
+   ],
+   "passed": true
+  },
+  "rim_one_closed_solid_size_mm": {
+   "value": [
+    12.2,
+    48.0,
+    8.0
+   ],
+   "passed": true
+  }
+ },
+ "click": {
+  "plate_26": {
+   "beam_moves_mm": 0.13,
+   "strain_pct": 0.71,
+   "push_N": 1.6
+  },
+  "plate_27": {
+   "bent_on_the_hill_mm": 0.25,
+   "bent_at_rest_mm": 0,
+   "strain_pct": 1.37,
+   "push_N": 3.0,
+   "drag_on_the_hill_N": 0.43
+  },
+  "plate_29": {
+   "bent_on_the_hill_mm": 0.3,
+   "bent_at_rest_mm": 0.05,
+   "strain_pct": 1.54,
+   "push_N": 3.0,
+   "drag_on_the_hill_N": 0.43
+  },
+  "if_the_gap_prints_0_1_wider": {
+   "plate_27": 0.15,
+   "plate_29": 0.2
+  }
+ },
+ "drive_push_per_N_mu_0_35": {
+  "plate_27": [
+   [
+    2.7,
+    44.2
+   ],
+   [
+    2.7,
+    24.2
+   ]
+  ],
+  "plate_29": [
+   [
+    2.7,
+    44.2
+   ],
+   [
+    2.7,
+    24.2
+   ]
+  ]
+ },
+ "size_mm": {
+  "plate_27": {
+   "cap_top_above_the_rim_face": 8.65,
+   "along_the_rim": 19.76,
+   "beyond_the_5_mm_rim": 5.2,
+   "cover": [
+    6.9,
+    17.16,
+    2.45
+   ]
+  },
+  "plate_29": {
+   "cap_top_above_the_rim_face": 7.95,
+   "along_the_rim": 18.96,
+   "beyond_the_5_mm_rim": 5.2,
+   "cover": [
+    6.9,
+    16.76,
+    2.1
+   ]
+  }
+ }
+}
