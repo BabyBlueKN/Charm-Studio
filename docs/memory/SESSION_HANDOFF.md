@@ -1,5 +1,15 @@
 # Session handoff
 
+**Session 2026-12-21/22 (Claude, lead), all sessions under one lead**
+
+- Owner, 2026-12-21: "consolidate all the active sessions under your lead" and "archive any sessions that are not active". The lead session reviews and merges; worker sessions (the splitter worker, the RunPod part-segmentation session, image to 3D) open PRs and report SHAs. Idle finished sessions were archived; the lock-study branch `claude/universal-lock-research-d9243c` was pushed to GitHub first, unmerged. [O]
+- Merged after lead or independent review, CI green on the merged commit: 176 (CX-35c), 182 (CX-36), 183 (CX-35e), 184 (CX-35d), 178, 180, 181, 179 (W-62, schema 25), 185, 186 (CX-35f flat seats, cleanup 3), 177 (CX-37, cleanup 4), 187 (CX-35g), 188 (CX-35h). [V]
+- Split cleanup numbers: 3 flat seats (186), 4 inlays and peg layout 2 (177), 5 reserved for CX-41, 6 for CX-43. A change to how a saved split comes out takes the next number, and older recipes replay exactly. [O]
+- Lead decisions: the recessed part is always deeper than the male part at every joint where one part goes into another, inlays and rim cuts included; KitCut is proprietary, so idea only. [O]
+- CX-35h: memory stays flat at about 400,000 triangles in Chrome (colour split, joints, undo, three times); the owner's tab crash was not reproduced on current code and the turtle was not rerun. [V]
+- PR 174 (image to 3D on RunPod) went back with money fixes: retried self-removal, job time limits, a trap in start.sh, price and data centre confirmed before any pod (no EU, UK or KR, licence), stopped-pod cost stated. No RunPod runs until it is merged. [P]
+- Queue: see CX-41 to CX-46 in `docs/management/WORKSPACE_REDESIGN.md`. Nothing sliced or printed in this session. [P]
+
 **Session 2026-12-21 (Claude, CX-37 worker), Split it for me as the owner specified (PR #177)**
 
 - Owner spec (2026-12-21): eyes and mouth taper inward to a flat back, no peg, print face up without support; the four limbs cut where they enter the shell, tapered inward to a flat floor with a peg (support only on hidden tapered faces); the head a peg; the back shell tapered inward along its rim to a flat face with pegs; pegs sized and shaped by hand as in KitCut. [O]
