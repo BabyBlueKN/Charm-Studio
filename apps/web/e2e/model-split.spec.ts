@@ -1538,6 +1538,9 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await start(page, 'light');
   await open(page, 'limbs.obj', Buffer.from(limbsObj()));
   const parts = page.getByTestId('model-part');
+  // Six at most, whatever the default is: the five joints make the model as many parts as that.
+  await page.getByTestId('auto-most').fill('6');
+  await page.getByTestId('auto-most').press('Enter');
   await expect(page.getByTestId('auto-most')).toHaveValue('6');
   await page.getByTestId('auto-joints').click();
   await expect(page.getByTestId('choice')).toHaveCount(5);
