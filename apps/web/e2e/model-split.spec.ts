@@ -265,7 +265,7 @@ function cupObj(sides = 32): string {
   return [...v, ...f, `f ${cap(0).reverse().join(' ')}`, `f ${cap(5).join(' ')}`].join('\n');
 }
 /** Holds back one kind of question to the worker, or the end of writing to the store, for some time. */
-const slow = (page: Page, what: 'places' | 'cut' | 'store', ms: number) => page.evaluate(([what, ms]) => {
+const slow = (page: Page, what: 'places' | 'cut' | 'cutOut' | 'store', ms: number) => page.evaluate(([what, ms]) => {
   if (what === 'store') {
     const listen = IDBTransaction.prototype.addEventListener;
     IDBTransaction.prototype.addEventListener = function (this: IDBTransaction, type: string, f: never, o?: never) { return listen.call(this, type, type === 'complete' && this.db.name.includes('models') ? (e: Event) => setTimeout(f as TimerHandler, ms as number, e) : f, o); } as never;
@@ -1505,6 +1505,47 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await page.getByRole('button', { name: `Show ${name}`, exact: true }).click();
   await expect(page.getByTestId('auto-why')).toHaveCount(0);
   await expect(page.getByTestId('auto-colour')).toBeEnabled();
+});
+
+test('a model worker the browser stops ends in words, and a page it closes while a step is made says so when opened again (CX-35g)', async ({ page }) => {
+  await start(page, 'light');
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  // The worker stops as the split is asked for, as when the browser stops it for want of memory.
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, m: { path?: string[] }, t: never) {
+      if (m?.path?.[0] !== 'cutOut') return post.call(this, m, t);
+      this.terminate();
+      this.dispatchEvent(new Event('error'));
+    } as never;
+  });
+  await page.getByTestId('auto-colour').click();
+  await expect(page.getByTestId('colour-part')).toHaveCount(3);
+  await page.getByTestId('make-colours').click();
+  await expect(page.getByTestId('model-problem')).toContainText('This model needs more memory than this browser gives.');
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  // While a split is being made, this tab notes it; the note goes when it ends.
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await slow(page, 'cutOut', 3000);
+  await page.getByTestId('auto-colour').click();
+  await expect(page.getByTestId('colour-part')).toHaveCount(3);
+  const note = () => page.evaluate(() => sessionStorage.getItem('charm-studio:splitter-working'));
+  await page.getByTestId('make-colours').click();
+  await expect.poll(note).toBe('balls');
+  await expect(page.getByTestId('model-part')).toHaveCount(3, { timeout: 60_000 });
+  expect(await note()).toBeNull();
+  // A page the browser closed during a split leaves the note behind (Chrome cannot be made to run out of memory here): opened again in
+  // the same tab, it says what happened, once.
+  await page.evaluate(() => sessionStorage.setItem('charm-studio:splitter-working', 'balls'));
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+  await expect(page.getByText('The page closed while “balls” was being split, most likely because the browser ran out of memory. Everything before that step is kept. Try splitting it at the joints first, or making it smaller.')).toBeVisible();
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+  await expect(page.getByTestId('model-open')).toBeVisible();
+  await expect(page.getByText(/The page closed while/)).toHaveCount(0);
 });
 
 test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', async ({ page }) => {

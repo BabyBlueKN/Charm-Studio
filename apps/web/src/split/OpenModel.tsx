@@ -3,11 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, FolderOpen, Trash2 } from 'lucide-react';
 import type { ModelCard } from '@charm-studio/persistence';
 import { toast } from '../state/app';
-import { closeModel, modelLibrary, openKeptModel, openModelFile, showModel, useLibraryVersion, useModel } from './model';
+import { closedWhileWorking, closeModel, modelLibrary, openKeptModel, openModelFile, showModel, useLibraryVersion, useModel } from './model';
 import './split.css';
 
 export function OpenModel() {
   const input = useRef<HTMLInputElement>(null);
+  // The page was closed by the browser while a step was being made: said once, when it is opened again.
+  useEffect(() => {
+    const said = closedWhileWorking();
+    if (said) toast(said, 'warning', 15000);
+  }, []);
   return (
     <div className="open-model">
       <button type="button" className="btn btn-primary btn-main" onClick={() => input.current?.click()} data-testid="model-open"><FolderOpen aria-hidden /> Open a 3D model</button>

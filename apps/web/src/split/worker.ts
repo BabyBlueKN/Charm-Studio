@@ -10,7 +10,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DivideSizes, DrawnArea } from './recipe';
-import { type CleanSplit, painted, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CleanSplit, painted, dividePart, enhance, growsInto, sealed, cleanSplit, engineBytes, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -106,6 +106,21 @@ let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
 
 const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
+
+/**
+ * Refuses a split before it starts, in words, when the cutting library would need more memory than is safe in a browser: the page would
+ * close, or the library fail half way (CX-35g). `heldBytes`: what the library holds now; `triangles`: of the part to split. No solid
+ * lives from one step to the next, so a step reuses what the library holds and makes it larger only by what it needs beyond that (a
+ * split by colour done again, or a split at the joints after it, left the library as large as it was: worker.memory.test.ts).
+ */
+export function roomFor(heldBytes: number, triangles: number, colours: boolean): void {
+  const { mostBytes, bytesPerTriangle } = splitterDefaults.memory;
+  if (Math.max(heldBytes, bytesPerTriangle * triangles) <= mostBytes) return;
+  throw new Error(colours
+    ? 'This model is too large to split by colour in the browser. Try splitting it at the joints first, or making it smaller.'
+    : 'This part is too large to split this way in the browser. Try cutting it straight into smaller parts first, or making the model smaller.');
+}
+
 const part = (key: string): Mesh => {
   const m = parts.get(key);
   if (!m) throw new Error('This part is no longer there.');
@@ -267,6 +282,20 @@ function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c
   });
 }
 
+/** The split of `cutOut`, once there is room for it. */
+async function splitPart(engine: Engine, key: string, mesh: Mesh, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+  const skipped: { index: number; why: string }[] = [];
+  const cut = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped, smoothSeam), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+  // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
+  const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
+  if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
+  const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
+  const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
+  const made = handOn(key, c?.parts ?? r.parts, c);
+  // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
+  return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+}
+
 const api = {
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
@@ -424,16 +453,8 @@ const api = {
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    const skipped: { index: number; why: string }[] = [];
-    const cut = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped, smoothSeam), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
-    // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
-    const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
-    if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
-    const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
-    const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes }, await (triangleColours ??= coloursByTriangle()));
-    const made = handOn(key, c?.parts ?? r.parts, c);
-    // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+    roomFor(engineBytes(engine), mesh.indices.length / 3, Array.isArray(object));
+    return splitPart(engine, key, mesh, object, deeper, limit, clean, smoothSeam, onStage);
   },
 
   /**
@@ -444,6 +465,7 @@ const api = {
   async divide(key: string, line: Vec3[], along: Vec3, kind: ConnectorKind, gapMm: number, sizes?: DivideSizes): Promise<ObjectCutData & { sizes: DivideSizes }> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
+    roomFor(engineBytes(engine), mesh.indices.length / 3, false);
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
     const used: DivideSizes = sizes ?? { endGapMm, aroundMm, widthsMm: [...widthsMm], overhangDeg, ...splitterDefaults.clean.sizes, insetsMm: [...splitterDefaults.clean.sizes.insetsMm] };
     // The kind and the room around it as chosen, whatever else the sizes say.
@@ -557,6 +579,11 @@ const api = {
     for (const m of room) parts.set(`${m.from}.1`, m.mesh);
     const d = dataOf(`${key}.1`), changed = room.map((m) => ({ from: m.from, part: dataOf(`${m.from}.1`), removedMm3: m.removedMm3 }));
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3, room: changed }, [...buffersOf(d), ...changed.flatMap((m) => buffersOf(m.part))]);
+  },
+
+  /** How many bytes the cutting library holds now: it never gets less while the worker lives. */
+  async memory(): Promise<number> {
+    return engineBytes(await ready());
   },
 
   forget(keys: string[]): void {

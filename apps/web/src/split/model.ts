@@ -161,7 +161,9 @@ function newDesk(): Desk {
     worker.terminate();
     fails(why);
   };
+  // A worker the browser stopped, or an answer it could not hand on: either way the model ends in words, not in waiting (CX-35g).
   worker.onerror = () => end(new Lost('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
+  worker.onmessageerror = () => end(new Lost('This model stopped: an answer of it could not be read. Close it and open it again.'));
   return { api: Comlink.wrap<ModelWorkerApi>(worker), lost, end };
 }
 /** For tests only: a worker given as it is, in place of one started for a file, so that what the app does with its answers can be tested. */
@@ -172,6 +174,29 @@ export function workerForTest(api: Partial<ModelWorkerApi>): void {
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
+/** The worker refused a split as too large for the browser (`roomFor`): said as it is, and nothing else is tried. */
+const TOO_LARGE = /too large to split/i;
+
+/**
+ * A step is being made: noted for this tab until it ends. When the browser closes the page meanwhile (it ran out of memory), the note is
+ * still there when the page is opened again, and that is said (CX-35g).
+ */
+const WORKING = 'charm-studio:splitter-working';
+function working(name: string | null): void {
+  try {
+    if (name) sessionStorage.setItem(WORKING, name);
+    else sessionStorage.removeItem(WORKING);
+  } catch { /* no storage: nothing to say later */ }
+}
+/** What to say when the page was closed while a step was being made, once; else null. */
+export function closedWhileWorking(): string | null {
+  let name: string | null = null;
+  try {
+    name = sessionStorage.getItem(WORKING);
+    sessionStorage.removeItem(WORKING);
+  } catch { /* no storage */ }
+  return name === null ? null : `The page closed while “${name}” was being split, most likely because the browser ran out of memory. Everything before that step is kept. Try splitting it at the joints first, or making it smaller.`;
+}
 /** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
 // The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
 const BROKEN = /unreachable|aborted\(|memory access out of bounds|table index is out of bounds|allocation failed|out of memory/i;
@@ -870,7 +895,15 @@ let held: { session: number; at: number; made: number[] | undefined } | null = n
 let checkedBefore = true;
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
 /** `colours`, of a split by colour: for each mask of the step the colour parts it was made of, to name one that could not be cut. */
-async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
+async function make(...a: Parameters<typeof makeStep>): Promise<PlaceData[] | null> {
+  working(get().name);
+  try {
+    return await makeStep(...a);
+  } finally {
+    working(null);
+  }
+}
+async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));
@@ -1024,7 +1057,7 @@ export async function splitByItself(most: number, plate: PlateSize): Promise<voi
         if (others) throw new Error('The cut goes through other places than expected.');
       } catch (e) {
         if (me !== session) return;
-        if (e instanceof Error && OUT_OF_MEMORY.test(e.message)) throw e;
+        if (e instanceof Error && (OUT_OF_MEMORY.test(e.message) || TOO_LARGE.test(e.message))) throw e;
         ideas.set(key, { ...ideas.get(key)!, idea: null }); // no clean cut there: this part stays
         continue;
       }
