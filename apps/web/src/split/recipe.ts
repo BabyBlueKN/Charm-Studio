@@ -1,7 +1,7 @@
 /** What is kept of a model beside its file: its size, the cuts as a list of steps, and names. Plain functions, without the app around them. */
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { Spot } from '@charm-studio/mesh';
+import { PEG_SHAPES, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import type { Opened } from './worker';
 
 export interface Plane { normal: Vec3; point: Vec3 }
@@ -30,8 +30,19 @@ export interface DrawnArea { eye: [number, number, number]; ways: [number, numbe
  * spots). `keepColours`: what was painted there stays.
  */
 export interface SmoothStep { part: string; smooth: { spots: { triangle: number; radiusMm: number }[]; area?: DrawnArea; /** Found rough by the check: these triangles of the part. */ triangles?: number[]; keepColours: boolean } }
-/** Pegs that join the parts again. They are not a step: they follow from the parts. */
-export interface PegChoice { on: boolean; gapMm: number }
+/**
+ * Pegs that join the parts again. They are not a step: they follow from the parts. `shape`: of every peg not chosen by hand (missing:
+ * square). `joints`: what was chosen by hand for the joint of two parts, by `jointKey` (owner, 2026-12-21: as in KitCut).
+ */
+export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, PegOverride> }
+/** The same for both ways round. */
+export const jointKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+/** What was chosen by hand for a joint, if it can be understood. */
+export function readOverride(o: unknown): PegOverride | null {
+  const r = o as PegOverride | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100);
+  if (!r || typeof r !== 'object' || !(r.mode === undefined || r.mode === 'on' || r.mode === 'off') || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm)) return null;
+  return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }) };
+}
 /** Parts made hollow inside, by part. Not a step either: cuts always go through solid parts, and the rooms are made at the end. */
 export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
 /** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
@@ -88,10 +99,10 @@ export function readRecipe(raw: unknown): Recipe | null {
   const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && area(c.smooth.area) && listed(c.smooth.triangles) && [c.smooth.spots.length > 0, !!c.smooth.area, !!c.smooth.triangles].filter(Boolean).length === 1 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
   const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way);
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('loop' in c ? loop(c) : 'seam' in c ? Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean' : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
-  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
+  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;
-  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }) } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 /** What was chosen for a part, or else for the part it was cut from. */

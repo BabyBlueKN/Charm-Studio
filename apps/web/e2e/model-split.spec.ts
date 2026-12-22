@@ -716,6 +716,70 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
 }
 
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`pegs chosen by hand, as in KitCut: shape, width, none, back to automatic, and kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'My ring.glb', ringGlb());
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return unzipSync(readFileSync(await file.path()));
+    };
+    const pegVolume = (files: Record<string, Uint8Array>) => Object.entries(files).filter(([n]) => n.startsWith('Pegs')).reduce((s, [, f]) => s + stlVolume(f), 0);
+    await page.getByTestId('pegs-on').check();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    const square = pegVolume(await save());
+    // Round for all: other pegs, as wide as fits a round one.
+    await page.getByTestId('pegs-shape-round').click();
+    await expect(page.getByTestId('pegs-shape-round')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/round peg/);
+    const round = pegVolume(await save());
+    expect(round).toBeGreaterThan(100);
+    expect(Math.abs(round - square)).toBeGreaterThan(10);
+
+    // One joint by hand: a hexagon, narrower.
+    await page.getByTestId('peg-joint').first().click();
+    await expect(page.getByTestId('peg-panel')).toBeVisible();
+    await page.getByTestId('peg-shape-hex').click();
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/hexagon peg.*chosen by you/);
+    await page.getByTestId('peg-width').fill('5');
+    await page.getByTestId('peg-width').press('Enter');
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/5(\.0)? mm wide/);
+    await expect(page.getByTestId('peg-width')).toHaveValue('5');
+    // Too wide for the place: the widest that fits, and it says so.
+    await page.getByTestId('peg-width').fill('40');
+    await page.getByTestId('peg-width').press('Enter');
+    await expect(page.getByTestId('peg-smaller')).toContainText(/40(\.0)? mm wide does not fit here/);
+    await page.getByTestId('apart').fill('100');
+    await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
+    await shot(page, `pegs-by-hand-${theme}`);
+    await fits(page);
+    // Kept with the model.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /My ring/ }).first().click();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    await expect(page.getByTestId('pegs-shape-round')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/hexagon peg.*chosen by you/);
+    // None here, then back to what the Splitter chooses.
+    await page.getByTestId('peg-joint').first().click();
+    await page.getByTestId('peg-off').click();
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/No peg: you took its peg away/);
+    await expect(page.getByTestId('peg-add')).toBeVisible();
+    await page.getByTestId('peg-auto').click();
+    await expect(page.getByTestId('peg-joint').first()).toContainText(/round peg/);
+    await expect(page.getByTestId('peg-joint').first()).not.toContainText(/chosen by you/);
+    expect(pegVolume(await save())).toBeCloseTo(round, 0);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
   test(`hollow inside, with a solid bottom: saved, kept for parts cut later, and off again (${theme}, ${width} px)`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await start(page, theme);

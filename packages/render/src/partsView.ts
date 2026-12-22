@@ -25,6 +25,8 @@ export interface PartItem {
   tint: string;
   /** Only shown: clicks go through it. */
   loose?: boolean;
+  /** Loose, but a plain click on it still counts (a peg): not while choosing, drawing or putting dots. */
+  clickable?: boolean;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -564,11 +566,11 @@ export class PartsView {
   }
 
   /** What is under the pointer, read from a picture of one pixel in which everything has a colour of its own. Needs no search tree, so a million triangles open at once. */
-  private pick(x: number, y: number): { place: number } | { part: string } | null {
-    const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [];
-    for (const [id, s] of this.shown) if (s.group.visible && !s.item.loose) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
+  private pick(x: number, y: number, loose = false): { place: number } | { part: string } | null {
+    const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
+    for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, ...[...this.shown.values()].filter((s) => s.item.loose).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const n = i + 1;
       mesh.material = new THREE.ShaderMaterial({
@@ -711,7 +713,7 @@ export class PartsView {
     }
     if (far > 4) return; // the view was turned
     if (this.choosing || this.dotting) return void this.spot(to[0], to[1]);
-    const hit = this.pick(to[0], to[1]);
+    const hit = this.pick(to[0], to[1], true);
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
     else this.events.onPart(hit ? hit.part : null);
   };

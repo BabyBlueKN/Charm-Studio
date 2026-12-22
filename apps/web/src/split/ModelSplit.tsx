@@ -10,7 +10,7 @@ import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
   closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam,
-  aim, changeChoice, chooseAt, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -20,7 +20,7 @@ import { AssistantSection } from './AssistantSection';
 import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
-import type { MeshIssueKind } from '@charm-studio/mesh';
+import type { MeshIssueKind, PegShape } from '@charm-studio/mesh';
 import { CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
 import './split.css';
 
@@ -51,14 +51,19 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking, plan } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking, plan, pegPick } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
     let v: PartsView;
     try {
       v = new PartsView(host.current!, {
-        onPart: (id) => { if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
+        onPart: (id) => {
+          // A click on a peg (the parts apart) chooses its joint, to change its peg by hand.
+          const peg = id && useModel.getState().joined?.pegs.find((p) => p.id === id);
+          if (peg) return pickPegJoint(jointKey(...peg.between));
+          if (id || useModel.getState().now.parts.length > 1) selectPart(id);
+        },
         onPlace: togglePlace,
         onSpot: (id, from, way) => chooseAt(id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
@@ -92,9 +97,10 @@ function View() {
     return [
       ...now.parts.map((p) => ({ id: p.key, shape: mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: colourOf(p) })),
       // A peg stays halfway between its two parts.
-      ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: splitterDefaults.pegs.colour, loose: true })),
+      // The pegs of the joint being chosen by hand stand out.
+      ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true })),
     ];
-  }, [now, hidden, joined]);
+  }, [now, hidden, joined, pegPick]);
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), stay = useModel((s) => s.lay.stay), printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
@@ -560,7 +566,31 @@ function BaseSection() {
   );
 }
 
-const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together', seated: 'it sits in its tapered seat and needs no peg' } as const;
+const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together', seated: 'it sits in its tapered seat and needs no peg', off: 'you took its peg away' } as const;
+/** The shapes a peg can have, in plain words, with what each is good for. */
+const PEG_SHAPE_LIST: { shape: PegShape; name: string; about: string }[] = [
+  { shape: 'square', name: 'Square', about: 'Holds well and cannot turn. The usual one.' },
+  { shape: 'round', name: 'Round', about: 'Can turn in its hole, so you can still line the parts up by hand.' },
+  { shape: 'hex', name: 'Hexagon', about: 'Cannot turn, and lies on a flat side to print.' },
+  { shape: 'd', name: 'D shape', about: 'Round with one flat side: it goes in only one way and cannot turn.' },
+];
+function PegIcon({ shape }: { shape: PegShape }) {
+  // As the peg lies on the plate: its flat side down.
+  const path = { square: 'M4 4h12v12H4z', round: 'M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14z', hex: 'M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z', d: 'M3.5 14A7 7 0 1 1 16.5 14Z' }[shape];
+  return <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d={path} fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>;
+}
+function PegShapes({ value, onChoose, disabled, testId }: { value: PegShape; onChoose: (s: PegShape) => void; disabled: boolean; testId: string }) {
+  return (
+    <div className="peg-shapes" role="radiogroup" aria-label="Shape of the peg">
+      {PEG_SHAPE_LIST.map((s) => (
+        <button key={s.shape} type="button" role="radio" aria-checked={value === s.shape} className={value === s.shape ? 'on' : ''} title={s.about} disabled={disabled} data-testid={`${testId}-${s.shape}`} onClick={() => onChoose(s.shape)}>
+          <PegIcon shape={s.shape} />
+          <span>{s.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function HollowSection() {
   const L = useLengths(), s = useModel(), part = selectedPart(s), { now, joined, pegProblem, busy, health } = s;
@@ -588,25 +618,83 @@ function PegSection() {
   const L = useLengths(), s = useModel(), { now, pegs, joined, pegProblem, busy } = s;
   if (now.parts.length < 2) return null;
   const name = (key: string): string => { const p = now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : ''; };
-  const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0, without = mine?.joints.filter((j) => j.why) ?? [];
+  const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0, joints = mine?.joints ?? [];
   return (
     <Section kind="shape" icon={Puzzle} title="Pegs" id="model-pegs">
       <label className="check"><input type="checkbox" checked={pegs.on} disabled={!!busy} data-testid="pegs-on" onChange={(e) => setPegs({ on: e.target.checked })} /> Join the parts with pegs</label>
       {!pegs.on ? <p className="hint">Makes a hole in both parts and loose pegs that fit in them. The cut faces stay flat, so they can lie on the plate.</p> : (
         <>
           <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where pegs fit…' : count ? `${count} ${count === 1 ? 'peg' : 'pegs'}. They are saved with the parts, as one file.` : 'No place has room for a peg.')}</p>
-          {without.length > 0 && (
-            <details className="peg-list">
-              <summary>{without.length} {without.length === 1 ? 'place has' : 'places have'} no peg</summary>
-              <ul>{without.map((j, i) => <li key={i}>{name(j.between[0])} and {name(j.between[1])}: {NO_PEG[j.why!]}.</li>)}</ul>
-            </details>
-          )}
+          <div className="peg-shape-all">
+            <span className="field-label">Shape of the pegs</span>
+            <PegShapes value={pegs.shape ?? 'square'} disabled={!!busy} testId="pegs-shape" onChoose={(shape) => setPegs({ shape })} />
+          </div>
+          {joints.length > 0 && <PegJoints joints={joints} name={name} />}
           <NumberField label="Room around a peg, each side" value={pegs.gapMm} min={splitterDefaults.pegs.gapRangeMm[0]} max={splitterDefaults.pegs.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
           <p className="hint">This fit has not been print-tested yet. The test piece has six holes, from {L.len(splitterDefaults.pegs.testGapsMm[0], 2)} (one dot) to {L.len(splitterDefaults.pegs.testGapsMm.at(-1)!, 2)} (six dots). Type the one that fits best above.</p>
           <button type="button" className="btn" disabled={!!busy} data-testid="pegs-test" onClick={() => void saveTestPiece()}><Download aria-hidden /> Save the test piece</button>
         </>
       )}
     </Section>
+  );
+}
+
+/** Where the parts meet, each with its pegs or why it has none. A click on one, or on a peg in the view, opens it to change its pegs by hand. */
+function PegJoints({ joints, name }: { joints: NonNullable<ReturnType<typeof useModel.getState>['joined']>['joints']; name: (key: string) => string }) {
+  const L = useLengths(), { pegs, pegPick } = useModel();
+  const shapeName = (s: PegShape): string => PEG_SHAPE_LIST.find((x) => x.shape === s)!.name.toLowerCase();
+  return (
+    <div className="peg-joints">
+      <span className="field-label">Where the parts meet</span>
+      <p className="hint">Click a place, or a peg in the view with the parts apart, to change its peg.</p>
+      <ul data-testid="peg-joints">
+        {joints.map((j) => {
+          const key = jointKey(...j.between), open = key === pegPick, hand = pegs.joints?.[key];
+          const line = j.peg ? `${j.pegs === 1 ? 'One' : j.pegs} ${shapeName(j.peg.shape)} ${j.pegs === 1 ? 'peg' : 'pegs'}, ${L.len(j.peg.widthMm, 1)} wide` : `No peg: ${NO_PEG[j.why ?? 'no-room']}`;
+          return (
+            <li key={key} className={open ? 'on' : ''}>
+              <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
+                <span>{name(j.between[0])} and {name(j.between[1])}</span>
+                <small>{line}{hand ? ' · chosen by you' : ''}</small>
+              </button>
+              {open && <PegJointPanel joint={j} jointKey={key} />}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+/** The pegs of one joint, by hand: shape, width and depth, or none; and back to what the Splitter chooses. */
+function PegJointPanel({ joint: j, jointKey: key }: { joint: NonNullable<ReturnType<typeof useModel.getState>['joined']>['joints'][number]; jointKey: string }) {
+  const L = useLengths(), { pegs, busy } = useModel(), hand = pegs.joints?.[key], d = splitterDefaults.pegs.hand, blocked = !!busy;
+  const change = (o: Parameters<typeof setPegJoint>[1]): void => setPegJoint(key, o);
+  // A peg can be added where the parts would not need one; where there is no room, or it would keep them from going together, it cannot.
+  const canAdd = !j.peg && (j.why === 'held' || j.why === 'seated' || j.why === 'off');
+  return (
+    <div className="peg-panel" data-testid="peg-panel">
+      {j.smaller && j.peg && (
+        <p className="hint" role="status" data-testid="peg-smaller">
+          {j.smaller.widthMm !== undefined && `A peg ${L.len(j.smaller.widthMm, 1)} wide does not fit here, so it is ${L.len(j.peg.widthMm, 1)}: the widest that fits. `}
+          {j.smaller.depthMm !== undefined && `It cannot go ${L.len(j.smaller.depthMm, 1)} deep, so it goes ${L.len(j.peg.depthMm, 1)} into each part: the deepest that fits.`}
+        </p>
+      )}
+      {!j.peg ? (
+        <>
+          <p className="hint">{j.why === 'seated' ? 'An eye or a mouth sits in its tapered seat and needs no peg.' : j.why === 'no-room' && hand?.widthMm ? 'No peg fits here, not even a small one.' : `No peg here: ${NO_PEG[j.why ?? 'no-room']}.`}</p>
+          {canAdd && <button type="button" className="btn" disabled={blocked} data-testid="peg-add" onClick={() => change({ mode: 'on' })}><Plus aria-hidden /> Add a peg here</button>}
+        </>
+      ) : (
+        <>
+          <PegShapes value={j.peg.shape} disabled={blocked} testId="peg-shape" onChoose={(shape) => change({ shape })} />
+          <p className="hint">{PEG_SHAPE_LIST.find((x) => x.shape === j.peg!.shape)!.about}</p>
+          <NumberField label="Width" value={two(j.peg.widthMm)} min={1} max={60} step={0.5} slider={d.widthMm} disabled={blocked} testId="peg-width" onCommit={(widthMm) => change({ widthMm })} />
+          <NumberField label="Depth into each part" value={two(j.peg.depthMm)} min={1} max={60} step={0.5} slider={d.depthMm} disabled={blocked} testId="peg-depth" onCommit={(depthMm) => change({ depthMm })} />
+          <button type="button" className="btn" disabled={blocked} data-testid="peg-off" onClick={() => change({ mode: 'off' })}><Minus aria-hidden /> No peg here</button>
+        </>
+      )}
+      <button type="button" className="btn" disabled={blocked || !hand} data-testid="peg-auto" onClick={() => setPegJoint(key, null)}><RotateCw aria-hidden /> Back to automatic</button>
+    </div>
   );
 }
 

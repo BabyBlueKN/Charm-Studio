@@ -41,13 +41,34 @@ export interface Peg {
   lengthMm: number;
   /** Its ends are slanted over this length, and so are the ends of its holes, mm. Missing: a tenth of its width, and holes with flat ends. */
   roofMm?: number;
+  /** Missing: square. */
+  shape?: PegShape;
 }
+/**
+ * The shape of a peg across (owner, 2026-12-21: chosen by hand, as in the KitCut add-on). `widthMm` is the width across its flat sides
+ * (square, hexagon) or its diameter (round, D). Square and round are the usual ones; a hexagon holds well and lies on a flat side;
+ * the D is round with a quarter of its width cut flat, so it cannot turn in its hole and lies on that flat side to print: the
+ * round side then leans at no more than 30 degrees from upright, so it needs no support (a cross would have arms that stick out
+ * sideways when it lies, and those would need support). A round peg gets a small flat too where it lies on the plate, at 0.7 of
+ * its radius, so its lowest side leans at 45 degrees; it is smaller there than its hole, and still turns in it.
+ */
+export type PegShape = 'square' | 'round' | 'hex' | 'd';
+export const PEG_SHAPES: readonly PegShape[] = ['square', 'round', 'hex', 'd'];
+/**
+ * What the user chose for one joint, by hand. `mode`: 'off' for no peg here, 'on' for a peg also where none is needed (the parts are held
+ * by others already, or one sits in a tapered seat). `widthMm` and `depthMm` (into each part) are kept when they fit; else the largest that
+ * fits, and the joint says what could not be had.
+ */
+export interface PegOverride { mode?: 'off' | 'on'; shape?: PegShape; widthMm?: number; depthMm?: number }
+/** `shape`: for every peg not chosen by hand. `joints`: the choices by hand, by the two parts of a joint. */
+export interface PegOptions { shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
  */
-export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated';
-export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; why: NoPeg | null }
+export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off';
+/** `smaller`: the width or depth asked for by hand that did not fit, so the pegs are smaller. */
+export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; why: NoPeg | null; smaller?: { widthMm?: number; depthMm?: number } }
 
 /** Faces of two parts this close together were one face of the cut. */
 const TOUCH_MM = 0.01;
@@ -95,7 +116,7 @@ export const joinsOf = (parts: readonly Local[]): { parts: [number, number]; cen
  * Places the pegs and makes their holes, the largest joint first. Every peg is checked against the exact parts and the holes already there
  * before it counts, so what comes later knows what is taken.
  */
-export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes, seated: readonly number[] = []): { parts: Local[]; joints: PegJoint[] } {
+export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes, seated: readonly number[] = [], options: PegOptions = {}): { parts: Local[]; joints: PegJoint[] } {
   // Never less room at the end than at the sides.
   const sizes = { ...given, endGapMm: Math.max(given.endGapMm, given.gapMm) };
   const { contacts, tree } = contactsOf(parts);
@@ -115,12 +136,15 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
     const holes = parts.map((): { peg: Peg; solid: Manifold }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i);
     const joints = contacts.map((contact): PegJoint => {
       const { parts: [a, b], faces, area } = contact, main = faces[0]!, joint: PegJoint = { parts: [a, b], centre: main.centre, areaMm2: area, pegs: [], why: null };
-      if (seated.includes(a) || seated.includes(b)) return { ...joint, why: 'seated' };
+      const over = options.joints?.(a, b), forced = over?.mode === 'on';
+      if (over?.mode === 'off') return { ...joint, why: 'off' };
+      if (!forced && (seated.includes(a) || seated.includes(b))) return { ...joint, why: 'seated' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
-      if (group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
+      if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
-      if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts)) return { ...joint, why: group[a] === group[b] ? 'held' : 'lock' };
+      if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
+      const want: Want = { shape: over?.shape ?? options.shape ?? 'square', ...(over?.widthMm !== undefined && { widthMm: over.widthMm }), ...(over?.depthMm !== undefined && { depthMm: over.depthMm }) };
       const fits = (peg: Peg): boolean => {
         const { gapMm: g, endGapMm: e, wallMm: w, mouthMm: m } = sizes, room = own(prism(engine, peg, g + w, e + w, m, sizes.edge, w));
         for (const i of [a, b]) for (const h of holes[i]!) if (meet(room, h.solid) && both(room, h.solid) > 1e-6) return false;
@@ -135,8 +159,11 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       // A flat face, where a plane cut the two apart: one large peg in its middle. Else small ones, where the face has room. Two
       // parts that meet in several faces, the halves of a ring, get one for each.
       const big = sizes.big;
-      for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat));
+      for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want));
       if (!joint.pegs.length) return { ...joint, why: 'no-room' };
+      // What was asked for by hand and could not be had.
+      const first = joint.pegs[0]!, smaller = { ...(want.widthMm !== undefined && first.widthMm < want.widthMm - 1e-6 && { widthMm: want.widthMm }), ...(want.depthMm !== undefined && first.lengthMm / 2 < want.depthMm - 1e-6 && { depthMm: want.depthMm }) };
+      if (Object.keys(smaller).length) joint.smaller = smaller;
       placed.push({ contact, way: main.way, pegs: joint.pegs });
       const from = group[b]!, to = group[a]!;
       group.forEach((g, i) => { if (g === from) group[i] = to; });
@@ -208,9 +235,11 @@ export function pegsToPrint(engine: Engine, pegs: readonly Peg[], sizes: PegSize
       y += high + space;
       high = 0;
     }
-    const flat: Peg = { at: [x + p.lengthMm / 2, y + p.widthMm / 2, p.widthMm / 2], way: [1, 0, 0], side: [0, 1, 0], widthMm: p.widthMm, lengthMm: p.lengthMm, ...(p.roofMm !== undefined && { roofMm: p.roofMm }) }, m = pegMesh(engine, flat, sizes);
+    // On its flat side, which is the lowest: see `outline`. Across, it reaches as far as its corners.
+    const { across, low, top } = shapeBox(p.shape ?? 'square', p.widthMm);
+    const flat: Peg = { at: [x + p.lengthMm / 2, y + across / 2, -low], way: [1, 0, 0], side: [0, 1, 0], widthMm: p.widthMm, lengthMm: p.lengthMm, ...(p.roofMm !== undefined && { roofMm: p.roofMm }), ...(p.shape && { shape: p.shape }) }, m = pegMesh(engine, flat, sizes);
     x += p.lengthMm + space;
-    high = Math.max(high, p.widthMm);
+    high = Math.max(high, across, top - low);
     return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) };
   }));
 }
@@ -240,8 +269,9 @@ function meshOf(s: Manifold): TriMesh {
 }
 
 /** The shape of a peg, wider on every side and longer at both ends. `mouth`: wider still around the cut face. A bare peg has slanted ends. */
-function prism(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm }: Peg, wider: number, longer: number, mouth: number, edge: number, wall = 0): Manifold {
-  const third = cross(way, side), h = lengthMm / 2 + longer, tip = roofMm ?? (wider || longer ? 0 : 0.1 * widthMm);
+function prism(engine: Engine, peg: Peg, wider: number, longer: number, mouth: number, edge: number, wall = 0): Manifold {
+  if (peg.shape && peg.shape !== 'square') return shaped(engine, peg, wider, longer, mouth, wall);
+  const { at, way, side, widthMm, lengthMm, roofMm } = peg, third = cross(way, side), h = lengthMm / 2 + longer, tip = roofMm ?? (wider || longer ? 0 : 0.1 * widthMm);
   const ring = (half: number, z: number): Vec3[] => {
     const c = Math.max(0, Math.min(half, edge * widthMm + (half - widthMm / 2) * 0.586));
     return [[half, half - c], [half - c, half], [c - half, half], [-half, half - c], [-half, c - half], [c - half, -half], [half - c, -half], [half, c - half]].map(([u, v]) => along(along(along(at, way, z), side, u!), third, v!));
@@ -255,6 +285,72 @@ function prism(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm }: Peg
   // A wall around a slope of 45 degrees reaches further along the peg as well.
   const up = 0.1 + wall * Math.tan(Math.PI / 8);
   const wide = hull([...ring(half, -mouth - up), ...ring(half + mouth, -up), ...ring(half + mouth, up), ...ring(half, mouth + up)]), both = body.add(wide);
+  body.delete();
+  wide.delete();
+  return both;
+}
+
+/** Sides of a round peg. Even and a multiple of four, so it has flat sides along both ways across. */
+const ROUND_SIDES = 32;
+/** Where the flat of a D lies from its middle, and the flat a round peg lies on to print, times its radius. */
+const D_FLAT = 0.5, ROUND_FLAT = 0.7;
+
+/**
+ * The section of a peg that is not square, `off` wider on every side (less than 0: narrower), as points around it. Its sides lie at
+ * `off` from those of the peg, so a hole of the same shape `off` wider leaves exactly `off` all round along each side; round is a
+ * polygon of `ROUND_SIDES` sides. One flat side always faces down (v < 0): that of a hexagon, the flat of a D, and, for a bare peg (`bare`)
+ * that is round, the flat it lies on to print.
+ */
+function outline(shape: PegShape, widthMm: number, off: number, bare: boolean): [number, number][] {
+  const r0 = widthMm / 2, r = r0 + off, n = shape === 'hex' ? 6 : ROUND_SIDES, step = (2 * Math.PI) / n;
+  if (r <= 1e-6) return [[0, 0]];
+  // A flat side facing straight down: its middle at 270 degrees.
+  const from = (1.5 * Math.PI) % step, far = r / Math.cos(step / 2);
+  let points = Array.from({ length: n }, (_, i): [number, number] => [far * Math.cos(from + (i + 0.5) * step), far * Math.sin(from + (i + 0.5) * step)]);
+  const flat = shape === 'd' ? D_FLAT : shape === 'round' && bare ? ROUND_FLAT : null;
+  if (flat !== null) points = clipBelow(points, -(flat * r0 + off));
+  return points.length ? points : [[0, (r - flat! * r0 - off) / 2]];
+}
+/** What of a convex outline lies at v ≥ `least`. */
+function clipBelow(points: [number, number][], least: number): [number, number][] {
+  const out: [number, number][] = [];
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length]!, inP = p[1] >= least, inQ = q[1] >= least;
+    if (inP) out.push(p);
+    if (inP !== inQ) {
+      const t = (least - p[1]) / (q[1] - p[1]);
+      out.push([p[0] + t * (q[0] - p[0]), least]);
+    }
+  });
+  return out;
+}
+/** A bare peg across: how wide it is along its flat side, and how low and high it reaches from its middle, lying on that side. */
+function shapeBox(shape: PegShape, widthMm: number): { across: number; low: number; top: number } {
+  if (shape === 'square') return { across: widthMm, low: -widthMm / 2, top: widthMm / 2 };
+  const o = outline(shape, widthMm, 0, true);
+  return { across: Math.max(...o.map((p) => p[0])) - Math.min(...o.map((p) => p[0])), low: Math.min(...o.map((p) => p[1])), top: Math.max(...o.map((p) => p[1])) };
+}
+/**
+ * As `prism`, for a peg that is not square. Its slanted ends lean at 45 degrees on every side, to a point. A D, and a bare round peg with
+ * the flat it lies on, are a round one cut flat along its length: so the slant stays 45 degrees next to the flat too.
+ */
+function shaped(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm, shape = 'square' }: Peg, wider: number, longer: number, mouth: number, wall: number): Manifold {
+  const third = cross(way, side), h = lengthMm / 2 + longer, bare = !wider && !longer, flat = shape === 'd' ? D_FLAT : shape === 'round' && bare ? ROUND_FLAT : null;
+  // The same slant for the peg and its holes, so they stay apart by the same gap there too: never past the middle of the bare peg.
+  const tip = Math.max(0, Math.min(roofMm ?? (bare ? 0.1 * widthMm : 0), widthMm / 2 - 0.02));
+  const ring = (off: number, z: number, cut = true): Vec3[] => outline(cut ? shape : shape === 'hex' ? 'hex' : 'round', widthMm, off, cut && bare).map(([u, v]) => along(along(along(at, way, z), side, u), third, v));
+  const hull = (points: Vec3[]): Manifold => engine.Manifold.hull(points);
+  // Where the peg comes to a point, its holes do too: the same slant goes on a little further, so their roof has no flat top.
+  const end = wider > 0 && tip >= widthMm / 2 - 0.021 ? widthMm / 2 + wider - 0.01 : tip, far = h - tip + end;
+  const whole = hull(tip ? [...ring(wider - end, -far, false), ...ring(wider, tip - h, false), ...ring(wider, h - tip, false), ...ring(wider - end, far, false)] : [...ring(wider, -h, false), ...ring(wider, h, false)]);
+  let body = whole;
+  if (flat !== null) {
+    body = whole.trimByPlane(third, dot(at, third) - (flat * widthMm) / 2 - wider);
+    whole.delete();
+  }
+  if (!mouth) return body;
+  const up = 0.1 + wall * Math.tan(Math.PI / 8);
+  const wide = hull([...ring(wider, -mouth - up), ...ring(wider + mouth, -up), ...ring(wider + mouth, up), ...ring(wider, mouth + up)]), both = body.add(wide);
   body.delete();
   wide.delete();
   return both;
@@ -334,17 +430,28 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
 }
 
 /** The distance from the axis of a peg to its corners, when it is this much wider on every side. The same as in `prism`. */
-const cornerOf = (widthMm: number, wider: number, edge: number): number => {
+const cornerOf = (widthMm: number, wider: number, edge: number, shape: PegShape = 'square'): number => {
+  if (shape !== 'square') return Math.max(...outline(shape, widthMm, wider, false).map(([u, v]) => Math.hypot(u, v)));
   const half = widthMm / 2 + wider;
   return Math.hypot(half, half - edge * widthMm - wider * 0.586);
 };
+/** What a joint asks of its pegs: their shape, and a width and depth chosen by hand. */
+interface Want { shape: PegShape; widthMm?: number; depthMm?: number }
+/** Sizes chosen by hand that do not fit are tried smaller by this, down to the least there is. */
+const HAND_STEP_MM = 0.5, LEAST_DEEP_MM = 1.5;
+const down = (from: number, least: number): number[] => Array.from({ length: Math.max(1, Math.floor((from - least) / HAND_STEP_MM + 1e-9) + 1) }, (_, i) => from - i * HAND_STEP_MM);
 
 /** One or two pegs for one face, all the same way. `fits` has the last word on each, and keeps the place for it; `drop` gives it back. */
-function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm: small, deep: smallDeep, gapMm, endGapMm, wallMm, mouthMm, edge, big }: PegSizes, fits: (p: Peg) => boolean, drop: (p: Peg) => void, large = false): Peg[] {
+function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm: small, deep: smallDeep, gapMm, endGapMm, wallMm, mouthMm, edge, big }: PegSizes, fits: (p: Peg) => boolean, drop: (p: Peg) => void, large = false, want: Want = { shape: 'square' }): Peg[] {
   // One large peg: every width from the widest down, and how deep each goes.
-  const one = large && big ? big : null, widthsMm = one ? Array.from({ length: Math.max(1, Math.floor((one.mostMm - one.leastMm) / one.stepMm) + 1) }, (_, i) => one.mostMm - i * one.stepMm) : small, deep = one ? one.deep : smallDeep;
+  const one = large && big ? big : null, deep = one ? one.deep : smallDeep, { shape } = want, shapeOf = shape === 'square' ? {} : { shape };
   const depthOf = (factor: number, widthMm: number): number => (one ? Math.min(factor * widthMm, one.mostDeepMm) : factor * widthMm);
-  const most = Math.max(...widthsMm.map((w) => depthOf(Math.max(...deep), w))) + endGapMm + wallMm, reach = most + Math.max(...widthsMm), step = 0.5;
+  // A width or depth chosen by hand first, then smaller ones: the largest that fits, keeping the width before the depth.
+  const hand = want.widthMm !== undefined || want.depthMm !== undefined;
+  const widthsMm = want.widthMm !== undefined ? down(want.widthMm, Math.min(want.widthMm, one ? one.leastMm : Math.min(...small))) : one ? Array.from({ length: Math.max(1, Math.floor((one.mostMm - one.leastMm) / one.stepMm) + 1) }, (_, i) => one.mostMm - i * one.stepMm) : small;
+  const depthsOf = (w: number): number[] => (want.depthMm !== undefined ? down(want.depthMm, Math.min(LEAST_DEEP_MM, want.depthMm)) : deep.map((f) => depthOf(f, w)));
+  const tries = hand || one ? widthsMm.flatMap((w) => depthsOf(w).map((d) => ({ w, d }))) : deep.flatMap((f) => widthsMm.map((w) => ({ w, d: f * w })));
+  const most = Math.max(...tries.map((t) => t.d)) + endGapMm + wallMm, reach = most + Math.max(...widthsMm) * (shape === 'square' ? 1 : 1.2), step = 0.5;
   const lo = [0, 1, 2].map((k) => face.spots.reduce((m, s) => Math.min(m, s.at[k]!), Infinity) - reach), hi = [0, 1, 2].map((k) => face.spots.reduce((m, s) => Math.max(m, s.at[k]!), -Infinity) + reach);
   const fine = Math.max(0.7, Math.sqrt(face.area / 3000));
   // Everything a hole has to stay away from: the skin, and the faces of other cuts.
@@ -368,8 +475,8 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
     return new TriTree(Float32Array.from(out), Uint32Array.from({ length: out.length / 3 }, (_, i) => i));
   });
   // Holes that are there already, as a line and how far their corners reach from it.
-  const taken = sides.map((s) => s.taken.map((h) => ({ from: along(h.at, h.way, -h.lengthMm / 2 - endGapMm), to: along(h.at, h.way, h.lengthMm / 2 + endGapMm), wide: cornerOf(h.widthMm, gapMm, edge) })));
-  const steps = Math.ceil(most / step), tight = cornerOf(Math.min(...widthsMm), gapMm + wallMm, edge), wide = (one ? 1 : 1.5) * cornerOf(Math.max(...widthsMm), gapMm + wallMm + mouthMm, edge) + 0.1;
+  const taken = sides.map((s) => s.taken.map((h) => ({ from: along(h.at, h.way, -h.lengthMm / 2 - endGapMm), to: along(h.at, h.way, h.lengthMm / 2 + endGapMm), wide: cornerOf(h.widthMm, gapMm, edge, h.shape) })));
+  const steps = Math.ceil(most / step), tight = cornerOf(Math.min(...widthsMm), gapMm + wallMm, edge, shape), wide = (one ? 1 : 1.5) * cornerOf(Math.max(...widthsMm), gapMm + wallMm + mouthMm, edge, shape) + 0.1;
   // How wide the room around the axis of a peg is, down to each depth, in both parts. More than plenty, or too little for any peg, is not measured.
   const rooms = face.spots.filter((s) => dot(s.normal, way) > 0.8).map(({ at }) => {
     const room = new Float32Array(steps + 1);
@@ -396,8 +503,8 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
       xx += s.area * a * a; xy += s.area * a * b; yy += s.area * b * b;
     }
     const turn = Math.atan2(2 * xy, xx - yy) / 2, side = unit(along([any[0] * Math.cos(turn), any[1] * Math.cos(turn), any[2] * Math.cos(turn)], other, Math.sin(turn)));
-    for (const widthMm of widthsMm) for (const factor of deep) {
-      const depth = depthOf(factor, widthMm), down = Math.min(steps, Math.ceil((depth + endGapMm) / step)), need = cornerOf(widthMm, gapMm + wallMm, edge) + 0.05, mouth = cornerOf(widthMm, gapMm + wallMm + mouthMm, edge) + 0.05;
+    for (const { w: widthMm, d: depth } of tries) {
+      const down = Math.min(steps, Math.ceil((depth + endGapMm) / step)), need = cornerOf(widthMm, gapMm + wallMm, edge, shape) + 0.05, mouth = cornerOf(widthMm, gapMm + wallMm + mouthMm, edge, shape) + 0.05;
       // Room on every side down to half its depth, where the part may get narrower, and a wall left beyond its end. The room is
       // measured all round each point, so near the end it is the skin beyond the end that is nearest: that may be as near as the
       // wall, and from there it gets further by what the point lies higher. `fits` has the exact word, also on the lower half.
@@ -408,7 +515,7 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
       };
       let fit = rooms.filter((r) => roomy(r.room));
       for (let round = 0; round < TRIES && fit.length; round++) {
-        const at = fit.reduce((m, r) => (apart(r.at, face.centre) < apart(m.at, face.centre) ? r : m)).at, p: Peg = { at, way, side, widthMm, lengthMm: 2 * depth, roofMm: Math.min(one.roof * widthMm, Math.max(0, depth - one.straightMm)) };
+        const at = fit.reduce((m, r) => (apart(r.at, face.centre) < apart(m.at, face.centre) ? r : m)).at, p: Peg = { at, way, side, widthMm, lengthMm: 2 * depth, roofMm: Math.min(one.roof * widthMm, Math.max(0, depth - one.straightMm)), ...shapeOf };
         if (fits(p)) return [p];
         fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm);
       }
@@ -416,10 +523,10 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
     return [];
   }
   let one_: Peg | null = null;
-  for (const factor of deep) for (const widthMm of widthsMm) {
-    const depth = factor * widthMm, down = Math.min(steps, Math.ceil((depth + endGapMm) / step)), need = cornerOf(widthMm, gapMm + wallMm, edge) + 0.05, mouth = cornerOf(widthMm, gapMm + wallMm + mouthMm, edge) + 0.05;
+  for (const { w: widthMm, d: depth } of tries) {
+    const down = Math.min(steps, Math.ceil((depth + endGapMm) / step)), need = cornerOf(widthMm, gapMm + wallMm, edge, shape) + 0.05, mouth = cornerOf(widthMm, gapMm + wallMm + mouthMm, edge, shape) + 0.05;
     let fit = rooms.filter((r) => r.room[down]! >= need && r.room[1]! >= mouth);
-    const peg = (at: Vec3, side: Vec3): Peg => ({ at, way, side, widthMm, lengthMm: 2 * depth }), without = (at: Vec3): void => { fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm); };
+    const peg = (at: Vec3, side: Vec3): Peg => ({ at, way, side, widthMm, lengthMm: 2 * depth, ...shapeOf }), without = (at: Vec3): void => { fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm); };
     const all = fit;
     // Two, unless one_ alone can be much stouter. The one_ found before makes room while they are tried.
     const before: Peg | null = one_;

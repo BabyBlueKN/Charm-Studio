@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
+import { hollowOf, defaultRecipe, jointKey, reach, readRecipe, sizeFromFile } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -121,4 +121,11 @@ it('reads back a cut along a line that was worked out, and refuses one without a
   const r = { version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', loop: { points, way: [0, 0, 1] } }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   for (const loop of [null, {}, { points }, { points: points.slice(0, 5), way: [0, 0, 1] }, { points, way: [0, 0] }, { points: [...points, [1, 2]], way: [0, 0, 1] }, { points: 'x', way: [0, 0, 1] }]) expect(readRecipe({ ...r, cuts: [{ part: '0', loop }] })).toBeNull();
+});
+
+it('reads back pegs chosen by hand, by joint, and refuses what it does not understand', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15, shape: 'round', joints: { [jointKey('0.2', '0.1')]: { shape: 'd', widthMm: 8, depthMm: 5 }, '0.1|0.3': { mode: 'off' } } } };
+  expect(jointKey('0.2', '0.1')).toBe('0.1|0.2');
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
 });

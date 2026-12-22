@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, pegsToPrint, pegTestPiece, volume, wayOf, type Engine, type PegJoint, type TriMesh } from '../src';
+import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
 const sizes = splitterDefaults.pegs;
@@ -182,5 +182,70 @@ describe('pegs', () => {
     // A peg of 5 mm in the hole with the widest gap.
     const peg = { at: [5.5 * 14, 7, 6] as [number, number, number], way: [0, 0, 1] as [number, number, number], side: [1, 0, 0] as [number, number, number], widthMm: 5, lengthMm: 20 };
     expect(gap(pegMesh(engine, peg, sizes), m)).toBeCloseTo(0.3, 2);
+  });
+});
+
+describe('pegs chosen by hand', () => {
+  const box = (): Local[] => halves(engine.Manifold.cube([40, 30, 40], true), 2);
+  const zOf = (m: TriMesh): [number, number] => {
+    let low = Infinity, high = -Infinity;
+    for (let i = 2; i < m.positions.length; i += 3) { low = Math.min(low, m.positions[i]!); high = Math.max(high, m.positions[i]!); }
+    return [low, high];
+  };
+  const by = (o: PegOverride, shape?: 'square') => pegParts(engine, box(), sizes, [], { ...(shape && { shape }), joints: () => o });
+  for (const shape of PEG_SHAPES) it(`makes a ${shape} peg that fits its hole with the gap all round, inside the walls, and lies flat to print`, () => {
+    const parts = box(), r = pegParts(engine, parts, sizes, [], { shape }), [peg, ...more] = r.joints[0]!.pegs;
+    expect(more).toHaveLength(0);
+    expect(peg!.shape ?? 'square').toBe(shape);
+    expect(peg!.widthMm).toBeGreaterThanOrEqual(12);
+    for (const p of r.parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+    // The peg fills its hole but for the gap: never closer, and no wider than its flat or the slant of its ends leave.
+    for (const p of r.parts) {
+      const g = gap(pegMesh(engine, peg!, sizes), p);
+      expect(g).toBeGreaterThan(sizes.gapMm - 0.01);
+      expect(g).toBeLessThan(sizes.gapMm + 0.05);
+    }
+    // The hole stays inside the part, with the wall around it: the outside is as it was.
+    const skin = engine.Manifold.cube([40.02, 30.02, 40.02], true).subtract(engine.Manifold.cube([40, 30, 40], true));
+    parts.forEach((p, i) => expect(solidOf(p).subtract(solidOf(r.parts[i]!)).minGap(skin, 3)).toBeGreaterThan(sizes.wallMm - 0.05));
+    // The part that stands on its cut face prints the roof of its hole without support, as with a square peg.
+    const order = r.parts.map((p) => (zOf(p)[1] > 10 ? 1 : 0));
+    r.parts.forEach((p, i) => expect(wayOf(p, [0, 0, order[i] ? -1 : 1], splitterDefaults.wayUp).supportMm3).toBeLessThan(1));
+    // Lying on the plate on a flat side, and nothing of it hangs out more than 45 degrees: no support.
+    const laid = pegsToPrint(engine, [peg!], sizes);
+    expect(checkMesh(engine, laid)).toMatchObject({ ready: true, shells: 1 });
+    expect(zOf(laid)[0]).toBeCloseTo(0, 4);
+    expect(wayOf(laid, [0, 0, -1], splitterDefaults.wayUp).supportMm3).toBeLessThan(1);
+  });
+  it('keeps a width and a depth chosen by hand, also with another shape', () => {
+    const [peg] = by({ shape: 'hex', widthMm: 10, depthMm: 6 }).joints[0]!.pegs;
+    expect(peg).toMatchObject({ shape: 'hex', widthMm: 10, lengthMm: 12 });
+    expect(by({ shape: 'hex', widthMm: 10, depthMm: 6 }).joints[0]!.smaller).toBeUndefined();
+  });
+  it('makes a peg too wide or too deep for the place the largest that fits, and says what did not fit', () => {
+    const wide = by({ widthMm: 40 }).joints[0]!, auto = pegParts(engine, box(), sizes).joints[0]!;
+    expect(wide.pegs).toHaveLength(1);
+    expect(wide.pegs[0]!.widthMm).toBeLessThanOrEqual(30 - 2 * sizes.wallMm - 2 * sizes.gapMm);
+    expect(wide.pegs[0]!.widthMm).toBeGreaterThanOrEqual(auto.pegs[0]!.widthMm);
+    expect(wide.smaller).toEqual({ widthMm: 40 });
+    // The lower part is 22 mm high: a peg 30 mm into it leaves no wall below.
+    const deep = by({ widthMm: 8, depthMm: 30 }).joints[0]!;
+    expect(deep.pegs[0]!.widthMm).toBe(8);
+    expect(deep.pegs[0]!.lengthMm / 2).toBeLessThan(18);
+    expect(deep.smaller).toEqual({ depthMm: 30 });
+  });
+  it('leaves out a peg turned off by hand, and adds one where the parts would need none', () => {
+    expect(by({ mode: 'off' }).joints[0]).toMatchObject({ pegs: [], why: 'off' });
+    const seated = pegParts(engine, box(), sizes, [1]);
+    expect(seated.joints[0]).toMatchObject({ pegs: [], why: 'seated' });
+    expect(pegParts(engine, box(), sizes, [1], { joints: () => ({ mode: 'on' }) }).joints[0]!.pegs).toHaveLength(1);
+    // Too little room is still too little room.
+    expect(pegParts(engine, halves(engine.Manifold.cube([40, 4, 40], true), 2), sizes, [], { joints: () => ({ mode: 'on', widthMm: 10 }) }).joints[0]).toMatchObject({ pegs: [], why: 'no-room' });
+  });
+  it('gives small pegs where faces are not flat the shape and width chosen', () => {
+    const r = pegParts(engine, halves(engine.Manifold.cube([40, 20, 40], true), 2), small, [], { joints: () => ({ shape: 'round', widthMm: 5 }) });
+    expect(r.joints[0]!.pegs.length).toBeGreaterThan(0);
+    for (const p of r.joints[0]!.pegs) expect(p).toMatchObject({ shape: 'round', widthMm: 5 });
+    for (const p of r.parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
   });
 });
