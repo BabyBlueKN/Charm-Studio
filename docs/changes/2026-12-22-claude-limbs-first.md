@@ -15,3 +15,4 @@
 - PASS - `partPlan.test.ts` (23, three of them new, for the choice by itself), `worker.plan.test.ts` (with room for the limbs of a made-up figure alone, exactly they are taken) and `worker.planned.test.ts`.
 - Measured on two figures that are not in the repository, standing, 150 mm, at most 12 parts, colours at the points: the first now gets all six limbs, where its head was left out for a patch; the plan of the second, a turtle, is the same as before.
 - NOT RUN: the whole plan cut in the app on those figures, slicing and printing.
+- The opt-in memory test "split by colour, then at the joints" (`CHARM_MEMORY=1`) failed on main too: its figure, with green hands and feet, had one joint to find when the test was written and has none now; which change took it away was not looked for. The test now uses the figure with limbs in the colour of the body, and asks for at least three joints: PASS in 325 s, the same memory held after each of its four steps.
