@@ -7,3 +7,4 @@ export { dimensionLines, dimensionGap, type DimensionLabel, type DimensionLines 
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
 export * from './viewCube';
 export { PartsView, type ChosenShape, type LaidOut, type PartItem, type PartShape, type PartsViewEvents, type PlaceItem, type Sight } from './partsView';
+export { SEE_INSIDE, SeeInside, sectionOf, type PlannedCut, type SeeItem } from './seeInside';
