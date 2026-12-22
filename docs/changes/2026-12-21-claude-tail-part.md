@@ -95,3 +95,4 @@
 - Each part moved out along its peg in steps of 0.5 mm, its peg in it, against each other part: legs and tail touch nothing; the arms and the shell graze a neighbour by at most 0.29 mm3. The shell goes on before the tail, and the head before the eyes.
 - New tests: a speck is left away and a larger piece still refused; a rim is cut with 0.5 % of its floor missing and refused with 3 %; a peg behind an uneven edge stands square to the floor in both orders, and layout 2 keeps its leaning one.
 - Known: a notch in the shell's white rim where the tail's root goes under it, a 0.5 mm gap round that root, and 139 mm2 of other colours on the tail.
+- After the merge of main (PR 197 to 199): types, lint and build pass; unit tests 1781 passed, 7 skipped, 2 timed out under load (cutter, duolock) and pass alone; `model-split` in Chrome 46 passed.
