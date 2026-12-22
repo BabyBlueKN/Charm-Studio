@@ -2285,7 +2285,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   expect(await page.getByTestId('model-part').allInnerTexts()).toEqual(parts);
 });
 
-test('The line of a planned cut opens as dots, is changed, goes back into the plan and is cut along (CX-45b)', async ({ page }) => {
+test('The line of a planned cut opens as dots, is changed, goes back into the plan and is cut along (CX-45b)', async ({ page, baseURL }) => {
   test.setTimeout(400_000);
   await start(page);
   await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
@@ -2333,14 +2333,17 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   await expect(page.getByTestId('dots-keep')).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTestId('dots-keep')).toBeInViewport();
   await page.waitForTimeout(600);
-  const canvas = (await page.locator('.parts-canvas').boundingBox())!, shown = await page.evaluate(() => (window as never as { __charmStudio: { splitter: { dotsShown(): { dots: ([number, number] | null)[] } } } }).__charmStudio.splitter.dotsShown().dots);
-  let seen = 0;
-  for (const [i, at] of shown.entries()) {
-    if (!at) continue;
-    await page.mouse.click(canvas.x + at[0], canvas.y + at[1]);
-    if ((await dots.nth(i).getAttribute('aria-pressed')) === 'true') seen++;
+  // Where the dots are on the screen can be read on the dev server only.
+  if (baseURL!.startsWith('http://localhost:')) {
+    const canvas = (await page.locator('.parts-canvas').boundingBox())!, shown = await page.evaluate(() => (window as never as { __charmStudio: { splitter: { dotsShown(): { dots: ([number, number] | null)[] } } } }).__charmStudio.splitter.dotsShown().dots);
+    let seen = 0;
+    for (const [i, at] of shown.entries()) {
+      if (!at) continue;
+      await page.mouse.click(canvas.x + at[0], canvas.y + at[1]);
+      if ((await dots.nth(i).getAttribute('aria-pressed')) === 'true') seen++;
+    }
+    expect(seen).toBeGreaterThan(1);
   }
-  expect(seen).toBeGreaterThan(1);
   await page.getByTestId('dots-cancel').click();
   await tail.getByRole('checkbox').first().uncheck();
   await page.getByTestId('plan-cut').click();
