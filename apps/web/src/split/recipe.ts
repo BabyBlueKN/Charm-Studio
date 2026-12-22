@@ -76,7 +76,18 @@ export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
 /** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
 export interface LayChoice { on: boolean; stay: string[] }
 /** A part cut along a loop drawn on it dot by dot (Draw dots) that is not flat: the dots, in the part's own place, and whether the line followed grooves. */
-export interface SeamStep { part: string; seam: { dots: [number, number, number][]; groove: boolean } }
+export interface SeamStep {
+  part: string;
+  seam: { dots: [number, number, number][]; groove: boolean };
+  /**
+   * How the line through the dots was made: `DRAWN_CLEANUP`, with corners kept. Missing in recipes from before 2026-12-22: the line of then, so that it is
+   * cut again exactly so. Versions from before refuse a step with it, instead of cutting along another line; that is why it is `cleanup` and not a field
+   * of its own: they let any other field on this step pass, and would cut along the old line without a word.
+   */
+  cleanup?: number;
+}
+/** What a cut along drawn dots is made and kept with: turns of 55° or more at a dot stay corners. Its own number: `CLEANUP` is that of splits by object and colour. */
+export const DRAWN_CLEANUP = 7;
 /**
  * A part cut along a closed line on its skin that was worked out, not drawn (Split it for me: a limb where it goes into another colour, a
  * shell along its rim): the line, in the part's own place, and the way the piece comes off. Its flat floor lies across that way.
@@ -213,7 +224,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     return (DIVIDE_SIZE_LISTS as readonly string[]).includes(k) ? Array.isArray(v) && v.length > 0 && v.length <= 16 && v.every((x) => num(x, lo, hi)) : num(v, lo, hi);
   }));
   const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way) && (c.loop.rim === undefined || typeof c.loop.rim === 'boolean');
-  const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean';
+  const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean' && (c.cleanup === undefined || c.cleanup === DRAWN_CLEANUP);
   const divide = (c: DivideStep): boolean => {
     const d = c.divide;
     if (!d || typeof d !== 'object' || !Array.isArray(d.line) || d.line.length < 2 || d.line.length > LINE_MOST || !d.line.every(three) || !way(d.along)) return false;
@@ -226,8 +237,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
-    // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged.
-    if (!('object' in c) && SPLIT_ONLY.some((k) => k in c)) return false;
+    // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A drawn cut has a cleanup of its own.
+    if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && 'seam' in c))) return false;
     return 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
