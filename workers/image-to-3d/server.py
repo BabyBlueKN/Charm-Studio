@@ -1,0 +1,336 @@
+"""Private HTTPS gateway for a RunPod GPU Pod: picture in, GLB out.
+
+Why a Pod gateway: the owner reaches RunPod only through the RunPod MCP tools (OAuth, no API key),
+and those tools cannot carry megabytes of picture or model. The Pod's own HTTPS proxy can, with a
+bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_TO_3D.md.
+
+    POST /jobs                {"image": "<base64>", "options": {...}, "views": {"back"|"left"|"right": "<base64>"}}
+                              -> 202 {"id": "..."}; views are optional extra pictures for the colours
+    GET  /jobs/<id>           -> {"status": "queued|working|done|failed", ...}
+    GET  /jobs/<id>/model.glb -> the model (kept until DELETE, so a broken download can be retried)
+    DELETE /jobs/<id>         -> drops the job and its model once the client has saved it
+    GET  /health              -> {"model", "revision", "loaded", "busy"}
+    PUT  /box/<name>          -> stores a file in CHARM_BOX (model comparisons only; off when unset)
+    GET  /box/<name>          -> sends it back
+
+Every request needs "Authorization: Bearer <CHARM_GATEWAY_TOKEN>". Pictures and models live only
+in memory, are never logged, and are dropped when the client deletes the job or after RESULT_TTL
+seconds. One job runs at a time, for at most CHARM_JOB_MINUTES. With no request for
+CHARM_IDLE_MINUTES the Pod removes itself, so a forgotten Pod stops billing; if RunPod will not
+remove it, or a job hangs, the gateway exits so the container stops.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import hmac
+import json
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MAX_BODY = 4 * 21_000_000  # up to four 15 MB pictures as base64 plus room for options
+VIEW_NAMES = ("back", "left", "right")
+BOX_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]{0,80}\.(glb|png|jpg|json|txt)$")
+RESULT_TTL = 1800
+MAX_JOBS = 8
+MAX_BOX_FILES = 64
+MAX_BOX_BYTES = 4 * 1024**3
+REMOVE_TRIES = 10  # one try every `tick` seconds (30 on a Pod), then the gateway exits
+
+
+class State:
+    def __init__(self, generator, token: str, idle_minutes: float, remove_pod=None, job_minutes: float = 30,
+                 exit=None, tick: float = 30):
+        self.generator = generator
+        self.token = token.encode()
+        self.jobs: dict[str, dict] = {}
+        self.waiting: queue.Queue[str] = queue.Queue()
+        self.lock = threading.Lock()
+        self.last_seen = time.monotonic()
+        self.idle_seconds = idle_minutes * 60
+        self.job_seconds = job_minutes * 60
+        self.remove_pod = remove_pod or remove_this_pod
+        self.exit = exit or os._exit
+        self.tick = tick
+        threading.Thread(target=self.work, daemon=True).start()
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def touch(self):
+        self.last_seen = time.monotonic()
+
+    def allowed(self, header: str | None) -> bool:
+        given = (header or "").removeprefix("Bearer ").encode()
+        return bool(header and header.startswith("Bearer ")) and hmac.compare_digest(given, self.token)
+
+    def busy(self) -> bool:
+        with self.lock:
+            return any(j["status"] in ("queued", "working") for j in self.jobs.values())
+
+    def submit(self, picture: bytes, options: dict, views: dict | None = None) -> str:
+        with self.lock:
+            self.expire()
+            if len(self.jobs) >= MAX_JOBS:
+                raise OverflowError
+            job_id = uuid.uuid4().hex
+            self.jobs[job_id] = {"status": "queued", "picture": picture, "options": options, "views": views or {},
+                                 "made": time.monotonic()}
+        self.waiting.put(job_id)
+        return job_id
+
+    def expire(self):
+        now = time.monotonic()
+        for job_id in [k for k, j in self.jobs.items() if j["status"] in ("done", "failed") and now - j["made"] > RESULT_TTL]:
+            del self.jobs[job_id]
+
+    def work(self):
+        while True:
+            job_id = self.waiting.get()
+            with self.lock:
+                job = self.jobs.get(job_id)
+                if not job:
+                    continue
+                job["status"], job["began"] = "working", time.monotonic()
+                picture, options, views = job.pop("picture"), job.pop("options"), job.pop("views")
+            try:
+                glb, info = self.generator.generate(picture, options, views)
+                result = {"status": "done", "glb": glb, "info": info}
+            except ValueError as error:  # PictureError: a message for the user
+                result = {"status": "failed", "error": str(error)}
+            except Exception as error:  # noqa: BLE001 - reported without the picture or a trace
+                print("job failed:", type(error).__name__, str(error)[:300], file=sys.stderr, flush=True)
+                result = {"status": "failed", "error": "The model could not be made (" + type(error).__name__ + ")"}
+            with self.lock:
+                job.update(result, seconds=round(time.monotonic() - job["began"], 2), made=time.monotonic())
+                self.last_seen = time.monotonic()
+
+    def hung(self) -> bool:
+        """Marks a job that has worked longer than the limit as failed. The generator cannot be
+        stopped from outside, so the caller then exits and the container stops."""
+        if self.job_seconds <= 0:
+            return False
+        now = time.monotonic()
+        with self.lock:
+            for job in self.jobs.values():
+                if job["status"] == "working" and now - job["began"] > self.job_seconds:
+                    job.update(status="failed", error="The model took too long; the Pod is stopping",
+                               seconds=round(now - job["began"], 2), made=now)
+                    return True
+        return False
+
+    def watch(self):
+        while True:
+            time.sleep(self.tick)
+            if self.hung():
+                print("job: over the time limit, stopping the gateway", flush=True)
+                return self.exit(3)
+            if self.idle_seconds > 0 and not self.busy() and time.monotonic() - self.last_seen > self.idle_seconds:
+                print("idle: removing this Pod", flush=True)
+                for attempt in range(REMOVE_TRIES):
+                    if self.remove_pod():
+                        return None
+                    if attempt + 1 < REMOVE_TRIES:
+                        time.sleep(self.tick)
+                print("idle: RunPod did not remove the Pod; stopping the gateway", flush=True)
+                return self.exit(4)
+
+
+def remove_this_pod() -> bool:
+    """Asks RunPod to remove this Pod. True when runpodctl said yes."""
+    pod = os.environ.get("RUNPOD_POD_ID")
+    tool = shutil.which("runpodctl")
+    if not (pod and tool):
+        print("idle: cannot remove the Pod by itself (no runpodctl or RUNPOD_POD_ID)", flush=True)
+        return False
+    try:
+        done = subprocess.run([tool, "remove", "pod", pod], check=False, timeout=60, capture_output=True)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print("idle: runpodctl failed:", type(error).__name__, flush=True)
+        return False
+    if done.returncode != 0:
+        print("idle: runpodctl exited", done.returncode, done.stderr.decode(errors="replace")[:300], flush=True)
+    return done.returncode == 0
+
+
+def box_room(path: str, length: int) -> bool:
+    """Whether the box can take one more file of `length` bytes at `path` (a file that is
+    replaced does not count twice)."""
+    box = os.path.dirname(path)
+    others = [os.path.join(box, f) for f in os.listdir(box)
+              if os.path.isfile(os.path.join(box, f)) and os.path.join(box, f) != path]
+    return len(others) < MAX_BOX_FILES and sum(os.path.getsize(f) for f in others) + length <= MAX_BOX_BYTES
+
+
+def box_path(name: str) -> str | None:
+    """A file in the comparison box, or None when the box is off or the name is not allowed."""
+    box = os.environ.get("CHARM_BOX")
+    if not box or not BOX_NAME.match(name):
+        return None
+    os.makedirs(box, exist_ok=True)
+    return os.path.join(box, name)
+
+
+def make_handler(state: State):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "charm-image-to-3d"
+        sys_version = ""
+
+        def log_message(self, *_):  # no paths, tokens or contents in the logs
+            pass
+
+        def reply(self, code: int, body: dict | bytes, kind="application/json"):
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def refuse(self, code: int, body: dict):
+            """Replies without reading a refused upload, then closes the connection. A small body
+            is read and dropped first, so the client sees the reply rather than a reset."""
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            if 0 < length <= 65536:
+                self.rfile.read(length)
+            self.close_connection = True
+            self.reply(code, body)
+
+        def gate(self) -> bool:
+            if not state.allowed(self.headers.get("Authorization")):
+                self.refuse(401, {"error": "unauthorised"})
+                return False
+            return True
+
+        def parts(self) -> list[str]:
+            return [p for p in self.path.split("?")[0].split("/") if p]
+
+        def do_GET(self):
+            if not self.gate():
+                return
+            parts = self.parts()
+            if parts == ["health"]:
+                state.touch()
+                return self.reply(200, {**state.generator.info(), "busy": state.busy()})
+            if len(parts) == 2 and parts[0] == "box":
+                path = box_path(parts[1])
+                if not path or not os.path.isfile(path):
+                    return self.reply(404, {"error": "no such file"})
+                state.touch()
+                with open(path, "rb") as file:
+                    return self.reply(200, file.read(), "application/octet-stream")
+            if len(parts) in (2, 3) and parts[0] == "jobs":
+                with state.lock:
+                    job = state.jobs.get(parts[1])
+                    if not job:  # an unknown id does not keep the Pod awake
+                        return self.reply(404, {"error": "no such job"})
+                    state.touch()
+                    if len(parts) == 2:
+                        view = {k: job[k] for k in ("status", "seconds", "error", "info") if k in job}
+                        return self.reply(200, view)
+                    if parts[2] != "model.glb" or job["status"] != "done":
+                        return self.reply(404, {"error": "no model"})
+                    glb = job["glb"]
+                return self.reply(200, glb, "model/gltf-binary")
+            self.reply(404, {"error": "not found"})
+
+        def do_DELETE(self):
+            if not self.gate():
+                return
+            parts = self.parts()
+            if len(parts) != 2 or parts[0] != "jobs":
+                return self.reply(404, {"error": "not found"})
+            with state.lock:
+                job = state.jobs.get(parts[1])
+                if not job:
+                    return self.reply(404, {"error": "no such job"})
+                if job["status"] in ("queued", "working"):
+                    return self.reply(409, {"error": "the job is still running"})
+                del state.jobs[parts[1]]
+            state.touch()
+            self.reply(200, {"deleted": parts[1]})
+
+        def do_PUT(self):
+            if not self.gate():
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            if not 0 < length <= MAX_BODY:
+                return self.refuse(413, {"error": "too large"})
+            parts = self.parts()
+            path = box_path(parts[1]) if len(parts) == 2 and parts[0] == "box" else None
+            if not path:
+                return self.refuse(404, {"error": "not found"})
+            if not box_room(path, length):
+                return self.refuse(507, {"error": f"the box holds at most {MAX_BOX_FILES} files and {MAX_BOX_BYTES // 1024**3} GB"})
+            data = self.rfile.read(length)
+            state.touch()
+            with open(path, "wb") as file:
+                file.write(data)
+            self.reply(201, {"stored": parts[1]})
+
+        def do_POST(self):
+            if not self.gate():
+                return
+            if self.path.split("?")[0].rstrip("/") != "/jobs":
+                return self.refuse(404, {"error": "not found"})
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            if not 0 < length <= MAX_BODY:
+                return self.refuse(413, {"error": "the pictures must be at most 15 MB each"})
+            try:
+                body = json.loads(self.rfile.read(length))
+                picture = base64.b64decode(body["image"], validate=True)
+                options = body.get("options", {})
+                views = body.get("views", {})
+                if not isinstance(options, dict) or not isinstance(views, dict):
+                    raise TypeError
+                if set(views) - set(VIEW_NAMES):
+                    return self.reply(400, {"error": "extra views are back, left and right"})
+                views = {name: base64.b64decode(data, validate=True) for name, data in views.items()}
+            except (ValueError, KeyError, TypeError, binascii.Error):
+                return self.reply(400, {"error": "send JSON with image as base64"})
+            try:
+                job_id = state.submit(picture, options, views)
+            except OverflowError:
+                return self.reply(429, {"error": "too many jobs"})
+            state.touch()
+            self.reply(202, {"id": job_id})
+
+    return Handler
+
+
+def main():
+    token = os.environ.get("CHARM_GATEWAY_TOKEN", "")
+    if len(token) < 32:
+        sys.exit("Set CHARM_GATEWAY_TOKEN to at least 32 random characters")
+    from pipeline import Generator
+
+    generator = Generator()
+    state = State(generator, token, float(os.environ.get("CHARM_IDLE_MINUTES", "20")),
+                  job_minutes=float(os.environ.get("CHARM_JOB_MINUTES", "30")))
+    # Load the models now, so the first picture does not wait for them. CHARM_PRELOAD=0 keeps the
+    # GPU free for the model comparison scripts in compare/.
+    if os.environ.get("CHARM_PRELOAD", "1") != "0":
+        threading.Thread(target=generator.load, daemon=True).start()
+    port = int(os.environ.get("CHARM_PORT", "8000"))
+    print(f"charm image-to-3d gateway on port {port}", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", port), make_handler(state)).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
