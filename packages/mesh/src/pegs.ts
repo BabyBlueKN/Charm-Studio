@@ -97,20 +97,24 @@ interface Contact { parts: [number, number]; faces: Face[]; area: number }
 interface Placed { contact: Contact; way: Vec3; pegs: Peg[] }
 
 /** Where parts were one before they were cut, the largest first. */
-function contactsOf(parts: readonly Local[]): { contacts: Contact[]; tree: (i: number) => TriTree } {
+/** `touchMm`: how near the cut faces of two parts must be to count as meeting there. */
+function contactsOf(parts: readonly Local[], touchMm = TOUCH_MM): { contacts: Contact[]; tree: (i: number) => TriTree } {
   const cut = parts.map((p) => only(p, (t) => p.source[t]! < 0)), trees: (TriTree | undefined)[] = [], box = parts.map((p, i) => boxOf(p, cut[i]!));
   const tree = (i: number): TriTree => (trees[i] ??= new TriTree(parts[i]!.positions, cut[i]!));
   const contacts: Contact[] = [];
   for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
-    if (!cut[a]!.length || !cut[b]!.length || [0, 1, 2].some((k) => box[a]![k]! > box[b]![k + 3]! + TOUCH_MM || box[b]![k]! > box[a]![k + 3]! + TOUCH_MM)) continue;
-    const faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!), area = faces.reduce((s, f) => s + f.area, 0);
+    if (!cut[a]!.length || !cut[b]!.length || [0, 1, 2].some((k) => box[a]![k]! > box[b]![k + 3]! + touchMm || box[b]![k]! > box[a]![k + 3]! + touchMm)) continue;
+    const faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!, touchMm), area = faces.reduce((s, f) => s + f.area, 0);
     if (area >= LEAST_MM2) contacts.push({ parts: [a, b], faces, area });
   }
   contacts.sort((a, b) => b.area - a.area);
   return { contacts, tree };
 }
-/** Which parts were joined, and the middle of their largest common face. */
-export const joinsOf = (parts: readonly Local[]): { parts: [number, number]; centre: Vec3 }[] => contactsOf(parts).contacts.map((c) => ({ parts: c.parts, centre: c.faces[0]!.centre }));
+/**
+ * Which parts were joined, and the middle of their largest common face. `touchMm`: parts whose cut faces lie this near count as joined,
+ * so that one in a seat or on a plug cut with room all round (up to the end gap) is joined to what it sits in.
+ */
+export const joinsOf = (parts: readonly Local[], touchMm = TOUCH_MM): { parts: [number, number]; centre: Vec3 }[] => contactsOf(parts, touchMm).contacts.map((c) => ({ parts: c.parts, centre: c.faces[0]!.centre }));
 
 /**
  * Places the pegs and makes their holes, the largest joint first. Every peg is checked against the exact parts and the holes already there
@@ -380,13 +384,13 @@ function boxOf({ positions: p }: TriMesh, x: Uint32Array): number[] {
 }
 
 /** Where a part lies against another one: points all over the faces they share, and which of them hang together. Largest first. */
-function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box: number[]): Face[] {
+function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box: number[], touchMm = TOUCH_MM): Face[] {
   const corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const tris: { a: Vec3; u: Vec3; v: Vec3; normal: Vec3; area: number }[] = [];
   let all = 0;
   for (let t = 0; t < x.length; t += 3) {
     const a = corner(x[t]!), b = corner(x[t + 1]!), c = corner(x[t + 2]!);
-    if ([0, 1, 2].some((k) => Math.max(a[k]!, b[k]!, c[k]!) < box[k]! - TOUCH_MM || Math.min(a[k]!, b[k]!, c[k]!) > box[k + 3]! + TOUCH_MM)) continue;
+    if ([0, 1, 2].some((k) => Math.max(a[k]!, b[k]!, c[k]!) < box[k]! - touchMm || Math.min(a[k]!, b[k]!, c[k]!) > box[k + 3]! + touchMm)) continue;
     const u = along(b, a, -1), v = along(c, a, -1), n = cross(u, v), area = Math.hypot(...n) / 2;
     if (!(area > 0)) continue;
     tris.push({ a, u, v, normal: unit(n), area });
@@ -398,7 +402,7 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
     for (let i = 0; i < n; i++) for (let j = 0; j < 2 * (n - i) - 1; j++) {
       // The middle of each of n × n equal pieces.
       const up = j & 1, at = along(along(a, u, (i + (up ? 2 : 1) / 3) / n), v, ((j >> 1) + (up ? 2 : 1) / 3) / n);
-      if (other.nearest(at[0], at[1], at[2], TOUCH_MM) >= TOUCH_MM) continue;
+      if (other.nearest(at[0], at[1], at[2], touchMm) >= touchMm) continue;
       const cell = at.map((q) => Math.floor(q / step)), key = cell.join(), had = cells.get(key);
       if (had) {
         had.area += share;

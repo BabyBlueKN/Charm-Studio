@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
+import { checkMesh, connect, cutAtPlane, joinsOf, loadEngine, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
 const sizes = splitterDefaults.pegs;
@@ -20,6 +20,16 @@ const pegged = (parts: Local[], with_: typeof small = sizes): { parts: Local[]; 
 const gap = (peg: TriMesh, part: TriMesh): number => solidOf(peg).minGap(solidOf(part), 2);
 
 describe('pegs', () => {
+  it('counts parts cut apart with room between them as joined only when asked to look that far (a part in its seat)', () => {
+    const [lower, upper] = halves(engine.Manifold.cube([40, 30, 40], true), 2);
+    // The upper part 0.3 mm higher: room as under a part in its seat (the end gap is 0.4 mm).
+    const lifted = { ...upper!, positions: upper!.positions.map((v, i) => (i % 3 === 2 ? v + 0.3 : v)) } as Local;
+    expect(joinsOf([lower!, upper!]).map((j) => j.parts)).toEqual([[0, 1]]);
+    expect(joinsOf([lower!, lifted])).toEqual([]);
+    expect(joinsOf([lower!, lifted], 0.45).map((j) => j.parts)).toEqual([[0, 1]]);
+    expect(joinsOf([lower!, lifted], 0.25)).toEqual([]);
+  });
+
   it('gives a flat joint one large square peg in the middle of its face, with slanted ends and a hole to match', () => {
     const parts = halves(engine.Manifold.cube([40, 30, 40], true), 2), { parts: out, joints } = pegged(parts);
     expect(joints).toHaveLength(1);

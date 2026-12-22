@@ -44,6 +44,11 @@ Owner, 2026-12-21: "The back shell should also be tapered inward then flat, then
 - Merged main into CX-37. Recipes keep the new steps of both: Enhance and Divide in two (CX-36), what each step made and `checked` (CX-35e), and the `seam` and `loop` steps and pegs chosen by hand of CX-37. Divide in two does not offer the tapered seat (`DIVIDE_CONNECTORS`): it is for what lies in the surface.
 - Dropped from this branch: the smoother edge of a plain split-off (`splitterDefaults.outline`, `objectOutline.test.ts`, and the even cut just off the skin). Main's smooth seam (CX-35e) does that job, and main requires that a split kept before is made again exactly as it was; both changes broke that (three tests in `colourSeam.test.ts`). `packages/mesh/src/object.ts` is main's.
 
+### Link lines to a part in its seat, 2026-12-21
+
+- A part split off with a tapered seat (`cleanSplit`, Automatic) is cut with room on every side, 0.4 mm under its end, so it met nothing within 0.01 mm and had no line to the part it came from when the parts are apart. `joinsOf` takes how near cut faces must lie (`touchMm`); the lines in the 3D Splitter look as far as the peg gap or the end gap, whichever is larger, plus 0.05 mm. Pegs still go by 0.01 mm.
+- New test in `pegs.test.ts`: two halves of a block 0.3 mm apart are joined at 0.45 mm, not at 0.25 mm or by default. e2e `click objects, grow and shrink them` (Chrome, light 1440 and dark 1024) failed on 2 lines expected, 1 found, and passes now.
+
 ## Test results
 
 ### Seams in the model's lines, big pegs, inlays (2026-12-21, Windows)

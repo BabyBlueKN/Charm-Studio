@@ -700,9 +700,10 @@ const api = {
     return p.colours.map((c, i) => ({ hex: `#${c.rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`, share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }));
   },
 
-  /** Which parts were joined, and where. */
+  /** Which parts were joined, and where: also one that sits in a seat or on a plug with room cut all round it (up to the end gap). */
   links(keys: string[]): { between: [string, string]; at: Vec3 }[] {
-    return joinsOf(keys.map(part)).map((j) => ({ between: j.parts.map((i) => keys[i]!) as [string, string], at: j.centre }));
+    const P = splitterDefaults.pegs;
+    return joinsOf(keys.map(part), Math.max(P.gapMm, P.endGapMm) + 0.05).map((j) => ({ between: j.parts.map((i) => keys[i]!) as [string, string], at: j.centre }));
   },
 
   /** Where a flat base probably goes: above the feet, at the edge of the dress. */
