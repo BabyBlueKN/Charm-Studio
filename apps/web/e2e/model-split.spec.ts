@@ -1800,6 +1800,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(now).toMatchObject({ on: true, model: 0.25, depthTest: false });
     await page.getByTestId('apart').fill('40');
     await page.waitForTimeout(300);
+    // All three controls of the bar (Together–Apart, See inside, Colour by part) fit inside the view, also at 1024 px.
+    await expect(page.locator('.model-bar .btn')).toHaveCount(2);
+    const [bar, view] = [(await page.locator('.model-bar').boundingBox())!, (await page.getByTestId('parts-view').boundingBox())!];
+    expect(bar.x).toBeGreaterThanOrEqual(view.x);
+    expect(bar.x + bar.width).toBeLessThanOrEqual(view.x + view.width);
+    expect(await page.locator('.model-bar').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     if (process.env.SHOTS) await page.getByTestId('parts-view').screenshot({ path: `${process.env.SHOTS}/see-inside-${theme}.png` });
     await shot(page, `see-inside-${theme}`);
     await fits(page);

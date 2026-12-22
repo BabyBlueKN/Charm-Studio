@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SEE_INSIDE, SeeInside, sectionOf, type SeeItem } from '../src/seeInside';
 
 /** A closed box from `lo` to `hi`, as its part of the view would hold it. */
@@ -136,5 +137,60 @@ describe('See inside (CX-44)', () => {
     const side = sectionOf([{ positions: keep, indices: null }, top], [1, 0, 0], 10);
     expect(side.indices.length).toBeGreaterThan(0);
     expect(side.edge.length / 6).toBeGreaterThanOrEqual(4);
+  });
+
+  it('draws a planned flat cut only at the one place the plan cuts: the loop around its point, else the one nearest it', () => {
+    // Two boxes apart, as two legs: the plane at z = 10 goes through both.
+    const legs = [box(0, 20), box(0, 20).translate(40, 0, 0)], area = (f: ReturnType<typeof sectionOf>): number => {
+      let sum = 0;
+      const v = (i: number): THREE.Vector3 => new THREE.Vector3(f.positions[3 * i], f.positions[3 * i + 1], f.positions[3 * i + 2]);
+      for (let t = 0; t < f.indices.length; t += 3) sum += v(f.indices[t + 1]!).sub(v(f.indices[t]!)).cross(v(f.indices[t + 2]!).sub(v(f.indices[t]!))).length() / 2;
+      return sum;
+    };
+    const both = sectionOf(legs, [0, 0, 1], 10);
+    expect(area(both)).toBeCloseTo(800);
+    const one = sectionOf(legs, [0, 0, 1], 10, [50, 10, 10]);
+    expect(area(one)).toBeCloseTo(400);
+    for (let i = 0; i < one.positions.length; i += 3) expect(one.positions[i]).toBeGreaterThanOrEqual(40);
+    for (let i = 0; i < one.edge.length; i += 3) expect(one.edge[i]).toBeGreaterThanOrEqual(40);
+    // A point off both (as on the rim of a joint): the place nearest it.
+    const nearest = sectionOf(legs, [0, 0, 1], 10, [24, 10, 10]);
+    expect(area(nearest)).toBeCloseTo(400);
+    for (let i = 0; i < nearest.positions.length; i += 3) expect(nearest.positions[i]).toBeLessThanOrEqual(20);
+    // Through the view: one face drawn for the plan's one cut.
+    const see = new SeeInside(), body = item('body', new THREE.BufferGeometry());
+    body.skin.geometry = mergeGeometries(legs);
+    see.update([body]);
+    see.setPlanned([{ part: 'body', plane: { normal: [0, 0, 1], offset: 10, point: [10, 10, 10] } }]);
+    see.setOn(true);
+    const fill = see.counts().meshes.find((m): m is THREE.Mesh => m instanceof THREE.Mesh)!;
+    expect(area({ positions: fill.geometry.getAttribute('position').array as Float32Array, indices: fill.geometry.getIndex()!.array as Uint32Array, edge: new Float32Array() })).toBeCloseTo(400);
+    see.dispose();
+  });
+
+  it('keeps worked-out cut faces while it is off and frees only what the graphics card holds; once gone, it builds nothing again', () => {
+    const see = new SeeInside(), body = item('body', box(0, 20));
+    see.update([body]);
+    see.setPlanned([{ part: 'body', plane: { normal: [0, 0, 1], offset: 10 } }]);
+    see.setOn(true);
+    const fill = see.counts().meshes.find((m): m is THREE.Mesh => m instanceof THREE.Mesh)!, positions = fill.geometry.getAttribute('position').array;
+    see.setOn(false);
+    expect(see.counts()).toMatchObject({ cuts: 0, faces: 1, meshes: [] });
+    see.setOn(true);
+    const again = see.counts().meshes.find((m): m is THREE.Mesh => m instanceof THREE.Mesh)!;
+    expect(again).not.toBe(fill);
+    expect(again.geometry.getAttribute('position').array).toBe(positions); // the same arrays: not worked out again
+    // Planned no more: forgotten.
+    see.setPlanned([]);
+    expect(see.counts().faces).toBe(0);
+    // Gone: off and empty, so what the view asks after that (its places and parts emptied) draws nothing.
+    see.setPlanned([{ part: 'body', plane: { normal: [0, 0, 1], offset: 10 } }]);
+    see.dispose();
+    expect(see.isOn).toBe(false);
+    see.update([body]);
+    see.setPlanned([]);
+    see.update([body]);
+    expect(see.counts()).toMatchObject({ cuts: 0, connectors: 0, faces: 0, meshes: [] });
+    expect(see.overlay.visible).toBe(false);
   });
 });

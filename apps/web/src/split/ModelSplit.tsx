@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanEye, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut, type PlannedCut } from '@charm-studio/render';
@@ -126,8 +126,8 @@ function View() {
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
   // See inside: not on the plates, where the parts lie apart and there is nothing to plan.
   useEffect(() => view.current?.setSeeInside(seeInside && !laid), [seeInside, laid]);
-  // The cuts of Split it for me that are in the plan: flat ones by their plane, those along an edge by the line they follow.
-  const planned = useMemo((): PlannedCut[] => (plan ? plan.items.filter((i) => i.on).flatMap((i): PlannedCut[] => (i.plane && i.seam !== 'edge' ? [{ part: plan.part, plane: { normal: i.plane.normal, offset: dot(i.plane.point, i.plane.normal) } }] : i.edge ? [{ part: plan.part, loop: i.edge.loop }] : [])) : []), [plan?.part, plan?.items]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The cuts of Split it for me that are in the plan: flat ones by their plane, at the one place near its point; those along an edge by the line they follow.
+  const planned = useMemo((): PlannedCut[] => (plan ? plan.items.filter((i) => i.on).flatMap((i): PlannedCut[] => (i.plane && i.seam !== 'edge' ? [{ part: plan.part, plane: { normal: i.plane.normal, offset: dot(i.plane.point, i.plane.normal), point: i.plane.point } }] : i.edge ? [{ part: plan.part, loop: i.edge.loop }] : [])) : []), [plan?.part, plan?.items]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setPlanned(planned), [planned]);
   useEffect(() => view.current?.setPlane(selected, plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base]);
   useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }) }))), [places, kept, spots, marking]);
@@ -182,8 +182,8 @@ function Busy() {
 
 function ViewBar() {
   const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), seeInside = useModel((s) => s.seeInside), several = useModel((s) => s.now.parts.length > 1), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured);
-  // See inside works with one part too: a plan or a cut is set up on it before there are more.
-  if (onPlate && !coloured) return null;
+  // See inside works with one part too: a plan or a cut is set up on it before there are more. On the plates only Colour by part is left.
+  if (onPlate && !(several && coloured)) return null;
   return (
     <div className="model-bar">
       {several && !onPlate && <label className="apart">
@@ -191,7 +191,7 @@ function ViewBar() {
         <input type="range" min={0} max={100} step={1} value={Math.round(apart * 100)} aria-label="Move the parts apart" aria-valuetext={apart === 0 ? 'Together' : apart === 1 ? 'Fully apart' : `${Math.round(apart * 100)} percent apart`} data-testid="apart" onChange={(e) => useModel.setState({ apart: Number(e.target.value) / 100 })} />
         <span>Apart</span>
       </label>}
-      {!onPlate && <button type="button" className={`btn${seeInside ? ' on' : ''}`} aria-pressed={seeInside} title="Fade the model, to see the planned cuts (orange) and the pegs (blue-green) inside it. Plugs and bars inside the parts are not shown yet." data-testid="see-inside" onClick={() => useModel.setState({ seeInside: !seeInside })}><Eye aria-hidden /> See inside</button>}
+      {!onPlate && <button type="button" className={`btn${seeInside ? ' on' : ''}`} aria-pressed={seeInside} title="Fade the model, to see the planned cuts (orange) and the pegs (blue-green) inside it. Plugs and bars inside the parts are not shown yet." data-testid="see-inside" onClick={() => useModel.setState({ seeInside: !seeInside })}><ScanEye aria-hidden /> See inside</button>}
       {several && coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a colour of its own" data-testid="by-part" onClick={() => useModel.setState({ byPart: !byPart })}><Palette aria-hidden /> Colour by part</button>}
     </div>
   );

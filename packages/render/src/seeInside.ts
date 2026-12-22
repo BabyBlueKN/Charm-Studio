@@ -25,8 +25,13 @@ export interface SeeItem {
   cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   connector: boolean;
 }
-/** A cut the plan will make through a part, in the part's own place: flat along a plane (`normal`·p = `offset`), or along a `loop` on its skin. */
-export interface PlannedCut { part: string; plane?: { normal: Vec3; offset: number }; loop?: readonly Vec3[] }
+/**
+ * A cut the plan will make through a part, in the part's own place: flat along a plane (`normal`·p = `offset`) at the one place
+ * nearest `point` (where the plan cuts; without it every place the plane goes through), or along a `loop` on its skin.
+ */
+export interface PlannedCut { part: string; plane?: { normal: Vec3; offset: number; point?: Vec3 }; loop?: readonly Vec3[] }
+/** A cut face as worked out from a part's triangles: kept while the part and the cut stay the same, also while See inside is off. */
+type Face = ReturnType<typeof sectionOf>;
 
 interface Overlay { part: string; fill: THREE.Mesh | null; edge: THREE.LineSegments | THREE.LineLoop }
 
@@ -41,6 +46,8 @@ export class SeeInside {
   private planned: readonly PlannedCut[] = [];
   private readonly connectors = new Map<string, Overlay & { of: THREE.BufferGeometry }>();
   private readonly cuts = new Map<string, Overlay>();
+  /** Cut faces worked out, by `cutKey`: plain arrays, nothing on the graphics card. */
+  private readonly faces = new Map<string, Face>();
 
   constructor() {
     this.overlay.name = 'see-inside';
@@ -106,11 +113,13 @@ export class SeeInside {
       return item ? [[cutKey(c, item), { c, item }] as const] : [];
     }));
     for (const [k, o] of this.cuts) if (!wanted.has(k)) { this.free(o); this.cuts.delete(k); }
+    for (const k of this.faces.keys()) if (!wanted.has(k)) this.faces.delete(k);
     for (const [k, { c, item }] of wanted) {
       if (this.cuts.has(k)) continue;
       let o: Overlay | null = null;
       if (c.plane) {
-        const face = sectionOf([item.skin.geometry, item.cut.geometry], c.plane.normal, c.plane.offset);
+        let face = this.faces.get(k);
+        if (!face) this.faces.set(k, (face = sectionOf([item.skin.geometry, item.cut.geometry], c.plane.normal, c.plane.offset, c.plane.point)));
         if (face.edge.length) {
           const edgeGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(face.edge, 3));
           let fill: THREE.Mesh | null = null;
@@ -143,12 +152,17 @@ export class SeeInside {
   }
 
   /** What is drawn now, for tests and the dev hook. */
-  counts(): { cuts: number; connectors: number; meshes: THREE.Object3D[] } {
-    return { cuts: this.cuts.size, connectors: this.connectors.size, meshes: [...this.overlay.children] };
+  counts(): { cuts: number; connectors: number; meshes: THREE.Object3D[]; faces: number } {
+    return { cuts: this.cuts.size, connectors: this.connectors.size, meshes: [...this.overlay.children], faces: this.faces.size };
   }
 
   dispose(): void {
+    // Off and empty, so that nothing asked of it afterwards (the view's last calls as it goes) builds anything again.
+    this.on = false;
+    this.overlay.visible = false;
+    this.planned = [];
     this.drop();
+    this.faces.clear();
     this.items = [];
     this.overlay.removeFromParent();
   }
@@ -180,7 +194,7 @@ export class SeeInside {
   }
 }
 
-const cutKey = (c: PlannedCut, item: SeeItem): string => `${c.part}|${item.skin.geometry.uuid}|${c.plane ? `${c.plane.normal.join(',')}|${c.plane.offset}` : `loop|${c.loop?.flat().join(',') ?? ''}`}`;
+const cutKey = (c: PlannedCut, item: SeeItem): string => `${c.part}|${item.skin.geometry.uuid}|${c.plane ? `${c.plane.normal.join(',')}|${c.plane.offset}|${c.plane.point?.join(',') ?? ''}` : `loop|${c.loop?.flat().join(',') ?? ''}`}`;
 const overlayFill = (colour: string, opacity: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
 const overlayLine = (colour: string): THREE.LineBasicMaterial => new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: 1, depthTest: false, depthWrite: false });
 
@@ -190,72 +204,109 @@ type MeshLike = THREE.BufferGeometry | { positions: ArrayLike<number>; indices: 
  * Where a plane goes through closed triangle meshes: the face it cuts, as triangles, and its edge as pairs of points. The meshes are
  * taken together (a part's skin and its faces of cuts close each other), and points are joined where they meet within 0.01 µm.
  * Loops inside loops are holes. An edge that does not close is drawn, but nothing is filled inside it.
+ *
+ * `near`: only the one place there, as a plan cuts a part flat through the one place near its point (`pieceAt` in the mesh package):
+ * the outer loop, with its holes, that the point lies inside when seen along the plane (the innermost such), else the loop nearest it.
  */
-export function sectionOf(meshes: readonly MeshLike[], normal: Vec3, offset: number): { positions: Float32Array; indices: Uint32Array; edge: Float32Array } {
-  const len = Math.hypot(...normal) || 1, n = normal.map((v) => v / len) as [number, number, number], off = offset / len;
-  const points = new Map<string, [number, number, number]>(), ends = new Map<string, number[]>(), segments: [string, string][] = [], edge: number[] = [];
-  const key = (p: readonly number[]): string => `${Math.round(p[0]! * 1e5)},${Math.round(p[1]! * 1e5)},${Math.round(p[2]! * 1e5)}`;
+export function sectionOf(meshes: readonly MeshLike[], normal: Vec3, offset: number, near?: Vec3): { positions: Float32Array; indices: Uint32Array; edge: Float32Array } {
+  const len = Math.hypot(...normal) || 1, nx = normal[0] / len, ny = normal[1] / len, nz = normal[2] / len, off = offset / len;
+  const points = new Map<string, number[]>(), ends = new Map<string, number[]>(), segments: string[] = [], raw: number[] = [];
+  const hit = (pos: ArrayLike<number>, a: number, b: number, da: number, db: number): string => {
+    // Always from the same end, so that both triangles of an edge find the very same point.
+    let ax = pos[3 * a]!, ay = pos[3 * a + 1]!, az = pos[3 * a + 2]!, bx = pos[3 * b]!, by = pos[3 * b + 1]!, bz = pos[3 * b + 2]!;
+    if (ax > bx || (ax === bx && (ay > by || (ay === by && az > bz)))) {
+      [ax, ay, az, bx, by, bz] = [bx, by, bz, ax, ay, az];
+      [da, db] = [db, da];
+    }
+    const s = da / (da - db), x = ax + s * (bx - ax), y = ay + s * (by - ay), z = az + s * (bz - az), k = `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
+    if (!points.has(k)) points.set(k, [x, y, z]);
+    return k;
+  };
   for (const m of meshes) {
     const pos: ArrayLike<number> = 'positions' in m ? m.positions : (m.getAttribute('position')?.array ?? []), idx: ArrayLike<number> | null = 'positions' in m ? m.indices : (m.getIndex()?.array ?? null);
     const count = idx ? idx.length : pos.length / 3;
-    const at = (i: number): number => (idx ? idx[i]! : i), far = (v: number): number => {
-      const d = n[0] * pos[3 * v]! + n[1] * pos[3 * v + 1]! + n[2] * pos[3 * v + 2]! - off;
-      return Math.abs(d) < 1e-9 ? 1e-9 : d; // on the plane counts as above it, so that every edge is crossed once or not at all
+    const far = (v: number): number => {
+      const d = nx * pos[3 * v]! + ny * pos[3 * v + 1]! + nz * pos[3 * v + 2]! - off;
+      return d > -1e-9 && d < 1e-9 ? 1e-9 : d; // on the plane counts as above it, so that every edge is crossed once or not at all
     };
     for (let t = 0; t + 2 < count; t += 3) {
-      const vs = [at(t), at(t + 1), at(t + 2)], ds = vs.map(far), hits: string[] = [];
-      for (let k = 0; k < 3; k++) {
-        const a = vs[k]!, b = vs[(k + 1) % 3]!, da = ds[k]!, db = ds[(k + 1) % 3]!;
-        if (da > 0 === db > 0) continue;
-        // Always from the same end, so that both triangles of an edge find the very same point.
-        const A = [pos[3 * a]!, pos[3 * a + 1]!, pos[3 * a + 2]!], B = [pos[3 * b]!, pos[3 * b + 1]!, pos[3 * b + 2]!];
-        const swap = A[0]! > B[0]! || (A[0] === B[0] && (A[1]! > B[1]! || (A[1] === B[1] && A[2]! > B[2]!)));
-        const [P, Q, dp, dq] = swap ? [B, A, db, da] : [A, B, da, db], s = dp / (dp - dq);
-        const p: [number, number, number] = [P[0]! + s * (Q[0]! - P[0]!), P[1]! + s * (Q[1]! - P[1]!), P[2]! + s * (Q[2]! - P[2]!)], h = key(p);
-        if (!points.has(h)) points.set(h, p);
-        hits.push(h);
-      }
-      if (hits.length !== 2 || hits[0] === hits[1]) continue;
-      const [h0, h1] = hits as [string, string], i = segments.length;
-      segments.push([h0, h1]);
-      for (const h of hits) {
+      const a = idx ? idx[t]! : t, b = idx ? idx[t + 1]! : t + 1, c = idx ? idx[t + 2]! : t + 2, da = far(a), db = far(b), dc = far(c);
+      // A triangle is crossed on two of its sides or none: ab and bc, ab and ca, or bc and ca.
+      const ab = da > 0 !== db > 0, bc = db > 0 !== dc > 0;
+      if (!ab && !bc) continue;
+      const h0 = ab ? hit(pos, a, b, da, db) : hit(pos, b, c, db, dc), h1 = ab && bc ? hit(pos, b, c, db, dc) : hit(pos, c, a, dc, da);
+      if (h0 === h1) continue;
+      const i = segments.length / 2;
+      segments.push(h0, h1);
+      for (const h of [h0, h1]) {
         const list = ends.get(h);
         if (list) list.push(i); else ends.set(h, [i]);
       }
-      edge.push(...points.get(h0)!, ...points.get(h1)!);
+      raw.push(...points.get(h0)!, ...points.get(h1)!);
     }
   }
   // Join the pieces into loops.
-  const used = new Uint8Array(segments.length), loops: [number, number, number][][] = [];
-  for (let s0 = 0; s0 < segments.length; s0++) {
+  const used = new Uint8Array(segments.length / 2), loops: number[][][] = [];
+  for (let s0 = 0; s0 < used.length; s0++) {
     if (used[s0]) continue;
     used[s0] = 1;
-    const [start, first] = segments[s0]!, loop = [points.get(start)!];
-    let at = first, closed = false;
-    for (let guard = 0; guard <= segments.length; guard++) {
+    const start = segments[2 * s0]!, loop = [points.get(start)!];
+    let at = segments[2 * s0 + 1]!, closed = false;
+    for (let guard = 0; guard <= used.length; guard++) {
       if (at === start) { closed = true; break; }
       loop.push(points.get(at)!);
       const next = ends.get(at)!.find((j) => !used[j]);
       if (next === undefined) break;
       used[next] = 1;
-      const [a, b] = segments[next]!;
-      at = a === at ? b : a;
+      at = segments[2 * next] === at ? segments[2 * next + 1]! : segments[2 * next]!;
     }
     if (closed && loop.length >= 3) loops.push(loop);
   }
   // Flat on the plane, to tell holes from what is filled.
-  const N = new THREE.Vector3(...n), u = N.clone().cross(Math.abs(n[2]) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0)).normalize(), w = N.clone().cross(u);
-  const flat = loops.map((l) => l.map((p) => new THREE.Vector2(u.x * p[0] + u.y * p[1] + u.z * p[2], w.x * p[0] + w.y * p[1] + w.z * p[2])));
+  const N = new THREE.Vector3(nx, ny, nz), u = N.clone().cross(Math.abs(nz) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0)).normalize(), w = N.clone().cross(u);
+  const onPlane = (p: readonly number[]): THREE.Vector2 => new THREE.Vector2(u.x * p[0]! + u.y * p[1]! + u.z * p[2]!, w.x * p[0]! + w.y * p[1]! + w.z * p[2]!);
+  const flat = loops.map((l) => l.map(onPlane));
   const depth = flat.map((l, i) => flat.reduce((d, o, j) => d + (j !== i && inside(l[0]!, o) ? 1 : 0), 0));
-  const positions: number[] = [], indices: number[] = [];
-  flat.forEach((outer, i) => {
-    if (depth[i]! % 2) return;
-    const holes = flat.map((_, j) => j).filter((j) => depth[j] === depth[i]! + 1 && inside(flat[j]![0]!, outer));
-    const base = positions.length / 3;
-    for (const j of [i, ...holes]) for (const p of loops[j]!) positions.push(...p);
-    for (const f of THREE.ShapeUtils.triangulateShape(outer.slice(), holes.map((j) => flat[j]!.slice()))) indices.push(base + f[0]!, base + f[1]!, base + f[2]!);
-  });
-  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), edge: Float32Array.from(edge) };
+  const holesOf = (i: number): number[] => flat.map((_, j) => j).filter((j) => depth[j] === depth[i]! + 1 && inside(flat[j]![0]!, flat[i]!));
+  let outers = flat.map((_, i) => i).filter((i) => depth[i]! % 2 === 0);
+  if (near && loops.length) {
+    const q = onPlane(near), around = outers.filter((i) => inside(q, flat[i]!)).sort((a, b) => depth[b]! - depth[a]!);
+    // Inside none (on the rim, or in a hole): the loop nearest it, and the outer loop it belongs to.
+    const nearest = around[0] ?? (() => {
+      const j = flat.map((l, k) => [k, distanceTo(q, l)] as const).sort((a, b) => a[1] - b[1])[0]![0];
+      return depth[j]! % 2 === 0 ? j : outers.filter((i) => depth[i] === depth[j]! - 1 && inside(flat[j]![0]!, flat[i]!))[0] ?? j;
+    })();
+    outers = depth[nearest]! % 2 === 0 ? [nearest] : [];
+    if (!outers.length) return { positions: new Float32Array(), indices: new Uint32Array(), edge: Float32Array.from(loopEdges([loops[nearest]!])) };
+  }
+  const positions: number[] = [], indices: number[] = [], kept: number[][][] = [];
+  for (const i of outers) {
+    const holes = holesOf(i), base = positions.length / 3;
+    for (const j of [i, ...holes]) {
+      kept.push(loops[j]!);
+      for (const p of loops[j]!) positions.push(p[0]!, p[1]!, p[2]!);
+    }
+    for (const f of THREE.ShapeUtils.triangulateShape(flat[i]!.slice(), holes.map((j) => flat[j]!.slice()))) indices.push(base + f[0]!, base + f[1]!, base + f[2]!);
+  }
+  // With `near` only the edge of what is kept; else every crossing, open ends among them.
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), edge: Float32Array.from(near && loops.length ? loopEdges(kept) : raw) };
+}
+
+/** Closed loops as pairs of points. */
+function loopEdges(loops: readonly (readonly number[][])[]): number[] {
+  const out: number[] = [];
+  for (const l of loops) for (let i = 0; i < l.length; i++) out.push(...l[i]!, ...l[(i + 1) % l.length]!);
+  return out;
+}
+
+/** How far a point is from a closed line, on the plane. */
+function distanceTo(p: THREE.Vector2, loop: readonly THREE.Vector2[]): number {
+  let best = Infinity;
+  for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+    const a = loop[j]!, b = loop[i]!, dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y));
+  }
+  return best;
 }
 
 /** Whether a point lies inside a closed line, by how often a ray from it crosses the line. */

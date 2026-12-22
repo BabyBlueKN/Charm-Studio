@@ -247,14 +247,21 @@ export class PartsView {
       g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
       g.setIndex(new THREE.BufferAttribute(p.indices, 1));
       // Seen through the model: the place is inside it.
-      // With See inside, a place to be cut is a planned cut face like the others: orange.
-      const planned = this.see.isOn && p.chosen && !p.colour;
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: planned ? SEE_INSIDE.cut.colour : p.chosen ? (p.colour ?? CUT) : LEFT, transparent: true, opacity: planned ? SEE_INSIDE.cut.opacity : p.chosen ? 0.75 : 0.45, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthTest: false }));
       m.renderOrder = 3;
-      m.userData = { place: p.id };
+      m.userData = { place: p.id, chosen: p.chosen, colour: p.colour };
       this.places.add(m);
     }
+    this.tintPlaces(this.see.isOn);
     this.restyle();
+  }
+  /** The colour of each place: with See inside, a place to be cut is a planned cut face like the others, orange. */
+  private tintPlaces(seeInside: boolean): void {
+    for (const m of this.places.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]) {
+      const { chosen, colour } = m.userData as { chosen: boolean; colour?: string }, planned = seeInside && chosen && !colour;
+      m.material.color.set(planned ? SEE_INSIDE.cut.colour : chosen ? (colour ?? CUT) : LEFT);
+      m.material.opacity = planned ? SEE_INSIDE.cut.opacity : chosen ? 0.75 : 0.45;
+    }
   }
 
   /**
@@ -264,11 +271,11 @@ export class PartsView {
   setSeeInside(on: boolean): void {
     if (on === this.see.isOn) return;
     this.see.setOn(on);
-    this.setPlaces(this.placeList);
+    this.tintPlaces(on);
     cancelAnimationFrame(this.fading);
     const from = this.see.level, to = this.see.target, time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SEE_INSIDE.fadeMs, start = performance.now();
     const step = (now: number): void => {
-      const t = time ? Math.min(1, (now - start) / time) : 1;
+      const t = time ? Math.min(1, Math.max(0, (now - start) / time)) : 1;
       this.see.setLevel(from + (to - from) * t);
       this.draw();
       this.fading = t < 1 ? requestAnimationFrame(step) : 0;
@@ -452,6 +459,7 @@ export class PartsView {
     // Pictures show the model as it is, not faded.
     const level = this.see.level;
     this.see.setLevel(1);
+    this.tintPlaces(false); // and the places red, as they are without it
     for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
     try {
@@ -460,6 +468,7 @@ export class PartsView {
     } finally {
       for (const o of helpers) o.visible = true;
       this.see.setLevel(level);
+      this.tintPlaces(this.see.isOn);
       this.setLaid(laid);
       this.setApart(apart);
       Object.assign(this.camera, { near, far });
