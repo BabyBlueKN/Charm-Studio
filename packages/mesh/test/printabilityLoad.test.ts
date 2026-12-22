@@ -3,7 +3,7 @@
  * part has more than one body, `resting` puts every triangle that does not stand upright into every cell of a grid that its bounding
  * box touches. Measured in Node 22 on the cloud workspace (2026-12-21), 49,952 triangles: 0.4 to 0.5 s and about 26 MB more memory with
  * the long sides along x; 14 s and 1.1 GB turned 0.3 rad; 27 s and 2.9 GB turned 45° (0.27 s and 29 MB of that without `resting`).
- * The algorithm is not changed here; the case that is too slow for a test is skipped and reported in the W-62b change file.
+ * Since #180 `resting` puts a triangle only into the cells it covers, so the 45° case runs as a test too.
  */
 import { describe, expect, it } from 'vitest';
 import { printCheckDefaults } from '@charm-studio/defaults';
@@ -62,10 +62,11 @@ describe('printCheck on long thin triangles in two bodies', () => {
     expect(ms).toBeLessThan(10000);
   });
 
-  // Known slow (W-62b report): 27 s and 2.9 GB in Node 22, nearly all in `resting`. Turn it on once `resting` bins less.
-  it.skip('checks 50,000 triangles turned 45° in a few seconds at most', () => {
+  // Was 27 s and 2.9 GB in Node 22 (W-62b report), nearly all in `resting`; since #180 a triangle goes only into the cells it covers.
+  it('checks 50,000 triangles turned 45° in a few seconds at most', () => {
     const { r, ms } = timed(pair(3125, Math.PI / 4));
-    expect(r.ok).toBe(true);
+    expect(r).toMatchObject({ ok: true, issues: [] });
+    console.log(`printCheck, 49,952 long triangles at 45°, two bodies: ${Math.round(ms)} ms`);
     expect(ms).toBeLessThan(10000);
   });
 });
