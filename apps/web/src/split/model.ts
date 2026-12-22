@@ -191,7 +191,9 @@ function newDesk(): Desk {
     worker.terminate();
     fails(why);
   };
+  // A worker the browser stopped, or an answer it could not hand on: either way the model ends in words, not in waiting (CX-35g).
   worker.onerror = () => end(new Lost('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
+  worker.onmessageerror = () => end(new Lost('This model stopped: an answer of it could not be read. Close it and open it again.'));
   return { api: Comlink.wrap<ModelWorkerApi>(worker), lost, end };
 }
 /** For tests only: a worker given as it is, in place of one started for a file, so that what the app does with its answers can be tested. */
@@ -202,6 +204,40 @@ export function workerForTest(api: Partial<ModelWorkerApi>): void {
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
+/** The worker refused a step as too large for the browser, or its library is full (`roomFor`): said as it is, and nothing else is tried. */
+const TOO_LARGE = /too large to (split|divide|enhance)|used all the memory the browser gives/i;
+
+/**
+ * A step is being made or looked for: noted for this tab until it ends. When the page is closed meanwhile (by the browser, out of memory,
+ * or by a reload), the note is still there when the page is opened again, and that is said (CX-35g). `busyWith` counts the steps that
+ * run, so that the note stays until the last one ends.
+ */
+const WORKING = 'charm-studio:splitter-working';
+let busyWith = 0;
+function working(name: string | null): void {
+  busyWith = Math.max(0, busyWith + (name === null ? -1 : 1));
+  try {
+    if (name !== null) sessionStorage.setItem(WORKING, name);
+    else if (!busyWith) sessionStorage.removeItem(WORKING);
+  } catch { /* no storage: nothing to say later */ }
+}
+/** Read once as the page starts, before any step can note itself: what was being worked on when the page closed, if anything. */
+const closedOn = ((): string | null => {
+  try {
+    const name = sessionStorage.getItem(WORKING);
+    sessionStorage.removeItem(WORKING);
+    return name;
+  } catch {
+    return null;
+  }
+})();
+let closedSaid = false;
+/** What to say, once, when the page was closed or reloaded while a step of the Splitter was being made; else null. */
+export function closedWhileWorking(): string | null {
+  if (closedOn === null || closedSaid) return null;
+  closedSaid = true;
+  return `The page was closed or reloaded while the Splitter was working on “${closedOn}”. If the browser ran out of memory, try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. Everything before that step is kept.`;
+}
 /** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
 // The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
 const BROKEN = /unreachable|aborted\(|memory access out of bounds|table index is out of bounds|allocation failed|out of memory/i;
@@ -210,7 +246,7 @@ const fitsSomeWay = ([x, y, z]: Vec3, plate: PlateSize): boolean => [[x, y, z], 
 const fatal = (e: unknown): boolean => e instanceof Lost || (e instanceof Error && BROKEN.test(e.message));
 /** Nothing more can be done after this one. */
 const stops = (e: unknown): boolean => fatal(e) || (e instanceof Error && OUT_OF_MEMORY.test(e.message));
-const words = (e: unknown): string => (e instanceof Error ? (OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
+const words = (e: unknown): string => (e instanceof Error ? (!TOO_LARGE.test(e.message) && OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
 function fail(e: unknown): void {
   // After that the cutting library cannot be used again.
   if (fatal(e) && !(e instanceof Lost)) desk?.end(new Lost(`${words(e)} Close it and open it again.`));
@@ -279,7 +315,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made));
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
-      let made = false;
+      let made = false, refused: string | null = null;
       try {
         made = !(await make(step, 0));
       } catch (e) {
@@ -292,11 +328,13 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
           return giveUp();
         }
         console.warn('A kept cut could not be made again:', e);
+        // Refused as too large for the browser: that is said, with the steps before it made and all of them kept.
+        if (e instanceof Error && TOO_LARGE.test(e.message)) refused = e.message;
       }
       if (!mine()) return;
       if (!made) {
         remaking = 0;
-        set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
+        set({ busy: null, problem: refused ? `Cut ${i + 1} of ${r.cuts.length} was not made again: ${refused} The cuts before it are here; it and the ones after it stay stored with the model until you cut, undo or change its size.` : `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
         placeSoon();
         return layLater();
       }
@@ -621,18 +659,25 @@ function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promis
   choosingLine = choosingLine.then(async () => {
     if (!still()) return;
     set({ finding: proposal?.kind === 'colour' ? 'Grouping the colours...' : ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
+    working(get().name);
     try {
       const c = await ask(job);
       if (me === session && !c?.groups) ready = part;
       if (still()) set({ finding: null, ...(c ? { choice: c.groups || c.picks.length ? { limit: proposal?.limit ?? get().choice?.limit, ...c, part } : null } : {}) });
     } catch (e) {
       if (still()) set({ finding: null, problem: words(e), ...(proposal?.kind === 'colour' && { choosing: false }) });
+    } finally {
+      working(null);
     }
   });
 }
 
+/**
+ * Joints or colours to split the selected part at, for review. `most`: how many parts this split may make, counting what stays of the part;
+ * the parts the model has already do not count (CX-35g), so a colour split after arms and legs were split off still works.
+ */
 export function propose(kind: 'joints' | 'colour', most: number): void {
-  const s = get(), part = s.selected, limit = most - s.now.parts.length + 1;
+  const s = get(), part = s.selected, limit = most;
   if (!part || s.busy || !s.health?.ready || limit < 2) return;
   clearTimeout(looking);
   asked++;
@@ -1001,7 +1046,15 @@ let held: { session: number; at: number; made: number[] | undefined } | null = n
 let checkedBefore = true;
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
 /** `colours`, of a split by colour: for each mask of the step the colour parts it was made of, to name one that could not be cut. */
-async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
+async function make(...a: Parameters<typeof makeStep>): Promise<PlaceData[] | null> {
+  working(get().name);
+  try {
+    return await makeStep(...a);
+  } finally {
+    working(null);
+  }
+}
+async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));
@@ -1137,7 +1190,8 @@ export async function cutModel(): Promise<void> {
 }
 /**
  * Cuts all parts that are shown until everything fits the plate and no cut would save much support. Every cut is a step like one by
- * hand: it can be undone, and is made again when the model is opened.
+ * hand: it can be undone, and is made again when the model is opened. `most`: how many parts this split may make, as for a split at
+ * joints: at most `most - 1` cuts, each adding one part. The parts the model has already do not count against it (CX-35g).
  */
 export async function splitByItself(most: number, plate: PlateSize): Promise<void> {
   const s = get(), me = session;
@@ -1147,10 +1201,11 @@ export async function splitByItself(most: number, plate: PlateSize): Promise<voi
   cutting = me;
   const { widthMm, depthMm, heightMm } = plate, ideas = new Map<string, Awaited<ReturnType<ModelWorkerApi['suggest']>>>();
   let mine = s.now.parts.map((p) => p.key).filter((k) => !s.hidden.includes(k)), cuts = 0;
+  const end = s.now.parts.length + most - 1;
   set({ ...IDLE, splitting: 'on', busy: 'Looking for the best cut…' });
   const goesOn = (): boolean => me === session && get().splitting === 'on';
   try {
-    while (goesOn() && get().now.parts.length < most) {
+    while (goesOn() && get().now.parts.length < end) {
       for (const key of mine) {
         if (!ideas.has(key)) ideas.set(key, await ask((a) => a.suggest(key, { widthMm, depthMm, heightMm })));
         if (!goesOn()) break;
@@ -1592,7 +1647,8 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
       part = get().now.parts[0]!.key;
     }
     set({ busy: 'Finding the parts that print better on their own…' });
-    const allowed = Math.max(1, most - get().now.parts.length + 1);
+    // "Parts, at most" counts the parts this plan makes, not the parts there are already (CX-35g).
+    const allowed = most;
     const { items, straight, ...shown } = await ask((a) => a.plan(part, { widthMm: plate.widthMm, depthMm: plate.depthMm, heightMm: plate.heightMm }, allowed));
     if (me !== session) return;
     if (!items.length) {

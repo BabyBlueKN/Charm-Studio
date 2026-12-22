@@ -17,7 +17,7 @@ import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
-import { type CleanSplit, inlaysIn, painted, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -134,6 +134,26 @@ export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; 
 export interface SeamCutData extends CutData { piece: string; plane: Plane; down: Vec3; floorMm2: number; depthMm: number; seamOffMm: number }
 
 const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
+
+/** What helps when a split is too large: a straight cut, which is never refused, or a model with fewer triangles (not a smaller size). */
+const SMALLER = 'Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
+/** The library is full: only ending its worker gives the memory back, and closing the model does that. */
+export const FULL = 'The Splitter has used all the memory the browser gives it. Save your work, then close the model and open it again.';
+export type HeavyStep = keyof typeof splitterDefaults.memory.bytesPerTriangle | 'enhance';
+/**
+ * Refuses a step before it starts, in words, when the cutting library would need more memory than is safe in a browser: the page would
+ * close, or the library fail half way (CX-35g). `heldBytes`: what the library holds now; `triangles`: of the part. No solid lives from
+ * one step to the next, so a step reuses what the library holds and makes it larger only by what it needs beyond that (a split by
+ * colour done again, or a split at the joints after it, left the library as large as it was: worker.memory.test.ts). Enhance is
+ * refused only when the library is already full: it needs next to nothing of it.
+ */
+export function roomFor(heldBytes: number, triangles: number, step: HeavyStep): void {
+  const { mostBytes, bytesPerTriangle } = splitterDefaults.memory;
+  if (heldBytes > mostBytes) throw new Error(FULL);
+  if (step === 'enhance' || bytesPerTriangle[step] * triangles <= mostBytes) return;
+  throw new Error(`${step === 'colour' ? 'This model is too large to split by colour' : step === 'divide' ? 'This part is too large to divide' : 'This part is too large to split off this way'} in the browser. ${SMALLER}`);
+}
+
 const part = (key: string): Mesh => {
   const m = parts.get(key);
   if (!m) throw new Error('This part is no longer there.');
@@ -400,6 +420,20 @@ function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c
   });
 }
 
+/** The split of `cutOut`, once there is room for it. */
+async function splitPart(engine: Engine, key: string, mesh: Mesh, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+  const skipped: { index: number; why: string }[] = [];
+  const cut = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped, smoothSeam), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+  // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
+  const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
+  if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
+  const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
+  const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
+  const made = handOn(key, c?.parts ?? r.parts, c);
+  // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
+  return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+}
+
 const api = {
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
@@ -560,7 +594,7 @@ const api = {
   async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    const skipped: { index: number; why: string }[] = [];
+    roomFor(engineBytes(engine), mesh.indices.length / 3, Array.isArray(object) ? 'colour' : 'object');
     // Something small that lies in the surface, an eye or a mouth, is cut straight back to a flat back with a tapered seat (owner,
     // 2026-12-21): it prints face up on that back. Only for Automatic; whatever cannot be cut so is cut as before.
     // Only for a split made with cleanup 3 or later: one kept before is made again as it was then.
@@ -574,15 +608,7 @@ const api = {
       });
       return Comlink.transfer({ parts: made, blocked: false, unfilled: 0, failed: null }, made.flatMap(buffersOf));
     }
-    const cut = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped, smoothSeam), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
-    // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
-    const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
-    if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
-    const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
-    const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
-    const made = handOn(key, c?.parts ?? r.parts, c);
-    // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+    return splitPart(engine, key, mesh, object, deeper, limit, clean, smoothSeam, onStage);
   },
 
   /**
@@ -593,6 +619,7 @@ const api = {
   async divide(key: string, line: Vec3[], along: Vec3, kind: ConnectorKind, gapMm: number, sizes?: DivideSizes): Promise<ObjectCutData & { sizes: DivideSizes }> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
+    roomFor(engineBytes(engine), mesh.indices.length / 3, 'divide');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
     const used: DivideSizes = sizes ?? { endGapMm, aroundMm, widthsMm: [...widthsMm], overhangDeg, ...splitterDefaults.clean.sizes, insetsMm: [...splitterDefaults.clean.sizes.insetsMm] };
     // The kind and the room around it as chosen, whatever else the sizes say.
@@ -607,6 +634,7 @@ const api = {
   async enhance(key: string, sizes: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number; levels?: number }, others: string[]): Promise<{ part: PartData; before: number; after: number; levels: number }> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
+    roomFor(engineBytes(engine), mesh.indices.length / 3, 'enhance');
     const r = enhance(mesh, { ...sizes, maxTriangles: splitterDefaults.enhance.maxTriangles });
     if (!r.mesh && r.reason === 'unsafe') throw new Error('This part could not be enhanced without its surface folding or passing through itself, so nothing was changed. It may already be smooth enough, or have very thin places.');
     if (!r.mesh) throw new Error(`Enhancing would give this part ${r.after.toLocaleString('en')} triangles, more than the ${splitterDefaults.enhance.maxTriangles.toLocaleString('en')} it may have. Cut it into smaller parts first, then enhance each.`);
@@ -747,6 +775,11 @@ const api = {
     for (const m of room) parts.set(`${m.from}.1`, m.mesh);
     const d = dataOf(`${key}.1`), changed = room.map((m) => ({ from: m.from, part: dataOf(`${m.from}.1`), removedMm3: m.removedMm3 }));
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3, room: changed }, [...buffersOf(d), ...changed.flatMap((m) => buffersOf(m.part))]);
+  },
+
+  /** How many bytes the cutting library holds now: it never gets less while the worker lives. */
+  async memory(): Promise<number> {
+    return engineBytes(await ready());
   },
 
   forget(keys: string[]): void {

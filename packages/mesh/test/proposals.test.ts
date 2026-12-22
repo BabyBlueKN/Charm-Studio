@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, colourGroups, connect, cutColours, jointPicks, loadEngine, packChoice, regionTree, triangleArea, unpackChoice, type GroupNotes } from '../src/index';
+import { checkMesh, colourGroups, connect, cutColours, inRegion, jointPicks, loadEngine, packChoice, regionsAt, regionTree, triangleArea, unpackChoice, type GroupNotes } from '../src/index';
 import { sphere } from './shapes';
 
 function figure(n: number) {
@@ -20,6 +20,40 @@ it('estimates the head on a narrow neck and leaves a plain ball alone', () => {
   const m = figure(100), ball = connect(sphere(20));
   expect(jointPicks(m, regionTree(m), 2)).toHaveLength(1);
   expect(jointPicks(ball, regionTree(ball), 2)).toHaveLength(0);
+});
+
+/**
+ * A turtle: a low, wide shell, four legs out to the corners, and a flat, wide head sunk into the front of the shell with no neck. Only a
+ * low dome of the head shows: 44 mm wide, much less long. 41,000 triangles.
+ */
+async function turtle() {
+  const M = (await loadEngine()).Manifold;
+  let all = M.sphere(1, 96).scale([40, 50, 16]).add(M.sphere(1, 64).scale([22, 16, 8]).translate([0, -43, 4]));
+  for (const [x, y] of [[30, 30], [-30, 30], [30, -30], [-30, -30]] as const) {
+    all = all.add(M.cylinder(28, 6, 5, 32).rotate([0, 90, 0]).rotate([0, 0, (Math.atan2(y, x) * 180) / Math.PI]).translate([0.8 * x, 0.8 * y, -2]));
+  }
+  const g = all.refineToLength(1.5).getMesh();
+  return connect({ positions: Float32Array.from(g.vertProperties), indices: g.triVerts });
+}
+
+it('offers the four legs of a turtle, but not the top of its head, which is wider than long (CX-35g)', async () => {
+  const m = await turtle(), tree = regionTree(m), picks = jointPicks(m, tree, 8);
+  // Where each pick lies: the middle of its piece.
+  const middles = picks.map((p) => {
+    const sum = [0, 0, 0];
+    let n = 0;
+    inRegion(tree, regionsAt(tree, p.triangle).regions[p.step]!).forEach((yes, t) => {
+      if (!yes) return;
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) sum[j]! += m.positions[3 * m.indices[3 * t + k]! + j]!;
+      n += 3;
+    });
+    return sum.map((v) => v / n);
+  });
+  expect(middles).toHaveLength(4);
+  for (const [x, y] of middles as [number, number][]) {
+    expect(Math.abs(x)).toBeGreaterThan(30);
+    expect(Math.abs(y)).toBeGreaterThan(30);
+  }
 });
 
 it.each([2, 3])('makes %i closed parts from coloured bands', async (count) => {
