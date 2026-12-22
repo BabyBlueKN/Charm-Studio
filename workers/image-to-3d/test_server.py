@@ -216,7 +216,7 @@ class Gateway(unittest.TestCase):
         state = server.State(self.generator, TOKEN, 0, remove_pod=remove, exit=exits.append, tick=0.01, **settings)
         return state, exits
 
-    def test_an_idle_pod_retries_removal_then_stops_the_container(self):
+    def test_an_idle_pod_retries_removal_then_exits(self):
         tries = []
         state, exits = self.watcher(lambda: tries.append(1) or False)
         state.idle_seconds, state.last_seen = 0.01, time.monotonic() - 1
@@ -234,17 +234,29 @@ class Gateway(unittest.TestCase):
         time.sleep(0.5)
         self.assertEqual((len(tries), exits), (2, []))
 
-    def test_a_job_over_the_time_limit_fails_and_stops_the_container(self):
-        state, exits = self.watcher(lambda: True, job_minutes=0.001)  # 60 ms
+    def test_a_job_over_the_time_limit_fails_and_removes_the_pod_without_exiting(self):
+        tries = []
+        state, exits = self.watcher(lambda: tries.append(1) or len(tries) == 2, job_minutes=0.001)  # 60 ms
         state.jobs["c" * 32] = {"status": "working", "made": time.monotonic(), "began": time.monotonic()}
+        for _ in range(500):
+            if len(tries) >= 2:
+                break
+            time.sleep(0.01)
+        time.sleep(0.2)  # long enough for a wrong exit or a third try
+        self.assertEqual((len(tries), exits), (2, []))
+        self.assertEqual(state.jobs["c" * 32]["status"], "failed")
+        self.assertIn("too long", state.jobs["c" * 32]["error"])
+        self.assertFalse(state.busy())
+
+    def test_a_hung_job_exits_only_when_the_pod_cannot_be_removed(self):
+        tries = []
+        state, exits = self.watcher(lambda: tries.append(1) or False, job_minutes=0.001)
+        state.jobs["d" * 32] = {"status": "working", "made": time.monotonic(), "began": time.monotonic()}
         for _ in range(500):
             if exits:
                 break
             time.sleep(0.01)
-        self.assertEqual(exits, [3])
-        self.assertEqual(state.jobs["c" * 32]["status"], "failed")
-        self.assertIn("too long", state.jobs["c" * 32]["error"])
-        self.assertFalse(state.busy())
+        self.assertEqual((len(tries), exits), (server.REMOVE_TRIES, [3]))
 
     def test_idle_pod_removes_itself_but_not_while_busy(self):
         self.state.idle_seconds = 0.01
