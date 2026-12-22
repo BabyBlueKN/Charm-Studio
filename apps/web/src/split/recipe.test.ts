@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLEANUP as CLEANUP_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
-import { CLEANUP, cleanAsk, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, sameMade, sizeFromFile, splitStep, type CutStep } from './recipe';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { CLEANUP, cleanAsk, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -133,6 +134,29 @@ it('reads back pegs chosen by hand, by joint, and refuses what it does not under
   expect(jointKey('0.2', '0.1')).toBe('0.1|0.2');
   expect(readRecipe(structuredClone(r))).toEqual(r);
   for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
+});
+
+it('reads back a split with a flat seat as thick as it was made, and one from before without a seat', () => {
+  const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, seat: { thickMm: 1.2 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  // Whatever the thickness is now, the saved one is kept.
+  expect((readRecipe({ ...r, cuts: [{ ...step, seat: { thickMm: 3 } }] })!.cuts[0] as ObjectStep).seat).toEqual({ thickMm: 3 });
+  // Before: nothing about it, so no seat is made when it is made again.
+  const old = readRecipe({ ...r, cuts: [{ part: step.part, object: step.object, fill: step.fill, connector: step.connector }] })!;
+  expect('seat' in old.cuts[0]!).toBe(false);
+  for (const seat of [null, true, {}, { thickMm: 0 }, { thickMm: -1 }, { thickMm: 21 }, { thickMm: Number.NaN }, { thickMm: '1.2' }]) expect(readRecipe({ ...r, cuts: [{ ...step, seat }] })).toBeNull();
+  // A deeper cut is its own way: never with a seat.
+  expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper: { depthMm: 5, gapMm: 0.1 }, seat: { thickMm: 1.2 } }] })).toBeNull();
+  // Made again, it asks for the seat it was kept with, and with the cleanup it was kept with.
+  expect(cleanAsk({ ...step, cleanup: CLEANUP } as ObjectStep)).toEqual({ fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP, seatMm: 1.2 });
+  expect(cleanAsk({ part: '0', object: 'BQo=', cleanup: CLEANUP, seat: { thickMm: 1.2 } })).toEqual({ fill: false, kind: 'none', gapMm: splitterDefaults.pegs.gapMm, cleanup: CLEANUP, seatMm: 1.2 });
+  // A seat with an older cleanup, or none, was never made: it is refused, not made in a way no version made.
+  for (const cleanup of [undefined, 1, 2]) expect(readRecipe({ ...r, cuts: [{ ...step, cleanup }] })).toBeNull();
+  // A new split with a seat is kept with it, as thick as the wall around a peg hole, beside its cleanup and its seams.
+  const kept = splitStep('0', ['BQo=', 'BA=='], { fill: true, connector: 'auto', seat: true }, 0, 0.15, true);
+  expect(kept).toEqual({ part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, seat: { thickMm: splitterDefaults.pegs.wallMm }, smoothSeam: true });
+  expect(readRecipe(JSON.parse(JSON.stringify({ ...r, cuts: [kept] })))!.cuts[0]).toEqual(kept);
+  expect('seat' in splitStep('0', 'BQo=', { fill: true, connector: 'auto', seat: false }, 0, 0.15, true)).toBe(false);
 });
 
 // CX-35e review 1, finding 5: the cleanup after a split changed on 2026-12-20, and a split kept before has to be made again as it was.

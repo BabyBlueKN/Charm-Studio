@@ -13,7 +13,7 @@ import {
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
-import { CONNECTORS, DIVIDE_CONNECTORS, LINE_MOST, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
+import { CONNECTORS, LINE_MOST, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -307,20 +307,22 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
 ];
 
 /** The switch for filling and connecting after a split, and the connector to give. */
-function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: ConnectorChoice; blocked: boolean; onChange: (on: boolean, kind: ConnectorChoice) => void }) {
+function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; kind: ConnectorChoice; seat: boolean; blocked: boolean; onChange: (on: boolean, kind: ConnectorChoice, seat: boolean) => void }) {
   const L = useLengths(), gap = useModel((s) => s.pegs.gapMm);
   return (
     <>
-      <label className="check"><input type="checkbox" checked={on} disabled={blocked} data-testid="clean-on" onChange={(e) => onChange(e.target.checked, kind)} /> Fill and connect after splitting</label>
+      <label className="check"><input type="checkbox" checked={on} disabled={blocked} data-testid="clean-on" onChange={(e) => onChange(e.target.checked, kind, seat)} /> Fill and connect after splitting</label>
       {on && (
         <>
           <label className="field long-choice">
             <span>Connector</span>
-            <select value={kind} disabled={blocked} data-testid="clean-connector" onChange={(e) => onChange(on, e.target.value as ConnectorChoice)}>
+            <select value={kind} disabled={blocked} data-testid="clean-connector" onChange={(e) => onChange(on, e.target.value as ConnectorChoice, seat)}>
               {CONNECTORS.map((k) => <option key={k} value={k}>{CONNECTOR_NAMES[k]}</option>)}
             </select>
           </label>
           <p className="hint">Both parts get their hidden sides filled, so the seam stays tight, and each object gets a connector it can stand on while it prints. The fit is loose, to be glued: it uses the room around a peg, {L.len(gap, 2)}, set under Pegs, and has not been print-tested yet.</p>
+          <label className="check"><input type="checkbox" checked={seat} disabled={blocked} data-testid="clean-seat" onChange={(e) => onChange(on, kind, e.target.checked)} /> Flat seat under thin parts</label>
+          <p className="hint">Where possible, thin patches get a flat underside to help them lie flat for printing. Not print-tested yet.</p>
         </>
       )}
     </>
@@ -374,8 +376,8 @@ function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: numb
 
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
-  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector });
-  const cleanAsk = clean.on ? { fill: true, connector: clean.kind } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} blocked={blocked} onChange={(on, kind) => setClean({ on, kind })} />;
+  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector, seat: splitterDefaults.clean.seat });
+  const cleanAsk = clean.on ? { fill: true, connector: clean.kind, seat: clean.seat } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
   const [smoothSeams, setSmoothSeams] = useState<boolean>(splitterDefaults.clean.smoothSeam);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -469,7 +471,7 @@ function CutSection() {
               <label className="field long-choice">
                 <span>Connector</span>
                 <select value={dividing.kind} disabled={blocked} data-testid="divide-connector" onChange={(e) => divideWith(e.target.value as ConnectorChoice)}>
-                  {DIVIDE_CONNECTORS.map((k) => <option key={k} value={k}>{CONNECTOR_NAMES[k]}</option>)}
+                  {CONNECTORS.map((k) => <option key={k} value={k}>{CONNECTOR_NAMES[k]}</option>)}
                 </select>
               </label>
               <button type="button" className="btn" disabled={blocked} data-testid="divide-stop" onClick={() => startDivide(null)}>Cancel</button>

@@ -133,7 +133,7 @@ export interface ModelState {
   /** The parts that Split it for me would cut, to be looked at and changed first. Nothing is cut until it is confirmed. */
   plan: PlanState | null;
 }
-export interface PlanItem extends PlanItemData { on: boolean; connector: ConnectorChoice }
+export interface PlanItem extends PlanItemData { on: boolean; connector: ConnectorChoice | 'seat' }
 export interface PlanState {
   part: string;
   items: PlanItem[];
@@ -695,7 +695,7 @@ export function cancelModel(): void {
  * object a connector, with the gap of the pegs; then it takes no more of the inside than it needs. `smoothSeam`: of a split by colour, the
  * seams follow a smooth line through each painted edge; kept with the step, so it is made again the same.
  */
-export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice }, smoothSeam: boolean = splitterDefaults.clean.smoothSeam): Promise<void> {
+export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice; seat?: boolean }, smoothSeam: boolean = splitterDefaults.clean.smoothSeam): Promise<void> {
   const s = get(), me = session;
   if (!s.choice || s.busy || s.finding) return;
   const { part } = s.choice, picks = picksNow();
@@ -1015,7 +1015,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     const r = await ask((a) => ('divide' in step
       ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes)
       : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage))));
-    const { parts, blocked, unfilled, failed, skipped } = r;
+    const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
     safer = 'safer' in r && r.safer === true;
     // A divide is kept with the sizes its connector was made with, so it is made again the same.
@@ -1023,7 +1023,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
     if (clean && 'divide' in step && clean.kind === 'none') said = 'The part is in two pieces.';
     else if (clean) {
-      said = cleanWords(parts.filter((p) => p.chosen).map((p) => p.clean), clean.fill, clean.kind !== 'none', unfilled ?? 0, failed ?? null);
+      said = cleanWords(parts.filter((p) => p.chosen).map((p) => p.clean), clean.fill, clean.kind !== 'none', unfilled ?? 0, failed ?? null, seated ?? 0);
       warn = !!failed;
     }
     if (skipped?.length) {
@@ -1802,7 +1802,7 @@ export async function cutPlan(most?: number): Promise<void> {
           continue;
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
-        const tries: Pick<Extract<CutStep, { object: unknown }>, 'fill' | 'connector'>[] = item.connector === 'none' ? [{ fill: true, connector: { kind: 'none', gapMm } }, {}] : [{ fill: true, connector: { kind: item.connector, gapMm } }, { fill: true, connector: { kind: 'none', gapMm } }, {}];
+        const tries: Pick<Extract<CutStep, { object: unknown }>, 'fill' | 'connector'>[] = item.connector === 'none' ? [{ fill: true, connector: { kind: 'none', gapMm } }, {}] : [{ fill: true, connector: { kind: item.connector === 'seat' ? 'auto' : item.connector, gapMm } }, { fill: true, connector: { kind: 'none', gapMm } }, {}];
         let last: unknown = null, cut = false;
         for (const more of tries) {
           try {

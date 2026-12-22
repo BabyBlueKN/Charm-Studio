@@ -245,10 +245,9 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   console.log(`eye split by colour, connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
-  // Painted on, it lies in the surface: it gets a seat with slanted walls, a thick back and a flat end, and stands on that face up.
-  await expect(line).toHaveText('Tapered seat · stands on it with no support');
-  await expect(toasts).toContainText('The object got a tapered seat to stand on.');
-  await expect(toasts).not.toContainText('left as cut');
+  await expect(line).toHaveText(/^Plug · /);
+  // Painted on, it lies in the surface: it gets a flat seat to lie on (or, where none can be made, stays as it was cut).
+  await expect(toasts).toContainText(/lies in the surface, so it (got a flat seat to lie on|was left as cut)\./);
   const eye = (await saved(page)).map(stlVolume).sort((a, b) => a - b);
   for (const f of await saved(page)) expect(closed(f)).toBe(true);
   // As cut, the eye is a skin about 0.2 thick, some 3 mm3. With its seat, over 3 mm deep in the middle, it is well over 20.

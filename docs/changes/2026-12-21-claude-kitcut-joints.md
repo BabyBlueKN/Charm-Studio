@@ -65,7 +65,7 @@ Owner rule: a recessed channel is always deeper than the male end that goes into
 
 ### Review of PR 177: replay, peg layout, names and the plan view, 2026-12-21
 
-- Cleanup version 3: inlays and tapered seats are made only for a split kept with cleanup 3 or later (`seatsIn`). A split kept with cleanup 2 replays as it was, a plug with no seat.
+- Cleanup version 4 (after PR 186 took 3 for the flat seat): Automatic cuts an eye or a mouth as an inlay only for a split kept with cleanup 4 or later (`inlaysIn`), and new pegs are laid out as from layout 2. A split kept with cleanup 1, 2 or 3 replays as it was. The tapered seat that `cleanSplit` gave what lies in the surface is gone: PR 186's flat seat does that job, and `packages/mesh/src/seat.ts` is removed. The inlay keeps its 45° taper.
 - Peg layout 2: one large peg in a flat joint and the joints held by a ring belong to layout 2. A recipe kept before keeps layout 1 and its small pegs. A recipe with a peg shape, pegs set per joint or layout 2 is written as version 2, which main refuses rather than reading it wrong.
 - Which way the figure faces comes from its eyes (a pair of small areas side by side in the upper half, facing the same way), else from its shape (`findLimbs`). Left and right of limbs, eyes and mouth are named as the figure sees them, in `apps/web/src/split/figure.ts`.
 - The plan view on each click: neighbours and the unpacked choices are kept per part, the arrays are typed, and the edit is laid on once. Moved to `apps/web/src/split/planShape.ts`.
@@ -237,7 +237,7 @@ Measured on the private turtle figure at 150 mm (393 778 triangles), cut for rea
 
 ### Review of PR 177, 2026-12-21 (Windows, headless)
 
-- Replay: a cleanup-2 auto step makes a plug with no seat and replays the same; cleanup 3 makes the seat (`seat.test.ts`).
+- Replay: `cleanSplit.ts` is main's (PR 186) unchanged except `CLEANUP = 4`, so main's replay tests of cleanup 1, 2 and 3 hold (`seat.test.ts`, `cleanSplit.test.ts`). Inlays only from cleanup 4: `inlaysIn` false for 1 to 3, true for 4 and for a new split (`inlay.test.ts`). The page's `CLEANUP` is 4 and matches the geometry's (`recipe.test.ts`).
 - Pegs: layout 1 lays out a flat joint with 2 small pegs, as before; layout 2 with 1 large peg over 6 mm; a ring under layout 1 keeps its held joint. Recipes: version 2 and `layout` read back, version 3 refused (`pegs.test.ts`, `recipe.test.ts`, 49 passed).
 - Names: a head with two eyes and a mouth, facing −y, +x, +y and a slant: the front is found within 10° from the eyes, and the eyes, mouth, left arm and right leg are named right every time; no front without a pair (`figure.test.ts`, 5 passed).
 - Plan view at 401,408 triangles, 9 parts: 697 ms the first time, 68 ms a click (was 820 to 1,021 ms a click, measured on the old code on the same sheet). The test allows 750 ms (`planShape.test.ts`).

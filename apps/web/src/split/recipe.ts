@@ -16,24 +16,26 @@ export interface ObjectStep {
   fill?: boolean;
   /** The connector each object gets, with the room around it. Missing: none. */
   connector?: { kind: ConnectorChoice; gapMm: number };
+  /** Objects that lie in the surface get a flat seat, this thick at their thinnest edge (`cleanSplit`). Missing in recipes from before: none. */
+  seat?: { thickMm: number };
   /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
-   * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill` or `connector`.
+   * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill`, `connector` or `seat`.
    */
   cleanup?: number;
   /** Of a split by colour (a list in `object`): the seams follow a smooth line, not the steps of the triangles. Missing in recipes from before: not smooth. */
   smoothSeam?: boolean;
 }
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
-export const CLEANUP = 3;
+export const CLEANUP = 4;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number } | null {
-  if (step.fill === undefined && !step.connector) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1 };
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number } | null {
+  if (step.fill === undefined && !step.connector && !step.seat) return null;
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }) };
 }
-export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'seat', 'none'] as const;
-/** What Divide in two can put across its new face: a tapered seat is for what lies in the surface, not for a cut straight across. */
-export const DIVIDE_CONNECTORS = CONNECTORS.filter((k) => k !== 'seat');
+/** What a saved seat may be, whatever the settings are now, mm. */
+const SEAT_RANGE_MM = [0.2, 20] as const;
+export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
 /** The most points a line drawn across a part may have: the drawing keeps no more, and a saved step with more is damaged. */
 export const LINE_MOST = 2000;
 export type ConnectorChoice = (typeof CONNECTORS)[number];
@@ -119,13 +121,13 @@ export const sameMade = (made: readonly number[], volumesMm3: readonly number[])
 export const madeOtherwise = (step: CutStep, volumesMm3: readonly number[], safer: boolean, checked: boolean): boolean => (step.made ? !sameMade(step.made, volumesMm3) : !checked && safer);
 /**
  * The step of a split as it is kept. A split by colour (a list of masks) is never deeper: it is filled and connected, or as cut.
- * `clean`: fill and connector as asked; `depthMm`: of one object, how much of the inside goes along.
+ * `clean`: fill, connector and flat seat as asked; `depthMm`: of one object, how much of the inside goes along.
  */
-export function splitStep(part: string, object: string | string[], clean: { fill: boolean; connector: ConnectorChoice } | undefined, depthMm: number, gapMm: number, smoothSeam: boolean): ObjectStep {
+export function splitStep(part: string, object: string | string[], clean: { fill: boolean; connector: ConnectorChoice; seat?: boolean } | undefined, depthMm: number, gapMm: number, smoothSeam: boolean): ObjectStep {
   const colours = Array.isArray(object);
   return {
     part, object,
-    ...(clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm }, cleanup: CLEANUP } : depthMm > 0 && !colours ? { deeper: { depthMm, gapMm } } : {}),
+    ...(clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm }, cleanup: CLEANUP, ...(clean.seat && { seat: { thickMm: splitterDefaults.pegs.wallMm } }) } : depthMm > 0 && !colours ? { deeper: { depthMm, gapMm } } : {}),
     ...(colours && { smoothSeam }),
   };
 }
@@ -151,9 +153,11 @@ export function readRecipe(raw: unknown): Recipe | null {
   const [gapLeast, gapMost] = splitterDefaults.pegs.gapRangeMm;
   const clean = (c: ObjectStep): boolean => (c.fill === undefined || typeof c.fill === 'boolean')
     && (c.connector === undefined || ((CONNECTORS as readonly unknown[]).includes(c.connector?.kind) && Number.isFinite(c.connector.gapMm) && c.connector.gapMm >= gapLeast && c.connector.gapMm <= gapMost))
-    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined)) // a deeper cut is its own way: never with these
+    // A seat came with cleanup 3: one with an older cleanup was never made, and would mix the ways of two versions.
+    && (c.seat === undefined || (Number.isFinite(c.seat?.thickMm) && c.seat.thickMm >= SEAT_RANGE_MM[0] && c.seat.thickMm <= SEAT_RANGE_MM[1] && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 3))
+    && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined && c.seat === undefined)) // a deeper cut is its own way: never with these
     // A cleanup this version does not know was written by a newer one: it could not be made again the same.
-    && (c.cleanup === undefined || (Number.isInteger(c.cleanup) && c.cleanup >= 1 && c.cleanup <= CLEANUP && (c.fill !== undefined || c.connector !== undefined)));
+    && (c.cleanup === undefined || (Number.isInteger(c.cleanup) && c.cleanup >= 1 && c.cleanup <= CLEANUP && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined)));
   const object = (c: ObjectStep): boolean => {
     // A split made on a lighter copy (a trial that was taken out) cannot be made again the same: the steps after it would land elsewhere.
     if (!clean(c) || 'lighter' in c) return false;
@@ -195,7 +199,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     // Seen along the cut, the line must go somewhere: points that all lie on one another are no line.
     const l = Math.hypot(...d.along), w = d.along.map((v) => v / l), flat = d.line.map((q) => q.map((v, k) => v - w[k]! * (q[0]! * w[0]! + q[1]! * w[1]! + q[2]! * w[2]!)));
     if (!flat.some((q) => Math.hypot(q[0]! - flat[0]![0]!, q[1]! - flat[0]![1]!, q[2]! - flat[0]![2]!) > 1e-6)) return false;
-    return (DIVIDE_CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
+    return (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
   };
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
   const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;

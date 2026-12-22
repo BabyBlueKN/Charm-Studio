@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutInlay, loadEngine, pegParts, MeshError, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { CLEANUP, checkMesh, connect, cutInlay, inlaysIn, loadEngine, pegParts, MeshError, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import { TriTree } from '../src/tree';
 
 const D = splitterDefaults, sizes = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm };
@@ -182,5 +182,16 @@ describe('an inlay: something small in the surface, cut straight back', () => {
     const { part } = eye();
     expect(() => cutInlay(engine, part, pick(part, 40).map((v, t) => Number(v || mid(part, t)[1] > -15)), sizes)).toThrowError(MeshError);
     expect(() => cutInlay(engine, part, new Uint8Array(part.indices.length / 3), sizes)).toThrowError(/Choose something/);
+  });
+});
+
+// Lead review of PR 177, finding 1 (after PR 186, the flat seat, took cleanup 3): inlays come with cleanup 4, and a split kept with
+// cleanup 1, 2 or 3 is made again as it was, without one.
+describe('inlays by cleanup', () => {
+  it('are cut only for a split kept with cleanup 4 or later, and a new split is kept with 4', () => {
+    expect(CLEANUP).toBe(4);
+    expect([1, 2, 3].map(inlaysIn)).toEqual([false, false, false]);
+    expect(inlaysIn(4)).toBe(true);
+    expect(inlaysIn(undefined)).toBe(true);
   });
 });

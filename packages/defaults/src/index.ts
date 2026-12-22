@@ -119,11 +119,17 @@ export const splitterDefaults = {
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
   /**
    * After every Split off: what was hidden is filled, and each object gets a connector that it can also stand on (owner S7, S8). `connector`:
-   * 'auto' chooses from its shape (a tapered seat for what lies in the surface, else plug, rectangles or peg). Connector sizes start from the peg gap (`pegs.gapMm`), the strip of
+   * 'auto' chooses from its shape (plug, rectangles or peg). Connector sizes start from the peg gap (`pegs.gapMm`), the strip of
    * `repair.aroundMm`, the widths of `pegs.widthsMm` and the overhang of `wayUp`. NOT TESTED: nothing has been printed with them yet.
    */
   clean: {
-    fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none',
+    fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none',
+    /**
+     * A flat seat (owner, 2026-12-20): an object that lies in the surface like a skin gets a flat face where it meets the rest, so it has
+     * a printable thickness and can lie flat, and a connector fits. It is as thick at its thinnest edge as the wall around a peg hole
+     * (`pegs.wallMm`), and the rest keeps a wall that thick beside it. NOT TESTED in print.
+     */
+    seat: true,
     /**
      * A split by colour cuts along a smooth line through each painted edge, not along the steps of its triangles ("Smooth seams between
      * colours", on for a new split; CX-35e). Kept with the step. NOT TESTED in print.
@@ -137,18 +143,6 @@ export const splitterDefaults = {
      */
     sizes: {
       ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] as readonly number[],
-      /**
-       * The tapered seat of a part that lies in the surface, such as an eye or an area of colour (owner, 2026-12-20 and 2026-12-21). From
-       * the finished edge its side walls lean in by `wallDeg` from upright, for `taperMm` below the lowest point of its face; then, where
-       * the body has room, straight down for `deepMm` as a plug, else a flat end there. With less room the slanted walls are shorter, but
-       * the middle of the part is never thinner than `leastMm`. Where the edge lies higher, as on a part that follows a curve of the
-       * body, the walls are steeper, so the end is flat all over and the part is thicker there. The flat end is at least `endShare` of
-       * the face and `endMm2`, so the part stands on it face up. `flat`: Automatic gives a seat first to what rises and falls by less
-       * than this times the size of its face (a round patch on a ball is under 0.3; half a ball standing out is 0.56); anything else
-       * gets one only when its shape gave it no other connector. The two touch for `ledgeMm` along the edge; further in the hole is
-       * wider by the gap of the pegs. NOT TESTED in print: every one of these sizes is a first guess.
-       */
-      seat: { wallDeg: 45, taperMm: 2, leastMm: 1.2, endShare: 0.25, endMm2: 4, flat: 0.5 },
     },
     /**
      * Split by colour, before the cut. `part`: a patch smaller than `leastMm2`, or narrower than `widthMm` on average, is too small to print
@@ -267,7 +261,7 @@ export const splitterDefaults = {
    * body stays behind that floor, and the slant of the hole stands back from that of the plug by the gap of the pegs as well.
    * NOT TESTED in print.
    */
-  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4 },
+  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4, /** The plan suggests an inlay for what rises and falls by less than this times the size of its face. */ flat: 0.5 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
