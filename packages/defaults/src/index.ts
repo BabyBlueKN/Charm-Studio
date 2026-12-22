@@ -313,7 +313,7 @@ export const splitterDefaults = {
    * Where it stands was checked by slicing; that the colours come out clean is NOT TESTED in print.
    */
   purge: {
-    volumeMm3: 25, sizes: { small: 12, normal: 25, large: 45 }, deepMm: 12, slender: 8, roomMm: 4, beyondMm: 3, spreadLayers: 1, foot: { layers: 3, wideMm: 3 }, gramsPerCm3: 1.24, carryShare: 0.3,
+    volumeMm3: 45, sizes: { normal: 45, medium: 25, small: 12 }, deepMm: 15, slender: 8, roomMm: 4, beyondMm: 3, spreadLayers: 1, flatDeg: 35, shells: { top: 5, bottom: 3 }, foot: { layers: 3, wideMm: 3 }, gramsPerCm3: 1.24, carryShare: 0.3,
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
   },

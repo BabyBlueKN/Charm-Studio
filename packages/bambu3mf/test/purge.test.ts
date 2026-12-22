@@ -119,6 +119,21 @@ describe('a figure printed one part after another', () => {
       expect(read(r.bytes).cfg).not.toContain('Purge piece');
     }
   });
+  it('is one block on every layer, also above a place that is no longer used', () => {
+    // Three filaments low down, the first and the third further up: the place between them must not leave a gap.
+    const piece = purgePiece(part([{ at: [0, 0, 0, 8, 10, 60] }, { at: [8, 0, 0, 16, 10, 20], filament: 2 }, { at: [16, 0, 0, 24, 10, 60], filament: 3 }]), LAYER, R)!;
+    for (const z of [10.1, 30.1, 50.1]) {
+      const spans = piece.parts.map((p) => p.mesh.positions as ArrayLike<number>).filter((p) => p[2]! < z && p[14]! > z).map((p) => [p[0]!, p[3]!]).sort((a, b) => a[0]! - b[0]!);
+      expect(spans.length).toBe(z < 20 ? 3 : 2);
+      spans.slice(1).forEach((s, i) => expect(s[0]).toBeCloseTo(spans[i]![1]!, 6));
+    }
+  });
+  it('leaves a part that is alone on its plate to the prime tower', () => {
+    const r = make([two('Body', 30)], { inTurn: true });
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    expect(r.turns).toMatchObject({ plates: 0, pieces: 0, purgeMm3: 0 });
+    expect(read(r.bytes).cfg).not.toContain('by object');
+  });
   it('says which part has no room for its piece', () => {
     const r = make([two('Wide', 235)], { inTurn: true });
     expect(r.ok).toBe(false);

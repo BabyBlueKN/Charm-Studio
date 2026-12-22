@@ -6,7 +6,7 @@ import { arrange, makeSetup, plateGeometry, printerById, resolvePreset, toWorld,
 import { modelingDefaults, printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot } from '@charm-studio/document';
 import { planPrint, type ObjectFeatures } from '@charm-studio/printopt';
-import { buildBambuProject, type BambuExportResult, type PartMesh } from './project';
+import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type PurgePiece } from './purge';
 import { MOST_PAINTED, type PartInput } from './writer';
 
@@ -127,8 +127,20 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
           const out = sizes.filter((s) => s.w > area.x1 - area.x0 || s.d > area.y1 - area.y0).map((s) => parts[s.i]!.name);
           return fail(`${out.join(', ')} ${out.length === 1 ? 'does' : 'do'} not fit on the plate of the ${model.name} together with the purge piece. Save it layer by layer, or cut ${out.length === 1 ? 'it' : 'them'} smaller first.`);
         }
+        // A part alone on its plate prints by layer anyway: Bambu Studio's own tower wastes less there, when it finds room.
+        const lone = (k: number): boolean => placed.filter((m) => m.plate === k).length === 1, tower = TOWER_RESERVE_MM + 2 * TOWER_CLEARANCE_MM + 8;
         for (const m of placed) {
-          const s = sizes.find((v) => v.id === m.id)!, p = parts[s.i]!, k = first + m.plate, { min } = boxes[s.i]!, [wx, wy] = toWorld(geometry, k, area.x0 + m.x - s.x0, area.y0 + m.y - s.y0), by = [wx - min[0], wy - min[1], 0];
+          const s = sizes.find((v) => v.id === m.id)!, p = parts[s.i]!, k = first + m.plate, { min, max } = boxes[s.i]!, own = lone(m.plate) && (max[1] - min[1] + tower <= area.y1 - area.y0 || max[0] - min[0] + tower <= area.x1 - area.x0);
+          if (own) {
+            const [x, y] = toWorld(geometry, k, area.x0, area.y0), to = [x - min[0], y - min[1], 0];
+            plateOf.set(m.id, k);
+            order.push(m.id);
+            plates[k] = usedBy[s.i]!;
+            meshes.set(m.id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => v + to[j % 3]!), ...painted(p) });
+            pieces.delete(s.i);
+            continue;
+          }
+          const [wx, wy] = toWorld(geometry, k, area.x0 + m.x - s.x0, area.y0 + m.y - s.y0), by = [wx - min[0], wy - min[1], 0];
           plateOf.set(m.id, k);
           turns.add(k);
           order.push(m.id);

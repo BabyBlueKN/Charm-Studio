@@ -4,7 +4,8 @@
  *
  * Where it stands decides that. Bambu Studio counts every separate area of a layer at one point of its outline, joins the two nearest ends again
  * and again until one chain is left, and starts at the end that was joined last; of two areas alone it starts with the one further back.
- * So the piece stands further from the part than the longest step within the part, on every layer with a change, and reaches further back.
+ * So the piece stands further from the part than the longest step within the part, and where the part is one area, all of it stands behind that
+ * area: which point of an outline counts is not known.
  * Read from its public source, then checked by slicing (tools/bambu/purge-piece-test.ts); its code is not used here.
  */
 import type { Config, Mesh, PartInput } from './writer';
@@ -18,10 +19,14 @@ export interface PurgeRules {
   slender: number;
   /** Least room to the part, mm. */
   roomMm: number;
-  /** How much further than the longest step within the part, and how far it reaches behind the part when it stands beside it. */
+  /** How much further than the longest step within the part, and how far behind the part when it stands beside it. */
   beyondMm: number;
   /** Layers above and below a painted area that may be printed in its colour too. */
   spreadLayers: number;
+  /** A painted face flatter than this keeps its colour through the solid layers below it, or above it when it faces down, degrees. */
+  flatDeg: number;
+  /** Those solid layers. */
+  shells: { top: number; bottom: number };
   /** The first layers reach this much further out on every side. */
   foot: { layers: number; wideMm: number };
   /** Settings of the places that take the first plastic, and of those that only carry one above. */
@@ -62,7 +67,7 @@ export function longestStep(points: readonly Point[]): number {
 const SPOTS: readonly Point[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 /** Outlines smaller than this are not printed, mm². */
 const LEAST_MM2 = 0.1;
-const MOST_AREAS = 60;
+const MOST_AREAS = 200;
 
 /** The separate areas of a cut at height `z`: for each, its outermost point towards each of `SPOTS`. Holes are not counted. */
 function areasAt(z: number, p: ArrayLike<number>, t: ArrayLike<number>, triangles: readonly number[]): Point[][] {
@@ -119,23 +124,27 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
     y0 = Math.min(y0, p[i + 1]!); y1 = Math.max(y1, p[i + 1]!);
     top = Math.max(top, p[i + 2]!);
   }
-  const layers = Math.max(1, Math.round(top / layerMm)), uses = Array.from({ length: layers }, () => new Set<number>()), crossing: number[][] = Array.from({ length: layers }, () => []);
+  const layers = Math.max(1, Math.round(top / layerMm)), uses = Array.from({ length: layers }, () => new Set<number>()), crossing: number[][] = Array.from({ length: layers }, () => []), flat = Math.cos((r.flatDeg * Math.PI) / 180);
   for (let q = 0; q < n; q++) {
     const z = [0, 1, 2].map((k) => p[3 * t[3 * q + k]! + 2]!), lo = Math.min(...z), hi = Math.max(...z), f = paint?.[q] || part.filament;
     // What ends on the border of two layers belongs to the lower one.
     const b = Math.min(layers - 1, Math.max(0, Math.ceil(hi / layerMm - 1e-6) - 1)), a = Math.min(b, Math.max(0, Math.floor(lo / layerMm + 1e-6)));
     for (let k = a; k <= b; k++) crossing[k]!.push(q);
-    for (let k = Math.max(0, a - r.spreadLayers); k <= Math.min(layers - 1, b + r.spreadLayers); k++) uses[k]!.add(f);
+    const u = [0, 1, 2].map((k) => p[3 * t[3 * q + 1]! + k]! - p[3 * t[3 * q]! + k]!), v = [0, 1, 2].map((k) => p[3 * t[3 * q + 2]! + k]! - p[3 * t[3 * q]! + k]!);
+    const up = u[0]! * v[1]! - u[1]! * v[0]!, long = Math.hypot(up, u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!) || 1;
+    const below = up / long > flat ? r.shells.top : r.spreadLayers, above = -up / long > flat ? r.shells.bottom : r.spreadLayers;
+    for (let k = Math.max(0, a - below); k <= Math.min(layers - 1, b + above); k++) uses[k]!.add(f);
   }
   let last = -1, changes = 0;
   uses.forEach((s, k) => { if (s.size > 1) { last = k; changes += s.size - 1; } });
   if (last < 0) return null;
 
   // How far it must stand behind the part, or beside it, for every layer with a change.
-  let back = y1 + r.roomMm, left = x0 - r.roomMm, right = x1 + r.roomMm;
+  let back = y1 + r.roomMm, left = x0 - r.roomMm, right = x1 + r.roomMm, front = -Infinity;
   for (let k = 0; k <= last; k++) {
     if (uses[k]!.size < 2) continue;
     const areas = areasAt((k + 0.5) * layerMm, p, t, crossing[k]!);
+    if (areas.length === 1) front = Math.max(front, areas[0]![2]![1]);
     if (areas.length < 2 || areas.length > MOST_AREAS) continue;
     const step = Math.max(...SPOTS.map((_, s) => longestStep(areas.map((a) => a[s]!)))) + r.beyondMm;
     back = Math.max(back, Math.max(...areas.map((a) => a[2]![1])) + step);
@@ -156,6 +165,8 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
     held.push([...place]);
   }
   const count = place.length, tops = Array.from({ length: count }, (_, c) => held.reduce((m, h, k) => (h[c] != null && uses[k]!.size > 1 ? k : m), -1));
+  // The highest side by side: a gap above a lower one would make two areas of the piece, and the part would be joined last.
+  const across = tops.map((_, c) => c).sort((a, b) => tops[b]! - tops[a]! || a - b);
   for (let k = 0; k <= last; k++) for (let c = 0; c < count; c++) {
     if (k > tops[c]!) continue;
     // Without a change on this layer, and in a place nobody uses, it only carries what comes above.
@@ -169,7 +180,7 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
   }
 
   // Never so thin that a tall one tips over.
-  const wide = Math.max(r.volumeMm3 / layerMm / r.deepMm, ((last + 1) * layerMm) / r.slender / count), width = count * wide, mid = (x0 + x1) / 2, end = y1 + r.beyondMm;
+  const wide = Math.max(r.volumeMm3 / layerMm / r.deepMm, ((last + 1) * layerMm) / r.slender / count), width = count * wide, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + r.deepMm);
   // A rim around the first layers, in a filament the part uses there too.
   const F = r.foot.wideMm, foot = Math.min(r.foot.layers, last + 1), base: { from: number; to: number; filament: number }[] = [];
   for (let k = 0; k < foot; k++) {
@@ -185,7 +196,7 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
   const ring = (from: number, to: number): Mesh[] => [[-F, -F, width + F, 0], [-F, r.deepMm, width + F, r.deepMm + F], [-F, 0, 0, r.deepMm], [width, 0, width + F, r.deepMm]]
     .map(([a, b, c, d]) => box(at.x + a!, at.y + b!, from * layerMm, at.x + c!, at.y + d!, to * layerMm));
   return {
-    parts: [...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))), ...cells.map((c) => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: box(at.x + c.c * wide, at.y, c.from * layerMm, at.x + (c.c + 1) * wide, at.y + r.deepMm, c.to * layerMm) }))],
+    parts: [...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))), ...cells.map((c) => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: box(at.x + across.indexOf(c.c) * wide, at.y, c.from * layerMm, at.x + (across.indexOf(c.c) + 1) * wide, at.y + r.deepMm, c.to * layerMm) }))],
     x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + r.deepMm + F, topMm: (last + 1) * layerMm, changes,
   };
 }

@@ -63,13 +63,13 @@ function ProjectSave({ catalog, plan, left, most }: { catalog: BambuCatalog; pla
             <label className="field long-choice">
               <span>Purge piece</span>
               <select value={order} data-testid="project-purge" onChange={(e) => chooseOrder(e.target.value as Order)}>
-                <option value="small">Small, uses less filament</option>
-                <option value="normal">Normal</option>
-                <option value="large">Large, for light colours next to dark ones</option>
+                <option value="normal">Normal, like a prime tower</option>
+                <option value="medium">Medium</option>
+                <option value="small">Small, uses least filament</option>
               </select>
             </label>
           )}
-          <p className="hint" data-testid="project-order-hint">{inTurn ? 'Bambu Studio leaves out its prime tower when parts are printed one after another. So each part with several colours gets a block next to it that takes the first plastic after every change. In Bambu Studio, move the two together, and throw the block away afterwards. One part on each plate uses less filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This changes filament the fewest times, but if one part fails, all of them do.'}</p>
+          <p className="hint" data-testid="project-order-hint">{inTurn ? 'Bambu Studio makes no prime tower then. So each part gets a block next to it that takes the first plastic after every colour change. Throw the block away afterwards. All parts together uses the least filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This changes filament the fewest times, but if one part fails, all of them do.'}</p>
         </>
       )}
       <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void save()}><Download aria-hidden /> Save the project</button>

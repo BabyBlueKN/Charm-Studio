@@ -17,9 +17,9 @@ import { excludedRects, placePrimeTower, sharedBed, type Rect } from './tower';
  * (rib walls, purge volume, height); measured in its G-code for 20–26 mm tall cookie sets: 47 × 45
  * and 51 × 49 mm on the A1 (prime_tower_width 35), 44 × 43 mm on the X2D (width 60).
  */
-const TOWER_RESERVE_MM = 60;
+export const TOWER_RESERVE_MM = 60;
 const TOWER_AUTO_BRIM_MM = 8;
-const TOWER_CLEARANCE_MM = 3;
+export const TOWER_CLEARANCE_MM = 3;
 
 export { BAMBU_STUDIO_VERSION };
 
