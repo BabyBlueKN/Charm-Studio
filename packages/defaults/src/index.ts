@@ -212,6 +212,27 @@ export const primitiveDefaults = {
 } as const;
 
 /**
+ * Printability check (W-62a, `printCheck` in packages/mesh): where a part prints badly without support, as it stands. Starting
+ * values for an advisory estimate on the mesh. Not compared with a slicer and NOT TESTED in print.
+ */
+export const printCheckDefaults = {
+  /** Leaning over more than this from upright needs support: the common 45° rule of thumb for FDM. */
+  overhangDeg: 45,
+  /** Leaning over this far or more is nearly flat and prints only as a bridge: lead default (W-62a, 80°). */
+  flatDeg: 80,
+  /** Slices that look for islands: the usual 0.2 mm layer (lead default). */
+  layerMm: 0.2,
+  /** A longer bridge may sag: about 10 mm is the span commonly quoted as safe. */
+  bridgeWarnMm: 10,
+  /** A longer bridge sags: lead default (W-62a). */
+  bridgeMaxMm: 25,
+  /** Smaller islands, flat patches and overhangs are specks and are not listed: lead default, a first guess. */
+  minIslandMm2: 0.5,
+  /** What lies this near to the lowest point lies on the plate: the same as Way up (packages/mesh/src/wayUp.ts). */
+  onPlateMm: 0.15,
+} as const;
+
+/**
  * Cookie preview (display only, never exported): the dough cut by the cutter and pressed by the
  * stamp. Visual values, not manufacturing dimensions.
  */
