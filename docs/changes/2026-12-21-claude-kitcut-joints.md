@@ -67,6 +67,7 @@ Owner rule: a recessed channel is always deeper than the male end that goes into
 
 - Cleanup version 4 (after PR 186 took 3 for the flat seat): Automatic cuts an eye or a mouth as an inlay only for a split kept with cleanup 4 or later (`inlaysIn`), and new pegs are laid out as from layout 2. A split kept with cleanup 1, 2 or 3 replays as it was. The tapered seat that `cleanSplit` gave what lies in the surface is gone: PR 186's flat seat does that job, and `packages/mesh/src/seat.ts` is removed. The inlay keeps its 45° taper.
 - Peg layout 2: one large peg in a flat joint and the joints held by a ring belong to layout 2. A recipe kept before keeps layout 1 and its small pegs. A recipe with a peg shape, pegs set per joint or layout 2 is written as version 2, which main refuses rather than reading it wrong.
+- A recipe with pegs of layout 2 beside a part split off with cleanup 1, 2 or 3 is refused (`recipeProblem`), and the toast says why in plain words: no version makes that mix, so the file was joined from two or changed by hand.
 - Which way the figure faces comes from its eyes (a pair of small areas side by side in the upper half, facing the same way), else from its shape (`findLimbs`). Left and right of limbs, eyes and mouth are named as the figure sees them, in `apps/web/src/split/figure.ts`.
 - The plan view on each click: neighbours and the unpacked choices are kept per part, the arrays are typed, and the edit is laid on once. Moved to `apps/web/src/split/planShape.ts`.
 
@@ -249,3 +250,4 @@ Measured on the private turtle figure at 150 mm (393 778 triangles), cut for rea
 - Eye inlay: seated, no peg, parts unchanged; by hand one 3 mm peg that leaves the eye's face whole.
 - `pegs`, `inlay`, `curveCut`, `seat`, `cleanSplit`: 66 passed; `hollow`, `object`: 24 passed. No test left marked to fail.
 - Browser test "review joints and colours before splitting the balls, undo each batch once": kept as it is, with more time rather than a lighter model, so it still checks the two batches of real cuts. The test allows 240 s and each of its three waits for the split parts 90 s (was 30 s). It took 44.8 s alone and timed out at 30 s once under the full run's load; 44.0 s alone with the new limits.
+- Mixed recipe: pegs of layout 2 with a split at cleanup 1 (or none said), 2 or 3 is refused with its reason; with cleanup 4 it is read; layout 1 beside cleanup 2, and cuts not filled or connected, are read as before (`recipe.test.ts`, 44 passed in `apps/web/src/split`).

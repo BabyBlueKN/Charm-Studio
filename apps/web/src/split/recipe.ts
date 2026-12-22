@@ -144,9 +144,21 @@ export const defaultRecipe = (o: Opened): Recipe => {
 export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tallMm - defaultRecipe(o).tallMm) < 1e-6 && defaultRecipe(o).tallMm !== splitterDefaults.height.usualMm;
 
 /** A recipe as it was kept, or null when any of it cannot be understood: a newer version may have written it. Never a part of it without saying so. */
+/**
+ * The plain reason a recipe that can otherwise be read is refused, or null. Pegs laid out as from layout 2 came with cleanup 4: a split
+ * kept with an older cleanup beside them was never made by any version, so the file was mixed or changed by hand (lead review of PR 177).
+ */
+export function recipeProblem(raw: unknown): string | null {
+  const r = raw as { pegs?: { layout?: unknown }; cuts?: unknown } | null;
+  if (!r || typeof r !== 'object' || !Array.isArray(r.cuts) || !(typeof r.pegs?.layout === 'number' && r.pegs.layout >= 2)) return null;
+  const older = (r.cuts as { fill?: unknown; connector?: unknown; seat?: unknown; cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined) ? (typeof c.cleanup === 'number' ? c.cleanup : 1) : null)).filter((n): n is number => n !== null && n < 4);
+  return older.length ? `Its pegs are laid out in the newer way (layout ${r.pegs.layout}), which comes with cleanup 4, but a part was split off with cleanup ${Math.min(...older)}. No version makes that mix, so the file was probably joined from two or changed by hand.` : null;
+}
+
 export function readRecipe(raw: unknown): Recipe | null {
   const r = raw as Recipe | null, vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n));
   if (!r || (r.version !== 1 && r.version !== 2) || !(r.tallMm > 0) || !Number.isInteger(r.turns) || !Array.isArray(r.cuts)) return null;
+  if (recipeProblem(raw)) return null;
   const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
   const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
   const mask = (v: unknown): boolean => typeof v === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(v);

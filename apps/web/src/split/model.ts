@@ -13,7 +13,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, madeOf, madeOtherwise, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, madeOf, madeOtherwise, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, cutUnits, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -235,7 +235,8 @@ export async function openKeptModel(id: string): Promise<void> {
   }
   if (!kept) return toast('This model is no longer on this computer.', 'warning');
   const { data } = kept, recipe = readRecipe(kept.recipe);
-  if (!recipe) toast('The cuts of this model cannot be read, perhaps because a newer version made them. It opens without them as a new copy; the one in your list stays as it is.', 'warning', 10_000);
+  const problem = recipe ? null : recipeProblem(kept.recipe);
+  if (!recipe) toast(`The cuts of this model cannot be read, ${problem ? `because they do not fit together. ${problem}` : 'perhaps because a newer version made them.'} It opens without them as a new copy; the one in your list stays as it is.`, 'warning', 10_000);
   await load(kept.fileName, kept.card.name, () => Promise.resolve(data), recipe && id, recipe);
 }
 
