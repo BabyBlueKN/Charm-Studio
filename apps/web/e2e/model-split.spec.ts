@@ -409,6 +409,126 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
   await expect.poll(() => height(null)).toBe(0);
 });
 
+// CX-35e review 2, finding 4: a kept cut that gives other parts than it was kept with (a newer version cuts more carefully) is made,
+// and the cuts after it, which were made for the parts as they were, are not.
+test('a kept cut that comes out differently holds back the cuts after it, and they stay stored', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await cutFlat(page, 3);
+  await page.waitForTimeout(500);
+  /** The kept cuts; `first`: other volumes for what the first one made, as if it had come out otherwise then. */
+  const kept = (first: number[] | null) => page.evaluate((first) => new Promise<{ made?: number[] }[]>((done, fail) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => fail(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('recipes', 'readwrite'), all = tx.objectStore('recipes').getAll();
+      all.onsuccess = () => {
+        const k = all.result[0] as { recipe: { cuts: { made?: number[] }[] } };
+        if (first) { k.recipe.cuts[0]!.made = first; tx.objectStore('recipes').put(k); }
+        tx.oncomplete = () => { r.result.close(); done(k.recipe.cuts); };
+      };
+    };
+  }), first);
+  // Each cut is kept with the volumes of the parts it made.
+  const cuts = await kept(null);
+  expect(cuts).toHaveLength(2);
+  expect(cuts.map((c) => c.made?.length)).toEqual([2, 2]);
+  expect(cuts[0]!.made!.every((v) => v > 0)).toBe(true);
+  const parts = page.getByTestId('model-part'), problem = page.getByTestId('model-problem');
+  const again = async () => {
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByTestId('kept-model').click();
+  };
+  // As they are, they are made again: three parts and nothing to say.
+  await again();
+  await expect(parts).toHaveCount(3);
+  await expect(problem).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await kept(null)).toEqual(cuts);
+  // The first one kept with other parts than it gives now.
+  const other = [cuts[0]!.made![0]! * 1.5, cuts[0]!.made![1]! * 0.5];
+  await kept(other);
+  await again();
+  await expect(problem).toContainText('Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut or undoing removes it.');
+  await expect(parts).toHaveCount(2);
+  await page.waitForTimeout(500);
+  const after = await kept(null);
+  expect(after).toHaveLength(2);
+  expect(after[0]!.made).toEqual(other);
+  // The same the next time, as long as the cut after it waits.
+  await again();
+  await expect(problem).toContainText('Cut 1 of 2 came out differently');
+  await expect(parts).toHaveCount(2);
+  // CX-35e review 3, finding 1: a new cut takes the place of the one that waited. From then on the first cut is kept as it comes
+  // out now: opened again there is nothing to say, and the new cut is there.
+  await cutFlat(page, 3);
+  await expect(problem).toHaveCount(0);
+  await page.waitForTimeout(500);
+  const fresh = await kept(null);
+  expect(fresh).toHaveLength(2);
+  expect(fresh[0]!.made).toEqual(cuts[0]!.made);
+  await again();
+  await expect(parts).toHaveCount(3);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await expect(problem).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await kept(null)).toEqual(fresh);
+  // Held back once more, and undone this time: the cut that came out differently goes, and so does the one that waited.
+  await kept(other);
+  await again();
+  await expect(problem).toContainText('Cut 1 of 2 came out differently');
+  await expect(parts).toHaveCount(2);
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(0);
+  await expect(problem).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await kept(null)).toEqual([]);
+  await again();
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await expect(parts).toHaveCount(0);
+  await expect(problem).toHaveCount(0);
+  // And cut again after that, it is kept and opens as any other.
+  await cutFlat(page, 2);
+  await again();
+  await expect(parts).toHaveCount(2);
+  await expect(problem).toHaveCount(0);
+  // A recipe from before, kept without what its cuts made: made again in full it is kept with that right away.
+  await page.waitForTimeout(500);
+  const whole = () => page.evaluate(() => new Promise<{ checked?: number; cuts: { made?: number[] }[] }>((done, fail) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => fail(r.error);
+    r.onsuccess = () => {
+      const all = r.result.transaction('recipes').objectStore('recipes').getAll();
+      all.onsuccess = () => { r.result.close(); done((all.result[0] as { recipe: { checked?: number; cuts: { made?: number[] }[] } }).recipe); };
+    };
+  }));
+  const now = await whole();
+  expect(now.checked).toBe(1);
+  expect(now.cuts.map((c) => c.made?.length)).toEqual([2]);
+  await page.evaluate(() => new Promise<void>((done, fail) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => fail(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('recipes', 'readwrite'), all = tx.objectStore('recipes').getAll();
+      all.onsuccess = () => {
+        const k = all.result[0] as { recipe: { checked?: number; cuts: { made?: number[] }[] } };
+        delete k.recipe.checked;
+        for (const c of k.recipe.cuts) delete c.made;
+        tx.objectStore('recipes').put(k);
+        tx.oncomplete = () => { r.result.close(); done(); };
+      };
+    };
+  }));
+  expect((await whole()).cuts[0]!.made).toBeUndefined();
+  await again();
+  await expect(parts).toHaveCount(2);
+  await expect(problem).toHaveCount(0);
+  await expect.poll(whole).toEqual(now);
+});
+
 /** A blue ball of radius 50 with a red one of 20 half sunk in its top and a green one in its right side, as one closed surface. */
 function ballsObj(): string {
   const m = sphere(1, 80), v: string[] = [], f: string[] = [], bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
@@ -1172,6 +1292,16 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await on.click();
     await expect(page.getByTestId('link-state')).toContainText('Connected');
     expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ model: 'Balls', canBeCut: true, hasColours: true, stepsToUndo: 0 });
+    // CX-35e review 2, finding 1: while the user looks at a split by colour, nothing is split off from here: that kept a step with
+    // a depth that could not be read back, and named the rest.
+    await page.getByTestId('auto-colour').click();
+    await expect(page.getByTestId('colour-part')).toHaveCount(3);
+    expect(await step('split_off', { deeperMm: 5, name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by colour') });
+    expect(await step('split_off', { name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by colour') });
+    await expect(page.getByTestId('model-part')).toHaveCount(0);
+    expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ stepsToUndo: 0 });
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByTestId('colour-part')).toHaveCount(0);
     // No picture before the user says so.
     expect(await ask('splitter_views')).toMatchObject({ ok: false, text: expect.stringContaining('has not allowed pictures') });
     expect(await ask('splitter_save')).toMatchObject({ ok: false });
@@ -1268,9 +1398,20 @@ test('review joints and colours before splitting the balls, undo each batch once
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(3);
   await expect(parts).toHaveCount(0);
-  // Filling and connecting stay on, as they are for everyone: the parts still have to be closed.
+  // Filling and connecting stay on, as they are for everyone: the parts still have to be closed. So do smooth seams between the colours,
+  // and the split keeps that it was made with them.
+  await expect(page.getByTestId('smooth-seams')).toBeChecked();
+  await expect(page.getByLabel('Smooth seams between colours')).toBeVisible();
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(3);
+  const keptSteps = (): Promise<{ smoothSeam?: boolean; object?: unknown }[]> => page.evaluate(() => new Promise((done) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onsuccess = () => {
+      const all = r.result.transaction('recipes').objectStore('recipes').getAll();
+      all.onsuccess = () => { r.result.close(); done((all.result as { recipe: { cuts: { smoothSeam?: boolean; object?: unknown }[] } }[])[0]!.recipe.cuts); };
+    };
+  }));
+  await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(true);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
   const files = Object.values(unzipSync(readFileSync(await download.path())));
   expect(files).toHaveLength(3);
@@ -1295,8 +1436,11 @@ test('review joints and colours before splitting the balls, undo each batch once
   await page.getByTestId('choose-stop').click();
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(2);
+  // Switched off: the seams follow the triangles, as before, and that is kept too.
+  await page.getByTestId('smooth-seams').uncheck();
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(2);
+  await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(false);
   await expect(page.getByTestId('auto-joints')).toBeDisabled();
   await expect(page.getByTestId('auto-colour')).toBeDisabled();
 });
