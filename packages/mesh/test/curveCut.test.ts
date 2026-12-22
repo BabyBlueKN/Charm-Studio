@@ -352,3 +352,53 @@ describe('a cut along a rim that goes on outward through its groove', () => {
     expect(() => cutAlongLoop(engine, model, rim(), CURVE_CUT_SIZES, [0, 0, 1], true, { ...GROOVE, farShare: 0.01 })).toThrow(/cannot follow/);
   });
 });
+
+describe('what a cut along a loop no longer gives up for', () => {
+  it('leaves a speck away that the wider recess cuts loose, and refuses a larger piece', () => {
+    // A round post on a block. From below a bore ends just under the floor of the post's plug, with a stub hanging in it from its end:
+    // the recess, 1 mm deeper than the plug, takes the end of the bore away and leaves the tip of the stub on nothing.
+    const sizes = { ...CURVE_CUT_SIZES, gapMm: 1, endGapMm: 1 }, loop = Array.from({ length: 72 }, (_, i): Vec3 => [10 * Math.cos((i * Math.PI) / 36), 10 * Math.sin((i * Math.PI) / 36), 0]);
+    const model = (stub: number, floor: number) => {
+      const M = engine.Manifold, solid = M.union([M.cube([60, 60, 20], true).translate([0, 0, -10]), M.cylinder(20, 10, 10, 96)]);
+      if (!stub) return meshOf(solid.refineToLength(1.5));
+      const bore = M.cylinder(floor - 0.5 + 25, 1.5, 1.5, 32).translate([0, 0, -25]).subtract(M.cube([stub, stub, 0.8], true).translate([0, 0, floor - 0.5 - 0.4]));
+      return meshOf(solid.subtract(bore).refineToLength(1.5));
+    };
+    const cut = (mesh: ReturnType<typeof model>) => cutAlongLoop(engine, mesh, loop, sizes, [0, 0, 1], true), floor = cut(model(0, 0)).plane.point[2];
+    const made = cut(model(0.3, floor));
+    expect(made.gates.passed).toBe(true);
+    for (const part of made.parts) expect(checkMesh(engine, part.mesh)).toMatchObject({ ready: true, shells: 1 });
+    expect(() => cut(model(0.8, floor))).toThrow('could not be made deeper');
+  }, 60_000);
+
+  it('cuts a shell off along its rim where a part cut off before left a small hole in the floor, and refuses a large one', () => {
+    const whole = cutAlongLoop(engine, twoBalls(false), rim(), CURVE_CUT_SIZES, [0, 0, 1], true, GROOVE), floor = whole.plane.point[2];
+    const bored = (radius: number) => {
+      const M = engine.Manifold, m = twoBalls(false), solid = new M(new engine.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }));
+      const made = meshOf(solid.subtract(M.cylinder(floor + 1 + 60, radius, radius, 48).translate([5, 0, -60]))), { positions: p, indices: x } = made;
+      // Its walls are the face of an earlier cut, as those of the pocket of a tail are, and no skin.
+      const inBore = (t: number): boolean => [0, 1, 2].every((k) => Math.hypot(p[3 * x[3 * t + k]!]! - 5, p[3 * x[3 * t + k]! + 1]!) < radius + 1e-3);
+      return { ...made, source: made.source.map((v, t) => (inBore(t) ? -1 : v)) };
+    };
+    // 2 mm: about 0.5 % of the floor. 5 mm: about 3 %.
+    const cut = cutAlongLoop(engine, bored(2), rim(), CURVE_CUT_SIZES, [0, 0, 1], true, GROOVE);
+    expect(cut.gates.passed).toBe(true);
+    expect(cut.seamOffMm).toBeLessThan(1);
+    for (const part of cut.parts) expect(checkMesh(engine, part.mesh)).toMatchObject({ ready: true, shells: 1 });
+    expect(() => cutAlongLoop(engine, bored(5), rim(), CURVE_CUT_SIZES, [0, 0, 1], true, GROOVE)).toThrow('too thin behind this loop');
+  }, 60_000);
+
+  it('gives a piece behind an uneven edge a peg square to its flat floor, whichever part comes first', () => {
+    // Round a post, the loop runs level but for one side, where it climbs: the wall is higher there and leans the face as a whole.
+    const post = meshOf(engine.Manifold.cylinder(60, 14, 14, 96, true).refineToLength(1.5));
+    const loop = Array.from({ length: 120 }, (_, i): Vec3 => { const a = (2 * Math.PI * i) / 120; return [14 * Math.cos(a), 14 * Math.sin(a), 6 * Math.max(0, Math.cos(a)) ** 2]; });
+    const cut = cutAlongLoop(engine, post, loop, CURVE_CUT_SIZES, [0, 0, 1], true), parts = cut.parts.map((q) => q.mesh), off = (way: Vec3): number => 1 - Math.abs(way[2]);
+    const [now] = pegParts(engine, parts, splitterDefaults.pegs).joints, [turned] = pegParts(engine, [...parts].reverse(), splitterDefaults.pegs).joints, [before] = pegParts(engine, parts, splitterDefaults.pegs, [], { layout: 2 }).joints;
+    expect(now!.pegs).toHaveLength(1);
+    expect(off(now!.pegs[0]!.way)).toBeLessThan(1e-6);
+    expect(turned!.pegs[0]!.widthMm).toBe(now!.pegs[0]!.widthMm);
+    expect(off(turned!.pegs[0]!.way)).toBeLessThan(1e-6);
+    // A model kept with layout 2 keeps the peg it had.
+    expect(off(before!.pegs[0]!.way)).toBeGreaterThan(1e-4);
+  }, 60_000);
+});

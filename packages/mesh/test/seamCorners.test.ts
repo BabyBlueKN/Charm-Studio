@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { cutAlongLoop, hitOn, loadEngine, SEAM_SIZES, seamSkin, seamThrough, type Engine, type Seam, type SeamSkin, type TriMesh, type Vec3 } from '../src';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { cutAlongLoop, hitOn, loadEngine, pegParts, SEAM_SIZES, seamSkin, seamThrough, type Engine, type Seam, type SeamSkin, type TriMesh, type Vec3 } from '../src';
 import { sphere } from './shapes';
 
 let engine: Engine;
@@ -106,7 +107,7 @@ describe('corners of a seam drawn dot by dot', () => {
       const on = (x: number, z: number, side: 1 | -1): Vec3 => [x, side * (thick / 2) * Math.sqrt(1 - (x / 9) ** 2 - ((z - 26) / 14) ** 2), z];
       const seam = seamThrough(skin, [on(-5, 24, 1), on(0, top, 1), on(5, 24, 1), on(5, 24, -1), on(0, top, -1), on(-5, 24, -1)], true, NO_GROOVE);
       expect(Math.abs(seam.plane!.normal[2]), `${thick} mm, ${top}`).toBeGreaterThan(0.9);
-      const cut = cutAlongLoop(engine, head, seam.points, undefined, undefined, false, null, { corners: seam.corners, across: seam.plane!.normal });
+      const cut = cutAlongLoop(engine, head, seam.points, undefined, undefined, false, null, null, null, { corners: seam.corners, across: seam.plane!.normal });
       expect(cut.gates.passed).toBe(true);
       expect(cut.plane.normal[2]).toBeGreaterThan(0.9);
       expect(cut.parts[0].volumeMm3).toBeLessThan(cut.parts[1].volumeMm3 / 10);
@@ -140,7 +141,7 @@ describe('corners of a seam drawn dot by dot', () => {
     const skin = seamSkin(post, NO_GROOVE), dots = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), i % 2 ? 38 : 48]);
     const seam = seamThrough(skin, dots, true, NO_GROOVE);
     expect(seam.corners).toHaveLength(6);
-    const cut = cutAlongLoop(engine, post, seam.points, undefined, undefined, false, null, { corners: seam.corners, across: seam.plane!.normal });
+    const cut = cutAlongLoop(engine, post, seam.points, undefined, undefined, false, null, null, null, { corners: seam.corners, across: seam.plane!.normal });
     expect(cut.gates.passed).toBe(true);
     // The cut face reaches the skin at each corner itself.
     const { positions: p, indices: x, source } = cut.parts[0].mesh;
@@ -148,6 +149,13 @@ describe('corners of a seam drawn dot by dot', () => {
       let least = Infinity;
       source.forEach((s, t) => { if (s < 0) for (let k = 0; k < 3; k++) { const v = 3 * x[3 * t + k]!; least = Math.min(least, Math.hypot(p[v]! - c[0], p[v + 1]! - c[1], p[v + 2]! - c[2])); } });
       expect(least).toBeLessThan(0.1);
+    }
+    // Its peg stands square to the flat floor, seen from either part (peg layout 3).
+    const parts = cut.parts.map((q) => q.mesh);
+    for (const list of [parts, [...parts].reverse()]) {
+      const { joints } = pegParts(engine, list, splitterDefaults.pegs), pegs = joints.flatMap((j) => j.pegs);
+      expect(pegs.length).toBeGreaterThan(0);
+      for (const q of pegs) expect(Math.abs(times(q.way, cut.plane.normal))).toBeGreaterThan(0.999);
     }
   });
 });

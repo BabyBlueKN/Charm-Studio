@@ -184,8 +184,22 @@ export const splitterDefaults = {
    * change of colour, and the skin of the body taken along is at most `mostStub` times that of the limb, or the cut stays flat. A line
    * through the limb's own colour counts `farther` more at the end of the reach than at the joint. Chosen on two figures and on made-up
    * ones, NOT TESTED on prints.
+   * A tail needs only `tailColourShare` of its edge along a change of colour (owner, 2026-12-21: the tail is a part of its own, cut
+   * where it enters the shell, and the shell must not keep its root): a tail of the body's colour comes out from under the rim of a
+   * shell, which lies over a part of its root only, and the rest of the edge is the shortest line across under it (measured: 0.46 on
+   * a made-up figure whose rim lies over the upper half of the root, 0.74 on a 150 mm turtle whose tail is held between rim and belly).
+   * Where the edge was closed across the limb's own colour and that colour soon ends beyond it (at most `rootMost` times the skin of
+   * the limb: the root of that turtle's tail runs on under the rim and ends there, 0.18; a colour that goes on over the body is far
+   * more), what lies beyond is the limb's root and comes off with it, as a foot: what lies inside `rootPoints` points round the root,
+   * `rootOutMm` outside its skin, so that no skin of the root is left behind. The foot ends at the plane
+   * through the line where the root's colour ends, `rootLift` of the root's size beyond it (1 mm for that turtle's root at 150 mm; as much again and its shell could no longer be cut along its rim): there the root lies against what it grew out of, and what
+   * is cut along that line afterwards (a shell along its rim) has to find it whole. The foot takes the root, not its neighbours:
+   * where skin of another colour, `rootOtherMm2` or more of one colour, lies inside what the points span, the foot ends at a plane
+   * before that skin when that costs at most `rootSpare` of the root's own skin; at most `rootPlanes` such planes. (On that turtle
+   * one plane, before the yellow of the belly; a plane before the white rim over the root would cost 27 % of the root, and the
+   * foot would no longer come off: the tail still takes 86 mm2 of the rim with it at 150 mm.) NOT TESTED in print.
    */
-  limbEdge: { reach: 3, leastColourShare: 0.6, mostStub: 1, farther: 0.5 },
+  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootOtherMm2: 15, rootSpare: 0.08, rootPlanes: 6 },
   /**
    * A seam drawn by hand, dot by dot (Draw dots): points `stepMm` apart, made smoother `rounds` times; a groove at least `grooveDeg`
    * sharp costs only 1 - `groove` of the way to follow, and a dot put down within `snapMm` of one moves into it. A closed seam lying
@@ -206,16 +220,23 @@ export const splitterDefaults = {
    * lies `endGapMm` under the floor of the piece and its wall stands `gapMm` back from the wall of the piece, square to it, but for a
    * strip `ledgeMm` wide under the seam, where the two touch so that no gap shows on the skin. These are the numbers of the pegs
    * (`pegs.gapMm`, `pegs.endGapMm`) and of the tapered seats (`clean.sizes.ledgeMm`), and a test keeps them the same.
+   * `footGapMm`: the room all round a foot (the root of a limb that comes off with it, beside its plug; CX-41). More than the gaps
+   * above and what pegs are looked for across (the wider of them + 0.05 mm), so that the plug alone seats the piece and its floor
+   * carries the peg. NOT TESTED in print.
    */
-  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2 },
+  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
-   * `kinds`: which limbs; a head and a tail stay cut flat. The edge is followed in steps of `stepMm` and evened out over `evenMm`, so
+   * `kinds`: which limbs; a head stays cut flat. The edge is followed in steps of `stepMm` and evened out over `evenMm`, so
    * that the cut face has no crease at every triangle. The seam lies `outMm` outside the edge, on the body: a limb whose skin stands
    * upright at its edge, or leans out over it, only comes off whole when the cut begins a little outside it (measured on a 150 mm
    * figure: at 0 three of four limbs stayed joined beside the cut, at 0.5 all four came off). A limb whose cut cannot be made so is
    * cut flat as before.
+   * A limb that lies against what it comes out of, a curled tail against the back of a shell, has its edge in a groove: its skin
+   * leans out over the line (`away`, as below). Over more than `grooveShare` of the line, and the limb is cut on outward through
+   * that groove as a rim is (`groove`), since a cut closed straight above the line would go through the limb itself (measured on
+   * that figure: the tail 0.82, refused closed above the line and cut free through the groove; the arms 0.09 and 0.11, the legs 0).
    * A shell is cut along its rim the same way when it can come off so (`shell`): the rim is the edge of the shell's colour with every
    * large area that lies at least `rimShare` on the shell's side of its flat cut, and of what is left of a limb cut flat when that is
    * more than `leastLeft` of the limb; its outline is smoothed over `smoothMm`. The body comes out of the shell toward the side the
@@ -226,9 +247,10 @@ export const splitterDefaults = {
    * rising outward by `riseDeg` and falling by `fallDeg` at most. What is joined to both sides across the groove, the root of a tail
    * that goes through under the rim, is cut through beside the rim: up to `farShare` of the seam may lie further than
    * `curveCut.nearMm` from the rim (4% on that turtle, 20 mm at most, round the root of its tail). A shell that does not come off
-   * so is cut flat as before. NOT TESTED in print.
+   * so is cut flat as before. A tail cut along its own edge comes off before the shell, and the rim goes straight across where
+   * it sat, so nothing of it stays on the shell; only what is left of a limb cut flat goes with the rim. NOT TESTED in print.
    */
-  edgeCut: { kinds: ['arm', 'leg'] as readonly string[], stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 } },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
