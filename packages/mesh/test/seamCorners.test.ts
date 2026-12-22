@@ -1,0 +1,82 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cutAlongLoop, hitOn, loadEngine, SEAM_SIZES, seamSkin, seamThrough, type Engine, type Seam, type TriMesh, type Vec3 } from '../src';
+import { sphere } from './shapes';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+const DEG = Math.PI / 180, NO_GROOVE = { ...SEAM_SIZES, groove: 0 };
+/** A flat plate of square cells, each two triangles, the edges along x and y and one slant. */
+function plate(): TriMesh {
+  const N = 90, s = 0.7, p: number[] = [], x: number[] = [];
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) p.push(i * s, j * s, 0);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; x.push(a, a + 1, a + N + 2, a, a + N + 2, a + N + 1); }
+  return { positions: Float32Array.from(p), indices: Uint32Array.from(x) };
+}
+const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], times = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** How far the line turns at the point nearest to `at`, over two points either side, seen along `up`, degrees. */
+function turnAt({ points: q, closed }: Seam, at: Vec3, up: Vec3): number {
+  const i = q.reduce((b, p, k) => (Math.hypot(...minus(p, at)) < Math.hypot(...minus(q[b]!, at)) ? k : b), 0), n = q.length, of = (k: number): Vec3 => q[closed ? (k + n) % n : Math.min(n - 1, Math.max(0, k))]!;
+  const flat = (w: Vec3): Vec3 => { const d = times(w, up); return [w[0] - d * up[0], w[1] - d * up[1], w[2] - d * up[2]]; }, a = flat(minus(of(i), of(i - 2))), b = flat(minus(of(i + 2), of(i)));
+  return Math.acos(Math.min(1, times(a, b) / Math.hypot(...a) / Math.hypot(...b))) / DEG;
+}
+const UP: Vec3 = [0, 0, 1], C: Vec3 = [31.3, 31.6, 0];
+/** Three dots on the plate, the line turning by `turn` at the middle one. */
+const bent = (turn: number, way: number, mm = 18): Vec3[] => [[C[0] - mm * Math.cos(way * DEG), C[1] - mm * Math.sin(way * DEG), 0], C, [C[0] + mm * Math.cos((way + turn) * DEG), C[1] + mm * Math.sin((way + turn) * DEG), 0]];
+
+describe('corners of a seam drawn dot by dot', () => {
+  it('keeps turns of 55° and more on a flat plate, however they lie to its triangles', () => {
+    const skin = seamSkin(plate());
+    for (const turn of [56, 60, 75, 90, 120, 150]) for (let way = 0; way < 360; way += 15) {
+      const seam = seamThrough(skin, bent(turn, way), false);
+      expect(seam.corners, `${turn} at ${way}`).toHaveLength(1);
+      expect(seam.points[seam.corners[0]!]).toEqual(C);
+      expect(Math.abs(turnAt(seam, C, UP) - turn), `${turn} at ${way}`).toBeLessThan(1);
+    }
+  });
+
+  it('is smooth through a dot where it turns less, and still goes through it', () => {
+    const skin = seamSkin(plate());
+    for (const turn of [10, 30, 54]) for (let way = 0; way < 360; way += 30) {
+      const seam = seamThrough(skin, bent(turn, way), false);
+      expect(seam.corners).toEqual([]);
+      expect(Math.min(...seam.points.map((q) => Math.hypot(...minus(q, C))))).toBeLessThan(1e-3);
+      // A step either side is about a millimetre of a curve that turns by all of it over some 18 mm.
+      for (const q of seam.points.slice(2, -2)) expect(turnAt(seam, q, UP), `${turn} at ${way}`).toBeLessThan(turn / 3 + 1);
+    }
+  });
+
+  it('keeps corners on a ball, and none where the line goes straight on round it', () => {
+    const ball = sphere(12, 96), skin = seamSkin(ball, NO_GROOVE), onBall = (a: number, b: number): Vec3 => { const u: Vec3 = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)]; return hitOn(skin.tree, [50 * u[0], 50 * u[1], 50 * u[2]], [-u[0], -u[1], -u[2]])!; };
+    for (const [a, b] of [[0.3, 0.2], [1.9, -0.5], [4, 0.9]] as const) for (const turn of [0, 30, 60, 90, 120]) for (let way = 0; way < 360; way += 45) {
+      // Two ways along great circles from the middle dot.
+      const at = onBall(a, b), up = at.map((v) => v / Math.hypot(...at)) as Vec3, e: Vec3 = [-Math.sin(a), Math.cos(a), 0], f: Vec3 = [up[1] * e[2] - up[2] * e[1], up[2] * e[0] - up[0] * e[2], up[0] * e[1] - up[1] * e[0]];
+      const far = (deg: number): Vec3 => { const w = [0, 1, 2].map((k) => Math.cos(0.8) * up[k]! + Math.sin(0.8) * (Math.cos(deg * DEG) * e[k]! + Math.sin(deg * DEG) * f[k]!)) as Vec3; return hitOn(skin.tree, w.map((v) => 50 * v) as Vec3, w.map((v) => -v) as Vec3)!; };
+      const seam = seamThrough(skin, [far(way + 180), at, far(way + turn)], false, NO_GROOVE);
+      expect(seam.corners.length, `${turn} at ${way}`).toBe(turn >= 55 ? 1 : 0);
+      if (turn >= 55) expect(Math.abs(turnAt(seam, at, up) - turn), `${turn} at ${way}`).toBeLessThan(5);
+      for (const q of seam.points) expect(Math.abs(Math.hypot(...q) - 12)).toBeLessThan(0.1);
+    }
+  });
+
+  it('leaves the line of a cut kept before as it was', () => {
+    const skin = seamSkin(plate()), old = seamThrough(skin, bent(90, 20), false, { ...SEAM_SIZES, cornerDeg: 0 });
+    expect(old.corners).toEqual([]);
+    expect(Math.round(old.lengthMm * 1e4) / 1e4).toMatchInlineSnapshot(`39.7665`);
+  });
+
+  it('cuts with the corners kept', () => {
+    const M = engine.Manifold, g = M.cylinder(60, 10, 10, 64).refineToLength(1.5).getMesh(), post: TriMesh = { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) };
+    const skin = seamSkin(post, NO_GROOVE), dots = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), i % 2 ? 38 : 48]);
+    const seam = seamThrough(skin, dots, true, NO_GROOVE);
+    expect(seam.corners).toHaveLength(6);
+    const cut = cutAlongLoop(engine, post, seam.points, undefined, undefined, false, null, seam.corners);
+    expect(cut.gates.passed).toBe(true);
+    // The cut face reaches the skin at each corner itself.
+    const { positions: p, indices: x, source } = cut.parts[0].mesh;
+    for (const c of seam.corners.map((i) => seam.points[i]!)) {
+      let least = Infinity;
+      source.forEach((s, t) => { if (s < 0) for (let k = 0; k < 3; k++) { const v = 3 * x[3 * t + k]!; least = Math.min(least, Math.hypot(p[v]! - c[0], p[v + 1]! - c[1], p[v + 2]! - c[2])); } });
+      expect(least).toBeLessThan(0.1);
+    }
+  });
+});
