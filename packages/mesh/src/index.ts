@@ -22,5 +22,7 @@ export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, wayOf, 
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
-export { cleanSplit, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { CLEANUP, cleanSplit, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
+export { enhance, type Enhanced, type EnhanceSizes } from './enhance';
+export { dividePart } from './divide';

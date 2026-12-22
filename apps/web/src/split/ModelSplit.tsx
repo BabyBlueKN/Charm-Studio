@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut } from '@charm-studio/render';
@@ -9,10 +9,10 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
-import { CONNECTORS, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
+import { CONNECTORS, LINE_MOST, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -38,7 +38,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
+        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><EnhanceSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -50,7 +50,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, marking } = useModel(), clicking = choosing || (!!spots && !around);
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking } = useModel(), clicking = choosing || (!!spots && !around);
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -62,6 +62,8 @@ function View() {
         onSpot: (id, from, way) => chooseAt(id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,
+        onStroke: (id, eye, ways) => void divideAlong(id, eye, ways),
+        onStrokeMissed: strokeMissed,
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -119,7 +121,7 @@ function View() {
   useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }), ...(marking && { colour: splitterDefaults.check.colour }) }))), [places, kept, spots, marking]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
-  useEffect(() => view.current?.setLooping(!!around), [around]);
+  useEffect(() => view.current?.setLooping(!!around || !!dividing, !!dividing, LINE_MOST), [around, dividing]);
   useEffect(() => view.current?.setChoice(choice?.part ?? null, choice, splitterDefaults.choiceColour), [choice]);
   // Another size or way up: show all of it again.
   useEffect(() => {
@@ -305,7 +307,8 @@ function CleanChoice({ on, kind, blocked, onChange }: { on: boolean; kind: Conne
  * The owner's review of a split by colour, before anything is cut: each colour part can stay on the body, and several can be joined as
  * one part (the eyes and the mouth) and split apart again. Part 1, the largest colour, is the body.
  */
-function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[]; whole?: boolean }[]; plan?: { leave: number[]; joins: number[][] }; blocked: boolean }) {
+/** `children`: what else is chosen for the split with its parts, such as smooth seams, shown under the list. */
+function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: number[]; whole?: boolean }[]; plan?: { leave: number[]; joins: number[][] }; blocked: boolean; children?: ReactNode }) {
   const [picked, setPicked] = useState<number[]>([]), units = unitsOf(groups.length, plan);
   // After Join or Split apart the button that was pressed is gone or off: the part it made is where the keyboard goes on.
   const list = useRef<HTMLUListElement>(null), focus = useRef<number | null>(null);
@@ -340,6 +343,7 @@ function ColourReview({ groups, plan, blocked }: { groups: { rgb: number[]; whol
       </ul>
       <button type="button" className="btn" disabled={blocked || chosen.length < 2} data-testid="colour-join" onClick={() => { joinColours(chosen.flatMap((f) => units.find((u) => u.members[0] === f)!.members)); setPicked([]); focus.current = Math.min(...chosen); }}>Join as one part</button>
       <p className="hint">Tick two or more to join them as one part, such as the eyes and the mouth. A part left on the body stays attached to it.</p>
+      {children}
     </>
   );
 }
@@ -348,6 +352,7 @@ function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector });
   const cleanAsk = clean.on ? { fill: true, connector: clean.kind } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} blocked={blocked} onChange={(on, kind) => setClean({ on, kind })} />;
+  const [smoothSeams, setSmoothSeams] = useState<boolean>(splitterDefaults.clean.smoothSeam);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
   useEffect(() => {
@@ -371,9 +376,11 @@ function ObjectSection({ most }: { most: number }) {
       ) : choice?.groups ? (
         <>
           <p className="hint" data-testid="colour-hint">Estimated parts by colour. Small marks and thin lines stay with the colour around them.{groupWords(choice.notes)}</p>
-          <ColourReview groups={choice.groups} plan={choice.plan} blocked={blocked} />
+          <ColourReview groups={choice.groups} plan={choice.plan} blocked={blocked}>
+            <label className="check" title="The parts meet along a smooth line where two colours touch, not along the small steps of the model's triangles"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours</label>
+          </ColourReview>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk); }}>Make parts</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (
@@ -413,7 +420,7 @@ function ObjectSection({ most }: { most: number }) {
 
 function CutSection() {
   const L = useLengths();
-  const s = useModel(), part = selectedPart(s), { plane, kept, busy, health, drawing } = s, places = plane ? s.places : null;
+  const s = useModel(), part = selectedPart(s), { plane, kept, busy, health, drawing, dividing } = s, places = plane ? s.places : null;
   const way = plane && WAY_LIST.find((w) => WAYS[w.way] === plane.normal);
   if (health && !health.ready) return null;
   const blocked = !!busy || !health;
@@ -427,7 +434,21 @@ function CutSection() {
           <div className="split-ways" role="group" aria-label="Which way to cut">
             {WAY_LIST.map((w) => <button key={w.way} type="button" aria-pressed={way === w} className={way === w ? 'on' : ''} disabled={blocked} data-testid={`model-cut-${w.way}`} onClick={() => aim(WAYS[w.way])}>{w.label}</button>)}
             <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={blocked} data-testid="model-cut-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>
+            <button type="button" aria-pressed={!!dividing} className={dividing ? 'on' : ''} disabled={blocked} data-testid="model-divide" onClick={() => startDivide(dividing ? null : splitterDefaults.clean.connector)}><SplitSquareHorizontal aria-hidden /> Divide in two</button>
           </div>
+          {dividing && (
+            <>
+              <p className="hint" data-testid="divide-hint">Hold the mouse button and draw a line from outside the part, across it, to outside it again, where it should come apart. The cut goes straight in, the way you look at the model. {dividing.kind === 'none' ? 'Nothing joins the two pieces: they are glued as they are.' : `The smaller piece gets ${dividing.kind === 'auto' ? 'a connector' : CONNECTOR_NAMES[dividing.kind].toLowerCase()} across the new face, with ${L.len(s.pegs.gapMm, 2)} room around it, loose, to be glued. The fit has not been print-tested yet.`} Without a mouse: cut it straight with the buttons above, and join the parts with pegs.</p>
+              {dividing.missed && <p className="hint" role="status" data-testid="divide-missed">That line does not cross the part. Start outside it, draw across it and end outside it again.</p>}
+              <label className="field long-choice">
+                <span>Connector</span>
+                <select value={dividing.kind} disabled={blocked} data-testid="divide-connector" onChange={(e) => divideWith(e.target.value as ConnectorChoice)}>
+                  {CONNECTORS.map((k) => <option key={k} value={k}>{CONNECTOR_NAMES[k]}</option>)}
+                </select>
+              </label>
+              <button type="button" className="btn" disabled={blocked} data-testid="divide-stop" onClick={() => startDivide(null)}>Cancel</button>
+            </>
+          )}
           {plane && ends && <NumberField label={way ? way.from : 'Move the cut'} value={two(at)} min={0} max={two(long)} step={0.5} disabled={blocked} testId="model-cut-at" onCommit={(v) => aim(plane.normal, v / long)} />}
           {/* Not the slider of the number: this one moves the cut while it is dragged. */}
           {plane && ends && <input type="range" className="cut-slider" min={0} max={1000} value={Math.round((1000 * at) / long)} aria-label="Move the cut" aria-valuetext={L.len(at, 1)} disabled={blocked} data-testid="model-cut-slide" onChange={(e) => aim(plane.normal, Number(e.target.value) / 1000)} />}
@@ -488,6 +509,23 @@ function RepairSection() {
     </Section>
   );
 }
+/** Enhance (CX-36): finer triangles and a smooth surface for a part that shows its facets. */
+function EnhanceSection() {
+  const s = useModel(), part = selectedPart(s), { busy, health } = s;
+  if (health && !health.ready) return null;
+  const blocked = !!busy || !health, triangles = part ? (part.shape.indices.length + part.shape.cut.indices.length) / 3 : 0;
+  return (
+    <Section kind="shape" icon={Sparkles} title="Enhance" id="model-enhance">
+      {!part ? <p className="hint">Click the part to enhance.</p> : (
+        <>
+          <p className="hint">For a model that shows flat facets: makes its triangles finer and its surface smooth. Sharp edges, the faces of cuts and the colours stay as they were. {s.now.parts.length > 1 ? partNamed(s, part) : 'The model'} has {triangles.toLocaleString('en')} triangles now; it may have {splitterDefaults.enhance.maxTriangles.toLocaleString('en')} at most.</p>
+          <button type="button" className="btn btn-main" disabled={blocked} data-testid="enhance-go" onClick={() => void enhanceModel()}><Sparkles aria-hidden /> Enhance {s.now.parts.length > 1 ? 'this part' : 'the model'}</button>
+        </>
+      )}
+    </Section>
+  );
+}
+
 function SpotSection() {
   const L = useLengths(), s = useModel(), { spots, spotMm, busy, health, around } = s, { radiusRangeMm: [min, max], sliderMm } = splitterDefaults.spot, [keep, setKeep] = useState(false);
   const start = useRef<HTMLButtonElement>(null), was = useRef(spots), n = spots?.length ?? 0, drawn = !!around?.area;

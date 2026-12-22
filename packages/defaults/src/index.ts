@@ -99,6 +99,11 @@ export const splitterDefaults = {
   clean: {
     fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'none',
     /**
+     * A split by colour cuts along a smooth line through each painted edge, not along the steps of its triangles ("Smooth seams between
+     * colours", on for a new split; CX-35e). Kept with the step. NOT TESTED in print.
+     */
+    smoothSeam: true,
+    /**
      * `ledgeMm`: what stays as it is around the edge of a face, so the seam is tight. `behindMm`: material left behind a connector.
      * `deepMm`: how long a plug or rectangle is, and `mostDeepMm` the longest peg (a peg is as long as it is wide): short, because their
      * walls are filament that printing in one piece would not need; the parts are glued. `leastDeepMm`: the shortest that still places
@@ -137,6 +142,13 @@ export const splitterDefaults = {
   project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
+  /**
+   * Enhance (CX-36): finer triangles and a smooth surface for a model that shows its facets. An edge between faces that meet at more
+   * than `creaseDeg` stays sharp; it stops when most edges are flatter than `smoothDeg`, after `maxLevels` steps of four triangles for
+   * one at most, and it is refused when a part would get more than `maxTriangles`. `fits`: how often the surface is laid back through
+   * the points of the model.
+   */
+  enhance: { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, maxTriangles: 1_500_000, fits: 5 },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,
