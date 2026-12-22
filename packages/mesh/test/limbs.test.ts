@@ -160,6 +160,34 @@ describe('limbs of a figure, by its shape alone', () => {
     expect(findLimbs(connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }))).toHaveLength(0);
   });
 
+  it('never offers the top of a head as a limb where the head has no narrow neck (a turtle)', () => {
+    // A low wide shell, a big head sunk into its front with no neck, four short legs and a tail; at several blends and sizes.
+    for (const [blend, sink] of [[0, 6], [6, 6], [10, 10], [6, 2]] as const) {
+      const HEAD: Vec3 = [0, -44 + sink, 26], R = 16;
+      const field = joined(blend, egg([0, 0, 22], [38, 34, 18]), ball(HEAD, R), rod([0, 30, 14], [0, 46, 8], 4),
+        ...([[24, -20], [-24, -20], [24, 20], [-24, 20]] as const).map(([x, y]) => rod([x, y, 12], [x * 1.25, y * 1.25, 3], 6)));
+      const solid = engine.Manifold.levelSet(field, { min: [-50, -66, -4], max: [50, 56, 46] }, 1.2), m = solid.getMesh();
+      solid.delete();
+      const mesh = connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) });
+      const limbs = findLimbs(mesh);
+      for (const l of limbs) {
+        // A cap: a limb whose skin is all on the upper part of the head, cut across the head above its middle.
+        let inHead = 0, all = 0, top = 0;
+        l.triangles.forEach((yes, t) => {
+          if (!yes) return;
+          const c = middle(mesh, t);
+          all++;
+          if (apart(c, HEAD) < R + 1.5) inHead++;
+          if (apart(c, HEAD) < R + 1.5 && c[2] > HEAD[2]) top++;
+        });
+        const cap = inHead > 0.8 * all && top > 0.8 * all;
+        expect(cap, `blend ${blend}, sink ${sink}: ${l.kind} at ${l.plane.point.map((v) => v.toFixed(1)).join(', ')} is the top of the head`).toBe(false);
+        // A head, where one is found, is the whole head: its cut lies behind the middle of the head, not across its top.
+        if (l.kind === 'head' || apart(l.tip, HEAD) < R) expect(l.plane.point[1]).toBeGreaterThan(HEAD[1] - 2);
+      }
+    }
+  });
+
   it('finds none when only far longer limbs are asked for', () => {
     const mesh = figure(engine, 8);
     expect(findLimbs(mesh, { leastLength: 0.5 })).toHaveLength(0);
