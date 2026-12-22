@@ -68,13 +68,20 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 4;
+export const CLEANUP = 5;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
  * kept before is made again as it was.
  */
 export const inlaysIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 4;
+/**
+ * Cleanup 5 (2026-12-21, CX-41): a limb cut along a line where it goes in can take its root with it as a foot (`cutAlongLoop`, `foot`:
+ * the root of a tail that runs on under the rim of a shell). Nothing here changes with it. A cut kept with a foot is marked with this
+ * number, so that a version from before, which would leave the foot out without a word and make other parts, refuses it; a cut kept
+ * before has no foot and is made again as it was.
+ */
+export const footsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 5;
 /**
  * Why an object has no connector: it is too small, there is no room behind it, it is held from all around or something is in its way,
  * none was asked for, or the connectors did not pass the checks and were left out (`unsafe`).

@@ -27,7 +27,9 @@ export interface ObjectStep {
   smoothSeam?: boolean;
 }
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
-export const CLEANUP = 4;
+export const CLEANUP = 5;
+/** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
+export const FOOT_CLEANUP = 5;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
 export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
@@ -38,6 +40,8 @@ const SEAT_RANGE_MM = [0.2, 20] as const;
 export const CONNECTORS = ['auto', 'plug', 'bars', 'peg', 'none'] as const;
 /** The most points a line drawn across a part may have: the drawing keeps no more, and a saved step with more is damaged. */
 export const LINE_MOST = 2000;
+/** A foot of a cut along a loop has at most this many points round it. */
+export const FOOT_MOST = 1024;
 export type ConnectorChoice = (typeof CONNECTORS)[number];
 /** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
@@ -57,7 +61,7 @@ export interface SmoothStep { part: string; smooth: { spots: { triangle: number;
 /** `layout`: how the pegs are laid out (`PEG_LAYOUT` in packages/mesh); missing in recipes from before 2026-12-21: 1. */
 export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number }
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 2;
+export const PEG_LAYOUT = 3;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. Else 1.
@@ -76,13 +80,30 @@ export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
 /** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
 export interface LayChoice { on: boolean; stay: string[] }
 /** A part cut along a loop drawn on it dot by dot (Draw dots) that is not flat: the dots, in the part's own place, and whether the line followed grooves. */
-export interface SeamStep { part: string; seam: { dots: [number, number, number][]; groove: boolean } }
+export interface SeamStep {
+  part: string;
+  seam: { dots: [number, number, number][]; groove: boolean };
+  /**
+   * How the line through the dots was made: `DRAWN_CLEANUP`, with corners kept. Missing in recipes from before 2026-12-22: the line of then, so that it is
+   * cut again exactly so. Versions from before refuse a step with it, instead of cutting along another line; that is why it is `cleanup` and not a field
+   * of its own: they let any other field on this step pass, and would cut along the old line without a word.
+   */
+  cleanup?: number;
+}
+/** What a cut along drawn dots is made and kept with: turns of 55° or more at a dot stay corners. Its own number: `CLEANUP` is that of splits by object and colour. */
+export const DRAWN_CLEANUP = 7;
 /**
  * A part cut along a closed line on its skin that was worked out, not drawn (Split it for me: a limb where it goes into another colour, a
  * shell along its rim): the line, in the part's own place, and the way the piece comes off. Its flat floor lies across that way.
- * `rim`: the line is the rim of a shell, in a groove, and the cut goes on outward through that groove.
+ * `rim`: the line is the rim of a shell, in a groove, and the cut goes on outward through that groove. `foot`: points round
+ * the root of the limb beyond the line (a tail under the rim of a shell); what lies inside them comes off with the piece. A foot came
+ * with cleanup 5, and a step with one is kept with its `cleanup` beside it: a version from before refuses a cleanup on such a step,
+ * and so does not leave the foot out without a word. A step kept without a foot has no cleanup, and is cut as it was.
  */
-export interface LoopStep { part: string; loop: { points: [number, number, number][]; way: [number, number, number]; rim?: boolean } }
+export interface LoopStep { part: string; loop: { points: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; /** A plane the pocket round the foot ends at, on the side its normal points to: only with a foot. */ footStop?: { normal: [number, number, number]; point: [number, number, number] } }; cleanup?: number }
+/** The step for a cut along a line that was worked out, kept with the cleanup of now when it has a foot. */
+export const loopStep = (part: string, edge: { loop: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; footStop?: { normal: [number, number, number]; point: [number, number, number] } }): LoopStep =>
+  ({ part, loop: { points: edge.loop, way: edge.way, ...(edge.rim && { rim: true }), ...(edge.foot && { foot: edge.foot }), ...(edge.foot && edge.footStop && { footStop: { normal: edge.footStop.normal, point: edge.footStop.point } }) }, ...(edge.foot && { cleanup: CLEANUP }) });
 /** A part enhanced (CX-36): finer triangles and a smooth surface, with the settings it was made with, so it is made again the same. */
 export interface EnhanceStep { part: string; enhance: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number; /** How many times four triangles for one it made: made again exactly so. */ levels?: number } }
 /**
@@ -166,7 +187,19 @@ export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tal
  */
 export function recipeProblem(raw: unknown): string | null {
   const r = raw as { pegs?: { layout?: unknown }; cuts?: unknown } | null;
-  if (!r || typeof r !== 'object' || !Array.isArray(r.cuts) || !(typeof r.pegs?.layout === 'number' && r.pegs.layout >= 2)) return null;
+  if (!r || typeof r !== 'object' || !Array.isArray(r.cuts)) return null;
+  // A cleanup this version does not know: a newer one kept the model, and its cuts could not be made again the same here. A cut along drawn
+  // dots counts by a number of its own (`DRAWN_CLEANUP`), all others by `CLEANUP`.
+  const newer = (r.cuts as { seam?: unknown; cleanup?: unknown }[]).flatMap((c) => {
+    if (!c || typeof c !== 'object' || typeof c.cleanup !== 'number' || !Number.isInteger(c.cleanup)) return [];
+    const known = c.seam !== undefined ? DRAWN_CLEANUP : CLEANUP;
+    return c.cleanup > known ? [{ is: c.cleanup, known }] : [];
+  }).sort((p, q) => q.is - p.is)[0];
+  if (newer) return `They are marked cleanup ${newer.is}, which a newer version of Charm Studio wrote: this version knows up to ${newer.known}, and would make them otherwise.`;
+  // A foot came with cleanup 5: a cut along a line that has one beside an older cleanup, or none, was never made by any version.
+  const feet = (r.cuts as { loop?: { foot?: unknown }; cleanup?: unknown }[]).filter((c) => c && typeof c === 'object' && c.loop && typeof c.loop === 'object' && c.loop.foot !== undefined && !(typeof c.cleanup === 'number' && c.cleanup >= FOOT_CLEANUP));
+  if (feet.length) return `A limb is cut off with its root (a foot), which comes with cleanup ${FOOT_CLEANUP}, but that cut is marked ${typeof feet[0]!.cleanup === 'number' ? `cleanup ${feet[0]!.cleanup}` : 'with no cleanup'}. No version makes that mix, so the file was probably joined from two or changed by hand.`;
+  if (!(typeof r.pegs?.layout === 'number' && r.pegs.layout >= 2)) return null;
   // A split with no cleanup is let be: Split it for me kept its cuts so until 2026-12-22, beside pegs of layout 2, and it is made again as it was (cleanup 1).
   const older = (r.cuts as { fill?: unknown; connector?: unknown; seat?: unknown; cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined) ? (typeof c.cleanup === 'number' ? c.cleanup : null) : null)).filter((n): n is number => n !== null && n < 4);
   return older.length ? `Its pegs are laid out in the newer way (layout ${r.pegs.layout}), which comes with cleanup 4, but a part was split off with cleanup ${Math.min(...older)}. No version makes that mix, so the file was probably joined from two or changed by hand.` : null;
@@ -226,8 +259,11 @@ export function readRecipe(raw: unknown): Recipe | null {
     const v: unknown = z[k], [lo, hi] = DIVIDE_SIZE_RANGE[k];
     return (DIVIDE_SIZE_LISTS as readonly string[]).includes(k) ? Array.isArray(v) && v.length > 0 && v.length <= 16 && v.every((x) => num(x, lo, hi)) : num(v, lo, hi);
   }));
-  const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way) && (c.loop.rim === undefined || typeof c.loop.rim === 'boolean');
-  const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean';
+  const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way) && (c.loop.rim === undefined || typeof c.loop.rim === 'boolean')
+    // A foot came with cleanup 5, and is kept with it; a cleanup on a cut along a line without a foot is damaged.
+    && (c.loop.footStop === undefined || (c.loop.foot !== undefined && !!c.loop.footStop && typeof c.loop.footStop === 'object' && way(c.loop.footStop.normal) && vec(c.loop.footStop.point)))
+    && (c.loop.foot === undefined ? c.cleanup === undefined : Array.isArray(c.loop.foot) && c.loop.foot.length >= 4 && c.loop.foot.length <= FOOT_MOST && c.loop.foot.every(vec) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= FOOT_CLEANUP && (c.cleanup as number) <= CLEANUP);
+  const seam = (c: SeamStep): boolean => Array.isArray(c.seam?.dots) && c.seam.dots.length >= 3 && c.seam.dots.every(vec) && typeof c.seam.groove === 'boolean' && (c.cleanup === undefined || c.cleanup === DRAWN_CLEANUP);
   const divide = (c: DivideStep): boolean => {
     const d = c.divide;
     if (!d || typeof d !== 'object' || !Array.isArray(d.line) || d.line.length < 2 || d.line.length > LINE_MOST || !d.line.every(three) || !way(d.along)) return false;
@@ -240,8 +276,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
-    // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged.
-    if (!('object' in c) && SPLIT_ONLY.some((k) => k in c)) return false;
+    // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
+    if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
     return 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;

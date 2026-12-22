@@ -8,6 +8,8 @@ Charm Studio (formerly Claude-Web-CAD; renamed 2026-12-13): local-first web CAD 
 
 ## Implemented on main [V]
 
+- Since the snapshot, to 2026-12-22 (main `4048c28`): the 3D Splitter's Split it for me with inlays, limbs, shell and tail (CX-35 to CX-37, CX-41), See inside (CX-44), dots drawn and edited by hand with sharp corners (CX-45a), support-free checks (W-62, schema 25), hosting on the owner's own computer (PR 198) and CI in four browser groups (PR 199).
+
 - Phases 0–10 done 2026-12-10 (v1.0.0 tag), then 1.1–1.1.8 owner-feedback rounds. Historical phase completion does not qualify current manufacturing gates.
 - Project schema **18** (`packages/document/src/project.ts` `CURRENT_SCHEMA_VERSION`). Migrations preserve V6.0 (schema 11) and V6.1 (12) sets.
 - New matched sets use **R23.5 cutter (17 mm, 0.50 edge) + Handle V7.1 WedgeLock, glued in** on the pressing balance point (`packages/defaults/src/index.ts` ~L215, `isBalancedMount`; `contours/src/stamp.ts` `balancePoint`; `kernel/src/occt/stampNodes.ts`; compiled parts `occt/v71Parts.json`). Status per feature: [CHARM_TRACE](../CHARM_TRACE.md).

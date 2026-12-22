@@ -15,7 +15,7 @@ import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape'
 import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
-import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
+import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
 import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
@@ -355,7 +355,7 @@ export interface PlanItemData {
    * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
    * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
    */
-  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell: the cut goes on outward through the groove the rim lies in. */ rim?: true };
+  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true; /** Of a limb whose root goes on beyond the line (a tail under the rim of a shell): points round the root; what lies inside them comes off with the limb. `footStop`: where its pocket ends. */ foot?: Vec3[]; footStop?: Plane };
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
   standsMm3?: number;
   turned?: boolean;
@@ -794,12 +794,13 @@ const api = {
   },
   /**
    * Cuts a part along a closed seam drawn by hand that does not lie flat: the piece inside the seam comes off with a flat floor behind it
-   * to stand on. `toward`: the side that comes off, when not the one the skin at the seam faces. The new parts are named as after any cut.
+   * to stand on. `corners`: sharp turns at the dots are kept; not for a cut from before 2026-12-22, which is made again along the line of
+   * then. `toward`: the side that comes off, when not the one the skin at the seam faces. The new parts are named as after any cut.
    */
-  async seamCut(key: string, dots: Vec3[], groove: boolean, toward?: Vec3): Promise<SeamCutData> {
-    const engine = await ready(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, true, sizes);
+  async seamCut(key: string, dots: Vec3[], groove: boolean, corners: boolean, toward?: Vec3): Promise<SeamCutData> {
+    const engine = await ready(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }), ...(corners ? {} : { cornerDeg: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, true, sizes);
     if (!seam.closed) throw new Error('Close the loop first: it needs at least three dots.');
-    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, toward);
+    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, toward, false, null, null, null, corners && seam.plane ? { corners: seam.corners, across: seam.plane.normal } : null);
     dropCutter();
     const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -811,10 +812,11 @@ const api = {
   /**
    * Cuts a part along a closed line that lies on its skin, as it was worked out for a limb or a shell (Split it for me): the piece comes
    * off toward `way`, with a flat floor across it behind the line. `rim`: the line is the rim of a shell, and the cut goes on outward
-   * through the groove it lies in. The new parts are named as after any cut.
+   * through the groove it lies in. `foot`: what the part has inside these points and joined to the piece, the root of a tail, comes off
+   * with the piece. The new parts are named as after any cut.
    */
-  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false): Promise<SeamCutData> {
-    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true, rim ? splitterDefaults.edgeCut.groove : null);
+  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null): Promise<SeamCutData> {
+    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
     dropCutter();
     const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -950,14 +952,16 @@ const api = {
         standsMm3: cut.lies ? cut.lies.supportMm3 : cut.supportMm3, turned: cut.turnDeg > 0 || Math.abs(cut.moveMm) > 1e-6,
         ...(cut.ring && { line: { offMm: cut.ring.offMm, farMm: cut.ring.farMm, beforeMm: cut.ring.offBefore } }), ...(cut.lies && { lies: { onFaceMm3: cut.supportMm3 } }),
       });
-      const flatPlane = cut ? cut.plane : l.plane, at = paint && near && E.kinds.includes(l.kind) ? limbAtColour(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, near) : null;
-      const loop = at && near ? edgeLoop(mesh, at.triangles, E, null, null, near) : null;
-      if (at && loop) {
-        const { way } = wayOffLoop(mesh, loop, at.triangles, l.plane.normal, E);
+      // A tail too (owner, 2026-12-21): where it goes in under the rim of a shell, so that it is a part of its own and the shell does
+      // not keep its root. One that lies against the shell has its edge in a groove, and is cut on outward through it as a rim is.
+      // What its colour goes on for beyond the line, the end of its root under the rim, comes off with it as a foot.
+      const flatPlane = cut ? cut.plane : l.plane, found = paint && near && E.kinds.includes(l.kind) ? limbLoop(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm, loop: E, grooveShare: E.grooveShare }, near) : null;
+      if (found) {
+        const { loop, way, root, foot } = found, all = root && foot ? Uint8Array.from(found.edge.triangles, (v, t) => (v || root[t] ? 1 : 0)) : found.edge.triangles;
         stands.delete(triangles);
-        edges.set(at.triangles, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane });
-        at.triangles.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
-        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles: at.triangles, plane: across(loop.points, way), ...(pair && { pair }) });
+        edges.set(all, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane, ...(found.groove && { rim: true as const }), ...(root && foot && { foot }) });
+        all.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
+        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles: all, plane: across(loop.points, way), ...(pair && { pair }) });
         continue;
       }
       flatLimbs.push({ triangles, areaMm2: l.areaMm2 });

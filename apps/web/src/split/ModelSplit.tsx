@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Feather, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanEye, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, Redo2, Trash2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Feather, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanEye, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut, type PlannedCut } from '@charm-studio/render';
@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam,
+  closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, undoDots, redoDots, dotSteps, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
@@ -51,7 +51,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, plan, pegPick, seeInside } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, plan, pegPick, seeInside } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -66,6 +66,9 @@ function View() {
         },
         onPlace: togglePlace,
         onSpot: (id, from, way) => chooseAt(id, from, way),
+        onDot: (i, act) => (act === 'remove' ? deleteDot(i) : chooseDot(i)),
+        onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
+        onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,
         onStroke: (id, eye, ways) => void divideAlong(id, eye, ways),
@@ -135,17 +138,24 @@ function View() {
   useEffect(() => view.current?.setChoosing(clicking), [clicking]);
   useEffect(() => view.current?.setLooping(!!around || !!dividing, !!dividing, LINE_MOST), [around, dividing]);
   useEffect(() => view.current?.setDotting(!!dots), [dots]);
-  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed } : null), [dots]);
-  // While drawing dots: Enter closes the loop, Backspace takes the last dot away, Escape stops.
+  const chosenDot = dotEdit && dots && dotEdit.of === dots.points ? dotEdit.chosen : null;
+  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()) } : null), [dots, chosenDot]);
+  // While drawing dots: Enter closes the loop, Backspace or Delete takes the chosen dot away (Backspace the last one when none is chosen),
+  // The panel takes Backspace and Delete itself, to keep the focus. Escape, undo and redo are the app's: see `cancelModel` and `undoModel`.
   useEffect(() => {
     if (!dots) return;
     const key = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      const act = { Enter: closeDots, Backspace: undoDot, Escape: stopDots }[e.key];
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.key === 'Enter' && t?.tagName === 'BUTTON')) return;
+      // Not for a window over the model, nor for what is outside it.
+      if (document.querySelector('[role="dialog"], dialog[open]') || (t && t !== document.body && !t.closest('.model-split'))) return;
+      if (e.key !== 'Enter' && t?.closest('.dots-panel')) return;
+      const act = { Enter: closeDots, Backspace: deleteChosenDot, Delete: () => { const s = useModel.getState(), c = s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null; if (c !== null) deleteDot(c); } }[e.key];
       if (!act) return;
       e.preventDefault();
-      act();
+      e.stopImmediatePropagation();
+      if (!e.repeat) act();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
@@ -513,14 +523,49 @@ function CutSection() {
   );
 }
 
-/** Drawing a seam dot by dot, as in a drawing program: the line follows the skin, and grooves when asked, and is made smooth. */
+/**
+ * Drawing a seam dot by dot, as in a drawing program: the line follows the skin, and grooves when asked, and is made smooth. The dots can be
+ * changed until the cut is made, also after the loop is closed: dragged, put in between two, taken away, and each change taken back.
+ */
 function DotsPanel() {
-  const L = useLengths(), d = useModel((s) => s.dots)!, busy = useModel((s) => !!s.busy), seam = d.seam, n = d.points.length;
+  const L = useLengths(), seeInside = useModel((s) => s.seeInside), d = useModel((s) => s.dots)!, busy = useModel((s) => !!s.busy), back = useModel((s) => dotSteps(s).back), forth = useModel((s) => dotSteps(s).forth), chosen = useModel((s) => (s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null));
+  const seam = d.seam, n = d.points.length;
+  const hint = !n ? 'Click on the model to put down dots around the part, where it should come off. Each dot is joined to the last along the surface.'
+    : d.closed ? 'The loop is closed. You can still change it: drag a dot to move it, click the line to add a dot, or right-click a dot to take it away.'
+    : `${n} ${n === 1 ? 'dot' : 'dots'}. Keep clicking around the part, then press Enter or Close the loop. Drag a dot to move it, click the line to add a dot between two, right-click a dot to take it away.`;
+  // After a dot is taken away from here the focus goes to the one that has its number now, or the one before; with none left, to the model.
+  const panel = useRef<HTMLDivElement>(null), refocus = useRef(false);
+  const take = (i: number): void => { refocus.current = deleteDot(i, true); };
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (chosen === null ? document.querySelector<HTMLElement>('.parts-canvas') : panel.current?.querySelector<HTMLElement>(`[data-testid="dots-dot-${chosen}"]`))?.focus();
+  }, [d.points]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (chosen !== null) take(chosen);
+    else if (e.key === 'Backspace') undoDot();
+  };
   return (
-    <div className="dots-panel" data-testid="dots-panel">
-      <p className="hint">{!n ? 'Click on the model to put down dots around the part, where it should come off. Each dot is joined to the last along the surface.' : d.closed ? 'The loop is closed.' : `${n} ${n === 1 ? 'dot' : 'dots'}. Keep clicking around the part, then press Enter or Close the loop. Backspace takes the last dot away.`}</p>
+    <div className="dots-panel" data-testid="dots-panel" ref={panel} onKeyDown={key}>
+      <p className="hint" data-testid="dots-hint">{hint}{n > 0 && seeInside && ' While See inside is on, a dot on the far side moves to the side facing you when you drag it.'}</p>
       <label className="check"><input type="checkbox" checked={d.groove} disabled={busy} data-testid="dots-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves<small>The line snaps into a groove or hem near the dots, so the seam hides there.</small></label>
       {seam?.closed && <p className="hint" data-testid="dots-flat">{seam.flat ? `Flat: it lies within ${L.len(seam.unevenMm, 1)} of one plane, so it is cut straight across. ${L.len(seam.lengthMm, 0)} around.` : `It bends ${L.len(seam.unevenMm, 1)} away from flat, so it is cut along the line itself, with a flat face behind it for the piece to stand on. ${L.len(seam.lengthMm, 0)} around.`}</p>}
+      {n > 0 && (
+        <div className="dots-list" role="group" aria-label="The dots, in order. Choose one, then press Delete to take it away." data-testid="dots-list">
+          {d.points.map((_, i) => (
+            <button key={i} type="button" aria-pressed={chosen === i} aria-label={`Dot ${i + 1}`} className={chosen === i ? 'on' : ''} disabled={busy} data-testid={`dots-dot-${i}`} onFocus={() => chooseDot(i)} onClick={() => chooseDot(i)}>{i + 1}</button>
+          ))}
+        </div>
+      )}
+      <div className="dots-steps">
+        <button type="button" className="icon" title="Undo the last change to the dots" aria-label="Undo the last change to the dots" disabled={busy || !back} data-testid="dots-back" onClick={undoDots}><Undo2 aria-hidden /></button>
+        <button type="button" className="icon" title="Redo the change to the dots" aria-label="Redo the change to the dots" disabled={busy || !forth} data-testid="dots-forth" onClick={redoDots}><Redo2 aria-hidden /></button>
+        {chosen !== null && <button type="button" disabled={busy} data-testid="dots-remove" onClick={() => take(chosen)}><Trash2 aria-hidden /> Take dot {chosen + 1} away</button>}
+      </div>
       <div className="split-ways" role="group" aria-label="Dots">
         <button type="button" disabled={busy || !n} data-testid="dots-undo" onClick={undoDot}><Undo2 aria-hidden /> Take the last dot away</button>
         <button type="button" disabled={busy || d.closed || n < 3} data-testid="dots-close" onClick={closeDots}><CircleDot aria-hidden /> Close the loop</button>

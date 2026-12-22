@@ -70,9 +70,10 @@ export interface PegOverride { mode?: 'off' | 'on'; shape?: PegShape; widthMm?: 
 /**
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
  * face (`PegSizes.big`), a joint in a ring pegged where the parts meet in a large face (`heldMm2`), and a part that slides off all its
- * pegs one way counts as coming apart. 1: none of these, the pegs of before.
+ * pegs one way counts as coming apart. 3 (2026-12-22, CX-41): where two parts lie apart in a flat
+ * floor (cut along a loop), pegs stand square to it (`FLOORED`), seen from the smaller of the two, whatever their order. 1: none of these, the pegs of before.
  */
-export const PEG_LAYOUT = 2;
+export const PEG_LAYOUT = 3;
 /** `layout`: as `PEG_LAYOUT`, the newest when missing. */
 export interface PegOptions { shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number }
 /**
@@ -115,8 +116,17 @@ const BESIDE = 0.3;
  */
 const WALLED = 0.2;
 
+/**
+ * A piece cut along a loop has a flat floor that lies apart from the other part, and slanted walls round it. The walls lean the way the
+ * whole face looks to one side where they are not the same all round: behind a slanted edge (Squirtle's left arm 14 degrees, its legs 10),
+ * or open where a root leaves the plug beside it. So pegs stand square to the flat floor: the way the piece comes off. A floor is what
+ * looks the way of the whole face to within `flat`, and it is at least `floor` of the face. Joints of less than `leastMm2`, where three
+ * parts meet in a corner, are as they were, and so are those without such a floor.
+ */
+const FLOORED = { flat: 0.95, exact: 0.9999, floor: 0.1, leastMm2: 40 };
+
 interface Spot { at: Vec3; normal: Vec3; area: number; /** How much of it lies across from the other part with room between. */ far?: number }
-interface Face { spots: Spot[]; area: number; way: Vec3; centre: Vec3; /** 1 when all of it faces one way. */ flat: number; /** Upright walls of a recess beside it, with room between, that are no part of it, mm². */ walls: number }
+interface Face { spots: Spot[]; area: number; way: Vec3; /** The way its flat floor looks, where it lies apart from the other part; null without one of some size. */ floor: Vec3 | null; centre: Vec3; /** 1 when all of it faces one way. */ flat: number; /** Upright walls of a recess beside it, with room between, that are no part of it, mm². */ walls: number }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
@@ -132,14 +142,22 @@ interface Placed { contact: Contact; way: Vec3; pegs: Peg[] }
 
 /** Where parts were one before they were cut, the largest first. */
 /** `touchMm`: how near the cut faces of two parts must be to count as meeting there. */
-function contactsOf(parts: readonly Local[], touchMm = TOUCH_MM): { contacts: Contact[]; tree: (i: number) => TriTree } {
+/** Whether the parts of a joint, as seen from one of them, lie apart in a flat floor (see `FLOORED`). */
+const floored = ({ faces, area }: Pick<Contact, 'faces' | 'area'>): boolean => area >= FLOORED.leastMm2 && !!faces[0]?.floor;
+/** `small`: a joint with a flat floor is seen from the smaller of its two parts, so that it comes out the same in whatever order they are given. */
+function contactsOf(parts: readonly Local[], touchMm = TOUCH_MM, small = false): { contacts: Contact[]; tree: (i: number) => TriTree } {
   const cut = parts.map((p) => only(p, (t) => p.source[t]! < 0)), trees: (TriTree | undefined)[] = [], box = parts.map((p, i) => boxOf(p, cut[i]!));
   const tree = (i: number): TriTree => (trees[i] ??= new TriTree(parts[i]!.positions, cut[i]!));
   const contacts: Contact[] = [];
+  const size = small ? parts.map(volumeOf) : null;
+  const seen = (a: number, b: number): Contact => {
+    const faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!, touchMm);
+    return { parts: [a, b], faces, area: faces.reduce((s, f) => s + f.area, 0) };
+  };
   for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
     if (!cut[a]!.length || !cut[b]!.length || [0, 1, 2].some((k) => box[a]![k]! > box[b]![k + 3]! + touchMm || box[b]![k]! > box[a]![k + 3]! + touchMm)) continue;
-    const faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!, touchMm), area = faces.reduce((s, f) => s + f.area, 0);
-    if (area >= LEAST_MM2) contacts.push({ parts: [a, b], faces, area });
+    const other = size && size[b]! < size[a]! ? seen(b, a) : null, contact = other && floored(other) ? other : seen(a, b);
+    if (contact.area >= LEAST_MM2) contacts.push(contact);
   }
   contacts.sort((a, b) => b.area - a.area);
   return { contacts, tree };
@@ -156,11 +174,11 @@ export const joinsOf = (parts: readonly Local[], touchMm = TOUCH_MM): { parts: [
  */
 export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes, seated: readonly number[] = [], options: PegOptions = {}): { parts: Local[]; joints: PegJoint[] } {
   // Never less room at the end than at the sides. Pegs laid out before layout 2 are made again as they were.
-  const newer = (options.layout ?? PEG_LAYOUT) >= 2, { big: _big, heldMm2: _held, ...older } = given;
+  const layout = options.layout ?? PEG_LAYOUT, newer = layout >= 2, { big: _big, heldMm2: _held, ...older } = given;
   const sizes = { ...(newer ? given : older), endGapMm: Math.max(given.endGapMm, given.gapMm) } as PegSizes;
   // Across the room a cut left between a piece and its recess, the faces still count as one joint.
   const touchMm = newer ? Math.max(sizes.gapMm, sizes.endGapMm) + ACROSS_MM : TOUCH_MM;
-  const { contacts, tree } = contactsOf(parts, touchMm);
+  const { contacts, tree } = contactsOf(parts, touchMm, layout >= 3);
 
   return withSolids((own) => {
     const ready = new Map<number, ReturnType<typeof prepare>>();
@@ -176,9 +194,11 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
     };
     const holes = parts.map((): { peg: Peg; solid: Manifold }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i);
     const joints = contacts.map((contact): PegJoint => {
-      const { parts: [a, b], faces, area } = contact, main = faces[0]!, joint: PegJoint = { parts: [a, b], centre: main.centre, areaMm2: area, pegs: [], why: null };
+      const { parts: [a, b], faces, area } = contact, top = faces[0]!, joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
       if (over?.mode === 'off') return { ...joint, why: 'off' };
+      // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
+      const main = layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top;
       if (!forced && (seated.includes(a) || seated.includes(b) || faces.reduce((s, f) => s + f.walls, 0) > WALLED * area)) return { ...joint, why: 'seated' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
@@ -428,6 +448,14 @@ function only({ indices: x }: TriMesh, yes: (t: number) => boolean): Uint32Array
   for (let t = 0; t < x.length / 3; t++) if (yes(t)) out.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!);
   return Uint32Array.from(out);
 }
+function volumeOf({ positions: p, indices: x }: TriMesh): number {
+  let six = 0;
+  for (let t = 0; t < x.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((j) => p[3 * x[t + k]! + j]!) as Vec3) as [Vec3, Vec3, Vec3];
+    six += dot(a, cross(b, c));
+  }
+  return Math.abs(six) / 6;
+}
 function boxOf({ positions: p }: TriMesh, x: Uint32Array): number[] {
   const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const v of x) for (let k = 0; k < 3; k++) {
@@ -488,9 +516,13 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
     const walls = kept.length ? spots.reduce((s, q) => s + q.area, 0) - kept.reduce((s, q) => s + q.area, 0) : 0;
     if (kept.length) spots = kept;
     const area = spots.reduce((s, q) => s + q.area, 0), sum = spots.reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), centre = spots.reduce<Vec3>((s, q) => along(s, q.at, q.area / area), [0, 0, 0]);
-    const length = Math.hypot(...sum);
+    const length = Math.hypot(...sum), facing = unit(sum), apartOnes = spots.filter((q) => (q.far ?? 0) > 0.5 * q.area);
+    // The flat floor: what lies apart and looks the way of the whole face, about; then, of that, what looks its own way exactly (a
+    // spot at its edge has a little of the wall in it). Flat enough for its summed length to be its area.
+    const about = apartOnes.filter((q) => dot(unit(q.normal), facing) > FLOORED.flat).reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), roughly = unit(about);
+    const exact = apartOnes.filter((q) => dot(unit(q.normal), roughly) > FLOORED.exact).reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), level = Math.hypot(...exact) > 0.5 * Math.hypot(...about) ? exact : about;
     // As long as the face is flat: 1 for a plane, 0 for a ball.
-    faces.push({ area, centre, walls, flat: length / area, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
+    faces.push({ area, centre, walls, flat: length / area, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], floor: Math.hypot(...level) >= FLOORED.floor * area ? unit(level) : null, spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
   }
   return faces.sort((a, b) => b.area - a.area);
 }
