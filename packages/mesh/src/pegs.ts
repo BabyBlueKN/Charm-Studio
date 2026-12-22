@@ -70,9 +70,10 @@ export interface PegOverride { mode?: 'off' | 'on'; shape?: PegShape; widthMm?: 
 /**
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
  * face (`PegSizes.big`), a joint in a ring pegged where the parts meet in a large face (`heldMm2`), and a part that slides off all its
- * pegs one way counts as coming apart. 1: none of these, the pegs of before.
+ * pegs one way counts as coming apart. 3 (2026-12-22, CX-41): beside a foot in its pocket (`POCKET`) pegs stand square to the flat
+ * floor. 1: none of these, the pegs of before.
  */
-export const PEG_LAYOUT = 2;
+export const PEG_LAYOUT = 3;
 /** `layout`: as `PEG_LAYOUT`, the newest when missing. */
 export interface PegOptions { shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number }
 /**
@@ -168,7 +169,7 @@ export const joinsOf = (parts: readonly Local[], touchMm = TOUCH_MM): { parts: [
  */
 export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes, seated: readonly number[] = [], options: PegOptions = {}): { parts: Local[]; joints: PegJoint[] } {
   // Never less room at the end than at the sides. Pegs laid out before layout 2 are made again as they were.
-  const newer = (options.layout ?? PEG_LAYOUT) >= 2, { big: _big, heldMm2: _held, ...older } = given;
+  const layout = options.layout ?? PEG_LAYOUT, newer = layout >= 2, { big: _big, heldMm2: _held, ...older } = given;
   const sizes = { ...(newer ? given : older), endGapMm: Math.max(given.endGapMm, given.gapMm) } as PegSizes;
   // Across the room a cut left between a piece and its recess, the faces still count as one joint.
   const touchMm = newer ? Math.max(sizes.gapMm, sizes.endGapMm) + ACROSS_MM : TOUCH_MM;
@@ -192,7 +193,7 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
       if (over?.mode === 'off') return { ...joint, why: 'off' };
       // Beside a foot in its pocket, the way is that of the flat floor (see `POCKET`).
-      const main = area >= POCKET.leastMm2 && contact.pocket >= Math.max(POCKET.share * area, POCKET.mm2) && top.floor ? { ...top, way: top.floor } : top;
+      const main = layout >= 3 && area >= POCKET.leastMm2 && contact.pocket >= Math.max(POCKET.share * area, POCKET.mm2) && top.floor ? { ...top, way: top.floor } : top;
       if (!forced && (seated.includes(a) || seated.includes(b) || faces.reduce((s, f) => s + f.walls, 0) > WALLED * area)) return { ...joint, why: 'seated' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };

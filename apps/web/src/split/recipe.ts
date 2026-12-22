@@ -61,7 +61,7 @@ export interface SmoothStep { part: string; smooth: { spots: { triangle: number;
 /** `layout`: how the pegs are laid out (`PEG_LAYOUT` in packages/mesh); missing in recipes from before 2026-12-21: 1. */
 export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number }
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 2;
+export const PEG_LAYOUT = 3;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. Else 1.

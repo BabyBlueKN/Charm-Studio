@@ -331,7 +331,7 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
   expect(readRecipe(structuredClone(r))).toEqual(r);
   const before = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15 } };
   expect(readRecipe(structuredClone(before))).toEqual(before);
-  for (const layout of [0, 3, 1.5, '2']) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toBeNull();
+  for (const layout of [0, PEG_LAYOUT + 1, 1.5, '2']) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toBeNull();
   expect(readRecipe({ ...r, version: 3 })).toBeNull();
 });
 

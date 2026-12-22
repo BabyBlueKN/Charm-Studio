@@ -416,6 +416,9 @@ describe('a tail of the colour of the body that comes out from under the rim of 
         expect(joint.pegs).toHaveLength(1);
         const peg = joint.pegs[0]!, way: Vec3 = peg.way[2] < 0 ? [-peg.way[0], -peg.way[1], -peg.way[2]] : peg.way;
         expect(dot(way, cut.plane.normal)).toBeGreaterThan(1 - 1e-9);
+        // A model kept with peg layout 2 keeps the peg it had, which leans.
+        const kept = pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs, [], { layout: 2 }).joints[0]!.pegs[0]!;
+        expect(Math.abs(dot(kept.way, cut.plane.normal))).toBeLessThan(1 - 1e-4);
         expect(peg.apartMm).toBeCloseTo(0.4, 3);
         // Put together and taken apart: the piece with its peg in it, moved out along the peg in small steps, goes into nothing of
         // the rest with its hole and its pocket. (Moved sideways instead, it does.)
@@ -451,6 +454,7 @@ describe('a tail of the colour of the body that comes out from under the rim of 
       near(peg.way, [0, 0, -1]);
       near(peg.side, [0.99832, -0.057944, 0]);
       expect([peg.widthMm, peg.lengthMm, peg.apartMm]).toEqual([11, 16.9, 0.4]);
+      expect(pegParts(engine, parts, D.pegs, [], { layout: 2 }).joints).toEqual([joint]);
       // Pegs laid out the way of before layout 2 look across no room, and so for no pocket: no room for one here, as it was.
       const [older] = pegParts(engine, parts, D.pegs, [], { layout: 1 }).joints;
       expect(older!.areaMm2).toBeCloseTo(36.628998, 3);
