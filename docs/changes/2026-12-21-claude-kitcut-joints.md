@@ -248,3 +248,4 @@ Measured on the private turtle figure at 150 mm (393 778 triangles), cut for rea
 - Limb post on a trunk: 620.9 mm², one 16 mm peg, 12 mm into each part, as with an exact fit (length 24.4 with 0.4 mm apart). At ca966634 it had none (33.9 mm², no room).
 - Eye inlay: seated, no peg, parts unchanged; by hand one 3 mm peg that leaves the eye's face whole.
 - `pegs`, `inlay`, `curveCut`, `seat`, `cleanSplit`: 66 passed; `hollow`, `object`: 24 passed. No test left marked to fail.
+- Browser test "review joints and colours before splitting the balls, undo each batch once": kept as it is, with more time rather than a lighter model, so it still checks the two batches of real cuts. The test allows 240 s and each of its three waits for the split parts 90 s (was 30 s). It took 44.8 s alone and timed out at 30 s once under the full run's load; 44.0 s alone with the new limits.
