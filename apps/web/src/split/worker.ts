@@ -17,7 +17,7 @@ import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
-import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
+import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
@@ -1040,19 +1040,8 @@ const api = {
     candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
     // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
     const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
-    // The ones that pay, at most as many as allowed: the ones that save most, a mirrored pair both or neither.
-    const groups = new Map<string, PartIdea[]>();
-    for (const i of ideas.filter((i) => i.chosen)) {
-      const g = i.pair ?? `one ${groups.size}`;
-      groups.set(g, [...(groups.get(g) ?? []), i]);
-    }
-    const taken = new Set<PartIdea>();
-    let room = Math.max(0, most - 1);
-    for (const g of [...groups.values()].sort((a, b) => b[0]!.gainMm3 - a[0]!.gainMm3)) {
-      if (g.length > room) continue;
-      for (const i of g) taken.add(i);
-      room -= g.length;
-    }
+    // The ones that pay, at most as many as allowed: limbs first, then the ones that save most, a mirrored pair both or neither.
+    const taken = withinRoom(ideas, Math.max(0, most - 1));
     const order = new Map(ideas.map((i, k) => [i, k]));
     const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
     const items = list.map((i): PlanItemData => {

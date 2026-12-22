@@ -631,10 +631,13 @@ function shutDots(): void {
   if (!next) return set({ problem: 'Put at least three dots around the part before closing the loop.' });
   changeDots(next, null);
 }
+/** Counts the choices of a dot by hand: a drag that is still on its way to its last place does not take one made since back. */
+let choices = 0;
 /** Chooses a dot, to take it away with Delete; null chooses none. */
 export function chooseDot(i: number | null): void {
   const d = get().dots;
   if (!d) return;
+  choices++;
   set({ dotEdit: { ...editNow(), chosen: i !== null && i >= 0 && i < d.points.length ? i : null } });
 }
 /** Takes the dot that is number `i` now away. `next`: the one that then has its number is chosen, or the one before it. False: not taken up. */
@@ -681,10 +684,12 @@ export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): voi
  * The whole drag is one edit, taken back in one step. `part` empty: let go off the part, where the dot last was. The line is worked out
  * when the dot rests or is let go.
  */
-interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3 } | null; done: boolean; going: boolean }
+interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3 } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number }
 let drag: Drag | null = null, resting: ReturnType<typeof setTimeout> | undefined;
 /** The dot rests this long, ms, before the line is worked out for where it is. */
 const REST_MS = 150;
+/** What is chosen as a drag goes on: its dot, unless another choice was made since it began. */
+const chosenIn = (mine: Drag, i: number): number | null => (mine.choice === choices ? i : editNow().chosen);
 const dragLive = (): boolean => !!drag && !drag.done && drag.me === session && !!get().dots;
 export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done: boolean): void {
   const { dots: d, dotEdit, busy } = get();
@@ -707,7 +712,7 @@ export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done
   if (!drag || drag.done) {
     const p = d.points[index];
     if (!p) return;
-    drag = { me: session, index, id: dotId(p), before: null, aim: null, done: false, going: false };
+    drag = { me: session, index, id: dotId(p), before: null, aim: null, done: false, going: false, choice: choices };
   }
   if (part === d.part) drag.aim = { part, from, way };
   drag.done ||= done;
@@ -735,7 +740,7 @@ function goDrag(mine: Drag): void {
         if (mine.me !== session) return;
         if (!at || !then || then.part !== part || i < 0) continue;
         firstPlace.set(at, mine.id);
-        changeDots(moved(loopOf(then), i, at), i, false, false);
+        changeDots(moved(loopOf(then), i, at), chosenIn(mine, i), false, false);
         clearTimeout(resting);
         resting = setTimeout(() => { if (mine.me === session) redrawSeam(); }, REST_MS);
       }
@@ -751,7 +756,7 @@ function endDrag(mine: Drag): void {
   const end = get().dots, i = end ? numberOf(end.points, mine.id) : -1;
   if (mine.me !== session || !end || i < 0 || !mine.before || same(mine.before, loopOf(end))) return;
   clearTimeout(resting);
-  set({ dotEdit: { ...recorded(editNow(), mine.before), chosen: i, of: end.points } });
+  set({ dotEdit: { ...recorded(editNow(), mine.before), chosen: chosenIn(mine, i), of: end.points } });
   redrawSeam();
 }
 /** Takes the last edit to the dots back. */
