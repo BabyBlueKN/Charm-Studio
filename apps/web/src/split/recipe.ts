@@ -131,6 +131,14 @@ export function splitStep(part: string, object: string | string[], clean: { fill
     ...(colours && { smoothSeam }),
   };
 }
+/**
+ * The steps tried in turn for a part of a plan: filled and connected as chosen, then without a connector, then as it is cut. They are
+ * steps like those of a split by hand, with the cleanup of now: without it an eye got no tapered back (found 2026-12-22).
+ */
+export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number): ObjectStep[] {
+  const filled = (kind: ConnectorChoice): ObjectStep => splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false);
+  return [...(connector === 'none' ? [] : [filled(connector === 'seat' ? 'auto' : connector)]), filled('none'), { part, object }];
+}
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
 export interface Recipe { version: 1 | 2; checked?: number; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
@@ -151,7 +159,8 @@ export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tal
 export function recipeProblem(raw: unknown): string | null {
   const r = raw as { pegs?: { layout?: unknown }; cuts?: unknown } | null;
   if (!r || typeof r !== 'object' || !Array.isArray(r.cuts) || !(typeof r.pegs?.layout === 'number' && r.pegs.layout >= 2)) return null;
-  const older = (r.cuts as { fill?: unknown; connector?: unknown; seat?: unknown; cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined) ? (typeof c.cleanup === 'number' ? c.cleanup : 1) : null)).filter((n): n is number => n !== null && n < 4);
+  // A split with no cleanup is let be: Split it for me kept its cuts so until 2026-12-22, beside pegs of layout 2, and it is made again as it was (cleanup 1).
+  const older = (r.cuts as { fill?: unknown; connector?: unknown; seat?: unknown; cleanup?: unknown }[]).map((c) => (c && typeof c === 'object' && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined) ? (typeof c.cleanup === 'number' ? c.cleanup : null) : null)).filter((n): n is number => n !== null && n < 4);
   return older.length ? `Its pegs are laid out in the newer way (layout ${r.pegs.layout}), which comes with cleanup 4, but a part was split off with cleanup ${Math.min(...older)}. No version makes that mix, so the file was probably joined from two or changed by hand.` : null;
 }
 
