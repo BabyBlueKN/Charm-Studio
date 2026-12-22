@@ -45,8 +45,8 @@ function stripe(half: number): Local {
   return m;
 }
 
-/** The mesh with a hair 1 mm long and, if not said otherwise, 0.03 to 0.012 mm wide on some of its triangles, or, with `wideMm`, a flat triangle so wide in the middle of them. */
-function hairy(m: Local, on: readonly number[], wideMm?: number, from = 0.03, to: number | ((t: number) => number) = 0.012, rings = 20): Local {
+/** The mesh with a hair, if not said otherwise 1 mm long and 0.03 to 0.012 mm wide on some of its triangles, or, with `wideMm`, a flat triangle so wide in the middle of them. */
+function hairy(m: Local, on: readonly number[], wideMm?: number, from = 0.03, to: number | ((t: number) => number) = 0.012, rings = 20, tall = 1): Local {
   const p = [...m.positions], x: number[] = [], RINGS = wideMm ? 0 : rings;
   for (let t = 0; t < m.source.length; t++) {
     const own = [...m.indices.subarray(3 * t, 3 * t + 3)];
@@ -58,7 +58,7 @@ function hairy(m: Local, on: readonly number[], wideMm?: number, from = 0.03, to
     let last = own;
     for (let i = 0; i <= RINGS; i++) {
       const wide = (wideMm ?? from - ((from - (typeof to === 'number' ? to : to(t))) * i) / RINGS) / side, ring = own.map((v) => {
-        p.push(...[0, 1, 2].map((k) => c[k]! + wide * (p[3 * v + k]! - c[k]!) + (c[k]! / long) * (RINGS && i / RINGS)));
+        p.push(...[0, 1, 2].map((k) => c[k]! + wide * (p[3 * v + k]! - c[k]!) + (c[k]! / long) * (RINGS && (tall * i) / RINGS)));
         return p.length / 3 - 1;
       });
       for (let k = 0; k < 3; k++) x.push(last[k]!, last[(k + 1) % 3]!, ring[(k + 1) % 3]!, last[k]!, ring[(k + 1) % 3]!, ring[k]!);
@@ -168,7 +168,7 @@ describe('Make lighter', () => {
 
   it('leaves a hair with a narrow foot alone, instead of letting it come loose', () => {
     // Thin at the foot, wide above it: the library takes the foot away and the rest is a piece of its own.
-    const m = hairy(connect(sphere(30, 100)), [21000], undefined, 0.002, 0.03, 6), r = lighten(engine, m, null, sizes);
+    const m = hairy(connect(sphere(30, 100)), [21000], undefined, 0.002, 0.05, 6, 0.5), r = lighten(engine, m, null, sizes);
     expect(r.tries.some((t) => t.failed === 'faults' && t.places > 0)).toBe(true);
     expect(r.toleranceMm).toBe(0.02);
     expect(r.after).toBeLessThan(0.7 * r.before);
