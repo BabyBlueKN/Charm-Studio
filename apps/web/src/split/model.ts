@@ -13,7 +13,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
@@ -167,6 +167,8 @@ export interface PlanState {
   plate: PlateSize;
   /** Flat cuts are joined by pegs. */
   pegs: boolean;
+  /** The plugs behind eyes and mouths, as chosen by hand; missing: as the app chooses. */
+  plug?: PlugChoice;
 }
 
 /** Nothing is being set up: no straight cut and no object. */
@@ -2073,6 +2075,15 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   set({ plan: { ...now, items: now.items.map((it, i) => (i === index ? { ...it, ...fixed, ...(fixed.name !== undefined && { name: fixed.name.slice(0, 80) }) } : it)) } });
   if (change.on !== undefined) void showPlan();
 }
+/** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
+export const plugged = (i: PlanItem): boolean => i.on && !flatCut(i) && i.suggested === 'seat' && (i.connector === 'auto' || i.connector === 'seat');
+/** How wide and how deep the plugs behind eyes and mouths are, for all of the plan. */
+export function setPlanPlug(change: Partial<PlugChoice>): void {
+  const plan = get().plan, { shares, deepsMm } = splitterDefaults.inlayPlug;
+  if (!plan || plan.edit || get().busy) return;
+  const within = (v: number, [lo, hi]: readonly [number, number]): number => Math.min(hi, Math.max(lo, v)), now = { share: shares[0]!, deepMm: deepsMm[0]!, ...plan.plug, ...change };
+  set({ plan: { ...plan, plug: { share: within(now.share, PLUG_SHARE), deepMm: within(now.deepMm, PLUG_DEEP_MM) } } });
+}
 /** Starts changing a part of the plan: a click adds the thing under it, or takes it away when it is already in. Returns which change it is. */
 export function editPlanItem(index: number): number {
   const plan = get().plan, item = plan?.items[index];
@@ -2219,7 +2230,7 @@ export async function cutPlan(most?: number): Promise<void> {
           continue;
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
-        const tries = planTries(at, item.object, item.connector, gapMm);
+        const tries = planTries(at, item.object, item.connector, gapMm, plan.plug);
         let last: unknown = null, cut = false;
         for (const step of tries) {
           try {
@@ -2239,6 +2250,9 @@ export async function cutPlan(most?: number): Promise<void> {
         if (item.name) renamePart(`${at}.1`, item.name);
         // Everything chosen that came off, not only the first piece: what stays is the largest piece of the rest.
         const fresh = get().now.parts.filter((p) => p.key.startsWith(`${at}.`)), rest = fresh.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), fresh[0]!);
+        // A part cut off before, such as a tail whose underside comes off now, keeps its name.
+        const named = get().names[at];
+        if (named && rest && !get().names[rest.key]) renamePart(rest.key, named);
         made.push(...fresh.filter((p) => p !== rest).map((p) => p.key));
       } catch (e) {
         if (me !== session) return;

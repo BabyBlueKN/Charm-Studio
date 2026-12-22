@@ -92,6 +92,8 @@ function rounded(ring: readonly Vec3[], share: number, waves: number): [number, 
   return out;
 }
 
+/** The way an outline runs is taken this far to both sides for a plug, mm. */
+const KINK_MM = 2;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The longest edge of what is chosen, as corners of the model in order. Null when it has none. */
@@ -229,11 +231,16 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
         };
       };
+      // The way in as the outline runs over a longer stretch: one small tooth in it, as eyes of real models have, does not turn it round.
+      const wide = Math.max(1, Math.round(KINK_MM / sizes.stepMm)), inward = ring.map((_, i): [number, number] => {
+        const a = ring[(i + count - wide) % count]!, b = ring[(i + wide) % count]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        return [-dy / l, dx / l];
+      });
       // First with a plug behind it: narrower ones before wider ones, longer ones before shorter ones.
       for (const share of plug?.shares ?? []) {
         const neck = rounded(ring, share, plug!.waves), by = neck.map((q, i) => Math.hypot(q[0] - ring[i]![0], q[1] - ring[i]![1])), way = neck.map((q, i): [number, number] => [(q[0] - ring[i]![0]) / (by[i]! || 1), (q[1] - ring[i]![1]) / (by[i]! || 1)]);
         // How far in it goes square to the outline: a plug that does not lie well inside it is none.
-        const square = neck.map((q, i) => (q[0] - ring[i]![0]) * into[i]![0] + (q[1] - ring[i]![1]) * into[i]![1]);
+        const square = neck.map((q, i) => (q[0] - ring[i]![0]) * inward[i]![0] + (q[1] - ring[i]![1]) * inward[i]![1]);
         const round = new engine.CrossSection([neck]), well = outline.offset(-0.2, 'Round'), wider = round.offset(gap, 'Round'), thin = round.offset(-plug!.leastMm / 2, 'Round');
         sections.push(round, well, wider, thin);
         const outside = round.subtract(well);

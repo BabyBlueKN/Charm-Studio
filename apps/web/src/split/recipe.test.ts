@@ -477,4 +477,11 @@ it('keeps a new split with cleanup 6, and reads one kept with 4 or 5 back with i
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
   expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 6 });
+  // A plug chosen by hand goes with the automatic connector only, and is read back.
+  const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
+  expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
+  expect(planTries('0', 'BQo=', 'peg', 0.15, plug).some((s) => s.plug)).toBe(false);
+  const read = (c: object) => readRecipe({ ...r, cuts: [c] });
+  expect(cleanAsk(read(tries[0]!)!.cuts[0] as ObjectStep)?.plug).toEqual(plug);
+  for (const bad of [{ cleanup: 5 }, { plug: { share: 0.3, deepMm: 2 } }, { plug: { share: 0.6, deepMm: 9 } }, { plug: { share: '1' } }, { plug: null }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
 });

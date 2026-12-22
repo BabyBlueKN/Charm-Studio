@@ -720,12 +720,12 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
  * is made of them, and what one saves is no measure of that (a head saves support but has a long seam, so a patch on it can seem to save
  * more). Then what saves most. A pair that does not fit leaves its places to what comes after it.
  */
-export function withinRoom<T extends Pick<PartIdea, 'kind' | 'gainMm3' | 'pair' | 'chosen'>>(ideas: readonly T[], room: number): Set<T> {
+export function withinRoom<T extends Pick<PartIdea, 'kind' | 'gainMm3' | 'pair' | 'chosen'>>(ideas: readonly T[], room: number, face: (i: T) => boolean = () => false): Set<T> {
   const groups = new Map<string | T, T[]>(), taken = new Set<T>();
   for (const i of ideas) if (i.chosen) groups.set(i.pair ?? i, [...(groups.get(i.pair ?? i) ?? []), i]);
-  const limb = (g: T[]): number => (g[0]!.kind === 'limb' ? 1 : 0);
+  const rank = (g: T[]): number => (g[0]!.kind === 'limb' ? 2 : face(g[0]!) ? 1 : 0);
   // Not the difference: two that must be made have no end to what they save.
-  const order = [...groups.values()].sort((a, b) => limb(b) - limb(a) || (a[0]!.gainMm3 === b[0]!.gainMm3 ? 0 : a[0]!.gainMm3 < b[0]!.gainMm3 ? 1 : -1));
+  const order = [...groups.values()].sort((a, b) => rank(b) - rank(a) || (a[0]!.gainMm3 === b[0]!.gainMm3 ? 0 : a[0]!.gainMm3 < b[0]!.gainMm3 ? 1 : -1));
   for (const g of order) {
     if (g.length > room) continue;
     for (const i of g) taken.add(i);

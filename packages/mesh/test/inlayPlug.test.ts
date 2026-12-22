@@ -88,3 +88,15 @@ describe('an eye with a plug', () => {
     expect([4, 5, 6, undefined].map(plugsIn)).toEqual([false, false, true, true]);
   });
 });
+
+// The eyes of real models (2026-12-22): on each of two, one eye had a tooth of a few points in its outline, and got no plug for it.
+it('gives an eye with a small tooth in its outline its plug too', () => {
+  const g = engine.Manifold.sphere(20, 128).refineToLength(0.6).getMesh(), c = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }), part = { ...c, source: Int32Array.from({ length: c.indices.length / 3 }, (_, t) => t) };
+  const on = Uint8Array.from({ length: part.source.length }, (_, t) => {
+    const m = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, q) => s + part.positions[3 * part.indices[3 * t + q]! + k]! / 3, 0));
+    return Number(m[1]! > 0 && (Math.hypot(m[0]! / 6, m[2]! / 8) < 1 || (m[0]! > 5 && m[0]! < 7.2 && Math.abs(m[2]! - 0.4 * (m[0]! - 5)) < 0.5)));
+  });
+  const cut = cutInlay(engine, part, on, { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, D.inlayPlug);
+  expect(cut.plugMm).toBe(D.inlayPlug.deepsMm[0]);
+  for (const p of cut.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+});
