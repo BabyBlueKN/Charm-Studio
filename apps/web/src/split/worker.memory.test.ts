@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { loadEngine } from '@charm-studio/mesh';
+import { engineBytes, loadEngine, type Engine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
 import type { ModelWorkerApi } from './worker';
 
@@ -12,6 +12,12 @@ let api!: ModelWorkerApi;
 // Make lighter runs here instead of in a worker of its own.
 vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => ({ make: (...a: Parameters<typeof lightenJob>) => lightenJob(...a) }) }));
+// The library that Make lighter loaded for itself last, as it does in its own worker.
+const own = vi.hoisted(() => ({ engines: [] as unknown[] }));
+vi.mock('@charm-studio/mesh', async (original) => {
+  const m = await original<typeof import('@charm-studio/mesh')>();
+  return { ...m, loadEngine: async (...a: Parameters<typeof m.loadEngine>) => { const e = await m.loadEngine(...a); own.engines.push(e); return e; } };
+});
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 
 const { lightenJob } = await import('./lightenJob');
@@ -60,7 +66,7 @@ describe.skipIf(!process.env.CHARM_MEMORY)('memory of a large painted figure in 
 
   it('makes a figure of 697,000 triangles lighter, and then there is room to split it by colour (CX-45d)', async () => {
     const triangles = await opened(0.33), { moveMm, colour } = splitterDefaults.lighten, before = await api.memory(), start = performance.now();
-    const was = await api.inks(['0'], 6), { part, done } = (await api.lighten('0', { moveMm, colour }))!, ms = performance.now() - start, held = await api.memory();
+    const was = await api.inks(['0'], 6), { part, done } = (await api.lighten('0', { moveMm, colour }))!, ms = performance.now() - start, held = engineBytes(own.engines.at(-1) as Engine);
     console.log(`${triangles} triangles became ${done.after}, moved ${done.movedMm.toFixed(4)} mm at tolerance ${done.toleranceMm}, ${(ms / 1000).toFixed(1)} s; held ${(before / MiB).toFixed(0)} to ${(held / MiB).toFixed(0)} MiB, ${(held / triangles).toFixed(0)} B a triangle`);
     expect(held / triangles).toBeLessThan(splitterDefaults.memory.bytesPerTriangle.lighten);
     const now = await api.inks([part.key], 6);
