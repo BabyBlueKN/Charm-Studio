@@ -39,6 +39,8 @@ function stl(path: string, dx: number): PartMesh {
 }
 
 interface Job {
+  /** Catalogue id of the printer; hotends are the fitted ones of a two-nozzle printer. */
+  printer: string; hotends?: Record<string, string | string[]>;
   file: string; process: string; filament: Omit<FilamentSlot, 'id'>; layerMm: number; heightMm: number; pitchMm: number;
   settings: Record<string, string>; ranges: boolean; parts: [name: string, stl: string][];
 }
@@ -55,19 +57,24 @@ const petg: Omit<FilamentSlot, 'id'> = {
   vendor: 'Generic', name: 'PETG', type: 'PETG', productId: null, colourName: 'White', colourCode: null, hex: '#FFFFFF', extruder: 'auto',
   custom: { densityGcm3: 1.27, nozzleTempC: { min: 250, max: 260 }, bedTempC: 80, maxVolumetricSpeedMm3S: 8 },
 };
+const toughPla = filamentById(cat, 'GFA10')!;
+const discs: Job['parts'] = [['3 notches - as now', `${coupons}/V7_receiver_tight_PLA.stl`], ['4 notches - click', `${click}/click_disc_normal_PLA.stl`], ['5 notches - firm click', `${click}/click_disc_firm_PLA.stl`]];
 const jobs: Job[] = [
-  { file: '1 Discs - A1 - PLA', process: '0.20mm Standard @BBL A1', filament: slotFor(pla, colourByCode(pla, '10100') ?? null), layerMm: F.layerMm, heightMm: 4, pitchMm: 34,
+  { printer: 'N2S', file: '1 Discs - A1 - PLA', process: '0.20mm Standard @BBL A1', filament: slotFor(pla, colourByCode(pla, '10100') ?? null), layerMm: F.layerMm, heightMm: 4, pitchMm: 34,
     settings: { ...F.settings, ...F.variantSettings }, ranges: true,
-    parts: [['3 notches - as now', `${coupons}/V7_receiver_tight_PLA.stl`], ['4 notches - click', `${click}/click_disc_normal_PLA.stl`], ['5 notches - firm click', `${click}/click_disc_firm_PLA.stl`]] },
-  { file: '2 Handles - A1 - PETG', process: '0.16mm Optimal @BBL A1', filament: petg, layerMm: 0.16, heightMm: 17.22, pitchMm: 34,
+    parts: discs },
+  // White PLA Tough+ on the auxiliary (Bowden) 0.4 mm nozzle, the side that prints stamp backings.
+  { printer: 'N6', file: '1 Discs - X2D - PLA Tough+', process: F.process, filament: { ...slotFor(toughPla, colourByCode(toughPla, '12107') ?? null), extruder: F.backingFilament.extruder },
+    hotends: { ...F.hotends, filament_nozzle_map: ['1'] }, layerMm: F.layerMm, heightMm: 4, pitchMm: 34, settings: { ...F.settings, ...F.variantSettings }, ranges: true, parts: discs },
+  { printer: 'N2S', file: '2 Handles - A1 - PETG', process: '0.16mm Optimal @BBL A1', filament: petg, layerMm: 0.16, heightMm: 17.22, pitchMm: 34,
     settings: handleSettings, ranges: false,
     parts: [['Plain handle - for disc 3', `${coupons}/V7_handle_PETG.stl`], ['Click handle - for disc 4', `${click}/click_handle_PETG.stl`], ['Click handle - for disc 5', `${click}/click_handle_PETG.stl`]] },
 ];
 
-const model = printerById(cat, 'N2S')!;
-const machinePreset = model.presets.find((p) => p.nozzleMm === 0.4)!;
 let failed = false;
 for (const job of jobs) {
+  const model = printerById(cat, job.printer)!;
+  const machinePreset = model.presets.find((p) => p.nozzleMm === 0.4)!;
   const process_ = cat.processes.find((p) => p.name === job.process)!;
   const full = resolvePreset(bambuPresets, 'process', process_.name);
   /** A value for this printer: as many entries as its own profile has. */
@@ -93,7 +100,7 @@ for (const job of jobs) {
       })),
     })),
   };
-  const built = buildBambuProject({ project, catalog: cat, presets: bambuPresets, plan, geometry: plateGeometry(model, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio), plateOf: new Map(ids.map((id) => [id, 0])), meshes });
+  const built = buildBambuProject({ project, catalog: cat, presets: bambuPresets, plan, geometry: plateGeometry(model, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio), plateOf: new Map(ids.map((id) => [id, 0])), meshes, ...(job.hotends ? { machineState: job.hotends } : {}) });
   for (const i of built.issues) console.log(`${i.severity}: ${i.message}`);
   if (!built.ok) { failed = true; continue; }
   const file = join(out, `${job.file}.3mf`);
