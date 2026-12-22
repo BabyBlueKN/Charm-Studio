@@ -23,8 +23,15 @@
  * and outside the loop all that lies over a sheet that goes outward from the loop the way the groove opens there. The sheet lies in
  * the air of the groove, and cuts what is joined across it. Nothing of such a tool hangs over anything else of it, so the piece
  * comes off straight along the way.
+ *
+ * The recess that is left in the rest is always deeper than the plug that goes into it (owner, 2026-12-21; the parts are glued): its
+ * floor lies the end gap under the floor of the piece, and its wall stands back from the wall of the piece by the gap, square to it.
+ * So the first layer of the piece, which spreads on the plate, has room under it and beside it. Only in a strip under the loop the
+ * two walls touch, as the edge of a tapered seat does (`seatOf`), so the seam on the skin stays where it was drawn and shows no gap.
+ * The piece is not changed by this, and the cut is checked as the two fit exactly, before the recess is made wider.
  */
 import type { Manifold } from 'manifold-3d';
+import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own, type Plane } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
@@ -63,6 +70,12 @@ export interface CurveCutSizes {
   clearIn: number;
   /** The slope of the wall is evened out over this length along the loop, mm. */
   evenMm: number;
+  /** Room between the wall of the piece and the wall of the recess it leaves, square to the wall, mm. */
+  gapMm: number;
+  /** The floor of the recess lies this far under the floor of the piece, mm; never less than the gap. */
+  endGapMm: number;
+  /** Under the loop the two walls touch for this far in, seen along the cut, mm: no gap shows on the skin. */
+  ledgeMm: number;
 }
 
 /**
@@ -86,7 +99,7 @@ export interface GrooveSizes {
   farShare: number;
 }
 
-export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3 };
+export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2 };
 
 export interface CurveCutPart {
   mesh: TriMesh & { source: Int32Array };
@@ -113,6 +126,9 @@ export interface CurveCut {
   seamFarShare: number;
   /** The wall was evened out along the loop; false: the piece only came free with the wall as steep as each point of the loop allows, and the face may have bites where the loop climbs. */
   even: boolean;
+  /** How far the floor of the recess in the rest lies under the floor of the piece, mm. */
+  floorGapMm: number;
+  /** Of the two as they fit exactly, before the recess was made deeper and wider than the piece. */
   gates: GateReport;
 }
 
@@ -128,6 +144,10 @@ const LEAST_STEPS = 64;
 const CRUMB_MM3 = 1e-3;
 /** Corners round a cone. */
 const ROUND = 48;
+/** The room of the recess reaches this far into where the piece is, so that no face of it lies in a face of the cut, mm. */
+const INTO_MM = 0.02;
+/** Corners round the strip under the loop where the two walls touch. */
+const STRIP_ROUND = 12;
 const FLOOR = 0, WALL = 1, LID = 2, SHEET = 3;
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -144,6 +164,8 @@ interface Tool {
   wallMm2: number;
   depthMm: number;
   floorAt: Vec3;
+  /** What the rest loses besides, so that its recess is deeper and wider than the piece: null when no room is asked for. */
+  room: () => Manifold | null;
 }
 
 /** Whether a point lies inside a flat outline. */
@@ -275,7 +297,47 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
     const sheet = own(engine.Manifold.union(at.map((q, i) => { const j = (i + 1) % n; return own(engine.Manifold.hull([q, at[j]!, far[i]!, far[j]!, over(q), over(at[j]!), over(far[i]!), over(far[j]!)])); })));
     local = own(engine.Manifold.union([own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), wall])), sheet]));
   } else local = own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), wall, swept(lift, top + 1, up, false)]));
-  const shape = own(local.transform([...u, 0, ...v, 0, ...way, 0, ...c, 1])), m = shape.getMesh64(), p = m.vertProperties, x = m.triVerts, kind = new Uint8Array(x.length / 3), floorAt: Vec3 = [0, 0, 0];
+  const world = [...u, 0, ...v, 0, ...way, 0, ...c, 1] as Parameters<Manifold['transform']>[0];
+  // The room between the piece and its recess: all that lies between the wall as it was cut and the same wall moved into the rest by
+  // the gap, square to it, and between the floor and a floor that lies the end gap under it. A cone moved square to its side is the
+  // same cone with its point lower. What lies under the wall within the ledge of the loop, seen along the cut, stays: there the
+  // two touch. Only what lies under the wall and the floor is taken: all that the rest has over them is left as it is.
+  const recess = (): Manifold | null => {
+    const gap = Math.max(0, sizes.gapMm), end = Math.max(sizes.endGapMm, gap);
+    if (!(end > 0)) return null;
+    const under = floor - end, roof = high + 1, strip = Math.max(sizes.ledgeMm, 2 * OUT_MM);
+    const moved = (by: number, to: number): Manifold | null => {
+      const pieces: Manifold[] = [];
+      at.forEach((q, i) => {
+        const j = (i + 1) % n, s = Math.min(down[i]!, down[j]!), lower = (by * Math.hypot(1, s)) / s, a = q[2] + HAIR_MM - lower, b = at[j]![2] + HAIR_MM - lower;
+        // A cone whose point comes to lie under where it ends is gone: its wall was nearer to the loop than the gap.
+        const points = [...(a > to ? [...cone(q, a, to, s), ...(even ? curtain(i, a, to) : [])] : []), ...(b > to ? [...cone(at[j]!, b, to, s), ...(even ? curtain(j, b, to) : [])] : [])];
+        if (!points.length) return;
+        try {
+          const piece = own(engine.Manifold.hull(points));
+          if (piece.volume() > 0) pieces.push(piece);
+        } catch (e) {
+          if (isFatal(e)) throw e;
+          /* two cones at one place */
+        }
+      });
+      return pieces.length ? own(engine.Manifold.union(pieces)) : null;
+    };
+    const disc = (q: Vec3, z: number): Vec3[] => Array.from({ length: STRIP_ROUND }, (_, k): Vec3 => [q[0] + strip * Math.cos((2 * Math.PI * k) / STRIP_ROUND), q[1] + strip * Math.sin((2 * Math.PI * k) / STRIP_ROUND), z]);
+    const tube = own(engine.Manifold.union(at.map((q, i) => { const o = at[(i + 1) % n]!; return own(engine.Manifold.hull([...disc(q, under - 1), ...disc(q, roof), ...disc(o, under - 1), ...disc(o, roof)])); })));
+    const drawnAgain = new engine.CrossSection([flat]), wider = drawnAgain.offset(OUT_MM, 'Miter');
+    drawnAgain.delete();
+    try {
+      const back = moved(gap, under - 1), piece = moved(-INTO_MM, floor - 1);
+      const inside = own(own(wider.extrude(roof - floor - INTO_MM)).translate([0, 0, floor + INTO_MM])), within = piece ? own(inside.subtract(piece)) : inside;
+      const all = own(own(wider.extrude(roof - under)).translate([0, 0, under]));
+      const taken = own(engine.Manifold.difference([all, ...(back ? [back] : []), ...(piece ? [own(piece.intersect(tube))] : []), within]));
+      return taken.isEmpty() ? null : own(taken.transform(world));
+    } finally {
+      wider.delete();
+    }
+  };
+  const shape = own(local.transform(world)), m = shape.getMesh64(), p = m.vertProperties, x = m.triVerts, kind = new Uint8Array(x.length / 3), floorAt: Vec3 = [0, 0, 0];
   if (m.numProp !== 3 || !(shape.volume() > 0) || shape.decompose().map(own).length !== 1) throw new MeshError('cut-failed', 'The cut along this loop could not be built. Draw the loop a little differently.');
   let floorMm2 = 0, wallMm2 = 0;
   for (let t = 0; t < kind.length; t++) {
@@ -293,7 +355,7 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
   // The same shape again, with every triangle known by its number.
   const id = engine.Manifold.reserveIDs(1);
   const solid = own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: p, triVerts: x, runIndex: new Uint32Array([0, x.length]), runOriginalID: new Uint32Array([id]), faceID: Uint32Array.from(kind, (_, t) => t) })));
-  return { solid, id, kind, floorMm2, wallMm2, depthMm: high - floor, floorAt: floorAt.map((q) => q / floorMm2) as Vec3 };
+  return { solid, id, kind, floorMm2, wallMm2, depthMm: high - floor, floorAt: floorAt.map((q) => q / floorMm2) as Vec3, room: recess };
 }
 
 /** The way out of the skin at each point of the loop, evened out along it. */
@@ -479,11 +541,16 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     }
     if (!best) throw why.first ?? new MeshError('cut-failed', 'This loop could not be cut.');
 
-    const others = bodies.filter((b) => b !== home).map((b) => b.part), piece = best.piece, rest = concat([read(best.rest, originalId), ...others]);
-    const gates = checkCut(model, [piece, rest], null, false);
+    const others = bodies.filter((b) => b !== home).map((b) => b.part), piece = best.piece;
+    // First as the two fit exactly, which is checked like any cut; then the recess is made deeper and wider than the piece.
+    const gates = checkCut(model, [piece, concat([read(best.rest, originalId), ...others])], null, false);
     if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Draw the loop a little differently and try again.`);
+    const room = best.tool.room(), kept = room ? pieces(own(best.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [best.rest];
+    const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > CRUMB_MM3) ? read(kept[0]!, originalId) : null;
+    if (!recess || (room && !checkMesh(engine, recess).ready)) throw new MeshError('cut-failed', 'The recess for the piece inside this loop could not be made deeper than the piece. Draw the loop a little differently and try again.');
+    const rest = concat([recess, ...others]);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, gates };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates };
   });
 }

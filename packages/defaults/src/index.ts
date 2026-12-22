@@ -208,8 +208,12 @@ export const splitterDefaults = {
    * and its slope is evened over `evenMm` along the seam (measured on one arm of a 150 mm figure: the deepest bay in the edge of the
    * floor 4.4 mm before, 1.9 mm with these; at 0.3 for `clearIn`, or 6 mm for `evenMm`, the cut came out of the skin). Where the piece
    * does not come free with an even wall, it is cut as before. Chosen on a test post and one figure, NOT TESTED on prints.
+   * The recess left in the rest is always deeper than the piece that goes into it (owner, 2026-12-21; the parts are glued): its floor
+   * lies `endGapMm` under the floor of the piece and its wall stands `gapMm` back from the wall of the piece, square to it, but for a
+   * strip `ledgeMm` wide under the seam, where the two touch so that no gap shows on the skin. These are the numbers of the pegs
+   * (`pegs.gapMm`, `pegs.endGapMm`) and of the tapered seats (`clean.sizes.ledgeMm`), and a test keeps them the same.
    */
-  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3 },
+  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
@@ -258,9 +262,12 @@ export const splitterDefaults = {
    * straight back to a flat back `depthsMm` behind its lowest point (the deepest that leaves `behindMm` of the body behind it). The
    * lower edge of the back is slanted at 45 degrees over `taperMm`, and so is the hole: a tapered seat. Above that the hole is wider
    * by the gap of the pegs, except for `clean.sizes.ledgeMm` at the surface. What stands out more than `mostHigh` times the width of
-   * its face is no inlay. NOT TESTED in print.
+   * its face is no inlay. The hole is always deeper than the plug (owner, 2026-12-21; the plug is glued in): its floor lies
+   * `endGapMm` under the back of the plug (the number of the pegs, `pegs.endGapMm`; a test keeps them the same), `behindMm` of the
+   * body stays behind that floor, and the slant of the hole stands back from that of the plug by the gap of the pegs as well.
+   * NOT TESTED in print.
    */
-  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6 },
+  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
