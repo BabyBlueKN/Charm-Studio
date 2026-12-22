@@ -9,7 +9,7 @@
  * without that is refused, so the app does not become public if someone turns on Tailscale Funnel by mistake.
  */
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ const LOCAL = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /** Every file that may be asked for, by its address. Read once: a build made meanwhile is served after a restart, never half of it. */
 export async function readApp(folder) {
   const files = new Map();
-  for (const e of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+  for (const e of existsSync(folder) ? readdirSync(folder, { recursive: true, withFileTypes: true }) : []) {
     const path = join(e.parentPath, e.name), kind = extname(e.name).toLowerCase();
     if (!e.isFile() || kind === '.map' || e.name.startsWith('.')) continue;
     const body = readFileSync(path), small = PACKED.has(kind) ? null : await zip(body);
@@ -47,13 +47,24 @@ export async function readApp(folder) {
 /** The name in the address, without its port. */
 const nameOf = (host) => /^(\[[^\]]+\]|[^:]*)(:\d+)?$/.exec(host ?? '')?.[1]?.toLowerCase() ?? '';
 
+/**
+ * Asked on this PC itself, or passed on by Tailscale for someone it names. The name in the address alone does not tell: it is what the
+ * visitor sent, so one from the internet could write 127.0.0.1 there. What was passed on carries the marks of that, and Tailscale takes
+ * away a login the visitor wrote.
+ */
+function allowed(headers) {
+  if (headers['tailscale-funnel-request'] !== undefined) return false;
+  const passedOn = Object.keys(headers).some((k) => k === 'forwarded' || k.startsWith('x-forwarded-') || k.startsWith('tailscale-'));
+  return (!passedOn && LOCAL.has(nameOf(headers.host))) || !!headers['tailscale-user-login'];
+}
+
 export function appServer({ files, rules }) {
   return createServer((req, res) => {
     const end = (code, headers = {}, body = '') => {
       res.writeHead(code, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
-    if (!LOCAL.has(nameOf(req.headers.host)) && !req.headers['tailscale-user-login']) return end(403, { 'Content-Type': TYPES['.txt'] }, 'Sign in to Tailscale to open Charm Studio.');
+    if (!allowed(req.headers)) return end(403, { 'Content-Type': TYPES['.txt'] }, 'Sign in to Tailscale to open Charm Studio.');
     if (req.method !== 'GET' && req.method !== 'HEAD') return end(405, { Allow: 'GET, HEAD' });
     let path;
     try {
@@ -69,7 +80,7 @@ export function appServer({ files, rules }) {
     // Names in assets/ change with what is in them; everything else is asked for again, and answered shortly when it is the same.
     const headers = { ETag: file.tag, Vary: 'Accept-Encoding', 'Cache-Control': path.startsWith('/assets/') ? 'private, max-age=31536000, immutable' : 'no-cache', ...(file.type === TYPES['.html'] && { 'Content-Security-Policy': rules }) };
     if (req.headers['if-none-match']?.split(/,\s*/).some((t) => t.replace(/^W\//, '') === file.tag)) return end(304, headers);
-    const packed = file.small && /\bgzip\b/.test(req.headers['accept-encoding'] ?? ''), body = packed ? file.small : file.body;
+    const packed = file.small && /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(req.headers['accept-encoding'] ?? ''), body = packed ? file.small : file.body;
     end(200, { ...headers, 'Content-Type': file.type, 'Content-Length': body.length, ...(packed && { 'Content-Encoding': 'gzip' }) }, body);
   });
 }
@@ -78,7 +89,10 @@ const here = fileURLToPath(import.meta.url);
 if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(here)) {
   const port = Number(process.env.CHARM_HOST_PORT ?? 4180);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('CHARM_HOST_PORT must be a port from 1024 to 65535');
-  const app = await readApp(resolve(dirname(here), '../apps/web/dist'));
+  const app = await readApp(resolve(dirname(here), '../apps/web/dist')).catch((e) => {
+    console.error(e.message);
+    process.exit(1);
+  });
   appServer(app).listen(port, '127.0.0.1', () => console.info(`Charm Studio is ready on this PC: http://127.0.0.1:${port}`)).on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} is already in use. Is Charm Studio already running?` : e.message);
     process.exit(1);

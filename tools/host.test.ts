@@ -63,10 +63,17 @@ describe('the server for the owner\'s own devices', () => {
     expect((await ask('/', { Host: 'localhost.example.com' })).code).toBe(403);
     expect((await ask('/', { Host, 'Tailscale-User-Login': 'owner@example.com' })).code).toBe(200);
     expect((await ask('/', { Host: 'localhost:4180' })).code).toBe(200);
+    // Passed on by Tailscale, the name is what the visitor sent: from the internet (Funnel) it may say this PC, and a login there is not to be believed.
+    const passed = { Host: '127.0.0.1', 'X-Forwarded-For': '203.0.113.9', 'X-Forwarded-Host': '127.0.0.1', 'X-Forwarded-Proto': 'https' };
+    expect((await ask('/', passed)).code).toBe(403);
+    expect((await ask('/', { Host: '127.0.0.1', 'Tailscale-Funnel-Request': '?1' })).code).toBe(403);
+    expect((await ask('/', { ...passed, 'Tailscale-Funnel-Request': '?1', 'Tailscale-User-Login': 'owner@example.com' })).code).toBe(403);
+    expect((await ask('/', { ...passed, Host, 'Tailscale-User-Login': 'owner@example.com' })).code).toBe(200);
   });
 
   it('says what is missing when the app was not built', async () => {
     mkdirSync(join(root, 'empty'));
     await expect(readApp(join(root, 'empty'))).rejects.toThrow('npm run build');
+    await expect(readApp(join(root, 'none'))).rejects.toThrow('npm run build');
   });
 });

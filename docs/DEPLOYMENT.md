@@ -41,13 +41,17 @@ Example nginx block:
 location / {
   root /srv/charm-studio/dist;
   try_files $uri /index.html;
-  types { application/wasm wasm; }
-  location /assets/ { add_header Cache-Control "public, max-age=31536000, immutable"; }
+  # nginx's own mime.types has wasm since 1.21.0. A types block here would replace the whole list.
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    add_header X-Content-Type-Options nosniff;
+    add_header Referrer-Policy no-referrer;
+  }
   location = /index.html {
     add_header Cache-Control "no-cache";
     add_header X-Content-Type-Options nosniff;
     add_header Referrer-Policy no-referrer;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.runpod.ai https://*.proxy.runpod.net; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
   }
   add_header X-Content-Type-Options nosniff;
   add_header Referrer-Policy no-referrer;
@@ -67,14 +71,16 @@ tailscale serve --bg 4180          # once: gives the app an https address on the
 ```
 
 `tailscale serve` shows the address, `https://<PC name>.<network name>.ts.net`; the first time it may ask to turn on HTTPS
-certificates for the network. `tailscale serve status` shows what is shared, and `tailscale serve reset` ends it.
+certificates for the network. `tailscale serve status` shows what is shared, and `tailscale serve --bg 4180 off` ends it. Sharing comes back by itself after
+a restart of the PC; `npm run host` does not and has to be started again.
 
-`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else. It has no assistant, MCP or keys, so the AI features
-do not work through it: those still need the app opened on the PC itself (`npm run mcp`). It answers a request made to another name than
-this PC's own only when Tailscale says who is signed in, so turning on Tailscale **Funnel** (which is public) by mistake shows a
-refusal, not the app. Do not use Funnel.
+`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else. It has no assistant chat, MCP or photo redraw, so
+those do not work through it: they still need the app opened on the PC itself (`npm run mcp`). What Tailscale passes on is answered
+only when it says who is signed in, and never when it comes from Tailscale **Funnel**, which is public. Do not use Funnel. Anyone who
+is let into the private network, or whom this PC is shared with in Tailscale, can open the app.
 
-After an update: `git pull`, `npm ci`, `npm run build`, then start `npm run host` again; it keeps serving the build it started with.
+After an update: `git pull`, `npm ci`, `npm run build`, then stop `npm run host` (Ctrl+C) and start it again: it keeps serving the build it
+started with.
 
 Designs stay in the browser of each device, and separately for each address: a design made at `127.0.0.1` is not at the `ts.net` address.
 Save the design as a file to move it.
