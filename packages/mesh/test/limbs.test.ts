@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { connect, findLimbs, loadEngine, type Engine, type Limb, type TriMesh, type Vec3 } from '../src/index';
+import { connect, findLimbs, loadEngine, sideOf, type Engine, type Limb, type TriMesh, type Vec3 } from '../src/index';
 import { sphere } from './shapes';
 
 /** Distance fields, more than 0 inside. */
@@ -185,6 +185,32 @@ describe('limbs of a figure, by its shape alone', () => {
         // A head, where one is found, is the whole head: its cut lies behind the middle of the head, not across its top.
         if (l.kind === 'head' || apart(l.tip, HEAD) < R) expect(l.plane.point[1]).toBeGreaterThan(HEAD[1] - 2);
       }
+    }
+  });
+
+  // Turned about z by quarters: (x, y) to (-y, x) each. The figure faces -y, so turned once it faces +x, twice +y and three times -x; its left (+x) turns with it.
+  const turn = (v: Vec3, quarters: number): Vec3 => {
+    let [a, b] = [v[0], v[1]];
+    for (let q = 0; q < quarters; q++) [a, b] = [-b, a];
+    return [a + 0, b + 0, v[2]];
+  };
+  it.each([[0, [0, -1, 0]], [1, [1, 0, 0]], [2, [0, 1, 0]], [3, [-1, 0, 0]]] as [number, Vec3][])('names the same limbs and their sides on a figure turned %i quarters, facing %j, its front given or found', (quarters, facing) => {
+    const flat = figure(engine, 8), positions = Float32Array.from(flat.positions);
+    for (let i = 0; i < positions.length; i += 3) positions.set(turn([positions[i]!, positions[i + 1]!, positions[i + 2]!], quarters).slice(0, 2), i);
+    const mesh: TriMesh = { ...flat, positions };
+    for (const front of [facing, undefined]) {
+      const limbs = findLimbs(mesh, front ? { front } : {});
+      expect(limbs.map((l) => l.kind).sort()).toEqual(['arm', 'arm', 'head', 'leg', 'leg', 'tail']);
+      for (const l of limbs) expect(along(l.front, facing)).toBeGreaterThan(0.99);
+      // The figure's left is +x before it is turned: the hand and the foot there are on its left.
+      for (const [kind, end] of [['arm', HAND], ['leg', TOE]] as const) {
+        const found = limbs.filter((l) => l.kind === kind);
+        expect(found.map((l) => sideOf(l.tip, l.centre, l.front)).sort()).toEqual(['Left', 'Right']);
+        for (const l of found) expect(sideOf(l.tip, l.centre, l.front)).toBe(apart(l.tip, turn(end, quarters)) < apart(l.tip, turn(mirror(end), quarters)) ? 'Left' : 'Right');
+      }
+      const tail = limbs.find((l) => l.kind === 'tail')!, head = limbs.find((l) => l.kind === 'head')!;
+      expect(apart(tail.tip, turn(TAIL, quarters))).toBeLessThan(10);
+      expect(head.plane.point[2]).toBeGreaterThan(63);
     }
   });
 

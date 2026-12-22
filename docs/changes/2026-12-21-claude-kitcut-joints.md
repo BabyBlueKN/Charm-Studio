@@ -49,6 +49,12 @@ Owner, 2026-12-21: "The back shell should also be tapered inward then flat, then
 - A part split off with a tapered seat (`cleanSplit`, Automatic) is cut with room on every side, 0.4 mm under its end, so it met nothing within 0.01 mm and had no line to the part it came from when the parts are apart. `joinsOf` takes how near cut faces must lie (`touchMm`); the lines in the 3D Splitter look as far as the peg gap or the end gap, whichever is larger, plus 0.05 mm. Pegs still go by 0.01 mm.
 - New test in `pegs.test.ts`: two halves of a block 0.3 mm apart are joined at 0.45 mm, not at 0.25 mm or by default. e2e `click objects, grow and shrink them` (Chrome, light 1440 and dark 1024) failed on 2 lines expected, 1 found, and passes now.
 
+### Limbs named in the figure's own frame, 2026-12-21
+
+- Lead review of PR 177: `findLimbs` took every figure to face -y, so on a figure facing +x its +y arm was a tail and the other "other", and on one facing +y a snout was a tail. It now judges kinds in the figure's own frame (z up): `findLimbs(mesh, { front })` takes the way it faces in the ground plane; without it the front is found from the shape (`frontOf` in `packages/mesh/src/limbs.ts`): of the main ways of the skin in the ground plane (and every 15 degrees), the one across which the limbs best mirror each other is left to right; then feet pointing forward, a head on top leaning forward, and a level limb in the middle (a tail behind, lower than the head) vote for which end is the front; with no vote the front nearest -y is kept. Facing -y everything is as before (the figure's left is +x).
+- Each `Limb` now carries `front` and `centre`; `sideOf(tip, centre, front)` (exported) gives 'Left' or 'Right' as the figure sees it, for naming sides in the app (not yet wired: `apps/web/src/split/worker.ts` still names by x).
+- Limits: a figure not the same on both sides, lying down, or with no foot, head on top or tail to tell its ends apart can be read the wrong way round; give `front` then. A snout on a head with no head on top is told from a tail only by being the thickest level limb.
+
 ## Test results
 
 ### Seams in the model's lines, big pegs, inlays (2026-12-21, Windows)
@@ -187,3 +193,8 @@ Measured on the private turtle figure at 150 mm (393 778 triangles), cut for rea
 - New tests in `packages/mesh/test/curveCut.test.ts`: two balls that meet in a groove, cut along it with `groove` (seam on the rim, each ball whole on its side); the same with a bar joined to both balls across the groove: the cut closed by a lid is refused (it gave a 2 mm slice before the fix), the cut with `groove` goes through the bar, each part keeps its half, 13 % of the seam lies off the rim, and it is refused when only 1 % may. `apps/web/src/split/recipe.test.ts` reads `rim: true` back and refuses another value.
 - `npx vitest run packages/mesh apps/web/src`: 88 files, 715 tests passed. `npx tsc -p tsconfig.json --noEmit` and `npx eslint apps/web/src/split packages/mesh/src packages/defaults/src`: clean. Self-review only, no independent review. No test drives the plan path in the worker; it was run in the app. NOT sliced, NOT TESTED in print.
 - Still not right: the shell needs support on skin that shows whichever way it lies (782 mm2 at best, 758 mm2 cut flat); the root of the tail stays on the shell and its cut on the belly is a seam of its own, up to 20 mm from the rim; the flat face is 2573 mm2 of a 9242 mm2 joint, because the rim is a saddle 28 mm deep; the plan still colours what the flat plane would take, not the rim area; one figure only.
+
+### Limbs in the figure's own frame, 2026-12-21 (Windows, headless)
+
+- New test in `packages/mesh/test/limbs.test.ts`: the test figure turned 0, 1, 2 and 3 quarters about z (facing -y, +x, +y, -x), with the front given and found: 2 arms, 2 legs, head and tail each time, the found front within 8 degrees of the true one, the tail at the tail, and `sideOf` names the hand and foot that were at +x 'Left' and the others 'Right'. The existing tests pass unchanged.
+- `npx vitest run packages/mesh/test/limbs.test.ts packages/mesh/test/limbEdge.test.ts`: 2 files, 16 tests passed. `npx tsc -p tsconfig.json --noEmit` and `npx eslint packages/mesh/src`: clean. One made-up figure turned; no other shapes, not run in the app. NOT TESTED in print.

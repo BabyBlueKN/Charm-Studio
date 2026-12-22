@@ -27,10 +27,35 @@ export interface Limb {
   areaMm2: number;
   /** How clearly it stands out, 0 to 1: 0.5 when the model is twice as far around behind the joint as at it, 0.8 at five times. */
   clarity: number;
-  /** By where it sits on a figure that faces -y with z up: 'leg' low, 'arm' at the sides, 'head' on top, 'tail' at the back (+y), 'ear' on a head. */
+  /**
+   * By where it sits on the figure, z up, in the figure's own frame (`front`): 'leg' low, 'arm' at the sides, 'head' on top, 'tail' at
+   * the back, 'ear' on a head.
+   */
   kind: LimbKind;
   /** Number of the limb this one is a part of (an ear of a head), or -1. */
   within: number;
+  /** The way the figure faces (length 1, z = 0), as given or found; the same for every limb of one figure. Name sides with `sideOf`. */
+  front: Vec3;
+  /** The middle of the body: of the skin that no limb has. The same for every limb of one figure. */
+  centre: Vec3;
+}
+
+/** What `findLimbs` takes besides the sizes. */
+export interface LimbFrame {
+  /**
+   * The way the figure faces: any way in the ground plane (z is up; a z part is dropped, the rest made length 1). Without it the front is
+   * found from the shape (see `frontOf`).
+   */
+  front?: Vec3;
+}
+
+/** The figure's own left, z up, for one that faces `front`: up × front. Facing -y it is +x. */
+const leftOf = (front: Vec3): Vec3 => [-front[1], front[0], 0];
+
+/** Which side of a figure that faces `front` (z up) `tip` is on, seen by the figure itself: facing -y, +x is its left. */
+export function sideOf(tip: Vec3, centre: Vec3, front: Vec3): 'Left' | 'Right' {
+  const l = leftOf(front);
+  return (tip[0] - centre[0]) * l[0] + (tip[1] - centre[1]) * l[1] > 0 ? 'Left' : 'Right';
 }
 
 export interface LimbSizes {
@@ -308,9 +333,10 @@ interface Rough { tip: number; plane: Plane; growth: number; on: Uint8Array; /**
 
 /**
  * The limbs of a figure, clearest first. `mesh` has to be connected (`connect`). A plain ball or blob has none. Limbs can lie in one another
- * (an ear on a head, see `within`); otherwise they share no triangle.
+ * (an ear on a head, see `within`); otherwise they share no triangle. Kinds are judged with z up, in the figure's own frame: `front`
+ * when given, or else the front found from the shape (`frontOf`).
  */
-export function findLimbs(mesh: TriMesh, sizes: Partial<LimbSizes> = {}): Limb[] {
+export function findLimbs(mesh: TriMesh, sizes: Partial<LimbSizes> & LimbFrame = {}): Limb[] {
   const s = { ...LIMB_SIZES, ...sizes }, { positions: p, indices: x } = mesh;
   if (x.length < 12) return [];
   const copy = lighter(mesh, s.points), { count, at, area, start, to, far } = copy;
@@ -711,7 +737,7 @@ export function findLimbs(mesh: TriMesh, sizes: Partial<LimbSizes> = {}): Limb[]
     }
     for (let k = 0; k < 3; k++) centre[k] = sum > 0 ? centre[k]! / sum : (low[k]! + high[k]!) / 2;
   }
-  const limbs: (Limb & { on: Uint8Array; top: number })[] = [];
+  const limbs: (Limb & { on: Uint8Array; top: number; way: Vec3 })[] = [];
   for (const r of kept) {
     // Two rings wider than what the copy took, so that the plane decides the edge and not the copy.
     const allowed = Uint8Array.from(r.on);
@@ -722,14 +748,10 @@ export function findLimbs(mesh: TriMesh, sizes: Partial<LimbSizes> = {}): Limb[]
     }
     const skin = skinOf(mesh, beside, copy, allowed, r.free, r.plane, copy.triangle[r.tip]!);
     if (!skin) continue;
-    const { normal } = r.plane, c = skin.middle, height = high[2]! - low[2]! || 1, wide = high[0]! - low[0]! || 1;
-    const way: Vec3 = [r.middle[0] - c[0], r.middle[1] - c[1], r.middle[2] - c[2]], l = Math.hypot(...way) || 1, side = Math.abs(c[0] - centre[0]!) / wide, up = (c[2] - low[2]!) / height;
+    const { normal } = r.plane, c = skin.middle;
+    const way: Vec3 = [r.middle[0] - c[0], r.middle[1] - c[1], r.middle[2] - c[2]];
     const tip: Vec3 = [at[3 * r.tip]!, at[3 * r.tip + 1]!, at[3 * r.tip + 2]!];
-    const kind: LimbKind = way[2] / l > 0.5 && side < 0.2 && up > 0.4 ? 'head'
-      : way[1] / l > 0.4 && side < 0.2 && c[1] > centre[1]! ? 'tail'
-      : (tip[2] - low[2]!) / height < 0.15 && way[2] / l < 0.2 ? 'leg'
-      : side > 0.12 && up > 0.25 ? 'arm' : 'other';
-    limbs.push({ triangles: skin.triangles, plane: { normal, point: c }, tip, neckMm: skin.around, neckMm2: skin.face, areaMm2: skin.area, clarity: Math.max(0, 1 - 1 / r.growth), kind, within: -1, on: r.on, top: r.tip });
+    limbs.push({ triangles: skin.triangles, plane: { normal, point: c }, tip, neckMm: skin.around, neckMm2: skin.face, areaMm2: skin.area, clarity: Math.max(0, 1 - 1 / r.growth), kind: 'other', within: -1, front: [0, -1, 0], centre: [centre[0]!, centre[1]!, centre[2]!], on: r.on, top: r.tip, way });
   }
   // What lies in another one: an ear on a head.
   limbs.forEach((limb, i) => {
@@ -738,9 +760,102 @@ export function findLimbs(mesh: TriMesh, sizes: Partial<LimbSizes> = {}): Limb[]
       if (k !== i && o.areaMm2 > limb.areaMm2 && o.on[limb.top] && (best < 0 || o.areaMm2 < limbs[best]!.areaMm2)) best = k;
     });
     limb.within = best;
-    if (best >= 0 && limbs[best]!.kind === 'head') limb.kind = 'ear';
   });
-  return limbs.map(({ on: _, top: __, ...limb }) => limb);
+  // The figure's own frame: the front as given, or found from the shape.
+  const asked = sizes.front, flat = asked ? Math.hypot(asked[0], asked[1]) : 0;
+  const front: Vec3 = asked && flat > 1e-9 ? [asked[0] / flat, asked[1] / flat, 0] : frontOf(limbs, centre as Vec3, p, low[2]!, high[2]! - low[2]! || 1, copy, body);
+  const left = leftOf(front), along = (q: ArrayLike<number>, w: Vec3): number => q[0]! * w[0] + q[1]! * w[1] + q[2]! * w[2];
+  let leftLow = Infinity, leftHigh = -Infinity;
+  for (let i = 0; i < p.length; i += 3) {
+    const d = p[i]! * left[0] + p[i + 1]! * left[1];
+    leftLow = Math.min(leftLow, d);
+    leftHigh = Math.max(leftHigh, d);
+  }
+  const back: Vec3 = [-front[0], -front[1], 0], height = high[2]! - low[2]! || 1, wide = leftHigh - leftLow || 1;
+  for (const limb of limbs) {
+    const { way, tip } = limb, c = limb.plane.point, l = Math.hypot(...way) || 1, off: Vec3 = [c[0] - centre[0]!, c[1] - centre[1]!, c[2] - centre[2]!];
+    const side = Math.abs(along(off, left)) / wide, up = (c[2] - low[2]!) / height;
+    limb.kind = way[2] / l > 0.5 && side < 0.2 && up > 0.4 ? 'head'
+      : along(way, back) / l > 0.4 && side < 0.2 && along(off, back) > 0 ? 'tail'
+      : (tip[2] - low[2]!) / height < 0.15 && way[2] / l < 0.2 ? 'leg'
+      : side > 0.12 && up > 0.25 ? 'arm' : 'other';
+    limb.front = [...front];
+  }
+  limbs.forEach((limb) => {
+    if (limb.within >= 0 && limbs[limb.within]!.kind === 'head') limb.kind = 'ear';
+  });
+  return limbs.map(({ on: _, top: __, way: ___, ...limb }) => limb);
+}
+
+/**
+ * The way a figure faces (z up), from its shape alone, for when it is not given. Two steps:
+ * 1. Its sides: most figures are the same on their left as on their right. Of the two main ways of the skin in the ground plane (its
+ *    principal axes, and every 15 degrees besides), the one across which the joints and tips of the limbs best mirror each other is taken as
+ *    left to right. When the two main ways mirror the limbs about as well, the one along which the joints lie farther apart is (arms
+ *    stand out at the sides of a standing figure).
+ * 2. Which end is the front: limbs vote. A foot points forward (a leg's tip ahead of its joint); a head on top leans forward and sits ahead
+ *    of the middle; a limb in the middle that goes out level, lower than a head on top or thinner than the thickest limb when there is no
+ *    head on top, is a tail and points back; with no head on top, the thickest such one is a head and points forward.
+ * With no vote either way the front nearest -y is taken (the way figures have been faced so far).
+ * Limits: a figure that is not the same on both sides, a figure lying down, or one whose limbs all lie in the middle with no foot, head
+ * or tail to tell its ends apart can be read the wrong way round; give `front` then.
+ */
+function frontOf(limbs: readonly (Limb & { way: Vec3 })[], centre: Vec3, p: Float32Array, low: number, height: number, copy: Copy, body: readonly number[]): Vec3 {
+  if (!limbs.length) return [0, -1, 0];
+  // The main ways of the skin in the ground plane.
+  let xx = 0, xy = 0, yy = 0, all = 0;
+  for (const c of body) {
+    const a = copy.area[c]!, dx = copy.at[3 * c]! - centre[0], dy = copy.at[3 * c + 1]! - centre[1];
+    xx += a * dx * dx;
+    xy += a * dx * dy;
+    yy += a * dy * dy;
+    all += a;
+  }
+  const main = 0.5 * Math.atan2(2 * xy, xx - yy), size = Math.sqrt(all) || 1;
+  const unit = (angle: number): Vec3 => [Math.cos(angle), Math.sin(angle), 0];
+  const mirror = (q: Vec3, l: Vec3): Vec3 => {
+    const d = 2 * ((q[0] - centre[0]) * l[0] + (q[1] - centre[1]) * l[1]);
+    return [q[0] - d * l[0], q[1] - d * l[1], q[2]];
+  };
+  const apart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const miss = (l: Vec3): number => limbs.reduce((sum, limb) => {
+    const c = mirror(limb.plane.point, l), t = mirror(limb.tip, l);
+    return sum + Math.min(...limbs.map((o) => apart(c, o.plane.point) + apart(t, o.tip)));
+  }, 0);
+  const spread = (l: Vec3): number => limbs.reduce((sum, limb) => sum + Math.abs((limb.plane.point[0] - centre[0]) * l[0] + (limb.plane.point[1] - centre[1]) * l[1]), 0);
+  const close = 0.02 * size * limbs.length;
+  const a = unit(main), b = unit(main + Math.PI / 2), ma = miss(a), mb = miss(b);
+  let left = Math.abs(ma - mb) < close ? (spread(a) >= spread(b) ? a : b) : ma < mb ? a : b, least = Math.min(ma, mb);
+  for (let k = 0; k < 12; k++) {
+    const l = unit((k * Math.PI) / 12), m = miss(l);
+    if (m < least - close) [left, least] = [l, m];
+  }
+  // left = up × front, so front = left × up.
+  const ahead: Vec3 = [left[1], -left[0], 0];
+  let wide = 0;
+  for (let i = 0; i < p.length; i += 3) wide = Math.max(wide, Math.abs((p[i]! - centre[0]) * left[0] + (p[i + 1]! - centre[1]) * left[1]));
+  const fore = (q: Vec3): number => q[0] * ahead[0] + q[1] * ahead[1];
+  const length = (q: Vec3): number => Math.hypot(...q) || 1;
+  const info = limbs.map((limb) => {
+    const c = limb.plane.point, way = limb.way, l = length(way), off: Vec3 = [c[0] - centre[0], c[1] - centre[1], c[2] - centre[2]];
+    const middle = Math.abs(off[0] * left[0] + off[1] * left[1]) / (2 * wide || 1) < 0.2, toTip: Vec3 = [limb.tip[0] - c[0], limb.tip[1] - c[1], limb.tip[2] - c[2]];
+    const head = way[2] / l > 0.5 && middle && (c[2] - low) / height > 0.4, leg = (limb.tip[2] - low) / height < 0.15 && way[2] / l < 0.2;
+    const level = !head && !leg && middle && limb.within < 0 && Math.abs(way[2]) / l < 0.6;
+    return { limb, off, toTip, head, leg, level, way, l };
+  });
+  const top = info.find((i) => i.head), thickest = Math.max(...limbs.map((l) => l.neckMm2));
+  const levels = info.filter((i) => i.level), fattest = levels.reduce<(typeof info)[number] | undefined>((f, i) => (!f || i.limb.neckMm2 > f.limb.neckMm2 ? i : f), undefined);
+  let vote = 0;
+  for (const i of info) {
+    if (i.leg) vote += fore(i.toTip) / length(i.toTip);
+    else if (i.head) vote += fore(i.toTip) / length(i.toTip) + fore(i.off) / length(i.off);
+    else if (i.level) {
+      const tail = top ? i.limb.plane.point[2] < top.limb.plane.point[2] : i !== fattest || (levels.length < 2 && i.limb.neckMm2 < thickest);
+      vote += ((tail ? -1 : 1) * fore(i.way)) / i.l;
+    }
+  }
+  const sign = Math.abs(vote) > 0.1 ? Math.sign(vote) : -ahead[1] > 1e-9 || (Math.abs(ahead[1]) <= 1e-9 && ahead[0] > 0) ? 1 : -1;
+  return [sign * ahead[0] + 0, sign * ahead[1] + 0, 0];
 }
 
 /**
