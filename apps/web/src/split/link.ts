@@ -292,11 +292,12 @@ async function step(a: Step): Promise<Answer> {
     case 'undo': case 'redo': {
       // While the user draws dots the steps are those of the dots, and no cut is touched.
       if (get().dots) {
-        const undo = a.step === 'undo', { back, forth } = dotSteps(get()), was = get().dots;
+        const undo = a.step === 'undo', { back, forth } = dotSteps(get()), was = get().dotEdit?.past.length ?? 0;
         if (!(undo ? back : forth)) stop(`The user is drawing dots, and there is no change to them to ${undo ? 'take back' : 'make again'}. No cut was changed.`);
         if (undo) undoDots(); else redoDots();
         await dotsDone();
-        if (get().dots === was) stop('Nothing was changed: the user is moving a dot.');
+        // Told by the steps, not by the dots: those also change while a dot is being moved.
+        if ((get().dotEdit?.past.length ?? 0) !== was + (undo ? -1 : 1)) stop('Nothing was changed: the user is moving a dot.');
         say(undo ? 'Took the last change to the dots back. No cut was changed.' : 'Made the change to the dots again. No cut was changed.');
         break;
       }

@@ -17,6 +17,19 @@ export function dotsNear(dots: readonly (Px | null)[], at: Px, reach: number): n
   }).sort((a, b) => a.far - b.far).map(({ i }) => i);
 }
 
+/**
+ * Of dots that can all be seen, the one meant by a click at `at`: the nearest to the pointer. Where others are drawn nearly as near to it,
+ * within `SAME_PLACE` pixels, they lie one behind the other: then the one nearest to the viewer. Each dot is x, y in pixels and how far
+ * from the viewer; -1 when none is in reach.
+ */
+export const SAME_PLACE = 4;
+export function dotMeant(dots: readonly (readonly [number, number, number] | null)[], at: Px, reach: number): number {
+  const near = dotsNear(dots.map((p) => p && [p[0], p[1]]), at, reach), off = (i: number): number => Math.hypot(dots[i]![0] - at[0], dots[i]![1] - at[1]);
+  if (!near.length) return -1;
+  const least = off(near[0]!);
+  return near.filter((i) => off(i) <= least + SAME_PLACE).reduce((a, b) => (dots[b]![2] < dots[a]![2] ? b : a));
+}
+
 /** A piece of the line near the pointer: its first point, how far along it the nearest place is, 0 to 1, and how far off that is, pixels. */
 export interface PieceNear { index: number; along: number; off: number }
 /** The pieces of the line within `reach` pixels of `at`, nearest first. A closed line also has the piece from its last point back to its first. */

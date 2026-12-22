@@ -469,6 +469,8 @@ function giveUp(): void {
   const marksGone = !!back?.state.marking && back.state.places === null;
   set(back ? { ...back.state, finding: null, inView: s.inView, around: back.state.around && { area: back.state.around.area }, ...(marksGone && { marking: null }) } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
+  // Nor for the line through the dots: the one shown may be for dots as they were before.
+  if (back?.state.dots && !seamFits(back.state.dots)) redrawSeam();
 }
 export function closeModel(): void {
   if (get().phase !== 'open' || mayLose()) giveUp();
@@ -575,7 +577,11 @@ const inOrder = (job: () => void | Promise<void>): void => {
   dotLine = dotLine.then(() => (me === session ? job() : undefined)).catch((e: unknown) => { if (me === session) set({ problem: words(e) }); });
 };
 /** An edit to the dots; none while a dot is being dragged, which is an edit of its own. */
-const editDots = (job: () => void | Promise<void>): void => { if (!dragLive()) inOrder(job); };
+const editDots = (job: () => void | Promise<void>): boolean => {
+  if (dragLive()) return false;
+  inOrder(job);
+  return true;
+};
 /** Every dot is told by the first place it had: its number may change, and its place when it is dragged, before an edit gets its turn. */
 const firstPlace = new WeakMap<Vec3, Vec3>();
 const dotId = (p: Vec3): Vec3 => firstPlace.get(p) ?? p;
@@ -608,14 +614,14 @@ async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
   if (me !== session || !now || !at || (now.part && now.part !== part) || now.closed) return;
   changeDots(added(loopOf(now), part, at), null);
 }
-export const undoDot = (): void => editDots(dropDot);
+export const undoDot = (): void => void editDots(dropDot);
 function dropDot(): void {
   const d = get().dots;
   if (!d?.points.length) return;
   changeDots(lastRemoved(loopOf(d)), null);
 }
 /** Joins the last dot back to the first: a loop around the part. */
-export const closeDots = (): void => editDots(shutDots);
+export const closeDots = (): void => void editDots(shutDots);
 function shutDots(): void {
   const d = get().dots;
   if (!d || d.closed) return;
@@ -629,11 +635,11 @@ export function chooseDot(i: number | null): void {
   if (!d) return;
   set({ dotEdit: { ...editNow(), chosen: i !== null && i >= 0 && i < d.points.length ? i : null } });
 }
-/** Takes the dot that is number `i` now away. `next`: the one that then has its number is chosen, or the one before it. */
-export function deleteDot(i: number, next = false): void {
+/** Takes the dot that is number `i` now away. `next`: the one that then has its number is chosen, or the one before it. False: not taken up. */
+export function deleteDot(i: number, next = false): boolean {
   const p = get().dots?.points[i], id = p && dotId(p);
-  if (!id) return;
-  editDots(() => {
+  if (!id) return false;
+  return editDots(() => {
     const d = get().dots, at = d ? numberOf(d.points, id) : -1;
     if (d && at >= 0) changeDots(removed(loopOf(d), at), next && d.points.length > 1 ? Math.min(at, d.points.length - 2) : null);
   });
@@ -680,7 +686,15 @@ const REST_MS = 150;
 const dragLive = (): boolean => !!drag && !drag.done && drag.me === session && !!get().dots;
 export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done: boolean): void {
   const { dots: d, dotEdit, busy } = get();
-  if (!d || busy) return void (drag = null);
+  if (!d) return void (drag = null);
+  if (busy) {
+    // Something else began: the dot stays where it is now, as a step that can be taken back.
+    if (drag && !drag.done) {
+      drag.done = true;
+      goDrag(drag);
+    }
+    return;
+  }
   // A drag from another model, or of dots that were since put down anew by code, is over.
   if (drag && (drag.me !== session || (dotEdit?.of !== d.points && numberOf(d.points, drag.id) < 0))) drag = null;
   if (drag && !drag.done && drag.index !== index) {
@@ -739,9 +753,9 @@ function endDrag(mine: Drag): void {
   redrawSeam();
 }
 /** Takes the last edit to the dots back. */
-export const undoDots = (): void => editDots(() => stepDots(undone));
+export const undoDots = (): void => void editDots(() => stepDots(undone));
 /** Makes the edit taken back again. */
-export const redoDots = (): void => editDots(() => stepDots(redone));
+export const redoDots = (): void => void editDots(() => stepDots(redone));
 function stepDots(how: typeof undone): void {
   const d = get().dots;
   if (!d) return;
@@ -907,7 +921,7 @@ export function startChoosing(): void {
 export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'drop'): void {
   const s = get();
   if (s.busy) return;
-  if (s.dots) return editDots(() => addDot(part, from, way));
+  if (s.dots) return void editDots(() => addDot(part, from, way));
   if (s.plan?.edit) return void (part === s.plan.part && planClick(from, way));
   if (s.spots) {
     if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });

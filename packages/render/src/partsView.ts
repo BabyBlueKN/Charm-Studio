@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SEE_INSIDE, SeeInside, type PlannedCut } from './seeInside';
-import { DOT_REACH, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
+import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
 export interface PartShape {
   positions: Float32Array;
@@ -806,14 +806,14 @@ export class PartsView {
   }
   /**
    * The dot under the pointer that can be seen, or -1: the nearest to the pointer that is not behind the skin. With the model faded by
-   * See inside all dots are seen, also through it: then the one nearest to the viewer.
+   * See inside all dots are seen, also through it: still the nearest to the pointer, and of dots at one place the nearest to the viewer.
    */
   private dotAt(at: Px, touch: boolean): number {
     const s = this.seamNow;
     if (!s || !this.seam.visible) return -1;
-    const shown = this.onScreen(s.dots), near = dotsNear(shown.map((p) => p && [p[0], p[1]]), at, touch ? DOT_REACH.touch : DOT_REACH.mouse), far = (i: number): number => shown[i]![2];
-    if (this.see.level < 1) return near.sort((a, b) => far(a) - far(b))[0] ?? -1;
-    return near.find((i) => far(i) <= reaches(this.depthAt(shown[i]![0], shown[i]![1]))) ?? -1;
+    const shown = this.onScreen(s.dots), reach = touch ? DOT_REACH.touch : DOT_REACH.mouse;
+    if (this.see.level < 1) return dotMeant(shown, at, reach);
+    return dotsNear(shown.map((p) => p && [p[0], p[1]]), at, reach).find((i) => shown[i]![2] <= reaches(this.depthAt(shown[i]![0], shown[i]![1]))) ?? -1;
   }
   /**
    * The gap between two dots whose line is under the pointer, or null. Only a line before the skin counts, also with See inside on: a new
@@ -864,6 +864,8 @@ export class PartsView {
     if (e.target !== this.renderer.domElement) return;
     // One finger drags the dot; another one does nothing until it is let go.
     if (this.dragging && e.pointerId !== this.dragging.pointer) return e.stopImmediatePropagation();
+    // A finger that lands on a dot while another turns or zooms the view belongs to that.
+    if (this.down && e.pointerType === 'touch') return;
     this.endDrag();
     this.pressed = null;
     if (!this.dotting || !this.seamNow || (e.button !== 0 && e.button !== 2)) return;

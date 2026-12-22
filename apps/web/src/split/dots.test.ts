@@ -136,6 +136,21 @@ describe('Draw dots, with a worker that takes its time', () => {
     expect(xs()).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('a drag cut short by other work stays one step that can be taken back, and a delete meanwhile says it was not taken up', async () => {
+    const before = past();
+    dragTo(2, 3.1);
+    expect(deleteDot(0)).toBe(false);
+    await dotsDone();
+    useModel.setState({ busy: 'Saving…' });
+    dragTo(2, 3.2);
+    await dotsDone();
+    useModel.setState({ busy: null });
+    expect([xs(), past() - before]).toEqual([[1, 2, 3.1, 4, 5], 1]);
+    undoDots();
+    await dotsDone();
+    expect(xs()).toEqual([1, 2, 3, 4, 5]);
+  });
+
   it('a drag that never ended does not block the next one, each a step of its own', async () => {
     const before = past();
     dragTo(0, 1.2);

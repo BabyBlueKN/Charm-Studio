@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { DOT_REACH, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear } from './dotsHit';
+import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear } from './dotsHit';
 
 describe('finding the dots of Draw dots under the pointer', () => {
   it('lists the dots in reach, nearest first, never one off the screen', () => {
     expect(dotsNear([[10, 10], [30, 10], null, [24, 12]], [27, 12], DOT_REACH.mouse)).toEqual([3, 1]);
     expect(dotsNear([[10, 10], null], [60, 60], DOT_REACH.mouse)).toEqual([]);
+  });
+
+  it('takes the dot nearest to the pointer, and only of dots at one place the one nearest to the viewer', () => {
+    // Clicked right on the first; the second, 10 px off, is nearer to the viewer.
+    expect(dotMeant([[100, 100, 50], [110, 100, 40]], [100, 100], 12)).toBe(0);
+    // One behind the other, 3 px apart.
+    expect(dotMeant([[100, 100, 90], [103, 100, 40]], [100, 100], 12)).toBe(1);
+    expect(dotMeant([null, [200, 200, 5]], [100, 100], 12)).toBe(-1);
   });
 
   it('reaches farther for a finger than for a mouse', () => {

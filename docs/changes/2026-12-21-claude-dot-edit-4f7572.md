@@ -11,12 +11,13 @@
   - **A closed loop stays editable** until the cut is made. Dots can be dragged, put in and taken away while it stays closed. With fewer than three dots left, it opens again.
   - The hint under Draw dots says all this in plain words. The chosen dot is drawn bigger, in blue.
   - Dots and the line can be clicked only where they are in sight, not through the model, and not on a hidden part. The view reads how far away the skin is under the pointer from a one-pixel picture. A dot is hit within 12 px and the line within 8 px of a mouse, 24 and 18 px of a finger.
-  - **With See inside on** the dots on the far side show through the faded model and can be taken hold of; of several under the pointer it is the one nearest to the viewer. A dot dragged from the far side goes to the side that faces the viewer. A click on the line counts only on the near side, because a new dot is put there. The dots and the line are now drawn after the faded model, so it no longer dims them.
+  - **With See inside on** the dots on the far side show through the faded model and can be taken hold of; it is the one nearest to the pointer, and of dots at one place the one nearest to the viewer. A dot dragged from the far side goes to the side that faces the viewer. A click on the line counts only on the near side, because a new dot is put there. The dots and the line are now drawn after the faded model, so it no longer dims them.
+  - Escape held down takes one step back only, here and for whatever else is being set up in the 3D Splitter.
   - While a dot is dragged the line stays as it was; it is worked out when the dot rests for 0.15 s or is let go.
   - **Unchanged:**
     - The line through the dots is still worked out by `seamThrough` in the mesh package. It is not changed here.
     - The format of the dots (`ModelState.dots`, the recipe's `seam.dots`) and the recipe are unchanged.
-    - Dots put down some other way, as CX-45b will do from the plan, can be edited the same way. They start with no steps to undo.
+    - Dots put down some other way, as CX-45b will do from the plan, can be edited the same way. They start with no steps to undo. Each dot must be an array of its own: a dot is told from the others by that.
 - **NOT MET: "turns of 55° or more stay sharp".** The spec asks for it, and it needs a change in `packages/mesh/src/seam.ts`, outside this change. The line follows the edges of the model's triangles and is then smoothed, and nothing in it looks for sharp turns. Examples measured on a flat plate of 0.7 mm triangles, over two points either side of a dot (examples, not limits): a 60° turn came out as 30° to 76°, a 90° turn as 46° to 107°. A 90° corner of a groove between two dots came out as 71° at its sharpest.
 - **Met:** smoothing never moves a dot; `seamThrough` keeps each as a fixed point of the line. With Follow grooves on, a dot within 3 mm (`snapMm`) of a groove is taken into it when the line is worked out: the line goes through the groove, and the dot stays shown where it was put.
 - **Limits:**

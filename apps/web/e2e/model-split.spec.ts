@@ -2125,8 +2125,12 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   // Without it the dot is behind the ball: the same click puts a new dot on this side.
   await page.getByTestId('see-inside').click();
   await page.waitForTimeout(400);
-  await page.keyboard.press('Escape');
+  // Held down, Escape repeats: it lets go of the dot, and does not go on to throw the dots away.
+  await expect(chosen).toHaveCount(1);
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Escape');
+  await page.keyboard.up('Escape');
   await expect(chosen).toHaveCount(0);
+  await expect(list).toHaveCount(3);
   await page.mouse.click(...behind);
   await expect(list).toHaveCount(4);
   await expect(chosen).toHaveCount(0);

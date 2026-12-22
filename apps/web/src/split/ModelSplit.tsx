@@ -528,14 +528,14 @@ function CutSection() {
  * changed until the cut is made, also after the loop is closed: dragged, put in between two, taken away, and each change taken back.
  */
 function DotsPanel() {
-  const L = useLengths(), d = useModel((s) => s.dots)!, busy = useModel((s) => !!s.busy), back = useModel((s) => dotSteps(s).back), forth = useModel((s) => dotSteps(s).forth), chosen = useModel((s) => (s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null));
+  const L = useLengths(), seeInside = useModel((s) => s.seeInside), d = useModel((s) => s.dots)!, busy = useModel((s) => !!s.busy), back = useModel((s) => dotSteps(s).back), forth = useModel((s) => dotSteps(s).forth), chosen = useModel((s) => (s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null));
   const seam = d.seam, n = d.points.length;
   const hint = !n ? 'Click on the model to put down dots around the part, where it should come off. Each dot is joined to the last along the surface.'
     : d.closed ? 'The loop is closed. You can still change it: drag a dot to move it, click the line to add a dot, or right-click a dot to take it away.'
     : `${n} ${n === 1 ? 'dot' : 'dots'}. Keep clicking around the part, then press Enter or Close the loop. Drag a dot to move it, click the line to add a dot between two, right-click a dot to take it away.`;
   // After a dot is taken away from here the focus goes to the one that has its number now, or the one before; with none left, to the model.
   const panel = useRef<HTMLDivElement>(null), refocus = useRef(false);
-  const take = (i: number): void => { refocus.current = true; deleteDot(i, true); };
+  const take = (i: number): void => { refocus.current = deleteDot(i, true); };
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
@@ -551,7 +551,7 @@ function DotsPanel() {
   };
   return (
     <div className="dots-panel" data-testid="dots-panel" ref={panel} onKeyDown={key}>
-      <p className="hint" data-testid="dots-hint">{hint}</p>
+      <p className="hint" data-testid="dots-hint">{hint}{n > 0 && seeInside && ' While See inside is on, a dot on the far side moves to the side facing you when you drag it.'}</p>
       <label className="check"><input type="checkbox" checked={d.groove} disabled={busy} data-testid="dots-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves<small>The line snaps into a groove or hem near the dots, so the seam hides there.</small></label>
       {seam?.closed && <p className="hint" data-testid="dots-flat">{seam.flat ? `Flat: it lies within ${L.len(seam.unevenMm, 1)} of one plane, so it is cut straight across. ${L.len(seam.lengthMm, 0)} around.` : `It bends ${L.len(seam.unevenMm, 1)} away from flat, so it is cut along the line itself, with a flat face behind it for the piece to stand on. ${L.len(seam.lengthMm, 0)} around.`}</p>}
       {n > 0 && (
