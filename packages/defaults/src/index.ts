@@ -195,6 +195,21 @@ export const modelingDefaults = {
    * 65,536 mm float32 spacing is ~0.004 mm, already close to the 0.01 mm tolerance budget.
    */
   maxExportCoordinateMm: 65536,
+  /**
+   * Parts that stick out (W-62c): the overhang chamfer and teardrop holes. Geometry rules, not
+   * slicer settings. The usual FDM rule of thumb: a surface up to 45° from vertical prints without
+   * support. NOT TESTED on a printer here.
+   */
+  overhang: {
+    /** Steepest surface that prints without support, degrees from vertical. Steeper downward faces are overhangs. */
+    maxDeg: 45,
+    /** An edge this close to the part's lowest point lies on the plate, and the overhang chamfer leaves it alone. */
+    plateToleranceMm: 0.01,
+    /** Faces meeting at less than this bend form a smooth edge, which is never chamfered. */
+    smoothEdgeDeg: 1,
+    /** A hole's axis this close to level lies flat (it can become a teardrop); this close to vertical it stands upright. */
+    levelToleranceDeg: 1,
+  },
 } as const;
 
 /** Initial parameters of new primitives (mm). The tube wall is a printable 5 perimeters at 0.4 mm. */
@@ -209,6 +224,8 @@ export const primitiveDefaults = {
   torus: { majorRadius: 10, minorRadius: 3 },
   wedge: { width: 20, depth: 20, height: 20 },
   polygon: { sides: 6, diameter: 20, height: 20 },
+  /** Lying along X with its point up (+Z); the point's sides are `tipAngle` degrees from vertical. */
+  teardrop: { diameter: 10, length: 20, tipAngle: 45 },
 } as const;
 
 /**

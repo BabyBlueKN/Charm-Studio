@@ -1,4 +1,5 @@
 import {
+  assembleWire,
   draw,
   drawCircle,
   drawEllipse,
@@ -8,13 +9,15 @@ import {
   makeCompound,
   makeEllipsoid,
   makeFace,
+  makeLine,
   makePolygon,
   makeSphere,
+  makeThreePointArc,
   Vector,
   type Shape3D,
   type Sketch,
 } from 'replicad';
-import { primitiveDefs, validatePrimitiveParams, validateProfile, type PrimitiveKind, type PrimitiveParams, type ProfileRegion } from '@charm-studio/document';
+import { primitiveDefs, teardropSection, validatePrimitiveParams, validateProfile, type PrimitiveKind, type PrimitiveParams, type ProfileRegion } from '@charm-studio/document';
 
 const p = (params: PrimitiveParams, k: string): number => params[k]!;
 
@@ -93,6 +96,39 @@ export function buildPrimitive(kind: PrimitiveKind, params: PrimitiveParams): Sh
         pen = pen.lineTo([r * Math.cos(a), r * Math.sin(a)]);
       }
       return pen.close().sketchOnPlane('XY').extrude(p(params, 'height')) as Shape3D;
+    }
+    case 'teardrop':
+      return buildTeardrop(params);
+  }
+}
+
+/**
+ * Teardrop along X, from -length/2 to length/2, point up: an exact circular arc under the two
+ * straight sides that touch it (so the round part is a true cylinder face, never a polygon).
+ */
+function buildTeardrop(params: PrimitiveParams): Shape3D {
+  const { tipZ, touchY, touchZ } = teardropSection(params);
+  const L = p(params, 'length');
+  const x = -L / 2;
+  // Counter-clockwise seen from +X (Y to the right, Z up): point, left touch, bottom, right touch.
+  const tip: [number, number, number] = [x, 0, tipZ];
+  const left: [number, number, number] = [x, -touchY, touchZ];
+  const right: [number, number, number] = [x, touchY, touchZ];
+  const edges = [makeLine(tip, left), makeThreePointArc(left, [x, 0, 0], right), makeLine(right, tip)];
+  const temps: { delete(): void }[] = [...edges];
+  try {
+    const wire = assembleWire(edges);
+    temps.push(wire);
+    const face = makeFace(wire, []);
+    temps.push(face);
+    return basicFaceExtrusion(face, new Vector([L, 0, 0])) as unknown as Shape3D;
+  } finally {
+    for (const t of temps) {
+      try {
+        t.delete();
+      } catch {
+        /* already freed */
+      }
     }
   }
 }

@@ -51,6 +51,19 @@ const g = (p: PrimitiveParams, k: string): number => {
  * being overridden by the untouched Y factor of 1.
  */
 const xyUniform = (f: Vec3): number => (Math.abs(f[0] - 1) >= Math.abs(f[1] - 1) ? Math.abs(f[0]) : Math.abs(f[1]));
+/** The same for a section across X (teardrops): Y and Z change together. */
+const yzUniform = (f: Vec3): number => (Math.abs(f[1] - 1) >= Math.abs(f[2] - 1) ? Math.abs(f[1]) : Math.abs(f[2]));
+
+/**
+ * A teardrop's section: a circle of radius r with its centre r above the bottom, and two straight
+ * sides that touch the circle and meet in a point above it, each `tipAngle` from vertical. The point
+ * is r / sin(tipAngle) above the centre.
+ */
+export function teardropSection(p: PrimitiveParams): { r: number; tipZ: number; touchY: number; touchZ: number } {
+  const r = g(p, 'diameter') / 2;
+  const t = (g(p, 'tipAngle') * Math.PI) / 180;
+  return { r, tipZ: r + r / Math.sin(t), touchY: r * Math.cos(t), touchZ: r + r * Math.sin(t) };
+}
 
 export const primitiveDefs: Record<PrimitiveKind, PrimitiveDef> = {
   box: {
@@ -216,6 +229,27 @@ export const primitiveDefs: Record<PrimitiveKind, PrimitiveDef> = {
       const n = g(p, 'sides');
       const r = g(p, 'diameter') / 2;
       return 0.5 * n * r * r * Math.sin((2 * Math.PI) / n) * g(p, 'height');
+    },
+  },
+  teardrop: {
+    kind: 'teardrop',
+    label: 'Teardrop',
+    description: 'Round with a pointed top; as a hole lying on its side, it prints without support',
+    params: [
+      mm('diameter', 'Diameter'),
+      mm('length', 'Length (X)'),
+      { key: 'tipAngle', label: 'Point angle', unit: 'deg', min: 30, max: 60, step: 1 },
+    ],
+    defaults: { ...primitiveDefaults.teardrop },
+    size: (p) => [g(p, 'length'), g(p, 'diameter'), teardropSection(p).tipZ],
+    // The section keeps its shape: width and height change together, the length on its own.
+    resize: (p, f) => ({ ...p, length: g(p, 'length') * Math.abs(f[0]), diameter: g(p, 'diameter') * yzUniform(f) }),
+    validate: () => null,
+    volume: (p) => {
+      // Circle, less the arc between the two touching points, plus the kite they make with the point.
+      const r = g(p, 'diameter') / 2;
+      const t = (g(p, 'tipAngle') * Math.PI) / 180;
+      return r * r * (Math.PI / 2 + t + 1 / Math.tan(t)) * g(p, 'length');
     },
   },
 };

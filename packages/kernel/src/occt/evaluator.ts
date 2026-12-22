@@ -5,7 +5,7 @@ import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumePro
 import { importedDisplay } from './importedDisplay';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
-import { faceAxes, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
+import { faceAxes, hasOverhangChamfer, localUp, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
@@ -386,7 +386,7 @@ export class Evaluator {
   private boundsMemo = new Map<string, Aabb>();
   private latestGeneration = -1;
 
-  /** Geometry key: depends only on geometry-defining content, never on the node's own transform. */
+  /** Geometry key: depends only on geometry-defining content, never on the node's own place (an overhang chamfer reads its turn). */
   /** Stamp artwork + backing inputs → hash of the backing outline the cutter follows (recent ones kept). */
   private backingKeys = new Map<string, string>();
   private backingKey(st: StampNode): string {
@@ -456,6 +456,8 @@ export class Evaluator {
     // feature keeps its list position, which a cached "Feature N: ..." error refers to.
     if (key && n && hasActiveFeatures(n.features))
       key += '|f' + hashString(stableStringify(n.features!.map(({ id: _id, ...f }, i) => ({ ...f, i })).filter((f) => !f.suppressed)));
+    // The overhang chamfer follows the way the part lies: its turn and mirroring (not its place) are geometry too.
+    if (key && n && hasOverhangChamfer(n.features)) key += '|u' + localUp(nodes, id).join(',');
     memo.set(id, key);
     return key;
   }
@@ -590,7 +592,7 @@ export class Evaluator {
           throw e;
         }
         // Features change the solid: the planar-face shortcut and its exact volume no longer apply.
-        shape = applyFeatures(shape, n.features);
+        shape = applyFeatures(shape, n.features, hasOverhangChamfer(n.features) ? localUp(nodes, id) : undefined);
         knownVolume = null;
         delete extra.faces;
         delete extra.display;

@@ -8,15 +8,35 @@
  */
 import { checkSketch, SKETCH_LIMITS, type SketchData } from '@charm-studio/sketch';
 
-export type EdgeSelector = 'all' | 'vertical' | 'top' | 'bottom' | 'topAndBottom';
-export const EDGE_SELECTORS: readonly EdgeSelector[] = ['all', 'vertical', 'top', 'bottom', 'topAndBottom'];
+/**
+ * `overhang` (schema 25, chamfers only): the edges of every face that points down more steeply than
+ * `modelingDefaults.overhang.maxDeg` from vertical, the way the part lies on the plate (its own turn
+ * and mirroring and those of the groups it is in), except the edges on the plate. A 45° chamfer there
+ * adds a sloped gusset in an inside corner and slants an outside edge, so neither needs support. An
+ * outside edge that meets one of those inside corners at a corner is left as it is (the kernel's
+ * `overhangEdges` says why).
+ */
+export type EdgeSelector = 'all' | 'vertical' | 'top' | 'bottom' | 'topAndBottom' | 'overhang';
+export const EDGE_SELECTORS: readonly EdgeSelector[] = ['all', 'vertical', 'top', 'bottom', 'topAndBottom', 'overhang'];
 export const EDGE_SELECTOR_LABELS: Record<EdgeSelector, string> = {
   all: 'All edges',
   vertical: 'Vertical edges',
   top: 'Top edges',
   bottom: 'Bottom edges',
   topAndBottom: 'Top and bottom edges',
+  overhang: 'Overhang edges',
 };
+/** Plain-words explanation, shown as a tooltip. */
+export const EDGE_SELECTOR_HINTS: Partial<Record<EdgeSelector, string>> = {
+  overhang: 'Edges under parts that stick out, the way the part lies on the plate. Slanted at 45°, they print without support. A wide flat underside between them still needs support. If nothing sticks out, nothing changes.',
+};
+/** A fillet keeps a flat, level bottom where it meets the face it rounds into, so it cannot fix an overhang. */
+export const FILLET_OVERHANG = 'Rounded edges still end in a flat underside that needs support. Use Bevel (chamfer) with Overhang edges instead.';
+/** The edge choices each kind offers. */
+export const edgeSelectorsFor = (kind: 'fillet' | 'chamfer'): readonly EdgeSelector[] => (kind === 'fillet' ? EDGE_SELECTORS.filter((s) => s !== 'overhang') : EDGE_SELECTORS);
+/** Overhang chamfers are not for cookie parts: their shape and print position follow the standard. */
+export const OVERHANG_COOKIE = 'Cookie parts keep the shape and print position the standard sets, so they get no overhang chamfer.';
+export const hasOverhangChamfer = (features: readonly Feature[] | undefined): boolean => !!features?.some((f) => !f.suppressed && f.kind === 'chamfer' && f.edges === 'overhang');
 
 export type ShellOpening = 'top' | 'bottom' | 'none';
 export type PatternAxis = 'x' | 'y' | 'z';
@@ -105,6 +125,7 @@ export function validateFeature(f: unknown): string | null {
   switch (f.kind) {
     case 'fillet':
       if (!num(f.radiusMm) || f.radiusMm <= 0 || f.radiusMm > 1000) return 'Fillet radius must be between 0 and 1000 mm.';
+      if (f.edges === 'overhang') return FILLET_OVERHANG;
       if (!EDGE_SELECTORS.includes(f.edges as EdgeSelector)) return 'Unknown edge choice.';
       return null;
     case 'chamfer':

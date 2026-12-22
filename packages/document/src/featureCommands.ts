@@ -1,8 +1,8 @@
 import { newId } from '@charm-studio/core';
 import { featureDefaults } from '@charm-studio/defaults';
 import { emptySketch, type SketchData } from '@charm-studio/sketch';
-import { nextColor, uniqueName } from './project';
-import { validateFeature, validateLoftSections, validateSketchData, validateSketchOperation, type Feature, type LoftSection, type SketchOperation } from './features';
+import { hasFixedPrintPart, nextColor, rootOf, uniqueName } from './project';
+import { OVERHANG_COOKIE, validateFeature, validateLoftSections, validateSketchData, validateSketchOperation, type Feature, type LoftSection, type SketchOperation } from './features';
 import type { DocumentStore } from './store';
 import type { LoftNode, NodeId, SceneNode, SketchNode, SweepNode, Transform } from './types';
 
@@ -15,6 +15,11 @@ function base(store: DocumentStore, name: string, transform: Transform) {
 
 function check(err: string | null): void {
   if (err) throw new Error(err);
+}
+
+/** The overhang chamfer is for parts made in Charm, never for a part of a cookie set. */
+function checkOverhang(store: DocumentStore, id: NodeId, f: Feature): void {
+  if (f.kind === 'chamfer' && f.edges === 'overhang' && hasFixedPrintPart(store.project, rootOf(store.project, id))) throw new Error(OVERHANG_COOKIE);
 }
 
 function node(store: DocumentStore, id: NodeId): SceneNode {
@@ -114,6 +119,7 @@ export const featureCommands = {
     const n = node(store, id);
     const feature = { ...f, id: newId(), suppressed: f.suppressed ?? false } as Feature;
     check(validateFeature(feature));
+    checkOverhang(store, id, feature);
     if ((n.features?.length ?? 0) >= 100) throw new Error('At most 100 features per object.');
     store.transact(`Add ${feature.kind === 'linearPattern' || feature.kind === 'circularPattern' ? 'pattern' : feature.kind}`, (d) => {
       const m = d.nodes[id]!;
@@ -129,6 +135,7 @@ export const featureCommands = {
     if (!old) throw new Error('The feature no longer exists.');
     const next = { ...old, ...patch, id: old.id, kind: old.kind } as Feature;
     check(validateFeature(next));
+    checkOverhang(store, id, next);
     store.transact(
       'Edit feature',
       (d) => {
