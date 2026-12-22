@@ -132,6 +132,21 @@ export interface DropPreview {
   gaps?: readonly { from: Vec3; to: Vec3; text: string }[];
 }
 
+/**
+ * A colour map laid on one part, a view aid only (never picked, never exported): the part's own triangles in world space, as a check
+ * read them, each drawn in the colour of its class.
+ */
+export interface ClassMap {
+  /** The part it lies on. Its own surface is not drawn meanwhile; its edges are, and it can still be picked. */
+  id: string;
+  positions: Float32Array;
+  indices: Uint32Array;
+  /** Per triangle: an index into `colours` (a larger one takes the last colour). */
+  classes: Uint8Array;
+  /** One CSS colour per class. */
+  colours: readonly string[];
+}
+
 export type GizmoMode = 'translate' | 'rotate' | 'scale';
 
 export interface GizmoResult {
@@ -283,6 +298,9 @@ export class Viewport {
   private placing = false;
   private faceCache = new Map<string, PickedFace>();
   private axisArrows: THREE.Group | null = null;
+  /** The colour map and the triangles it was made from; the part under it is not drawn. */
+  private classMap: { id: string; mesh: THREE.Mesh; positions: Float32Array; indices: Uint32Array; counts: number[] } | null = null;
+  private classFocus: THREE.Mesh | null = null;
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
   onBoxSelect: (ids: string[], additive: boolean) => void = () => {};
@@ -999,6 +1017,94 @@ export class Viewport {
     this.applyDetail();
   }
 
+  /**
+   * Lay a colour map on a part (null takes it away). The part's own surface is hidden under it and comes back with null. The map is
+   * shaded like a part, its triangles sorted by class with one material each. A photorealistic picture on show is put away.
+   */
+  setClassMap(map: ClassMap | null): void {
+    this.setClassFocus(null);
+    const was = this.classMap?.id ?? null;
+    if (this.classMap) {
+      this.objects.remove(this.classMap.mesh);
+      disposeObject(this.classMap.mesh);
+      this.classMap = null;
+    }
+    if (map && map.colours.length && map.indices.length >= 3) {
+      const tris = Math.floor(map.indices.length / 3), last = map.colours.length - 1, of = (t: number) => Math.min(map.classes[t] ?? 0, last);
+      const counts = map.colours.map(() => 0);
+      for (let t = 0; t < tris; t++) counts[of(t)]!++;
+      // Corners of their own, in the order of their class: flat shading, and one draw group per class.
+      const at = counts.map((_, c) => counts.slice(0, c).reduce((s, n) => s + n, 0)), pos = new Float32Array(9 * tris), p = map.positions, x = map.indices;
+      for (let t = 0; t < tris; t++) {
+        const o = 9 * at[of(t)]!++;
+        for (let k = 0; k < 3; k++) {
+          const i = 3 * x[3 * t + k]!;
+          pos[o + 3 * k] = p[i]!;
+          pos[o + 3 * k + 1] = p[i + 1]!;
+          pos[o + 3 * k + 2] = p[i + 2]!;
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      let first = 0;
+      counts.forEach((n, c) => {
+        if (n) geo.addGroup(3 * first, 3 * n, c);
+        first += n;
+      });
+      // Pushed back like the parts' own surfaces, so their edges stay in front.
+      const materials = map.colours.map((color) => new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      const mesh = new THREE.Mesh(geo, materials);
+      mesh.name = 'class-map';
+      // With the parts, so it is drawn, and put away, as they are.
+      this.objects.add(mesh);
+      this.classMap = { id: map.id, mesh, positions: map.positions, indices: map.indices, counts };
+      if (this.pictureOn) this.setPicture(false);
+    }
+    for (const id of new Set([was, this.classMap?.id ?? null])) {
+      const e = id ? this.entries.get(id) : undefined;
+      if (e) e.mesh.visible = e.item.id !== this.classMap?.id;
+    }
+    this.requestRender();
+  }
+
+  /** Draw triangles of the colour map over everything, in `colour`: the place being shown. Null or none shows none. */
+  setClassFocus(triangles: ArrayLike<number> | null, colour = '#e0457b'): void {
+    if (this.classFocus) {
+      this.overlays.remove(this.classFocus);
+      disposeObject(this.classFocus);
+      this.classFocus = null;
+    }
+    const map = this.classMap, tris = map ? map.indices.length / 3 : 0;
+    const list = triangles ? Array.from(triangles).filter((t) => t >= 0 && t < tris) : [];
+    if (map && list.length) {
+      const pos = new Float32Array(9 * list.length);
+      list.forEach((t, n) => {
+        for (let k = 0; k < 3; k++) {
+          const i = 3 * map.indices[3 * t + k]!;
+          pos.set(map.positions.subarray(i, i + 3), 9 * n + 3 * k);
+        }
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mesh = new THREE.Mesh(geo, overlayMaterial(new THREE.MeshBasicMaterial({ color: colour, opacity: 0.6, side: THREE.DoubleSide })));
+      mesh.renderOrder = 11;
+      mesh.name = 'class-focus';
+      this.classFocus = mesh;
+      this.overlays.add(mesh);
+    }
+    this.requestRender();
+  }
+
+  /** The colour map now drawn (for tests): its part, triangles per class, triangles shown over it, and whether the part is hidden. */
+  classMapDrawn(): { id: string; triangles: number[]; focus: number; hidden: boolean } | null {
+    const m = this.classMap;
+    if (!m) return null;
+    const e = this.entries.get(m.id);
+    return { id: m.id, triangles: [...m.counts], focus: (this.classFocus?.geometry.getAttribute('position')?.count ?? 0) / 3, hidden: !!e && !e.mesh.visible };
+  }
+
   /** The edit marks now drawn (for tests): polyline and point counts. */
   marksDrawn(): { lines: number; points: number } {
     let lines = 0, points = 0;
@@ -1085,6 +1191,8 @@ export class Viewport {
       }
       e.item = item;
       e.group.visible = item.id !== this.hiddenId;
+      // Under a colour map its own surface is not drawn (setClassMap).
+      e.mesh.visible = item.id !== this.classMap?.id;
       e.group.matrix.fromArray(item.matrix as number[]);
       e.group.matrixWorldNeedsUpdate = true;
       this.styleEntry(e);
@@ -1517,6 +1625,23 @@ export class Viewport {
     this.turnedListener(a);
   }
 
+  /**
+   * Frame a world box as `fit` does, with its middle at `at` (px from the view's top left) instead of the middle of the view: for a
+   * place beside a panel that covers part of the view.
+   */
+  fitAt(box: { min: Vec3; max: Vec3 }, direction: Vec3 | undefined, at: readonly [number, number]): void {
+    this.fit(box, direction);
+    const w = this.container.clientWidth, h = Math.max(1, this.container.clientHeight), per = (2 * this.halfHeight()) / h;
+    this.camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    // Moving the camera left moves what it sees to the right.
+    const shift = right.multiplyScalar(-(at[0] - w / 2) * per).add(up.multiplyScalar((at[1] - h / 2) * per));
+    this.controls.target.add(shift);
+    this.camera.position.add(shift);
+    this.controls.update();
+    this.requestRender();
+  }
+
   /** Frame a world-space box (or all plates when null). */
   fit(box: { min: Vec3; max: Vec3 } | null, direction?: Vec3): void {
     this.turn = null;
@@ -1632,6 +1757,7 @@ export class Viewport {
     this.disposed = true;
     this.resizeObserver.disconnect();
     for (const id of [...this.entries.keys()]) this.removeEntry(id);
+    this.setClassMap(null);
     this.gizmo.dispose();
     this.controls.dispose();
     disposeObject(this.plate);
