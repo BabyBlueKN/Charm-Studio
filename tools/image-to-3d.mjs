@@ -5,13 +5,18 @@
 //
 //   node tools/image-to-3d.mjs token
 //       Prints a new random gateway token, for CHARM_GATEWAY_TOKEN when the Pod is created.
-//   node tools/image-to-3d.mjs connect <pod id> <token>
+//   node tools/image-to-3d.mjs connect <pod id>
 //       Remembers the Pod for this computer in ~/.charm-studio/image-to-3d.json (never in the repo).
+//       The token comes from CHARM_I23D_TOKEN or standard input, never the command line (which other
+//       programs and the shell history can see).
 //   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|full|fast] [--tries 1-8] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
 //                                  [--back <picture>] [--left <picture>] [--right <picture>] [--no-project]
 //   The picture's own colours are laid onto the model (--no-project keeps only the paint model's);
 //   --back, --left and --right add pictures of the same character from those sides.
-//       Sends the picture, waits, saves the GLB and prints the timings as JSON.
+//       Sends the picture, waits, saves the GLB and prints the timings as JSON. The Pod keeps the
+//       model until it is saved here, then is told to drop it.
+//   node tools/image-to-3d.mjs fetch <job id> <model.glb>
+//       Waits for and saves the model of a job sent earlier (after a timeout or a broken download).
 //
 // The GLB is in metres, Y up, standing on the ground and as tall as asked, so the 3D Editor opens
 // it at its real size with its colours.
@@ -25,6 +30,8 @@ export const PICTURE_TYPES = { png: 'PNG', jpg: 'JPEG', jpeg: 'JPEG', webp: 'Web
 const MAX_PICTURE = 15_000_000;
 const VIEW_NAMES = ['back', 'left', 'right'];
 const MAX_MODEL = 300_000_000;
+const CALL_TIMEOUT = 90_000;
+const DOWNLOAD_TIMEOUT = 15 * 60_000; // a 50 MB model through the proxy on a slow line
 const settingsFile = () => process.env.CHARM_I23D_SETTINGS || join(homedir(), '.charm-studio', 'image-to-3d.json');
 
 export const newToken = () => randomBytes(36).toString('base64url');
@@ -75,57 +82,108 @@ export function readOptions(args) {
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function caller(gateway, send) {
+  const { url, token } = checkGateway(gateway);
+  return async (path, init = {}, timeout = CALL_TIMEOUT) => {
+    const response = await send(url + path, { redirect: 'error', referrerPolicy: 'no-referrer', ...init, headers: { Authorization: 'Bearer ' + token, ...init.headers }, signal: AbortSignal.timeout(timeout) });
+    if (response.status === 401) throw new Error('The gateway did not accept the token');
+    return response;
+  };
+}
+
 /**
  * Sends one picture and returns the GLB and what the gateway reported. `send` is fetch (tests pass
- * their own); `wait` is how long to wait in all, including loading the models on a fresh Pod.
+ * their own); `wait` is how long to wait in all, including loading the models on a fresh Pod. The
+ * job stays on the Pod until `forgetJob` is called, so a model that was paid for is not lost to a
+ * broken download.
  */
 export async function makeModel(gateway, picture, options = {}, { send = fetch, wait = 30 * 60_000, poll = 3000, now = Date.now, views = {} } = {}) {
-  const { url, token } = checkGateway(gateway);
+  const call = caller(gateway, send);
   if (!picture.length || picture.length > MAX_PICTURE) throw new Error('The picture must be at most 15 MB');
   for (const [name, view] of Object.entries(views)) {
     if (!VIEW_NAMES.includes(name)) throw new Error('Extra views are back, left and right');
     if (!view.length || view.length > MAX_PICTURE) throw new Error(`The ${name} picture must be at most 15 MB`);
   }
   const extra = Object.fromEntries(Object.entries(views).map(([name, view]) => [name, Buffer.from(view).toString('base64')]));
-  const headers = { Authorization: 'Bearer ' + token };
-  const call = async (path, init = {}) => {
-    const response = await send(url + path, { redirect: 'error', referrerPolicy: 'no-referrer', ...init, headers: { ...headers, ...init.headers }, signal: AbortSignal.timeout(90_000) });
-    if (response.status === 401) throw new Error('The gateway did not accept the token');
-    return response;
-  };
   const began = now();
   const posted = await call('/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: Buffer.from(picture).toString('base64'), options, ...(Object.keys(extra).length ? { views: extra } : {}) }) });
   const { id, error } = await posted.json();
-  if (posted.status !== 202 || typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) throw new Error(error || `The gateway refused the picture (${posted.status})`);
+  if (posted.status !== 202 || typeof id !== 'string' || !JOB_ID.test(id)) throw new Error(error || `The gateway refused the picture (${posted.status})`);
+  return waitForModel(call, id, { wait, poll, now, began });
+}
+
+const JOB_ID = /^[a-f0-9]{32}$/;
+
+/** Waits for a job sent earlier and returns its model (the `fetch` command). */
+export function fetchModel(gateway, id, { send = fetch, wait = 30 * 60_000, poll = 3000, now = Date.now } = {}) {
+  if (!JOB_ID.test(id ?? '')) throw new Error('That is not a job id');
+  return waitForModel(caller(gateway, send), id, { wait, poll, now, began: now() });
+}
+
+/** Tells the Pod the model is saved, so it drops the job. A failure only leaves it there until it expires. */
+export async function forgetJob(gateway, id, { send = fetch } = {}) {
+  const response = await caller(gateway, send)(`/jobs/${id}`, { method: 'DELETE' });
+  return response.ok;
+}
+
+async function waitForModel(call, id, { wait, poll, now, began }) {
+  const later = `Fetch it later with: node tools/image-to-3d.mjs fetch ${id} <model.glb>`;
   for (;;) {
-    if (now() - began > wait) throw new Error('No model after waiting; the job may still be running on the Pod');
+    if (now() - began > wait) throw new Error(`No model after waiting; job ${id} may still be running on the Pod. ${later}`);
     await pause(poll);
-    let state;
+    let response, state;
     try {
-      state = await (await call(`/jobs/${id}`)).json();
+      response = await call(`/jobs/${id}`);
+      if (response.status === 404) throw new Error(`The Pod has no job ${id} (it restarted, or the model was already dropped)`);
+      state = await response.json();
     } catch (e) {
-      if (e instanceof Error && /token/.test(e.message)) throw e;
+      if (e instanceof Error && /token|has no job/.test(e.message)) throw e;
       continue; // The proxy can drop one read while the Pod is busy.
     }
     if (state.status === 'failed') throw new Error(state.error || 'The model could not be made');
     if (state.status !== 'done') continue;
-    const response = await call(`/jobs/${id}/model.glb`);
-    if (!response.ok) throw new Error(`The model could not be downloaded (${response.status})`);
-    const glb = new Uint8Array(await response.arrayBuffer());
+    let glb;
+    try {
+      const download = await call(`/jobs/${id}/model.glb`, {}, DOWNLOAD_TIMEOUT);
+      if (!download.ok) throw new Error(`status ${download.status}`);
+      glb = new Uint8Array(await download.arrayBuffer());
+    } catch (e) {
+      if (e instanceof Error && /token/.test(e.message)) throw e;
+      throw new Error(`The model could not be downloaded (${e instanceof Error ? e.message : e}); the Pod still has it. ${later}`);
+    }
     if (glb.length < 20 || glb.length > MAX_MODEL || new TextDecoder().decode(glb.subarray(0, 4)) !== 'glTF') throw new Error('The gateway did not send a GLB model');
-    return { glb, info: state.info ?? {}, seconds: state.seconds, totalSeconds: Math.round((now() - began) / 100) / 10 };
+    return { id, glb, info: state.info ?? {}, seconds: state.seconds, totalSeconds: Math.round((now() - began) / 100) / 10 };
   }
+}
+
+/** The token from CHARM_I23D_TOKEN, or else from standard input when it is piped in. */
+async function readToken() {
+  if (process.env.CHARM_I23D_TOKEN) return process.env.CHARM_I23D_TOKEN.trim();
+  if (process.stdin.isTTY) throw new Error('Give the token in CHARM_I23D_TOKEN or on standard input, not on the command line');
+  let text = '';
+  for await (const chunk of process.stdin) text += chunk;
+  return text.trim();
+}
+
+async function save(gateway, out, result) {
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, result.glb);
+  const dropped = await forgetJob(gateway, result.id).catch(() => false);
+  return console.log(JSON.stringify({ saved: out, bytes: result.glb.length, seconds: result.seconds, totalSeconds: result.totalSeconds, droppedOnPod: dropped, ...result.info }, null, 2));
 }
 
 function saved() {
   try { return JSON.parse(readFileSync(settingsFile(), 'utf8')); } catch { return {}; }
 }
 
+const chosenGateway = () => (process.env.CHARM_I23D_URL ? { url: process.env.CHARM_I23D_URL, token: process.env.CHARM_I23D_TOKEN } : saved());
+
 async function main([command, ...args]) {
   if (command === 'token') return console.log(newToken());
   if (command === 'connect') {
-    const [pod, token] = args;
-    const gateway = checkGateway({ url: podUrl(pod ?? ''), token });
+    const [pod, extra] = args;
+    if (extra !== undefined) throw new Error('Give the token in CHARM_I23D_TOKEN or on standard input, not on the command line');
+    const gateway = checkGateway({ url: podUrl(pod ?? ''), token: await readToken() });
     mkdirSync(dirname(settingsFile()), { recursive: true });
     writeFileSync(settingsFile(), JSON.stringify(gateway, null, 2), { mode: 0o600 });
     return console.log(`Saved the Pod ${pod} for this computer.`);
@@ -145,13 +203,16 @@ async function main([command, ...args]) {
       if (!type || !(type in PICTURE_TYPES)) throw new Error(`Choose a PNG, JPEG or WebP picture for --${name}`);
       views[name] = readFileSync(file);
     }
-    const gateway = { url: process.env.CHARM_I23D_URL, token: process.env.CHARM_I23D_TOKEN };
-    const result = await makeModel(gateway.url ? gateway : saved(), readFileSync(pictureFile), readOptions(others), { views });
-    mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, result.glb);
-    return console.log(JSON.stringify({ saved: out, bytes: result.glb.length, seconds: result.seconds, totalSeconds: result.totalSeconds, ...result.info }, null, 2));
+    const gateway = chosenGateway();
+    return save(gateway, out, await makeModel(gateway, readFileSync(pictureFile), readOptions(others), { views }));
   }
-  throw new Error('Commands: token, connect <pod id> <token>, make <picture> <model.glb> [options]');
+  if (command === 'fetch') {
+    const [id, out] = args;
+    if (!id || !out || !out.toLowerCase().endsWith('.glb')) throw new Error('Usage: fetch <job id> <model.glb>');
+    const gateway = chosenGateway();
+    return save(gateway, out, await fetchModel(gateway, id));
+  }
+  throw new Error('Commands: token, connect <pod id>, make <picture> <model.glb> [options], fetch <job id> <model.glb>');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

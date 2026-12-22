@@ -37,7 +37,17 @@ QUALITY = {
 DEFAULT_QUALITY = os.environ.get("CHARM_QUALITY", "best")
 CODE_REVISION = os.environ.get("CHARM_HUNYUAN_REV", "f8db63096c8282cb27354314d896feba5ba6ff8a")
 TRIPOSG_REVISION = os.environ.get("CHARM_TRIPOSG_REV", "fc5c40990181e2a756c4e0b1c2f4d6b5202faf8c")
-TRIPOSG_WEIGHTS = os.environ.get("CHARM_TRIPOSG_WEIGHTS", "main")
+# Weights at fixed Hugging Face revisions, so a Pod made later loads the same files as the measured ones.
+TRIPOSG_WEIGHTS = os.environ.get("CHARM_TRIPOSG_WEIGHTS", "2c1c516d22d58db486a058d98d31bb6177344e06")
+HUNYUAN_WEIGHTS = os.environ.get("CHARM_HUNYUAN_WEIGHTS", "9cd649ba6913f7a852e3286bad86bfa9a2d83dcf")
+
+
+def hunyuan_weights(*folders: str) -> str:
+    """Downloads only these folders of Hunyuan3D-2's weights at the pinned revision; hy3dgen loads a
+    local folder as it is, so it does not fetch the latest ones itself."""
+    from huggingface_hub import snapshot_download
+
+    return snapshot_download(MODEL, revision=HUNYUAN_WEIGHTS, allow_patterns=[f"{f}/*" for f in folders])
 
 MAX_PICTURE_BYTES = 15_000_000
 MAX_PICTURE_SIDE = 4096
@@ -205,7 +215,8 @@ class Generator:
             if preset["shape"] not in self.shapes:
                 self.shapes[preset["shape"]] = self._load_shape(preset["shape"])
             if preset["paint"] not in self.paints:
-                self.paints[preset["paint"]] = Hunyuan3DPaintPipeline.from_pretrained(MODEL, subfolder=preset["paint"])
+                self.paints[preset["paint"]] = Hunyuan3DPaintPipeline.from_pretrained(
+                    hunyuan_weights("hunyuan3d-delight-v2-0", preset["paint"]), subfolder=preset["paint"])
             self.load_seconds += time.monotonic() - began
 
     def _load_shape(self, name: str):
@@ -222,7 +233,8 @@ class Generator:
             return TripoSGPipeline.from_pretrained(weights).to(self.device, torch.float16)
         from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
 
-        shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(MODEL, subfolder=name, use_safetensors=True, device=self.device)
+        shape = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(hunyuan_weights(name), subfolder=name, use_safetensors=True,
+                                                         device=self.device)
         shape.enable_flashvdm(mc_algo="mc")
         return shape
 
@@ -243,6 +255,7 @@ class Generator:
     def info(self) -> dict:
         loaded = sorted(q for q, p in QUALITY.items() if p["shape"] in self.shapes and p["paint"] in self.paints)
         return {"model": MODEL, "revision": CODE_REVISION, "triposgRevision": TRIPOSG_REVISION,
+                "weights": {"hunyuan": HUNYUAN_WEIGHTS, "triposg": TRIPOSG_WEIGHTS},
                 "loaded": DEFAULT_QUALITY in loaded, "qualities": loaded}
 
     def generate(self, data: bytes, options: dict, views: dict | None = None) -> tuple[bytes, dict]:

@@ -40,9 +40,10 @@ class StandIn:
 
 class Gateway(unittest.TestCase):
     def setUp(self):
-        self.removed = []
+        self.removed, self.exits = [], []
         self.generator = StandIn()
-        self.state = server.State(self.generator, TOKEN, 0, remove_pod=lambda: self.removed.append(1))
+        self.state = server.State(self.generator, TOKEN, 0, remove_pod=lambda: self.removed.append(1),
+                                  exit=self.exits.append)
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(self.state))
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.http.server_address[1]}"
@@ -50,9 +51,9 @@ class Gateway(unittest.TestCase):
     def tearDown(self):
         self.http.shutdown()
 
-    def call(self, path, body=None, token=TOKEN):
+    def call(self, path, body=None, token=TOKEN, method=None):
         data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(self.base + path, data=data, method="POST" if data else "GET")
+        request = urllib.request.Request(self.base + path, data=data, method=method or ("POST" if data else "GET"))
         if token:
             request.add_header("Authorization", "Bearer " + token)
         try:
@@ -70,7 +71,7 @@ class Gateway(unittest.TestCase):
             time.sleep(0.02)
         self.fail("job did not finish")
 
-    def test_picture_to_model_once(self):
+    def test_picture_to_model_kept_until_the_client_deletes_it(self):
         code, body = self.call("/jobs", {"image": base64.b64encode(b"png").decode(), "options": {"heightMm": 80}})
         self.assertEqual(code, 202)
         job_id = json.loads(body)["id"]
@@ -79,8 +80,11 @@ class Gateway(unittest.TestCase):
         self.assertEqual(view["info"]["heightMm"], 80)
         self.assertNotIn("glb", view)
         self.assertEqual(self.call(f"/jobs/{job_id}/model.glb"), (200, GLB))
-        # Sent once, then gone.
+        # A download that broke can be tried again; the job goes only when the client says so.
+        self.assertEqual(self.call(f"/jobs/{job_id}/model.glb"), (200, GLB))
+        self.assertEqual(self.call(f"/jobs/{job_id}", method="DELETE")[0], 200)
         self.assertEqual(self.call(f"/jobs/{job_id}/model.glb")[0], 404)
+        self.assertEqual(self.call(f"/jobs/{job_id}", method="DELETE")[0], 404)
         self.assertEqual(self.generator.calls, [(b"png", {"heightMm": 80}, {})])
 
     def test_extra_views_reach_the_generator_and_only_known_ones(self):
@@ -156,6 +160,91 @@ class Gateway(unittest.TestCase):
         for bad in ({"heightMm": 600}, {"faces": 10}, {"detail": 100}, {"seed": -1}, {"colour": True}, {"quality": "ultra"}, {"tries": 0}, {"tries": 9}):
             with self.assertRaises(pipeline.PictureError):
                 pipeline.check_options(bad)
+
+    def test_a_running_job_cannot_be_deleted(self):
+        self.state.jobs["a" * 32] = {"status": "working", "made": time.monotonic(), "began": time.monotonic()}
+        self.assertEqual(self.call("/jobs/" + "a" * 32, method="DELETE")[0], 409)
+
+    def test_unknown_jobs_do_not_keep_the_pod_awake(self):
+        self.state.last_seen = 0
+        self.assertEqual(self.call("/jobs/" + "b" * 32)[0], 404)
+        self.assertEqual(self.call("/nothing")[0], 404)
+        self.assertEqual(self.state.last_seen, 0)
+        self.call("/health")
+        self.assertGreater(self.state.last_seen, 0)
+
+    def test_too_large_a_picture_gets_413(self):
+        old = server.MAX_BODY
+        server.MAX_BODY = 50
+        try:
+            code, body = self.call("/jobs", {"image": "x" * 100})
+        finally:
+            server.MAX_BODY = old
+        self.assertEqual(code, 413)
+        self.assertIn("15 MB", json.loads(body)["error"])
+
+    def test_the_box_holds_a_bounded_number_of_files_and_bytes(self):
+        import tempfile
+
+        old = server.MAX_BOX_FILES, server.MAX_BOX_BYTES
+        server.MAX_BOX_FILES, server.MAX_BOX_BYTES = 2, 10
+
+        def put(name, data):
+            request = urllib.request.Request(self.base + "/box/" + name, data=data, method="PUT")
+            request.add_header("Authorization", "Bearer " + TOKEN)
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return response.status
+            except urllib.error.HTTPError as error:
+                return error.code
+
+        with tempfile.TemporaryDirectory() as box:
+            os.environ["CHARM_BOX"] = box
+            try:
+                self.assertEqual(put("a.txt", b"1234"), 201)
+                self.assertEqual(put("b.txt", b"1234"), 201)
+                self.assertEqual(put("c.txt", b"1"), 507)  # a third file
+                self.assertEqual(put("b.txt", b"123456"), 201)  # replacing counts once
+                self.assertEqual(put("b.txt", b"1234567"), 507)  # 4 + 7 bytes
+                self.assertEqual(sorted(os.listdir(box)), ["a.txt", "b.txt"])
+            finally:
+                os.environ.pop("CHARM_BOX", None)
+                server.MAX_BOX_FILES, server.MAX_BOX_BYTES = old
+
+    def watcher(self, remove, **settings):
+        exits = []
+        state = server.State(self.generator, TOKEN, 0, remove_pod=remove, exit=exits.append, tick=0.01, **settings)
+        return state, exits
+
+    def test_an_idle_pod_retries_removal_then_stops_the_container(self):
+        tries = []
+        state, exits = self.watcher(lambda: tries.append(1) or False)
+        state.idle_seconds, state.last_seen = 0.01, time.monotonic() - 1
+        for _ in range(500):
+            if exits:
+                break
+            time.sleep(0.01)
+        self.assertEqual(exits, [4])
+        self.assertEqual(len(tries), server.REMOVE_TRIES)
+
+    def test_an_idle_pod_stops_trying_once_removed(self):
+        tries = []
+        state, exits = self.watcher(lambda: tries.append(1) or len(tries) == 2)
+        state.idle_seconds, state.last_seen = 0.01, time.monotonic() - 1
+        time.sleep(0.5)
+        self.assertEqual((len(tries), exits), (2, []))
+
+    def test_a_job_over_the_time_limit_fails_and_stops_the_container(self):
+        state, exits = self.watcher(lambda: True, job_minutes=0.001)  # 60 ms
+        state.jobs["c" * 32] = {"status": "working", "made": time.monotonic(), "began": time.monotonic()}
+        for _ in range(500):
+            if exits:
+                break
+            time.sleep(0.01)
+        self.assertEqual(exits, [3])
+        self.assertEqual(state.jobs["c" * 32]["status"], "failed")
+        self.assertIn("too long", state.jobs["c" * 32]["error"])
+        self.assertFalse(state.busy())
 
     def test_idle_pod_removes_itself_but_not_while_busy(self):
         self.state.idle_seconds = 0.01

@@ -15,6 +15,6 @@ A picture becomes a coloured GLB (metres, Y up, standing on the ground, as tall 
 | `make_fixture.py` | Writes `tools/fixtures/image-to-3d-box.glb`, a box we made, exported like a real model, for the client test |
 | `test_server.py` | Gateway contract with a stand-in generator: `python -I -m unittest discover -s workers/image-to-3d -p "test_*.py"` |
 
-The client is `tools/image-to-3d.mjs` (`token`, `connect`, `make`). Never put the owner's pictures or models in this folder, its tests or the repository.
+The client is `tools/image-to-3d.mjs` (`token`, `connect`, `make`, `fetch`). Never put the owner's pictures or models in this folder, its tests or the repository.
 
 Licence: Hunyuan3D-2 and TripoSG are not part of Charm Studio and are not copied here; they are fetched on the GPU machine. Hunyuan3D-2 is under the Tencent Hunyuan 3D 2.0 Community Licence, which does not apply in the European Union, the United Kingdom or South Korea; TripoSG is MIT. TripoSG's own background remover (BRIA RMBG-1.4, non-commercial) is not used.

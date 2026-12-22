@@ -4,6 +4,22 @@
 # Fetches this folder at the same commit, installs once into /workspace (kept while the Pod is
 # stopped), downloads the weights there, then runs the gateway on port 8000.
 set -euo pipefail
+# A failed fetch, install or start would otherwise exit before the gateway's idle watcher exists,
+# and RunPod would restart the container in a loop, billing all the while: remove the Pod instead.
+# (After `exec python server.py` this script is gone; the gateway then removes or stops itself.)
+remove_pod_on_failure() {
+  local code=$?
+  [ "$code" -eq 0 ] && return
+  echo "start: failed ($code); removing this Pod" >&2
+  if [ -n "${RUNPOD_POD_ID:-}" ] && command -v runpodctl >/dev/null; then
+    for _ in 1 2 3 4 5; do
+      runpodctl remove pod "$RUNPOD_POD_ID" && return
+      sleep 30
+    done
+  fi
+  echo "start: could not remove the Pod; delete it in RunPod" >&2
+}
+trap remove_pod_on_failure EXIT
 : "${CHARM_REV:?set CHARM_REV to the Charm Studio commit}"
 : "${CHARM_GATEWAY_TOKEN:?set CHARM_GATEWAY_TOKEN}"
 ROOT="${CHARM_ROOT:-/workspace/charm-image-to-3d}"

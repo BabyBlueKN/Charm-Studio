@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { readModel } from '@charm-studio/io';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain ES module without types
-import { checkGateway, makeModel, newToken, podUrl, readOptions } from './image-to-3d.mjs';
+import { checkGateway, fetchModel, forgetJob, makeModel, newToken, podUrl, readOptions } from './image-to-3d.mjs';
 
 const token = 'a'.repeat(40);
 const gateway = { url: 'https://abc123xyz-8000.proxy.runpod.net', token };
@@ -20,6 +20,7 @@ function fakeGateway(script: { done?: boolean; fail?: string; model?: Uint8Array
     seen.push({ url, method: init.method ?? 'GET', auth, body: init.body ? JSON.parse(String(init.body)) : undefined });
     if (auth !== 'Bearer ' + (script.token ?? token)) return json(401, { error: 'unauthorised' });
     if (url.endsWith('/jobs') && init.method === 'POST') return json(202, { id });
+    if (url.endsWith(`/jobs/${id}`) && init.method === 'DELETE') return json(200, { deleted: id });
     if (url.endsWith(`/jobs/${id}`)) {
       polls++;
       if (script.fail) return json(200, { status: 'failed', error: script.fail });
@@ -43,6 +44,30 @@ describe('image-to-3d client', () => {
     expect(g.seen.every((s) => s.auth === 'Bearer ' + token)).toBe(true);
     expect(g.seen.filter((s) => s.url.endsWith('model.glb'))).toHaveLength(1);
     expect(g.seen[0].body).not.toHaveProperty('views');
+    // Nothing is dropped on the Pod until the client has saved the model.
+    expect(g.seen.some((s) => s.method === 'DELETE')).toBe(false);
+    expect(out.id).toBe('f'.repeat(32));
+    expect(await forgetJob(gateway, out.id, { send: g.send })).toBe(true);
+    expect(g.seen.at(-1)).toMatchObject({ url: `${gateway.url}/jobs/${out.id}`, method: 'DELETE' });
+  });
+
+  it('fetches the model of a job sent earlier, and stops at once when the Pod has no such job', async () => {
+    const g = fakeGateway();
+    const out = await fetchModel(gateway, 'f'.repeat(32), { send: g.send, poll: 1 });
+    expect(out.glb).toEqual(glb);
+    expect(g.seen.some((s) => s.method === 'POST')).toBe(false);
+    let polls = 0;
+    const gone = async () => { polls++; return json(404, { error: 'no such job' }); };
+    await expect(fetchModel(gateway, 'e'.repeat(32), { send: gone, poll: 1 })).rejects.toThrow(/has no job e{32}/);
+    expect(polls).toBe(1);
+    expect(() => fetchModel(gateway, '../x')).toThrow(/job id/);
+  });
+
+  it('keeps the job on the Pod when the download breaks, and says how to fetch it', async () => {
+    const g = fakeGateway();
+    const broken = async (url: string, init: RequestInit) => (url.endsWith('model.glb') ? Promise.reject(new Error('socket hang up')) : g.send(url, init));
+    await expect(makeModel(gateway, new Uint8Array([1]), {}, { send: broken, poll: 1 })).rejects.toThrow(/still has it.*fetch f{32}/);
+    expect(g.seen.some((s) => s.method === 'DELETE')).toBe(false);
   });
 
   it('sends back and side pictures as extra views, and only those', async () => {
@@ -66,7 +91,7 @@ describe('image-to-3d client', () => {
     let t = 0;
     const g = fakeGateway();
     const stuck = async (url: string, init: RequestInit) => (url.includes('/jobs/') ? json(200, { status: 'working' }) : g.send(url, init));
-    await expect(makeModel(gateway, new Uint8Array([1]), {}, { send: stuck, poll: 1, wait: 50, now: () => (t += 20) })).rejects.toThrow(/may still be running/);
+    await expect(makeModel(gateway, new Uint8Array([1]), {}, { send: stuck, poll: 1, wait: 50, now: () => (t += 20) })).rejects.toThrow(/f{32} may still be running.*fetch f{32}/);
   });
 
   it('accepts only HTTPS (or this computer) and a long token; refuses an empty or huge picture', async () => {
