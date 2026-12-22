@@ -912,7 +912,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + go * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the loop. The piece stands on a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
   } else if ('loop' in step) {
-    const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way)), n = r.plane.normal;
+    const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim)), n = r.plane.normal;
     if (me !== session) return null;
     stored = step;
     // The piece moves out along its floor, the rest stays.
@@ -1376,13 +1376,13 @@ export function planWhy(i: PlanItemData): string {
 function edgeWords(i: PlanItemData): string | null {
   if (i.seam !== 'edge' || !i.edge) return null;
   const behind = 'behind the seam the cut runs inward to a flat face that takes one large peg, so support is only needed where it is hidden';
-  return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam on that edge; ${behind}. Cut flat instead if it does not come free there`;
+  return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
 function flatWords(i: PlanItemData): string | null {
   if (i.seam !== 'flat' || i.standsMm3 === undefined) return null;
   const needs = i.standsMm3 < splitterDefaults.wayUp.leastMm3 ? 'without support' : `with about ${(i.standsMm3 / 1000).toFixed(1)} cm³ of support`;
-  if (i.shell) return `cut flat by one plane, to print on that face with the dome up, ${needs}${i.shell.unevenMm > 1 ? `. Its edge is not flat (up to ${Math.round(i.shell.unevenMm)} mm off), so the seam lies ${Math.round(i.shell.offMm)} mm from it on average and ${(i.shell.biteMm2 / 100).toFixed(0)} cm² of the body comes off with it` : ''}${i.shell.heldShare !== undefined ? `. Not cut along its rim: the body leans out over ${Math.round(100 * i.shell.heldShare)}% of the rim, so it would be held behind it` : ''}`;
+  if (i.shell) return `cut flat by one plane, to print on that face with the dome up, ${needs}${i.shell.unevenMm > 1 ? `. Its edge is not flat (up to ${Math.round(i.shell.unevenMm)} mm off), so the seam lies ${Math.round(i.shell.offMm)} mm from it on average and ${(i.shell.biteMm2 / 100).toFixed(0)} cm² of the body comes off with it` : ''}`;
   // In the line the model has there, when the seam is within a millimetre and a half of it on average.
   const where = i.line && i.line.offMm <= 1.5 ? ' in the line where it joins the body' : i.turned ? ', turned at the joint' : ' at the joint';
   return i.lies ? `cut flat${where}; it prints lying on its own flat side, not on the cut face, ${needs}` : `cut flat${where} so that it prints standing on that face ${needs}`;
@@ -1607,7 +1607,7 @@ export async function cutPlan(most?: number): Promise<void> {
           let along = false;
           if (item.edge) {
             try {
-              await make({ part: at, loop: { points: item.edge.loop, way: item.edge.way } }, 0);
+              await make({ part: at, loop: { points: item.edge.loop, way: item.edge.way, ...(item.edge.rim && { rim: true }) } }, 0);
               if (me !== session) return;
               along = true;
             } catch (e) {

@@ -181,3 +181,53 @@ describe('a cut along a loop that is not flat', () => {
     expect(() => cutAlongLoop(engine, model, loop.slice(0, 3))).toThrow(/more dots/);
   });
 });
+
+/**
+ * Two balls of radius 30 that overlap, their middles 16 mm apart along z: where they meet is a groove round the figure, a circle at
+ * z = 0, as a shell meets a body along its rim. `handle`: a round bar of radius 3 that stands 6 mm outside the groove and is joined to
+ * both balls, above and below it, so that the groove goes through under it, as under the root of a tail left on a turtle.
+ */
+const BALL = 30, APART = 8, RIM = Math.sqrt(BALL * BALL - APART * APART);
+function twoBalls(handle: boolean) {
+  const M = engine.Manifold, ball = (z: number) => M.sphere(BALL, 96).translate([0, 0, z]);
+  const bar = [M.cylinder(24, 3, 3, 32, true).translate([RIM + 6, 0, 0]), ...[9, -9].map((z) => M.cube([14, 6, 6], true).translate([RIM, 0, z]))];
+  return meshOf(M.union([ball(APART), ball(-APART), ...(handle ? bar : [])]).refineToLength(1.5));
+}
+const rim = (): Vec3[] => Array.from({ length: 180 }, (_, i): Vec3 => [RIM * Math.cos((2 * Math.PI * i) / 180), RIM * Math.sin((2 * Math.PI * i) / 180), 0]);
+const GROOVE = { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.2 };
+const reach = (m: TriMesh, k: number): [number, number] => { let lo = Infinity, hi = -Infinity; for (let i = k; i < m.positions.length; i += 3) { lo = Math.min(lo, m.positions[i]!); hi = Math.max(hi, m.positions[i]!); } return [lo, hi]; };
+
+describe('a cut along a rim that goes on outward through its groove', () => {
+  it('takes the upper ball off along the groove, the seam on the rim, a flat floor behind it', () => {
+    const cut = cutAlongLoop(engine, twoBalls(false), rim(), CURVE_CUT_SIZES, [0, 0, 1], true, GROOVE), [piece, rest] = cut.parts;
+    expect(cut.gates.passed).toBe(true);
+    expect(cut.seamOffMm).toBeLessThan(1);
+    expect(cut.seamFarShare).toBe(0);
+    expect(cut.floorMm2).toBeGreaterThan(0.8 * Math.PI * RIM * RIM);
+    expect(cut.plane.normal[2]).toBeGreaterThan(0.999);
+    // Each ball whole on its side of the rim: the piece above it but for its plug, the rest below it.
+    expect(reach(piece.mesh, 2)[0]).toBeGreaterThan(-CURVE_CUT_SIZES.marginMm - 0.1);
+    expect(reach(rest.mesh, 2)[1]).toBeLessThan(0.6);
+    expect(piece.volumeMm3 + rest.volumeMm3).toBeCloseTo(volume(twoBalls(false)), -1);
+  });
+
+  it('cuts through what is joined to both sides across the groove, where a cut closed over the rim is refused', () => {
+    const model = twoBalls(true);
+    // Closed straight above the rim: the bar holds the piece to the rest, and nothing cuts it.
+    expect(() => cutAlongLoop(engine, model, rim(), CURVE_CUT_SIZES, [0, 0, 1], true)).toThrow(MeshError);
+    const cut = cutAlongLoop(engine, model, rim(), CURVE_CUT_SIZES, [0, 0, 1], true, GROOVE), [piece, rest] = cut.parts;
+    expect(cut.gates.passed).toBe(true);
+    // The bar is cut where the sheet meets it, 3 to 9 mm outside the rim: that much of the seam lies off the rim, and no more.
+    expect(cut.seamOffMm).toBeGreaterThan(3);
+    expect(cut.seamOffMm).toBeLessThan(10);
+    expect(cut.seamFarShare).toBeGreaterThan(0.01);
+    expect(cut.seamFarShare).toBeLessThan(GROOVE.farShare);
+    // Each part keeps its half of the bar.
+    expect(reach(piece.mesh, 0)[1]).toBeGreaterThan(RIM + 8.5);
+    expect(reach(rest.mesh, 0)[1]).toBeGreaterThan(RIM + 8.5);
+    expect(reach(piece.mesh, 2)[0]).toBeGreaterThan(-CURVE_CUT_SIZES.marginMm - 0.1);
+    expect(reach(rest.mesh, 2)[1]).toBeLessThan(0.6);
+    // Refused when no more of the seam may lie off the rim than a hundredth.
+    expect(() => cutAlongLoop(engine, model, rim(), CURVE_CUT_SIZES, [0, 0, 1], true, { ...GROOVE, farShare: 0.01 })).toThrow(/cannot follow/);
+  });
+});

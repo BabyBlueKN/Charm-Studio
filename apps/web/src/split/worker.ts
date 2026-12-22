@@ -298,7 +298,7 @@ export interface PlanItemData {
    * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
    * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
    */
-  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane };
+  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell: the cut goes on outward through the groove the rim lies in. */ rim?: true };
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
   standsMm3?: number;
   turned?: boolean;
@@ -310,7 +310,7 @@ export interface PlanItemData {
   /** The part is expected to print lying another way than on its cut face, a leg on its sole: `standsMm3` is then for that way, and this is what it would need on the cut face. */
   lies?: { onFaceMm3: number };
   /** Of a shell cut flat: skin of the shell that stays on the body and skin of the body that comes off with it, mm2. Its edge is not flat, so one plane cannot follow it. */
-  shell?: { leftMm2: number; biteMm2: number; unevenMm: number; offMm: number; farMm: number; /** Why it is not cut along its rim: the body leans out over this share of the rim, so it would be held behind it. */ heldShare?: number };
+  shell?: { leftMm2: number; biteMm2: number; unevenMm: number; offMm: number; farMm: number };
   /** Of a large area of colour that is not cut flat: what one plane would take of the body with it, mm2. Too much: it is cut along its own edge. */
   notFlat?: { biteMm2: number; unevenMm: number };
   rgb: [number, number, number];
@@ -721,10 +721,11 @@ const api = {
   },
   /**
    * Cuts a part along a closed line that lies on its skin, as it was worked out for a limb or a shell (Split it for me): the piece comes
-   * off toward `way`, with a flat floor across it behind the line. The new parts are named as after any cut.
+   * off toward `way`, with a flat floor across it behind the line. `rim`: the line is the rim of a shell, and the cut goes on outward
+   * through the groove it lies in. The new parts are named as after any cut.
    */
-  async loopCut(key: string, points: Vec3[], way: Vec3): Promise<SeamCutData> {
-    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true);
+  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false): Promise<SeamCutData> {
+    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true, rim ? splitterDefaults.edgeCut.groove : null);
     dropCutter();
     const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -863,12 +864,10 @@ const api = {
       triangles.forEach((v, t) => { if (v) gone[t] = 1; });
       candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles, plane: flatPlane, ...(pair && { pair }) });
     }
-    // A shell is cut by one flat plane as well, after the limbs: fitted to its edge and moved in until the whole edge is on its side.
-    // One plane, though its seam cannot follow an edge that bends (measured on a turtle's shell, 2026-12-21: two planes that meet
-    // along the edge, and a cut along the edge with walls at 45 degrees down to a flat face, both needed far more support and left
-    // faces that do not print; docs/changes/2026-12-21-claude-kitcut-joints.md). How far the seam lies from the edge is said.
-    // What comes off is all that lies beyond the plane. An area that no plane takes off, or only with too much of the body (a belly
-    // painted on a round body is no shell), stays an area cut along its own edge, and says so.
+    // A shell is found by one flat plane, after the limbs: fitted to its edge and moved in until the whole edge is on its side. An
+    // area that no plane takes off, or only with too much of the body (a belly painted on a round body is no shell), stays an area
+    // cut along its own edge, and says so. A shell is then cut along its rim (owner, 2026-12-21: "tapered inward then flat, then
+    // connect using pegs"); the plane is kept for when that cut cannot be made, and what it takes is what the plan shows.
     const shells: Uint8Array[] = [];
     if (paint) for (const k of naturalParts(mesh, candidates, paint, D.partPlan)) {
       const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
@@ -880,7 +879,6 @@ const api = {
       // Along its rim, when the body can come off so: out of the shell toward the side the shell does not face, with a flat floor
       // inside the shell. The rim is the edge of the shell with what goes with it: large areas that lie on its side of the flat cut
       // (its white rim), and what is left of a limb cut flat, in the limb's own colours (the root of a tail under the shell).
-      let heldShare: number | undefined;
       if (E.shell && near && paint) {
         const rim = c.triangles.slice();
         for (const o of candidates) {
@@ -908,12 +906,12 @@ const api = {
         even.forEach((v, t) => { rim[t] = v && !gone[t] ? 1 : 0; });
         const loop = edgeLoop(mesh, rim, { ...E, outMm: -E.outMm }, gone, hollow, near);
         if (loop) {
+          // The body leans out over a part of the rim and the bead of the shell over the rest, so the cut goes on outward through the groove.
           const body = Uint8Array.from(rim, (v, t) => (v || gone[t] ? 0 : 1)), off = wayOffLoop(mesh, loop, body, cut.plane.normal.map((v) => -v) as Vec3, E);
-          if (off.awayShare <= E.mostAway) edges.set(cut.triangles, { loop: loop.points, way: off.way, offMm: loop.offMm, flat: cut.plane });
-          else heldShare = off.awayShare;
+          edges.set(cut.triangles, { loop: loop.points, way: off.way, offMm: loop.offMm, flat: cut.plane, rim: true });
         }
       }
-      stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm, ...(heldShare !== undefined && { heldShare }) } });
+      stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });
       const { slivers: _, whole: __, ...rest } = c;
       candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true, name: shells.length ? `Shell ${shells.length + 1}` : 'Shell' };
       cut.triangles.forEach((v, t) => { if (v) gone[t] = 1; });

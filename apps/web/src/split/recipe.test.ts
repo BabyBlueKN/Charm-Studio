@@ -121,6 +121,10 @@ it('reads back a cut along a line that was worked out, and refuses one without a
   const r = { version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', loop: { points, way: [0, 0, 1] } }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   for (const loop of [null, {}, { points }, { points: points.slice(0, 5), way: [0, 0, 1] }, { points, way: [0, 0] }, { points: [...points, [1, 2]], way: [0, 0, 1] }, { points: 'x', way: [0, 0, 1] }]) expect(readRecipe({ ...r, cuts: [{ part: '0', loop }] })).toBeNull();
+  // The rim of a shell: the cut goes on outward through its groove.
+  const rim = { ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true } }] };
+  expect(readRecipe(structuredClone(rim))).toEqual(rim);
+  expect(readRecipe({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: 'yes' } }] })).toBeNull();
 });
 
 it('reads back pegs chosen by hand, by joint, and refuses what it does not understand', () => {

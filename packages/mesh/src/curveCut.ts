@@ -15,6 +15,14 @@
  * comes out of the skin, and a lid that rises inward from the collar. Floor and wall divide the part; collar and lid only close the
  * tool, so what they cut is put together again. What then hangs on the body around the floor is the rest; all else is the piece,
  * however the limb goes on beyond the lid.
+ *
+ * The rim of a shell is a loop round a whole side of the part, in a groove between a round bead and a body that leans out over it,
+ * and what is left of a limb can be joined to both sides across it (the root of a tail under the rim of a turtle's shell, with the
+ * groove going through under it): a collar straight up from the loop then cuts into one side or the other, and nothing cuts what is
+ * joined across. For such a loop the tool has no collar and no lid (`groove`): it is all that lies over the wall inside the loop,
+ * and outside the loop all that lies over a sheet that goes outward from the loop the way the groove opens there. The sheet lies in
+ * the air of the groove, and cuts what is joined across it. Nothing of such a tool hangs over anything else of it, so the piece
+ * comes off straight along the way.
  */
 import type { Manifold } from 'manifold-3d';
 import { concat, prepare, read, type Local, type Own, type Plane } from './cut';
@@ -57,6 +65,27 @@ export interface CurveCutSizes {
   evenMm: number;
 }
 
+/**
+ * A cut that goes on outward from the loop, through the groove the loop lies in, in place of the collar and the lid: for a loop that
+ * goes round a whole side of the part, such as the rim of a shell, where the skin on either side of the groove leans every way.
+ */
+export interface GrooveSizes {
+  /** The cut goes on this far outward from the loop, mm: further than the groove is deep, so that it ends in the air. */
+  reachMm: number;
+  /** Which way the groove opens at a point of the loop is read from the skin within this far of it, mm. */
+  bandMm: number;
+  /** It rises outward by no more than this, and falls by no more than `fallDeg`, degrees from flat across the way the piece comes off. */
+  riseDeg: number;
+  fallDeg: number;
+  /** The way it opens is evened out over this length along the loop, mm. */
+  evenMm: number;
+  /**
+   * No more than this share of the seam may lie further from the loop than `nearMm`: where something else is joined to both sides
+   * across the groove (what is left of a tail that goes through under the rim of a shell), the cut goes through it beside the loop.
+   */
+  farShare: number;
+}
+
 export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3 };
 
 export interface CurveCutPart {
@@ -80,6 +109,8 @@ export interface CurveCut {
   wallMm2: number;
   /** How far the seam on the skin lies from the loop as drawn, at most, mm. */
   seamOffMm: number;
+  /** How much of the seam lies further from the loop than `nearMm`, 0 to 1: more than 0 only for a cut that goes on outward through the groove. */
+  seamFarShare: number;
   /** The wall was evened out along the loop; false: the piece only came free with the wall as steep as each point of the loop allows, and the face may have bites where the loop climbs. */
   even: boolean;
   gates: GateReport;
@@ -97,7 +128,7 @@ const LEAST_STEPS = 64;
 const CRUMB_MM3 = 1e-3;
 /** Corners round a cone. */
 const ROUND = 48;
-const FLOOR = 0, WALL = 1, LID = 2;
+const FLOOR = 0, WALL = 1, LID = 2, SHEET = 3;
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, f: number, b: Vec3): Vec3 => [a[0] + f * b[0], a[1] + f * b[1], a[2] + f * b[2]];
@@ -113,6 +144,16 @@ interface Tool {
   wallMm2: number;
   depthMm: number;
   floorAt: Vec3;
+}
+
+/** Whether a point lies inside a flat outline. */
+function insideOutline(b: readonly [number, number][], [x, y]: [number, number]): boolean {
+  let inside = false;
+  for (let i = 0, n = b.length; i < n; i++) {
+    const p = b[i]!, q = b[(i + 1) % n]!;
+    if (p[1] > y !== q[1] > y && x < p[0] + ((y - p[1]) / (q[1] - p[1])) * (q[0] - p[0])) inside = !inside;
+  }
+  return inside;
 }
 
 /** How far the point of a flat outline that lies furthest inside it is from its edge. */
@@ -139,14 +180,15 @@ function roomIn(b: readonly [number, number][]): number {
  * The cutting tool for a loop, `way` pointing to the side that comes off. Throws when the loop, seen along `way`, crosses itself, or
  * leaves no floor.
  */
-function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, sizes: CurveCutSizes, even: boolean): Tool {
+function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, sizes: CurveCutSizes, even: boolean, groove: { opens: readonly Vec3[]; sizes: GrooveSizes; topMm: number } | null = null): Tool {
   const c: Vec3 = [0, 0, 0];
   for (const q of drawn) for (let k = 0; k < 3; k++) c[k]! += q[k]! / drawn.length;
   const e: Vec3 = Math.abs(way[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0], u = unit(cross(way, e)), v = cross(way, u);
   // Across, across and up, from the middle of the loop; anticlockwise seen from the side that comes off.
   let at = drawn.map((q): Vec3 => { const r = sub(q, c); return [dot(r, u), dot(r, v), dot(r, way)]; });
   const turn = (): number => at.reduce((s, q, i) => s + (q[0] * at[(i + 1) % at.length]![1] - q[1] * at[(i + 1) % at.length]![0]) / 2, 0);
-  if (turn() < 0) at = at.reverse();
+  let opens = groove?.opens.map((q): Vec3 => [dot(q, u), dot(q, v), dot(q, way)]) ?? [];
+  if (turn() < 0) { at = at.reverse(); opens = opens.reverse(); }
   const n = at.length, flat = at.map((q): [number, number] => [q[0], q[1]]), drawnOutline = new engine.CrossSection([flat]), area = turn();
   const simple = drawnOutline.numContour() === 1 && Math.abs(drawnOutline.area() - area) <= 0.02 * area;
   // A hair wider than the loop all round, so that the skin between two of its points never lies outside the tool.
@@ -208,18 +250,40 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
   let prism: Manifold;
   try {
     if (!simple) throw new MeshError('bad-pick', 'Seen straight on, this loop crosses itself. Draw it once round the part, without loops in it.');
-    prism = own(outline.extrude(top - floor));
+    prism = own(outline.extrude((groove ? Math.max(groove.topMm, top + groove.sizes.reachMm) + 1 : top) - floor));
   } finally {
     outline.delete();
   }
-  const local = own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), swept(at.map((q) => q[2] + HAIR_MM), floor - 1, down, even), swept(lift, top + 1, up, false)]));
+  const wall = swept(at.map((q) => q[2] + HAIR_MM), floor - 1, down, even);
+  let local: Manifold;
+  if (groove) {
+    // All that lies over the wall inside the loop, and outside it all that lies over a sheet that goes outward from the loop the way
+    // the groove opens there: nothing of the tool hangs over anything else of it, so what it takes comes off straight along the way.
+    const g = groove.sizes, rise = (g.riseDeg * Math.PI) / 180, fall = (-g.fallDeg * Math.PI) / 180;
+    let tilt = at.map((q, i) => {
+      const a = at[(i - 1 + n) % n]!, b = at[(i + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = opens[i]!;
+      // Outward seen along the way, and up: flat outward where the skin says nothing.
+      const out = (o[0] * (b[1] - a[1]) - o[1] * (b[0] - a[0])) / l;
+      return Math.hypot(out, o[2]) > 1e-9 ? Math.max(fall, Math.min(rise, Math.atan2(o[2], out))) : 0;
+    });
+    const arc = [0];
+    for (let i = 0; i < n; i++) arc.push(arc[i]! + away(i, (i + 1) % n));
+    const reach = Math.max(0, Math.round(g.evenMm / 2 / (arc[n]! / n)));
+    for (let round = 0; round < 2 && reach > 0; round++) tilt = tilt.map((_, i) => { let s = 0; for (let j = -reach; j <= reach; j++) s += tilt[(i + j + n * (reach + 1)) % n]!; return s / (2 * reach + 1); });
+    const far = at.map((q, i): Vec3 => [outside[i]![0] + ((outside[i]![0] - q[0]) / (2 * OUT_MM)) * g.reachMm * Math.cos(tilt[i]!), outside[i]![1] + ((outside[i]![1] - q[1]) / (2 * OUT_MM)) * g.reachMm * Math.cos(tilt[i]!), q[2] + g.reachMm * Math.sin(tilt[i]!)]);
+    const roof = Math.max(groove.topMm, top + g.reachMm) + 1, over = (q: Vec3): Vec3 => [q[0], q[1], roof];
+    const sheet = own(engine.Manifold.union(at.map((q, i) => { const j = (i + 1) % n; return own(engine.Manifold.hull([q, at[j]!, far[i]!, far[j]!, over(q), over(at[j]!), over(far[i]!), over(far[j]!)])); })));
+    local = own(engine.Manifold.union([own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), wall])), sheet]));
+  } else local = own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), wall, swept(lift, top + 1, up, false)]));
   const shape = own(local.transform([...u, 0, ...v, 0, ...way, 0, ...c, 1])), m = shape.getMesh64(), p = m.vertProperties, x = m.triVerts, kind = new Uint8Array(x.length / 3), floorAt: Vec3 = [0, 0, 0];
   if (m.numProp !== 3 || !(shape.volume() > 0) || shape.decompose().map(own).length !== 1) throw new MeshError('cut-failed', 'The cut along this loop could not be built. Draw the loop a little differently.');
   let floorMm2 = 0, wallMm2 = 0;
   for (let t = 0; t < kind.length; t++) {
     const q = [0, 1, 2].map((i): Vec3 => { const o = 3 * x[3 * t + i]!; return [p[o]!, p[o + 1]!, p[o + 2]!]; }) as [Vec3, Vec3, Vec3];
     const w = cross(sub(q[1], q[0]), sub(q[2], q[0])), size = Math.hypot(...w), faces = dot(w, way) / (size || 1), low = q.every((r) => Math.abs(dot(sub(r, c), way) - floor) < 1e-6);
-    kind[t] = low ? FLOOR : faces > 0.02 ? LID : WALL;
+    // Of a tool that goes on outward through the groove: what lies outside the loop, seen along the way, is the sheet.
+    const mid = sub(along(along(q[0], 1, q[1]), 1, q[2]).map((r) => r / 3) as Vec3, c), sheet = !!groove && !low && !insideOutline(flat, [dot(mid, u), dot(mid, v)]);
+    kind[t] = low ? FLOOR : faces > 0.02 ? LID : sheet ? SHEET : WALL;
     if (low) {
       floorMm2 += size / 2;
       for (let k = 0; k < 3; k++) floorAt[k]! += ((size / 2) * (q[0][k]! + q[1][k]! + q[2][k]!)) / 3;
@@ -246,6 +310,35 @@ function waysOut(body: TriMesh, loop: readonly Vec3[]): Vec3[] {
   return out;
 }
 
+/**
+ * Which way the groove opens at each point of the loop: the way the skin within `mm` of it faces, taken together, so in a groove
+ * between two sides the way out between them. Where the loop has no skin near it, across the face of an earlier cut, it opens as at
+ * the nearest points that have.
+ */
+function opensAt(body: Local, loop: readonly Vec3[], mm: number, shown: (triangle: number) => boolean): Vec3[] {
+  const { positions: p, indices: x, source } = body, tree = new TriTree(p, x), n = loop.length;
+  const out = loop.map((q): Vec3 | null => {
+    const sum: Vec3 = [0, 0, 0];
+    tree.query(q[0] - mm, q[1] - mm, q[2] - mm, q[0] + mm, q[1] + mm, q[2] + mm, (t) => {
+      if (!shown(source[t]!)) return;
+      const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+      if (Math.hypot((p[a]! + p[b]! + p[c]!) / 3 - q[0], (p[a + 1]! + p[b + 1]! + p[c + 1]!) / 3 - q[1], (p[a + 2]! + p[b + 2]! + p[c + 2]!) / 3 - q[2]) > mm) return;
+      const w = cross([p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!]);
+      for (let k = 0; k < 3; k++) sum[k]! += w[k]!;
+    });
+    return Math.hypot(...sum) > 1e-9 ? unit(sum) : null;
+  });
+  if (out.every((q) => !q)) return loop.map((): Vec3 => [0, 0, 0]);
+  return out.map((q, i): Vec3 => {
+    if (q) return q;
+    let before = 1, after = 1;
+    while (!out[(i - before + n * before) % n]) before++;
+    while (!out[(i + after) % n]) after++;
+    const a = out[(i - before + n * before) % n]!, b = out[(i + after) % n]!;
+    return unit([0, 1, 2].map((k) => after * a[k]! + before * b[k]!) as Vec3);
+  });
+}
+
 /** What the tool left on a solid: how much floor, mm2, and how far from the loop the lid still shows, mm; 0 when it does not. */
 function left(solid: Manifold, tool: Tool, loop: readonly Vec3[] | null = null): { floorMm2: number; lidFarMm: number } {
   const m = solid.getMesh64(), p = m.vertProperties, x = m.triVerts, s = m.numProp;
@@ -254,10 +347,11 @@ function left(solid: Manifold, tool: Tool, loop: readonly Vec3[] | null = null):
     if (m.runOriginalID[r] !== tool.id) continue;
     for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) {
       const kind = tool.kind[m.faceID[t]!]!;
-      if (kind === WALL || (kind === LID && !loop)) continue;
+      if (kind === WALL || kind === SHEET || (kind === LID && !loop)) continue;
       const q = [0, 1, 2].map((i): Vec3 => { const o = s * x[3 * t + i]!; return [p[o]!, p[o + 1]!, p[o + 2]!]; }) as [Vec3, Vec3, Vec3];
       if (kind === FLOOR) floorMm2 += Math.hypot(...cross(sub(q[1], q[0]), sub(q[2], q[0]))) / 2;
-      else for (const c of q) lidFarMm = Math.max(lidFarMm, awayFrom(loop!, c));
+      // Its middle too: a flat lid has corners only at its edge, near the loop, however far it reaches.
+      else for (const c of [...q, along(along(q[0], 1, q[1]), 1, q[2]).map((r) => r / 3) as Vec3]) lidFarMm = Math.max(lidFarMm, awayFrom(loop!, c));
     }
   }
   return { floorMm2, lidFarMm };
@@ -277,20 +371,23 @@ function awayFrom(loop: readonly Vec3[], q: Vec3): number {
  * How far the seam of a part, where its cut face meets its skin, lies from the loop at most, mm. `shown`: whether a triangle of the
  * model is skin that is seen; the face of an earlier cut is not, and where this cut meets it no seam shows.
  */
-function seamOff({ positions: p, indices: x, source }: Local, loop: readonly Vec3[], shown: (triangle: number) => boolean): number {
+function seamOff({ positions: p, indices: x, source }: Local, loop: readonly Vec3[], shown: (triangle: number) => boolean, nearMm = Infinity): { most: number; farShare: number } {
   const skin = new Uint8Array(p.length / 3), seen = new Uint8Array(p.length / 3);
   for (let t = 0; t < source.length; t++) if (source[t]! >= 0 && shown(source[t]!)) for (let k = 0; k < 3; k++) skin[x[3 * t + k]!] = 1;
-  let far = 0;
+  let most = 0, all = 0, far = 0;
   for (let t = 0; t < source.length; t++) {
     if (source[t]! >= 0) continue;
     for (let k = 0; k < 3; k++) {
       const v = x[3 * t + k]!;
       if (!skin[v] || seen[v]) continue;
       seen[v] = 1;
-      far = Math.max(far, awayFrom(loop, [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]));
+      const d = awayFrom(loop, [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]);
+      most = Math.max(most, d);
+      all++;
+      if (d > nearMm) far++;
     }
   }
-  return far;
+  return { most, farShare: all ? far / all : 0 };
 }
 
 /** The loop in even steps of about `stepMm`, between `LEAST_STEPS` and `most` of them. */
@@ -306,16 +403,17 @@ function evenly(loop: readonly Vec3[], stepMm: number, most: number): Vec3[] {
   return points;
 }
 
-interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; even: boolean }
+interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; seamFarShare: number; even: boolean }
 
 /**
  * Cuts `mesh` along the closed `loop`, which lies on its skin. The side that comes off is the one `toward` points to; without it, the
  * side the skin at the loop faces, or the smaller one when either would do. The floor lies across the plane the loop is nearest to;
  * with `exact` it lies across `toward` itself, so that a piece can be made to stand another way. Throws instead of giving parts that
  * fail a check. Where the loop goes across the face of an earlier cut (triangles of `mesh` whose `source` is negative), it need not lie
- * on it: how far the seam lies from the loop is only measured on the skin.
+ * on it: how far the seam lies from the loop is only measured on the skin. With `groove` the cut goes on outward from the loop through
+ * the groove it lies in, in place of the collar and the lid: for the rim of a shell.
  */
-export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false): CurveCut {
+export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
   if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
   const points = evenly(drawn, sizes.stepMm, sizes.mostSteps);
@@ -332,9 +430,13 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     // Every crumb is kept: its skin has to end up on one of the two parts.
     const pieces = (m: Manifold): Manifold[] => m.decompose().map(own);
     const why: { first: MeshError | null } = { first: null };
+    // For a cut that goes on outward through the groove: which way the groove opens, and how far the part reaches along a way.
+    const opens = groove ? opensAt(home.part, points, groove.bandMm, shown) : [], middle: Vec3 = [0, 0, 0];
+    for (const q of points) for (let k = 0; k < 3; k++) middle[k]! += q[k]! / points.length;
+    const topOf = (way: Vec3): number => { const p = home.part.positions; let most = -Infinity; for (let i = 0; i < p.length; i += 3) most = Math.max(most, (p[i]! - middle[0]) * way[0] + (p[i + 1]! - middle[1]) * way[1] + (p[i + 2]! - middle[2]) * way[2]); return most; };
     const attemptAs = (way: Vec3, even: boolean): Tried | null => {
       try {
-        const tool = toolFor(engine, own, points, way, sizes, even), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
+        const tool = toolFor(engine, own, points, way, sizes, even, groove && { opens, sizes: groove, topMm: topOf(way) }), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
         const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
         const within = pieces(inside), beside = pieces(outside), plug = within.filter(floored), body = beside.filter(floored);
         if (!plug.length) throw new MeshError('misses-model', 'This loop does not go round any material.');
@@ -357,9 +459,9 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
           if (l.lidFarMm > sizes.nearMm) throw joint;
         }
         // The seam is the loop that was drawn.
-        const piece = read(taken, originalId), seamOffMm = seamOff(piece, points, shown);
-        if (!(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
-        return { piece, rest, tool, way, seamOffMm, even };
+        const piece = read(taken, originalId), { most: seamOffMm, farShare: seamFarShare } = seamOff(piece, points, shown, sizes.nearMm);
+        if (groove ? !(seamFarShare <= groove.farShare) : !(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
+        return { piece, rest, tool, way, seamOffMm, seamFarShare, even };
       } catch (e) {
         if (!(e instanceof MeshError) || isFatal(e)) throw e;
         if (!even) why.first ??= e;
@@ -382,6 +484,6 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Draw the loop a little differently and try again.`);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, even: best.even, gates };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, gates };
   });
 }
