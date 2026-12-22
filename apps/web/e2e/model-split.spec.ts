@@ -2020,8 +2020,12 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   const canvas = page.getByTestId('parts-view').locator('canvas'), back = page.getByTestId('dots-back');
   /** Nothing chosen, then a click there: whether it chose dot `i`. */
   const isAt = async (i: number, at: At) => {
-    if (await chosen.count()) await page.keyboard.press('Escape');
-    await expect(chosen).toHaveCount(0);
+    // A drag just let go chooses its dot when it has found its last place, which may be a moment after Escape: then once more.
+    await expect(async () => {
+      if (await chosen.count()) await page.keyboard.press('Escape');
+      await page.waitForTimeout(150);
+      expect(await chosen.count()).toBe(0);
+    }).toPass();
     await page.mouse.click(...at);
     await expect(dot(i)).toHaveAttribute('aria-pressed', 'true');
   };
