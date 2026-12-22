@@ -14,4 +14,17 @@
 
 ### 2026-12-22 - CX-45d, Windows, Chrome
 
-RESULTS
+All on b4227e87, with main (CX-44) merged in; only this file changed after it. Self-tested, not independently reviewed. Other sessions were running tests on the same machine.
+
+- PASS - `npm run typecheck`, `npm run build`, `npm run lint` (0 errors; 6 warnings, all in `docs/research/charm-split-studio/experiments/e6-slice.ts`, not part of this change).
+- FAIL under load, PASS alone - `npm test -- --maxWorkers=5`, beside the Chrome run: 1765 passed, 8 skipped, 2 failed, both over their time limit and in cutter code this change does not touch. Run again alone, both pass:
+  - `cutter.test.ts` "any gap between two pieces...": 152 s against a limit of 120 s; alone 58 s.
+  - `duolock.test.ts` "goat: one closed body...": 68 s against a limit of 60 s; alone 20 s.
+- PASS - Chrome `model-split clean-split a11y`, two workers: 51 tests, 11.4 min. New: a dense ring with a picture on it is made lighter and keeps its red and blue sides, comes out the same when opened again, is greyed out with the reason once made lighter and once cut, and is there again after undo.
+- PASS - `packages/mesh/test/lighten.test.ts`: 9 tests. The three findings of CX-35b are among them:
+  - Bodies overlapping: a ball in a socket of the same surface, and a ball split by three colours afterwards; no parts overlap.
+  - A step on other triangles: the same again gives the same mesh and print; other paint, or none, gives another print. The worker refuses a saved step whose print differs (`worker.test.ts`).
+  - A speck as a large patch: one red triangle on a white box keeps its area.
+- Measured, `CHARM_MEMORY=1` `worker.memory.test.ts` (made here, not an owner's model), in Node: a painted figure of 697,356 triangles became 56,934 in 32 s and moved 0.0123 mm at most. The shares of its six colours are the same to four decimals. The library held 362 MiB. Too large to split by colour before, it was then split into 6 parts with 714 MiB held.
+- A ball of 319,224 triangles became 24,878 in 9 s and moved 0.0114 mm at most.
+- NOT RUN: slicing, printing, an owner's model, a large figure in Chrome.
