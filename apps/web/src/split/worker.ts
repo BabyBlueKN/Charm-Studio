@@ -10,6 +10,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import { jointKey, type DivideSizes, type DrawnArea } from './recipe';
+import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
@@ -323,38 +324,9 @@ export interface PlanItemData {
   suggested: 'plug' | 'bars' | 'peg' | 'seat';
   supportSavedMm3: number; changesSaved: number; gainMm3: number;
 }
-export interface PlanShown { positions: Float32Array; indices: Uint32Array; tint: Float32Array; edge: Float32Array; objects?: string[]; ops?: PlanOp[]; steps?: number }
+export interface PlanShown extends ShownPlan { ops?: PlanOp[] }
 export interface PlanData extends PlanShown { items: PlanItemData[]; fits: boolean; /** Some part is too big for the printer: straight cuts come after. */ straight: boolean }
 
-/** Colours that tell the planned parts apart, the rest stays grey. */
-const PLAN_TINTS: [number, number, number][] = [[230, 75, 60], [60, 140, 230], [250, 190, 40], [90, 190, 110], [170, 100, 210], [240, 130, 190], [60, 200, 200], [150, 110, 70], [120, 120, 240], [200, 220, 80]];
-function planShape(mesh: Mesh, objects: string[], tints: [number, number, number][], only?: number): PlanShown {
-  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), edge: number[] = [], points: number[] = [], colour: number[] = [], taken = new Uint8Array(mesh.indices.length / 3);
-  // Blank ones are not in the plan: the colours count only the others, as the list does.
-  let shade = 0;
-  objects.forEach((object, i) => {
-    if (!object) return;
-    const on = unpackChoice(mesh, object), linear = tints[shade++ % tints.length]!.map((v) => (v / 255) ** 2.2), faint = linear.map((v) => 0.4 * v + 0.35);
-    on.forEach((yes, t) => {
-      if (!yes || taken[t]) return;
-      // A triangle in two parts of the plan goes with the one that is cut first.
-      taken[t] = 1;
-      for (let k = 0; k < 3; k++) {
-        const v = 3 * mesh.indices[3 * t + k]!;
-        points.push(mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!);
-        colour.push(...(only === undefined || only === i ? linear : faint));
-      }
-      if (only !== undefined && only !== i) return;
-      for (let k = 0; k < 3; k++) {
-        const o = near[3 * t + k]!;
-        if (o >= 0 && on[o]) continue;
-        for (const v of [mesh.indices[3 * t + k]!, mesh.indices[3 * t + ((k + 1) % 3)]!]) edge.push(mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!);
-      }
-    });
-  });
-  const positions = Float32Array.from(points);
-  return { positions, indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), tint: Float32Array.from(colour), edge: Float32Array.from(edge) };
-}
 /**
  * The connector Automatic would make for what is cut off along `on`, as `cleanSplit` decides it: a tapered seat for what lies flat in
  * the surface (its skin rises and falls by less than `seat.flat` times the size of its face; `cleanSplit` then still needs room for it
@@ -1032,16 +1004,24 @@ const api = {
       for (const o of ops) inRegion(tree, regionOf(tree, o)).forEach((v, t) => { if (v) on[t] = o.add ? 1 : 0; });
       return on;
     };
+    // Each step of the edit is laid on the choice once: a click adds one more to what was there.
+    let on: Uint8Array | null = null;
     if (edit.ray) {
       const t = rayHit(mesh, edit.ray.from, edit.ray.way);
       if (t >= 0 && mesh.source[t] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
-      if (t >= 0) ops.push({ triangle: t, step: regionsAt(tree, t).best, add: !apply()[t] });
+      if (t >= 0) {
+        on = apply();
+        const o = { triangle: t, step: regionsAt(tree, t).best, add: !on[t] };
+        ops.push(o);
+        inRegion(tree, regionOf(tree, o)).forEach((v, k) => { if (v) on![k] = o.add ? 1 : 0; });
+      }
     }
     if (edit.grow && ops.length) {
       const o = ops.at(-1)!;
       o.step = Math.max(0, Math.min(regionsAt(tree, o.triangle).regions.length - 1, o.step + edit.grow));
+      on = null;
     }
-    const on = apply();
+    on ??= apply();
     if (!on.includes(1)) throw new Error('Nothing would be left of this part. Undo the last click, or take the part out of the plan.');
     const list = objects.slice();
     list[edit.index] = packChoice(mesh, on);
