@@ -1,0 +1,44 @@
+/**
+ * Cuts along drawn dots, by the model worker's own code, run here. A cut kept before 2026-12-22 is made again exactly as it was: what it
+ * gave then (main at b80c4328) is told by a number made of every point and triangle of its parts.
+ */
+import { createHash } from 'node:crypto';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { loadEngine, type Vec3 } from '@charm-studio/mesh';
+import type { ModelWorkerApi } from './worker';
+
+let api!: ModelWorkerApi;
+vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+await import('./worker');
+
+let bytes: ArrayBuffer;
+/** A post 60 mm tall, radius 10, with a groove round it at 30 mm. */
+beforeAll(async () => {
+  const M = (await loadEngine()).Manifold, post = (r: number, z0: number, h: number) => M.cylinder(h, r, r, 64).translate([0, 0, z0]);
+  const g = M.union([post(10, 0, 29), post(8.5, 28.9, 2.2), post(10, 31, 29)]).refineToLength(1.5).getMesh(), { vertProperties: p, triVerts: x } = g;
+  let obj = '';
+  for (let i = 0; i < p.length; i += 3) obj += `v ${p[i]} ${p[i + 1]} ${p[i + 2]}\n`;
+  for (let i = 0; i < x.length; i += 3) obj += `f ${x[i]! + 1} ${x[i + 1]! + 1} ${x[i + 2]! + 1}\n`;
+  bytes = new TextEncoder().encode(obj).buffer as ArrayBuffer;
+}, 120_000);
+/** Dots up and down round the upper half, where the line turns sharply at each. */
+const ZIGZAG = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), i % 2 ? 42 : 52]);
+/** Dots about the groove, which the line follows. */
+const WAVY = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), i === 2 ? 40 : 32]);
+async function cut(dots: Vec3[], groove: boolean, corners: boolean): Promise<string> {
+  await api.open('post.obj', bytes.slice(0));
+  await api.check();
+  const r = await api.seamCut('0', dots, groove, corners), h = createHash('sha256');
+  for (const p of r.parts!) h.update(JSON.stringify([...p.shape.positions])).update(JSON.stringify([...(p.shape.indices ?? [])]));
+  return `${r.parts!.length} parts, ${r.floorMm2.toFixed(4)} mm², ${h.digest('hex').slice(0, 16)}`;
+}
+
+it('makes a drawn cut kept before corners stayed again exactly as it was', async () => {
+  expect(await cut(ZIGZAG, false, false)).toBe('OLD1');
+  expect(await cut(WAVY, true, false)).toBe('OLD2');
+}, 120_000);
+
+it('cuts a new one with its corners kept, which is another cut', async () => {
+  expect(await cut(ZIGZAG, false, true)).not.toBe(await cut(ZIGZAG, false, false));
+}, 120_000);
