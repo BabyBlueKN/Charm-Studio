@@ -1,0 +1,24 @@
+{
+  "note": "Sliced, not printed. Time and weight are what Bambu Studio predicts.",
+  "ok": true,
+  "message": "Success.",
+  "printer": "Bambu Lab A1 0.4 nozzle",
+  "process": "0.16mm Optimal @BBL A1",
+  "filament": "Bambu PLA Tough+ (GFA10), white",
+  "objects": [
+    "Round test cutter",
+    "Stamp blank with a stub",
+    "Lever 1",
+    "Lever 2",
+    "Lever 3",
+    "Right cover 1",
+    "Left cover 1",
+    "Right cover 2",
+    "Left cover 2"
+  ],
+  "minutes": 52,
+  "grams": [
+    18.6
+  ],
+  "warnings": "none"
+}

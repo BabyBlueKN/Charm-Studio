@@ -1,0 +1,24 @@
+{
+ "note": "Calculated from plans on a round stamp; D from placement-swing.json. Nothing printed.",
+ "smallest_round_mm": {
+  "A": 39.0,
+  "B": 47.0,
+  "C": 40.5,
+  "D": null
+ },
+ "bolt_travel_mm": {
+  "A": 2.65,
+  "B": 2.64,
+  "C": 2.65,
+  "D": 3.0
+ },
+ "bolt_lever_turn_deg_A": 79.8,
+ "parts_per_lock": {
+  "A": 3,
+  "B": 3,
+  "C": 2,
+  "D": 1
+ },
+ "note_A": "cover not drawn, so its real smallest size is larger",
+ "C_fits": "75 of 84"
+}

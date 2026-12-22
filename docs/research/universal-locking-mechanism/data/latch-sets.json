@@ -1,0 +1,87 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed.",
+ "circle40": {
+  "one_solid": [
+   true,
+   true
+  ],
+  "lever_in_cutter_mm3": [
+   0,
+   0
+  ],
+  "lever_and_cover_in_stamp_or_handle_mm3": [
+   0,
+   0
+  ],
+  "past_the_opening_when_open_mm3": [
+   0.0,
+   0.0
+  ],
+  "shut_stamp_moved_1_mm3": {
+   "to_the_hand": [
+    4.632,
+    4.625
+   ],
+   "to_the_cookie": [
+    4.285,
+    4.283
+   ]
+  }
+ },
+ "heart50": {
+  "one_solid": [
+   true,
+   true
+  ],
+  "lever_in_cutter_mm3": [
+   0,
+   0
+  ],
+  "lever_and_cover_in_stamp_or_handle_mm3": [
+   0,
+   0
+  ],
+  "past_the_opening_when_open_mm3": [
+   0.0,
+   0.0
+  ],
+  "shut_stamp_moved_1_mm3": {
+   "to_the_hand": [
+    3.745,
+    3.742
+   ],
+   "to_the_cookie": [
+    3.715,
+    3.713
+   ]
+  }
+ },
+ "goat75": {
+  "one_solid": [
+   true,
+   true
+  ],
+  "lever_in_cutter_mm3": [
+   0,
+   0
+  ],
+  "lever_and_cover_in_stamp_or_handle_mm3": [
+   0,
+   0
+  ],
+  "past_the_opening_when_open_mm3": [
+   0.0,
+   0.0
+  ],
+  "shut_stamp_moved_1_mm3": {
+   "to_the_hand": [
+    3.364,
+    4.192
+   ],
+   "to_the_cookie": [
+    3.364,
+    4.028
+   ]
+  }
+ }
+}
