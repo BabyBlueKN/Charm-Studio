@@ -32,6 +32,12 @@
   - **A seat left faces without thickness in the rest,** on the plane of the seat near its walls, where material is put on the rest. They lay back to back and went when the part was saved, so the rest counted as closed; but the hole of a connector cut them again, and then the rest came out open. On a finely meshed ball that cost seated parts their connector, and with several holes at once the whole try. Now the rest is made again from its saved form after each seat, so nothing is left for a later cut to open; the connector is joined to the object across what rounding moves; the rest is asked to stay closed for each length of the slant beside the connector, not only at the end; and each hole is taken out of the rest that the holes before it left, so the rest that was looked at is the one handed on.
   - **Memory and time on a large model.** What a seat is worked out with is freed after each seat, tried or made, and so are the pieces a part is taken apart into to look at it, and the rest as it was before each seat and each hole. Only one rest is held at a time. This also helps when no seats are asked for.
 
+- **Review 5 (2026-12-21): accepted.** Two small things after it: the test of a part made again without its seat has a time limit of its own, and the object as it would be saved is freed once it is read.
+- **Together with smooth seams and the cleanup numbers of main (2026-12-21).** Both are kept in full: a split is kept with its seat, its cleanup number and whether its seams are smooth.
+  - **The cleanup number goes from 2 to 3.** The flat seat brought three things that also change a split without a seat: a connector has to be on its part, a part has to come out past everything in its way however thin (before: tried step by step), and the holes are taken out of the rest one after another. With these, a split kept with cleanup 2 could come out otherwise when made again, and the steps after it would no longer fit. So they are cleanup 3: a split kept with 1 or 2 and no seat is made again exactly as main makes it, and a new split is kept with 3. A split with a seat is always made the newest way, whatever number it has; main never kept one.
+  - What a newer check held back (`safer`) is still said when seats are asked for: it is counted over all tries, those with seats too.
+  - The checks of cleanup 2 (the rest stays closed around a hole, an object is cut clear of the rest made whole, the rest shows only its own skin) apply with a seat as without.
+
 
 ## Test results
 
@@ -129,3 +135,14 @@
 - With seats the WebAssembly memory is now 4 % above that without, and the process memory 15 % above (the aim was about 10 %). Time with seats is about twice that without.
 - The patch on the finely meshed ball comes out with 34 pairs of triangles that cross where the new faces leave through the skin (the check for printing passes; without a seat there are none). Not looked into.
 - NOT TESTED - the owner's turtle, or any model from a file; memory in the browser; anything in print.
+
+### 2026-12-21 - flat seat, review 5 and merged with main (c3823967), Windows
+
+- PASS - `npx tsc -p tsconfig.json --noEmit`.
+- PASS - `npx eslint --max-warnings 0` on the changed files.
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 377 of 378 tests in 37 files, 461 s. The one that failed only measures time (Enhance, a ball of 90,000 triangles: 1,562 ms where 1,500 are allowed, with other tests running on the machine); run alone, its file passes.
+- PASS - Chrome, from `apps/web` on port 5183: `npx playwright test --project=chrome model-split clean-split`: 39 passed, 8.6 min.
+- PASS - `node tools/fold-changes.mjs --check`.
+- Measured by hand, not kept as a test: without a seat, cleanup 1 and cleanup 2 give the very same triangles as the code of main, on five figures (a patch on a box, a patch on a ball, three patches on a box, a post on a ball, a patch on the finely meshed ball), each with Automatic, rectangles and no connector: 30 of 30.
+- New tests (`packages/mesh/test/seat.test.ts`): a split with a seat made twice gives the same volumes and triangles, also when kept with cleanup 2; the rod of the smooth seams' review still says that a newer check held something back when seats are asked for. `apps/web/src/split/recipe.test.ts`: a step with a seat asks for it again with its cleanup number, and a new split is kept with seat, cleanup and seams together.
+- NOT TESTED - a try with seats that fails after a newer check held something back in it (no figure does both; the count is kept outside the tries); a kept recipe from a file made again in the app with a seat; the owner's turtle; anything in print.

@@ -7,6 +7,7 @@ import type { Vec3 } from '@charm-studio/core';
 import { bestWayUpSelection } from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { PrintExtras } from './PrintExtras';
+import { PrintCheckSection } from './PrintCheck';
 
 const usePanel = create(() => ({ open: false }));
 export const openWayUp = () => usePanel.setState({ open: true });
@@ -40,9 +41,11 @@ function Panel({ project, id }: { project: Project; id: string }) {
     el.showModal();
     return () => el.close();
   }, []);
+  // At the right, so the part and its print check map stay in view beside it.
   return <dialog ref={dialog} aria-label="Get ready to print" onCancel={close}
-    style={{ background: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 14, width: 440, padding: 18 }}>
+    style={{ background: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 14, width: 440, padding: 18, marginInline: 'auto 16px' }}>
     <div className="modal-head"><h2>Get ready to print</h2><button className="btn" onClick={close}>Close</button></div>
+    <PrintCheckSection project={project} id={id} />
     <p>What matters most for {node.name}?</p>
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
       {(Object.keys(goals) as (keyof typeof goals)[]).map(k =>

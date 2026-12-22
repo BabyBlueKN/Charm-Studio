@@ -10,7 +10,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
 import type { DivideSizes, DrawnArea } from './recipe';
-import { type CleanSplit, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CleanSplit, painted, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -60,7 +60,7 @@ export interface ChoiceData {
 export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
   | { grow: number; by: number } | { drop: number };
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
-export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number }
+export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
 export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
@@ -73,6 +73,8 @@ export interface ObjectCutData {
   /** How many of the objects that `unfilled` counts got a flat seat. */
   seated?: number;
   failed?: string | null;
+  /** Of filling and connecting: a check newer than cleanup 1 held something back (`CleanSplit.safer`). */
+  safer?: boolean;
   /** Of a split by colour: the colours that could not be cut out and stay with the rest, by their place in what was asked, and why. */
   /** Colours that could not be cut out: their place in the list asked for, why, and their colour as painted. */
   skipped?: { index: number; why: string }[];
@@ -352,7 +354,7 @@ const api = {
     if (!rgb) throw new Error('This model has no colours. Try splitting at joints.');
     const local = localColours(mesh, rgb);
     const { project, filaments } = splitterDefaults;
-    const notes: GroupNotes = { nested: 0, merged: 0, ignored: 0 }, groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
+    const notes: GroupNotes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
     if (groups.length < 2) throw new Error('Only one colour covers enough of this part. Try splitting at joints.');
     const positions = new Float32Array(mesh.indices.length * 3), tint = new Float32Array(positions.length);
     const indices = mesh.indices.map((v, i) => {
@@ -366,6 +368,13 @@ const api = {
       });
     }
     return Comlink.transfer({ groups, notes, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
+  },
+
+  /** Colour parts joined as one part (the owner's review of a split by colour): one mask with the triangles of all of them. */
+  joinMasks(key: string, masks: string[]): string {
+    const mesh = part(key), all = new Uint8Array(mesh.source.length);
+    for (const m of masks) unpackChoice(mesh, m).forEach((yes, t) => { if (yes) all[t] = 1; });
+    return packChoice(mesh, all);
   },
 
   /** Changes what is chosen on a part. A click on something chosen takes it away again. */
@@ -413,17 +422,20 @@ const api = {
 
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
   /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
-  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+  /** `smoothSeam`: of a split by colour, the seams follow a smooth line through each painted edge, as kept with the step. */
+  async cutOut(key: string, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     const skipped: { index: number; why: string }[] = [];
-    const r = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+    const cut = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped, smoothSeam), blocked: false } : cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
+    // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
+    const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
     if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
     const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
-    const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
+    const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
     const made = handOn(key, c?.parts ?? r.parts, c);
     // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
-    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }) }, made.flatMap(buffersOf));
   },
 
   /**

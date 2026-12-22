@@ -172,6 +172,8 @@ async function step(a: Step): Promise<Answer> {
     case 'clear_choice': clearChoice(); break;
     case 'split_off': {
       const part = get().choice?.part ?? stop('Nothing is chosen. Use "choose" first.');
+      // A list of colours is on the screen for the user to make or cancel: that is no object chosen here, and has no depth or name.
+      if (get().choice?.groups) stop('The user is looking at a split by colour. Ask the user to press “Make parts” or “Cancel” in the app; after that an object can be chosen.');
       await splitOff(within(a.deeperMm ?? 0, D.deeper.rangeMm, 'deeperMm'));
       changed();
       if (a.name) renamePart(`${part}.1`, a.name);

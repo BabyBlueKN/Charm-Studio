@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile, type ObjectStep } from './recipe';
+import { CLEANUP as CLEANUP_OF_MESH } from '@charm-studio/mesh';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { CLEANUP, cleanAsk, hollowOf, defaultRecipe, madeOf, madeOtherwise, reach, readRecipe, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -127,6 +129,125 @@ it('reads back a split with a flat seat as thick as it was made, and one from be
   for (const seat of [null, true, {}, { thickMm: 0 }, { thickMm: -1 }, { thickMm: 21 }, { thickMm: Number.NaN }, { thickMm: '1.2' }]) expect(readRecipe({ ...r, cuts: [{ ...step, seat }] })).toBeNull();
   // A deeper cut is its own way: never with a seat.
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper: { depthMm: 5, gapMm: 0.1 }, seat: { thickMm: 1.2 } }] })).toBeNull();
+  // Made again, it asks for the seat it was kept with, and with the cleanup it was kept with.
+  expect(cleanAsk({ ...step, cleanup: CLEANUP } as ObjectStep)).toEqual({ fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP, seatMm: 1.2 });
+  expect(cleanAsk({ part: '0', object: 'BQo=', seat: { thickMm: 1.2 } })).toEqual({ fill: false, kind: 'none', gapMm: splitterDefaults.pegs.gapMm, cleanup: 1, seatMm: 1.2 });
+  // A new split with a seat is kept with it, as thick as the wall around a peg hole, beside its cleanup and its seams.
+  const kept = splitStep('0', ['BQo=', 'BA=='], { fill: true, connector: 'auto', seat: true }, 0, 0.15, true);
+  expect(kept).toEqual({ part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, seat: { thickMm: splitterDefaults.pegs.wallMm }, smoothSeam: true });
+  expect(readRecipe(JSON.parse(JSON.stringify({ ...r, cuts: [kept] })))!.cuts[0]).toEqual(kept);
+  expect('seat' in splitStep('0', 'BQo=', { fill: true, connector: 'auto', seat: false }, 0, 0.15, true)).toBe(false);
+});
+
+// CX-35e review 1, finding 5: the cleanup after a split changed on 2026-12-20, and a split kept before has to be made again as it was.
+it('keeps the cleanup a split was filled and connected with, and makes one from before again with the cleanup of then', () => {
+  const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'plug' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [{ ...step, cleanup: 2 }], names: {} };
+  // The number the page keeps is the one the geometry goes by.
+  expect(CLEANUP).toBe(CLEANUP_OF_MESH);
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  // From before: nothing about it, read back without it, and made again with cleanup 1.
+  const old = readRecipe({ ...r, cuts: [step] })!;
+  expect('cleanup' in old.cuts[0]!).toBe(false);
+  expect(cleanAsk(step)).toEqual({ fill: true, kind: 'plug', gapMm: 0.15, cleanup: 1 });
+  expect(cleanAsk({ part: '0', object: 'BQo=', connector: { kind: 'bars', gapMm: 0.2 } })).toEqual({ fill: false, kind: 'bars', gapMm: 0.2, cleanup: 1 });
+  expect(cleanAsk({ ...step, cleanup: 1 })?.cleanup).toBe(1);
+  // New: with the cleanup of now.
+  expect(cleanAsk({ ...step, cleanup: CLEANUP })?.cleanup).toBe(CLEANUP);
+  // Not filled or connected: nothing to clean up, with or without a deeper cut.
+  expect(cleanAsk({ part: '0', object: 'BQo=' })).toBeNull();
+  expect(cleanAsk({ part: '0', object: 'BQo=', deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
+  // A cleanup that is no number of one, that a newer version wrote, or that stands without anything to clean up: damaged.
+  const bad = (more: object): unknown => readRecipe({ ...r, cuts: [{ ...step, ...more }] });
+  for (const cleanup of [0, 1.5, -1, CLEANUP + 1, '2', null, Number.NaN]) expect(bad({ cleanup })).toBeNull();
+  expect(bad({ cleanup: 1 })).not.toBeNull();
+  expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', cleanup: 2 }] })).toBeNull();
+});
+
+it('keeps whether a split by colour had smooth seams, and reads one from before as it was: without', () => {
+  const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 }, cleanup: 2 }, r = { version: 1, tallMm: 100, turns: 0, cuts: [{ ...step, smoothSeam: true }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  const off = { ...r, cuts: [{ ...step, smoothSeam: false }] };
+  expect(readRecipe(structuredClone(off))).toEqual(off);
+  // From before: nothing about it, and nothing is added.
+  expect('smoothSeam' in readRecipe({ ...r, cuts: [step] })!.cuts[0]!).toBe(false);
+  // Not a yes or no, or on a split that is not by colour: damaged.
+  for (const smoothSeam of [1, 'yes', null]) expect(readRecipe({ ...r, cuts: [{ ...step, smoothSeam }] })).toBeNull();
+  expect(readRecipe({ ...r, cuts: [{ ...step, object: 'BQo=', smoothSeam: true }] })).toBeNull();
+});
+
+// CX-35e review 2, finding 5.
+it('refuses a seam or a cleanup on a step that is no split off', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, names: {} }, steps = [
+    { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null },
+    { part: '0', divide: { line: [[1, 2, 3], [4, 5, 6]], along: [0, 0, -1], connector: { kind: 'bars', gapMm: 0.15 } } },
+    { part: '0', repair: { places: [0], aroundMm: 2.5, fit: true } },
+    { part: '0', base: { at: 0, upTo: 1 } },
+  ];
+  for (const step of steps) {
+    expect(readRecipe({ ...r, cuts: [step] })).not.toBeNull();
+    for (const more of [{ smoothSeam: 1 }, { smoothSeam: true }, { smoothSeam: false }, { cleanup: 300 }, { cleanup: 2 }, { cleanup: 1 }, { smoothSeam: 1, cleanup: 300 }]) expect(readRecipe({ ...r, cuts: [{ ...step, ...more }] })).toBeNull();
+  }
+});
+
+// CX-35e review 2, finding 1: through the assistant a split by colour could be kept with a depth, which cannot be read back, so the
+// model opened again without its cuts.
+it('never keeps a split by colour with a depth, and what it keeps is read back', () => {
+  const back = (step: object): unknown => readRecipe(JSON.parse(JSON.stringify({ version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} })))?.cuts[0];
+  const colours = splitStep('0', ['BQo=', 'BA=='], undefined, 5, 0.15, true);
+  expect(colours).toEqual({ part: '0', object: ['BQo=', 'BA=='], smoothSeam: true });
+  expect(back(colours)).toEqual(colours);
+  const filled = splitStep('0', ['BQo=', 'BA=='], { fill: true, connector: 'auto' }, 5, 0.15, false);
+  expect(filled).toEqual({ part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, smoothSeam: false });
+  expect(back(filled)).toEqual(filled);
+  // One object keeps its depth, and nothing about seams.
+  const deep = splitStep('0', 'BQo=', undefined, 5, 0.15, true);
+  expect(deep).toEqual({ part: '0', object: 'BQo=', deeper: { depthMm: 5, gapMm: 0.15 } });
+  expect(back(deep)).toEqual(deep);
+  expect(back(splitStep('0', 'BQo=', undefined, 0, 0.15, true))).toEqual({ part: '0', object: 'BQo=' });
+  // What could be kept before, and is still refused.
+  expect(back({ ...colours, deeper: { depthMm: 5, gapMm: 0.15 } })).toBeUndefined();
+});
+
+// CX-35e review 2, finding 4: a kept step that comes out otherwise when it is made again is found, so that the steps after it,
+// made for the parts as they were, are not made.
+it('finds a kept step that gives other parts than it was kept with', () => {
+  const plane: CutStep = { part: '0.2', plane: { normal: [0, 0, 1], point: [0, 0, 9] }, at: null };
+  // The rod of the review: the top band came back as its connector, 1.94 mm3, and is the band now, 0.68 mm3.
+  const before = [27.225, 1.94218, 0.06806], now = [27.225, 0.68062, 0.06806], kept = madeOf(before);
+  expect(kept).toEqual([27.225, 1.9422, 0.0681]);
+  expect(sameMade(kept, before)).toBe(true);
+  expect(sameMade(kept, now)).toBe(false);
+  expect(sameMade(kept, before.slice(0, 2))).toBe(false);
+  // Rounding and the last decimals of another run are the same parts; a tenth of a cubic millimetre is not.
+  expect(sameMade(madeOf([65256.1234]), [65256.5])).toBe(true);
+  expect(sameMade(madeOf([65256.1234]), [65300])).toBe(false);
+  expect(sameMade(madeOf([0.68062]), [0.6812])).toBe(true);
+  expect(sameMade(madeOf([0.68062]), [0.79])).toBe(false);
+  const step: CutStep = { part: '0', object: ['AgIQCA==', 'DAg='], fill: true, connector: { kind: 'auto', gapMm: 0.15 } };
+  // Kept with what it made: by that, whatever the checks say.
+  for (const checked of [true, false]) {
+    expect(madeOtherwise({ ...step, made: kept }, now, false, checked)).toBe(true);
+    expect(madeOtherwise({ ...step, made: kept }, before, true, checked)).toBe(false);
+  }
+  // From before, with nothing kept in the whole recipe: only when a newer check held something back, which it did not then.
+  expect(madeOtherwise(step, now, true, false)).toBe(true);
+  expect(madeOtherwise(step, now, false, false)).toBe(false);
+  expect(madeOtherwise(plane, [1, 2], false, false)).toBe(false);
+  // CX-35e review 3, finding 2: in a recipe that was kept with what its steps made, a step without says nothing: the checks were
+  // there when it was kept (the checks came into the app before these volumes did, if their change is merged first).
+  expect(madeOtherwise(step, now, true, true)).toBe(false);
+  // What a step made is read back with it, on any kind of step, and that the recipe was kept so.
+  const r = { version: 1, checked: 1, tallMm: 100, turns: 0, cuts: [{ ...step, made: kept }, { ...plane, made: [0.4, 0.28] }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  const { checked: _, ...old } = r;
+  expect('checked' in readRecipe(structuredClone(old))!).toBe(false);
+  for (const checked of [0, 2, true, '1', null]) expect(readRecipe({ ...r, checked })).toBeNull();
+  // CX-35e review 3: volumes that cannot be read are left out, as if the step had none; the cuts are not lost for them.
+  for (const made of [[], [1, -1], [1, Number.NaN], ['1'], 3, null, { 0: 1 }]) {
+    const read = readRecipe({ ...r, cuts: [{ ...step, made }, r.cuts[1]] })!;
+    expect(read.cuts).toEqual([step, r.cuts[1]]);
+    expect('made' in read.cuts[0]!).toBe(false);
+  }
 });
 
 it('reads back a part enhanced and a part divided in two along a line (CX-36), and refuses damaged ones', () => {

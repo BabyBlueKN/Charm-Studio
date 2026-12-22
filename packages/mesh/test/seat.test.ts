@@ -565,4 +565,34 @@ describe('a flat seat, after review', () => {
     expect(area(read[0]!, (t) => read[0]!.source[t]! < -1)).toBe(0);
     expect(area(read[0]!, (t) => read[0]!.source[t]! >= 0)).toBeCloseTo(area(rest.mesh, (t) => rest.mesh.source[t]! >= 0), 1);
   });
+
+  // With the smooth seams of main (cleanup numbers, what a step made, `safer`).
+  it('is made again the same with a seat, whatever cleanup it was kept with, and makes a split of before without what came with the seat', () => {
+    const m = meshOf(engine.Manifold.cube([40, 30, 8], true), 1), cut = cutObject(engine, m, pick(m, (c) => Math.abs(c[0]) < 6 && Math.abs(c[1]) < 6 && c[2] > 3.99)).parts;
+    const first = cleanSplit(engine, m, cut, SEAT), again = cleanSplit(engine, m, cut, SEAT);
+    expect([first.seated, first.safer, first.parts[0]!.connectors.length]).toEqual([1, false, 1]);
+    // The very same parts: the volumes a step is kept with, and every triangle.
+    expect(again.parts.map((p) => p.volumeMm3)).toEqual(first.parts.map((p) => p.volumeMm3));
+    same(again, first);
+    // A seat is always made the newest way: kept with an older cleanup number, it comes out the same.
+    same(cleanSplit(engine, m, cut, { ...SEAT, cleanup: 2 }), first);
+    // Without a seat, a split kept with cleanup 2 is made as then, and a new one as now: here both give the same plug.
+    const then = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 2 }), now = cleanSplit(engine, m, cut, SIZES);
+    expect([then, now].map((r) => [r.seated, r.safer, r.parts[0]!.connectors.map((c) => c.kind)])).toEqual([[0, false, ['plug']], [0, false, ['plug']]]);
+    expect(then.parts.map((p) => p.volumeMm3.toFixed(3))).toEqual(now.parts.map((p) => p.volumeMm3.toFixed(3)));
+  }, 120_000);
+
+  it('still says what a newer check held back when seats are asked for: three bands of a square rod', () => {
+    // The rod of the smooth seams' review: a connector that would have been kept in place of its thin part is held back.
+    const wide = 1.65, levels = [0, 10, 10.025, 10.275], positions = levels.flatMap((z) => [[0, 0], [wide, 0], [wide, wide], [0, wide]].flatMap(([x, y]) => [x!, y!, z])), indices = [0, 2, 1, 0, 3, 2, 12, 13, 14, 12, 14, 15];
+    for (let l = 0; l < 3; l++) for (let k = 0; k < 4; k++) {
+      const a = 4 * l + k, b = 4 * l + ((k + 1) % 4);
+      indices.push(a, b, b + 4, a, b + 4, a + 4);
+    }
+    const m = connect({ positions: Float32Array.from(positions), indices: Uint32Array.from(indices) }), band = (from: number, to: number): Uint8Array => pick(m, (c) => c[2] > from && c[2] >= 10 && c[2] <= to);
+    const cut = cutColours(engine, m, [band(10.025, 11), band(9.99, 10.025)].map((on) => packChoice(m, on)));
+    const plain = cleanSplit(engine, m, cut, SIZES), seat = cleanSplit(engine, m, cut, SEAT);
+    expect([plain.safer, seat.safer]).toEqual([true, true]);
+    expect(seat.parts.map((p) => p.volumeMm3.toFixed(3))).toEqual(plain.parts.map((p) => p.volumeMm3.toFixed(3)));
+  }, 120_000);
 });

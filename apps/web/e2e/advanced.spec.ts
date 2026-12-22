@@ -217,6 +217,45 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
   expect(r!.volume).toBeCloseTo(8000, 6);
 });
 
+test('no-support fixes: overhang edges on a bevel, a teardrop from Add, and a flat round hole made a teardrop', async ({ page }) => {
+  await openAdd(page);
+  await page.getByTestId('add-box').press('Enter');
+  await ribbonTool(page, 'edges', 'rb-chamfer');
+  await page.getByTestId('feat-chamfer-edges').selectOption('overhang');
+  await expect(page.getByTestId('feat-chamfer-overhang-hint')).toContainText('print without support');
+  let [r] = await results(page);
+  // Resting on the plate, nothing sticks out: the chamfer changes nothing.
+  expect(r!.error).toBeUndefined();
+  expect(r!.volume).toBeCloseTo(8000, 6);
+  // Turned 30° onto an edge, its three steep lower edges are slanted (0.5 mm): three d²/2 prisms less two mitres.
+  await page.getByTestId('rot-y').fill('30');
+  await page.getByTestId('rot-y').press('Enter');
+  [r] = await results(page);
+  expect(r!.volume).toBeCloseTo(8000 - 0.125 * 60 + (2 * 0.125) / 3, 4);
+  // A teardrop from the Add panel lies along X with its point up.
+  await openAdd(page);
+  await page.getByTestId('add-teardrop').press('Enter');
+  let all = await results(page);
+  expect(all[1]!.volume).toBeCloseTo(25 * (0.75 * Math.PI + 1) * 20, 4);
+  // A cylinder made a hole: standing up it needs no teardrop; lying down it gets one, the same size.
+  await openAdd(page);
+  await page.getByTestId('add-cylinder').press('Enter');
+  await ribbonTool(page, 'combine', 'rb-hole');
+  await expect(page.getByTestId('teardrop-hole')).toBeDisabled();
+  await expect(page.getByTestId('teardrop-why')).toContainText('upright');
+  await page.getByTestId('rot-y').fill('90');
+  await page.getByTestId('rot-y').press('Enter');
+  await page.getByTestId('teardrop-hole').click();
+  all = await results(page);
+  const made = await page.evaluate((id) => {
+    const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { primitive?: string; role: string; params?: Record<string, number> }> } } } };
+    const n = w.__charmStudio.docStore.project.nodes[id]!;
+    return { primitive: n.primitive, role: n.role, params: n.params };
+  }, all[2]!.id);
+  expect(made).toEqual({ primitive: 'teardrop', role: 'hole', params: { diameter: 20, length: 20, tipAngle: 45 } });
+  expect(all[2]!.volume).toBeCloseTo(100 * (0.75 * Math.PI + 1) * 20, 3);
+});
+
 test('loft and revolve from the dialog; exact measurement between objects and faces', async ({ page }) => {
   // Default loft: 30 mm square at Z 0 to a 15 mm square at Z 20, ruled.
   await openSketch(page, 'loft');

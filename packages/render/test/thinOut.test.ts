@@ -34,3 +34,21 @@ it('looks along the skin and the faces of cuts each on its own, so a wide one do
   expect(looked.filter(on(skin)).length).toBeGreaterThanOrEqual(25);
   expect(looked.length).toBe(75);
 });
+
+it('still looks across the skin and the faces of cuts together, as before, so a crossing seen that way is not lost', () => {
+  // Where a real divided part lies on the screen: its skin and the faces of its cuts overlap, and the upright lies near the right of
+  // the skin. Looked along each alone, the places miss the upright; looked along both together, they reach it.
+  const skin = { x0: 90.132, y0: 300, x1: 522.201, y1: 400 }, cut = { x0: 357.685, y0: 300, x1: 642.315, y1: 400 };
+  const both = { x0: 90.132, y0: 300, x1: 642.315, y1: 400 }, upright = (q: [number, number]): boolean => q[0] >= 516.79 && q[0] <= 522.2;
+  for (const line of [[[40, 350], [960, 350]], Array.from({ length: 185 }, (_, i) => [40 + 5 * i, 350])] as [number, number][][]) {
+    expect(lookAlong(line, skin, cut).filter(upright).length).toBe(0);
+    expect(lookAlong(line, skin, cut, both).filter(upright).length).toBeGreaterThan(0);
+  }
+});
+
+it('looks at each place once when rectangles are the same, so no part gets more votes than it was seen', () => {
+  const r = { x0: 200, y0: 300, x1: 800, y1: 400 }, line: [number, number][] = [[40, 350], [960, 350]];
+  const once = lookAlong(line, r), thrice = lookAlong(line, r, r, r);
+  expect(thrice.length).toBe(once.length);
+  expect(new Set(thrice.slice(1, -1).map((q) => q.join(','))).size).toBe(thrice.length - 2);
+});

@@ -62,6 +62,11 @@ const paths: Record<PrimitiveKind, React.ReactNode> = {
       <path d="M8 4h8l4 7-4 7H8l-4-7z" />
     </>
   ),
+  teardrop: (
+    <>
+      <path d="M12 3 17.3 8.3A7.5 7.5 0 1 1 6.7 8.3z" />
+    </>
+  ),
 };
 
 export function PrimitiveIcon({ kind, size = 28 }: { kind: PrimitiveKind; size?: number }) {

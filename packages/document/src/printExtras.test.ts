@@ -1,6 +1,6 @@
 /** Brim and seam per part (Orca research items 1 and 3, owner 2026-12-20). */
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, DocumentStore, parseProject, serializeProject } from './index';
+import { commands, createProject, CURRENT_SCHEMA_VERSION, DocumentStore, parseProject, serializeProject } from './index';
 
 describe('brim and seam', () => {
   it('sets, keeps through save and reopen, clears, and undoes in one step', () => {
@@ -22,7 +22,7 @@ describe('brim and seam', () => {
     const raw = JSON.parse(serializeProject(s.project));
     raw.schemaVersion = 21;
     const p = parseProject(JSON.stringify(raw));
-    expect(p.schemaVersion).toBe(24);
+    expect(p.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(p.nodes[a]!.ironing).toBeUndefined();
     expect(p.nodes[a]!.brim).toBeUndefined();
     expect(p.nodes[a]!.seam).toBeUndefined();

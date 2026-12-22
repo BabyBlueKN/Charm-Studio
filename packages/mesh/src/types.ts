@@ -11,6 +11,19 @@ export interface TriMesh {
   indices: Uint32Array;
   /** Per triangle: the triangle of the original model it lies on, -1 for a face made by a cut, or what `madeLike` gives. */
   source?: Int32Array;
+  /**
+   * Per triangle: what it is shown as, where that is another triangle of the original than the one it lies on (`source`): along a smooth
+   * seam a piece of skin shows the colour of the part it is on. Only parts as a cut hands them back have it, and only where the cut
+   * gave one. `source` stays where the piece lies, which the checks of a cut go by; colours and what is chosen next go by `painted`.
+   */
+  shown?: Int32Array;
+}
+
+/** A part as it is shown and chosen from: `source` names what each triangle is shown as (`shown` where a cut gave one), and no `shown` is left. */
+export function painted<M extends TriMesh & { source: Int32Array }>(mesh: M): Omit<M, 'shown'> & { source: Int32Array } {
+  if (!mesh.shown) return mesh;
+  const { shown, ...rest } = mesh;
+  return { ...rest, source: shown };
 }
 
 /** `source` of a face made by a repair: it takes its colour from triangle `t` of the original. */

@@ -13,10 +13,11 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, madeOf, madeOtherwise, splitStep, defaultRecipe, dot, reach, readRecipe, hollowOf, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import { cleanWords, skippedWords } from './clean';
+import { cleanWords, cutUnits, skippedWords, type ColourPlan, type ShownColour } from './clean';
+export { unitsOf } from './clean';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
@@ -78,7 +79,11 @@ export interface ModelState {
   kept: number[];
   /** Clicks on the model choose an object to split off. */
   choosing: boolean;
-  choice: (ChoiceData & { part: string; limit?: number }) | null;
+  /**
+   * `plan`, of a split by colour as the owner reviewed it: colour parts left on the body (`leave`, by their number in `groups`, never 0,
+   * which is the body) and colour parts joined as one (`joins`, sets of two or more). Nothing is cut before "Make parts".
+   */
+  choice: (ChoiceData & { part: string; limit?: number; plan?: ColourPlan }) | null;
   /** A flat base being set up for the selected part: heights in the model, mm. */
   base: { at: number; upTo: number } | null;
   /** A part being made whole: `places` are where something was cut off it, `kept` those that stay. `floors`: the part stands on them. */
@@ -159,6 +164,11 @@ function newDesk(): Desk {
   worker.onerror = () => end(new Lost('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
   return { api: Comlink.wrap<ModelWorkerApi>(worker), lost, end };
 }
+/** For tests only: a worker given as it is, in place of one started for a file, so that what the app does with its answers can be tested. */
+export function workerForTest(api: Partial<ModelWorkerApi>): void {
+  desk = { api: api as unknown as Comlink.Remote<ModelWorkerApi>, lost: new Promise<never>(() => undefined), end: () => undefined };
+  session = ++lastSession;
+}
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
@@ -228,6 +238,10 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me);
     remaking = me;
+    held = null;
+    checkedBefore = r.checked === 1;
+    // A recipe from before is kept once all of it is made again, with what each step made: so it is judged by that from then on.
+    let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made));
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
       let made = false;
@@ -251,9 +265,25 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         placeSoon();
         return layLater();
       }
+      if (cameOutOtherwise && i + 1 < r.cuts.length) {
+        // The steps after it were made for the parts as they were: on other parts they would cut something else, or nothing.
+        // While they wait, what is stored keeps this step as it was kept (`recipeNow`), so that it is held back the next time too.
+        remaking = 0;
+        const after = r.cuts.length - i - 1;
+        held = { session: me, at: i, made: step.made };
+        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently in this version. ${after === 1 ? 'The 1 cut after it is kept for now; making a new cut or undoing removes it.' : `The ${after} cuts after it are kept for now; making a new cut or undoing removes them.`}` });
+        placeSoon();
+        return layLater();
+      }
+      if (cameOutOtherwise) {
+        // Nothing comes after it: it is kept as it is now, and that is said once.
+        keepAfter = !!id;
+        toast('The last cut came out a little differently in this version than when it was made. Have a look at its parts.', 'warning', 10000);
+      }
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
     remaking = 0;
+    if (keepAfter) keep();
     placeSoon();
     layLater();
   } catch (e) {
@@ -528,9 +558,10 @@ export function cancelModel(): void {
 
 /**
  * `depthMm`: how much of the inside goes along behind the object, 0 for only as much as it needs. `clean`: fill what was hidden and give each
- * object a connector, with the gap of the pegs; then it takes no more of the inside than it needs.
+ * object a connector, with the gap of the pegs; then it takes no more of the inside than it needs. `smoothSeam`: of a split by colour, the
+ * seams follow a smooth line through each painted edge; kept with the step, so it is made again the same.
  */
-export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice; seat?: boolean }): Promise<void> {
+export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: ConnectorChoice; seat?: boolean }, smoothSeam: boolean = splitterDefaults.clean.smoothSeam): Promise<void> {
   const s = get(), me = session;
   if (!s.choice || s.busy || s.finding) return;
   const { part } = s.choice, picks = picksNow();
@@ -538,12 +569,14 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
   cutting = me;
   set({ busy: says.shaping, problem: null });
   try {
-    const masks = s.choice.groups?.slice(1).map((g) => g.object);
+    // The colours go along with the masks, so that one that cannot be cut is named as it was listed, whatever was joined or left.
+    const units = s.choice.groups && cutUnits(s.choice.groups, s.choice.plan);
+    const masks = units && await Promise.all(units.map((u) => (u.colours.length === 1 ? u.colours[0]!.object : ask((a) => a.joinMasks(part, u.colours.map((g) => g.object))))));
+    if (masks && !masks.length) throw new Error('Every colour is left on the body, so there is nothing to cut off. Turn one back on, or cancel.');
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
-    const more = clean ? { fill: clean.fill, connector: { kind: clean.connector, gapMm: s.pegs.gapMm }, ...(clean.seat && { seat: { thickMm: splitterDefaults.pegs.wallMm } }) } : depthMm > 0 ? { deeper: { depthMm, gapMm: s.pegs.gapMm } } : {};
-    await make({ part, object, ...more }, 0, (stage, attempt) => {
+    await make(splitStep(part, object, clean, depthMm, s.pegs.gapMm, smoothSeam), 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
-    }, s.choice.limit);
+    }, s.choice.limit, units?.map((u) => u.colours.map(({ rgb, whole }) => ({ rgb, whole }))));
     if (me !== session) return;
     done(part);
     // The next click is answered sooner when the objects on the rest are known.
@@ -554,6 +587,29 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
   } finally {
     if (cutting === me) cutting = -1;
   }
+}
+
+/* ------------------------------------------------------------------ reviewing a split by colour */
+
+const plan = (): ColourPlan => get().choice?.plan ?? { leave: [], joins: [] };
+const setPlan = (p: ColourPlan): void => { const c = get().choice; if (c?.groups && !get().busy) set({ choice: { ...c, plan: p } }); };
+/** A colour part (with any it is joined to) stays on the body, or is cut off again. */
+export function leaveColour(i: number, on: boolean): void {
+  // Never the body (0), nor a part that is not in the list.
+  if (!Number.isInteger(i) || i < 1 || i >= (get().choice?.groups?.length ?? 0)) return;
+  const p = plan(), members = p.joins.find((j) => j.includes(i)) ?? [i];
+  setPlan({ ...p, leave: on ? [...new Set([...p.leave, ...members])] : p.leave.filter((m) => !members.includes(m)) });
+}
+/** Colour parts joined as one part, such as the eyes and the mouth. What they were joined to before is undone. */
+export function joinColours(list: number[]): void {
+  const p = plan(), all = [...new Set(list.flatMap((i) => p.joins.find((j) => j.includes(i)) ?? [i]))].filter((i) => i > 0).sort((a, b) => a - b);
+  if (all.length < 2) return;
+  setPlan({ leave: p.leave.filter((m) => !all.includes(m)), joins: [...p.joins.filter((j) => !j.some((m) => all.includes(m))), all] });
+}
+/** Joined colour parts become parts of their own again. */
+export function splitColours(i: number): void {
+  const p = plan();
+  setPlan({ ...p, joins: p.joins.filter((j) => !j.includes(i)) });
 }
 
 /* ------------------------------------------------------------------ a flat, solid base */
@@ -798,25 +854,36 @@ export async function repairModel(aroundMm: number, fit: boolean): Promise<void>
 
 const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`);
 
+/** Of the step made last, while kept steps are made again: it gave other parts than it was kept with (`madeOtherwise`). */
+let cameOutOtherwise = false;
+/**
+ * A kept step that came out otherwise, while the steps after it wait (`rest`): where it is among the cuts, and what it was kept with
+ * (nothing, in a recipe from before). In the model it has what it made now; what is stored has it as it was kept for as long as steps
+ * wait, so that they are held back the next time too. Once they are gone (a new cut, undo, another size) it is stored as it is now.
+ */
+let held: { session: number; at: number; made: number[] | undefined } | null = null;
+/** Whether the recipe that was opened had its steps kept with what they made (`Recipe.checked`). */
+let checkedBefore = true;
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
-async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number): Promise<PlaceData[] | null> {
+/** `colours`, of a split by colour: for each mask of the step the colour parts it was made of, to name one that could not be cut. */
+async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));
   const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
   const taken = new Set(get().past.concat(from).flatMap((s) => (s.parts.length > 1 ? s.parts.map((p) => p.number) : [])));
   let next = Math.max(0, ...taken);
-  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false;
+  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step || 'divide' in step) {
-    const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm }
-      : step.fill !== undefined || step.connector || step.seat ? { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, ...(step.seat && { seatMm: step.seat.thickMm }) } : null;
+    const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm, cleanup: 1 } : cleanAsk(step);
     const r = await ask((a) => ('divide' in step
       ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes)
-      : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, onStage && Comlink.proxy(onStage))));
+      : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage))));
     const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
+    safer = 'safer' in r && r.safer === true;
     // A divide is kept with the sizes its connector was made with, so it is made again the same.
     stored = 'divide' in step && 'sizes' in r ? { ...step, divide: { ...step.divide, sizes: r.sizes as DivideSizes } } : step;
     if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
@@ -826,9 +893,8 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       warn = !!failed;
     }
     if (skipped?.length) {
-      // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colour the list showed for them.
-      const shown = get().choice?.groups, same = shown && 'object' in step && Array.isArray(step.object) && shown.length === step.object.length + 1;
-      said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, ...(same && shown[k.index + 1] && { rgb: shown[k.index + 1]!.rgb }) })))}`;
+      // The others are made; the ones that could not be cut stay with the rest, and that is said, by the colours the list showed for them.
+      said = `${said ?? 'Split off.'} ${skippedWords(skipped.map((k) => ({ ...k, colours: colours?.[k.index] })))}`;
       warn = true;
     }
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
@@ -882,6 +948,10 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       return partOf(d, way, ++next);
     });
   }
+  // Kept with what it made, so that it shows when it comes out otherwise another day.
+  const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
+  cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
+  stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes) };
   const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, now = { parts: [...from.parts.slice(0, i).map(others), ...made, ...from.parts.slice(i + 1).map(others)], cuts: [...from.cuts, stored] };
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);
@@ -1164,8 +1234,14 @@ export function renamePart(key: string, name: string): void {
 export const hidePart = (key: string): void => set((s) => ({ hidden: s.hidden.includes(key) ? s.hidden.filter((k) => k !== key) : [...s.hidden, key] }));
 
 const recipeNow = (): Recipe => {
-  const s = get();
-  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
+  const s = get(), waiting = s.rest.length > 0, back = waiting && held?.session === session && held.at < s.now.cuts.length ? held : null;
+  // While steps wait behind one that came out otherwise, that one is stored as it was kept, and the recipe as it was: see `held`.
+  const cuts = s.now.cuts.map((c, i) => {
+    if (i !== back?.at) return c;
+    const { made: _now, ...plain } = c;
+    return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
+  });
+  return { version: 1, ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'pointIn' | 'around'> | null } = { picture: null, view: null };
