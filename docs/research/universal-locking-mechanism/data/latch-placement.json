@@ -1,0 +1,604 @@
+{
+ "note": "Calculated from outlines, nothing printed.",
+ "outlines": 84,
+ "two_latches": 75,
+ "by_size_of_14": {
+  "40": 8,
+  "50": 12,
+  "65": 13,
+  "75": 14,
+  "90": 14,
+  "110": 14
+ },
+ "smallest_round_mm": 40.0,
+ "rows": [
+  {
+   "shape": "circle",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 0.49
+  },
+  {
+   "shape": "circle",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 5.49
+  },
+  {
+   "shape": "circle",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 13.0
+  },
+  {
+   "shape": "circle",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 18.0
+  },
+  {
+   "shape": "circle",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 25.5
+  },
+  {
+   "shape": "circle",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 35.49
+  },
+  {
+   "shape": "flutedCircle",
+   "mm": 40,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "flutedCircle",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.04,
+   "room_to_handle_mm": 3.05
+  },
+  {
+   "shape": "flutedCircle",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.21,
+   "room_to_handle_mm": 9.35
+  },
+  {
+   "shape": "flutedCircle",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.29,
+   "room_to_handle_mm": 13.95
+  },
+  {
+   "shape": "flutedCircle",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.46,
+   "room_to_handle_mm": 22.38
+  },
+  {
+   "shape": "flutedCircle",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.74,
+   "room_to_handle_mm": 34.61
+  },
+  {
+   "shape": "square",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 0.62,
+   "room_to_handle_mm": 0.9
+  },
+  {
+   "shape": "square",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.7,
+   "room_to_handle_mm": 7.35
+  },
+  {
+   "shape": "square",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.77,
+   "room_to_handle_mm": 17.66
+  },
+  {
+   "shape": "square",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.8,
+   "room_to_handle_mm": 24.64
+  },
+  {
+   "shape": "square",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.83,
+   "room_to_handle_mm": 35.17
+  },
+  {
+   "shape": "square",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.86,
+   "room_to_handle_mm": 49.25
+  },
+  {
+   "shape": "roundedSquare",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 0.66,
+   "room_to_handle_mm": 2.46
+  },
+  {
+   "shape": "roundedSquare",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.76,
+   "room_to_handle_mm": 9.04
+  },
+  {
+   "shape": "roundedSquare",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.82,
+   "room_to_handle_mm": 18.65
+  },
+  {
+   "shape": "roundedSquare",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.92,
+   "room_to_handle_mm": 26.9
+  },
+  {
+   "shape": "roundedSquare",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 37.21
+  },
+  {
+   "shape": "roundedSquare",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 50.3
+  },
+  {
+   "shape": "heart",
+   "mm": 40,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "heart",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.37,
+   "room_to_handle_mm": 5.09
+  },
+  {
+   "shape": "heart",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.83,
+   "room_to_handle_mm": 13.89
+  },
+  {
+   "shape": "heart",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.85,
+   "room_to_handle_mm": 18.97
+  },
+  {
+   "shape": "heart",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.86,
+   "room_to_handle_mm": 26.58
+  },
+  {
+   "shape": "heart",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.88,
+   "room_to_handle_mm": 36.87
+  },
+  {
+   "shape": "star",
+   "mm": 40,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "star",
+   "mm": 50,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "star",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.03,
+   "room_to_handle_mm": 0.43
+  },
+  {
+   "shape": "star",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.41,
+   "room_to_handle_mm": 3.91
+  },
+  {
+   "shape": "star",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.51,
+   "room_to_handle_mm": 12.01
+  },
+  {
+   "shape": "star",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.61,
+   "room_to_handle_mm": 22.67
+  },
+  {
+   "shape": "egg",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 0.58,
+   "room_to_handle_mm": 0.58
+  },
+  {
+   "shape": "egg",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 5.57
+  },
+  {
+   "shape": "egg",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 13.1
+  },
+  {
+   "shape": "egg",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 16.85
+  },
+  {
+   "shape": "egg",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 25.55
+  },
+  {
+   "shape": "egg",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 35.57
+  },
+  {
+   "shape": "oval",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 0.49
+  },
+  {
+   "shape": "oval",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 5.49
+  },
+  {
+   "shape": "oval",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 13.0
+  },
+  {
+   "shape": "oval",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 18.0
+  },
+  {
+   "shape": "oval",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 25.5
+  },
+  {
+   "shape": "oval",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 1.0,
+   "room_to_handle_mm": 35.49
+  },
+  {
+   "shape": "hexagon",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 0.14,
+   "room_to_handle_mm": 0.69
+  },
+  {
+   "shape": "hexagon",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.63,
+   "room_to_handle_mm": 5.97
+  },
+  {
+   "shape": "hexagon",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.7,
+   "room_to_handle_mm": 14.2
+  },
+  {
+   "shape": "hexagon",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.74,
+   "room_to_handle_mm": 19.15
+  },
+  {
+   "shape": "hexagon",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.79,
+   "room_to_handle_mm": 27.01
+  },
+  {
+   "shape": "hexagon",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.83,
+   "room_to_handle_mm": 38.68
+  },
+  {
+   "shape": "plaque",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 0.59,
+   "room_to_handle_mm": 2.22
+  },
+  {
+   "shape": "plaque",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.62,
+   "room_to_handle_mm": 7.69
+  },
+  {
+   "shape": "plaque",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.67,
+   "room_to_handle_mm": 16.77
+  },
+  {
+   "shape": "plaque",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.72,
+   "room_to_handle_mm": 25.88
+  },
+  {
+   "shape": "plaque",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.75,
+   "room_to_handle_mm": 34.75
+  },
+  {
+   "shape": "plaque",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.79,
+   "room_to_handle_mm": 47.27
+  },
+  {
+   "shape": "cloud",
+   "mm": 40,
+   "latches": 2,
+   "edge_share": 0.13,
+   "room_to_handle_mm": 0.31
+  },
+  {
+   "shape": "cloud",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.57,
+   "room_to_handle_mm": 5.81
+  },
+  {
+   "shape": "cloud",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.72,
+   "room_to_handle_mm": 15.6
+  },
+  {
+   "shape": "cloud",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.78,
+   "room_to_handle_mm": 19.62
+  },
+  {
+   "shape": "cloud",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.9,
+   "room_to_handle_mm": 27.9
+  },
+  {
+   "shape": "cloud",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.96,
+   "room_to_handle_mm": 41.78
+  },
+  {
+   "shape": "gingerbread",
+   "mm": 40,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "gingerbread",
+   "mm": 50,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "gingerbread",
+   "mm": 65,
+   "latches": 0,
+   "edge_share": 0.18,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "gingerbread",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.23,
+   "room_to_handle_mm": 12.71
+  },
+  {
+   "shape": "gingerbread",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.52,
+   "room_to_handle_mm": 19.79
+  },
+  {
+   "shape": "gingerbread",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.66,
+   "room_to_handle_mm": 29.84
+  },
+  {
+   "shape": "goat",
+   "mm": 40,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "goat",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.13,
+   "room_to_handle_mm": 1.44
+  },
+  {
+   "shape": "goat",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.16,
+   "room_to_handle_mm": 6.77
+  },
+  {
+   "shape": "goat",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.17,
+   "room_to_handle_mm": 13.51
+  },
+  {
+   "shape": "goat",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.25,
+   "room_to_handle_mm": 22.42
+  },
+  {
+   "shape": "goat",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.33,
+   "room_to_handle_mm": 33.95
+  },
+  {
+   "shape": "jumpsuit",
+   "mm": 40,
+   "latches": 0,
+   "edge_share": 0.0,
+   "room_to_handle_mm": null
+  },
+  {
+   "shape": "jumpsuit",
+   "mm": 50,
+   "latches": 2,
+   "edge_share": 0.11,
+   "room_to_handle_mm": 0.34
+  },
+  {
+   "shape": "jumpsuit",
+   "mm": 65,
+   "latches": 2,
+   "edge_share": 0.48,
+   "room_to_handle_mm": 8.77
+  },
+  {
+   "shape": "jumpsuit",
+   "mm": 75,
+   "latches": 2,
+   "edge_share": 0.5,
+   "room_to_handle_mm": 14.69
+  },
+  {
+   "shape": "jumpsuit",
+   "mm": 90,
+   "latches": 2,
+   "edge_share": 0.58,
+   "room_to_handle_mm": 22.08
+  },
+  {
+   "shape": "jumpsuit",
+   "mm": 110,
+   "latches": 2,
+   "edge_share": 0.64,
+   "room_to_handle_mm": 33.03
+  }
+ ]
+}

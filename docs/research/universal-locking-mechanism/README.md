@@ -14,6 +14,8 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **Print next: [plate 27](32-GLUED_COVER.md)**: after the owner's plate 26 test, the cover is one closed piece glued in, the click is deeper (0.25 instead of 0.13), and the solid cap is 2.2 thick. Straight test rim, two housings, one spare of each part: 26 minutes, 4.59 g of PLA Tough+. [Test sheet 27](TEST_SHEET_27.md). Printed: [plate 26](31-CAP_BUTTON.md), with the owner's result.
 
+**Also ready to print: [plate 28, the swing latch](33-SWING_LATCH.md)** (LK-05), from the owner's idea of a lever that swings another lever into the cutter. One lever on the stamp's back: the thumb turns one end, the other end is the bolt. One glued cover, only a slot in the cutter. Fits 75 of 84 outlines [C]; 52 minutes, 18.6 g. [Test sheet 28](TEST_SHEET_28.md). Not printed.
+
 **Dropped: [plate 25](30-ROBUST_LOCK.md)**, Codex's push bolt (LK-04), set aside by the owner before printing in favour of a wide cap on plate 24's button.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
@@ -93,6 +95,7 @@ Please do not print full sets before that.
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
+| `cad/latch.py`, `latch_plate.py`, `latch_sets.py`, `latch_place.py`, `latch_figure.py`, `lever_concepts.py`, `scripts/outlines.ts` | The swing latch: shape, checks and test plate 28, three whole cutters, where it fits, pictures; the four lever ideas |
 | `cad/wedgeslide.py`, `wedge_check.py`, `wedge_sets.py`, `wedge_plate.py`, `wedge_hold.py` | The wedge slide: shape, checks, three whole cutters, test plate 16 and pictures |
 | `cad/cartslide.py`, `cart_check.py`, `cart_sets.py`, `cart_plate.py` | The slide with a snap-in cover: shape, checks, three whole cutters, test plate 17 and pictures |
 | `cad/cart2.py`, `cart2_check.py`, `cart2_sets.py`, `cart2_plate.py` | The slide tightened and the press-to-unlock button: shape, checks, three whole cutters, test plate 18 and pictures |
