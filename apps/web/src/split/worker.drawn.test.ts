@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { loadEngine, type Vec3 } from '@charm-studio/mesh';
+import { DRAWN_CLEANUP, readRecipe, type SeamStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 
 let api!: ModelWorkerApi;
@@ -40,6 +41,9 @@ it('makes a drawn cut kept before corners stayed again exactly as it was', async
   expect(await cut(WAVY, true, false)).toBe('2 parts, 189.4808 mm², 2371ab58f85c7a38');
 }, 120_000);
 
-it('cuts a new one with its corners kept, which is another cut', async () => {
+it('cuts a new one with its corners kept, which is another cut, and the same again after its project is saved and read', async () => {
+  const step: SeamStep = { part: '0', seam: { dots: ZIGZAG, groove: false }, cleanup: DRAWN_CLEANUP }, first = await cut(ZIGZAG, false, true);
+  const read = readRecipe(JSON.parse(JSON.stringify({ version: 1, tallMm: 60, turns: 0, cuts: [step], names: {} })))!.cuts[0] as SeamStep;
+  expect(await cut(read.seam.dots, read.seam.groove, read.cleanup !== undefined)).toBe(first);
   expect(await cut(ZIGZAG, false, true)).not.toBe(await cut(ZIGZAG, false, false));
 }, 120_000);

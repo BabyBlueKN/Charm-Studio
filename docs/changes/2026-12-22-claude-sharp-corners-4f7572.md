@@ -2,26 +2,30 @@
 
 ### 2026-12-22 Draw dots: sharp turns stay corners
 
-- **3D Splitter, Draw dots:** where the line turns by 55° or more at a dot, the dot stays a sharp corner, on the model and in the cut. Between corners the line is smooth: through every other dot it goes in a curve. Without a groove to follow, it runs straight over the surface from dot to dot, not along the steps of the triangles. This was the part of CX-45a that was not met.
-- **Cuts kept before** are made again exactly as they were. A new cut along drawn dots that is not flat keeps `cleanup: 7` with its step (`DRAWN_CLEANUP` in `recipe.ts`); a step without it is cut along the line of then. Versions from before refuse a project with such a step, instead of cutting it along another line. `CLEANUP`, the number of splits by object and colour, stays as it is. A flat loop is kept as a straight cut, as before.
+- **3D Splitter, Draw dots:** where the line turns by 55° or more at a dot, the dot stays a sharp corner, on the model and in the cut. Between corners the line is smooth: through every other dot it goes in a curve. Without a groove to follow, it runs straight over the surface from dot to dot, as a thread drawn tight, not along the steps of the triangles; over the rim of an ear or a fin too, never through it. This was the part of CX-45a that was not met.
+- **Cuts kept before** are made again exactly as they were. A new cut along drawn dots that is not flat keeps `cleanup: 7` with its step (`DRAWN_CLEANUP` in `recipe.ts`); a step without it is cut along the line of then. Versions from before refuse to read such a step, say that a newer version perhaps made it, and open the model without its cuts as a copy, instead of cutting along another line. A field of its own would not do: they let an unknown field on this step pass. `CLEANUP`, the number of splits by object and colour, stays as it is. A flat loop is kept as a straight cut, as before.
 - **Code:**
-  - `packages/mesh/src/seam.ts`: `SeamSizes.cornerDeg` (55; 0 is the line as before) and `Seam.corners`. Each stretch between dots is pulled tight over the skin, first in coarse steps, then in fine ones; stretches of 3 mm or more along a groove are kept and made smooth as before. The turn at a dot is measured flat against the skin there.
+  - `packages/mesh/src/seam.ts`: `SeamSizes.cornerDeg` (55; 0 is the line as before) and `Seam.corners`. `packages/mesh/src/straight.ts` (new) finds the line between two dots on the triangles themselves: the strip of triangles it goes through is laid flat, the shortest way through it taken, and the strip led round the other side of a corner where that is shorter. Points lie 1 mm apart, and closer where the line goes over a rim. Stretches of 3 mm or more along a groove are kept and made smooth as before. The turn at a dot is measured flat against the skin there.
   - `packages/mesh/src/curveCut.ts`: `cutAlongLoop` takes the corners of the loop and keeps them when it goes round in even steps. Without them it cuts as before.
 - **Limits:**
   - Only dots can be corners. Where a groove itself bends between two dots, or a dot moves into it beside the bend, the line is still rounded there. Put a dot at the bend.
-  - A turn just under 55° is a curve and one just over it a corner, so the line changes its look as a dot is dragged past that.
+  - 55° is a hard limit: a turn of 54.9° is a curve that turns 11° over two points either side of the dot, one of 55° a corner of 55°.
+  - On a model of very few, large triangles the line can go the longer way round a corner. On a box of 12 triangles that was 12 of 150 random pairs of dots, and 18 of 150 on a slab; the longest was 1.44 times the shortest way.
+  - A loop round a thin ear can be refused where the cut finds no side to take it off from. With one arch over an ear 4 mm thick the old line could be cut and the new one is refused ("this loop crosses itself"); at 3 mm both are refused, at 6 mm both are cut. Which way a piece comes off is chosen in `curveCut.ts` and is not changed here.
 
 ## Test results
 
 ### 2026-12-22 Draw dots: sharp corners
 
-- New `packages/mesh/test/seamCorners.test.ts` (6 tests):
-  - on a flat plate of 0.7 mm triangles, turns of 56°, 60°, 75°, 90°, 120° and 150° at 24 rotations each: all kept within 1°, over two points either side of the dot (before: a 90° turn came out as 46° to 107°);
+- New `packages/mesh/test/seamCorners.test.ts` (8 tests):
+  - on a flat plate of 0.7 mm triangles, turns of 55°, 56°, 60°, 75°, 90°, 120°, 150° and 175° at 24 rotations each: all kept within 1°, over two points either side of the dot (before: a 90° turn came out as 46° to 107°);
   - turns of 10°, 30° and 54°: no corner, no sharp bend, and the line still goes through the dot;
-  - on a ball of 12 mm radius, at three places and eight rotations: 60°, 90° and 120° kept within 5°; 0° and 30° no corner; the line within 0.1 mm of the ball;
+  - on a ball of 12 mm radius, at three places and eight rotations: 57°, 90°, 120° and 175° kept within 1°; 0°, 30° and 53° no corner; the line within 0.1 mm of the ball;
   - a crease with a 90° bend and a dot at the bend: the line stays in the crease and keeps the corner;
+  - ears and fins 1, 2, 4 and 6 mm thick, dots on both sides: no step of the line lies more than 0.15 mm off the skin, and on the fins its length is within 0.2 mm of the shortest way worked out by hand;
+  - a belt round a box of 12 triangles has the length worked out by hand; a corner whose dot is there twice stays;
   - a cut round a post through six corners: the cut face reaches each corner within 0.1 mm.
-- New `apps/web/src/split/worker.drawn.test.ts`: two drawn cuts made the old way give the same points and volumes, by a hash, as the code of main (b80c4328), which was run on the same test.
-- `recipe.test.ts`: the number is kept and read, other numbers are refused, and a step from before is read as it was. The reader of main (b80c4328) refuses the new step (run by hand).
-- Time for a loop of 8 dots on a ball of 2.07 million triangles, one run each: 3.4 s before, 3.4 s now. Most of it is finding the way between the dots, which is unchanged.
+- New `apps/web/src/split/worker.drawn.test.ts`: two drawn cuts made the old way give the same points and volumes, by a hash, as the code of main (b80c4328), which was run on the same test. A new cut gives the same again after its project is written out and read.
+- `recipe.test.ts`: the number is kept and read, other numbers are refused, and a step from before is read as it was. The reader of main (b80c4328), run by hand on the same steps: refuses `cleanup: 7`, reads a step without it, and also reads one with an unknown field.
+- Time for a loop of 8 dots on a ball of 2.07 million triangles, two runs each: 3.5 and 4.7 s before, 5.4 and 5.6 s now.
 - No physical prints or slicing.

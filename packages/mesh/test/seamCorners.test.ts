@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { cutAlongLoop, hitOn, loadEngine, SEAM_SIZES, seamSkin, seamThrough, type Engine, type Seam, type TriMesh, type Vec3 } from '../src';
+import type { Manifold } from 'manifold-3d';
+import { cutAlongLoop, hitOn, loadEngine, SEAM_SIZES, seamSkin, seamThrough, type Engine, type Seam, type SeamSkin, type TriMesh, type Vec3 } from '../src';
 import { sphere } from './shapes';
 
 let engine: Engine;
@@ -26,7 +27,7 @@ const bent = (turn: number, way: number, mm = 18): Vec3[] => [[C[0] - mm * Math.
 describe('corners of a seam drawn dot by dot', () => {
   it('keeps turns of 55° and more on a flat plate, however they lie to its triangles', () => {
     const skin = seamSkin(plate());
-    for (const turn of [56, 60, 75, 90, 120, 150]) for (let way = 0; way < 360; way += 15) {
+    for (const turn of [55, 56, 60, 75, 90, 120, 150, 175]) for (let way = 0; way < 360; way += 15) {
       const seam = seamThrough(skin, bent(turn, way), false);
       expect(seam.corners, `${turn} at ${way}`).toHaveLength(1);
       expect(seam.points[seam.corners[0]!]).toEqual(C);
@@ -47,13 +48,13 @@ describe('corners of a seam drawn dot by dot', () => {
 
   it('keeps corners on a ball, and none where the line goes straight on round it', () => {
     const ball = sphere(12, 96), skin = seamSkin(ball, NO_GROOVE), onBall = (a: number, b: number): Vec3 => { const u: Vec3 = [Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b)]; return hitOn(skin.tree, [50 * u[0], 50 * u[1], 50 * u[2]], [-u[0], -u[1], -u[2]])!; };
-    for (const [a, b] of [[0.3, 0.2], [1.9, -0.5], [4, 0.9]] as const) for (const turn of [0, 30, 60, 90, 120]) for (let way = 0; way < 360; way += 45) {
+    for (const [a, b] of [[0.3, 0.2], [1.9, -0.5], [4, 0.9]] as const) for (const turn of [0, 30, 53, 57, 90, 120, 175]) for (let way = 0; way < 360; way += 45) {
       // Two ways along great circles from the middle dot.
       const at = onBall(a, b), up = at.map((v) => v / Math.hypot(...at)) as Vec3, e: Vec3 = [-Math.sin(a), Math.cos(a), 0], f: Vec3 = [up[1] * e[2] - up[2] * e[1], up[2] * e[0] - up[0] * e[2], up[0] * e[1] - up[1] * e[0]];
       const far = (deg: number): Vec3 => { const w = [0, 1, 2].map((k) => Math.cos(0.8) * up[k]! + Math.sin(0.8) * (Math.cos(deg * DEG) * e[k]! + Math.sin(deg * DEG) * f[k]!)) as Vec3; return hitOn(skin.tree, w.map((v) => 50 * v) as Vec3, w.map((v) => -v) as Vec3)!; };
       const seam = seamThrough(skin, [far(way + 180), at, far(way + turn)], false, NO_GROOVE);
       expect(seam.corners.length, `${turn} at ${way}`).toBe(turn >= 55 ? 1 : 0);
-      if (turn >= 55) expect(Math.abs(turnAt(seam, at, up) - turn), `${turn} at ${way}`).toBeLessThan(5);
+      if (turn >= 55) expect(Math.abs(turnAt(seam, at, up) - turn), `${turn} at ${way}`).toBeLessThan(1);
       for (const q of seam.points) expect(Math.abs(Math.hypot(...q) - 12)).toBeLessThan(0.1);
     }
   });
@@ -68,6 +69,34 @@ describe('corners of a seam drawn dot by dot', () => {
     const at = seam.points[seam.corners[0]!]!;
     expect(Math.hypot(at[0] - 30, at[1] - 20)).toBeLessThan(0.5);
     expect(turnAt(seam, at, UP)).toBeGreaterThan(75);
+  });
+
+  const meshed = (m: Manifold): TriMesh => { const g = m.getMesh(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }; };
+  /** How far the middle of a step of the line lies off the skin at most: half the thickness where it goes through a thin part. */
+  const offSkin = (skin: SeamSkin, { points: q }: Seam): number => Math.max(...q.slice(1).map((b, i) => { const mid = b.map((v, k) => (v + q[i]![k]!) / 2) as Vec3; return skin.tree.nearest(...mid); }));
+
+  it('goes over the rim of a thin ear or fin, never through it, the shortest way', () => {
+    const M = engine.Manifold;
+    for (const thick of [1, 2, 4, 6]) {
+      const ear = seamSkin(meshed(M.sphere(1, 96).scale([12, thick / 2, 15]).refineToLength(1.2)), NO_GROOVE), fin = seamSkin(meshed(M.cube([40, thick, 30]).refineToLength(1.2)), NO_GROOVE);
+      for (const [x, z, u, w] of [[0, 8, 2, 5], [-6, 3, 5, 6], [7, 0, 6, -4], [-3, -9, 4, 2]] as const) {
+        const y = (a: number, b: number): number => (thick / 2) * Math.sqrt(1 - (a / 12) ** 2 - (b / 15) ** 2), dots: Vec3[] = [[x, y(x, z), z], [u, -y(u, w), w]], line = seamThrough(ear, dots, false, NO_GROOVE);
+        expect(offSkin(ear, line), `ear ${thick}`).toBeLessThan(0.15);
+        expect(line.lengthMm).toBeLessThan(seamThrough(ear, dots, false, { ...NO_GROOVE, cornerDeg: 0 }).lengthMm * 1.01);
+      }
+      const over = seamThrough(fin, [[15, 0, 20], [25, thick, 20]], false, NO_GROOVE);
+      expect(offSkin(fin, over), `fin ${thick}`).toBeLessThan(0.15);
+      expect(Math.abs(over.lengthMm - Math.hypot(10, 20 + thick))).toBeLessThan(0.2);
+    }
+  });
+
+  it('goes the short way round a box of twelve triangles, and keeps a corner whose dot is there twice', () => {
+    const skin = seamSkin(meshed(engine.Manifold.cube([20, 20, 20])), NO_GROOVE), belt = seamThrough(skin, [[9, 0, 10], [20, 9, 10], [11, 20, 10], [0, 11, 10]], true, NO_GROOVE);
+    expect(belt.corners).toEqual([]);
+    expect(Math.abs(belt.lengthMm - 80)).toBeLessThan(0.5);
+    const flat = seamSkin(plate()), [a, b, c] = bent(90, 20) as [Vec3, Vec3, Vec3], twice = seamThrough(flat, [a, b, [...b], c], false);
+    expect(twice.corners).toHaveLength(1);
+    expect(Math.abs(turnAt(twice, C, UP) - 90)).toBeLessThan(1);
   });
 
   it('leaves the line of a cut kept before as it was', () => {

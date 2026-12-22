@@ -81,7 +81,8 @@ export interface SeamStep {
   seam: { dots: [number, number, number][]; groove: boolean };
   /**
    * How the line through the dots was made: `DRAWN_CLEANUP`, with corners kept. Missing in recipes from before 2026-12-22: the line of then, so that it is
-   * cut again exactly so. Versions from before refuse a step with it, instead of cutting along another line.
+   * cut again exactly so. Versions from before refuse a step with it, instead of cutting along another line; that is why it is `cleanup` and not a field
+   * of its own: they let any other field on this step pass, and would cut along the old line without a word.
    */
   cleanup?: number;
 }
