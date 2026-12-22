@@ -3,10 +3,11 @@
 ### 2026-12-22 - Make lighter: fewer triangles before a cut (CX-45d)
 
 - **New "Make lighter" in the 3D Splitter, beside Enhance.** It joins triangles that lie flat together, for the whole model before any cut. It says how many triangles there were and are, and the farthest the surface moved, as measured. One step to undo. Once the model is cut or has a flat base it is greyed out with the reason; it is made once per model, as the surface would move further each time.
-- **The shape stays.** The surface and the edges of colours may move 0.02 mm at most (`splitterDefaults.lighten.moveMm`). This is measured at points on both surfaces, not taken from the library. Where a few places move too far or are not sound, the triangles around them are left as they are and it is tried again; only then is half and a quarter of the tolerance tried. That 0.02 mm does not show in a print is an estimate: NOT TESTED in print.
-- **The colours stay.** Only triangles of one colour are joined. A triangle with several colours painted on it stays as it is, and a speck stays a speck. Light and shade within one colour can become a little flatter.
+- **The shape stays.** The surface and the edges of colours may move 0.02 mm at most (`splitterDefaults.lighten.moveMm`). This is measured at points on both surfaces, not taken from the library. Where a few places move too far, lose their colour or are not sound, the triangles around them are left as they are and it is tried again; only then is half and a quarter of the tolerance tried. So one hair thinner than the tolerance does not cost the whole model. That 0.02 mm does not show in a print is an estimate: NOT TESTED in print.
+- **The colours stay.** Only triangles of one colour are joined. A triangle with several colours painted on it stays a triangle of its own, and a speck stays a speck. The edges of a colour are measured against the edges of the same colour, so that a narrow stripe cannot go unseen. Light and shade within one colour can become a little flatter.
 - **It refuses, and changes nothing,** unless the result is a closed, sound model with no new fault, as many shells, and every colour at its area; and when the colours cannot be read, or under 5 % of the triangles would go.
-- **Saved splits.** A new step, `lighten`, which older builds refuse as a whole. It keeps which triangles were left alone and a print of the result: made again it must give exactly that, or it is refused and the steps after it wait. The `lighter` field of the trial taken out in CX-35b stays refused.
+- **Progress and Cancel.** It says which pass it is in and what it does. It runs in a worker of its own: Cancel ends only that, and the model stays open as it was. The button says to expect about a third fewer triangles on a detailed painted figure, and a minute or more.
+- **Saved splits.** A new step, `lighten`, which older builds refuse as a whole. It can come only after Enhance and making smooth; the button and the reader go by the same rule. It keeps which triangles were left alone and a print of the result: made again it must give exactly that, or it is refused and the steps after it wait. The `lighter` field of the trial taken out in CX-35b stays refused.
 - `asOriginal()` is not used here, on purpose: it wipes the numbers that keep colours apart. With one number for each colour `simplify` takes away as much (249,000 to 18,736 triangles, against 18,604).
 - Limits: colours in a picture are looked for at up to 45 places on a triangle, so a finer detail on a large triangle can be missed. Movement is measured at points and middles, not everywhere. A new version of the cutting library may give another result; a saved step then says so.
 
@@ -14,23 +15,24 @@
 
 ### 2026-12-22 - CX-45d, Windows, Chrome
 
-**UNFINISHED: work paused on 2026-12-22 to move the project to another computer.** The first version (results further down, on b4227e87) refused dense real figures: one bad place cost the whole model. The version after it (2550642e, with main merged in) leaves such places alone.
+Full checks on b77b221d, with main up to 9a259aa0 merged in; after it only the memory test and this file changed. Other sessions were running tests on the same machine.
 
-- Not run to the end on 2550642e: the full test suite, lint, the build and the Chrome tests; they were stopped for the move. Types pass.
-- `lighten.test.ts` has three new tests, each seen passing when run by itself; the whole file was last run (9 tests, passed) before the latest changes. New: hairs thinner than the tolerance, a speck smaller than the tolerance on a border of two colours (fails without the fix), and nothing to gain said at once.
-- Measured in the app in Chrome, 150 mm tall, at 0.02 mm, on six dense painted figures that are not in the repository (525,850 to 1,109,400 triangles): 29 to 38 % fewer triangles, 0.020 mm at most, in 38 to 58 s, and 81 s for the largest. The aim of half the triangles is not reached at 0.02 mm. In Node with nearly the same colours: 40 to 52 % at 0.03 mm; 29 to 61 % at 0.05 mm, where some fall back to half of it.
+- PASS - types, lint (0 errors; 6 warnings, all in `docs/research/charm-split-studio/experiments/e6-slice.ts`, not part of this change), build.
+- FAIL under load, PASS alone - full suite, `npm test -- --maxWorkers=4` beside the Chrome run: 1785 passed, 8 skipped, 1 failed, over its time limit of 120 s and in code this change does not touch: `cutter.test.ts` "any gap between two pieces...", 126 s. Alone, while another session used the processor: 118 s. Alone in the morning: 58 s.
+- PASS - Chrome `model-split clean-split a11y`, two workers: 53 tests, 12.0 min. The one for this: a dense ring with a picture is cancelled and stays as it was; made lighter it keeps its red and blue sides, comes out the same when opened again, is greyed out with the reason once made lighter and once cut, and can be done again after undo.
+- PASS - `lighten.test.ts`, 20 tests on generated shapes. Among them: hairs thinner than the tolerance, one that comes loose at its foot, specks and a narrow stripe also when their colour is elsewhere, a thin wall on a model that already passes through itself, bodies that touch along an edge, and the three findings of CX-35b.
+- PASS - memory, `CHARM_MEMORY=1`, a painted figure made in the test: 697,356 triangles became 75,834 in 67 s and moved 0.0170 mm at most; its six colours keep their shares to four decimals. The library of its worker held 362 MiB, 544 bytes a triangle. Too large to split by colour before, it was then split into 6 parts.
+- Measured in the app in Chrome on six dense painted figures that are not in the repository, 150 mm tall, one at a time with nothing else running, on b8b8932e (run again on 96767bab beside other work: the same triangles and movement for all six in 43 to 87 s, and the same words after opening again, in 19 to 45 s):
 
-Results of the first version, all on b4227e87, with main (CX-44) merged in. Self-tested, not independently reviewed. Other sessions were running tests on the same machine.
+  | Triangles before | After | Fewer | Time |
+  |---|---|---|---|
+  | 525,850 | 353,728 | 33 % | 24 s |
+  | 672,438 | 430,198 | 36 % | 39 s |
+  | 713,788 | 483,316 | 32 % | 46 s |
+  | 740,024 | 526,556 | 29 % | 38 s |
+  | 829,518 | 514,970 | 38 % | 44 s |
+  | 1,109,400 | 783,604 | 29 % | 74 s |
 
-- PASS - `npm run typecheck`, `npm run build`, `npm run lint` (0 errors; 6 warnings, all in `docs/research/charm-split-studio/experiments/e6-slice.ts`, not part of this change).
-- FAIL under load, PASS alone - `npm test -- --maxWorkers=5`, beside the Chrome run: 1765 passed, 8 skipped, 2 failed, both over their time limit and in cutter code this change does not touch. Run again alone, both pass:
-  - `cutter.test.ts` "any gap between two pieces...": 152 s against a limit of 120 s; alone 58 s.
-  - `duolock.test.ts` "goat: one closed body...": 68 s against a limit of 60 s; alone 20 s.
-- PASS - Chrome `model-split clean-split a11y`, two workers: 51 tests, 11.4 min. New: a dense ring with a picture on it is made lighter and keeps its red and blue sides, comes out the same when opened again, is greyed out with the reason once made lighter and once cut, and is there again after undo.
-- PASS - `packages/mesh/test/lighten.test.ts`: 9 tests. The three findings of CX-35b are among them:
-  - Bodies overlapping: a ball in a socket of the same surface, and a ball split by three colours afterwards; no parts overlap.
-  - A step on other triangles: the same again gives the same mesh and print; other paint, or none, gives another print. The worker refuses a saved step whose print differs (`worker.test.ts`).
-  - A speck as a large patch: one red triangle on a white box keeps its area.
-- Measured, `CHARM_MEMORY=1` `worker.memory.test.ts` (made here, not an owner's model), in Node: a painted figure of 697,356 triangles became 56,934 in 32 s and moved 0.0123 mm at most. The shares of its six colours are the same to four decimals. The library held 362 MiB. Too large to split by colour before, it was then split into 6 parts with 714 MiB held.
-- A ball of 319,224 triangles became 24,878 in 9 s and moved 0.0114 mm at most.
-- NOT RUN: slicing, printing, an owner's model, a large figure in Chrome.
+  The surface moved 0.020 mm at most, as measured. Cancel on the largest, at four moments: the model stayed as it was; free again after 4.4 s while its colours were read, and within 0.2 s later on.
+- Reviewed by a separate Claude agent that was given the code, in four rounds: REVISE three times, then ACCEPT on e944d1fe. The small point it raised then (Redo after a very late Cancel) was fixed afterwards in b77b221d, which it has not read. All it found is fixed, but for two points left on purpose: a long thin stripe can make it fall back to half the tolerance, which only takes fewer triangles away; and no Cancel is offered while a saved step is made again.
+- NOT RUN: slicing and printing. That 0.02 mm does not show in a print stays an estimate.
