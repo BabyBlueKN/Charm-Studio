@@ -57,9 +57,10 @@
   - The first: drag, a dot put on the line, right-click, undo and redo of each, the closed loop edited, then cut into two parts; axe passes. On the dev server also, from the readings there: the dragged dot lies on the ball, every dot lies on the line (0.01 mm), and the line turns more than 55° at the dots of that one wide loop, which is no proof for every turn (see NOT MET above).
   - The second: Escape keeps the dots, then stops; a right button pressed on one dot and let go on another, and a menu over a dot with no press on it, take nothing away; a drag the page loses hold of ends and does not block the next; the focus after Delete, Backspace and the button; undo and redo in the top bar; a dot on the far side taken hold of with See inside on and not with it off; dots of a hidden part.
 - Results:
-  - Chrome on the dev server: model-split, clean-split and a11y, 52 of 52. On the production build: model-split, 46 of 46. The two Draw dots tests are among both.
-  - Vitest on apps/web/src/split and packages/render: 114 passed, 2 skipped (the opt-in memory tests). On packages/mesh: 403 of 404. The one failure was a time limit, Enhance on 90 000 triangles, 1656 ms against 1500, while other tests ran; packages/mesh is not changed here. Run again with nothing else running, that file passed, 16 of 16.
+  - With #197 merged in: Chrome on the dev server, model-split, clean-split and a11y, 54 of 54; on the production build, model-split, 48 of 48. The two Draw dots tests are among both.
+  - All unit tests: 1787 passed, 7 skipped, 4 failed on time limits while run together (two in packages/kernel, Enhance on 90 000 triangles, rough places on 400 000). This change touches neither package. Run again one file at a time, the four files passed.
+  - #198 and #199 (hosting server, CI groups) were merged in after that; they touch nothing of the app. The tests of the hosting server pass.
   - Two independent reviews: the first asked for changes, the second accepted. Its seven smaller findings are fixed after it, with tests for the ones that can be tested without a graphics card or a touch screen; those last fixes have not been reviewed again.
-  - Typecheck and eslint clean for the files of this change.
+  - Typecheck and eslint clean.
 - Not tested: a real finger on a touch screen, an assistant's undo while dots are drawn, and Follow grooves on a model with grooves in the browser.
 - No physical prints or slicing.
