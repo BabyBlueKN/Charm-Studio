@@ -119,7 +119,7 @@ it('reads back a split that was filled and connected, and an old one without tha
 });
 
 it('reads back a split with a flat seat as thick as it was made, and one from before without a seat', () => {
-  const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, seat: { thickMm: 1.2 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
+  const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, seat: { thickMm: 1.2 } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   // Whatever the thickness is now, the saved one is kept.
   expect((readRecipe({ ...r, cuts: [{ ...step, seat: { thickMm: 3 } }] })!.cuts[0] as ObjectStep).seat).toEqual({ thickMm: 3 });
@@ -131,7 +131,9 @@ it('reads back a split with a flat seat as thick as it was made, and one from be
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper: { depthMm: 5, gapMm: 0.1 }, seat: { thickMm: 1.2 } }] })).toBeNull();
   // Made again, it asks for the seat it was kept with, and with the cleanup it was kept with.
   expect(cleanAsk({ ...step, cleanup: CLEANUP } as ObjectStep)).toEqual({ fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP, seatMm: 1.2 });
-  expect(cleanAsk({ part: '0', object: 'BQo=', seat: { thickMm: 1.2 } })).toEqual({ fill: false, kind: 'none', gapMm: splitterDefaults.pegs.gapMm, cleanup: 1, seatMm: 1.2 });
+  expect(cleanAsk({ part: '0', object: 'BQo=', cleanup: CLEANUP, seat: { thickMm: 1.2 } })).toEqual({ fill: false, kind: 'none', gapMm: splitterDefaults.pegs.gapMm, cleanup: CLEANUP, seatMm: 1.2 });
+  // A seat with an older cleanup, or none, was never made: it is refused, not made in a way no version made.
+  for (const cleanup of [undefined, 1, 2]) expect(readRecipe({ ...r, cuts: [{ ...step, cleanup }] })).toBeNull();
   // A new split with a seat is kept with it, as thick as the wall around a peg hole, beside its cleanup and its seams.
   const kept = splitStep('0', ['BQo=', 'BA=='], { fill: true, connector: 'auto', seat: true }, 0, 0.15, true);
   expect(kept).toEqual({ part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, seat: { thickMm: splitterDefaults.pegs.wallMm }, smoothSeam: true });

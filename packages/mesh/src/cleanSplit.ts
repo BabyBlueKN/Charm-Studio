@@ -595,6 +595,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       // have a hole that nothing goes into. (From cleanup 3, or on a seat.)
       if (newer || o.seat) {
         const on = slabs.length ? own(engine.Manifold.union([peg, ...slabs])) : peg, adrift = own(on.subtract(made)).volume();
+        // No heldBack() here: only cleanup 3 or a seat reaches this check, and those splits always keep the volumes they made, so `safer` is not needed to tell a replay that changed.
         if (!Number.isFinite(adrift) || adrift > Math.max(0.02, 0.01 * on.volume())) return { connector: null, why: 'unsafe', supportMm3: null };
       }
       let sound = (!strict || sealed(stitched(read(tidy(made), o.tag)))) && (!reach || holds(hole)), after: Manifold | null = null;
