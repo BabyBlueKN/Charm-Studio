@@ -103,6 +103,6 @@
 ### 2026-12-22 · UNFINISHED, stopped here for the move to another PC (CX-41)
 
 - Run in the app (Chrome, the owner's Squirtle, 150 mm): 11 parts, eyes and mouth with a tapered seat, opened again with 11 parts and no problem shown. Charmander: the same plan as on main; its limbs, tail and head stay on the body, left out by the limit of parts.
-- Open: the app shows the peg between shell and tail as 6 mm wide; the script measured 8 x 8 mm. Cause not known.
+- The app showed the peg between shell and tail as 6 mm wide where the script measured 8 x 8 mm: a joint was measured from the side of the part listed first, and the app lists the shell first. With peg layout 3 a joint beside a foot's pocket is seen from the smaller part; other joints are as in layout 2. On the script's cuts at 150 mm all 12 joints now come out the same in both orders, the tail's peg 8 x 8 mm; layouts 1 and 2 are as they were.
 - Open: the full checks after the merge of main (14d69bf4) have not been run on this branch. A full run before that merge had 8 failures, not all looked at.
 - Next, in order: merge main once PR 197 (planned cuts and their cleanup, also in this branch as 7a4d68bc) is in; find the cause of the 6 mm peg; types, lint, unit tests, build, `model-split` in Chrome; labelled pictures for the owner; open the PR.

@@ -71,7 +71,7 @@ export interface PegOverride { mode?: 'off' | 'on'; shape?: PegShape; widthMm?: 
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
  * face (`PegSizes.big`), a joint in a ring pegged where the parts meet in a large face (`heldMm2`), and a part that slides off all its
  * pegs one way counts as coming apart. 3 (2026-12-22, CX-41): beside a foot in its pocket (`POCKET`) pegs stand square to the flat
- * floor. 1: none of these, the pegs of before.
+ * floor, seen from the smaller of the two parts, whatever their order. 1: none of these, the pegs of before.
  */
 export const PEG_LAYOUT = 3;
 /** `layout`: as `PEG_LAYOUT`, the newest when missing. */
@@ -145,14 +145,22 @@ interface Placed { contact: Contact; way: Vec3; pegs: Peg[] }
 
 /** Where parts were one before they were cut, the largest first. */
 /** `touchMm`: how near the cut faces of two parts must be to count as meeting there. */
-function contactsOf(parts: readonly Local[], touchMm = TOUCH_MM): { contacts: Contact[]; tree: (i: number) => TriTree } {
+/** Whether a joint, as seen from one of its parts, lies beside a foot in its pocket (see `POCKET`). */
+const besideFoot = ({ faces, area, pocket }: Pick<Contact, 'faces' | 'area' | 'pocket'>): boolean => area >= POCKET.leastMm2 && pocket >= Math.max(POCKET.share * area, POCKET.mm2) && !!faces[0]?.floor;
+/** `small`: a joint beside a foot is seen from the smaller of its two parts, so that it comes out the same in whatever order they are given. */
+function contactsOf(parts: readonly Local[], touchMm = TOUCH_MM, small = false): { contacts: Contact[]; tree: (i: number) => TriTree } {
   const cut = parts.map((p) => only(p, (t) => p.source[t]! < 0)), trees: (TriTree | undefined)[] = [], box = parts.map((p, i) => boxOf(p, cut[i]!));
   const tree = (i: number): TriTree => (trees[i] ??= new TriTree(parts[i]!.positions, cut[i]!));
   const contacts: Contact[] = [];
+  const size = small ? parts.map(volumeOf) : null;
+  const seen = (a: number, b: number): Contact => {
+    const beyond = { mm2: 0 }, faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!, touchMm, beyond);
+    return { parts: [a, b], faces, area: faces.reduce((s, f) => s + f.area, 0), pocket: beyond.mm2 };
+  };
   for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
     if (!cut[a]!.length || !cut[b]!.length || [0, 1, 2].some((k) => box[a]![k]! > box[b]![k + 3]! + touchMm || box[b]![k]! > box[a]![k + 3]! + touchMm)) continue;
-    const beyond = { mm2: 0 }, faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!, touchMm, beyond), area = faces.reduce((s, f) => s + f.area, 0);
-    if (area >= LEAST_MM2) contacts.push({ parts: [a, b], faces, area, pocket: beyond.mm2 });
+    const other = size && size[b]! < size[a]! ? seen(b, a) : null, contact = other && besideFoot(other) ? other : seen(a, b);
+    if (contact.area >= LEAST_MM2) contacts.push(contact);
   }
   contacts.sort((a, b) => b.area - a.area);
   return { contacts, tree };
@@ -173,7 +181,7 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
   const sizes = { ...(newer ? given : older), endGapMm: Math.max(given.endGapMm, given.gapMm) } as PegSizes;
   // Across the room a cut left between a piece and its recess, the faces still count as one joint.
   const touchMm = newer ? Math.max(sizes.gapMm, sizes.endGapMm) + ACROSS_MM : TOUCH_MM;
-  const { contacts, tree } = contactsOf(parts, touchMm);
+  const { contacts, tree } = contactsOf(parts, touchMm, layout >= 3);
 
   return withSolids((own) => {
     const ready = new Map<number, ReturnType<typeof prepare>>();
@@ -193,7 +201,7 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
       if (over?.mode === 'off') return { ...joint, why: 'off' };
       // Beside a foot in its pocket, the way is that of the flat floor (see `POCKET`).
-      const main = layout >= 3 && area >= POCKET.leastMm2 && contact.pocket >= Math.max(POCKET.share * area, POCKET.mm2) && top.floor ? { ...top, way: top.floor } : top;
+      const main = layout >= 3 && top.floor && besideFoot(contact) ? { ...top, way: top.floor } : top;
       if (!forced && (seated.includes(a) || seated.includes(b) || faces.reduce((s, f) => s + f.walls, 0) > WALLED * area)) return { ...joint, why: 'seated' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
@@ -442,6 +450,14 @@ function only({ indices: x }: TriMesh, yes: (t: number) => boolean): Uint32Array
   const out: number[] = [];
   for (let t = 0; t < x.length / 3; t++) if (yes(t)) out.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!);
   return Uint32Array.from(out);
+}
+function volumeOf({ positions: p, indices: x }: TriMesh): number {
+  let six = 0;
+  for (let t = 0; t < x.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((j) => p[3 * x[t + k]! + j]!) as Vec3) as [Vec3, Vec3, Vec3];
+    six += dot(a, cross(b, c));
+  }
+  return Math.abs(six) / 6;
 }
 function boxOf({ positions: p }: TriMesh, x: Uint32Array): number[] {
   const out = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];

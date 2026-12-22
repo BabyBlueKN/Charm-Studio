@@ -416,6 +416,9 @@ describe('a tail of the colour of the body that comes out from under the rim of 
         expect(joint.pegs).toHaveLength(1);
         const peg = joint.pegs[0]!, way: Vec3 = peg.way[2] < 0 ? [-peg.way[0], -peg.way[1], -peg.way[2]] : peg.way;
         expect(dot(way, cut.plane.normal)).toBeGreaterThan(1 - 1e-9);
+        // Given the other way round, the same joint: it is seen from the smaller part (Squirtle's tail had 8 mm one way and 6 to 7 the other).
+        const meshes = cut.parts.map((q) => q.mesh), [one] = pegParts(engine, meshes, D.pegs).joints, [turnedRound] = pegParts(engine, [...meshes].reverse(), D.pegs).joints;
+        expect(turnedRound).toEqual({ ...one!, parts: [1 - one!.parts[0], 1 - one!.parts[1]] });
         // A model kept with peg layout 2 keeps the peg it had, which leans.
         const kept = pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs, [], { layout: 2 }).joints[0]!.pegs[0]!;
         expect(Math.abs(dot(kept.way, cut.plane.normal))).toBeLessThan(1 - 1e-4);
