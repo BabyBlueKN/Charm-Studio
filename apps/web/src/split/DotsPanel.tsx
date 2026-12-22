@@ -22,6 +22,8 @@ export function DotsPanel() {
     refocus.current = false;
     (chosen === null ? document.querySelector<HTMLElement>('.parts-canvas') : panel.current?.querySelector<HTMLElement>(`[data-testid="dots-dot-${chosen}"]`))?.focus();
   }, [d.points]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Opened from a row far down the plan, this may lie outside what is shown of the side.
+  useEffect(() => { if (d.plan) panel.current?.scrollIntoView({ block: 'nearest' }); }, [d.plan]);
   const key = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
     if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
     e.preventDefault();

@@ -2331,8 +2331,8 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   await tail.getByRole('checkbox').first().check();
   await tail.getByTestId('plan-adjust').click();
   await expect(page.getByTestId('dots-keep')).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByTestId('dots-keep')).toBeInViewport();
   await page.waitForTimeout(600);
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   const canvas = (await page.locator('.parts-canvas').boundingBox())!, shown = await page.evaluate(() => (window as never as { __charmStudio: { splitter: { dotsShown(): { dots: ([number, number] | null)[] } } } }).__charmStudio.splitter.dotsShown().dots);
   let seen = 0;
   for (const [i, at] of shown.entries()) {
