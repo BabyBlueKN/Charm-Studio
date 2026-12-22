@@ -25,7 +25,7 @@ export interface ObjectStep {
   smoothSeam?: boolean;
 }
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
-export const CLEANUP = 2;
+export const CLEANUP = 3;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
 export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number } | null {
   if (step.fill === undefined && !step.connector) return null;

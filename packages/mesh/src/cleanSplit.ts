@@ -60,11 +60,14 @@ export interface CleanSizes {
   cleanup?: number;
 }
 /**
- * The newest way parts are kept closed beside a seam, kept with a split so that it is made again the same. 2 (2026-12-20): an object
- * that keeps a film of skin is cut clear of the rest made whole, triangles without size along a seam are taken out, and the rest around
- * a connector's hole has to stay closed. 1: none of these.
+ * The newest way parts are kept closed beside a seam, kept with a split so that it is made again the same. 3 (2026-12-21): Automatic
+ * gives a tapered seat to what lies in the surface (and the app cuts such a thing as an inlay). 2 (2026-12-20): an object that keeps a
+ * film of skin is cut clear of the rest made whole, triangles without size along a seam are taken out, and the rest around a
+ * connector's hole has to stay closed. 1: none of these.
  */
-export const CLEANUP = 2;
+export const CLEANUP = 3;
+/** Whether a split made with this cleanup gives tapered seats: from cleanup 3 on, so one kept before is made again without. */
+export const seatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 3;
 /**
  * Why an object has no connector: it is too small, there is no room behind it, it is held from all around or something is in its way,
  * none was asked for, or the connectors did not pass the checks and were left out (`unsafe`).
@@ -317,7 +320,7 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
   const rooms: Manifold[] = [], flat: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (flat.push(c), c);
   /** A tapered seat (`seatOf`) for an object, with the hole for it in the rest; null when it gets none. `always`: also when it does not lie flat. */
   const seatFor = (o: (typeof objects)[number], always = sizes.kind === 'seat'): { connector: Connector; why: null; supportMm3: number } | null => {
-    if (!sizes.seat || (sizes.kind !== 'seat' && sizes.kind !== 'auto') || unseated.has(o.part)) return null;
+    if (!sizes.seat || !seatsIn(sizes.cleanup) || (sizes.kind !== 'seat' && sizes.kind !== 'auto') || unseated.has(o.part)) return null;
     const mesh = read(o.now, o.tag), lie = flatness(mesh);
     if (!lie || (!always && lie.ratio >= sizes.seat.flat)) return null;
     const taken = [...objects.filter((q) => q !== o).map((q) => q.now), ...reserved.values(), ...rooms], free = (m: Manifold): boolean => taken.every((q) => !meet(q.boundingBox(), m.boundingBox()) || own(q.intersect(m)).volume() <= 0.01);

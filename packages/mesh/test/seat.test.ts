@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, cleanSplit, connect, cutObject, loadEngine, wayOf, type CleanSizes, type CleanSplit, type Engine, type TriMesh } from '../src/index';
+import { checkMesh, CLEANUP, cleanSplit, connect, seatsIn, cutObject, loadEngine, wayOf, type CleanSizes, type CleanSplit, type Engine, type TriMesh } from '../src/index';
 import { triangleArea } from '../src/topology';
 
 let engine: Engine;
@@ -156,6 +156,21 @@ describe('a tapered seat', () => {
     expect(cleanSplit(engine, m, cut, old).parts[0]!.connectors.map((c) => c.kind)).toEqual(['plug']);
     expect(cleanSplit(engine, m, cut, { ...old, kind: 'seat' }).parts[0]!.why).toBe('off');
     expect(cleanSplit(engine, m, cut, { ...SIZES, kind: 'none' }).parts[0]!.connectors).toEqual([]);
+  });
+
+  // Lead review of CX-37, finding 1: Automatic gave seats at the cleanup that was there before, so a split kept with it came out
+  // otherwise when it was made again, and the steps after it were not made.
+  it('is made again without a seat for a split kept with cleanup 2, as it was made then', () => {
+    expect(CLEANUP).toBe(3);
+    expect([seatsIn(1), seatsIn(2), seatsIn(3), seatsIn(undefined)]).toEqual([false, false, true, true]);
+    const m = ball(), cut = cutObject(engine, m, pick(m, patch(6))).parts;
+    const then = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 2 }), now = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 3 });
+    expect(then.failed).toBeNull();
+    expect(then.parts[0]!.connectors.map((c) => c.kind)).toEqual(['plug']);
+    expect(now.parts[0]!.connectors.map((c) => c.kind)).toEqual(['seat']);
+    // The same split made twice with cleanup 2 gives the same parts: it is made again exactly so.
+    const again = cleanSplit(engine, m, cut, { ...SIZES, cleanup: 2 });
+    expect(again.parts.map((p) => p.mesh.indices.length)).toEqual(then.parts.map((p) => p.mesh.indices.length));
   });
 
   it('follows the sizes it is given: a steeper wall, a deeper taper, a wider gap', () => {
