@@ -273,10 +273,13 @@ function awayFrom(loop: readonly Vec3[], q: Vec3): number {
   return least;
 }
 
-/** How far the seam of a part, where its cut face meets its skin, lies from the loop at most, mm. */
-function seamOff({ positions: p, indices: x, source }: Local, loop: readonly Vec3[]): number {
+/**
+ * How far the seam of a part, where its cut face meets its skin, lies from the loop at most, mm. `shown`: whether a triangle of the
+ * model is skin that is seen; the face of an earlier cut is not, and where this cut meets it no seam shows.
+ */
+function seamOff({ positions: p, indices: x, source }: Local, loop: readonly Vec3[], shown: (triangle: number) => boolean): number {
   const skin = new Uint8Array(p.length / 3), seen = new Uint8Array(p.length / 3);
-  for (let t = 0; t < source.length; t++) if (source[t]! >= 0) for (let k = 0; k < 3; k++) skin[x[3 * t + k]!] = 1;
+  for (let t = 0; t < source.length; t++) if (source[t]! >= 0 && shown(source[t]!)) for (let k = 0; k < 3; k++) skin[x[3 * t + k]!] = 1;
   let far = 0;
   for (let t = 0; t < source.length; t++) {
     if (source[t]! >= 0) continue;
@@ -309,14 +312,16 @@ interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm
  * Cuts `mesh` along the closed `loop`, which lies on its skin. The side that comes off is the one `toward` points to; without it, the
  * side the skin at the loop faces, or the smaller one when either would do. The floor lies across the plane the loop is nearest to;
  * with `exact` it lies across `toward` itself, so that a piece can be made to stand another way. Throws instead of giving parts that
- * fail a check.
+ * fail a check. Where the loop goes across the face of an earlier cut (triangles of `mesh` whose `source` is negative), it need not lie
+ * on it: how far the seam lies from the loop is only measured on the skin.
  */
 export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
   if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
   const points = evenly(drawn, sizes.stepMm, sizes.mostSteps);
   if (toward && !(Math.hypot(...toward) > 0)) throw new MeshError('bad-pick', 'The way the piece comes off has no direction.');
-  const model = connect(mesh), normal = toward && exact ? unit(toward) : unit(planeOf(points).plane.normal);
+  // The face of an earlier cut is no skin: a loop may go across it (the hollow a limb sat in, on the rim of a shell), and no seam is seen there.
+  const model = connect(mesh), shown = (triangle: number): boolean => model.source[triangle]! >= 0, normal = toward && exact ? unit(toward) : unit(planeOf(points).plane.normal);
   return withSolids((own) => {
     const { originalId, bodies } = prepare(engine, model, own);
     // The body the loop lies on: the one whose skin is nearest to it.
@@ -352,7 +357,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
           if (l.lidFarMm > sizes.nearMm) throw joint;
         }
         // The seam is the loop that was drawn.
-        const piece = read(taken, originalId), seamOffMm = seamOff(piece, points);
+        const piece = read(taken, originalId), seamOffMm = seamOff(piece, points, shown);
         if (!(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
         return { piece, rest, tool, way, seamOffMm, even };
       } catch (e) {

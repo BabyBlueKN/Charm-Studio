@@ -97,9 +97,12 @@ export const splitterDefaults = {
      * 20 mm peg, 12 mm deep: a level roof counts as 4.9 cm3 of support, slanted over a quarter 1.3 cm3, to a point none). The pegs
      * are loose and glued in, as the small ones. `flat`: how exactly a face has to face one way to count as flat; 0.9 so that the flat
      * back of an eye or a mouth with its 45 degree seat counts (measured on Squirtle: each eye then takes one 5 mm peg, 2.5 to 3.75 mm
-     * into each part, where small pegs found no room; the mouth one 12 mm peg in place of two of 5 mm). NOT TESTED in print.
+     * into each part, where small pegs found no room; the mouth one 12 mm peg in place of two of 5 mm). Lowered to 0.6 for the limbs
+     * cut along their edge (`edgeCut`), whose joint is a flat floor with a 45 degree wall all round (measured on Squirtle, 150 mm:
+     * at 0.9 each such limb took two pegs of 5 or 6 mm beside the middle, at 0.75 one arm still did, at 0.6 each takes one peg in the
+     * middle of its floor: the arms 16 mm, the legs 10 mm). NOT TESTED in print.
      */
-    big: { mostMm: 20, leastMm: 3, stepMm: 1, deep: [0.75, 0.5] as readonly number[], mostDeepMm: 12, roof: 0.5, straightMm: 2, flat: 0.9 },
+    big: { mostMm: 20, leastMm: 3, stepMm: 1, deep: [0.75, 0.5] as readonly number[], mostDeepMm: 12, roof: 0.5, straightMm: 2, flat: 0.6 },
     /**
      * Two parts that other pegs hold together already, in a ring of parts, still get a peg of their own when they meet in at least
      * this, mm² (the owner, 2026-12-21: the head needs a peg). An eye or a mouth in its tapered seat never takes one. NOT TESTED in print.
@@ -205,6 +208,22 @@ export const splitterDefaults = {
    * does not come free with an even wall, it is cut as before. Chosen on a test post and one figure, NOT TESTED on prints.
    */
   curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3 },
+  /**
+   * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
+   * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
+   * `kinds`: which limbs; a head and a tail stay cut flat. The edge is followed in steps of `stepMm` and evened out over `evenMm`, so
+   * that the cut face has no crease at every triangle. The seam lies `outMm` outside the edge, on the body: a limb whose skin stands
+   * upright at its edge, or leans out over it, only comes off whole when the cut begins a little outside it (measured on a 150 mm
+   * figure: at 0 three of four limbs stayed joined beside the cut, at 0.5 all four came off). A limb whose cut cannot be made so is
+   * cut flat as before.
+   * A shell is cut along its rim the same way when it can come off so (`shell`): the rim is the edge of the shell's colour with every
+   * large area that lies at least `rimShare` on the shell's side of its flat cut, and of what is left of a limb cut flat when that is
+   * more than `leastLeft` of the limb; its outline is smoothed over `smoothMm`. Seen from the side the body comes off to, the skin of
+   * the body has to face the eye along the rim: where it faces away by more than `away` (a cosine), read from the triangles within
+   * `bandMm`, the body is held behind the rim, and when that is more than `mostAway` of the rim the shell is cut flat as before and
+   * the plan says so. NOT TESTED in print.
+   */
+  edgeCut: { kinds: ['arm', 'leg'] as readonly string[], stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, mostAway: 0.1 },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;

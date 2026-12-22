@@ -908,6 +908,13 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + go * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the loop. The piece stands on a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
+  } else if ('loop' in step) {
+    const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way)), n = r.plane.normal;
+    if (me !== session) return null;
+    stored = step;
+    // The piece moves out along its floor, the rest stays.
+    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + go * n[k]!) as Vec3) : old.way, ++next));
+    said = `Cut along the edge. The piece has a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
   } else if ('repair' in step) {
     const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
     if (me !== session) return null;
@@ -1341,17 +1348,23 @@ export function planWhy(i: PlanItemData): string {
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
-  if (i.why === 'natural' && i.chosen) return `A part of its own: ${flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;
+  if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
   if (!bits.length) bits.push('it prints better on its own');
-  const flat = flatWords(i);
+  const flat = edgeWords(i) ?? flatWords(i);
   return flat ? `${bits.join(', ')}; ${flat}` : bits.join(', ');
+}
+/** How a part is cut along its own edge: where the seam lies, and what is behind it. */
+function edgeWords(i: PlanItemData): string | null {
+  if (i.seam !== 'edge' || !i.edge) return null;
+  const behind = 'behind the seam the cut runs inward to a flat face that takes one large peg, so support is only needed where it is hidden';
+  return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam on that edge; ${behind}. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
 function flatWords(i: PlanItemData): string | null {
   if (i.seam !== 'flat' || i.standsMm3 === undefined) return null;
   const needs = i.standsMm3 < splitterDefaults.wayUp.leastMm3 ? 'without support' : `with about ${(i.standsMm3 / 1000).toFixed(1)} cm³ of support`;
-  if (i.shell) return `cut flat by one plane, to print on that face with the dome up, ${needs}${i.shell.unevenMm > 1 ? `. Its edge is not flat (up to ${Math.round(i.shell.unevenMm)} mm off), so the seam lies ${Math.round(i.shell.offMm)} mm from it on average and ${(i.shell.biteMm2 / 100).toFixed(0)} cm² of the body comes off with it` : ''}`;
+  if (i.shell) return `cut flat by one plane, to print on that face with the dome up, ${needs}${i.shell.unevenMm > 1 ? `. Its edge is not flat (up to ${Math.round(i.shell.unevenMm)} mm off), so the seam lies ${Math.round(i.shell.offMm)} mm from it on average and ${(i.shell.biteMm2 / 100).toFixed(0)} cm² of the body comes off with it` : ''}${i.shell.heldShare !== undefined ? `. Not cut along its rim: the body leans out over ${Math.round(100 * i.shell.heldShare)}% of the rim, so it would be held behind it` : ''}`;
   // In the line the model has there, when the seam is within a millimetre and a half of it on average.
   const where = i.line && i.line.offMm <= 1.5 ? ' in the line where it joins the body' : i.turned ? ', turned at the joint' : ' at the joint';
   return i.lies ? `cut flat${where}; it prints lying on its own flat side, not on the cut face, ${needs}` : `cut flat${where} so that it prints standing on that face ${needs}`;
@@ -1527,7 +1540,7 @@ export async function cutPlan(most?: number): Promise<void> {
   if (!items.length) return;
   cutting = me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });
-  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], over: string[] = [];
+  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], over: string[] = [], flatInstead: string[] = [];
   let pegged = false;
   const goesOn = (): boolean => me === session && get().splitting === 'on';
   // The planned part and what comes of it, and not what is already cut off from it.
@@ -1571,12 +1584,27 @@ export async function cutPlan(most?: number): Promise<void> {
         if (me !== session) return;
         if (!at) throw new Error('It is no longer there.');
         if (item.plane) {
-          // A limb or a shell: flat along its plane, through that place only, so that its edge is clean and it stands on that face to print. Pegs join it again.
-          const place = await ask((a) => a.limbPlace(at, item.plane!));
-          if (me !== session) return;
           const was = new Set(get().now.parts.map((p) => p.key));
-          if (!place || (await make({ part: at, plane: item.plane, at: [place.at] }, place.of))) throw new Error('The cut goes through other places than planned.');
-          if (me !== session) return;
+          // A limb where it goes into another colour, or a shell along its rim: along that edge, with a flat floor behind it.
+          let along = false;
+          if (item.edge) {
+            try {
+              await make({ part: at, loop: { points: item.edge.loop, way: item.edge.way } }, 0);
+              if (me !== session) return;
+              along = true;
+            } catch (e) {
+              if (me !== session) return;
+              if (stops(e)) throw e;
+              flatInstead.push(name);
+            }
+          }
+          if (!along) {
+            // A limb or a shell: flat along its plane, through that place only, so that its edge is clean and it stands on that face to print. Pegs join it again.
+            const plane = item.edge ? item.edge.flat : item.plane, place = await ask((a) => a.limbPlace(at, plane));
+            if (me !== session) return;
+            if (!place || (await make({ part: at, plane, at: [place.at] }, place.of))) throw new Error('The cut goes through other places than planned.');
+            if (me !== session) return;
+          }
           done(at, true);
           if (tooMany(name)) continue;
           // The new part with most of the limb in it is the limb.
@@ -1646,7 +1674,7 @@ export async function cutPlan(most?: number): Promise<void> {
     keep();
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
-    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
   } catch (e) {
     if (me === session) fail(e);
   } finally {

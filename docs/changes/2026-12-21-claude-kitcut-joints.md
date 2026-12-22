@@ -19,6 +19,16 @@ Known limits, not hidden:
 - Planning the limbs of the turtle (394 000 triangles) takes about 15 s in the worker, the head about a third of it.
 - The 28% for a shell is close to what the turtle measures (27%).
 
+### 3D Splitter: an arm or a leg is cut where it goes into the shell, tapered inward to a flat face with one peg (Claude, on `claude/auto-split-parts`)
+
+Owner, 2026-12-21: "All 4 legs should have been cut where it enters the shell, then the same tapered extend inward then connect using peg." Nothing here has been printed.
+
+- Split it for me now cuts an arm or a leg that goes into another colour along the edge of that colour (`limbAtColour`), not flat: the seam lies 0.5 mm outside that edge, and behind it the cut runs inward at 45 degrees to a flat floor (`cutAlongLoop`), which takes one large square peg. New `edgeLoop` and `wayOffLoop` (`packages/mesh/src/edgeLoop.ts`) turn the edge of an area into the closed line for that cut and give the way the piece comes off. Sizes in `splitterDefaults.edgeCut`.
+- The plan item carries the line and the way (`edge`), and the flat plane as before for when the cut cannot be made; the cut is a new recipe step (`loop`: the points and the way), replayed by the worker's `loopCut`. The plan says in words what is done, and the toast names a part that was cut flat instead.
+- `cutAlongLoop` measures its seam only on skin, so a line may cross the face of an earlier cut.
+- `splitterDefaults.pegs.big.flat` 0.9 to 0.6, so that a floor with its 45 degree wall counts as one flat joint and takes one peg in the middle.
+- The shell is still cut flat by one plane. The cut along its rim is worked out and refused, and the plan says why: see the test results.
+
 ## Test results
 
 ### Seams in the model's lines, big pegs, inlays (2026-12-21, Windows)
@@ -105,3 +115,23 @@ Checks:
 - The other joints of the figure (legs, tail, arms, head; joint ring and colour edge, 12 cuts): the same 11 come off and the same one (tail at the colour edge) is refused, before and after; support standing on the floor is the same for each. With the even wall alone the tail's joint ring was refused; it comes off through the cut as before. A cut that is refused now takes about twice as long to say so (15 s for the tail, 5 s before).
 - Still not clean: where the drawn seam itself kinks or folds back (seen straight on), the wall has a crease from the kink to the floor; on the seam in the groove, which zigzags along small triangles, that is a crease of 20 to 30 degrees about every mm on parts of the wall (30 mm in all, 71 mm before). Evening out the seam for the wall alone (0.3 to 1 mm, or lowering it) made the cut come out of the skin on this arm, so the seam would have to be drawn smoother in `seamThrough`. Where the floor lies askew under a climb, so that the skin under the loop leans in, the bite stays (cut as before).
 - New test: `makes an even wall under a loop that climbs steeply: no bite in the edge of the floor, no comb of creases` (a post, the loop climbing 12 mm over 60 degrees: edge of the floor 6.6 mm from the middle before, over 9.5 mm now; 35 mm of creases over 10 degrees before, under 5 mm now; fails before the fix). `npx vitest run packages/mesh`: 280 passed in 29 files; typecheck and lint clean. Self-review only, no independent review. NOT sliced, NOT TESTED in print.
+
+### Limbs cut where they go into the shell, 2026-12-21 (Windows, headless and in the app)
+
+Squirtle, 150 mm, private model. NOT TESTED in print, not sliced.
+
+- The four limbs, each cut along the edge of the shell's colour (line every 1 mm, evened over 3 mm, 0.5 mm outside the edge), all gates passed:
+
+| Part | Line | Line off the colour edge | Seam off the line | Floor | Wall | Depth | Time | Best way to print: support / resting on skin that shows / on cut faces | Standing on its floor |
+|---|---|---|---|---|---|---|---|---|---|
+| Right leg | 97 mm | 0.25 mm | 0.60 mm | 483 mm2 | 417 mm2 | 5.8 mm | 4.1 s | 246 mm3 / 15 mm2 / 0 (on its sole) | 1726 mm3, 177 mm2 touched |
+| Left leg | 96 mm | 0.47 mm | 0.46 mm | 464 mm2 | 412 mm2 | 5.7 mm | 3.8 s | 186 mm3 / 11 mm2 / 0 (on its sole) | 1770 mm3, 185 mm2 touched |
+| Left arm | 103 mm | 0.44 mm | 0.68 mm | 402 mm2 | 624 mm2 | 7.4 mm | 4.3 s | 0 / 0 / 0 (on its floor) | 0 |
+| Right arm | 101 mm | 0.32 mm | 0.80 mm | 279 mm2 | 669 mm2 | 6.7 mm | 5.0 s | 0 / 0 / 0 (on its floor) | 0 |
+
+- The right arm's wall is the plain one, not the evened one (`even` false). With the line on the edge itself (0 mm outside) three of the four limbs were refused as joined beside the cut; at 0.5 mm all four come off.
+- Pegs, with `big.flat` 0.6: left arm to shell one 16 mm peg, 8 mm into each part, 1.5 mm from the middle of the joint; right arm to shell one 16 mm, 8 mm, 2.1 mm; left leg to body one 10 mm, 7.5 mm, 5.6 mm; right leg to body one 10 mm, 5 mm, 4.2 mm; shell to body one 20 mm, 12 mm; head to shell one 20 mm, 12 mm; tail to shell one 13 mm, 6.5 mm. At 0.9 each limb took two pegs of 5 or 6 mm beside the middle; at 0.75 the left arm still did.
+- The other parts as before: tail flat (27.6 cm3, face 728 mm2, 6 mm3 of support), head flat (174 cm3, face 2294 mm2, 149 mm3, 59 mm2 on skin that shows), shell flat by one plane (369 cm3, face 6244 mm2; best way 10804 mm3 of support, resting on 758 mm2 of skin that shows and 382 mm2 of cut faces), body 0 support on its cut face.
+- The shell along its rim, not done. Its rim line (brown and the white bead, with the root of the tail; 350 mm long, 89 mm of it straight across the hollows of the limbs, 0.36 mm from the edge) was cut with `cutAlongLoop` in both directions. Toward the back the shell cannot come off: the white bead is a round tube and the colour line lies on its front, so the bead hangs over the line (skin faces the way by -0.98). Toward the front (the body comes out of the shell) every attempt was refused, "joined to the part beside the loop", at ways tilted 16 to 45 degrees; two tilts gave "too thin behind this loop". The body leans out over 27 % of the rim seen from the front, and the join that was traced runs from the belly under the figure to the root of the tail, 8 to 12 mm from the line. The plan measures that share (`mostAway` 0.1) and keeps the flat cut, with the reason in its words. The tail along its own colour edge is refused the same way and stays flat.
+- In the app (localhost:5173, the built-in browser pane, not Chrome itself): a fresh copy of the model, Plan the parts for a 256 mm plate (76 s, with the test suite running beside it), Cut (54 s): 11 parts (Mouth, Right eye, Left eye, Shell, Body, Head, Right arm, Left arm, Tail, Left leg, Right leg); the four limb steps are `loop` steps; 7 joints with one peg each, 3 seated, 4 held. Charmander plans without error in 22 s; its limbs have no colour edge and stay flat.
+- New `packages/mesh/test/edgeLoop.test.ts`, 4 tests (a post on a trunk: the line follows the saddle edge, the post comes off along it with a flat floor; the way and the lean-over share; straight across a hollow; no edge). One more test in `apps/web/src/split/recipe.test.ts` reads the new `loop` step back and refuses a broken one. `npx vitest run packages/mesh apps/web/src`: 88 files, 703 tests passed, before that last test was added; it passes on its own (13 in its file). `npx tsc -p tsconfig.json --noEmit` and `npx eslint apps/web/src/split packages/mesh/src packages/defaults/src`: clean. No test drives the plan path in the worker; it was run in the app only.

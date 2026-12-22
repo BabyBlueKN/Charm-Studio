@@ -115,3 +115,10 @@ it('reads back a split that was filled and connected, and an old one without tha
     { fill: true, deeper: { depthMm: 5, gapMm: 0.1 } }, { connector: { kind: 'plug', gapMm: 0.1 }, deeper: { depthMm: 5, gapMm: 0.1 } }]) expect(bad(more)).toBeNull();
   expect(bad({ fill: false, deeper: { depthMm: 5, gapMm: 0.1 } })).toBeNull();
 });
+
+it('reads back a cut along a line that was worked out, and refuses one without a line or a way', () => {
+  const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]);
+  const r = { version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', loop: { points, way: [0, 0, 1] } }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const loop of [null, {}, { points }, { points: points.slice(0, 5), way: [0, 0, 1] }, { points, way: [0, 0] }, { points: [...points, [1, 2]], way: [0, 0, 1] }, { points: 'x', way: [0, 0, 1] }]) expect(readRecipe({ ...r, cuts: [{ part: '0', loop }] })).toBeNull();
+});

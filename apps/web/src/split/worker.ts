@@ -11,7 +11,7 @@ import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-
 import type { PegWorkerApi } from './pegs.worker';
 import type { DrawnArea } from './recipe';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
-import { CURVE_CUT_SIZES, cutAlongLoop } from '@charm-studio/mesh';
+import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
 import { cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
@@ -285,8 +285,14 @@ export interface PlanItemData {
    * `shellPlane`); `object` is then all that comes off.
    */
   plane?: Plane;
-  /** Cut flat along `plane`: every limb, and a shell. */
-  seam?: 'flat';
+  /** Cut flat along `plane`: every limb, and a shell. `edge`: along its own edge instead, as `edge` says. */
+  seam?: 'flat' | 'edge';
+  /**
+   * A limb cut where it goes into another colour, or a shell cut along its rim: the seam follows `loop`, which lies on that edge to
+   * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
+   * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
+   */
+  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane };
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
   standsMm3?: number;
   turned?: boolean;
@@ -298,7 +304,7 @@ export interface PlanItemData {
   /** The part is expected to print lying another way than on its cut face, a leg on its sole: `standsMm3` is then for that way, and this is what it would need on the cut face. */
   lies?: { onFaceMm3: number };
   /** Of a shell cut flat: skin of the shell that stays on the body and skin of the body that comes off with it, mm2. Its edge is not flat, so one plane cannot follow it. */
-  shell?: { leftMm2: number; biteMm2: number; unevenMm: number; offMm: number; farMm: number };
+  shell?: { leftMm2: number; biteMm2: number; unevenMm: number; offMm: number; farMm: number; /** Why it is not cut along its rim: the body leans out over this share of the rim, so it would be held behind it. */ heldShare?: number };
   /** Of a large area of colour that is not cut flat: what one plane would take of the body with it, mm2. Too much: it is cut along its own edge. */
   notFlat?: { biteMm2: number; unevenMm: number };
   rgb: [number, number, number];
@@ -707,6 +713,20 @@ const api = {
     });
     return Comlink.transfer({ parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
+  /**
+   * Cuts a part along a closed line that lies on its skin, as it was worked out for a limb or a shell (Split it for me): the piece comes
+   * off toward `way`, with a flat floor across it behind the line. The new parts are named as after any cut.
+   */
+  async loopCut(key: string, points: Vec3[], way: Vec3): Promise<SeamCutData> {
+    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true);
+    dropCutter();
+    const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh as Mesh);
+      return { ...dataOf(name), side: p.side };
+    });
+    return Comlink.transfer({ parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+  },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {
     const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
@@ -805,6 +825,12 @@ const api = {
       const first = [...candidates, ...limbs.map((l): PartCandidate => ({ kind: 'limb', name: '', triangles: l.triangles }))];
       for (const k of naturalParts(mesh, first, paint, D.partPlan)) if (small(first[k]!)) first[k]!.triangles.forEach((v, t) => { if (v) whole[t] = 1; });
     }
+    // A limb that goes into another colour, an arm into a shell, is cut along the edge of that colour (owner, 2026-12-21): the seam lies
+    // where the figure has a line anyway, and behind it the cut runs inward to a flat floor for one large peg. The flat cut is kept
+    // for when that cut cannot be made.
+    const E = D.edgeCut, near = paint ? neighboursOf(mesh.indices, mesh.positions.length / 3) : null, edges = new Map<Uint8Array, NonNullable<PlanItemData['edge']>>();
+    const hollow = new Uint8Array(n), flatLimbs: { triangles: Uint8Array; areaMm2: number }[] = [];
+    const across = (points: Vec3[], way: Vec3): Plane => ({ normal: way, point: points.reduce((m, q) => m.map((v, k) => v + q[k]! / points.length) as Vec3, [0, 0, 0] as Vec3) });
     for (const l of limbs) {
       // Two of a kind on opposite sides, two arms or two legs, are a pair.
       const like = limbs.filter((o) => o.kind === l.kind && o.kind !== 'other');
@@ -817,8 +843,19 @@ const api = {
         standsMm3: cut.lies ? cut.lies.supportMm3 : cut.supportMm3, turned: cut.turnDeg > 0 || Math.abs(cut.moveMm) > 1e-6,
         ...(cut.ring && { line: { offMm: cut.ring.offMm, farMm: cut.ring.farMm, beforeMm: cut.ring.offBefore } }), ...(cut.lies && { lies: { onFaceMm3: cut.supportMm3 } }),
       });
+      const flatPlane = cut ? cut.plane : l.plane, at = paint && near && E.kinds.includes(l.kind) ? limbAtColour(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, near) : null;
+      const loop = at && near ? edgeLoop(mesh, at.triangles, E, null, null, near) : null;
+      if (at && loop) {
+        const { way } = wayOffLoop(mesh, loop, at.triangles, l.plane.normal, E);
+        stands.delete(triangles);
+        edges.set(at.triangles, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane });
+        at.triangles.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
+        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles: at.triangles, plane: across(loop.points, way), ...(pair && { pair }) });
+        continue;
+      }
+      flatLimbs.push({ triangles, areaMm2: l.areaMm2 });
       triangles.forEach((v, t) => { if (v) gone[t] = 1; });
-      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles, plane: cut ? cut.plane : l.plane, ...(pair && { pair }) });
+      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles, plane: flatPlane, ...(pair && { pair }) });
     }
     // A shell is cut by one flat plane as well, after the limbs: fitted to its edge and moved in until the whole edge is on its side.
     // One plane, though its seam cannot follow an edge that bends (measured on a turtle's shell, 2026-12-21: two planes that meet
@@ -834,7 +871,43 @@ const api = {
         stands.set(c.triangles, { notFlat: { biteMm2: cut.biteMm2, unevenMm: cut.unevenMm } });
         continue;
       }
-      stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });
+      // Along its rim, when the body can come off so: out of the shell toward the side the shell does not face, with a flat floor
+      // inside the shell. The rim is the edge of the shell with what goes with it: large areas that lie on its side of the flat cut
+      // (its white rim), and what is left of a limb cut flat, in the limb's own colours (the root of a tail under the shell).
+      let heldShare: number | undefined;
+      if (E.shell && near && paint) {
+        const rim = c.triangles.slice();
+        for (const o of candidates) {
+          if (o === c || o.kind !== 'colour' || o.flat || small(o)) continue;
+          let both = 0;
+          o.triangles.forEach((v, t) => { if (v && cut.triangles[t]) both += skin.area[t]!; });
+          if (both > E.rimShare * areaOf(o.triangles)) o.triangles.forEach((v, t) => { if (v) rim[t] = 1; });
+        }
+        for (const limb of flatLimbs) {
+          const share = new Map<number, number>(), left = new Uint8Array(n), todo: number[] = [];
+          let all = 0, leftMm2 = 0, touches = false;
+          limb.triangles.forEach((v, t) => { if (v) { share.set(paint![t]!, (share.get(paint![t]!) ?? 0) + skin.area[t]!); all += skin.area[t]!; } });
+          const own = (t: number): boolean => (share.get(paint![t]!) ?? 0) >= E.leastLeft * all;
+          const take = (o: number): void => {
+            if (o < 0 || gone[o] || left[o]) return;
+            if (rim[o]) touches = true;
+            else if (own(o)) { left[o] = 1; todo.push(o); }
+          };
+          for (let t = 0; t < n; t++) if (limb.triangles[t]) for (let k = 0; k < 3; k++) take(near[3 * t + k]!);
+          for (let i = 0; i < todo.length; i++) { leftMm2 += skin.area[todo[i]!]!; for (let k = 0; k < 3; k++) take(near[3 * todo[i]! + k]!); }
+          if (touches && leftMm2 > E.leastLeft * limb.areaMm2 && leftMm2 <= D.limbEdge.mostStub * limb.areaMm2) left.forEach((v, t) => { if (v) rim[t] = 1; });
+        }
+        // Its outline smoothed, with what is cut off before left out of it.
+        const even = smoothOutline(mesh, Uint8Array.from(rim, (v, t) => (v || gone[t] ? 1 : 0)), E.smoothMm, near);
+        even.forEach((v, t) => { rim[t] = v && !gone[t] ? 1 : 0; });
+        const loop = edgeLoop(mesh, rim, { ...E, outMm: -E.outMm }, gone, hollow, near);
+        if (loop) {
+          const body = Uint8Array.from(rim, (v, t) => (v || gone[t] ? 0 : 1)), off = wayOffLoop(mesh, loop, body, cut.plane.normal.map((v) => -v) as Vec3, E);
+          if (off.awayShare <= E.mostAway) edges.set(cut.triangles, { loop: loop.points, way: off.way, offMm: loop.offMm, flat: cut.plane });
+          else heldShare = off.awayShare;
+        }
+      }
+      stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm, ...(heldShare !== undefined && { heldShare }) } });
       const { slivers: _, whole: __, ...rest } = c;
       candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true, name: shells.length ? `Shell ${shells.length + 1}` : 'Shell' };
       cut.triangles.forEach((v, t) => { if (v) gone[t] = 1; });
@@ -884,7 +957,8 @@ const api = {
       const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
       if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
       const cutFlat = !!i.plane && (i.kind === 'limb' || !!i.flat);
-      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(cutFlat && { plane: i.plane!, seam: 'flat' as const }), ...stands.get(i.triangles!), suggested: cutFlat ? 'peg' : i.kind === 'colour' && smallOn(mesh, i.triangles!) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+      const edge = edges.get(i.triangles!);
+      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...stands.get(i.triangles!), suggested: cutFlat ? 'peg' : i.kind === 'colour' && smallOn(mesh, i.triangles!) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
     });
     return { ...planShape(mesh, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
   },

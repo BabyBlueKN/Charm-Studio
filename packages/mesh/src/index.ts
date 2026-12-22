@@ -30,5 +30,6 @@ export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type Seam
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes } from './curveCut';
+export { edgeLoop, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlay, type InlayCut, type InlaySizes } from './inlay';
 export { isFatal } from './engine';
