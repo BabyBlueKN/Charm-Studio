@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { SEE_INSIDE, SeeInside, sectionOf, type SeeItem } from '../src/seeInside';
+
+/** A closed box from `lo` to `hi`, as its part of the view would hold it. */
+function box(lo: number, hi: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(hi - lo, hi - lo, hi - lo).translate((lo + hi) / 2, (lo + hi) / 2, (lo + hi) / 2);
+  return g;
+}
+function item(id: string, geometry: THREE.BufferGeometry, connector = false): SeeItem {
+  const group = new THREE.Group(), skin = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()), cut = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+  group.add(skin, cut);
+  return { id, group, skin, cut, connector };
+}
+/** Geometries and materials freed. */
+function counting(): { freed: Set<THREE.BufferGeometry | THREE.Material>; stop(): void } {
+  const freed = new Set<THREE.BufferGeometry | THREE.Material>();
+  const g = THREE.BufferGeometry.prototype.dispose, m = THREE.Material.prototype.dispose;
+  THREE.BufferGeometry.prototype.dispose = function (this: THREE.BufferGeometry) { freed.add(this); g.call(this); };
+  THREE.Material.prototype.dispose = function (this: THREE.Material) { freed.add(this); m.call(this); };
+  return { freed, stop() { THREE.BufferGeometry.prototype.dispose = g; THREE.Material.prototype.dispose = m; } };
+}
+
+describe('See inside (CX-44)', () => {
+  it('draws a planned cut in orange and a peg in cyan, on top, after the model, with edges', () => {
+    const see = new SeeInside(), body = item('body', box(0, 20)), peg = item('peg', new THREE.CylinderGeometry(2, 2, 6, 16), true);
+    see.update([body, peg]);
+    see.setPlanned([{ part: 'body', plane: { normal: [0, 0, 2], offset: 20 } }]); // z = 10, a normal of any length
+    expect(see.counts().meshes).toHaveLength(0); // off: nothing drawn
+    see.setOn(true);
+    const { cuts, connectors, meshes } = see.counts();
+    expect([cuts, connectors]).toEqual([1, 1]);
+    expect(see.overlay.visible).toBe(true);
+    for (const m of meshes) {
+      const mat = (m as THREE.Mesh).material as THREE.Material;
+      expect(mat.depthTest).toBe(false);
+      expect(mat.depthWrite).toBe(false);
+      expect(m.renderOrder).toBeGreaterThan(7);
+    }
+    const fills = meshes.filter((m): m is THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> => m instanceof THREE.Mesh);
+    const cutFill = fills.find((m) => m.renderOrder === SEE_INSIDE.order.cut)!, pegFill = fills.find((m) => m.renderOrder === SEE_INSIDE.order.connector)!;
+    expect(`#${cutFill.material.color.getHexString()}`).toBe(SEE_INSIDE.cut.colour);
+    expect(cutFill.material.opacity).toBe(0.45);
+    expect(`#${pegFill.material.color.getHexString()}`).toBe(SEE_INSIDE.connector.colour);
+    expect(pegFill.material.opacity).toBe(0.55);
+    expect(pegFill.geometry).toBe(peg.skin.geometry);
+    // Edge lines: of the peg, and around the cut face.
+    const edges = meshes.filter((m): m is THREE.LineSegments => m instanceof THREE.LineSegments);
+    expect(edges.map((e) => e.renderOrder).sort((a, b) => a - b)).toEqual([SEE_INSIDE.order.cutEdge, SEE_INSIDE.order.connectorEdge]);
+    for (const e of edges) expect(e.geometry.getAttribute('position').count).toBeGreaterThan(4);
+    // The cut face lies at z = 10 and covers the box: 20 by 20.
+    const p = cutFill.geometry.getAttribute('position'), idx = cutFill.geometry.getIndex()!;
+    for (let i = 0; i < p.count; i++) expect(p.getZ(i)).toBeCloseTo(10);
+    let area = 0;
+    for (let t = 0; t < idx.count; t += 3) {
+      const [a, b, c] = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)].map((i) => new THREE.Vector3().fromBufferAttribute(p, i));
+      area += b!.clone().sub(a!).cross(c!.clone().sub(a!)).length() / 2;
+    }
+    expect(area).toBeCloseTo(400);
+    // Light and dark: the edges change colour, the fills stay.
+    see.setTheme('dark');
+    expect(`#${(edges.find((e) => e.renderOrder === SEE_INSIDE.order.cutEdge)!.material as THREE.LineBasicMaterial).color.getHexString()}`).toBe(SEE_INSIDE.cut.edge.dark);
+    see.dispose();
+  });
+
+  it('fades the model to 0.25 and back, and follows the parts as they move', () => {
+    const see = new SeeInside(), body = item('body', box(0, 20)), peg = item('peg', box(8, 12), true);
+    see.update([body, peg]);
+    see.setOn(true);
+    expect(see.target).toBe(0.25);
+    see.setLevel(see.target);
+    for (const m of [body.skin.material, body.cut.material, peg.skin.material]) {
+      expect(m.opacity).toBe(0.25);
+      expect(m.transparent).toBe(true);
+      expect(m.depthWrite).toBe(false);
+    }
+    peg.group.position.set(0, 0, 30);
+    see.update([body, peg]);
+    expect(see.counts().meshes.filter((m) => m.position.z === 30)).toHaveLength(2);
+    see.setOn(false);
+    expect(see.target).toBe(1);
+    see.setLevel(see.target);
+    for (const m of [body.skin.material, peg.skin.material]) {
+      expect(m.opacity).toBe(1);
+      expect(m.transparent).toBe(false);
+      expect(m.depthWrite).toBe(true);
+    }
+    see.dispose();
+  });
+
+  it('frees everything it made when turned off, when a part goes, and when the view goes; never the parts\' own shapes', () => {
+    const c = counting();
+    try {
+      const see = new SeeInside(), body = item('body', box(0, 20)), peg = item('peg', box(8, 12), true);
+      see.update([body, peg]);
+      see.setPlanned([{ part: 'body', plane: { normal: [1, 0, 0], offset: 5 } }, { part: 'body', loop: [[0, 0, 0], [20, 0, 0], [20, 20, 0]] }]);
+      see.setOn(true);
+      const drawn = (): Set<THREE.BufferGeometry | THREE.Material> => new Set(see.counts().meshes.flatMap((m) => {
+        const o = m as THREE.Mesh;
+        return o.geometry === peg.skin.geometry ? [o.material as THREE.Material] : [o.geometry, o.material as THREE.Material];
+      }));
+      let first = drawn();
+      expect(see.counts()).toMatchObject({ cuts: 2, connectors: 1 });
+      expect(first.size).toBe(9); // cut face: fill and edge; loop: edge; peg: fill (its shape shared) and edge
+      see.setOn(false);
+      expect([...first].every((x) => c.freed.has(x))).toBe(true);
+      expect(see.overlay.children).toHaveLength(0);
+      // The peg goes: its overlay goes with it.
+      see.setOn(true);
+      first = drawn();
+      see.update([body]);
+      expect(see.counts().connectors).toBe(0);
+      expect([...first].filter((x) => c.freed.has(x)).length).toBe(3); // its fill material, edge lines and their material
+      // The view goes.
+      const rest = drawn();
+      see.dispose();
+      expect([...rest].every((x) => c.freed.has(x))).toBe(true);
+      expect(c.freed.has(peg.skin.geometry)).toBe(false);
+      expect(c.freed.has(body.skin.geometry)).toBe(false);
+    } finally {
+      c.stop();
+    }
+  });
+
+  it('cuts a ring through as one face with a hole, and joins the skin to the faces of a cut', () => {
+    // A square ring, 20 wide with a 10 wide hole, 10 high: its cross-section at z = 5 is 300 mm².
+    const ring = sectionOf([box(0, 20), new THREE.BoxGeometry(10, 10, 20).translate(10, 10, 10)], [0, 0, 1], 5);
+    let area = 0;
+    const v = (i: number): THREE.Vector3 => new THREE.Vector3(ring.positions[3 * i], ring.positions[3 * i + 1], ring.positions[3 * i + 2]);
+    for (let t = 0; t < ring.indices.length; t += 3) area += v(ring.indices[t + 1]!).sub(v(ring.indices[t]!)).cross(v(ring.indices[t + 2]!).sub(v(ring.indices[t]!))).length() / 2;
+    expect(area).toBeCloseTo(300);
+    // A box cut in two, as the view holds a part: the skin open at the top, the cut face closing it.
+    const skin = box(0, 20).toNonIndexed(), p = skin.getAttribute('position'), keep: number[] = [];
+    for (let t = 0; t < p.count; t += 3) if (![0, 1, 2].every((k) => p.getZ(t + k) === 20)) for (let k = 0; k < 3; k++) keep.push(p.getX(t + k), p.getY(t + k), p.getZ(t + k));
+    const top = { positions: [0, 0, 20, 20, 0, 20, 20, 20, 20, 0, 20, 20], indices: [0, 1, 2, 0, 2, 3] };
+    const side = sectionOf([{ positions: keep, indices: null }, top], [1, 0, 0], 10);
+    expect(side.indices.length).toBeGreaterThan(0);
+    expect(side.edge.length / 6).toBeGreaterThanOrEqual(4);
+  });
+});

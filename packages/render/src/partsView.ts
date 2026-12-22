@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { SEE_INSIDE, SeeInside, type PlannedCut } from './seeInside';
 
 export interface PartShape {
   positions: Float32Array;
@@ -27,6 +28,8 @@ export interface PartItem {
   loose?: boolean;
   /** Loose, but a plain click on it still counts (a peg): not while choosing, drawing or putting dots. */
   clickable?: boolean;
+  /** A connector (a peg): drawn in cyan over the model with See inside. */
+  connector?: boolean;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -109,6 +112,10 @@ export class PartsView {
   private frame = 0;
   private tipping = 0;
   private gone = false;
+  /** See inside: the model faded, planned cuts and connectors drawn over it. */
+  private readonly see = new SeeInside();
+  private fading = 0;
+  private placeList: readonly PlaceItem[] = [];
 
   constructor(private readonly host: HTMLElement, private readonly events: PartsViewEvents) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -127,7 +134,7 @@ export class PartsView {
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay);
     this.plates.visible = false;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
@@ -147,6 +154,7 @@ export class PartsView {
   setTheme(theme: 'light' | 'dark'): void {
     this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
     this.lines.material.color.set(theme === 'dark' ? '#c3cbd9' : '#3d4656');
+    this.see.setTheme(theme);
     this.draw();
   }
 
@@ -228,6 +236,7 @@ export class PartsView {
   }
 
   setPlaces(list: readonly PlaceItem[]): void {
+    this.placeList = list;
     for (const m of [...this.places.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
       m.geometry.dispose();
       m.material.dispose();
@@ -238,12 +247,46 @@ export class PartsView {
       g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
       g.setIndex(new THREE.BufferAttribute(p.indices, 1));
       // Seen through the model: the place is inside it.
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: p.chosen ? (p.colour ?? CUT) : LEFT, transparent: true, opacity: p.chosen ? 0.75 : 0.45, side: THREE.DoubleSide, depthTest: false }));
+      // With See inside, a place to be cut is a planned cut face like the others: orange.
+      const planned = this.see.isOn && p.chosen && !p.colour;
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: planned ? SEE_INSIDE.cut.colour : p.chosen ? (p.colour ?? CUT) : LEFT, transparent: true, opacity: planned ? SEE_INSIDE.cut.opacity : p.chosen ? 0.75 : 0.45, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
       m.renderOrder = 3;
       m.userData = { place: p.id };
       this.places.add(m);
     }
     this.restyle();
+  }
+
+  /**
+   * See inside: fades the model to `SEE_INSIDE.model` (at once with `prefers-reduced-motion`) and draws the planned cut faces in
+   * orange and the connectors in cyan over it. Off: everything it drew is freed.
+   */
+  setSeeInside(on: boolean): void {
+    if (on === this.see.isOn) return;
+    this.see.setOn(on);
+    this.setPlaces(this.placeList);
+    cancelAnimationFrame(this.fading);
+    const from = this.see.level, to = this.see.target, time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SEE_INSIDE.fadeMs, start = performance.now();
+    const step = (now: number): void => {
+      const t = time ? Math.min(1, (now - start) / time) : 1;
+      this.see.setLevel(from + (to - from) * t);
+      this.draw();
+      this.fading = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    if (!time) step(start);
+    else this.fading = requestAnimationFrame(step);
+  }
+
+  /** The cuts the plan will make, shown with See inside: flat ones as the face they cut, the others as the line they follow. */
+  setPlanned(list: readonly PlannedCut[]): void {
+    this.see.setPlanned(list);
+    this.draw();
+  }
+
+  /** What See inside shows now, for tests: the model's opacity, planned cut faces (places to be cut among them) and connectors drawn. */
+  seeing(): { on: boolean; model: number; cuts: number; connectors: number; depthTest: boolean } {
+    const { cuts, connectors, meshes } = this.see.counts(), places = this.see.isOn ? this.placeList.filter((p) => p.chosen && !p.colour).length : 0;
+    return { on: this.see.isOn, model: this.see.level, cuts: cuts + places, connectors, depthTest: meshes.some((m) => ((m as THREE.Mesh).material as THREE.Material).depthTest) };
   }
 
   /** While on, a drag draws a straight line instead of turning the view. */
@@ -404,8 +447,11 @@ export class PartsView {
     const { laid, apart } = this, eye = this.camera.position.clone(), target = this.controls.target.clone(), { near, far } = this.camera;
     this.setLaid(null);
     this.setApart(sight.apart);
-    const helpers = [this.ground, this.sheet, this.lines, ...(marks ? [] : [this.places, this.choice, this.seam])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, ...(marks ? [] : [this.places, this.choice, this.seam])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     for (const o of helpers) o.visible = false;
+    // Pictures show the model as it is, not faded.
+    const level = this.see.level;
+    this.see.setLevel(1);
     for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
     try {
@@ -413,6 +459,7 @@ export class PartsView {
       return job();
     } finally {
       for (const o of helpers) o.visible = true;
+      this.see.setLevel(level);
       this.setLaid(laid);
       this.setApart(apart);
       Object.assign(this.camera, { near, far });
@@ -440,7 +487,9 @@ export class PartsView {
     this.gone = true;
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.tipping);
+    cancelAnimationFrame(this.fading);
     this.resize.disconnect();
+    this.see.dispose();
     this.stopLine();
     this.stopLoop();
     this.setPlaces([]);
@@ -554,6 +603,7 @@ export class PartsView {
     // Without a plane they are where something was cut off the part that is selected.
     const on = s ?? (this.selected ? this.shown.get(this.selected) : undefined);
     if (on) this.places.position.copy(on.group.position);
+    this.see.update([...this.shown].map(([id, s]) => ({ id, group: s.group, skin: s.skin, cut: s.cut, connector: !!s.item.connector })));
     this.draw();
   }
 
@@ -612,7 +662,7 @@ export class PartsView {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
     for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const n = i + 1;
       mesh.material = new THREE.ShaderMaterial({
