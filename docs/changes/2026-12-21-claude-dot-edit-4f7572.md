@@ -47,7 +47,7 @@
   - a new edit after an undo drops the redo steps;
   - at most so many steps are kept.
 - New `packages/render/src/dotsHit.test.ts` (7 tests): dots and pieces of line in reach, nearest first; more reach for a finger; the closing piece only on a loop; the right gap where a groove drew the line away, and with the first dot shown up to 8 points back along the closing side.
-- New `apps/web/src/split/dots.test.ts` (15 tests), with a worker that takes its time. They check:
+- New `apps/web/src/split/dots.test.ts` (16 tests), with a worker that takes its time. They check:
   - Escape with and without a chosen dot;
   - Backspace twice on one dot; two dots taken away while another edit waits; a dot taken away after a drag still on its way;
   - dots put into several gaps, two into one gap in order, by a line that is out of date, and into a gap whose dot is gone;
@@ -58,7 +58,8 @@
   - The second: Escape keeps the dots, then stops; a right button pressed on one dot and let go on another, and a menu over a dot with no press on it, take nothing away; a drag the page loses hold of ends and does not block the next; the focus after Delete, Backspace and the button; undo and redo in the top bar; a dot on the far side taken hold of with See inside on and not with it off; dots of a hidden part.
 - Results:
   - Chrome on the dev server: model-split, clean-split and a11y, 52 of 52. On the production build: model-split, 46 of 46. The two Draw dots tests are among both.
-  - Vitest on packages/mesh, apps/web/src/split and packages/render: 514 passed, 2 skipped, 2 failed. Both failures were time limits in packages/mesh, which this change does not touch: Enhance on 90 000 triangles, 1579 ms against 1500, and rough places on 400 000 triangles, 4437 ms against 3000. Run again with only those two files, all 26 tests passed.
+  - Vitest on apps/web/src/split and packages/render: 114 passed, 2 skipped (the opt-in memory tests). On packages/mesh: 403 of 404. The one failure was a time limit, Enhance on 90 000 triangles, 1656 ms against 1500, while other tests ran; packages/mesh is not changed here. Run again with nothing else running, that file passed, 16 of 16.
+  - Two independent reviews: the first asked for changes, the second accepted. Its seven smaller findings are fixed after it, with tests for the ones that can be tested without a graphics card or a touch screen; those last fixes have not been reviewed again.
   - Typecheck and eslint clean for the files of this change.
 - Not tested: a real finger on a touch screen, an assistant's undo while dots are drawn, and Follow grooves on a model with grooves in the browser.
 - No physical prints or slicing.
