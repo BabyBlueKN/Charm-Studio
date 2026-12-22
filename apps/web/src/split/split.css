@@ -120,3 +120,12 @@
 .peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
 .peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .peg-panel .btn svg { width: 16px; height: 16px; }
+/* Draw dots: the dots in order, to choose one and take it away, and the steps back and forth through the changes (CX-45a). */
+.dots-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.dots-list button { min-width: 32px; height: 32px; padding: 0 6px; border: 1px solid var(--sec-line); border-radius: 16px; background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.dots-list button.on { border-color: #2f6bff; box-shadow: inset 0 0 0 1px #2f6bff; color: var(--text); font-weight: 600; }
+.dots-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 8px; }
+.dots-steps button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--sec-line); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.dots-steps button.icon { width: 36px; justify-content: center; padding: 0; }
+.dots-steps button svg { width: 16px; height: 16px; }
+.dots-steps button:disabled { opacity: 0.6; cursor: default; }
