@@ -13,7 +13,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
-  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself,
+  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, flatCut, cutPlan, dropPlan, planWhy,
   splitOff, startBase, startChoosing, startMend, startSpots, undoModel, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { fitsHow, plateOf, useSplitPrinter } from './plates';
@@ -104,7 +104,9 @@ async function state(): Promise<object> {
       };
     }),
     printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.pegProblem && { problem: s.pegProblem }) },
-    ...(s.choice && { choice: await choiceNow() }), stepsToUndo: s.past.length, stepsToRedo: s.future.length,
+    ...(s.choice && { choice: await choiceNow() }),
+    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: flatCut(i) ? (s.plan!.pegs || s.pegs.on ? 'peg' : 'none') : i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
+    stepsToUndo: s.past.length, stepsToRedo: s.future.length,
     notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
   };
 }
@@ -186,6 +188,50 @@ async function step(a: Step): Promise<Answer> {
       say(get().now === before ? 'Looked for cuts that save support: none is worth it.' : `Split the model by itself: now ${get().now.parts.length} parts.`);
       break;
     }
+    case 'plan_parts': {
+      await planParts(within(a.most ?? D.autoSplit.mostParts, D.autoSplit.mostRange, 'most'), plateOf(await loadCatalog(), useSplitPrinter.getState().id));
+      missed();
+      if (!get().plan) { say('Planned: no part would print better on its own.'); break; }
+      await quiet();
+      return planned();
+    }
+    case 'plan_change': {
+      const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1;
+      if (a.connector && flatCut(plan.items[i]!) && a.connector !== 'peg' && a.connector !== 'none' && a.connector !== 'auto') stop('A flat cut (a limb, a shell or the straight cut) is joined by pegs or by nothing: use "peg" or "none". It is one setting for all flat cuts.');
+      setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector }) });
+      await quiet();
+      missed();
+      break;
+    }
+    case 'plan_adjust': {
+      const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1, rays = aimed(a.at);
+      if (rays.some((r) => r.id !== plan.part)) stop('All points must be on the part that is planned.');
+      if (plan.edit) stop('The user is changing a part of the plan. Wait until they are done, then try again.');
+      if (!changeable(plan.items[i]!)) stop(!flatCut(plan.items[i]!) ? 'Take this part into the plan first (plan_change with on: true).' : 'A flat cut goes where its plane is and cannot be adjusted. Leave it out of the plan instead.');
+      let mine = -1;
+      try {
+        mine = editPlanItem(i);
+        for (const r of rays) {
+          await planClick(r.from, r.way, mine);
+          if (get().problem) stop(get().problem!);
+        }
+        await keepPlanEdit(mine);
+      } catch (e) {
+        // A change that failed leaves the plan as it was, not half changed; a change the user started since is left alone.
+        if (mine >= 0) cancelPlanEdit(mine);
+        throw e;
+      }
+      await quiet();
+      return planned();
+    }
+    case 'plan_cut': {
+      if (!get().plan) stop('There is no plan. Use plan_parts first.');
+      await cutPlan(a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most'));
+      changed();
+      say(`Cut the parts of the plan: now ${get().now.parts.length} parts.`);
+      break;
+    }
+    case 'plan_cancel': dropPlan(); break;
     case 'cut': {
       const p = wantPart(a.part), name = named(p.key);
       aim(WAYS[a.direction ?? stop('A cut needs a "direction".')], a.share ?? 0.5);
@@ -252,6 +298,17 @@ async function step(a: Step): Promise<Answer> {
   await quiet();
   return { ok: true, text: JSON.stringify({ done: a.step, ...(await state()) }) };
 }
+/** The plan, with pictures of it from the front and the back. */
+async function planned(): Promise<Answer> {
+  await drawn();
+  // Pictures only when the user allows them for this model, checked now: planning takes a while.
+  if (useLink.getState().picturesOf !== modelNow() || !viewOfModel.view) {
+    const { plan } = (await state()) as { plan?: unknown };
+    return { ok: true, text: JSON.stringify({ plan, pictures: [], notes: 'The user has not allowed pictures of this model, so there are none of the plan. Describe it to the user from the list and let them check it on the model. Cut only when the user says so.' }) };
+  }
+  const shots = (['front', 'back'] as const).map((side) => take(whole(side), side, true)), { plan } = (await state()) as { plan?: unknown };
+  return { ok: true, text: JSON.stringify({ plan, pictures: shots.map(({ picture, side }) => ({ picture, side })), notes: 'Each part of the plan has its own colour. Check that each takes all of what it should, such as the whole eye with its light and its edge; plan_adjust if not. Cut only when the user says so.' }), pictures: shots.map((p) => p.data) };
+}
 /** What is chosen, with a picture of it. */
 async function chosen(from?: Seen): Promise<Answer> {
   await drawn();
@@ -272,7 +329,12 @@ function advise(a: Advice): Answer {
 }
 
 /** A step that takes longer than an answer may: it goes on, and the next question waits for it and gets its answer. */
-let late: { job: Promise<Answer>; what: string; answer: Answer | null } | null = null;
+let late: { job: Promise<Answer>; what: string; of: string; answer: Answer | null } | null = null;
+/** Pictures go out only while the user still allows them for the model they were taken of, also when the answer comes late. */
+function allowed(a: Answer, of: string): Answer {
+  if (!a.pictures?.length || (useLink.getState().picturesOf === of && modelNow() === of)) return a;
+  return { ok: a.ok, text: `${a.text}\nThe pictures of this answer were not sent: the user no longer allows pictures of this model.` };
+}
 const no = (e: unknown): Answer => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 /** Null when it takes longer. */
 async function inTime(job: Promise<Answer>, ms: number): Promise<Answer | null> {
@@ -299,16 +361,17 @@ export async function answer(name: string, given: unknown, ms = LIMITS.answerMs)
     if (before && !before.answer && name !== 'splitter_state') stop(`Still working on "${before.what}". Call splitter_state, which waits for it.`);
     if (before?.answer && (name === 'splitter_state' || !before.answer.ok)) {
       late = null;
-      return before.answer;
+      return allowed(before.answer, before.of);
     }
     if (!before && (!modelInView() || get().phase !== 'open')) stop('No model is open in the 3D Splitter. Ask the user to open one.');
-    const what = name === 'splitter_step' ? (args as unknown as Step).step : name, job = before && !before.answer ? before.job : work(name, args, modelNow()).catch(no), said = await inTime(job, ms);
+    const what = name === 'splitter_step' ? (args as unknown as Step).step : name, of = before && !before.answer ? before.of : modelNow();
+    const job = before && !before.answer ? before.job : work(name, args, of).catch(no), said = await inTime(job, ms);
     if (said) {
       late = null;
-      return said;
+      return allowed(said, of);
     }
     if (late?.job !== job) {
-      const mine = (late = { job, what, answer: null as Answer | null });
+      const mine = (late = { job, what, of, answer: null as Answer | null });
       void job.then((a) => { mine.answer = a; });
     }
     return { ok: true, text: JSON.stringify({ working: get().busy ?? get().finding ?? 'Still working', next: 'Call splitter_state. It waits until this is done.' }) };
@@ -325,6 +388,7 @@ const post = (body: object, signal: AbortSignal): Promise<Response> => fetch('/_
 export function unlink(why: string | null = null): void {
   line?.abort();
   line = null;
+  late = null;
   useLink.setState({ link: 'off', why, picturesOf: null });
 }
 /** Turns the link on. Says no when there is no companion, or this browser is not paired with it. */

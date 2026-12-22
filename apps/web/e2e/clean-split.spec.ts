@@ -189,7 +189,47 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   expect(clean).toBeGreaterThan(all - 400);
 });
 
-test('an eye painted on a ball gets a plug nearly its size, and a long patch on a belly gets rectangles', async ({ page }) => {
+test('an eye chosen by itself is cut straight back as an inlay: a flat back to print on, kept when it is opened again', async ({ page }) => {
+  await start(page);
+  // A larger eye than below, in front: 1% of the skin of the ball.
+  await open(page, 'eye.obj', objOf(engine.Manifold.sphere(25, 128), 1, ([x, y, z]) => (Math.hypot(x, z) < 5 && y < 0 ? DARK : BLUE)));
+  const parts = page.getByTestId('model-part'), line = page.getByTestId('part-connector'), toasts = page.locator('.toasts');
+  await page.getByTestId('model-choose').click();
+  await clickOn(page, ([r, g, b]) => r < 70 && g < 70 && b < 70 && Math.abs(r - b) < 25);
+  await expect(page.getByTestId('choice')).toHaveCount(1);
+  await expect(page.getByTestId('clean-connector')).toHaveValue('auto');
+  const t0 = Date.now();
+  await page.getByTestId('split-off').click();
+  await expect(parts).toHaveCount(2);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  console.log(`eye cut as an inlay in ${Date.now() - t0} ms`);
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(line).toHaveText('Tapered seat · stands on it with no support');
+  await expect(toasts).toContainText('The object got a tapered seat to stand on.');
+  const files = await saved(page), volumes = files.map(stlVolume).sort((a, b) => a - b);
+  for (const f of files) expect(closed(f)).toBe(true);
+  // Straight back 3 mm behind its edge, all of its outline: over 200 mm3. The seat that follows the skin had under half of that.
+  console.log(`inlay volumes: ${volumes.map((v) => v.toFixed(0)).join(' + ')} mm3`);
+  expect(volumes[0]!).toBeGreaterThan(200);
+  expect(volumes[0]!).toBeLessThan(400);
+  // The two together are the ball less the room beside the inlay.
+  const ball = (4 / 3) * Math.PI * 25 ** 3;
+  expect(volumes[0]! + volumes[1]!).toBeLessThan(ball);
+  expect(volumes[0]! + volumes[1]!).toBeGreaterThan(0.99 * ball - 60);
+  await shot(page, 'inlay');
+  await fits(page);
+  // Another day: made again from what was kept, the same two parts.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(parts).toHaveCount(2);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await expect(line).toHaveText('Tapered seat · stands on it with no support');
+  expect((await saved(page)).map(stlVolume).sort((a, b) => a - b)).toEqual(volumes);
+});
+
+test('an eye painted on a ball gets a tapered seat to stand on, and a long patch on a belly gets rectangles', async ({ page }) => {
   await start(page);
   await open(page, 'eye.obj', eyed());
   const parts = page.getByTestId('model-part'), line = page.getByTestId('part-connector'), toasts = page.locator('.toasts');
@@ -210,7 +250,7 @@ test('an eye painted on a ball gets a plug nearly its size, and a long patch on 
   await expect(toasts).toContainText(/lies in the surface, so it (got a flat seat to lie on|was left as cut)\./);
   const eye = (await saved(page)).map(stlVolume).sort((a, b) => a - b);
   for (const f of await saved(page)) expect(closed(f)).toBe(true);
-  // As cut, the eye is a skin about 0.2 thick, some 3 mm3. With a plug of most of its 32 mm2 at least 1.5 deep it is well over 20.
+  // As cut, the eye is a skin about 0.2 thick, some 3 mm3. With its seat, over 3 mm deep in the middle, it is well over 20.
   console.log(`eye volumes: ${eye.map((v) => v.toFixed(0)).join(' + ')} mm3`);
   expect(eye[0]!).toBeGreaterThan(20);
   await shot(page, 'eye');

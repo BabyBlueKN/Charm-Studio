@@ -9,6 +9,8 @@ describe('words for a clean split', () => {
   it('says what each part got, and how much support it needs', () => {
     expect(connectorLine(plug)).toBe('Plug · needs next to no support, under 0.01 cm³');
     expect(connectorLine({ ...plug, supportMm3: 0 })).toBe('Plug · stands on it with no support');
+    expect(connectorLine({ ...plug, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }], supportMm3: 0 })).toBe('Tapered seat · stands on it with no support');
+    expect(cleanWords([{ ...plug, filled: false, connectors: [{ ...plug.connectors[0]!, kind: 'seat' }] }], true, true, 0, null)).toBe('Split off. The object got a tapered seat to stand on.');
     expect(connectorLine({ ...plug, supportMm3: null })).toBe('Plug · support not estimated');
     expect(connectorLine(bars)).toBe('Rectangles · needs about 0.02 cm³ of support');
     expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Rectangles · needs next to no support, under 0.01 cm³');

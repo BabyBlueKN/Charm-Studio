@@ -1,12 +1,13 @@
 /** How the parts are laid on the plate: which way up, for which printer, and whether they fit. */
 import { useEffect } from 'react';
-import { Layers, TriangleAlert, WandSparkles } from 'lucide-react';
+import { Layers, Minus, Pencil, Plus, Scissors, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { partNamed, setLay, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, flatCut, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planWhy, setLay, setPlanItem, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import type { ConnectorChoice } from './recipe';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 
 const cm3 = (v: number): string => `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`;
@@ -34,22 +35,79 @@ export function PrinterField({ testId }: { testId: string }) {
   );
 }
 
+/** The colours that tell the parts of a plan apart on the model: as the worker draws them. */
+const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb(90,190,110)', 'rgb(170,100,210)', 'rgb(240,130,190)', 'rgb(60,200,200)', 'rgb(150,110,70)', 'rgb(120,120,240)', 'rgb(200,220,80)'];
+const CONNECTOR_WORDS: Record<Exclude<ConnectorChoice, 'auto'> | 'seat', string> = { plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
+
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
-  const s = useModel(), { busy, health, splitting, now } = s, { mostRange } = splitterDefaults.autoSplit;
+  const s = useModel(), { busy, health, splitting, now, plan } = s, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return null;
-  const go = async (): Promise<void> => splitByItself(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id));
+  const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
+  const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
     <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto">
-      <p className="hint">Cuts the model straight through until everything fits your printer and needs little support. Seams keep away from the front and from painted details.</p>
-      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : (
+      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : plan ? (
+        <PlanList plan={plan} pegsOn={s.pegs.on} blocked={!!busy || !!s.finding} onCut={() => cutPlan()} />
+      ) : (
         <>
+          <p className="hint">Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.</p>
           <PrinterField testId="auto-printer" />
           <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />
-          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health || now.parts.length >= most} data-testid="auto-go" onClick={() => void go()}><WandSparkles aria-hidden /> Split it</button>
-          <p className="hint">{now.parts.length >= most ? 'There are already as many parts as allowed.' : 'Takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone. To take off single things, such as an apple or hair, click them under “Split off an object”.'}</p>
+          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health || now.parts.length >= most} data-testid="auto-plan" onClick={async () => planParts(most, await plate())}><WandSparkles aria-hidden /> Plan the parts</button>
+          <button type="button" className="btn" disabled={!!busy || !health || now.parts.length >= most} data-testid="auto-go" onClick={() => void go()}>Cut straight to fit the printer</button>
+          <p className="hint">{now.parts.length >= most ? 'There are already as many parts as allowed.' : 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.'}</p>
         </>
       )}
     </Section>
+  );
+}
+
+function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: boolean; blocked: boolean; onCut: () => Promise<void> }) {
+  const { items, edit } = plan, on = items.filter((i) => i.on).length;
+  let shade = 0;
+  const tints = items.map((i) => (i.on && i.object ? PLAN_TINTS[shade++ % PLAN_TINTS.length]! : 'transparent'));
+  if (edit) {
+    const item = items[edit.index]!;
+    return (
+      <>
+        <p className="hint" data-testid="plan-edit-hint">Changing {item.name || 'this part'}. Click on the model to add the thing under the pointer, or click inside it to take that away.</p>
+        <div className="row-buttons">
+          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-smaller" onClick={() => void planGrow(-1)}><Minus aria-hidden /> Smaller</button>
+          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-larger" onClick={() => void planGrow(1)}><Plus aria-hidden /> Larger</button>
+          <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-undo-click" onClick={() => void planUndoClick()}><Undo2 aria-hidden /> Undo click</button>
+        </div>
+        <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="plan-keep" onClick={() => void keepPlanEdit()}>Keep this change</button>
+        <button type="button" className="btn" disabled={blocked} onClick={() => cancelPlanEdit()}>Cancel</button>
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own. Check each one on the model, change it if needed, then cut. Each of the others says why it is left out; you can take them too.' : 'None of these pays on its own, but you can still take any of them.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
+      <ul className="choice-list plan-list" data-testid="plan-list">
+        {items.map((item, i) => (
+          <li key={i} data-testid="plan-item">
+            <label className="plan-take">
+              <input type="checkbox" checked={item.on} disabled={blocked} aria-label={`Cut off ${item.name || `part ${i + 1}`}`} onChange={(e) => setPlanItem(i, { on: e.target.checked })} />
+              <span className="swatch" style={{ background: tints[i] }} aria-hidden />
+            </label>
+            <span className="plan-what">
+              {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
+              <small>{planWhy(item)}</small>
+            </span>
+            <select value={flatCut(item) ? (plan.pegs || pegsOn ? 'peg' : 'none') : item.connector} disabled={blocked || !item.on || (flatCut(item) && pegsOn)} title={flatCut(item) && pegsOn ? 'Pegs are on for every flat joint of this model. Turn them off under Pegs to cut without.' : undefined} aria-label={`Connector for ${item.name || `part ${i + 1}`}`} data-testid="plan-connector" onChange={(e) => setPlanItem(i, { connector: e.target.value as ConnectorChoice })}>
+              {!flatCut(item) && <option value="auto">Automatic ({CONNECTOR_WORDS[item.suggested].toLowerCase()})</option>}
+              {(Object.keys(CONNECTOR_WORDS) as (keyof typeof CONNECTOR_WORDS)[]).filter((k) => !flatCut(item) || k === 'peg' || k === 'none').map((k) => <option key={k} value={k}>{CONNECTOR_WORDS[k]}</option>)}
+            </select>
+            <button type="button" className="icon-btn" disabled={blocked || !changeable(item)} title={flatCut(item) ? 'A flat cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
+          </li>
+        ))}
+      </ul>
+      {items.some((i) => i.on && flatCut(i)) && <p className="hint" data-testid="plan-limb-hint">{items.some((i) => i.on && i.kind === 'colour' && i.seam === 'flat') ? 'Arms, legs, a head, a tail and a shell are cut flat, so the edge is clean. The cut is turned at the joint until the part stands on that face to print with as little support as can be; limbs come off before the shell. Pegs or nothing join all flat cuts alike' : 'Arms, legs, a head or a tail are cut flat, so the edge is clean. The cut is turned at the joint until the part stands on that face to print with as little support as can be. Pegs or nothing join all flat cuts alike'}{pegsOn ? '; pegs are already on for this model, so they get pegs' : ''}.{items.some((i) => i.on && i.seam === 'edge') ? ' An arm or a leg that goes into a part of another colour is cut along that edge instead: behind the seam the cut runs inward to a flat face for one large peg.' : ''}</p>}
+      {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
+      <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut {on === 1 ? 'this part' : `these ${on} parts`}</button>
+      <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>
+    </>
   );
 }
 
