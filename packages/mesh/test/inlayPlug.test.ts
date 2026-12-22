@@ -62,6 +62,10 @@ describe('an eye with a plug', () => {
       least[kind] = Math.min(least[kind], far);
       count[kind]++;
     }
+    // No film of the body stays in the hole: a slice through the middle of the slope is one ring, all of it the gap outside the plug.
+    const level = back + P.deepsMm[0]! + 1, ring = solidOf(body!.mesh).rotate([90, 0, 0]).slice(level), inside = solidOf(eye!.mesh).rotate([90, 0, 0]).slice(level);
+    expect(ring.numContour()).toBe(2);
+    expect(ring.intersect(inside.offset(sizes.gapMm, 'Round')).area()).toBeLessThan(0.02);
     expect(Math.min(count.back, count.slope, count.plug)).toBeGreaterThan(10);
     expect(least.back).toBeGreaterThan(sizes.gapMm);
     expect(least.plug).toBeGreaterThan(sizes.gapMm - 0.005);

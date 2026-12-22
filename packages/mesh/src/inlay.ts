@@ -246,9 +246,10 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           if (!(own(whole.intersect(behind)).volume() >= 0.995 * behind.volume())) continue;
           const steep = from.map((h, i) => (h - neckAt) / by[i]!), slant = swept((i) => [[-OUT_MM, from[i]! + OUT_MM * steep[i]!], [by[i]!, neckAt], [by[i]!, floor - 0.01], [-OUT_MM, floor - 0.01]], way);
           if (!slant) continue;
-          // The slope of the hole lies as far under that of the plug as gives the gap square to it.
+          // The slope of the hole lies as far under that of the plug as gives the gap square to it. The room reaches a little into the plug,
+          // so that no film of the body is left where the two would only meet.
           const cut = settle(own(block(floor, top + 1).subtract(slant)), () => [
-            gap > 0 ? swept((i) => { const drop = gap * Math.hypot(1, (from[i]! - neckAt) / square[i]!); return [[0, from[i]!], [by[i]!, neckAt], [by[i]!, neckAt - drop], [0, from[i]! - drop]]; }, way) : null,
+            gap > 0 ? swept((i) => { const drop = gap * Math.hypot(1, (from[i]! - neckAt) / square[i]!); return [[0, from[i]! + OUT_MM], [by[i]!, neckAt + OUT_MM], [by[i]!, neckAt - drop], [0, from[i]! - drop]]; }, way) : null,
             end > 0 ? block(under, neckAt, wider) : null,
           ], floor, { depthMm: low - floor, plugMm });
           if (cut) return cut;
