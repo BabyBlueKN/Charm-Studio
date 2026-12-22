@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, naturalParts, planCuts, smoothOutline, triangleArea, withoutHoles, wrapped, type Engine, type Vec3 } from '../src';
+import { bestWayUp, colourCandidates, colourChanges, connect, loadEngine, naturalParts, planCuts, smoothOutline, triangleArea, withinRoom, withoutHoles, wrapped, type Engine, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -223,5 +223,26 @@ describe('areas round a corner', () => {
   it('leaves a flat area whole', () => {
     const b = box(), on = paintBy(b, (c) => Number(c[2] > 40 - 1e-3 && Math.abs(c[0] - 20) < 8));
     expect(wrapped(b, on, sizes)).toEqual([on]);
+  });
+});
+
+describe('withinRoom', () => {
+  const idea = (name: string, kind: 'limb' | 'colour' | 'plane', gainMm3: number, pair?: string, chosen = true) => ({ name, kind, gainMm3, chosen, ...(pair && { pair }) });
+  const names = (ideas: ReturnType<typeof idea>[], room: number): string[] => { const s = withinRoom(ideas, room); return ideas.filter((i) => s.has(i)).map((i) => i.name); };
+  const all = [idea('patch', 'colour', 9000), idea('left eye', 'colour', 400, 'eyes'), idea('right eye', 'colour', 400, 'eyes'), idea('belly', 'colour', 20000), idea('head', 'limb', -3000), idea('left leg', 'limb', 800, 'legs'), idea('right leg', 'limb', 700, 'legs'), idea('tail', 'limb', 100), idea('spare', 'colour', 90000, undefined, false)];
+
+  it('takes the limbs before a patch that seems to save more, then what saves most', () => {
+    expect(names(all, 4)).toEqual(['head', 'left leg', 'right leg', 'tail']);
+    expect(names(all, 5)).toEqual(['belly', 'head', 'left leg', 'right leg', 'tail']);
+    expect(names(all, 6)).toEqual(['patch', 'belly', 'head', 'left leg', 'right leg', 'tail']);
+  });
+  it('takes a pair both or neither, and gives the places it does not fit in to the next', () => {
+    expect(names(all, 1)).toEqual(['tail']);
+    expect(names(all, 7)).toEqual(['patch', 'belly', 'head', 'left leg', 'right leg', 'tail']);
+  });
+  it('takes all that pay when there is room, never one that does not, and none without room', () => {
+    expect(names(all, 8)).toEqual(all.filter((i) => i.chosen).map((i) => i.name));
+    expect(names(all, 0)).toEqual([]);
+    expect(names([idea('cut to fit', 'plane', Infinity)], 1)).toEqual(['cut to fit']);
   });
 });

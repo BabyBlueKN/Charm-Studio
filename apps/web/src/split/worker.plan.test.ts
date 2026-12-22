@@ -17,7 +17,7 @@ it('plans no more parts than "Parts, at most", counting only the parts the plan 
   await api.open('figure.obj', new TextEncoder().encode(obj).buffer as ArrayBuffer);
   api.settle(1, 0);
   expect(await api.check()).toMatchObject({ ready: true });
-  const taken = async (most: number): Promise<string[]> => (await api.plan('0', plate, most)).items.filter((i) => i.chosen).map((i) => i.name);
+  const planned = async (most: number) => (await api.plan('0', plate, most)).items, taken = async (most: number): Promise<string[]> => (await planned(most)).filter((i) => i.chosen).map((i) => i.name);
   const all = await taken(20);
   // The figure has more worth taking off than two: arms and legs at least.
   expect(all.length).toBeGreaterThan(2);
@@ -28,4 +28,9 @@ it('plans no more parts than "Parts, at most", counting only the parts the plan 
     expect(some.every((n) => all.includes(n))).toBe(true);
   }
   expect(await taken(all.length + 1)).toEqual(all);
+  // With room for the limbs alone, they are what is taken (CX-48).
+  const limbs = (await planned(20)).filter((i) => i.chosen && i.kind === 'limb').map((i) => i.name);
+  expect(limbs.length).toBeGreaterThan(3);
+  expect(limbs.length).toBeLessThan(all.length);
+  expect((await taken(limbs.length + 1)).sort()).toEqual(limbs.sort());
 }, 300_000);

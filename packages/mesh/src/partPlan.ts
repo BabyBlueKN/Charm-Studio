@@ -715,6 +715,25 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
   });
 }
 
+/**
+ * Of the ideas that pay, those that are made when only `room` parts may come off; a mirrored pair both or neither. Limbs first: a figure
+ * is made of them, and what one saves is no measure of that (a head saves support but has a long seam, so a patch on it can seem to save
+ * more). Then what saves most. A pair that does not fit leaves its places to what comes after it.
+ */
+export function withinRoom<T extends Pick<PartIdea, 'kind' | 'gainMm3' | 'pair' | 'chosen'>>(ideas: readonly T[], room: number): Set<T> {
+  const groups = new Map<string | T, T[]>(), taken = new Set<T>();
+  for (const i of ideas) if (i.chosen) groups.set(i.pair ?? i, [...(groups.get(i.pair ?? i) ?? []), i]);
+  const limb = (g: T[]): number => (g[0]!.kind === 'limb' ? 1 : 0);
+  // Not the difference: two that must be made have no end to what they save.
+  const order = [...groups.values()].sort((a, b) => limb(b) - limb(a) || (a[0]!.gainMm3 === b[0]!.gainMm3 ? 0 : a[0]!.gainMm3 < b[0]!.gainMm3 ? 1 : -1));
+  for (const g of order) {
+    if (g.length > room) continue;
+    for (const i of g) taken.add(i);
+    room -= g.length;
+  }
+  return taken;
+}
+
 /** The solid a limb takes: its own surface a little larger all round, cut flat at the joint. Null when it has too few points. */
 function roomOf(engine: Engine, part: Local, c: PartCandidate): Manifold | null {
   const points: Vec3[] = [], count = c.triangles.reduce((s, v) => s + v, 0), every = Math.max(1, Math.floor((count * 3) / POINTS)), { normal, point } = c.plane!, l = Math.hypot(...normal), nn = normal.map((v) => v / l) as Vec3;
