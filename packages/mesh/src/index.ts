@@ -25,7 +25,7 @@ export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes }
 export { CLEANUP, inlaysIn, cleanSplit, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf } from './limbs';
-export { limbAtColour, type LimbEdge, type LimbEdgeSizes } from './limbEdge';
+export { limbAtColour, limbLoop, type LimbEdge, type LimbEdgeSizes, type LimbLoop, type LimbLoopSizes } from './limbEdge';
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';

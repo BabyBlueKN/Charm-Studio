@@ -14,7 +14,7 @@ import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape'
 import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
-import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
+import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
 import { type CleanSplit, inlaysIn, painted, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
@@ -306,7 +306,7 @@ export interface PlanItemData {
    * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
    * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
    */
-  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell: the cut goes on outward through the groove the rim lies in. */ rim?: true };
+  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true };
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
   standsMm3?: number;
   turned?: boolean;
@@ -838,12 +838,13 @@ const api = {
         standsMm3: cut.lies ? cut.lies.supportMm3 : cut.supportMm3, turned: cut.turnDeg > 0 || Math.abs(cut.moveMm) > 1e-6,
         ...(cut.ring && { line: { offMm: cut.ring.offMm, farMm: cut.ring.farMm, beforeMm: cut.ring.offBefore } }), ...(cut.lies && { lies: { onFaceMm3: cut.supportMm3 } }),
       });
-      const flatPlane = cut ? cut.plane : l.plane, at = paint && near && E.kinds.includes(l.kind) ? limbAtColour(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, near) : null;
-      const loop = at && near ? edgeLoop(mesh, at.triangles, E, null, null, near) : null;
-      if (at && loop) {
-        const { way } = wayOffLoop(mesh, loop, at.triangles, l.plane.normal, E);
+      // A tail too (owner, 2026-12-21): where it goes in under the rim of a shell, so that it is a part of its own and the shell does
+      // not keep its root. One that lies against the shell has its edge in a groove, and is cut on outward through it as a rim is.
+      const flatPlane = cut ? cut.plane : l.plane, found = paint && near && E.kinds.includes(l.kind) ? limbLoop(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm, loop: E, grooveShare: E.grooveShare }, near) : null;
+      if (found) {
+        const { edge: at, loop, way } = found;
         stands.delete(triangles);
-        edges.set(at.triangles, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane });
+        edges.set(at.triangles, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane, ...(found.groove && { rim: true as const }) });
         at.triangles.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
         candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles: at.triangles, plane: across(loop.points, way), ...(pair && { pair }) });
         continue;

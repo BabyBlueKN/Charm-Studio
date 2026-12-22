@@ -7,11 +7,21 @@
  * on (the skin of a shoulder that runs on to the neck between two halves of a shell) it is closed off along the shortest line across,
  * found as the smallest cut between the joint and what lies out of reach, a line near the joint counting a little less than one far
  * from it. Only when most of the edge then lies along a change of colour is it a better place than the flat cut.
+ *
+ * A tail that comes out from under a shell is of the body's colour, and the rim of the shell lies over its root: there only the part
+ * of the edge under the rim lies at a change of colour, and the rest is the shortest line across the tail's own colour under it. That
+ * is still where the tail goes in, so less of a tail's edge has to lie along a change of colour (`tailColourShare`); cut flat further
+ * out instead, its root would stay on the shell.
+ *
+ * `limbLoop` gives the line to cut along and the way the limb comes off. A limb that lies against what it comes out of, a curled tail
+ * against the back of a shell, has its edge in a groove: its skin leans out over the line nearly all round, and a cut closed straight
+ * above the line would go through the limb itself. Such a limb is cut on outward through the groove, as the rim of a shell is.
  */
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
-import type { TriMesh } from './types';
+import type { TriMesh, Vec3 } from './types';
 import type { Limb } from './limbs';
+import { edgeLoop, wayOffLoop, type EdgeLoop, type EdgeLoopSizes } from './edgeLoop';
 import { smoothOutline, withoutHoles } from './partPlan';
 
 export interface LimbEdgeSizes {
@@ -25,6 +35,40 @@ export interface LimbEdgeSizes {
   farther: number;
   /** Teeth in the edge smaller than this are smoothed away, mm. */
   outlineMm: number;
+}
+
+export interface LimbLoopSizes extends LimbEdgeSizes {
+  /** Of the edge of a tail at least this share lies along a change of colour, in place of `leastColourShare`: the rim of a shell lies over a part of its root only. */
+  tailColourShare: number;
+  /** The line that is made of the edge. */
+  loop: EdgeLoopSizes;
+  /** A limb whose skin leans out over more than this share of the line lies in a groove there, and is cut on outward through it. */
+  grooveShare: number;
+}
+
+export interface LimbLoop {
+  /** The limb with what of the body comes off with it. */
+  edge: LimbEdge;
+  /** The line to cut along, round the limb where it goes in. */
+  loop: EdgeLoop;
+  /** The way the limb comes off: its flat floor lies across it. */
+  way: Vec3;
+  /** How much of the line the skin of the limb leans out over, 0 to 1. */
+  awayShare: number;
+  /** The line lies in a groove between the limb and what it lies against: the cut goes on outward through it, in place of a collar and a lid over the line. */
+  groove: boolean;
+}
+
+/**
+ * Where a limb is cut off along the edge of the colour it goes into: the line, the way it comes off, and whether through a groove.
+ * Null when it has no such edge, or the edge gives no line; the limb is then cut flat.
+ */
+export function limbLoop(mesh: TriMesh, paint: Uint8Array, limb: Pick<Limb, 'kind' | 'triangles' | 'plane' | 'neckMm2'>, sizes: LimbLoopSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): LimbLoop | null {
+  const edge = limbAtColour(mesh, paint, limb, limb.kind === 'tail' ? { ...sizes, leastColourShare: Math.min(sizes.leastColourShare, sizes.tailColourShare) } : sizes, near);
+  const loop = edge && edgeLoop(mesh, edge.triangles, sizes.loop, null, null, near);
+  if (!edge || !loop) return null;
+  const { way, awayShare } = wayOffLoop(mesh, loop, edge.triangles, limb.plane.normal, sizes.loop);
+  return { edge, loop, way, awayShare, groove: awayShare > sizes.grooveShare };
 }
 
 export interface LimbEdge {
