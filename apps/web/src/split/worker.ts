@@ -96,8 +96,9 @@ let engine: Promise<Engine> | null = null;
 let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
 let pegging: { end(): void } | null = null;
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
-const byIndex = (keys: string[], { shape, joints = {} }: { shape?: PegShape; joints?: Record<string, PegOverride> }): { shape?: PegShape; joints: [number, number, PegOverride][] } => ({
+const byIndex = (keys: string[], { shape, joints = {}, layout }: { shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number }): { shape?: PegShape; joints: [number, number, PegOverride][]; layout?: number } => ({
   ...(shape && { shape }),
+  ...(layout !== undefined && { layout }),
   joints: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number, PegOverride][] => { const o = joints[jointKey(a, b)]; return o ? [[i, i + 1 + k, o]] : []; })),
 });
 function dropPegs(): void {
@@ -827,7 +828,7 @@ const api = {
   },
 
   /** Finds and makes the pegs between parts (with a gap) and the rooms inside, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
-  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[], seated: string[] = [], hand: { shape?: PegShape; joints?: Record<string, PegOverride> } = {}): Promise<PegData | null> {
+  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[], seated: string[] = [], hand: { shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number } = {}): Promise<PegData | null> {
     dropPegs();
     const list = keys.map(part), worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'pegs' });
     let end!: () => void, fails!: (e: Error) => void;

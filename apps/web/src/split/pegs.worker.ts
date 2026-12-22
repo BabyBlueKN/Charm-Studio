@@ -8,9 +8,9 @@ type Mesh = TriMesh & { source: Int32Array };
 export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[] }
 const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
-  async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: { shape?: PegShape; joints: [number, number, PegOverride][] } = { joints: [] }): Promise<Finished> {
+  async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: { shape?: PegShape; joints: [number, number, PegOverride][]; layout?: number } = { joints: [] }): Promise<Finished> {
     const chosen = (a: number, b: number): PegOverride | undefined => hand.joints.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2];
-    const engine = await loadEngine(wasmUrl), { parts: holed, joints } = pegs ? pegParts(engine, given, pegs, seated, { ...(hand.shape && { shape: hand.shape }), joints: chosen }) : { parts: given, joints: [] };
+    const engine = await loadEngine(wasmUrl), { parts: holed, joints } = pegs ? pegParts(engine, given, pegs, seated, { ...(hand.shape && { shape: hand.shape }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: chosen }) : { parts: given, joints: [] };
     // One part that cannot be made hollow does not stop the others.
     const made = holed.map((p, i) => {
       try {

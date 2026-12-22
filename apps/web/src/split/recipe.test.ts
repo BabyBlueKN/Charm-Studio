@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CLEANUP as CLEANUP_OF_MESH } from '@charm-studio/mesh';
-import { CLEANUP, cleanAsk, hollowOf, defaultRecipe, jointKey, madeOf, madeOtherwise, reach, readRecipe, sameMade, sizeFromFile, splitStep, type CutStep } from './recipe';
+import { CLEANUP as CLEANUP_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
+import { CLEANUP, cleanAsk, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, sameMade, sizeFromFile, splitStep, type CutStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -23,7 +23,7 @@ describe('first size of a model', () => {
 it('reads back a recipe, and refuses one it does not understand', () => {
   const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null }, r = { version: 1, tallMm: 100, turns: 1, cuts: [cut, { ...cut, part: '0.1', at: [{ centre: [1, 2, 3], areaMm2: 4, reachMm: 2 }] }], names: { '0.1': 'Head' } };
   expect(readRecipe(structuredClone(r))).toEqual(r);
-  for (const bad of [null, {}, { ...r, version: 2 }, { ...r, tallMm: 0 }, { ...r, cuts: 'x' }, { ...r, cuts: [cut, { part: '0.1' }, cut] }, { ...r, cuts: [{ ...cut, at: [[1, 2, 3]] }] }]) expect(readRecipe(bad)).toBeNull();
+  for (const bad of [null, {}, { ...r, version: 3 }, { ...r, tallMm: 0 }, { ...r, cuts: 'x' }, { ...r, cuts: [cut, { part: '0.1' }, cut] }, { ...r, cuts: [{ ...cut, at: [[1, 2, 3]] }] }]) expect(readRecipe(bad)).toBeNull();
 });
 
 it('reads back an object that was split off, beside straight cuts', () => {
@@ -286,4 +286,23 @@ it('keeps only the connector sizes a divide names, each of its own kind, and rea
   expect(read.cuts[0]!.divide.sizes).toEqual(sizes);
   // An Enhance saved with three steps is read even with other settings now.
   expect(readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', enhance: { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, fits: 5, levels: 2 } }], names: {} })).not.toBeNull();
+});
+
+// Lead review of CX-37, finding 2: a version that keeps only `on` and `gapMm` of the pegs would drop what was chosen by hand and lay the
+// pegs out otherwise without a word. Such a recipe is version 2, which that version refuses; one without a layout is laid out as before.
+it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, and reads a recipe of before with the layout of before', () => {
+  expect(PEG_LAYOUT).toBe(PEG_LAYOUT_OF_MESH);
+  expect(recipeVersion(undefined)).toBe(1);
+  expect(recipeVersion({ on: true, gapMm: 0.15 })).toBe(1);
+  expect(recipeVersion({ on: false, gapMm: 0.15, layout: 2 })).toBe(1);
+  expect(recipeVersion({ on: true, gapMm: 0.15, layout: 1 })).toBe(1);
+  expect(recipeVersion({ on: true, gapMm: 0.15, layout: 2 })).toBe(2);
+  expect(recipeVersion({ on: false, gapMm: 0.15, shape: 'round' })).toBe(2);
+  expect(recipeVersion({ on: false, gapMm: 0.15, joints: { 'a|b': { mode: 'off' } } })).toBe(2);
+  const r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15, layout: 2, shape: 'hex', joints: { 'a|b': { widthMm: 8 } } } };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  const before = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.15 } };
+  expect(readRecipe(structuredClone(before))).toEqual(before);
+  for (const layout of [0, 3, 1.5, '2']) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toBeNull();
+  expect(readRecipe({ ...r, version: 3 })).toBeNull();
 });

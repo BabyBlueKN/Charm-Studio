@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, joinsOf, loadEngine, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
+import { checkMesh, connect, cutAtPlane, joinsOf, loadEngine, PEG_LAYOUT, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
 const sizes = splitterDefaults.pegs;
@@ -136,6 +136,21 @@ describe('pegs', () => {
     apartInside(parts, all);
     expect(seated.joints.filter((j) => j.parts.includes(2)).every((j) => j.why === 'seated' && !j.pegs.length)).toBe(true);
     expect(ring(seated)).toBe(1);
+  });
+  // Lead review of CX-37, finding 2: the large peg and pegs in rings changed the pegs of every model kept before, with nothing to say so.
+  it('lays out pegs as before for a model kept before layout 2: small pegs on a flat face, none in a ring that holds', () => {
+    expect(PEG_LAYOUT).toBe(2);
+    const flat = halves(engine.Manifold.cube([40, 20, 40], true), 2), before = pegParts(engine, flat, sizes, [], { layout: 1 }), now = pegParts(engine, flat, sizes, [], { layout: 2 });
+    // As `small` gives them, the pegs of before.
+    expect(before.joints[0]!.pegs.map((p) => p.widthMm)).toEqual(pegged(flat, small).joints[0]!.pegs.map((p) => p.widthMm));
+    expect(before.joints[0]!.pegs).toHaveLength(2);
+    expect(now.joints[0]!.pegs).toHaveLength(1);
+    expect(now.joints[0]!.pegs[0]!.widthMm).toBeGreaterThan(6);
+    const [main, slab] = halves(engine.Manifold.cube([40, 40, 60], true), 10, [-1, 0, 0]), ring = [...cutAll([main!], [0, 0, 1], [0, 0, 0]), slab!];
+    const old = pegParts(engine, ring, sizes, [], { layout: 1 });
+    expect(old.joints.filter((j) => j.pegs.length)).toHaveLength(2);
+    expect(old.joints.filter((j) => j.why === 'held' || j.why === 'lock')).toHaveLength(1);
+    expect(pegParts(engine, ring, sizes).joints.filter((j) => j.pegs.length)).toHaveLength(3);
   });
   it('keeps holes apart that come from both sides of a slice', () => {
     for (const thick of [12, 15]) {
