@@ -46,8 +46,8 @@ function stripe(half: number): Local {
 }
 
 /** The mesh with a hair 1 mm long and, if not said otherwise, 0.03 to 0.012 mm wide on some of its triangles, or, with `wideMm`, a flat triangle so wide in the middle of them. */
-function hairy(m: Local, on: readonly number[], wideMm?: number, from = 0.03, to: number | ((t: number) => number) = 0.012): Local {
-  const p = [...m.positions], x: number[] = [], RINGS = wideMm ? 0 : 20;
+function hairy(m: Local, on: readonly number[], wideMm?: number, from = 0.03, to: number | ((t: number) => number) = 0.012, rings = 20): Local {
+  const p = [...m.positions], x: number[] = [], RINGS = wideMm ? 0 : rings;
   for (let t = 0; t < m.source.length; t++) {
     const own = [...m.indices.subarray(3 * t, 3 * t + 3)];
     if (!on.includes(t)) {
@@ -164,6 +164,21 @@ describe('Make lighter', () => {
     expect(r.after).toBeLessThan(0.3 * r.before);
     expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 2, issues: [] });
     expect(Math.max(off(m, r.mesh!), off(r.mesh!, m))).toBeLessThanOrEqual(0.02);
+  });
+
+  it('leaves a hair with a narrow foot alone, instead of letting it come loose', () => {
+    // Thin at the foot, wide above it: the library takes the foot away and the rest is a piece of its own.
+    const m = hairy(connect(sphere(30, 100)), [21000], undefined, 0.002, 0.03, 6), r = lighten(engine, m, null, sizes);
+    expect(r.tries.some((t) => t.failed === 'faults' && t.places > 0)).toBe(true);
+    expect(r.toleranceMm).toBe(0.02);
+    expect(r.after).toBeLessThan(0.7 * r.before);
+    expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 1, issues: [] });
+  });
+
+  it('refuses a model that is not sound at the first try', () => {
+    const r = lighten(engine, connect(join(sphere(10, 40), sphere(10, 40, [8, 0, 0]))), null, sizes);
+    expect(r).toMatchObject({ mesh: null, reason: 'unsafe' });
+    expect(r.tries).toHaveLength(1);
   });
 
   it('puts a triangle back where the library made two points of one', () => {
