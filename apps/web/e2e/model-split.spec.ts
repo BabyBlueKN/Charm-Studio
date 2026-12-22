@@ -1496,3 +1496,68 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await page.mouse.up();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 30_000 });
 });
+
+test('a split by colour is reviewed before it is made: a colour left on the body, two colours joined as one part', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  const parts = page.getByTestId('model-part'), rows = page.getByTestId('colour-part');
+  await page.getByTestId('auto-colour').click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('the body');
+  // Left on the body: only the other colour is cut off. The button says what a press does, with the colour in words, and never
+  // claims a pressed state that says the opposite.
+  const leave = page.getByTestId('colour-leave').nth(1);
+  await expect(leave).toHaveAccessibleName(/^Leave Part 3, (red|green), on the body$/);
+  await expect(leave).toHaveText('Leave on body');
+  await expect(leave).not.toHaveAttribute('aria-pressed', /.*/);
+  await leave.click();
+  await expect(rows.nth(2)).toContainText('stays on the body');
+  await expect(leave).toHaveAccessibleName(/^Cut off Part 3, (red|green), after all$/);
+  await expect(leave).toHaveText('Cut off');
+  await expect(leave).not.toHaveAttribute('aria-pressed', /.*/);
+  await expect(page.getByTestId('colour-pick').nth(0)).toHaveAccessibleName(/^Choose Part 2, (red|green), to join$/);
+  await expect(page.getByTestId('colour-pick').nth(1)).toBeDisabled();
+  await fits(page);
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(2, { timeout: 60_000 });
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(0);
+  // Joined: both colours come off as one part, and can be split apart again before anything is cut.
+  await page.getByTestId('auto-colour').click();
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('colour-join')).toBeDisabled();
+  for (const i of [0, 1]) await page.getByTestId('colour-pick').nth(i).check();
+  await page.getByTestId('colour-join').click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('Parts 2 and 3, as one');
+  // The keyboard goes on at the part that was made, not at a button that is off now.
+  await expect(page.getByTestId('colour-pick').nth(0)).toBeFocused();
+  await page.getByTestId('colour-pick').nth(0).check();
+  await page.getByTestId('colour-split').click();
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('colour-pick').nth(0)).toBeFocused();
+  // The tick of the joined part does not stay on one of its colours.
+  for (const i of [0, 1]) await expect(page.getByTestId('colour-pick').nth(i)).not.toBeChecked();
+  for (const i of [0, 1]) await page.getByTestId('colour-pick').nth(i).check();
+  await page.getByTestId('colour-join').click();
+  await fits(page);
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(2, { timeout: 60_000 });
+  // Every colour left on the body: there is nothing to make.
+  await page.getByTestId('undo').click();
+  await page.getByTestId('auto-colour').click();
+  // Joined, left on the body, then split apart: both stay on the body. Their ticks are off, so the keyboard goes on at the first
+  // one's button to cut it off after all, not at a tick that cannot be used.
+  for (const i of [0, 1]) await page.getByTestId('colour-pick').nth(i).check();
+  await page.getByTestId('colour-join').click();
+  await page.getByTestId('colour-leave').click();
+  await page.getByTestId('colour-split').click();
+  await expect(rows).toHaveCount(3);
+  for (const i of [1, 2]) await expect(rows.nth(i)).toContainText('stays on the body');
+  for (const i of [0, 1]) await expect(page.getByTestId('colour-pick').nth(i)).toBeDisabled();
+  await expect(page.getByTestId('colour-leave').nth(0)).toBeFocused();
+  await expect(page.getByTestId('colour-leave').nth(0)).toBeEnabled();
+  await expect(page.getByTestId('colour-leave').nth(0)).toHaveAccessibleName(/^Cut off Part 2, (red|green), after all$/);
+  await expect(page.getByTestId('make-colours')).toBeDisabled();
+});
