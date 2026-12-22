@@ -489,16 +489,17 @@ interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm
  * with `exact` it lies across `toward` itself, so that a piece can be made to stand another way. Throws instead of giving parts that
  * fail a check. Where the loop goes across the face of an earlier cut (triangles of `mesh` whose `source` is negative), it need not lie
  * on it: how far the seam lies from the loop is only measured on the skin. With `groove` the cut goes on outward from the loop through
- * the groove it lies in, in place of the collar and the lid: for the rim of a shell. `corners`: which points of the loop are corners, that
- * the cut keeps; without them it follows the loop in even steps all round, and a corner may fall between two.
+ * the groove it lies in, in place of the collar and the lid: for the rim of a shell. `byHand`: of a loop
+ * drawn by hand, which of its points are corners, that the cut keeps, and the way across it, for the floor; without it the cut follows
+ * the loop in even steps all round, where a corner may fall between two, and the floor lies across the plane the loop is nearest to.
  */
-export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, corners: readonly number[] = []): CurveCut {
+export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, byHand: { corners: readonly number[]; across: Vec3 } | null = null): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
   if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
-  const kept = corners.map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0), points = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
+  const kept = (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0), points = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
   if (toward && !(Math.hypot(...toward) > 0)) throw new MeshError('bad-pick', 'The way the piece comes off has no direction.');
   // The face of an earlier cut is no skin: a loop may go across it (the hollow a limb sat in, on the rim of a shell), and no seam is seen there.
-  const model = connect(mesh), shown = (triangle: number): boolean => model.source[triangle]! >= 0, normal = toward && exact ? unit(toward) : unit(planeOf(points).plane.normal);
+  const model = connect(mesh), shown = (triangle: number): boolean => model.source[triangle]! >= 0, normal = toward && exact ? unit(toward) : unit(byHand?.across ?? planeOf(points).plane.normal);
   return withSolids((own) => {
     const { originalId, bodies } = prepare(engine, model, own);
     // The body the loop lies on: the one whose skin is nearest to it.

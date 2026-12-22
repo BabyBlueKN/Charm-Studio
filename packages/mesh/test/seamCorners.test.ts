@@ -99,6 +99,36 @@ describe('corners of a seam drawn dot by dot', () => {
     expect(Math.abs(turnAt(twice, C, UP) - 90)).toBeLessThan(1);
   });
 
+  it('cuts a thin ear across where a loop is drawn like an arch over it, not along the ear', () => {
+    const M = engine.Manifold;
+    for (const [thick, top] of [[3, 27.5], [4, 28.5], [4, 29], [5, 30]] as const) {
+      const head = meshed(M.union([M.sphere(20, 96).refineToLength(2), M.sphere(1, 96).scale([9, thick / 2, 14]).refineToLength(2).translate([0, 0, 26])])), skin = seamSkin(head, NO_GROOVE);
+      const on = (x: number, z: number, side: 1 | -1): Vec3 => [x, side * (thick / 2) * Math.sqrt(1 - (x / 9) ** 2 - ((z - 26) / 14) ** 2), z];
+      const seam = seamThrough(skin, [on(-5, 24, 1), on(0, top, 1), on(5, 24, 1), on(5, 24, -1), on(0, top, -1), on(-5, 24, -1)], true, NO_GROOVE);
+      expect(Math.abs(seam.plane!.normal[2]), `${thick} mm, ${top}`).toBeGreaterThan(0.9);
+      const cut = cutAlongLoop(engine, head, seam.points, undefined, undefined, false, null, { corners: seam.corners, across: seam.plane!.normal });
+      expect(cut.gates.passed).toBe(true);
+      expect(cut.plane.normal[2]).toBeGreaterThan(0.9);
+      expect(cut.parts[0].volumeMm3).toBeLessThan(cut.parts[1].volumeMm3 / 10);
+    }
+  }, 60_000);
+
+  it('ends on a damaged skin, and makes no loop of fewer than three places', () => {
+    const ball = sphere(12, 48);
+    for (const every of [100_000, 20]) {
+      const x = ball.indices.slice();
+      for (let t = 7; t < x.length / 3; t += every) [x[3 * t], x[3 * t + 1]] = [x[3 * t + 1]!, x[3 * t]!];
+      const skin = seamSkin({ ...ball, indices: x }, NO_GROOVE), at = (i: number): Vec3 => { const a = i * 2.4, z = 11 * Math.sin(i * 1.7), r = Math.sqrt(144 - z * z); return [r * Math.cos(a), r * Math.sin(a), z]; };
+      for (let i = 0; i < 40; i++) expect(seamThrough(skin, [at(i), at(i + 1), at(i + 2)], true, NO_GROOVE).points.flat().every(Number.isFinite)).toBe(true);
+    }
+    const skin = seamSkin(ball, NO_GROOVE), a: Vec3 = [12, 0, 0], b: Vec3 = [0, 12, 0];
+    for (const dots of [[a, b, b], [a, b, a], [a, a, b, b], [a, a, a]]) {
+      const seam = seamThrough(skin, dots, true, NO_GROOVE);
+      expect([seam.closed, seam.flat]).toEqual([false, false]);
+      for (const q of seam.points) expect(skin.tree.nearest(...q)).toBeLessThan(0.1);
+    }
+  });
+
   it('leaves the line of a cut kept before as it was', () => {
     const skin = seamSkin(plate()), old = seamThrough(skin, bent(90, 20), false, { ...SEAM_SIZES, cornerDeg: 0 });
     expect(old.corners).toEqual([]);
@@ -110,7 +140,7 @@ describe('corners of a seam drawn dot by dot', () => {
     const skin = seamSkin(post, NO_GROOVE), dots = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), i % 2 ? 38 : 48]);
     const seam = seamThrough(skin, dots, true, NO_GROOVE);
     expect(seam.corners).toHaveLength(6);
-    const cut = cutAlongLoop(engine, post, seam.points, undefined, undefined, false, null, seam.corners);
+    const cut = cutAlongLoop(engine, post, seam.points, undefined, undefined, false, null, { corners: seam.corners, across: seam.plane!.normal });
     expect(cut.gates.passed).toBe(true);
     // The cut face reaches the skin at each corner itself.
     const { positions: p, indices: x, source } = cut.parts[0].mesh;

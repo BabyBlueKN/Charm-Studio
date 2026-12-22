@@ -721,7 +721,7 @@ const api = {
   async seamCut(key: string, dots: Vec3[], groove: boolean, corners: boolean, toward?: Vec3): Promise<SeamCutData> {
     const engine = await ready(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }), ...(corners ? {} : { cornerDeg: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, true, sizes);
     if (!seam.closed) throw new Error('Close the loop first: it needs at least three dots.');
-    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, toward, false, null, seam.corners);
+    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, toward, false, null, corners && seam.plane ? { corners: seam.corners, across: seam.plane.normal } : null);
     dropCutter();
     const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
       const name = `${key}.${i + 1}`;
