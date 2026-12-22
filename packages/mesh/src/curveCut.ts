@@ -162,6 +162,18 @@ const STEEPEST = 0.02;
 const LEAST_STEPS = 64;
 /** What is left over smaller than this is no part, mm3. */
 const CRUMB_MM3 = 1e-3;
+/**
+ * A speck of the rest that hangs on nothing once the recess is made deeper and wider: smaller than a printer can lay down, it is left
+ * away. (Squirtle's left arm was cut flat for one of 0.0014 mm3.) A cut with a larger speck was refused, never kept, so none is made otherwise.
+ */
+const SPECK_MM3 = 0.05;
+/** Of the flat floor, the share that may differ from that of the tool: none but for rounding. */
+const FLOOR_OFF = 1e-3;
+/**
+ * The same for the rim of a shell, tried only when the cut cannot be made with a whole floor: a part cut off before it may have left a small
+ * hole there (the pocket round the root of a tail, 0.2 % of the floor of Squirtle's shell). Such a cut was refused before, never kept.
+ */
+const RIM_FLOOR_OFF = 0.01;
 /** Corners round a cone. */
 const ROUND = 48;
 /** The room of the recess reaches this far into where the piece is, so that no face of it lies in a face of the cut, mm. */
@@ -520,7 +532,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     const opens = groove ? opensAt(home.part, points, groove.bandMm, shown) : [], middle: Vec3 = [0, 0, 0];
     for (const q of points) for (let k = 0; k < 3; k++) middle[k]! += q[k]! / points.length;
     const topOf = (way: Vec3): number => { const p = home.part.positions; let most = -Infinity; for (let i = 0; i < p.length; i += 3) most = Math.max(most, (p[i]! - middle[0]) * way[0] + (p[i + 1]! - middle[1]) * way[1] + (p[i + 2]! - middle[2]) * way[2]); return most; };
-    const attemptAs = (way: Vec3, even: boolean): Tried | null => {
+    const attemptAs = (way: Vec3, even: boolean, floorOff = FLOOR_OFF): Tried | null => {
       try {
         const tool = toolFor(engine, own, points, way, sizes, even, groove && { opens, sizes: groove, topMm: topOf(way) }), floored = (m: Manifold): boolean => left(m, tool).floorMm2 > 0;
         const [inside, outside] = home.solid().split(tool.solid).map(own) as [Manifold, Manifold];
@@ -541,7 +553,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
         // On both the floor is whole, and nothing of the lid is left but where it cut the skin at the loop.
         for (const s of [taken, rest]) {
           const l = left(s, tool, points);
-          if (!(Math.abs(l.floorMm2 - tool.floorMm2) <= 1e-3 * tool.floorMm2)) throw thin;
+          if (!(Math.abs(l.floorMm2 - tool.floorMm2) <= floorOff * tool.floorMm2)) throw thin;
           if (l.lidFarMm > sizes.nearMm) throw joint;
         }
         // The seam is the loop that was drawn.
@@ -563,6 +575,8 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
       const other = attempt(first.map((q) => -q) as Vec3);
       if (other && (!best || volume(other.piece) < volume(best.piece))) best = other;
     }
+    // The steeper wall first: it reaches less far, so it opens less of the floor.
+    if (!best && groove) best = attemptAs(first, false, RIM_FLOOR_OFF) ?? attemptAs(first, true, RIM_FLOOR_OFF);
     if (!best) throw why.first ?? new MeshError('cut-failed', 'This loop could not be cut.');
 
     // The foot: what the rest has inside the hull of its points that is joined to the piece. Only when the piece is one piece with it
@@ -606,7 +620,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
       const gates = checkCut(model, [tried.piece, concat([read(tried.rest, originalId), ...others])], null, false);
       if (!gates.passed) return { gates, recess: null, room: false };
       const plug = tried.tool.room(), room = tried !== cur && pocket ? (plug ? own(engine.Manifold.union([plug, pocket])) : pocket) : plug, kept = room ? pieces(own(tried.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [tried.rest];
-      const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > CRUMB_MM3) ? read(kept[0]!, originalId) : null;
+      const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > SPECK_MM3) ? read(kept[0]!, originalId) : null;
       return { gates, recess: recess && (!room || checkMesh(engine, recess).ready) ? recess : null, room: !!room };
     };
     let done = finish(best);
