@@ -289,6 +289,13 @@ export const splitterDefaults = {
    * NOT TESTED in print.
    */
   inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4, /** The plan suggests an inlay for what rises and falls by less than this times the size of its face. */ flat: 0.5 },
+  /**
+   * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
+   * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
+   * straight back by the first of `deepsMm` that the body has room for. The finer waves of the outline fade (`waves`), the plug is
+   * `leastMm` wide at least and begins `faceMm` under the lowest skin. Room as for `inlay`. NOT TESTED in print.
+   */
+  inlayPlug: { shares: [0.7, 0.8, 0.88] as readonly number[], deepsMm: [1.5, 1] as readonly number[], waves: 2.5, leastMm: 2, faceMm: 0.8 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */

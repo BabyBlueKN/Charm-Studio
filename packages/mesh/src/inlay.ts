@@ -9,6 +9,10 @@
  * under the back of the plug, and its slant and its upright walls stand back from those of the plug by the gap, as the hole of a
  * tapered seat does (`seatOf`). So the first layer of the back, which spreads on the plate, has room under it and beside it, and
  * cannot hold the face of the plug out of the surface. Only along the edge at the surface the two touch, so that no gap shows.
+ *
+ * With `PlugSizes` (cleanup 6, owner, 2026-12-21) the thing narrows first, from its outline at the surface at 45 degrees or steeper to
+ * a smaller, rounded outline, and goes straight back from there: a plug with a flat end, on which it prints face up, nothing hanging
+ * over. The hole follows it, deeper and wider by the same room. Where there is no place for that, it is cut as above.
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
@@ -37,7 +41,18 @@ export interface InlaySizes {
   /** The plug is at most this many times as high as its face is wide: what stands out further is no plug. */
   mostHigh: number;
 }
+/** A plug behind what is cut out (cleanup 6). */
+export interface PlugSizes {
+  /** How wide the plug is, as a share of the outline, and how far it goes straight back, mm: tried from the first to the last. */
+  shares: readonly number[]; deepsMm: readonly number[];
+  /** How round it is made: the waves of the outline fade the more of them go round it, those of about this number to a third. */
+  waves: number;
+  /** At least so wide, mm; and the plug starts at least this far under the lowest skin, mm. */
+  leastMm: number; faceMm: number;
+}
 export interface InlayCut extends ObjectCut {
+  /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
+  plugMm?: number;
   /** The way out of the body: the plug prints with this up. */
   way: Vec3;
   /** Its flat back, mm2; how far that lies behind the lowest point of the face, mm; and the share of the outline's area that the back has. */
@@ -64,6 +79,21 @@ function upTo(section: [number, number][], top: number): [number, number][] {
   return out.length < 3 ? [] : out;
 }
 
+/** The outline made smaller and rounder about its middle, point for point: a sum of waves round it, of which the finer ones fade. */
+function rounded(ring: readonly Vec3[], share: number, waves: number): [number, number][] {
+  const n = ring.length, most = Math.min(8, Math.floor(n / 3)), out = ring.map((): [number, number] => [0, 0]);
+  for (let k = -most; k <= most; k++) {
+    let re = 0, im = 0;
+    ring.forEach(([a, b], i) => { const t = (-2 * Math.PI * k * i) / n, c = Math.cos(t), s = Math.sin(t); re += (a * c - b * s) / n; im += (a * s + b * c) / n; });
+    // Its place as it is, its width and its length by the share alone.
+    const keep = k === 0 ? 1 : share * Math.exp(-(((Math.abs(k) - 1) / waves) ** 2));
+    out.forEach((q, i) => { const t = (2 * Math.PI * k * i) / n, c = Math.cos(t), s = Math.sin(t); q[0] += keep * (re * c - im * s); q[1] += keep * (re * s + im * c); });
+  }
+  return out;
+}
+
+/** The way an outline runs is taken this far to both sides for a plug, mm. */
+const KINK_MM = 2;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The longest edge of what is chosen, as corners of the model in order. Null when it has none. */
@@ -98,7 +128,7 @@ function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): V
  * way, or stands out too far), when the body has no room behind it, or when a part would fail its checks: then nothing is cut.
  * `chosen`: 1 for each triangle of `mesh` that the plug is to have.
  */
-export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes): InlayCut {
+export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null): InlayCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), { positions: p, indices: x } = model;
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
@@ -153,8 +183,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       // Never less room under the back than beside it.
       const gap = sizes.gapMm > 0 ? sizes.gapMm + CHORD_MM : 0, end = Math.max(sizes.endGapMm, sizes.gapMm, 0);
       // Pieces between one point of the outline and the next, each a hull of two sections given as (how far in from the outline, how high).
-      const swept = (profile: (i: number) => [number, number][]): Manifold | null => {
-        const pieces: Manifold[] = [], at = (i: number): Vec3[] => profile(i).map(([by, h]) => world(ring[i]![0] + by * into[i]![0], ring[i]![1] + by * into[i]![1], h));
+      const swept = (profile: (i: number) => [number, number][], way: readonly [number, number][] = into): Manifold | null => {
+        const pieces: Manifold[] = [], at = (i: number): Vec3[] => profile(i).map(([by, h]) => world(ring[i]![0] + by * way[i]![0], ring[i]![1] + by * way[i]![1], h));
         for (let i = 0; i < count; i++) {
           const a = at(i), b = at((i + 1) % count);
           if (!a.length || !b.length) continue;
@@ -171,6 +201,67 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       const has = (m: Local): number => { let n = 0; for (const s of m.source) if (s >= 0 && mine[s]) n++; return n; };
       const home = bodies.map((b, i) => ({ i, n: has(b.part) })).sort((a, b) => b.n - a.n)[0]!.i, whole = bodies[home]!.solid();
       let last: MeshError = new MeshError('too-deep', 'The body has no room behind what was chosen for a plug.');
+      /** The two parts for a shape to take out, and the room its hole has beside it; null when that does not come out sound. */
+      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number }): InlayCut | null => {
+        const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
+        if (!taken.length || !has(taken[0]!.mesh)) return null;
+        const piece = taken[0]!, rest = own(whole.subtract(piece.solid)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).filter((q) => q.mesh.indices.length).sort((a, b) => volume(b.mesh) - volume(a.mesh));
+        if (!rest.length) return null;
+        const others = bodies.filter((_, i) => i !== home).map((o) => o.part);
+        // First as the two fit exactly, which is checked like any cut; then the hole is made deeper than the plug, and wider beside its walls.
+        const exact = [{ mesh: piece.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...rest.slice(1).map((q) => ({ mesh: q.mesh, chosen: false }))];
+        const gates = checkCut(model, exact.map((q) => q.mesh), null, false);
+        if (!gates.passed) {
+          last = new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}).`);
+          return null;
+        }
+        const rooms = roomBeside().filter((m): m is Manifold => !!m), room = rooms.length ? own(engine.Manifold.union(rooms)) : null;
+        const body = room ? read(own(rest[0]!.solid.subtract(room)), originalId) : rest[0]!.mesh;
+        if (room && !checkMesh(engine, body).ready) {
+          last = new MeshError('cut-failed', 'The hole for the plug did not pass its checks.');
+          return null;
+        }
+        exact[1] = { mesh: concat([body, ...others]), chosen: false };
+        let areaMm2 = 0;
+        const q = piece.mesh;
+        for (let t = 0; t < q.source.length; t++) if (q.source[t]! < 0 && [0, 1, 2].every((k) => { const i = 3 * q.indices[3 * t + k]!; return Math.abs(q.positions[i]! * w[0] + q.positions[i + 1]! * w[1] + q.positions[i + 2]! * w[2] - floor) < 0.01; })) areaMm2 += triangleArea(q.positions, q.indices, t);
+        const source = mesh.source;
+        return {
+          parts: exact.map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
+          gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
+        };
+      };
+      // The way in as the outline runs over a longer stretch: one small tooth in it, as eyes of real models have, does not turn it round.
+      const wide = Math.max(1, Math.round(KINK_MM / sizes.stepMm)), inward = ring.map((_, i): [number, number] => {
+        const a = ring[(i + count - wide) % count]!, b = ring[(i + wide) % count]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        return [-dy / l, dx / l];
+      });
+      // First with a plug behind it: narrower ones before wider ones, longer ones before shorter ones.
+      for (const share of plug?.shares ?? []) {
+        const neck = rounded(ring, share, plug!.waves), by = neck.map((q, i) => Math.hypot(q[0] - ring[i]![0], q[1] - ring[i]![1])), way = neck.map((q, i): [number, number] => [(q[0] - ring[i]![0]) / (by[i]! || 1), (q[1] - ring[i]![1]) / (by[i]! || 1)]);
+        // How far in it goes square to the outline: a plug that does not lie well inside it is none.
+        const square = neck.map((q, i) => (q[0] - ring[i]![0]) * inward[i]![0] + (q[1] - ring[i]![1]) * inward[i]![1]);
+        const round = new engine.CrossSection([neck]), well = outline.offset(-0.2, 'Round'), wider = round.offset(gap, 'Round'), thin = round.offset(-plug!.leastMm / 2, 'Round');
+        sections.push(round, well, wider, thin);
+        const outside = round.subtract(well);
+        sections.push(outside);
+        if (Math.min(...square) < 0.15 || outside.area() > 1e-3 || thin.isEmpty() || round.numContour() !== 1) continue;
+        // Where the slope begins at each point, just under the strip where the two touch; and where it ends, all round at one height: 45 degrees or steeper.
+        const from = ring.map((q) => q[2] - sizes.ledgeMm), neckAt = Math.min(low - plug!.faceMm, ...from.map((h, i) => h - by[i]!));
+        for (const plugMm of plug!.deepsMm) {
+          const floor = neckAt - plugMm, under = floor - end, behind = block(under - sizes.behindMm, neckAt, wider);
+          if (!(own(whole.intersect(behind)).volume() >= 0.995 * behind.volume())) continue;
+          const steep = from.map((h, i) => (h - neckAt) / by[i]!), slant = swept((i) => [[-OUT_MM, from[i]! + OUT_MM * steep[i]!], [by[i]!, neckAt], [by[i]!, floor - 0.01], [-OUT_MM, floor - 0.01]], way);
+          if (!slant) continue;
+          // The slope of the hole lies as far under that of the plug as gives the gap square to it. The room reaches a little into the plug,
+          // so that no film of the body is left where the two would only meet.
+          const cut = settle(own(block(floor, top + 1).subtract(slant)), () => [
+            gap > 0 ? swept((i) => { const drop = gap * Math.hypot(1, (from[i]! - neckAt) / square[i]!); return [[0, from[i]! + OUT_MM], [by[i]!, neckAt + OUT_MM], [by[i]!, neckAt - drop], [0, from[i]! - drop]]; }, way) : null,
+            end > 0 ? block(under, neckAt, wider) : null,
+          ], floor, { depthMm: low - floor, plugMm });
+          if (cut) return cut;
+        }
+      }
       for (const depthMm of sizes.depthsMm) {
         const floor = low - depthMm, taper = Math.min(sizes.taperMm, depthMm / 2);
         // Room behind it: the body must be whole under the floor of the hole, which lies the end gap under the back of the plug.
@@ -178,42 +269,19 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         if (!(own(whole.intersect(behind)).volume() >= 0.995 * behind.volume())) continue;
         const slant = swept(() => [[-OUT_MM, floor + taper + OUT_MM], [taper + 0.01, floor - 0.01], [-OUT_MM, floor - 0.01]]);
         const shape = slant ? own(block(floor, top + 1).subtract(slant)) : block(floor, top + 1);
-        const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
-        if (!taken.length || !has(taken[0]!.mesh)) continue;
-        const plug = taken[0]!, rest = own(whole.subtract(plug.solid)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).filter((q) => q.mesh.indices.length).sort((a, b) => volume(b.mesh) - volume(a.mesh));
-        if (!rest.length) continue;
-        const others = bodies.filter((_, i) => i !== home).map((o) => o.part);
-        // First as the two fit exactly, which is checked like any cut; then the hole is made deeper than the plug, and wider beside its walls.
-        const exact = [{ mesh: plug.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...rest.slice(1).map((q) => ({ mesh: q.mesh, chosen: false }))];
-        const gates = checkCut(model, exact.map((q) => q.mesh), null, false);
-        if (!gates.passed) {
-          last = new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}).`);
-          continue;
-        }
-        // Beside the upright walls, up to where the two touch at the surface.
-        const beside = gap > 0 ? swept((i) => (ring[i]![2] - sizes.ledgeMm > floor + taper + 0.05 ? [[0.01, floor + taper], [-gap, floor + taper], [-gap, ring[i]![2] - sizes.ledgeMm], [0.01, ring[i]![2] - sizes.ledgeMm]] : [])) : null;
-        // Beside the slant and under the back: the slant of the hole lies the gap outside that of the plug, square to it, and goes on
-        // down to the floor of the hole. `reach`: how far in from the outline that floor begins, or the back of the plug when that is further.
-        const under = floor - end, drop = gap * Math.SQRT2, reach = Math.max(taper, taper - drop + end) + OVER_MM;
-        const lower = end > 0 ? swept((i) => upTo([[-gap, floor + taper + 0.01], [-gap, floor + taper - drop + gap], [taper - drop + end, under], [reach, under], [reach, floor + 0.01], [0.01, floor + taper + 0.01]], ring[i]![2] - sizes.ledgeMm)) : null;
-        const inner = end > 0 ? outline.offset(OVER_MM / 2 - reach, 'Round') : null;
-        if (inner) sections.push(inner);
-        const middle = inner && !inner.isEmpty() ? block(under, floor + 0.01, inner) : null;
-        const rooms = [beside, lower, middle].filter((m): m is Manifold => !!m), room = rooms.length ? own(engine.Manifold.union(rooms)) : null;
-        const body = room ? read(own(rest[0]!.solid.subtract(room)), originalId) : rest[0]!.mesh;
-        if (room && !checkMesh(engine, body).ready) {
-          last = new MeshError('cut-failed', 'The hole for the plug did not pass its checks.');
-          continue;
-        }
-        exact[1] = { mesh: concat([body, ...others]), chosen: false };
-        let areaMm2 = 0;
-        const q = plug.mesh;
-        for (let t = 0; t < q.source.length; t++) if (q.source[t]! < 0 && [0, 1, 2].every((k) => { const i = 3 * q.indices[3 * t + k]!; return Math.abs(q.positions[i]! * w[0] + q.positions[i + 1]! * w[1] + q.positions[i + 2]! * w[2] - floor) < 0.01; })) areaMm2 += triangleArea(q.positions, q.indices, t);
-        const source = mesh.source;
-        return {
-          parts: exact.map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
-          gates, blocked: false, way: w, areaMm2, depthMm, share: areaMm2 / faceMm2,
-        };
+        const cut = settle(shape, () => {
+          // Beside the upright walls, up to where the two touch at the surface.
+          const beside = gap > 0 ? swept((i) => (ring[i]![2] - sizes.ledgeMm > floor + taper + 0.05 ? [[0.01, floor + taper], [-gap, floor + taper], [-gap, ring[i]![2] - sizes.ledgeMm], [0.01, ring[i]![2] - sizes.ledgeMm]] : [])) : null;
+          // Beside the slant and under the back: the slant of the hole lies the gap outside that of the plug, square to it, and goes on
+          // down to the floor of the hole. `reach`: how far in from the outline that floor begins, or the back of the plug when that is further.
+          const under = floor - end, drop = gap * Math.SQRT2, reach = Math.max(taper, taper - drop + end) + OVER_MM;
+          const lower = end > 0 ? swept((i) => upTo([[-gap, floor + taper + 0.01], [-gap, floor + taper - drop + gap], [taper - drop + end, under], [reach, under], [reach, floor + 0.01], [0.01, floor + taper + 0.01]], ring[i]![2] - sizes.ledgeMm)) : null;
+          const inner = end > 0 ? outline.offset(OVER_MM / 2 - reach, 'Round') : null;
+          if (inner) sections.push(inner);
+          const middle = inner && !inner.isEmpty() ? block(under, floor + 0.01, inner) : null;
+          return [beside, lower, middle];
+        }, floor, { depthMm });
+        if (cut) return cut;
       }
       throw last;
     } finally {

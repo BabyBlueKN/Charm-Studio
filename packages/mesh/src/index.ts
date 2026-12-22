@@ -22,7 +22,7 @@ export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, support
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
-export { CLEANUP, footsIn, inlaysIn, cleanSplit, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { CLEANUP, footsIn, inlaysIn, plugsIn, cleanSplit, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf } from './limbs';
 export { footAbove, limbAtColour, limbLoop, type LimbEdge, type LimbEdgeSizes, type LimbLoop, type LimbLoopSizes } from './limbEdge';
@@ -33,7 +33,7 @@ export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './roug
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { edgeLoop, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
-export { cutInlay, type InlayCut, type InlaySizes } from './inlay';
+export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';
 export { enhance, type Enhanced, type EnhanceSizes } from './enhance';

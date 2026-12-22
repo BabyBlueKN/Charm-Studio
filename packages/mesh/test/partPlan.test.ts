@@ -240,6 +240,10 @@ describe('withinRoom', () => {
     expect(names(all, 1)).toEqual(['tail']);
     expect(names(all, 7)).toEqual(['patch', 'belly', 'head', 'left leg', 'right leg', 'tail']);
   });
+  it('takes the eyes after the limbs and before patches that save more', () => {
+    const s = withinRoom(all, 6, (i) => i.name.endsWith(' eye'));
+    expect(all.filter((i) => s.has(i)).map((i) => i.name)).toEqual(['left eye', 'right eye', 'head', 'left leg', 'right leg', 'tail']);
+  });
   it('takes all that pay when there is room, never one that does not, and none without room', () => {
     expect(names(all, 8)).toEqual(all.filter((i) => i.chosen).map((i) => i.name));
     expect(names(all, 0)).toEqual([]);

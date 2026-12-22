@@ -208,10 +208,11 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await expect(toasts).toContainText('The object got a tapered seat to stand on.');
   const files = await saved(page), volumes = files.map(stlVolume).sort((a, b) => a - b);
   for (const f of files) expect(closed(f)).toBe(true);
-  // Straight back 3 mm behind its edge, all of its outline: over 200 mm3. The seat that follows the skin had under half of that.
+  // It narrows to a plug about 70 % as wide (CX-43): less than straight back 3 mm with all of its outline, which was over 200 mm3, and
+  // well over the seat that follows the skin, which had under 100.
   console.log(`inlay volumes: ${volumes.map((v) => v.toFixed(0)).join(' + ')} mm3`);
-  expect(volumes[0]!).toBeGreaterThan(200);
-  expect(volumes[0]!).toBeLessThan(400);
+  expect(volumes[0]!).toBeGreaterThan(140);
+  expect(volumes[0]!).toBeLessThan(200);
   // The two together are the ball less the room beside the inlay.
   const ball = (4 / 3) * Math.PI * 25 ** 3;
   expect(volumes[0]! + volumes[1]!).toBeLessThan(ball);

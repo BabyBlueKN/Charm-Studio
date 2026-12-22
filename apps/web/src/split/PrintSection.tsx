@@ -6,8 +6,8 @@ import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planWhy, setLay, setPlanItem, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
-import type { ConnectorChoice } from './recipe';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { PLUG_DEEP_MM, PLUG_SHARE, type ConnectorChoice } from './recipe';
 import { DotsPanel } from './DotsPanel';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 
@@ -111,6 +111,13 @@ function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: b
         ))}
       </ul>
       {items.some((i) => i.on && flatCut(i)) && <p className="hint" data-testid="plan-limb-hint">{items.some((i) => i.on && i.kind === 'colour' && i.seam === 'flat') ? 'Arms, legs, a head, a tail and a shell are cut flat, so the edge is clean. The cut is turned at the joint until the part stands on that face to print with as little support as can be; limbs come off before the shell. Pegs or nothing join all flat cuts alike' : 'Arms, legs, a head or a tail are cut flat, so the edge is clean. The cut is turned at the joint until the part stands on that face to print with as little support as can be. Pegs or nothing join all flat cuts alike'}{pegsOn ? '; pegs are already on for this model, so they get pegs' : ''}.{items.some((i) => i.on && i.seam === 'edge') ? ' An arm or a leg that goes into a part of another colour is cut along that edge instead: behind the seam the cut runs inward to a flat face for one large peg.' : ''}</p>}
+      {items.some(plugged) && (
+        <>
+          <p className="hint" data-testid="plan-plug-hint">Eyes and mouths narrow to a rounded plug that is glued into the body. Where there is less room, the plug gets wider or shorter.</p>
+          <NumberField label="Plug width" description="Compared with the eye or mouth it belongs to." value={Math.round(100 * (plan.plug?.share ?? splitterDefaults.inlayPlug.shares[0]!))} min={100 * PLUG_SHARE[0]} max={100 * PLUG_SHARE[1]} step={5} unit="%" integer disabled={blocked} testId="plan-plug-width" onCommit={(v) => setPlanPlug({ share: v / 100 })} />
+          <NumberField label="Plug depth" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
+        </>
+      )}
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut {on === 1 ? 'this part' : `these ${on} parts`}</button>
       <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>

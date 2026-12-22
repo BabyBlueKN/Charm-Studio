@@ -338,7 +338,7 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(5);
+  expect(CLEANUP).toBe(6);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -467,4 +467,21 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
   expect(planTries('0', 'BQo=', 'plug', 0.15)).toEqual([filled('plug'), filled('none'), bare]);
   expect(planTries('0', 'BQo=', 'none', 0.15)).toEqual([filled('none'), bare]);
   for (const step of planTries('0', 'BQo=', 'auto', 0.15)) expect(readRecipe({ version: 2, tallMm: 100, turns: 0, cuts: [step], names: {}, pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT } })).not.toBeNull();
+});
+
+// CX-43: an eye with a plug came with cleanup 6. A split kept before keeps its number, and so its slanted edge.
+it('keeps a new split with cleanup 6, and reads one kept with 4 or 5 back with its own number', () => {
+  const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
+  for (const cleanup of [4, 5, 6]) {
+    const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
+    expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
+  }
+  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 6 });
+  // A plug chosen by hand goes with the automatic connector only, and is read back.
+  const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
+  expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
+  expect(planTries('0', 'BQo=', 'peg', 0.15, plug).some((s) => s.plug)).toBe(false);
+  const read = (c: object) => readRecipe({ ...r, cuts: [c] });
+  expect(cleanAsk(read(tries[0]!)!.cuts[0] as ObjectStep)?.plug).toEqual(plug);
+  for (const bad of [{ cleanup: 5 }, { plug: { share: 0.3, deepMm: 2 } }, { plug: { share: 0.6, deepMm: 9 } }, { plug: { share: '1' } }, { plug: null }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
 });

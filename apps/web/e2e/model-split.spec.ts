@@ -2269,6 +2269,14 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
     eyes += Number(eye);
   }
   expect(eyes).toBe(2);
+  // The plugs behind them, by hand: kept with the model, so that it opens again the same.
+  const width = page.getByTestId('plan-plug-width'), depth = page.getByTestId('plan-plug-depth');
+  await expect(width).toHaveValue('70');
+  await width.fill('60');
+  await width.press('Enter');
+  await depth.fill('2');
+  await depth.press('Enter');
+  await expect(width).toHaveValue('60');
   await page.getByTestId('plan-cut').click();
   await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 });
