@@ -7,12 +7,12 @@ export interface PaletteColour { /** Red, green, blue, 0 to 255. */ rgb: [number
 export interface Palette { colours: PaletteColour[]; /** Which of them each triangle has. */ of: Uint8Array }
 
 /** Colours nearer than this are one. Lightness counts half: pictures have light and shade painted in. */
-const ONE = 22;
+const ONE = 16;
 /** Less of the surface than this is a speck, not a colour. */
 const SPECK = 0.0005;
 
 /** `rgb`: three values per triangle. The colour that covers most comes first. `most`: the smallest ones join the one that looks nearest. */
-export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number): Palette {
+export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ONE): Palette {
   const lab = labOf(rgb), n = rgb.length / 3, bin = new Map<number, number>(), binOf = new Uint32Array(n), w: number[] = [], sum: number[][] = [];
   let all = 0;
   for (let t = 0; t < n; t++) {
@@ -41,7 +41,7 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number): Palette
   };
   for (const b of w.map((_, i) => i).filter((i) => w[i]! > 0).sort((i, j) => w[j]! - w[i]! || i - j)) {
     const me = { w: w[b]!, sum: sum[b]! }, g = nearest(me, groups.map((_, i) => i));
-    if (g >= 0 && far(me, groups[g]!) < ONE) join(home[b] = g, me);
+    if (g >= 0 && far(me, groups[g]!) < one) join(home[b] = g, me);
     else {
       home[b] = groups.length;
       groups.push({ w: me.w, sum: me.sum.slice() });

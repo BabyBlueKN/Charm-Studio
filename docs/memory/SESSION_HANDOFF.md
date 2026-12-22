@@ -1,5 +1,14 @@
 # Session handoff
 
+**Session 2026-12-21 (Claude, CX-37 worker), Split it for me as the owner specified (PR #177)**
+
+- Owner spec (2026-12-21): eyes and mouth taper inward to a flat back, no peg, print face up without support; the four limbs cut where they enter the shell, tapered inward to a flat floor with a peg (support only on hidden tapered faces); the head a peg; the back shell tapered inward along its rim to a flat face with pegs; pegs sized and shaped by hand as in KitCut. [O]
+- Built on `claude/auto-split-parts`: inlays seated with no peg; limbs and the shell cut along a worked-out line (`edgeLoop`, `cutAlongLoop` with `groove` for the rim, recipe step `loop`); pegs by hand (shape square, round, hexagon, D; width, depth, off, add, back to automatic, kept in the recipe). Squirtle, 150 mm: 11 parts, one peg per joint. [V]
+- Not met: the shell still needs support on visible skin (782 mm2 at best, flat cut 758 mm2); the tail root stays on the shell; the body now needs 79 mm2; the plan tints the flat-plane area, not the rim. Nothing sliced or printed. [V]
+- Main merged in (W-62, CX-35e, CX-36). The older smooth-edge fix for plain split-offs was dropped: main's smooth seam replaces it, and main requires saved splits to replay exactly. [V]
+- `jointPicks` (the head cap on the turtle) stays out of #177: CX-35g. [O]
+- Next: #177 CI green, then the head SHA to the lead; the lead merges. [P]
+
 **Session 2026-12-21 (Claude, lead, cloud session), support-free printing (W-62)**
 
 - Research on support-free design, breakaway supports and export presets condensed into `docs/research/SUPPORT_FREE_PRINTING.md`, with a gap list against what Charm already has (height ranges, Fast / Fine / Ultra fine, Way up, cut and pegs, brim, seam, ironing exist). [V]

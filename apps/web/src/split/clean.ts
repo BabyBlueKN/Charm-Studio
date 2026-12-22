@@ -2,7 +2,7 @@
 import type { ConnectorChoice } from './recipe';
 import type { PartClean } from './worker';
 
-export const CONNECTOR_NAMES: Record<ConnectorChoice, string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', none: 'None' };
+export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
@@ -56,7 +56,7 @@ export function groupWords(notes: { nested: number; merged: number; whole: numbe
   return nested + merged + limited;
 }
 
-const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg' } as const;
+const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg', seat: 'a tapered seat' } as const;
 /**
  * What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. `unfilled`: how
  * many objects lie in the surface, and `seated`: how many of those got a flat seat. Both count the same thing: each piece by itself,

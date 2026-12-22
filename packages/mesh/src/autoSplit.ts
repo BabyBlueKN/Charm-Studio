@@ -102,7 +102,7 @@ export function suggestCut(engine: Engine, part: TriMesh & { source: Int32Array 
 }
 
 /** Length of the line that a plane across an axis leaves on the surface; details, where colours meet, and the front count more. Cut faces do not count: they are not seen. */
-function seamsOf({ positions: p, indices: x, source }: TriMesh & { source: Int32Array }, colours: Uint8Array | null, { detailTimes, frontTimes }: SplitSizes): (axis: number, at: number) => number {
+export function seamsOf({ positions: p, indices: x, source }: TriMesh & { source: Int32Array }, colours: Uint8Array | null, { detailTimes, frontTimes }: SplitSizes): (axis: number, at: number) => number {
   const tris = x.length / 3, weight = new Float32Array(tris).fill(1);
   if (colours) {
     const near = neighboursOf(x, p.length / 3), lab = labOf(colours), own = Int32Array.from(source, (s) => (s >= 0 ? s : likeOf(s)));

@@ -9,8 +9,15 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import type { DivideSizes, DrawnArea } from './recipe';
-import { type CleanSplit, painted, dividePart, enhance, growsInto, sealed, cleanSplit, engineBytes, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { jointKey, type DivideSizes, type DrawnArea } from './recipe';
+import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
+import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
+import type { PegOverride, PegShape } from '@charm-studio/mesh';
+import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
+import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
+import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
+import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
+import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -62,7 +69,7 @@ export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'dro
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
 export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
-export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
+export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
@@ -92,6 +99,12 @@ let engine: Promise<Engine> | null = null;
 /** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
 let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
 let pegging: { end(): void } | null = null;
+/** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
+const byIndex = (keys: string[], { shape, joints = {}, layout }: { shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number }): { shape?: PegShape; joints: [number, number, PegOverride][]; layout?: number } => ({
+  ...(shape && { shape }),
+  ...(layout !== undefined && { layout }),
+  joints: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number, PegOverride][] => { const o = joints[jointKey(a, b)]; return o ? [[i, i + 1 + k, o]] : []; })),
+});
 function dropPegs(): void {
   pegging?.end();
   pegging = pegged = null;
@@ -106,6 +119,19 @@ let triangleColours: Promise<Uint8Array | null> | null = null;
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
+/** The skin of a part for drawing seams on, with and without grooves drawing the path. */
+const seamSkins = new WeakMap<Mesh, Map<boolean, SeamSkin>>();
+function seamSkinOf(key: string, groove: boolean): SeamSkin {
+  const mesh = part(key);
+  let known = seamSkins.get(mesh);
+  if (!known) seamSkins.set(mesh, (known = new Map()));
+  let skin = known.get(groove);
+  if (!skin) known.set(groove, (skin = seamSkin(mesh, { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) })));
+  return skin;
+}
+export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number }
+/** A cut along a seam that is not flat: the parts as after any cut, largest first; the piece that came off, the flat floor it stands on and what then points down. */
+export interface SeamCutData extends CutData { piece: string; plane: Plane; down: Vec3; floorMm2: number; depthMm: number; seamOffMm: number }
 
 const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
 
@@ -277,6 +303,111 @@ async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   }
 }
 
+/** One change to a planned part: the thing around a triangle at one of its sizes, added or taken away. */
+export interface PlanOp { triangle: number; step: number; add: boolean }
+export interface PlanItemData {
+  name: string; kind: 'limb' | 'colour' | 'plane';
+  /** Worth it: in the plan to begin with. */
+  chosen: boolean;
+  /** Worth it, but left out so as not to make more parts than allowed. */
+  limited?: boolean;
+  /** What it takes, as kept with the model (`packChoice`). */
+  object: string;
+  /**
+   * A limb or a shell is cut flat along this plane, through the one place near its point, so that its edge is clean and it stands on
+   * that face to print. The plane is turned and moved near the joint until the part needs least support so (`printablePlane`,
+   * `shellPlane`); `object` is then all that comes off.
+   */
+  plane?: Plane;
+  /** Cut flat along `plane`: every limb, and a shell. `edge`: along its own edge instead, as `edge` says. */
+  seam?: 'flat' | 'edge';
+  /**
+   * A limb cut where it goes into another colour, or a shell cut along its rim: the seam follows `loop`, which lies on that edge to
+   * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
+   * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
+   */
+  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell: the cut goes on outward through the groove the rim lies in. */ rim?: true };
+  /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
+  standsMm3?: number;
+  turned?: boolean;
+  /**
+   * Of a limb cut flat where a line goes round it that the model already has, a crease or a change of colour: how far the seam lies
+   * from that line on average and at most, mm, and how far the plane of the joint as it was found would lie on average.
+   */
+  line?: { offMm: number; farMm: number; beforeMm: number | null };
+  /** The part is expected to print lying another way than on its cut face, a leg on its sole: `standsMm3` is then for that way, and this is what it would need on the cut face. */
+  lies?: { onFaceMm3: number };
+  /** Of a shell cut flat: skin of the shell that stays on the body and skin of the body that comes off with it, mm2. Its edge is not flat, so one plane cannot follow it. */
+  shell?: { leftMm2: number; biteMm2: number; unevenMm: number; offMm: number; farMm: number };
+  /** Of a large area of colour that is not cut flat: what one plane would take of the body with it, mm2. Too much: it is cut along its own edge. */
+  notFlat?: { biteMm2: number; unevenMm: number };
+  rgb: [number, number, number];
+  why: PartIdea['why'];
+  /** The connector that Automatic is expected to make: the same rule as `cleanSplit`, worked out before the cut. */
+  suggested: 'plug' | 'bars' | 'peg' | 'seat';
+  supportSavedMm3: number; changesSaved: number; gainMm3: number;
+}
+export interface PlanShown extends ShownPlan { ops?: PlanOp[] }
+export interface PlanData extends PlanShown { items: PlanItemData[]; fits: boolean; /** Some part is too big for the printer: straight cuts come after. */ straight: boolean }
+
+/**
+ * The connector Automatic would make for what is cut off along `on`, as `cleanSplit` decides it: a tapered seat for what lies flat in
+ * the surface (its skin rises and falls by less than `seat.flat` times the size of its face; `cleanSplit` then still needs room for it
+ * in the body), else from the cut face: a peg for an end that stands out at least 1.5 times the size of its face, rectangles along a
+ * face at least 2.2 times as long as it is wide, else a plug.
+ */
+/** Whether what is chosen is small enough on its part to be cut as an inlay: the same share as a small area in the plan. */
+function smallOn(mesh: Mesh, on: Uint8Array): boolean {
+  let all = 0, mine = 0;
+  for (let t = 0; t < on.length; t++) {
+    const a = triangleArea(mesh.positions, mesh.indices, t);
+    all += a;
+    if (on[t]) mine += a;
+  }
+  return mine > 0 && mine < splitterDefaults.partPlan.smallShare * all;
+}
+/**
+ * What is chosen cut straight back as an inlay (`cutInlay`), with what it needs printed face up on its flat back. Null when it is not
+ * small, does not lie in the surface or has no room behind it: then it is cut along its own edge as before.
+ */
+function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number): (InlayCut & { clean: PartClean }) | null {
+  if (!smallOn(mesh, on)) return null;
+  const D = splitterDefaults;
+  try {
+    const cut = cutInlay(engine, mesh, on, { ...D.inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm }), down = cut.way.map((v) => -v) as Vec3;
+    const connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share };
+    return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, D.wayUp).supportMm3, down } };
+  } catch (e) {
+    if (isFatal(e)) throw e;
+    return null;
+  }
+}
+function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars' | 'peg' | 'seat' {
+  const p = mesh.positions, x = mesh.indices, n: Vec3 = [0, 0, 0], pts: Vec3[] = [];
+  on.forEach((yes, t) => {
+    if (!yes) return;
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    n[0] += uy * vz - uz * vy;
+    n[1] += uz * vx - ux * vz;
+    n[2] += ux * vy - uy * vx;
+    if (pts.length < 20000) pts.push([p[a]!, p[a + 1]!, p[a + 2]!]);
+  });
+  const dir = toward ?? n, l = Math.hypot(...dir) || 1, w = dir.map((v) => v / l) as Vec3;
+  const k = Math.abs(w[0]) < 0.6 ? 0 : 1, e: Vec3 = k ? [0, 1, 0] : [1, 0, 0], d = e[0] * w[0] + e[1] * w[1] + e[2] * w[2];
+  const u0 = e.map((v, i) => v - d * w[i]!) as Vec3, ul = Math.hypot(...u0), u = u0.map((v) => v / ul) as Vec3, v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
+  const A = pts.map((q) => q[0] * u[0] + q[1] * u[1] + q[2] * u[2]), B = pts.map((q) => q[0] * v[0] + q[1] * v[1] + q[2] * v[2]), H = pts.map((q) => q[0] * w[0] + q[1] * w[1] + q[2] * w[2]);
+  const ma = A.reduce((s, q) => s + q, 0) / A.length, mb = B.reduce((s, q) => s + q, 0) / B.length;
+  let xx = 0, xy = 0, yy = 0;
+  A.forEach((a, i) => { xx += (a - ma) ** 2; xy += (a - ma) * (B[i]! - mb); yy += (B[i]! - mb) ** 2; });
+  const turn = Math.atan2(2 * xy, xx - yy) / 2, c = Math.cos(turn), s = Math.sin(turn);
+  const L = A.map((a, i) => c * (a - ma) + s * (B[i]! - mb)), W = A.map((a, i) => -s * (a - ma) + c * (B[i]! - mb));
+  const long = Math.max(...L) - Math.min(...L), wide = Math.max(...W) - Math.min(...W), high = Math.max(...H) - Math.min(...H), size = Math.sqrt(Math.max(1e-6, (Math.PI / 4) * long * wide));
+  // As `flatness` measures it: against the face as it is seen along the way it faces, which is half of what its triangles add up to.
+  const seen = Math.sqrt(Math.max(1e-6, Math.hypot(...n) / 2));
+  if (!toward && high < splitterDefaults.inlay.flat * seen) return 'seat';
+  return high >= 1.5 * size ? 'peg' : long >= 2.2 * wide ? 'bars' : 'plug';
+}
 /** The parts of a split as they are handed on, with what filling and connecting did to each (`c`, when it was asked for). */
 function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c: CleanSplit | null): ObjectCutData['parts'] {
   return list.map((p, i) => {
@@ -336,8 +467,11 @@ const api = {
     return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count, at }) => ({ kind, count, shown: at.length })) };
   },
   /** Rough places of the model as it was opened, worst first, each as its triangles and as a place to show. */
-  rough(): { places: PlaceData[]; triangles: number[][]; roughMm: number[] } {
-    const mesh = part('0'), { positions: q, indices: x } = mesh, list = findRough(mesh);
+  /** `key`: another part than the model as it was opened; `seams`: only rough places along the faces of its cuts. */
+  rough(key = '0', seams = false): { places: PlaceData[]; triangles: number[][]; roughMm: number[] } {
+    const mesh = part(key), { positions: q, indices: x } = mesh, near = seams ? neighboursOf(x, q.length / 3) : null;
+    const bySeam = (r: { triangles: number[] }): boolean => r.triangles.some((t) => mesh.source[t] === -1 || [0, 1, 2].some((k) => { const o = near![3 * t + k]!; return o >= 0 && mesh.source[o] === -1; }));
+    const list = findRough(mesh).filter((r) => !seams || bySeam(r));
     return {
       triangles: list.map((r) => r.triangles),
       roughMm: list.map((r) => r.roughMm),
@@ -461,6 +595,19 @@ const api = {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
     roomFor(engineBytes(engine), mesh.indices.length / 3, Array.isArray(object) ? 'colour' : 'object');
+    // Something small that lies in the surface, an eye or a mouth, is cut straight back to a flat back with a tapered seat (owner,
+    // 2026-12-21): it prints face up on that back. Only for Automatic; whatever cannot be cut so is cut as before.
+    // Only for a split made with cleanup 3 or later: one kept before is made again as it was then.
+    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, mesh, unpackChoice(mesh, object), clean.gapMm) : null;
+    if (inlay) {
+      onStage?.('checking', 1);
+      const made = inlay.parts.map((p, i) => {
+        const name = `${key}.${i + 1}`;
+        parts.set(name, p.mesh);
+        return { ...dataOf(name), chosen: p.chosen, out: p.chosen ? inlay.way : wayOut(p.mesh), ...(p.chosen && { clean: inlay.clean }) };
+      });
+      return Comlink.transfer({ parts: made, blocked: false, unfilled: 0, failed: null }, made.flatMap(buffersOf));
+    }
     return splitPart(engine, key, mesh, object, deeper, limit, clean, smoothSeam, onStage);
   },
 
@@ -509,9 +656,10 @@ const api = {
     return p.colours.map((c, i) => ({ hex: `#${c.rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`, share: c.share, parts: Object.fromEntries(keys.map((k, j) => [k, of[j]![i]!])) }));
   },
 
-  /** Which parts were joined, and where. */
+  /** Which parts were joined, and where: also one that sits in a seat or on a plug with room cut all round it (up to the end gap). */
   links(keys: string[]): { between: [string, string]; at: Vec3 }[] {
-    return joinsOf(keys.map(part)).map((j) => ({ between: j.parts.map((i) => keys[i]!) as [string, string], at: j.centre }));
+    const P = splitterDefaults.pegs;
+    return joinsOf(keys.map(part), Math.max(P.gapMm, P.endGapMm) + 0.05).map((j) => ({ between: j.parts.map((i) => keys[i]!) as [string, string], at: j.centre }));
   },
 
   /** Where a flat base probably goes: above the feet, at the edge of the dress. */
@@ -556,6 +704,46 @@ const api = {
     if (!shown) throw new Error('The loop goes around nothing of the model. Draw it around a place on the surface.');
     return { places: [placeOf({ id: 0, centre: shown.centre, areaMm2: shown.areaMm2, face: { positions: shown.positions, indices: shown.indices } })] };
   },
+  /** A dot of a seam drawn by hand: where a click meets the part. */
+  seamDot(key: string, from: Vec3, way: Vec3, groove: boolean): Vec3 | null {
+    return hitOn(seamSkinOf(key, groove).tree, from, way);
+  },
+  /** The smooth seam through the dots of a part, along its grooves when `groove`; a closed one with the plane to cut it flat along. */
+  seam(key: string, dots: Vec3[], closed: boolean, groove: boolean): SeamData {
+    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, closed, sizes);
+    return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
+  },
+  /**
+   * Cuts a part along a closed seam drawn by hand that does not lie flat: the piece inside the seam comes off with a flat floor behind it
+   * to stand on. `toward`: the side that comes off, when not the one the skin at the seam faces. The new parts are named as after any cut.
+   */
+  async seamCut(key: string, dots: Vec3[], groove: boolean, toward?: Vec3): Promise<SeamCutData> {
+    const engine = await ready(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, true, sizes);
+    if (!seam.closed) throw new Error('Close the loop first: it needs at least three dots.');
+    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, toward);
+    dropCutter();
+    const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh as Mesh);
+      return { ...dataOf(name), side: p.side };
+    });
+    return Comlink.transfer({ parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+  },
+  /**
+   * Cuts a part along a closed line that lies on its skin, as it was worked out for a limb or a shell (Split it for me): the piece comes
+   * off toward `way`, with a flat floor across it behind the line. `rim`: the line is the rim of a shell, and the cut goes on outward
+   * through the groove it lies in. The new parts are named as after any cut.
+   */
+  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false): Promise<SeamCutData> {
+    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true, rim ? splitterDefaults.edgeCut.groove : null);
+    dropCutter();
+    const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh as Mesh);
+      return { ...dataOf(name), side: p.side };
+    });
+    return Comlink.transfer({ parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
+  },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
   async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {
     const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
@@ -599,7 +787,7 @@ const api = {
   },
 
   /** Finds and makes the pegs between parts (with a gap) and the rooms inside, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
-  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[]): Promise<PegData | null> {
+  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[], seated: string[] = [], hand: { shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number } = {}): Promise<PegData | null> {
     dropPegs();
     const list = keys.map(part), worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'pegs' });
     let end!: () => void, fails!: (e: Error) => void;
@@ -610,7 +798,7 @@ const api = {
     worker.onerror = () => fails(new Error('The parts could not be finished, perhaps because that needs more memory than this browser gives.'));
     try {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
-        .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h })), stopped]);
+        .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
       pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints };
       const changed = new Set(r.joints.filter((j) => j.pegs.length).flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
@@ -625,6 +813,229 @@ const api = {
   async testPiece(): Promise<{ name: string; bytes: Uint8Array }> {
     const { testGapsMm, ...sizes } = splitterDefaults.pegs, bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsMm, sizes)]);
     return Comlink.transfer({ name: 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
+  },
+
+  /**
+   * The parts that are worth cutting off a part for printing, in the order they are to be cut: areas of colours such as eyes first, then
+   * large areas such as a shell, then limbs at their joints. Each with why, and all of them coloured on the part.
+   */
+  async plan(key: string, plate: PlateBox, most: number): Promise<PlanData> {
+    const engine = await ready(), mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
+    dropCutter(); // its memory is needed
+    const D = splitterDefaults, n = mesh.indices.length / 3;
+    let paint: Uint8Array | null = null, colours: [number, number, number][] = [];
+    if (rgb && placed) {
+      const { of, colours: c } = paletteOf(placed, rgb, D.filaments.most);
+      colours = c.map((q) => q.rgb);
+      paint = Uint8Array.from(mesh.source, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; });
+      // As the saved project has them: patches too small to print take the colour around them.
+      paint = withoutSpecks(mesh, paint, D.project.leastPatchMm2);
+    }
+    let total = 0;
+    for (let t = 0; t < n; t++) total += triangleArea(mesh.positions, mesh.indices, t);
+    const candidates: PartCandidate[] = [];
+    const sizes = { ...D.wayUp, ...D.autoSplit, ...D.partPlan, leastPatchMm2: D.project.leastPatchMm2 };
+    // The colour of each triangle as in the file, for the rim of small areas such as the silver edge of an eye.
+    const own = (t: number): [number, number, number] | null => { const s = mesh.source[t]!, f = Math.max(s, likeOf(s)); return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
+    if (paint) candidates.push(...colourCandidates(mesh, paint, sizes, own));
+    // Which way the figure faces: from its eyes where there is a pair, else from its shape (lead review of CX-37, finding 4).
+    const eyesFront = paint ? frontFromEyes(mesh, candidates.filter((c) => c.kind === 'colour'), total) : undefined;
+    const limbs = findLimbs(mesh, { ...D.limbs, ...(eyesFront && { front: eyesFront }) }), skin = skinFor(mesh), flat = { ...D.flatCut, overhangDeg: D.wayUp.overhangDeg, supportShare: D.partPlan.supportShare, visibleTimes: D.partPlan.visibleTimes };
+    const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < mesh.positions.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k]!, mesh.positions[i]!); hi[k] = Math.max(hi[k]!, mesh.positions[i]!); }
+    // Without limbs: facing -y, from the middle of its box, as before.
+    const frame: Frame = { front: eyesFront ?? limbs[0]?.front ?? [0, -1, 0], centre: limbs[0]?.centre ?? (lo.map((v, k) => (v + hi[k]!) / 2) as Vec3) };
+    const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += skin.area[t]!; }); return a; };
+    const small = (c: { kind: string; triangles?: Uint8Array; flat?: boolean }): boolean => c.kind === 'colour' && !c.flat && areaOf(c.triangles) < D.partPlan.smallShare * total;
+    // No flat cut goes through a small area that is a part of its own, an eye or a mouth on a head: those come off whole.
+    const whole = new Uint8Array(n), gone = new Uint8Array(n), stands = new Map<Uint8Array, { standsMm3?: number; turned?: boolean; line?: NonNullable<PlanItemData['line']>; lies?: NonNullable<PlanItemData['lies']>; shell?: NonNullable<PlanItemData['shell']>; notFlat?: NonNullable<PlanItemData['notFlat']> }>();
+    if (paint) {
+      const first = [...candidates, ...limbs.map((l): PartCandidate => ({ kind: 'limb', name: '', triangles: l.triangles }))];
+      for (const k of naturalParts(mesh, first, paint, D.partPlan)) if (small(first[k]!)) first[k]!.triangles.forEach((v, t) => { if (v) whole[t] = 1; });
+    }
+    // A limb that goes into another colour, an arm into a shell, is cut along the edge of that colour (owner, 2026-12-21): the seam lies
+    // where the figure has a line anyway, and behind it the cut runs inward to a flat floor for one large peg. The flat cut is kept
+    // for when that cut cannot be made.
+    const E = D.edgeCut, near = paint ? neighboursOf(mesh.indices, mesh.positions.length / 3) : null, edges = new Map<Uint8Array, NonNullable<PlanItemData['edge']>>();
+    const hollow = new Uint8Array(n), flatLimbs: { triangles: Uint8Array; areaMm2: number }[] = [];
+    const across = (points: Vec3[], way: Vec3): Plane => ({ normal: way, point: points.reduce((m, q) => m.map((v, k) => v + q[k]! / points.length) as Vec3, [0, 0, 0] as Vec3) });
+    for (const l of limbs) {
+      // Two of a kind on opposite sides, two arms or two legs, are a pair.
+      const like = limbs.filter((o) => o.kind === l.kind && o.kind !== 'other');
+      const pair = like.length === 2 && Math.sign(like[0]!.tip[0]) !== Math.sign(like[1]!.tip[0]) ? `limb ${l.kind}` : undefined;
+      // Always flat (owner, 2026-12-21): the plane of the joint, turned and moved until the limb stands on its cut face without support,
+      // and of such planes the one whose seam lies in a line the model already has there. A limb that needs support on a face in
+      // that line but none lying another way, a leg on its sole, is cut in the line and said to lie that way.
+      const cut = printablePlane(mesh, l, flat, paint, whole, skin), triangles = cut ? cut.triangles : l.triangles;
+      if (cut) stands.set(triangles, {
+        standsMm3: cut.lies ? cut.lies.supportMm3 : cut.supportMm3, turned: cut.turnDeg > 0 || Math.abs(cut.moveMm) > 1e-6,
+        ...(cut.ring && { line: { offMm: cut.ring.offMm, farMm: cut.ring.farMm, beforeMm: cut.ring.offBefore } }), ...(cut.lies && { lies: { onFaceMm3: cut.supportMm3 } }),
+      });
+      const flatPlane = cut ? cut.plane : l.plane, at = paint && near && E.kinds.includes(l.kind) ? limbAtColour(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, near) : null;
+      const loop = at && near ? edgeLoop(mesh, at.triangles, E, null, null, near) : null;
+      if (at && loop) {
+        const { way } = wayOffLoop(mesh, loop, at.triangles, l.plane.normal, E);
+        stands.delete(triangles);
+        edges.set(at.triangles, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane });
+        at.triangles.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
+        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles: at.triangles, plane: across(loop.points, way), ...(pair && { pair }) });
+        continue;
+      }
+      flatLimbs.push({ triangles, areaMm2: l.areaMm2 });
+      triangles.forEach((v, t) => { if (v) gone[t] = 1; });
+      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles, plane: flatPlane, ...(pair && { pair }) });
+    }
+    // A shell is found by one flat plane, after the limbs: fitted to its edge and moved in until the whole edge is on its side. An
+    // area that no plane takes off, or only with too much of the body (a belly painted on a round body is no shell), stays an area
+    // cut along its own edge, and says so. A shell is then cut along its rim (owner, 2026-12-21: "tapered inward then flat, then
+    // connect using pegs"); the plane is kept for when that cut cannot be made, and what it takes is what the plan shows.
+    const shells: Uint8Array[] = [];
+    if (paint) for (const k of naturalParts(mesh, candidates, paint, D.partPlan)) {
+      const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
+      if (!cut) continue;
+      if (cut.biteMm2 > D.flatCut.shellMostBite * areaOf(c.triangles)) {
+        stands.set(c.triangles, { notFlat: { biteMm2: cut.biteMm2, unevenMm: cut.unevenMm } });
+        continue;
+      }
+      // Along its rim, when the body can come off so: out of the shell toward the side the shell does not face, with a flat floor
+      // inside the shell. The rim is the edge of the shell with what goes with it: large areas that lie on its side of the flat cut
+      // (its white rim), and what is left of a limb cut flat, in the limb's own colours (the root of a tail under the shell).
+      if (E.shell && near && paint) {
+        const rim = c.triangles.slice();
+        for (const o of candidates) {
+          if (o === c || o.kind !== 'colour' || o.flat || small(o)) continue;
+          let both = 0;
+          o.triangles.forEach((v, t) => { if (v && cut.triangles[t]) both += skin.area[t]!; });
+          if (both > E.rimShare * areaOf(o.triangles)) o.triangles.forEach((v, t) => { if (v) rim[t] = 1; });
+        }
+        for (const limb of flatLimbs) {
+          const share = new Map<number, number>(), left = new Uint8Array(n), todo: number[] = [];
+          let all = 0, leftMm2 = 0, touches = false;
+          limb.triangles.forEach((v, t) => { if (v) { share.set(paint![t]!, (share.get(paint![t]!) ?? 0) + skin.area[t]!); all += skin.area[t]!; } });
+          const own = (t: number): boolean => (share.get(paint![t]!) ?? 0) >= E.leastLeft * all;
+          const take = (o: number): void => {
+            if (o < 0 || gone[o] || left[o]) return;
+            if (rim[o]) touches = true;
+            else if (own(o)) { left[o] = 1; todo.push(o); }
+          };
+          for (let t = 0; t < n; t++) if (limb.triangles[t]) for (let k = 0; k < 3; k++) take(near[3 * t + k]!);
+          for (let i = 0; i < todo.length; i++) { leftMm2 += skin.area[todo[i]!]!; for (let k = 0; k < 3; k++) take(near[3 * todo[i]! + k]!); }
+          if (touches && leftMm2 > E.leastLeft * limb.areaMm2 && leftMm2 <= D.limbEdge.mostStub * limb.areaMm2) left.forEach((v, t) => { if (v) rim[t] = 1; });
+        }
+        // Its outline smoothed, with what is cut off before left out of it.
+        const even = smoothOutline(mesh, Uint8Array.from(rim, (v, t) => (v || gone[t] ? 1 : 0)), E.smoothMm, near);
+        even.forEach((v, t) => { rim[t] = v && !gone[t] ? 1 : 0; });
+        const loop = edgeLoop(mesh, rim, { ...E, outMm: -E.outMm }, gone, hollow, near);
+        if (loop) {
+          // The body leans out over a part of the rim and the bead of the shell over the rest, so the cut goes on outward through the groove.
+          const body = Uint8Array.from(rim, (v, t) => (v || gone[t] ? 0 : 1)), off = wayOffLoop(mesh, loop, body, cut.plane.normal.map((v) => -v) as Vec3, E);
+          edges.set(cut.triangles, { loop: loop.points, way: off.way, offMm: loop.offMm, flat: cut.plane, rim: true });
+        }
+      }
+      stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });
+      const { slivers: _, whole: __, ...rest } = c;
+      candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true, name: shells.length ? `Shell ${shells.length + 1}` : 'Shell' };
+      cut.triangles.forEach((v, t) => { if (v) gone[t] = 1; });
+      shells.push(cut.triangles);
+    }
+    // A large area that lies on a shell cut flat is a piece of that shell, its rim: it is not offered again by itself.
+    for (const on of shells) {
+      for (let k = candidates.length - 1; k >= 0; k--) {
+        const c = candidates[k]!;
+        if (c.kind !== 'colour' || c.flat || small(c)) continue;
+        let both = 0;
+        c.triangles.forEach((v, t) => { if (v && on[t]) both += skin.area[t]!; });
+        if (both > D.flatCut.shellSame * areaOf(c.triangles)) candidates.splice(k, 1);
+      }
+    }
+    // The order of cutting, which is also the order the plan gives a triangle in two of them to the first: small areas of colour, limbs,
+    // large areas such as a shell, and last a straight cut through what is left. Limbs come off before a shell (owner, 2026-12-21): a
+    // tail that comes out from under a shell is then a part of its own, and the shell's plane cuts only what is left.
+    const rank = (i: { kind: string; triangles?: Uint8Array; flat?: boolean }): number => (i.kind === 'plane' ? 3 : small(i) ? 0 : i.kind === 'limb' ? 1 : 2);
+    nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
+    const ranks = new Map(candidates.map((c) => [c, rank(c)]));
+    candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
+    // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
+    const { ideas, fits } = planCuts(engine, mesh, plate, sizes, paint, candidates, rgb);
+    // The ones that pay, at most as many as allowed: the ones that save most, a mirrored pair both or neither.
+    const groups = new Map<string, PartIdea[]>();
+    for (const i of ideas.filter((i) => i.chosen)) {
+      const g = i.pair ?? `one ${groups.size}`;
+      groups.set(g, [...(groups.get(g) ?? []), i]);
+    }
+    const taken = new Set<PartIdea>();
+    let room = Math.max(0, most - 1);
+    for (const g of [...groups.values()].sort((a, b) => b[0]!.gainMm3 - a[0]!.gainMm3)) {
+      if (g.length > room) continue;
+      for (const i of g) taken.add(i);
+      room -= g.length;
+    }
+    const order = new Map(ideas.map((i, k) => [i, k]));
+    const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
+    const items = list.map((i): PlanItemData => {
+      let best = -1, most = 0;
+      if (paint && i.triangles) {
+        const area = new Map<number, number>();
+        i.triangles.forEach((v, t) => { if (v && paint![t] !== 255) area.set(paint![t]!, (area.get(paint![t]!) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
+        for (const [c, a] of area) if (a > most) [best, most] = [c, a];
+      }
+      const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
+      if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
+      const cutFlat = !!i.plane && (i.kind === 'limb' || !!i.flat);
+      const edge = edges.get(i.triangles!);
+      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...stands.get(i.triangles!), suggested: cutFlat ? 'peg' : i.kind === 'colour' && smallOn(mesh, i.triangles!) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+    });
+    return { ...planShape(mesh, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
+  },
+  /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
+  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {
+    const mesh = part(key);
+    if (!edit) return planShape(mesh, objects, PLAN_TINTS);
+    const known = await objectsOf(key), { tree } = known, ops = edit.ops.map((o) => ({ ...o }));
+    const apply = (): Uint8Array => {
+      const on = unpackChoice(mesh, objects[edit.index]!);
+      for (const o of ops) inRegion(tree, regionOf(tree, o)).forEach((v, t) => { if (v) on[t] = o.add ? 1 : 0; });
+      return on;
+    };
+    // Each step of the edit is laid on the choice once: a click adds one more to what was there.
+    let on: Uint8Array | null = null;
+    if (edit.ray) {
+      const t = rayHit(mesh, edit.ray.from, edit.ray.way);
+      if (t >= 0 && mesh.source[t] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
+      if (t >= 0) {
+        on = apply();
+        const o = { triangle: t, step: regionsAt(tree, t).best, add: !on[t] };
+        ops.push(o);
+        inRegion(tree, regionOf(tree, o)).forEach((v, k) => { if (v) on![k] = o.add ? 1 : 0; });
+      }
+    }
+    if (edit.grow && ops.length) {
+      const o = ops.at(-1)!;
+      o.step = Math.max(0, Math.min(regionsAt(tree, o.triangle).regions.length - 1, o.step + edit.grow));
+      on = null;
+    }
+    on ??= apply();
+    if (!on.includes(1)) throw new Error('Nothing would be left of this part. Undo the last click, or take the part out of the plan.');
+    const list = objects.slice();
+    list[edit.index] = packChoice(mesh, on);
+    const last = ops.at(-1);
+    return { ...planShape(mesh, list, PLAN_TINTS, edit.index), objects: list, ops, steps: last ? regionsAt(tree, last.triangle).regions.length : 0 };
+  },
+  /** Where a flat cut goes through a part: of the places it makes there, the one at `plane.point`, and how many there are. */
+  async limbPlace(key: string, plane: Plane): Promise<{ at: Spot; of: number } | null> {
+    const exact = (await cutterOf(key)).places(plane), spots = exact.map(spotOf);
+    if (!spots.length) return null;
+    const far = spots.map((q) => Math.hypot(...q.centre.map((v, k) => v - plane.point[k]!)));
+    return { at: spots[far.indexOf(Math.min(...far))]!, of: spots.length };
+  },
+  /** Which of these parts has most of what `object` chose, or null when none has any of it. */
+  locate(object: string, keys: string[]): string | null {
+    let best: string | null = null, most = 0;
+    for (const key of keys) {
+      const n = unpackChoice(part(key), object).reduce((a, v) => a + v, 0);
+      if (n > most) [best, most] = [key, n];
+    }
+    return best;
   },
 
   /** The cut that would help a part most, or null. */
