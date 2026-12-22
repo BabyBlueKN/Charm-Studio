@@ -6,6 +6,9 @@
 - For that, on the dev server only, `window.__charmStudio.splitter` gives what the model worker's library holds (`memory()`) and what the 3D view holds (`held()`, new on `PartsView`).
 - The test figure (`packages/mesh/test/figure.ts`) can be painted `limbs`: arms, legs, tail and head in the blue of the skin, with a red mouth and no green or cap, so that the blue part left by a split by colour is the body with its limbs, which a split at the joints then cuts off, as on a turtle figure. Its shape and triangles are the same as before; the plain painting is unchanged.
 
+- **The crash is not reproduced, and the owner's model has not been tried again.** On the current code the tab did not close with these figures, and nothing was found growing to fix. The owner's own figure, which closed the tab on an older branch with an early flat-seat version, has not been split again on this code: until it has, the crash is not known to be gone.
+- **"Plan the parts" stops at "Parts, at most"** (`apps/web/src/split/worker.plan.test.ts`, new): the worker's plan of the test figure, painted `limbs`, takes at most one part fewer than "Parts, at most" (the rest is the last), a mirrored pair both or neither; with room for all, all 14 it finds worth taking. It fails with the limit taken out of `plan` (14 parts with 2 at most).
+
 ## Test results
 
 ### 2026-12-21 Memory of a split by colour, then at the joints, three times, in Chrome (CX-35h)
