@@ -301,6 +301,19 @@ export const splitterDefaults = {
    * the points of the model.
    */
   enhance: { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, maxTriangles: 1_500_000, fits: 5 },
+  /**
+   * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser
+   * runs out first. What it holds is never given back while the model is open, but the next steps reuse it. A step is refused, in words,
+   * when the library already holds more than `mostBytes` (then only closing the model, which ends its worker, gives it back), and a split
+   * also when it would need more, at `bytesPerTriangle` of its kind for each triangle of the part. Measured on a painted figure of 697,356
+   * triangles with filling, connectors and flat seats, each split in a fresh library (worker.memory.test.ts has the figure):
+   * - `colour`: by colour, 5 colours, smooth seams: 4,969 B a triangle in Node (3,305 MiB); 5,512 in Chrome with cleanup 2 (3,666 MiB).
+   * - `object`: at the joints, 5 joints (also an object chosen by hand, the same split): 2,785 B (1,852 MiB).
+   * - `divide`: a line across the body: 1,333 B (886 MiB).
+   * A straight cut is not measured and not refused. Enhance of 201,574 to 806,296 triangles left the library as it was (16 MiB): it is
+   * refused only when the library is already full.
+   */
+  memory: { mostBytes: 3.5 * 2 ** 30, bytesPerTriangle: { colour: 5500, object: 3000, divide: 1500 } },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,

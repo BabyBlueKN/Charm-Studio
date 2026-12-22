@@ -387,7 +387,13 @@ function ObjectSection({ most }: { most: number }) {
     stop.current?.focus();
   }, [choice, busy]);
   if (health && !health.ready) return null;
-  const full = !s.selected || s.hidden.includes(s.selected) || s.now.parts.length >= most;
+  // What keeps the two splits below from starting, said next to them. How many parts the model has already is no reason: "Parts, at
+  // most" counts the parts each split makes (CX-35g).
+  const picked = s.selected ? s.now.parts.find((p) => p.key === s.selected) : undefined;
+  const why = !s.selected ? 'Click a part on the model or in the list of parts below first: these split the part you choose.'
+    : s.hidden.includes(s.selected) ? `${picked ? partNamed(s, picked) : 'The chosen part'} is hidden. Show it again in the list of parts below to split it.`
+    : !health ? 'The model is still being checked. This takes a moment.' : null;
+  const full = !!why;
   const blocked = !!busy || !health, on = choice && s.now.parts.length > 1 ? s.now.parts.find((p) => p.key === choice.part) : undefined;
   return (
     <Section kind="shape" icon={MousePointerClick} title="Split off an object" id="model-object">
@@ -396,6 +402,7 @@ function ObjectSection({ most }: { most: number }) {
           <p className="hint">Find narrow joints or group similar colours on the selected part. These are estimates. Review the list before cutting.</p>
           <button type="button" className="btn btn-main" data-testid="auto-joints" disabled={blocked || full} onClick={() => propose('joints', most)}>Split at joints</button>
           <button type="button" className="btn btn-main" data-testid="auto-colour" disabled={blocked || full} onClick={() => propose('colour', most)}>Split by colour</button>
+          {why ? <p className="hint" data-testid="auto-why">{why}</p> : <p className="hint">Each makes up to {most} parts of the selected part, as set under “Parts, at most”.</p>}
           <p className="hint">Take off an arm, an eye or something held in the hands, along its own edge.</p>
           <button type="button" className="btn btn-main" disabled={blocked} data-testid="model-choose" onClick={startChoosing}><MousePointerClick aria-hidden /> Choose an object</button>
         </>

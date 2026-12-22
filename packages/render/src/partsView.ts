@@ -430,6 +430,12 @@ export class PartsView {
     return [w[0] * this.apart, w[1] * this.apart, w[2] * this.apart + this.lift];
   }
 
+  /** What the graphics card holds for this view, as three.js counts it, and how many parts are shown: for measuring memory (CX-35h). */
+  held(): { geometries: number; textures: number; parts: number } {
+    const { geometries, textures } = this.renderer.info.memory;
+    return { geometries, textures, parts: this.shown.size };
+  }
+
   dispose(): void {
     this.gone = true;
     cancelAnimationFrame(this.frame);
