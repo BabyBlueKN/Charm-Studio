@@ -396,6 +396,72 @@ describe('a flat seat, after review', () => {
     }
   });
 
+  it('ends as without seats when seated parts keep failing: seats take no try from what is done without them (review 4)', () => {
+    // Three patches on a box, each a part of its own, and each gets a seat.
+    const m = meshOf(engine.Manifold.cube([60, 30, 12], true), 1), on = (c: V, x: number): boolean => Math.abs(c[1]) < 6 && c[2] > 5.9 && Math.abs(c[0] - x) < 5;
+    const cut = cutColours(engine, m, [-18, 0, 18].map((x) => packChoice(m, pick(m, (c) => on(c, x)))));
+    const plain = cleanSplit(engine, m, cut, SIZES), flat = cleanSplit(engine, m, cut, SEAT);
+    expect([plain.failed, flat.failed, flat.seated, flat.parts.filter((p) => p.chosen && p.seat).length]).toEqual([null, null, 3, 3]);
+    // Every try that made seats is said to fail, each time by another seated part: three in a row.
+    const calls: number[][] = [], again = cleanSplit(engine, m, cut, SEAT, null, { probe: { seated: (_, parts) => (calls.push([...parts]), parts[0]) } });
+    // The first takes the seat of that part, the second the seats of all: no third try makes one. And the try without seats is
+    // the one that not asking for seats makes, with all that it fills and connects.
+    expect(calls.map((c) => c.length)).toEqual([3, 2]);
+    expect([again.failed, again.seated]).toEqual([null, 0]);
+    expect(again.parts.map((p) => p.connectors.map((c) => c.kind))).toEqual(plain.parts.map((p) => p.connectors.map((c) => c.kind)));
+    expect(again.parts.some((p) => p.connectors.length > 0)).toBe(true);
+    same(again, plain);
+    // The same when the part to blame has no seat: then the seats of all go at once.
+    same(cleanSplit(engine, m, cut, SEAT, null, { probe: { seated: () => cut.findIndex((p) => !p.chosen) } }), plain);
+    // Tries that fail without seats are counted as before, and end with the parts as they were cut.
+    const tries: number[] = [], none = cleanSplit(engine, m, cut, SEAT, null, { seam: (n) => (tries.push(n), null), probe: { seated: (_, parts) => parts[0] } });
+    expect([tries, none.failed !== null, none.seated]).toEqual([[1, 2], true, 0]);
+  }, 180_000);
+
+  it('keeps the plug of a seated patch on a finely meshed ball: nothing without thickness is left in the rest for the hole to open (review 4)', () => {
+    // A cap of a ball of 40 mm, meshed finely, with a patch of 7 mm around its top: the figure a large model failed on, cut down to
+    // the place. Material that the seat puts on the rest left faces without thickness in it, on the plane of the seat near its walls:
+    // closed once saved, until the hole of the connector cut them again. Then the connector was left out as not safe, and on the
+    // large model, with several holes at once, the rest came out open and the whole try was thrown away.
+    const m = meshOf(engine.Manifold.sphere(40, 256).intersect(engine.Manifold.cube([80, 80, 80], true).translate([70, 0, 0])), 0.9);
+    const near = (c: V): boolean => Math.abs(Math.hypot(...c) - 40) <= 0.3 && c[0] / Math.hypot(...c) > Math.cos(7 / 40);
+    const cut = cutColours(engine, m, [packChoice(m, pick(m, near))]), plain = cleanSplit(engine, m, cut, SIZES);
+    let tries = 0;
+    const made = cleanSplit(engine, m, cut, SEAT, null, { probe: { seated: () => void tries++ } }), patch = made.parts.find((p) => p.chosen)!, rest = made.parts.find((p) => !p.chosen)!;
+    console.log(`patch on a fine ball, ${m.indices.length / 3} triangles: ${patch.seat ? 'seat' : 'no seat'}, ${patch.connectors.map((c) => c.kind).join('+') || `no connector (${patch.why})`}; without a seat ${plain.parts.find((p) => p.chosen)!.connectors.map((c) => c.kind).join('+') || 'no connector'}`);
+    expect(m.indices.length / 3).toBeGreaterThan(20_000);
+    // One try, and the patch has its seat and the plug that it has without a seat.
+    expect([tries, made.failed, made.seated, patch.seat]).toEqual([1, null, 1, true]);
+    expect(patch.connectors.map((c) => c.kind)).toEqual(['plug']);
+    expect(plain.parts.find((p) => p.chosen)!.connectors.map((c) => c.kind)).toEqual(['plug']);
+    // Sound but for triangles that rounding lets cross where the new faces leave through the fine skin.
+    expect(made.parts.map((p) => checkMesh(engine, p.mesh)).every((h) => h.ready && h.issues.every((i) => i.kind === 'self-intersecting'))).toBe(true);
+    const all = made.parts.map((p) => solid(p.mesh));
+    // Missing: the room around the patch and its plug, and no more.
+    expect(solid(m).subtract(engine.Manifold.union(all)).volume()).toBeLessThan(80);
+    expect(all[0]!.intersect(all[1]!).volume()).toBeLessThan(0.01);
+    // The rest as it is saved: closed, with nothing back to back left in it.
+    expect(checkMesh(engine, rest.mesh).issues.filter((i) => i.kind !== 'self-intersecting')).toEqual([]);
+    const points = new Set(Array.from({ length: rest.mesh.positions.length / 3 }, (_, i) => rest.mesh.positions.slice(3 * i, 3 * i + 3).join(',')));
+    expect(points.size).toBe(rest.mesh.positions.length / 3);
+  }, 120_000);
+
+  it('makes two seats and two plugs on a large finely meshed ball in one try: no try is lost to a rest that the holes left open (review 4)', () => {
+    // The larger figure of the same fault: most of that ball at an edge of 0.6 mm, with two patches. Each hole alone left the rest
+    // closed; taken out together they cut the faces without thickness at a seat again, the rest came out open, and the try was
+    // thrown away and made again without that seat.
+    const m = meshOf(engine.Manifold.sphere(40, 256).intersect(engine.Manifold.cube([80, 80, 80], true).translate([0, 52, 0])), 0.6);
+    const ways = ([[0, 1, 0], [0.6, 0.6, -0.5]] as V[]).map((d) => d.map((q) => q / Math.hypot(...d)) as V);
+    const cut = cutColours(engine, m, ways.map((d) => packChoice(m, pick(m, (c) => Math.abs(Math.hypot(...c) - 40) <= 0.3 && (c[0] * d[0] + c[1] * d[1] + c[2] * d[2]) / Math.hypot(...c) > Math.cos(7 / 40)))));
+    let tries = 0;
+    const t0 = performance.now(), made = cleanSplit(engine, m, cut, SEAT, null, { probe: { seated: () => void tries++ } }), patches = made.parts.filter((p) => p.chosen);
+    console.log(`two patches on a fine ball, ${m.indices.length / 3} triangles: ${tries} ${tries === 1 ? 'try' : 'tries'}, ${Math.round(performance.now() - t0)} ms; ${patches.map((p) => `${p.seat ? 'seat' : 'no seat'}, ${p.connectors.map((c) => c.kind).join('+') || `no connector (${p.why})`}`).join('; ')}`);
+    expect(m.indices.length / 3).toBeGreaterThan(100_000);
+    expect([tries, made.failed, made.seated]).toEqual([1, null, 2]);
+    expect(patches.map((p) => [p.seat, p.connectors.map((c) => c.kind)])).toEqual([[true, ['plug']], [true, ['plug']]]);
+    for (const p of made.parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
+  }, 600_000);
+
   it('checks the skin of the finished parts by itself: skin gone from a seated part, or come to the rest, takes the seat away (review 2)', () => {
     const m = meshOf(engine.Manifold.cube([40, 30, 8], true), 1), cut = cutObject(engine, m, pick(m, (c) => Math.abs(c[0]) < 6 && Math.abs(c[1]) < 6 && c[2] > 3.99)).parts;
     for (const kind of ['auto', 'none'] as const) {

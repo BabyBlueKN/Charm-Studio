@@ -27,6 +27,11 @@
   - **A real lip beside a film along the seam counted as a film.** The film was told from the whole piece, so a film joined to a lip thinned it out. Now each face is told by itself, before any are put together: one that, drawn back, fills no more than 0.04 mm is a film. The piece is still looked at after.
   - **Walls that lean by a hair made the check slow** (seconds on a large part): those faces are films and are now dropped before anything is made of them. On a seat the check of the way out is now the last one asked.
   - **For tests,** the two ways to make a try fail are one argument, marked as not for the app.
+- **Review 4 fixes (2026-12-21).** A fourth review found the cases of review 3 fixed, and that on a large model asking for seats could end far worse than not asking:
+  - **Seats used up the tries.** Each seated part that failed took away only its own seat and one of the three tries, so with several the split ended as "failed", with nothing filled or connected. Now a try that made seats and fails is not counted: the first time the part to blame is done again without its seat, the next time all parts are done without seats, and from there on it goes as when no seats were asked for. So asking for seats never ends worse than not asking. At most two tries more.
+  - **A seat left faces without thickness in the rest,** on the plane of the seat near its walls, where material is put on the rest. They lay back to back and went when the part was saved, so the rest counted as closed; but the hole of a connector cut them again, and then the rest came out open. On a finely meshed ball that cost seated parts their connector, and with several holes at once the whole try. Now the rest is made again from its saved form after each seat, so nothing is left for a later cut to open; the connector is joined to the object across what rounding moves; the rest is asked to stay closed for each length of the slant beside the connector, not only at the end; and each hole is taken out of the rest that the holes before it left, so the rest that was looked at is the one handed on.
+  - **Memory and time on a large model.** What a seat is worked out with is freed after each seat, tried or made, and so are the pieces a part is taken apart into to look at it, and the rest as it was before each seat and each hole. Only one rest is held at a time. This also helps when no seats are asked for.
+
 
 ## Test results
 
@@ -99,3 +104,28 @@
   - Faces that filling made, next to a seat (a ball with a dome that is filled under and a patch that gets a seat, no connector): the rest as handed on has about 154 mm2 of them; what the last check of the skin reads of the rest has none. With the telling apart taken out by hand, or the check made to read the part as handed on, this test failed: seen once each. (On the code of review 2 it failed only because the argument for tests was different.)
 - The long test of the last skin check now makes 8 splits instead of 12 and has 180 s.
 - NOT TESTED - the owner's turtle, or any model from a file; a whole split with several seats on a large model; anything in print, the film of 0.04 mm among it.
+
+### 2026-12-21 - flat seat, review 4 fixes, Windows
+
+- PASS - `npx tsc -p tsconfig.json --noEmit`.
+- PASS - `npx eslint --max-warnings 0` on the changed files.
+- PASS - `npx vitest run packages/mesh apps/web/src/split packages/render`: 318 tests in 33 files, 303 s.
+- PASS - Chrome, from `apps/web` on port 5183: `npx playwright test --project=chrome model-split clean-split`: 37 passed, 7.2 min.
+- PASS - `node tools/fold-changes.mjs --check`.
+- The new tests (`packages/mesh/test/seat.test.ts`, "review 4"), each run on the code of review 3 first, where it failed:
+  - Three patches on a box 60 x 30 x 12 mm, each a part with a seat, and every try that made seats said to fail by another seated part: before, three tries with seats and then "failed"; after, two tries with seats, then the very result that not asking for seats gives, plugs and all. The same when the part to blame has no seat. Tries that fail without seats are counted as before.
+  - A patch of 7 mm on a cap of a ball of 40 mm, 26,210 triangles: before, a seat and no connector ("not safe": the hole opened the rest); after, a seat and a plug.
+  - Two such patches on most of that ball, 119,176 triangles: before, two tries, and one patch without its seat; after, one try, two seats, two plugs.
+- Measured by hand, not kept as a test: the reviewer's ball with a post and six patches of 7 mm, each run in a process of its own. Memory is the largest the process had (the cut before it included, about 0.8 GB), and how far the WebAssembly memory grew.
+
+| Triangles | Seats | Code | Time | Result | WebAssembly memory | Process memory |
+|---|---|---|---|---|---|---|
+| 468,056 | asked for | review 3 | 270 s | failed, nothing filled or connected | 3,587 MB | 3,382 MB |
+| 468,056 | asked for | review 4 | 99 s | 6 seats, 6 plugs, one try | 1,309 MB | 1,823 MB |
+| 468,056 | not asked for | review 3 | 57 s | 6 plugs | 2,023 MB | 2,243 MB |
+| 468,056 | not asked for | review 4 | 46 s | 6 plugs | 1,258 MB | 1,592 MB |
+| 269,118 | asked for | review 4 | 73 s | 6 seats, 6 plugs, one try | 983 MB | 1,356 MB |
+
+- With seats the WebAssembly memory is now 4 % above that without, and the process memory 15 % above (the aim was about 10 %). Time with seats is about twice that without.
+- The patch on the finely meshed ball comes out with 34 pairs of triangles that cross where the new faces leave through the skin (the check for printing passes; without a seat there are none). Not looked into.
+- NOT TESTED - the owner's turtle, or any model from a file; memory in the browser; anything in print.

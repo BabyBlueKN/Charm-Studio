@@ -153,45 +153,86 @@ export function cleanSplit(engine: Engine, whole: Local, parts: readonly ObjectP
   const seat = !!sizes.seat && (sizes.seatMm ?? 0) > 0;
   if (!sizes.fill && sizes.kind === 'none' && !seat) return plain(null);
   // First all of it. If that does not pass its checks: without connectors. If that does not either: the parts as they were cut.
-  // Each try costs as much as the first: on a large model minutes. So there are at most this many.
-  let why = '', tries = TRIES, attempt = 0;
+  // Each try costs as much as the first: on a large model minutes. So there are at most this many, and at most `SEAT_TRIES` more
+  // that are not counted: a try with flat seats that fails takes seats away, and never a try from what is done without seats. So
+  // asking for seats never ends worse than not asking.
+  let why = '', tries = TRIES, attempt = 0, seatTries = 0, noSeats = false;
   for (const kind of sizes.kind === 'none' ? [sizes.kind] : [sizes.kind, 'none' as const]) {
     // The try without connectors is without seats too.
     const seats = seat && kind === sizes.kind;
     if (kind === 'none' && !sizes.fill && !seats) break;
     // A part that does not pass is left as it was cut, and the others are done again without it.
-    // A part whose flat seat did not pass is first done again without the seat.
     const leave = new Set<number>(), unseated = new Set<number>(), seated = new Set<number>();
     for (;;) {
+      const scope = new Scope();
       try {
         seated.clear();
         const forced = seam?.(attempt + 1, leave);
         attempt++;
         if (forced !== undefined) throw new PartFailed(forced);
-        const made = withSolids((own) => clean(engine, own, whole, parts, { ...sizes, kind, seat: seats }, colours, leave, unseated, seated, probe && { ...probe, attempt }));
+        const made = clean(engine, scope, whole, parts, { ...sizes, kind, seat: seats && !noSeats }, colours, leave, unseated, seated, probe && { ...probe, attempt });
         return kind === sizes.kind ? made : { ...made, parts: made.parts.map((p) => (p.chosen ? { ...p, why: 'unsafe' as const } : p)) };
       } catch (e) {
         if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
         // Whatever went wrong, the split itself stays.
         why = e instanceof MeshError ? e.message : 'The shapes could not be worked out.';
-        if (--tries <= 0) return plain(why);
-        if (e instanceof PartFailed) {
-          const flat = e.part === null ? [...seated] : seated.has(e.part) ? [e.part] : [];
-          if (flat.some((i) => !unseated.has(i))) {
-            for (const i of flat) unseated.add(i);
-            continue;
-          }
+        // A try that made flat seats: whatever failed in it, the seats may be why. The first time the part to blame is done
+        // again without its seat, if it had one; after that, or with no such part, all are done without seats. Only a try
+        // without any seat decides what else is left out, as when none were asked for.
+        if (seated.size) {
+          const blamed = e instanceof PartFailed && e.part !== null && seated.has(e.part) ? e.part : null;
+          if (blamed !== null && ++seatTries < SEAT_TRIES) unseated.add(blamed);
+          else noSeats = true;
+          continue;
         }
+        if (--tries <= 0) return plain(why);
         if (!(e instanceof PartFailed) || e.part === null || leave.has(e.part)) break;
         leave.add(e.part);
+      } finally {
+        scope.free();
       }
     }
   }
   return plain(why);
 }
 
+/**
+ * The solids of one try. WebAssembly objects are not garbage collected, and a solid of a large model is large: so what is only
+ * needed on the way is freed as soon as it is no longer needed, not at the end of the try.
+ */
+class Scope {
+  private readonly all = new Set<Manifold>();
+  readonly own: Own = (solid) => (this.all.add(solid), solid);
+  /** Frees one solid now. */
+  drop(solid: Manifold | null | undefined): void {
+    if (solid && this.all.delete(solid)) solid.delete();
+  }
+  /** Runs `job` with an `own` of its own and frees what it made as soon as it ends, but for what `stays` names of its result: that lives on here. */
+  within<T>(job: (own: Own) => T, stays: (result: T) => readonly (Manifold | null | undefined)[]): T {
+    const made = new Set<Manifold>(), keep = new Set<Manifold | null | undefined>();
+    try {
+      const result = job((solid) => (made.add(solid), solid));
+      for (const solid of stays(result)) keep.add(solid);
+      return result;
+    } finally {
+      for (const solid of made) {
+        if (keep.has(solid)) this.all.add(solid);
+        else if (!this.all.has(solid)) solid.delete();
+      }
+    }
+  }
+  free(): void {
+    for (const solid of this.all) solid.delete();
+    this.all.clear();
+  }
+}
+
 /** How often filling and connecting is tried in all: with every part, without the parts that failed, without connectors. */
 const TRIES = 3;
+/** Half the thickness of the plate that joins a connector to the object on a flat seat, mm: far more than rounding moves a point, far less than can be printed. */
+const SEAT_JOIN_MM = 1e-3;
+/** How often more it is tried when a try with flat seats fails: once without the seat of the part to blame, once without any seat. */
+const SEAT_TRIES = 2;
 
 /** Filling and connecting made a part that did not pass its checks; `part`: the chosen part to blame, or null when none can be. */
 class PartFailed extends MeshError {
@@ -200,14 +241,15 @@ class PartFailed extends MeshError {
   }
 }
 
-function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>, unseated: ReadonlySet<number> = new Set(), seated: Set<number> = new Set(), probe?: CleanProbe & { attempt: number }): CleanSplit {
-  const wantsSeat = !!sizes.seat && (sizes.seatMm ?? 0) > 0;
+function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly ObjectPart[], sizes: CleanSizes, colours: Uint8Array | null | undefined, leave: ReadonlySet<number>, unseated: ReadonlySet<number> = new Set(), seated: Set<number> = new Set(), probe?: CleanProbe & { attempt: number }): CleanSplit {
+  const wantsSeat = !!sizes.seat && (sizes.seatMm ?? 0) > 0, own = scope.own;
   const tags: Tag[] = [], solid = (m: Local): Manifold => solidOf(engine, own, m, tags), tagged = (m: Local): [Manifold, Tag] => [solid(m), tags.at(-1)!];
   // The rest shows what it was made of. Another part only its own skin: what it took from the rest is a face made by the cut.
   const read = (s: Manifold, only?: Tag): Local => readTagged(s, only ? [only] : tags);
   // What can be seen: skin of the model, and faces that a repair made before this split (`madeLike`), which carry colour as skin
   // does. A face that filling makes here is told apart by where it comes from: it is read as a face made by the cut.
-  const fills = new Set<Tag>(), seen = (s: Manifold): Local => readTagged(s, tags.filter((t) => !fills.has(t)));
+  // (A solid made again from its saved form, see `mended`, keeps both: what each of its faces shows, and what of that can be seen.)
+  const fills = new Set<Tag>(), shown = new Map<Tag, Tag>(), seen = (s: Manifold): Local => readTagged(s, tags.filter((t) => !fills.has(t)).map((t) => shown.get(t) ?? t));
   const rest = parts.reduce((b, p, i) => (!p.chosen && (b < 0 || p.volumeMm3 > parts[b]!.volumeMm3) ? i : b), -1);
   if (rest < 0 || !parts.some((p) => p.chosen)) throw new MeshError('cut-failed', 'There is nothing to fill here.');
   // A face made by this cut lies inside the model. One made by an earlier cut lies on a face that the model had already.
@@ -303,14 +345,48 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
 
   // Along a seam two faces lie on each other: what rounding leaves there has no thickness and goes.
   const tidy = (m: Manifold): Manifold => {
-    const all = m.decompose().map(own), real = all.filter((q) => 2 * q.volume() > FILM_MM * q.surfaceArea());
-    return real.length === all.length || all.some((q) => q.volume() < 0) ? m : real.length === 1 ? real[0]! : own(engine.Manifold.union(real));
+    // The pieces are only needed to tell: of a large part each is as large as the part.
+    return scope.within((mine) => {
+      const all = m.decompose().map(mine), real = all.filter((q) => 2 * q.volume() > FILM_MM * q.surfaceArea());
+      return real.length === all.length || all.some((q) => q.volume() < 0) ? m : real.length === 1 ? real[0]! : mine(engine.Manifold.union(real));
+    }, (kept) => [kept]);
   };
   /* ---- connectors ---- */
   const rooms: Manifold[] = [], flat: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (flat.push(c), c);
   let joined: { connector: Connector | null; why: NoConnector | null; supportMm3: number | null }[];
   // Whether the rest is a closed solid as it would be saved: asked once of each state of it.
-  const known = new Map<Manifold, boolean>(), closed = (m: Manifold): boolean => known.get(m) ?? (known.set(m, sealed(stitched(read(tidy(m))))), known.get(m)!);
+  const known = new Map<Manifold, boolean>(), closed = (m: Manifold): boolean => {
+    let yes = known.get(m);
+    if (yes === undefined) {
+      const tidied = tidy(m);
+      known.set(m, (yes = sealed(stitched(read(tidied)))));
+      if (tidied !== m) scope.drop(tidied);
+    }
+    return yes;
+  };
+  // The rest made again from what saving it would give, or null when that is no closed solid. Where material is put on the rest,
+  // rounding can leave faces without thickness between the two: lying back to back, cut into the same triangles, they go when the
+  // part is saved, and it is closed. But they are still in the solid, and the next cut there (the hole of a connector) may cut the
+  // two sides into different triangles: then they no longer go, and the rest is open. Made again from its saved form, with its
+  // points where saving puts them, the solid has no such faces left for a later cut to find.
+  const mended = (mine: Own, m: Manifold): Manifold | null => {
+    const tidied = tidy(m);
+    try {
+      const all = stitched(read(tidied)), visible = stitched(seen(tidied));
+      if (!sealed(all) || visible.source.length !== all.source.length) return null;
+      const made = solidOf(engine, mine, all, tags), tag = tags.at(-1)!;
+      // The same triangles, read without what filling made: so a face that filling made is still told from skin.
+      shown.set(tag, { id: tag.id, source: visible.source });
+      if (!(made.volume() > 0)) return null;
+      known.set(made, true);
+      return made;
+    } catch (e) {
+      if (isFatal(e)) throw e;
+      return null; // not a solid that can be made again: as if it were open
+    } finally {
+      if (tidied !== m) scope.drop(tidied);
+    }
+  };
   try {
   /* ---- flat seats ---- */
   if (wantsSeat) {
@@ -324,13 +400,18 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
       let made: ReturnType<typeof seatOf> = null;
       try {
         // Where the plane meets the object just so that rounding leaves it open once saved, a plane a little lower does not.
-        for (const lower of [...SEAT_LOWER_MM, -1]) if ((made = seatOf(engine, own, keep, o.now, base, read(o.now, o.tag), seen, (s) => read(tidy(s), o.tag), (s) => read(s, o.tag), closed, inside, sizes, kept, lower)) !== 'open') break;
+        // What a seat that is not made was worked out with is freed at once, and of one that is made all but what it gives back:
+        // each seat makes the rest again, and a rest held for every seat tried is more than a large model leaves room for.
+        const now = base, mesh = read(o.now, o.tag);
+        for (const lower of [...SEAT_LOWER_MM, -1]) if ((made = scope.within((mine) => seatOf(engine, mine, keep, o.now, now, mesh, seen, (s) => read(tidy(s), o.tag), (s) => read(s, o.tag), closed, mended, inside, sizes, kept, lower), (r) => (r && r !== 'open' ? [r.object, r.rest, r.under, r.above] : []))) !== 'open') break;
       } catch (e) {
         if (isFatal(e)) throw e; // the library itself: said as it is
         made = null; // a seat that cannot be worked out is left out
       }
       // Without a seat the object stays as it was cut, and may still get a connector.
       if (!made || made === 'open') continue;
+      // The rest as it was before this seat is no longer needed: only the first is, to tell whether the rest was changed at all.
+      if (base !== B0) scope.drop(base);
       [o.now, base, o.seat, o.seatMm2, o.seatAt, o.skin] = [made.object, made.rest, made.down, made.areaMm2, made.at, made.skin];
       kept.push(made);
       seated.add(o.part);
@@ -339,6 +420,8 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     const forced = seated.size ? probe?.seated?.(probe.attempt, [...seated]) : undefined;
     if (forced !== undefined) throw new PartFailed(forced);
   }
+  // The rest with the holes made so far.
+  let holed = base;
   joined = objects.map((o): { connector: Connector | null; why: NoConnector | null; supportMm3: number | null } => {
     if (sizes.kind === 'none') return { connector: null, why: 'off', supportMm3: null };
     // On a flat seat the connector goes straight into it, and only into it: not into the walls that the rest keeps beside it.
@@ -415,10 +498,12 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
     }
     // The slant, with its room, has to stay inside the part with material behind it, as the connector does, and has to leave the object
     // a closed solid: over a thin place, or where it would only touch the object along a line, it is made shorter, and at last left out.
-    const peg = own(base.intersect(without(block(plug, floor + end, high)))), span = top - low + depth;
+    // Under a seat the rest was made again from its saved form (`mended`), so its floor lies where rounding put it: a hair above or
+    // below the underside of the object. The connector is cut from the rest: a thin plate across that hair joins it to the object.
+    const cutOut = own(base.intersect(without(block(plug, floor + end, high)))), peg = o.seat ? own(cutOut.add(block(plug, high - SEAT_JOIN_MM, high + SEAT_JOIN_MM))) : cutOut, span = top - low + depth;
     // Only what was a closed solid as it was cut can be asked to stay one.
     const strict = sealed(stitched(mesh));
-    let fit: { hole: Manifold; made: Manifold } | null = null;
+    let fit: { hole: Manifold; made: Manifold; after: Manifold | null } | null = null;
     for (let reach = far; !fit; reach = reach > 0.1 ? reach / 2 : 0) {
       const slabs: Manifold[] = [], cleared: Manifold[] = [];
       if (reach > 0) {
@@ -438,25 +523,51 @@ function clean(engine: Engine, own: Own, whole: Local, parts: readonly ObjectPar
       // have a hole that nothing goes into.
       const on = slabs.length ? own(engine.Manifold.union([peg, ...slabs])) : peg, adrift = own(on.subtract(made)).volume();
       if (!Number.isFinite(adrift) || adrift > Math.max(0.02, 0.01 * on.volume())) return { connector: null, why: 'unsafe', supportMm3: null };
-      if (!strict || sealed(stitched(read(tidy(made), o.tag)))) fit = { hole, made };
+      let sound = !strict || sealed(stitched(read(tidy(made), o.tag))), after: Manifold | null = null;
+      // Under a seat the rest was closed, and it has to stay so with this hole in it. The slant ends in an edge without thickness
+      // on the floor of the seat, close to its walls: where saving that would leave the rest open, a shorter slant is tried as well,
+      // and the connector without one, before the connector is left out and the seat stays alone.
+      if (sound && o.seat && closed(holed)) {
+        after = own(holed.subtract(hole));
+        if (!closed(after)) {
+          scope.drop(after);
+          [sound, after] = [false, null];
+        }
+      }
+      if (sound) fit = { hole, made, after };
       else if (!reach) return { connector: null, why: 'unsafe', supportMm3: null };
     }
     const { hole, made } = fit;
-    if (rooms.some((r) => own(r.intersect(hole)).volume() > 0)) return { connector: null, why: 'no-room', supportMm3: null };
-    // Under a seat the rest was closed: a hole that would leave it open once saved is left out, and the seat stays.
-    if (o.seat && closed(base) && !closed(own(base.subtract(hole)))) return { connector: null, why: 'unsafe', supportMm3: null };
-    // It has to go in: pulled straight out, it may meet nothing of the rest anywhere on the way. An object on a flat seat sits in walls
-    // and can leave no other way: all the way out. Any other, as before: twice as far as it and its connector are long.
-    if (heldIn(engine, made, own(base.subtract(hole)), [u, v, w], o.seat ? null : 2 * span)) return { connector: null, why: 'held', supportMm3: null };
+    // The rest with this hole, and with those made before it: each hole is taken out of what the ones before it left, so that the
+    // rest that was looked at is the very one that is handed on.
+    const after = fit.after ?? own(holed.subtract(hole));
+    let stays = false;
+    try {
+      if (rooms.some((r) => own(r.intersect(hole)).volume() > 0)) return { connector: null, why: 'no-room', supportMm3: null };
+      // It has to go in: pulled straight out, it may meet nothing of the rest anywhere on the way. An object on a flat seat sits in
+      // walls and can leave no other way: all the way out. Any other, as before: twice as far as it and its connector are long.
+      if (heldIn(engine, made, after, [u, v, w], o.seat ? null : 2 * span)) return { connector: null, why: 'held', supportMm3: null };
+      stays = true;
+    } finally {
+      // Only one rest is kept at a time: of a large model each is large.
+      if (!stays) scope.drop(after);
+      else {
+        if (holed !== base) scope.drop(holed);
+        holed = after;
+      }
+    }
     rooms.push(hole);
     o.now = made;
     const down = w.map((q) => -q) as Vec3;
     return { connector: { kind, areaMm2: plug.area(), depthMm: depth - end, holeMm: depth, share: plug.area() / face.area(), down }, why: null, supportMm3: wayOf(read(made, o.tag), down, sizes).supportMm3 };
   });
+  if (holed !== base) {
+    if (base !== B0) scope.drop(base);
+    base = holed;
+  }
   } finally {
     for (const c of flat) c.delete();
   }
-  if (rooms.length) base = own(base.subtract(own(engine.Manifold.union(rooms))));
 
   /* ---- the parts again ---- */
   const done = parts.map((p, i): CleanPart => {
@@ -710,7 +821,7 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
  * what it has there.
  */
 function seatOf(
-  engine: Engine, own: Own, keep: (c: CrossSection) => CrossSection, object: Manifold, base: Manifold, mesh: Local, skinOf: (s: Manifold) => Local, saved: (s: Manifold) => Local, itsSkin: (s: Manifold) => Local, closed: (s: Manifold) => boolean,
+  engine: Engine, own: Own, keep: (c: CrossSection) => CrossSection, object: Manifold, base: Manifold, mesh: Local, skinOf: (s: Manifold) => Local, saved: (s: Manifold) => Local, itsSkin: (s: Manifold) => Local, closed: (s: Manifold) => boolean, mended: (own: Own, s: Manifold) => Manifold | null,
   inside: (m: TriMesh, t: number) => boolean, sizes: CleanSizes, kept: readonly { under: Manifold; above: Manifold }[], lower: number,
 ): { object: Manifold; rest: Manifold; under: Manifold; above: Manifold; down: Vec3; areaMm2: number; at: number; skin: Map<number, number> } | 'open' | null {
   const w = wayFrom(mesh, inside), thick = sizes.seatMm ?? 0, { positions: p, indices: x } = mesh;
@@ -839,9 +950,11 @@ function seatOf(
   // Asked last: it costs the most.
   // Only what was a closed solid as it was cut can be asked to stay one.
   if (sealed(stitched(mesh)) && !sealed(stitched(flat))) return 'open';
-  if (closed(base) && !closed(rest)) return 'open';
-  if (heldIn(engine, made, rest, [u, v, w], null)) return null;
-  return { object: made, rest, under, above, down: w.map((q) => -q) as Vec3, areaMm2: inner.area(), at: plane, skin: had };
+  // And the rest is handed on as it would be saved, so that nothing a later cut could open is left in it.
+  const whole = closed(base) ? mended(own, rest) : rest;
+  if (!whole) return 'open';
+  if (heldIn(engine, made, whole, [u, v, w], null)) return null;
+  return { object: made, rest: whole, under, above, down: w.map((q) => -q) as Vec3, areaMm2: inner.area(), at: plane, skin: had };
 }
 
 /** Whether a place lies inside outlines, such as those of a section. */
