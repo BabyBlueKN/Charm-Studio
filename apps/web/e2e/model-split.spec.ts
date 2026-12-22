@@ -1764,7 +1764,7 @@ test('a split by colour is reviewed before it is made: a colour left on the body
 });
 
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`See inside: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44, ${theme}, ${width} px)`, async ({ page }) => {
+  test(`See inside: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44, ${theme}, ${width} px)`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'My ring.glb', ringGlb());
@@ -1772,19 +1772,21 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-height').press('Enter');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     type Seeing = { on: boolean; model: number; cuts: number; connectors: number; depthTest: boolean } | null;
+    // What is drawn can be read on the dev server only; the production build (127.0.0.1) is checked by its controls.
+    const dev = baseURL!.startsWith('http://localhost:');
     const seeing = () => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { seeing(): Seeing } } }).__charmStudio.splitter.seeing());
     const button = page.getByTestId('see-inside');
     // Off to begin with, also with one part, and in plain words.
     await expect(button).toHaveAttribute('aria-pressed', 'false');
     await expect(button).toHaveAccessibleName('See inside');
-    expect(await seeing()).toMatchObject({ on: false, model: 1, cuts: 0, connectors: 0 });
+    if (dev) expect(await seeing()).toMatchObject({ on: false, model: 1, cuts: 0, connectors: 0 });
 
     // A planned straight cut: its two places are drawn over the faded model.
     await page.getByTestId('model-cut-flat').click();
     await expect(page.getByTestId('cut-place')).toHaveCount(2);
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(seeing).toMatchObject({ on: true, model: 0.25, cuts: 2 });
+    if (dev) await expect.poll(seeing).toMatchObject({ on: true, model: 0.25, cuts: 2 });
     await fits(page);
 
     // Cut, with pegs: the pegs are drawn in cyan, and the next planned cut in orange, both on top.
@@ -1792,12 +1794,14 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await page.getByTestId('pegs-on').check();
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
-    await expect.poll(async () => (await seeing())?.connectors ?? 0).toBeGreaterThanOrEqual(2);
+    if (dev) await expect.poll(async () => (await seeing())?.connectors ?? 0).toBeGreaterThanOrEqual(2);
     await page.getByTestId('model-part').first().click();
     await page.getByTestId('model-cut-flat').click();
-    await expect.poll(async () => (await seeing())?.cuts ?? 0).toBeGreaterThanOrEqual(1);
-    const now = (await seeing())!;
-    expect(now).toMatchObject({ on: true, model: 0.25, depthTest: false });
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    if (dev) {
+      await expect.poll(async () => (await seeing())?.cuts ?? 0).toBeGreaterThanOrEqual(1);
+      expect(await seeing()).toMatchObject({ on: true, model: 0.25, depthTest: false });
+    }
     await page.getByTestId('apart').fill('40');
     await page.waitForTimeout(300);
     // All three controls of the bar (Together–Apart, See inside, Colour by part) fit inside the view, also at 1024 px.
@@ -1812,9 +1816,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
 
     // Off: the model as it was, and nothing more drawn or held for it.
     const held = () => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { held(): { geometries: number } | null } } }).__charmStudio.splitter.held()!.geometries);
-    const withOverlays = await held();
+    const withOverlays = dev ? await held() : 0;
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'false');
+    if (!dev) return;
     await expect.poll(seeing).toMatchObject({ on: false, model: 1, cuts: 0, connectors: 0 });
     await page.waitForTimeout(200);
     expect(await held()).toBeLessThan(withOverlays);

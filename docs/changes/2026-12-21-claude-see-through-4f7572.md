@@ -45,3 +45,8 @@
 - The e2e also checks that the bar under the view, with all three controls, fits inside the view at 1024 px.
 - Not covered by a browser test: the flat cuts of a Split it for me plan drawn as faces. Their face comes from `sectionOf`, which only the unit tests check.
 - No physical prints or slicing: this only changes the view.
+
+### 2026-12-22 Lead: See inside in the production build check
+
+- CI's production build check failed both See inside tests: they read `__charmStudio.splitter.seeing()`, which is there on the dev server only. The app was not at fault. On the production build the test now checks the button, the cuts, the pegs and the layout, and leaves out what is drawn (opacity, counts, memory held), which is read on the dev server.
+- PASS, Chrome: 2 of 2 on the dev server, 2 of 2 on the production build. Typecheck and eslint clean.
