@@ -29,7 +29,7 @@ export { footAbove, limbAtColour, limbLoop, type LimbEdge, type LimbEdgeSizes, t
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
-export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
+export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { edgeLoop, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlay, type InlayCut, type InlaySizes } from './inlay';
