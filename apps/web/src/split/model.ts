@@ -1155,7 +1155,11 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     if (me !== session) return null;
     // Also when it was ready just as it was stopped.
     if (!r || (!again && !stopping)) {
-      if (r) void ask((a) => a.forget([r.part.key])).catch(() => undefined);
+      if (r) {
+        // It took the name of a part that Redo may still hold, so there is nothing to redo any more, as after any step.
+        void ask((a) => a.forget([r.part.key])).catch(() => undefined);
+        set({ future: [] });
+      }
       throw new Stopped();
     }
     stored = { ...step, lighten: { ...step.lighten, done: r.done } };
