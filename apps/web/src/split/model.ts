@@ -500,8 +500,12 @@ function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promis
   });
 }
 
+/**
+ * Joints or colours to split the selected part at, for review. `most`: how many parts this split may make, counting what stays of the part;
+ * the parts the model has already do not count (CX-35g), so a colour split after arms and legs were split off still works.
+ */
 export function propose(kind: 'joints' | 'colour', most: number): void {
-  const s = get(), part = s.selected, limit = most - s.now.parts.length + 1;
+  const s = get(), part = s.selected, limit = most;
   if (!part || s.busy || !s.health?.ready || limit < 2) return;
   clearTimeout(looking);
   asked++;
@@ -987,7 +991,8 @@ export async function cutModel(): Promise<void> {
 }
 /**
  * Cuts all parts that are shown until everything fits the plate and no cut would save much support. Every cut is a step like one by
- * hand: it can be undone, and is made again when the model is opened.
+ * hand: it can be undone, and is made again when the model is opened. `most`: how many parts this split may make, as for a split at
+ * joints: at most `most - 1` cuts, each adding one part. The parts the model has already do not count against it (CX-35g).
  */
 export async function splitByItself(most: number, plate: PlateSize): Promise<void> {
   const s = get(), me = session;
@@ -997,10 +1002,11 @@ export async function splitByItself(most: number, plate: PlateSize): Promise<voi
   cutting = me;
   const { widthMm, depthMm, heightMm } = plate, ideas = new Map<string, Awaited<ReturnType<ModelWorkerApi['suggest']>>>();
   let mine = s.now.parts.map((p) => p.key).filter((k) => !s.hidden.includes(k)), cuts = 0;
+  const end = s.now.parts.length + most - 1;
   set({ ...IDLE, splitting: 'on', busy: 'Looking for the best cut…' });
   const goesOn = (): boolean => me === session && get().splitting === 'on';
   try {
-    while (goesOn() && get().now.parts.length < most) {
+    while (goesOn() && get().now.parts.length < end) {
       for (const key of mine) {
         if (!ideas.has(key)) ideas.set(key, await ask((a) => a.suggest(key, { widthMm, depthMm, heightMm })));
         if (!goesOn()) break;

@@ -530,12 +530,13 @@ test('a kept cut that comes out differently holds back the cuts after it, and th
 });
 
 /** A blue ball of radius 50 with a red one of 20 half sunk in its top and a green one in its right side, as one closed surface. */
-function ballsObj(): string {
+/** `out`: how far the middle of each small ball is from the middle of the large one. At 45 each stands out a little less than half a ball. */
+function ballsObj(out = 45): string {
   const m = sphere(1, 80), v: string[] = [], f: string[] = [], bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
   for (let i = 0; i < m.positions.length; i += 3) {
     const d = [...m.positions.subarray(i, i + 3)], r = { far: 50, colour: '0.2 0.3 0.8' };
     for (const b of bumps) {
-      const to = d.reduce((s, x, k) => s + x * b.at[k]!, 0), inside = 45 * 45 * (to * to - 1) + 20 * 20, far = inside > 0 && to > 0 ? 45 * to + Math.sqrt(inside) : 0;
+      const to = d.reduce((s, x, k) => s + x * b.at[k]!, 0), inside = out * out * (to * to - 1) + 20 * 20, far = inside > 0 && to > 0 ? out * to + Math.sqrt(inside) : 0;
       if (far > r.far) Object.assign(r, { far, colour: b.colour });
     }
     // OBJ has y up.
@@ -1246,7 +1247,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('auto-most').press('Enter');
     await go.click();
     await expect(page.getByText(/allow more parts/)).toBeVisible();
-    await expect(go).toBeDisabled();
+    await expect(parts).toHaveCount(2);
+    // "Parts, at most" counts the parts one split makes, not those there are already (CX-35g): Split it is not blocked.
+    await expect(go).toBeEnabled();
     await page.getByTestId('auto-most').fill('6');
     await page.getByTestId('auto-most').press('Enter');
     await go.click();
@@ -1375,7 +1378,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
 
 test('review joints and colours before splitting the balls, undo each batch once', async ({ page }) => {
   await start(page, 'light');
-  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  // The small balls stand out more than half of each (out 50): a piece wider than it is long is no joint (CX-35g).
+  await open(page, 'balls.obj', Buffer.from(ballsObj(50)));
   const parts = page.getByTestId('model-part');
   await page.getByTestId('auto-joints').click();
   await expect(page.getByTestId('choice')).toHaveCount(2);
@@ -1441,8 +1445,66 @@ test('review joints and colours before splitting the balls, undo each batch once
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(2);
   await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(false);
-  await expect(page.getByTestId('auto-joints')).toBeDisabled();
+  // The model now has as many parts as "Parts, at most", which counts only the parts each split makes (CX-35g): both stay on.
+  await expect(page.getByTestId('auto-joints')).toBeEnabled();
+  await expect(page.getByTestId('auto-colour')).toBeEnabled();
+  await expect(page.getByTestId('auto-why')).toHaveCount(0);
+});
+
+/** A blue ball with a red cap on top and five smaller balls on short necks around it, all blue: five limbs and two colours on the body. */
+function limbsObj(): string {
+  const m = sphere(1, 64), v: string[] = [], f: string[] = [], limbs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, -1]];
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const d = [...m.positions.subarray(i, i + 3)];
+    let far = 50;
+    for (const b of limbs) {
+      const to = d.reduce((s, x, k) => s + x * b[k]!, 0), inside = 16 * 16 - 55 * 55 * (1 - to * to);
+      if (inside > 0 && to > 0) far = Math.max(far, 55 * to + Math.sqrt(inside));
+    }
+    // OBJ has y up: the cap is on top.
+    v.push(`v ${d[0]! * far} ${d[2]! * far} ${-d[1]! * far} ${d[2]! > 0.8 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
+  }
+  for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
+  return [...v, ...f].join('\n');
+}
+
+test('a split by colour still works once the model has as many parts as "Parts, at most", and a blocked split says why (CX-35g)', async ({ page }) => {
+  await start(page, 'light');
+  await open(page, 'limbs.obj', Buffer.from(limbsObj()));
+  const parts = page.getByTestId('model-part');
+  await expect(page.getByTestId('auto-most')).toHaveValue('6');
+  await page.getByTestId('auto-joints').click();
+  await expect(page.getByTestId('choice')).toHaveCount(5);
+  // Without filling and connecting, which this is not about, the five cuts take seconds, not a minute.
+  await page.getByTestId('clean-on').uncheck();
+  await page.getByTestId('split-off').click();
+  await expect(parts).toHaveCount(6, { timeout: 60_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  // Six parts, as many as allowed in all before: the body can still be split by its colours.
+  const body = parts.filter({ hasText: /\d{3} × \d{3} ×/ });
+  await expect(body).toHaveCount(1);
+  await body.click();
+  await expect(body).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('auto-why')).toHaveCount(0);
+  await expect(page.getByTestId('auto-colour')).toBeEnabled();
+  await page.getByTestId('auto-colour').click();
+  await expect(page.getByTestId('colour-part')).toHaveCount(2);
+  await page.getByTestId('make-colours').click();
+  await expect(parts).toHaveCount(7, { timeout: 60_000 });
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  // A hidden part cannot be split, and that is said next to the buttons.
+  const chosen = page.locator('[data-testid="model-part"][aria-pressed="true"]');
+  await expect(chosen).toHaveCount(1);
+  const name = (await chosen.innerText()).split('\n')[0]!.trim();
+  await page.getByRole('button', { name: `Hide ${name}`, exact: true }).click();
   await expect(page.getByTestId('auto-colour')).toBeDisabled();
+  await expect(page.getByTestId('auto-joints')).toBeDisabled();
+  await expect(page.getByTestId('auto-why')).toContainText(/is hidden\. Show it again/);
+  await shot(page, 'blocked-why');
+  await fits(page);
+  await page.getByRole('button', { name: `Show ${name}`, exact: true }).click();
+  await expect(page.getByTestId('auto-why')).toHaveCount(0);
+  await expect(page.getByTestId('auto-colour')).toBeEnabled();
 });
 
 test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', async ({ page }) => {

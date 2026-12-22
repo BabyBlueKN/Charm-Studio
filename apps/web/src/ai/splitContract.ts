@@ -40,7 +40,7 @@ export const splitTools = [
       'choose (at: points on things to split off along their own edge, such as hair, an arm or an apple; several points make one part of several things): adds to the choice and answers with pictures of it from the front, the back and where you pointed. Check them before splitting off. let_go (at): takes things out of the choice again.',
       'resize (object: its number in the choice, size: which of its widthsMm, from 1): when too much or too little was chosen. The first guess is often a whole arm or body instead of the thing on it: compare widthsMm with how large the thing looks. clear_choice.',
       'split_off (name; deeperMm: how far a block behind the object reaches into the rest, so that it plugs in without pegs, 0 for none).',
-      'split_by_itself (most: parts at most): straight cuts until everything fits the printer and needs little support. Takes minutes on a large model.',
+      'split_by_itself (most: how many parts this split may make, not counting the parts there are already): straight cuts until everything fits the printer and needs little support. Takes minutes on a large model.',
       'cut (part, direction: side = left from right, front = front from back, flat = top from bottom; share: where, 0 to 1 from the left, the front or the bottom).',
       'smooth (at: points on ONE part, radiusMm, keepColours): levels bumps and scars left by a generator. Not for shape that should be there.',
       'mend (part, aroundMm, makeRoom): makes a part whole where something was cut off it. base (part, atMm, upToMm): a flat solid bottom, for feet under a dress; heights are suggested if left out.',

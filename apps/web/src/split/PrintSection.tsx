@@ -35,7 +35,7 @@ export function PrinterField({ testId }: { testId: string }) {
 }
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
-  const s = useModel(), { busy, health, splitting, now } = s, { mostRange } = splitterDefaults.autoSplit;
+  const s = useModel(), { busy, health, splitting } = s, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return null;
   const go = async (): Promise<void> => splitByItself(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id));
   return (
@@ -45,8 +45,9 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
         <>
           <PrinterField testId="auto-printer" />
           <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />
-          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health || now.parts.length >= most} data-testid="auto-go" onClick={() => void go()}><WandSparkles aria-hidden /> Split it</button>
-          <p className="hint">{now.parts.length >= most ? 'There are already as many parts as allowed.' : 'Takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone. To take off single things, such as an apple or hair, click them under “Split off an object”.'}</p>
+          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health} data-testid="auto-go" onClick={() => void go()}><WandSparkles aria-hidden /> Split it</button>
+          {!health && <p className="hint" data-testid="auto-go-why">The model is still being checked. This takes a moment.</p>}
+          <p className="hint">“Parts, at most” counts the parts one split makes, here and under “Split off an object”: the parts there are already do not count. Takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone. To take off single things, such as an apple or hair, click them under “Split off an object”.</p>
         </>
       )}
     </Section>
