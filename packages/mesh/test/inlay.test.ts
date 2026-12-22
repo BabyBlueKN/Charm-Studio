@@ -56,19 +56,29 @@ describe('an inlay: something small in the surface, cut straight back', () => {
     expect(gone).toBeLessThan(1.3 * sizes.gapMm * 2 * Math.PI * 7 * (cut.depthMm + 4) + 1.2 * sizes.endGapMm * Math.PI * 49);
   });
 
-  // The hole is now deeper than the plug (owner, 2026-12-21), so its floor lies the end gap from the back of the plug, and pegs are
-  // only looked for where the faces of two parts lie within 0.01 mm of each other (TOUCH_MM in pegs.ts): the two now meet only in the
-  // strip at the surface, which goes round the plug, and the joint says 'around' with no peg. Left as it was and marked as failing
-  // until pegs.ts looks across the end gap (reported to the lead; an eye in its seat needs no peg, owner 2026-12-21).
-  it.fails('takes one square peg in its flat back, though it is thin', () => {
-    // The back of an eye with its 45 degree seat counts as flat, so it gets one large peg, shallow enough for a thin eye (Squirtle's
-    // eyes are under 6 mm thick: small pegs found no room there).
-    const { part, chosen } = eye(), cut = cutInlay(engine, part, chosen, sizes);
-    const { joints } = pegParts(engine, cut.parts.map((p) => p.mesh), D.pegs);
+  it('takes no peg: it sits in its seat, and nothing comes through its face', () => {
+    // An eye or a mouth is tapered and glued into its seat, and needs no peg (owner, 2026-12-21). Pegs look across the room under
+    // the back of the plug, as they do under a limb cut along its edge, and know an inlay by the upright walls of its hole.
+    const { part, chosen } = eye(), cut = cutInlay(engine, part, chosen, sizes), parts = cut.parts.map((p) => p.mesh);
+    const { parts: out, joints } = pegParts(engine, parts, D.pegs);
     expect(joints).toHaveLength(1);
-    expect(joints[0]!.why).toBeNull();
-    expect(joints[0]!.pegs).toHaveLength(1);
-    expect(joints[0]!.pegs[0]!.widthMm).toBeGreaterThanOrEqual(3);
+    expect(joints[0]).toMatchObject({ pegs: [], why: 'seated' });
+    // No hole in either: the parts are the ones that went in, the face of the eye whole.
+    out.forEach((p, i) => expect(p).toBe(parts[i]));
+    // Nor for a model kept before layout 2, which does not look across that room.
+    const older = pegParts(engine, parts, D.pegs, [], { layout: 1 });
+    expect(older.joints.every((q) => !q.pegs.length)).toBe(true);
+    older.parts.forEach((p, i) => expect(p).toBe(parts[i]));
+    // Asked for by hand, one square peg goes in its flat back, as deep into the eye as into the body, and stays inside the eye.
+    const hand = pegParts(engine, parts, D.pegs, [], { joints: () => ({ mode: 'on' }) }), peg = hand.joints[0]!.pegs[0]!;
+    expect(hand.joints[0]!.pegs).toHaveLength(1);
+    expect(peg.widthMm).toBeGreaterThanOrEqual(3);
+    expect(peg.apartMm).toBeCloseTo(Math.max(sizes.endGapMm, sizes.gapMm), 3);
+    for (const p of hand.parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+    let own = 0, all = 0;
+    hand.parts[0]!.source.forEach((from, t) => { if (from >= 0) own += triangleArea(hand.parts[0]!.positions, hand.parts[0]!.indices, t); });
+    parts[0]!.source.forEach((from, t) => { if (from >= 0) all += triangleArea(parts[0]!.positions, parts[0]!.indices, t); });
+    expect(own).toBeCloseTo(all, 3);
   });
 
   it('sits in a hole that is deeper than it is: room under its back and beside its walls, touching only along the edge at the surface', () => {

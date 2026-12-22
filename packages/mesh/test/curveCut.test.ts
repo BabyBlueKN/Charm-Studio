@@ -264,14 +264,21 @@ describe('the recess a cut along a loop leaves is deeper and wider than the piec
     expect(joints[0]!.pegs).toHaveLength(1);
   });
 
-  // Pegs are only looked for where the faces of two parts lie within 0.01 mm of each other (TOUCH_MM in pegs.ts). Across the end gap
-  // the two floors are not found: the two now meet only in the strip under the loop (34 mm2 here, where the floors were 621 mm2 with
-  // the wall), and the joint says 'no-room' with no peg. Marked as failing until pegs.ts looks across the end gap (reported to the lead).
-  it.fails('still takes one large peg across the floor of its recess', () => {
-    const cut = cutAlongLoop(engine, trunkWithPost(), edge()), { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs);
+  // Pegs (layout 2) look across the end gap: the joint is the floor with its slanted wall, as when the two fit exactly, and the peg
+  // goes as deep into each part from that part's own floor, so it is longer by the end gap.
+  it('still takes one large peg across the floor of its recess', () => {
+    const model = trunkWithPost(), cut = cutAlongLoop(engine, model, edge()), { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs);
     expect(joints).toHaveLength(1);
     expect(joints[0]!.why).toBeNull();
     expect(joints[0]!.pegs).toHaveLength(1);
+    const exact = pegParts(engine, cutAlongLoop(engine, model, edge(), { ...CURVE_CUT_SIZES, gapMm: 0, endGapMm: 0 }).parts.map((q) => q.mesh), splitterDefaults.pegs).joints[0]!, peg = joints[0]!.pegs[0]!;
+    expect(joints[0]!.areaMm2).toBeCloseTo(exact.areaMm2, 0);
+    expect(peg.widthMm).toBe(exact.pegs[0]!.widthMm);
+    expect(peg.widthMm).toBeGreaterThanOrEqual(12);
+    expect(peg.apartMm).toBeCloseTo(END, 3);
+    expect(peg.lengthMm).toBeCloseTo(exact.pegs[0]!.lengthMm + END, 3);
+    // A model kept before layout 2 is laid out as it was: nothing across the gap.
+    expect(pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 1 }).joints.every((q) => !q.pegs.length)).toBe(true);
   });
 
   it('does so for a rim cut on outward through its groove, and for a floor laid across another way', () => {

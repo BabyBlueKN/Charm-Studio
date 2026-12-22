@@ -30,6 +30,56 @@ describe('pegs', () => {
     expect(joinsOf([lower!, lifted], 0.25)).toEqual([]);
   });
 
+  it('puts a peg across the room between a piece and the floor of its recess, as deep into each from its own face, and only from layout 2 on', () => {
+    const [lower, upper] = halves(engine.Manifold.cube([40, 30, 40], true), 2), up = (m: Local, by: number): Local => ({ ...m, positions: m.positions.map((v, i) => (i % 3 === 2 ? v + by : v)) }) as Local, lift = (by: number): Local[] => [lower!, up(upper!, by)];
+    const tight = pegged([lower!, upper!]).joints[0]!.pegs[0]!, parts = lift(0.3), { parts: out, joints } = pegged(parts);
+    expect(tight.apartMm).toBeUndefined();
+    expect(joints).toHaveLength(1);
+    expect(joints[0]!.pegs).toHaveLength(1);
+    const peg = joints[0]!.pegs[0]!, depth = tight.lengthMm / 2;
+    // The same peg as between parts that touch, in the middle between the two faces, and longer by what they lie apart.
+    expect(peg).toMatchObject({ widthMm: tight.widthMm, roofMm: tight.roofMm });
+    expect(peg.apartMm).toBeCloseTo(0.3, 4);
+    expect(peg.lengthMm).toBeCloseTo(tight.lengthMm + 0.3, 4);
+    expect(peg.at[2]).toBeCloseTo(2.15, 4);
+    expect(joints[0]!.areaMm2).toBeCloseTo(1200, -1);
+    // As much of it in each part, the gap beside it in both, and each hole deeper than it by the end gap, from the face of its own part.
+    const solid = solidOf(pegMesh(engine, peg, sizes)), inside = parts.map((p) => solid.intersect(solidOf(p)).volume());
+    expect(inside[0]).toBeCloseTo(inside[1]!, 2);
+    expect(inside[0]).toBeCloseTo(volume(pegMesh(engine, tight, sizes)) / 2, 2);
+    for (const p of out) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+    for (const p of out) expect(gap(pegMesh(engine, peg, sizes), p)).toBeCloseTo(sizes.gapMm, 2);
+    const ends = parts.map((p, i) => { const box = solidOf(p).subtract(solidOf(out[i]!)).boundingBox(); return [box.min[2]!, box.max[2]!]; });
+    expect(ends[0]![0]).toBeCloseTo(2 - depth - sizes.endGapMm, 2);
+    expect(ends[1]![1]).toBeCloseTo(2.3 + depth + sizes.endGapMm, 2);
+    // The pegs to print are that long.
+    const xs = Array.from(pegsToPrint(engine, [peg], sizes).positions).filter((_, k) => k % 3 === 0);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(peg.lengthMm, 4);
+    // A depth chosen by hand counts from each face too.
+    const hand = pegParts(engine, parts, sizes, [], { joints: () => ({ widthMm: 8, depthMm: 5 }) }).joints[0]!;
+    expect(hand.pegs[0]).toMatchObject({ widthMm: 8 });
+    expect(hand.pegs[0]!.lengthMm).toBeCloseTo(10.3, 4);
+    expect(hand.smaller).toBeUndefined();
+    // Small pegs, and other shapes.
+    const two = pegged(parts, small);
+    expect(two.joints[0]!.pegs).toHaveLength(2);
+    for (const q of two.joints[0]!.pegs) for (const p of two.parts) expect(gap(pegMesh(engine, q, sizes), p)).toBeCloseTo(sizes.gapMm, 2);
+    const round = pegParts(engine, parts, sizes, [], { shape: 'round' });
+    expect(round.joints[0]!.pegs[0]).toMatchObject({ shape: 'round' });
+    expect(round.joints[0]!.pegs[0]!.apartMm).toBeCloseTo(0.3, 4);
+    for (const p of round.parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+    // A model kept before layout 2 gets what it had: no joint there. Nor do parts further apart than the end gap, until that is wider.
+    expect(pegParts(engine, parts, sizes, [], { layout: 1 }).joints).toEqual([]);
+    expect(pegged(lift(0.5)).joints).toEqual([]);
+    expect(pegParts(engine, lift(0.5), { ...sizes, endGapMm: 0.6 }).joints[0]!.pegs[0]!.apartMm).toBeCloseTo(0.5, 4);
+    // No hole through a thin part across the room: the wall around a hole has to be whole.
+    const [block, plate] = halves(engine.Manifold.cube([40, 40, 40], true), 18);
+    expect(pegged([block!, up(plate!, 0.3)]).joints[0]).toMatchObject({ pegs: [], why: 'no-room' });
+    // And as wide a peg in a narrow face as when the two touch.
+    const narrow = halves(engine.Manifold.cube([40, 12, 40], true), 2);
+    expect(pegged([narrow[0]!, up(narrow[1]!, 0.3)]).joints[0]!.pegs[0]!.widthMm).toBe(pegged(narrow).joints[0]!.pegs[0]!.widthMm);
+  });
+
   it('gives a flat joint one large square peg in the middle of its face, with slanted ends and a hole to match', () => {
     const parts = halves(engine.Manifold.cube([40, 30, 40], true), 2), { parts: out, joints } = pegged(parts);
     expect(joints).toHaveLength(1);

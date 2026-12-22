@@ -43,6 +43,12 @@ export interface Peg {
   roofMm?: number;
   /** Missing: square. */
   shape?: PegShape;
+  /**
+   * The two parts lie this far apart where the peg crosses from one into the other, mm: the floor of a recess under the piece that
+   * sits in it. `at` is then half way between them, and `lengthMm` is longer by it, so the peg goes as deep into each part, from
+   * that part's own face, as one between parts that touch: (lengthMm - apartMm) / 2. Missing: they touch.
+   */
+  apartMm?: number;
 }
 /**
  * The shape of a peg across (owner, 2026-12-21: chosen by hand, as in the KitCut add-on). `widthMm` is the width across its flat sides
@@ -79,6 +85,20 @@ export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: numb
 
 /** Faces of two parts this close together were one face of the cut. */
 const TOUCH_MM = 0.01;
+/** Pegs (layout 2) look this much further than the widest room a cut leaves between two parts, the gap or the end gap. */
+const ACROSS_MM = 0.05;
+/**
+ * How far a point on a cut face of one part is from the cut faces of another, when the two meet there: they touch (0), or the other
+ * lies across from it, out along `normal`, nearer than `touchMm` (a recess that is deeper and wider than what goes into it). -1:
+ * they do not meet. A face that only ends near the other part, beside it and not across from it, does not meet it.
+ */
+function across(other: TriTree, at: Vec3, normal: Vec3, touchMm: number): number {
+  const d = other.nearest(at[0], at[1], at[2], touchMm);
+  if (d < TOUCH_MM) return 0;
+  if (!(d < touchMm)) return -1;
+  const q = along(at, normal, d);
+  return other.nearest(q[0], q[1], q[2], d) < 0.5 * d ? d : -1;
+}
 /** Wide enough apart, in widths, for a second peg to be worth it. */
 const APART = 2.5;
 /** Parts that touch in less than this only meet along an edge. */
@@ -87,9 +107,16 @@ const LEAST_MM2 = 3;
 const AGAINST = { share: 0.02, steep: -0.1 };
 /** How often another place is tried when the exact check refuses one. */
 const TRIES = 6;
+/** A face that lies across from another part with room between, and looks along the joint by less than this, is a wall the piece only passes. */
+const BESIDE = 0.3;
+/**
+ * A piece with upright walls in a hole that is wider than it, of at least this share of the face they meet in, is an inlay in its
+ * seat (an eye, a mouth: `cutInlay`), and takes no peg (owner, 2026-12-21). A limb or a shell cut along a loop has a slanted wall.
+ */
+const WALLED = 0.2;
 
-interface Spot { at: Vec3; normal: Vec3; area: number }
-interface Face { spots: Spot[]; area: number; way: Vec3; centre: Vec3; /** 1 when all of it faces one way. */ flat: number }
+interface Spot { at: Vec3; normal: Vec3; area: number; /** How much of it lies across from the other part with room between. */ far?: number }
+interface Face { spots: Spot[]; area: number; way: Vec3; centre: Vec3; /** 1 when all of it faces one way. */ flat: number; /** Upright walls of a recess beside it, with room between, that are no part of it, mm². */ walls: number }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
@@ -131,7 +158,9 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
   // Never less room at the end than at the sides. Pegs laid out before layout 2 are made again as they were.
   const newer = (options.layout ?? PEG_LAYOUT) >= 2, { big: _big, heldMm2: _held, ...older } = given;
   const sizes = { ...(newer ? given : older), endGapMm: Math.max(given.endGapMm, given.gapMm) } as PegSizes;
-  const { contacts, tree } = contactsOf(parts);
+  // Across the room a cut left between a piece and its recess, the faces still count as one joint.
+  const touchMm = newer ? Math.max(sizes.gapMm, sizes.endGapMm) + ACROSS_MM : TOUCH_MM;
+  const { contacts, tree } = contactsOf(parts, touchMm);
 
   return withSolids((own) => {
     const ready = new Map<number, ReturnType<typeof prepare>>();
@@ -150,19 +179,35 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       const { parts: [a, b], faces, area } = contact, main = faces[0]!, joint: PegJoint = { parts: [a, b], centre: main.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
       if (over?.mode === 'off') return { ...joint, why: 'off' };
-      if (!forced && (seated.includes(a) || seated.includes(b))) return { ...joint, why: 'seated' };
+      if (!forced && (seated.includes(a) || seated.includes(b) || faces.reduce((s, f) => s + f.walls, 0) > WALLED * area)) return { ...joint, why: 'seated' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
       if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
       const want: Want = { shape: over?.shape ?? options.shape ?? 'square', ...(over?.widthMm !== undefined && { widthMm: over.widthMm }), ...(over?.depthMm !== undefined && { depthMm: over.depthMm }) };
-      const fits = (peg: Peg): boolean => {
+      const fits = (peg: Peg, floor?: Vec3): boolean => {
         const { gapMm: g, endGapMm: e, wallMm: w, mouthMm: m } = sizes, room = own(prism(engine, peg, g + w, e + w, m, sizes.edge, w));
         for (const i of [a, b]) for (const h of holes[i]!) if (meet(room, h.solid) && both(room, h.solid) > 1e-6) return false;
         // The two parts together have to fill the hole and the wall around it.
-        const inside = [a, b].reduce((sum, i) => bodies(i).bodies.reduce((s, q) => s + (near(q.part, room) ? both(q.solid(), room) : 0), sum), 0);
-        if (!(inside >= room.volume() * (1 - 1e-4))) return false;
+        if (peg.apartMm && floor) {
+          // Where they lie apart, the room between the two is empty and stays so. What lies between them counts as filled: where
+          // the first part moved on by what they lie apart and the second moved back by it lie over each other. That is the room
+          // under a floor and beside a slanted wall, not that beside an upright one, and nothing outside the skin of either.
+          const by = peg.apartMm + TOUCH_MM, on = floor.map((n) => n * by) as Vec3, back = floor.map((n) => -n * by) as Vec3;
+          const [there, here] = [on, back].map((t) => room.translate(t)), reach = engine.Manifold.hull([there!, here!]);
+          const [first, second] = [a, b].map((i) => {
+            const pieces = bodies(i).bodies.filter((q) => near(q.part, reach)).map((q) => q.solid().intersect(reach)), all = engine.Manifold.union(pieces);
+            pieces.forEach((q) => q.delete());
+            return all;
+          });
+          const moved = [first!.translate(on), second!.translate(back)], between = moved[0]!.intersect(moved[1]!), all = engine.Manifold.union([first!, second!, between]), filled = both(all, room);
+          for (const m of [there!, here!, reach, first!, second!, ...moved, between, all]) m.delete();
+          if (!(filled >= room.volume() * (1 - 1e-4))) return false;
+        } else {
+          const inside = [a, b].reduce((sum, i) => bodies(i).bodies.reduce((s, q) => s + (near(q.part, room) ? both(q.solid(), room) : 0), sum), 0);
+          if (!(inside >= room.volume() * (1 - 1e-4))) return false;
+        }
         const solid = own(prism(engine, peg, g, e, m, sizes.edge));
         for (const i of [a, b]) holes[i]!.push({ peg, solid });
         return true;
@@ -171,10 +216,10 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       // A flat face, where a plane cut the two apart: one large peg in its middle. Else small ones, where the face has room. Two
       // parts that meet in several faces, the halves of a ring, get one for each.
       const big = sizes.big;
-      for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want));
+      for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want, touchMm));
       if (!joint.pegs.length) return { ...joint, why: 'no-room' };
       // What was asked for by hand and could not be had.
-      const first = joint.pegs[0]!, smaller = { ...(want.widthMm !== undefined && first.widthMm < want.widthMm - 1e-6 && { widthMm: want.widthMm }), ...(want.depthMm !== undefined && first.lengthMm / 2 < want.depthMm - 1e-6 && { depthMm: want.depthMm }) };
+      const first = joint.pegs[0]!, smaller = { ...(want.widthMm !== undefined && first.widthMm < want.widthMm - 1e-6 && { widthMm: want.widthMm }), ...(want.depthMm !== undefined && (first.lengthMm - (first.apartMm ?? 0)) / 2 < want.depthMm - 1e-6 && { depthMm: want.depthMm }) };
       if (Object.keys(smaller).length) joint.smaller = smaller;
       placed.push({ contact, way: main.way, pegs: joint.pegs });
       const from = group[b]!, to = group[a]!;
@@ -284,7 +329,7 @@ function meshOf(s: Manifold): TriMesh {
 /** The shape of a peg, wider on every side and longer at both ends. `mouth`: wider still around the cut face. A bare peg has slanted ends. */
 function prism(engine: Engine, peg: Peg, wider: number, longer: number, mouth: number, edge: number, wall = 0): Manifold {
   if (peg.shape && peg.shape !== 'square') return shaped(engine, peg, wider, longer, mouth, wall);
-  const { at, way, side, widthMm, lengthMm, roofMm } = peg, third = cross(way, side), h = lengthMm / 2 + longer, tip = roofMm ?? (wider || longer ? 0 : 0.1 * widthMm);
+  const { at, way, side, widthMm, lengthMm, roofMm, apartMm = 0 } = peg, third = cross(way, side), h = lengthMm / 2 + longer, tip = roofMm ?? (wider || longer ? 0 : 0.1 * widthMm);
   const ring = (half: number, z: number): Vec3[] => {
     const c = Math.max(0, Math.min(half, edge * widthMm + (half - widthMm / 2) * 0.586));
     return [[half, half - c], [half - c, half], [c - half, half], [-half, half - c], [-half, c - half], [c - half, -half], [half - c, -half], [half, c - half]].map(([u, v]) => along(along(along(at, way, z), side, u!), third, v!));
@@ -295,8 +340,8 @@ function prism(engine: Engine, peg: Peg, wider: number, longer: number, mouth: n
   const square = Math.min(tip, (edge * widthMm + (half - widthMm / 2) * 0.586) / 0.586), between = square < tip - 1e-9 ? [...ring(half - square, tip - square - h), ...ring(half - square, h - tip + square)] : [];
   const body = hull(tip ? [...ring(half - tip, -h), ...between, ...ring(half, tip - h), ...ring(half, h - tip), ...ring(half - tip, h)] : [...ring(half, -h), ...ring(half, h)]);
   if (!mouth) return body;
-  // A wall around a slope of 45 degrees reaches further along the peg as well.
-  const up = 0.1 + wall * Math.tan(Math.PI / 8);
+  // A wall around a slope of 45 degrees reaches further along the peg as well. Where the parts lie apart, the mouth is that of each.
+  const up = 0.1 + wall * Math.tan(Math.PI / 8) + apartMm / 2;
   const wide = hull([...ring(half, -mouth - up), ...ring(half + mouth, -up), ...ring(half + mouth, up), ...ring(half, mouth + up)]), both = body.add(wide);
   body.delete();
   wide.delete();
@@ -347,7 +392,7 @@ function shapeBox(shape: PegShape, widthMm: number): { across: number; low: numb
  * As `prism`, for a peg that is not square. Its slanted ends lean at 45 degrees on every side, to a point. A D, and a bare round peg with
  * the flat it lies on, are a round one cut flat along its length: so the slant stays 45 degrees next to the flat too.
  */
-function shaped(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm, shape = 'square' }: Peg, wider: number, longer: number, mouth: number, wall: number): Manifold {
+function shaped(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm, shape = 'square', apartMm = 0 }: Peg, wider: number, longer: number, mouth: number, wall: number): Manifold {
   const third = cross(way, side), h = lengthMm / 2 + longer, bare = !wider && !longer, flat = shape === 'd' ? D_FLAT : shape === 'round' && bare ? ROUND_FLAT : null;
   // The same slant for the peg and its holes, so they stay apart by the same gap there too: never past the middle of the bare peg.
   const tip = Math.max(0, Math.min(roofMm ?? (bare ? 0.1 * widthMm : 0), widthMm / 2 - 0.02));
@@ -362,7 +407,7 @@ function shaped(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm, shap
     whole.delete();
   }
   if (!mouth) return body;
-  const up = 0.1 + wall * Math.tan(Math.PI / 8);
+  const up = 0.1 + wall * Math.tan(Math.PI / 8) + apartMm / 2;
   const wide = hull([...ring(wider, -mouth - up), ...ring(wider + mouth, -up), ...ring(wider + mouth, up), ...ring(wider, mouth + up)]), both = body.add(wide);
   body.delete();
   wide.delete();
@@ -411,12 +456,14 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
     for (let i = 0; i < n; i++) for (let j = 0; j < 2 * (n - i) - 1; j++) {
       // The middle of each of n × n equal pieces.
       const up = j & 1, at = along(along(a, u, (i + (up ? 2 : 1) / 3) / n), v, ((j >> 1) + (up ? 2 : 1) / 3) / n);
-      if (other.nearest(at[0], at[1], at[2], touchMm) >= touchMm) continue;
-      const cell = at.map((q) => Math.floor(q / step)), key = cell.join(), had = cells.get(key);
+      const gap = across(other, at, normal, touchMm);
+      if (gap < 0) continue;
+      const cell = at.map((q) => Math.floor(q / step)), key = cell.join(), had = cells.get(key), far = gap > 0 ? share : 0;
       if (had) {
         had.area += share;
+        had.far = (had.far ?? 0) + far;
         had.normal = along(had.normal, normal, share);
-      } else cells.set(key, { at, normal: [normal[0] * share, normal[1] * share, normal[2] * share], area: share, cell });
+      } else cells.set(key, { at, normal: [normal[0] * share, normal[1] * share, normal[2] * share], area: share, cell, far });
     }
   }
   const faces: Face[] = [], seen = new Set<string>();
@@ -434,10 +481,16 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
         }
       }
     }
-    const spots = keys.map((k) => cells.get(k)!), area = spots.reduce((s, q) => s + q.area, 0), sum = spots.reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), centre = spots.reduce<Vec3>((s, q) => along(s, q.at, q.area / area), [0, 0, 0]);
+    let spots = keys.map((k) => cells.get(k)!);
+    // The upright walls of a recess that is wider than what goes into it are no part of the joint: the piece only passes them.
+    // (Walls that touch, and those that slant, are, as they were.)
+    const whole = unit(spots.reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0])), kept = spots.filter((q) => !((q.far ?? 0) > 0.5 * q.area && Math.abs(dot(unit(q.normal), whole)) < BESIDE));
+    const walls = kept.length ? spots.reduce((s, q) => s + q.area, 0) - kept.reduce((s, q) => s + q.area, 0) : 0;
+    if (kept.length) spots = kept;
+    const area = spots.reduce((s, q) => s + q.area, 0), sum = spots.reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), centre = spots.reduce<Vec3>((s, q) => along(s, q.at, q.area / area), [0, 0, 0]);
     const length = Math.hypot(...sum);
     // As long as the face is flat: 1 for a plane, 0 for a ball.
-    faces.push({ area, centre, flat: length / area, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
+    faces.push({ area, centre, walls, flat: length / area, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
   }
   return faces.sort((a, b) => b.area - a.area);
 }
@@ -455,7 +508,7 @@ const HAND_STEP_MM = 0.5, LEAST_DEEP_MM = 1.5;
 const down = (from: number, least: number): number[] => Array.from({ length: Math.max(1, Math.floor((from - least) / HAND_STEP_MM + 1e-9) + 1) }, (_, i) => from - i * HAND_STEP_MM);
 
 /** One or two pegs for one face, all the same way. `fits` has the last word on each, and keeps the place for it; `drop` gives it back. */
-function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm: small, deep: smallDeep, gapMm, endGapMm, wallMm, mouthMm, edge, big }: PegSizes, fits: (p: Peg) => boolean, drop: (p: Peg) => void, large = false, want: Want = { shape: 'square' }): Peg[] {
+function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm: small, deep: smallDeep, gapMm, endGapMm, wallMm, mouthMm, edge, big }: PegSizes, fits: (p: Peg, floor?: Vec3) => boolean, drop: (p: Peg) => void, large = false, want: Want = { shape: 'square' }, touchMm = TOUCH_MM): Peg[] {
   // One large peg: every width from the widest down, and how deep each goes.
   const one = large && big ? big : null, deep = one ? one.deep : smallDeep, { shape } = want, shapeOf = shape === 'square' ? {} : { shape };
   const depthOf = (factor: number, widthMm: number): number => (one ? Math.min(factor * widthMm, one.mostDeepMm) : factor * widthMm);
@@ -475,14 +528,19 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
       if ([0, 1, 2].some((k) => Math.max(a[k]!, b[k]!, c[k]!) < lo[k]! || Math.min(a[k]!, b[k]!, c[k]!) > hi[k]!)) return;
       if (from >= 0) return void out.push(...a, ...b, ...c);
       // A large triangle of a cut face can lie against several parts: piece by piece.
-      const open: [Vec3, Vec3, Vec3][] = [[a, b, c]];
+      // An upright wall of a recess, with room beside it, is to be stayed away from as the skin is.
+      const open: [Vec3, Vec3, Vec3][] = [[a, b, c]], out_ = unit(cross(along(b, a, -1), along(c, a, -1))), beside = Math.abs(dot(out_, way)) < BESIDE;
       for (let one = open.pop(); one; one = open.pop()) {
         const [d, e, f] = one, sides = [apart(d, e), apart(e, f), apart(f, d)], long = Math.max(...sides);
+        // What lies across from the other part, touching it or with the room of a recess between, is no skin.
         if (long > fine) {
           // Halved across the longest side, so that a thin triangle does not become thousands.
           const k = sides.indexOf(long), [g, h, o] = [[d, e, f], [e, f, d], [f, d, e]][k] as [Vec3, Vec3, Vec3], mid = along(g, along(h, g, -1), 0.5);
           open.push([g, mid, o], [mid, h, o]);
-        } else if (other.nearest((d[0] + e[0] + f[0]) / 3, (d[1] + e[1] + f[1]) / 3, (d[2] + e[2] + f[2]) / 3, TOUCH_MM) >= TOUCH_MM) out.push(...d, ...e, ...f);
+        } else {
+          const gap = across(other, [(d[0] + e[0] + f[0]) / 3, (d[1] + e[1] + f[1]) / 3, (d[2] + e[2] + f[2]) / 3], out_, touchMm);
+          if (gap < 0 || (beside && gap > 0)) out.push(...d, ...e, ...f);
+        }
       }
     });
     return new TriTree(Float32Array.from(out), Uint32Array.from({ length: out.length / 3 }, (_, i) => i));
@@ -491,21 +549,30 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
   const taken = sides.map((s) => s.taken.map((h) => ({ from: along(h.at, h.way, -h.lengthMm / 2 - endGapMm), to: along(h.at, h.way, h.lengthMm / 2 + endGapMm), wide: cornerOf(h.widthMm, gapMm, edge, h.shape) })));
   const steps = Math.ceil(most / step), tight = cornerOf(Math.min(...widthsMm), gapMm + wallMm, edge, shape), wide = (one ? 1 : 1.5) * cornerOf(Math.max(...widthsMm), gapMm + wallMm + mouthMm, edge, shape) + 0.1;
   // How wide the room around the axis of a peg is, down to each depth, in both parts. More than plenty, or too little for any peg, is not measured.
-  const rooms = face.spots.filter((s) => dot(s.normal, way) > 0.8).map(({ at }) => {
-    const room = new Float32Array(steps + 1);
+  // `gap`: how far the second part lies from the first there, across the room of a recess; its depths count from its own face.
+  const rooms = face.spots.filter((s) => dot(s.normal, way) > 0.8).map(({ at, normal }) => {
+    const room = new Float32Array(steps + 1), gap = touchMm > TOUCH_MM ? Math.round(1e4 * Math.max(0, across(sides[0]!.other, at, normal, touchMm))) / 1e4 : 0;
     let least = wide;
     for (let i = 0; i <= steps && (one || least >= tight); i++) {
       // For one large peg: the room at each depth by itself, so that what lies beside the peg is told from what lies beyond its end.
       if (one) least = wide;
       for (const [h, t] of skin.entries()) {
-        const q = along(at, way, (h ? 1 : -1) * i * step);
+        const q = along(at, way, h ? gap + i * step : -i * step);
         if (t.idx.length) least = Math.min(least, t.nearest(q[0], q[1], q[2], Math.max(1e-6, least)));
         for (const o of taken[h]!) least = Math.min(least, toLine(q, o.from, o.to) - o.wide);
       }
       room[i] = least;
     }
-    return { at, room };
+    return { at, normal, room, gap };
   });
+  // A peg `depth` deep into each part from the face of each: in the middle between the two, and longer by what they lie apart.
+  const floors = new Map<Peg, Vec3>(), try_ = (p: Peg): boolean => fits(p, floors.get(p));
+  const pegAt = (r: (typeof rooms)[number], side: Vec3, widthMm: number, depth: number, roofMm?: number): Peg => {
+    const p: Peg = { at: along(r.at, way, r.gap / 2), way, side, widthMm, lengthMm: 2 * depth + r.gap, ...(roofMm !== undefined && { roofMm }), ...shapeOf, ...(r.gap > 0 && { apartMm: r.gap }) };
+    // The way the face of the first part looks where the peg leaves it.
+    floors.set(p, r.normal);
+    return p;
+  };
   const any = unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
   if (one) {
     // Its flat sides along the face where the face is longest, and as near the middle of the face as it fits.
@@ -528,9 +595,9 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
       };
       let fit = rooms.filter((r) => roomy(r.room));
       for (let round = 0; round < TRIES && fit.length; round++) {
-        const at = fit.reduce((m, r) => (apart(r.at, face.centre) < apart(m.at, face.centre) ? r : m)).at, p: Peg = { at, way, side, widthMm, lengthMm: 2 * depth, roofMm: Math.min(one.roof * widthMm, Math.max(0, depth - one.straightMm)), ...shapeOf };
-        if (fits(p)) return [p];
-        fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm);
+        const best = fit.reduce((m, r) => (apart(r.at, face.centre) < apart(m.at, face.centre) ? r : m)), p = pegAt(best, side, widthMm, depth, Math.min(one.roof * widthMm, Math.max(0, depth - one.straightMm)));
+        if (try_(p)) return [p];
+        fit = fit.filter((r) => apart(r.at, best.at) > 0.25 * widthMm);
       }
     }
     return [];
@@ -539,7 +606,7 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
   for (const { w: widthMm, d: depth } of tries) {
     const down = Math.min(steps, Math.ceil((depth + endGapMm) / step)), need = cornerOf(widthMm, gapMm + wallMm, edge, shape) + 0.05, mouth = cornerOf(widthMm, gapMm + wallMm + mouthMm, edge, shape) + 0.05;
     let fit = rooms.filter((r) => r.room[down]! >= need && r.room[1]! >= mouth);
-    const peg = (at: Vec3, side: Vec3): Peg => ({ at, way, side, widthMm, lengthMm: 2 * depth, ...shapeOf }), without = (at: Vec3): void => { fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm); };
+    const peg = (r: (typeof rooms)[number], side: Vec3): Peg => pegAt(r, side, widthMm, depth), without = (at: Vec3): void => { fit = fit.filter((r) => apart(r.at, at) > 0.25 * widthMm); };
     const all = fit;
     // Two, unless one_ alone can be much stouter. The one_ found before makes room while they are tried.
     const before: Peg | null = one_;
@@ -555,19 +622,19 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
         }
       }
       if (far < APART * widthMm) break;
-      const between = along(second.at, first.at, -1), side = unit(along(between, way, -dot(between, way))), a = peg(first.at, side), b = peg(second.at, side);
-      if (!fits(a)) without(first.at);
-      else if (!fits(b)) {
+      const between = along(second.at, first.at, -1), side = unit(along(between, way, -dot(between, way))), a = peg(first, side), b = peg(second, side);
+      if (!try_(a)) without(first.at);
+      else if (!try_(b)) {
         drop(a);
         without(second.at);
       } else return [a, b];
     }
-    if (before) fits(before);
+    if (before) try_(before);
     fit = all;
     for (let round = 0; round < TRIES && !one_ && fit.length; round++) {
-      const p = peg(fit.reduce((m, r) => (r.room[down]! > m.room[down]! ? r : m)).at, any);
-      if (fits(p)) one_ = p;
-      else without(p.at);
+      const best = fit.reduce((m, r) => (r.room[down]! > m.room[down]! ? r : m)), p = peg(best, any);
+      if (try_(p)) one_ = p;
+      else without(best.at);
     }
   }
   return one_ ? [one_] : [];
