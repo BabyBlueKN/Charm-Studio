@@ -177,6 +177,8 @@ async function cutterOf(key: string): Promise<Cutter> {
   return tool;
 }
 
+/** The last check of the opened model, so that it is not made twice. */
+let checked: { mesh: Mesh; health: ReturnType<typeof checkMesh> } | null = null;
 /** The objects on the part being looked at. Worked out once, the first time one is asked for. */
 /** The colour of each triangle of a part, from the file: two corners of the same paint win at a hard edge. */
 function localColours(mesh: Mesh, rgb: Uint8Array): Uint8Array {
@@ -466,6 +468,7 @@ const api = {
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
     triangleColours = objects = mixedTriangles = null;
+    checked = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
@@ -486,7 +489,8 @@ const api = {
   },
 
   async check(): Promise<Health> {
-    const h = checkMesh(await ready(), part('0'));
+    const mesh = part('0'), h = checkMesh(await ready(), mesh);
+    checked = { mesh, health: h };
     found = new Map(h.issues.map((i) => [i.kind, i.at]));
     return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count, at }) => ({ kind, count, shown: at.length })) };
   },
@@ -685,13 +689,13 @@ const api = {
     // Colours that cannot be read cannot be kept, and a saved step would come out otherwise without them.
     if (missing || (look && !rgb)) throw new Error('The colours of this model could not be read, so they could not be kept. Nothing was changed.');
     const like = (s: number): number => Math.max(s, likeOf(s)), mixed = mixedTriangles;
-    const r = lighten(engine, mesh, rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) }, { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { toleranceMm: done.toleranceMm }) });
+    const r = lighten(engine, mesh, rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) }, { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { again: done }) }, checked?.mesh === mesh ? checked.health : undefined);
     if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');
+    if (r.reason === 'other') throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
     if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colours, so nothing was changed.');
-    if (done && r.print !== done.print) throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
     parts.set(`${key}.1`, r.mesh as Mesh);
-    const d = dataOf(`${key}.1`), { toleranceMm, print, before, after, movedMm } = r;
-    return Comlink.transfer({ part: d, done: { toleranceMm, print, before, after, movedMm } }, buffersOf(d));
+    const d = dataOf(`${key}.1`), { toleranceMm, print, frozen, before, after, movedMm } = r;
+    return Comlink.transfer({ part: d, done: { toleranceMm, print, frozen, before, after, movedMm } }, buffersOf(d));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */

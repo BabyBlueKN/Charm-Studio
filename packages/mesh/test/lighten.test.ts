@@ -31,6 +31,30 @@ function fineBox(w: number, n: number): Local {
   return connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) });
 }
 
+/** The mesh with a hair 1 mm long and 0.03 to 0.012 mm wide on some of its triangles, or, with `wideMm`, a flat triangle so wide in the middle of them. */
+function hairy(m: Local, on: readonly number[], wideMm?: number): Local {
+  const p = [...m.positions], x: number[] = [], RINGS = wideMm ? 0 : 20;
+  for (let t = 0; t < m.source.length; t++) {
+    const own = [...m.indices.subarray(3 * t, 3 * t + 3)];
+    if (!on.includes(t)) {
+      x.push(...own);
+      continue;
+    }
+    const c = middle(m, t), long = Math.hypot(...c), side = Math.hypot(...[0, 1, 2].map((k) => p[3 * own[0]! + k]! - p[3 * own[1]! + k]!));
+    let last = own;
+    for (let i = 0; i <= RINGS; i++) {
+      const wide = (wideMm ?? 0.03 - (0.018 * i) / RINGS) / side, ring = own.map((v) => {
+        p.push(...[0, 1, 2].map((k) => c[k]! + wide * (p[3 * v + k]! - c[k]!) + (c[k]! / long) * (RINGS && i / RINGS)));
+        return p.length / 3 - 1;
+      });
+      for (let k = 0; k < 3; k++) x.push(last[k]!, last[(k + 1) % 3]!, ring[(k + 1) % 3]!, last[k]!, ring[(k + 1) % 3]!, ring[k]!);
+      last = ring;
+    }
+    x.push(...last);
+  }
+  return connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) });
+}
+
 describe('Make lighter', () => {
   it('gives a dense ball far fewer triangles, moves it no more than allowed and says how far', () => {
     const m = connect(sphere(30, 160)), r = lighten(engine, m, null, sizes), l = r.mesh!;
@@ -42,6 +66,41 @@ describe('Make lighter', () => {
     expect(Math.max(off(m, l), off(l, m))).toBeLessThanOrEqual(r.movedMm + 1e-6);
     expect(checkMesh(engine, l)).toMatchObject({ ready: true, issues: [] });
     expect(Math.abs(volume(l) / volume(m) - 1)).toBeLessThan(0.002);
+  });
+
+  it('leaves hairs thinner than the tolerance as they are, and makes the rest lighter all the same', () => {
+    // As on a real figure: the library takes such a tip away whole, whatever number its triangles have.
+    const m = hairy(connect(sphere(30, 160)), [500, 20000, 41000]), r = lighten(engine, m, null, sizes), l = r.mesh!;
+    expect(checkMesh(engine, m)).toMatchObject({ ready: true, issues: [] });
+    expect(r.tries[0]).toMatchObject({ toleranceMm: 0.02, frozen: 0, failed: 'moved' });
+    expect(r.tries[0]!.places).toBeGreaterThan(0);
+    expect(r.toleranceMm).toBe(0.02);
+    expect(r.after).toBeLessThan(0.5 * r.before);
+    expect(Math.max(off(m, l), off(l, m))).toBeLessThanOrEqual(r.movedMm + 1e-6);
+    expect(r.movedMm).toBeLessThanOrEqual(0.02);
+    expect(checkMesh(engine, l)).toMatchObject({ ready: true, issues: [] });
+    // Made again from what is saved, in one go; with other places left alone it is not the same.
+    const again = { toleranceMm: r.toleranceMm, frozen: r.frozen, print: r.print, movedMm: r.movedMm }, b = lighten(engine, m, null, { ...sizes, again });
+    expect(b.tries).toHaveLength(1);
+    expect(b.mesh).toEqual(l);
+    expect(lighten(engine, m, null, { ...sizes, again: { ...again, frozen: '' } })).toMatchObject({ mesh: null, reason: 'other' });
+  });
+
+  it('keeps a speck smaller than the tolerance with its colour, and makes the rest lighter all the same', () => {
+    const plain = connect(sphere(30, 160)), m = hairy(plain, [20000], 0.005), size = (t: number): number => triangleArea(m.positions, m.indices, t);
+    const speck = [...m.source.keys()].reduce((a, b) => (size(b) < size(a) ? b : a)), p = paint(m, (_, t) => (t === speck ? RED : t === speck - 6 || t === speck - 5 ? BLUE : WHITE)), r = lighten(engine, m, p, sizes), l = r.mesh!;
+    // On the border of two other colours, so that its own border is not missed: only its area tells.
+    expect(size(speck)).toBeLessThan(5e-4);
+    expect(r.tries[0]).toMatchObject({ failed: 'colour', places: 1 });
+    expect(r.toleranceMm).toBe(0.02);
+    expect(r.after).toBeLessThan(0.5 * r.before);
+    expect(areaOf(l, after(l, p.rgb), RED)).toBeCloseTo(size(speck), 9);
+    expect(checkMesh(engine, l)).toMatchObject({ ready: true, issues: [] });
+  });
+
+  it('says at once that there is nothing to gain when nearly every triangle has several colours', () => {
+    const m = fineBox(20, 10), r = lighten(engine, m, { ...paint(m, () => WHITE), keep: new Uint8Array(m.source.length).fill(1) }, sizes);
+    expect(r).toMatchObject({ mesh: null, reason: 'nothing', tries: [], own: { painted: m.source.length, near: 0 } });
   });
 
   it('keeps sharp edges and corners exactly: a box of 9,600 triangles becomes one of a few', () => {
@@ -113,12 +172,13 @@ describe('Make lighter', () => {
 
   // CX-35b, review 2: a step could replay onto other triangles when the paint could not be read.
   it('gives exactly the same again, and tells when it is not the same', () => {
-    const m = connect(ring(20, 6, 400, 160)), p = paint(m, ([x]) => (x > 0 ? RED : BLUE)), a = lighten(engine, m, p, sizes), saved = { ...sizes, toleranceMm: a.toleranceMm }, b = lighten(engine, m, p, saved);
+    const m = connect(ring(20, 6, 400, 160)), p = paint(m, ([x]) => (x > 0 ? RED : BLUE)), a = lighten(engine, m, p, sizes), saved = { ...sizes, again: { toleranceMm: a.toleranceMm, frozen: a.frozen, print: a.print, movedMm: a.movedMm } }, b = lighten(engine, m, p, saved);
     expect(b.mesh).toEqual(a.mesh);
     expect(b.print).toBe(a.print);
     expect(a.print).toMatch(/^[0-9a-f]{16}$/);
-    expect(lighten(engine, m, null, saved).print).not.toBe(a.print); // the paint not read
-    expect(lighten(engine, m, paint(m, ([x]) => (x > 1 ? RED : BLUE)), saved).print).not.toBe(a.print);
+    expect(b.movedMm).toBe(a.movedMm);
+    expect(lighten(engine, m, null, saved)).toMatchObject({ mesh: null, reason: 'other' }); // the paint not read
+    expect(lighten(engine, m, paint(m, ([x]) => (x > 1 ? RED : BLUE)), saved)).toMatchObject({ mesh: null, reason: 'other' });
   });
 
   it('keeps thin walls apart, and gives nothing rather than less than it was', () => {

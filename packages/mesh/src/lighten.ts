@@ -11,6 +11,10 @@
  *
  * (`asOriginal()`, which other places call before `simplify`, takes these numbers away: it is for copies whose colours do not matter.)
  *
+ * A real figure has places as thin as the tolerance, such as the tip of a lash, and the library takes them away whole. The triangles around
+ * a place that failed get numbers of their own and it is tried again, wider each time: a few bad places do not cost the whole model. Which
+ * triangles those were is kept (`frozen`), so that a saved step is made again in one go.
+ *
  * It gives a sound mesh or none: closed, no fault the model did not have, as many shells, every colour with the area it had.
  */
 import { checkMesh } from './check';
@@ -30,8 +34,8 @@ export interface LightenSizes {
   colour: number;
   /** Not worth it when more than this share of the triangles would stay. */
   mostLeft: number;
-  /** Exactly this much for the library, instead of trying less and less: what a saved step was made with. */
-  toleranceMm?: number;
+  /** A step made before, made again: with exactly this, and taken only when it gives the same `print`. The checks were made then. */
+  again?: { toleranceMm: number; frozen: string; print: string; movedMm: number };
 }
 export interface Paint {
   /** Red, green and blue of each triangle of the mesh. */
@@ -50,43 +54,111 @@ export interface Lightened {
   toleranceMm: number;
   /** Tells this result from any other: a saved step made again must give the same. */
   print: string;
-  /** `unsafe`: no try gave a sound mesh with its colours. `nothing`: there is hardly anything to take away. */
-  reason?: 'unsafe' | 'nothing';
+  /** The triangles left alone because a place near them failed, as text. */
+  frozen: string;
+  /** `unsafe`: no try gave a sound mesh with its colours. `nothing`: there is hardly anything to take away. `other`: a step made again came out otherwise. */
+  reason?: 'unsafe' | 'nothing' | 'other';
+  /** What came of each try, to find out why a model is refused. */
+  tries: LightenTry[];
+  /** Triangles with a number of their own from the start: painted with several colours, or near another shell. */
+  own: { painted: number; near: number };
 }
+export interface LightenTry { toleranceMm: number; frozen: number; after: number; failed: 'library' | 'moved' | 'colour' | 'faults' | 'sealed' | 'source' | null; places: number }
 
-/** What is tried when the most does not come out sound, as shares of `moveMm`. */
-const LESS = [1, 0.5, 0.25];
+/** What is tried, as shares of `moveMm`, each with the places left alone that failed until then. */
+const TRIES = [1, 1, 1, 1, 1, 0.5, 0.5, 0.25, 0.25];
+/** When more than this share of what is measured fails, it is not a few places: less is tried at once. */
+const MANY = 0.01;
+/** The triangles this near to a place that failed are left alone: so many times `moveMm`, and twice as far each time. */
+const AROUND = 15;
+/** A colour with no more triangles than this is left alone with what is around it. */
+const SPECK = 1000;
 /** A colour may gain or lose this share of its area, and what moving its edge by `moveMm` explains. */
 const AREA_SHARE = 0.02;
 
-export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes: LightenSizes): Lightened {
-  const before = mesh.source.length, none = (reason: 'unsafe' | 'nothing'): Lightened => ({ mesh: null, before, after: before, movedMm: 0, toleranceMm: 0, print: '', reason });
-  const colour = paint ? colourOf(mesh, paint.rgb, sizes.colour) : new Uint32Array(before);
-  const tree = new TriTree(mesh.positions, mesh.indices), label = labels(mesh, tree, colour, paint?.keep, sizes.moveMm);
-  const was = checkMesh(engine, mesh), closed = sealed(mesh), area = areas(mesh, (t) => colour[t]!), rim = rims(mesh, (t) => colour[t]!);
-  let little = false;
-  for (const toleranceMm of sizes.toleranceMm !== undefined ? [sizes.toleranceMm] : LESS.map((k) => k * sizes.moveMm)) {
+/** `was`: the check of this very mesh, when it was made already. */
+export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes: LightenSizes, was?: MeshHealth): Lightened {
+  const { moveMm, again } = sizes, { positions: p, indices: x } = mesh, before = mesh.source.length, tries: LightenTry[] = [];
+  const colour = paint ? colourOf(mesh, paint.rgb, sizes.colour) : new Uint32Array(before), { label, own, count } = labels(mesh, colour, paint?.keep, moveMm);
+  const none = (reason: NonNullable<Lightened['reason']>): Lightened => ({ mesh: null, before, after: before, movedMm: 0, toleranceMm: 0, print: '', frozen: '', reason, tries, own: count });
+  // Said before the work: only what has no number of its own can go.
+  if (count.painted + count.near >= sizes.mostLeft * before) return none('nothing');
+  const frozen = again ? unpackRuns(again.frozen, before) : new Uint8Array(before);
+  const freeze = (t: number): void => { if (!frozen[t]) { frozen[t] = 1; if (!own[t]) label[t] = FIRST_OWN + t; } };
+  if (again) frozen.forEach((v, t) => { if (v && !own[t]) label[t] = FIRST_OWN + t; });
+  const tree = new TriTree(p, x);
+  const around = (a: number, b: number, c: number, r: number): void => tree.query(a - r, b - r, c - r, a + r, b + r, c + r, (t) => {
+    if (!frozen[t] && toTriangle(p, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, a, b, c) <= r * r) freeze(t);
+  });
+  let known: Known | undefined;
+  let model: { closed: boolean; area: Map<number, number>; rim: Rims; health: MeshHealth } | undefined;
+
+  for (const [round, share] of (again ? [again.toleranceMm / moveMm] : TRIES).entries()) {
+    const toleranceMm = again ? again.toleranceMm : share * moveMm;
+    // The last try showed that this much is too much everywhere.
+    if (!again && tries.some((t) => t.toleranceMm === toleranceMm && t.places < 0)) continue;
+    const tried: LightenTry = { toleranceMm, frozen: frozen.reduce((n, v) => n + v, 0), after: 0, failed: null, places: 0 };
+    tries.push(tried);
     const raw = simplified(engine, mesh, label, toleranceMm);
-    if (!raw) continue;
-    const { source: from, ...shape } = raw, after = from.length;
-    if (!after || from.some((l) => l < 0)) continue;
+    if (!raw || !raw.source.length || raw.source.some((l) => l < 0)) {
+      Object.assign(tried, { failed: 'library', places: -1 });
+      continue;
+    }
+    const { source: from, ...shape } = raw, after = (tried.after = from.length);
+    // Less, or with more left alone, would take away even less.
+    if (!again && after > sizes.mostLeft * before) return none('nothing');
     // A number of its own stands for one triangle, so its colour is that triangle's.
     const kind = (t: number): number => (from[t]! < FIRST_OWN ? from[t]! : colour[from[t]! - FIRST_OWN]!);
-    const now = areas(shape, kind);
-    if (now.size !== area.size || [...area].some(([c, a]) => !now.has(c) || Math.abs(now.get(c)! - a) > AREA_SHARE * a + 2 * sizes.moveMm * (rim.long.get(c) ?? 0))) continue;
-    const movedMm = Math.max(moved(mesh, tree, shape), apart(rim, rims(shape, kind)));
-    if (!(movedMm <= sizes.moveMm)) continue;
-    const source = sources(mesh, tree, colour, shape, from, kind);
-    if (!source) continue;
-    const made: Local = { ...shape, source };
-    if (!sound(was, checkMesh(engine, made)) || (closed && !sealed(made))) continue;
-    if (after > sizes.mostLeft * before && sizes.toleranceMm === undefined) {
-      little = true;
-      break; // less would take away even less
+    const { source, lost } = sources(mesh, tree, colour, shape, from, kind);
+    if (again) {
+      const made: Local = { ...shape, source: source! };
+      return source && printOf(made) === again.print ? { mesh: made, before, after, movedMm: again.movedMm, toleranceMm, print: again.print, frozen: again.frozen, tries, own: count } : none('other');
     }
-    return { mesh: made, before, after, movedMm, toleranceMm, print: printOf(made) };
+    /** Every place that failed is looked for before the next try, as each try takes long. */
+    const fail = (failed: NonNullable<LightenTry['failed']>, places: number): void => {
+      tried.failed ??= failed;
+      tried.places = places < 0 || tried.places < 0 ? -1 : tried.places + places;
+    };
+    /** Leaves the triangles around some points alone from now on. */
+    const leave = (failed: NonNullable<LightenTry['failed']>, points: readonly number[], of: number): void => {
+      if (!points.length) return;
+      const many = points.length / 3 > Math.max(20, MANY * of), r = AROUND * moveMm * 2 ** round;
+      fail(failed, many ? -1 : points.length / 3);
+      if (!many) for (let i = 0; i < points.length; i += 3) around(points[i]!, points[i + 1]!, points[i + 2]!, r);
+    };
+    model ??= { closed: sealed(mesh), area: areas(mesh, (t) => colour[t]!), rim: rims(mesh, (t) => colour[t]!), health: was ?? checkMesh(engine, mesh) };
+    const far: Far = { most: 0, points: [], of: 0 }, { area, rim, health: old } = model;
+    known = moved(mesh, tree, shape, moveMm, far, known);
+    apart(rim, rims(shape, kind), moveMm, far);
+    leave('moved', far.points, far.of);
+    leave('source', lost, before);
+    // A colour whose area is not what it was is left alone altogether.
+    const now = areas(shape, kind), off = new Set([...area].filter(([c, a]) => !now.has(c) || Math.abs(now.get(c)! - a) > AREA_SHARE * a + 2 * moveMm * (rim.long.get(c) ?? 0)).map(([c]) => c));
+    if (off.size) {
+      fail('colour', off.size);
+      // With what is around it: a speck smaller than the tolerance goes for all its numbers, and is put back only where all around it stayed.
+      const many = new Map<number, number>();
+      for (const c of colour) if (off.has(c)) many.set(c, (many.get(c) ?? 0) + 1);
+      colour.forEach((c, t) => {
+        if (!off.has(c)) return;
+        freeze(t);
+        if (many.get(c)! <= SPECK) around(...([0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as [number, number, number]), AROUND * moveMm * 2 ** round);
+      });
+    }
+    if (tried.places < 0) continue;
+    const made: Local = { ...shape, source: source ?? from }, health = checkMesh(engine, made), more = health.issues.filter((i) => i.count > (old.issues.find((w) => w.kind === i.kind)?.count ?? 0));
+    leave('faults', more.flatMap((i) => i.at.flat()), before);
+    // Without a place that is known, less is tried; with one, the same again shows whether that was all.
+    if (!tried.failed && (!health.ready || more.length || health.shells !== old.shells)) fail('faults', -1);
+    if (!tried.failed && model.closed && !sealed(made)) fail('sealed', -1);
+    if (tried.failed) {
+      // With nothing more to leave alone, this much would come out the same again.
+      if (frozen.reduce((n, v) => n + v, 0) === tried.frozen) tried.places = -1;
+      continue;
+    }
+    return { mesh: made, before, after, movedMm: far.most, toleranceMm, print: printOf(made), frozen: packRuns(frozen), tries, own: count };
   }
-  return none(little ? 'nothing' : 'unsafe');
+  return none('unsafe');
 }
 
 /** Numbers from here on are of single triangles; below are colours. */
@@ -105,9 +177,10 @@ function colourOf(mesh: Local, rgb: Uint8Array, one: number): Uint32Array {
   });
 }
 
-function labels(mesh: Local, tree: TriTree, colour: Uint32Array, keep: Uint8Array | undefined, moveMm: number): Uint32Array {
-  const { positions: p, indices: x } = mesh, own = keep ? keep.slice() : new Uint8Array(colour.length), { shell, shells } = edges(x);
+function labels(mesh: Local, colour: Uint32Array, keep: Uint8Array | undefined, moveMm: number): { label: Uint32Array; own: Uint8Array; count: Lightened['own'] } {
+  const { positions: p, indices: x } = mesh, own = keep ? keep.slice() : new Uint8Array(colour.length), { shell, shells } = edges(x), sum = (): number => own.reduce((n, v) => n + v, 0), painted = sum();
   if (shells > 1) {
+    const tree = new TriTree(p, x);
     // Both could move towards each other.
     const reach = 2 * moveMm, seen = new Uint8Array(p.length / 3);
     for (let i = 0; i < x.length; i++) {
@@ -125,7 +198,58 @@ function labels(mesh: Local, tree: TriTree, colour: Uint32Array, keep: Uint8Arra
       });
     }
   }
-  return Uint32Array.from(colour, (c, t) => (own[t] ? FIRST_OWN + t : c));
+  return { label: Uint32Array.from(colour, (c, t) => (own[t] ? FIRST_OWN + t : c)), own, count: { painted, near: sum() - painted } };
+}
+
+/**
+ * The library takes sides shorter than the tolerance away whatever the numbers of their triangles are. Where that changed triangles with a
+ * number of their own, and all those around them are still as they were, the triangles of the model are put back in their place.
+ */
+function putBack(mesh: Local, label: Uint32Array, made: Local): Local {
+  const { positions: p, indices: x } = mesh, { positions: q, indices: y, source: from } = made, tris = label.length;
+  /** 0: no number of its own. 1: changed or gone. 2: as it was. 3: to be put back. */
+  const state = Uint8Array.from(label, (l) => (l < FIRST_OWN ? 0 : 1)), seen = new Uint8Array(tris);
+  from.forEach((l, k) => {
+    if (l < FIRST_OWN) return;
+    const t = l - FIRST_OWN, same = [0, 1, 2].some((turn) => [0, 1, 2].every((i) => [0, 1, 2].every((c) => p[3 * x[3 * t + i]! + c] === q[3 * y[3 * k + ((i + turn) % 3)]! + c])));
+    state[t] = same && !seen[t] ? 2 : 1;
+    seen[t] = 1;
+  });
+  if (!state.includes(1)) return made;
+  const near = neighboursOf(x, p.length / 3), done = new Uint8Array(tris), back: number[] = [];
+  for (let t = 0; t < tris; t++) {
+    if (state[t] !== 1 || done[t]) continue;
+    const patch = [t];
+    let whole = true;
+    done[t] = 1;
+    for (let i = 0; i < patch.length; i++) for (let k = 0; k < 3; k++) {
+      const o = near[3 * patch[i]! + k]!;
+      if (o < 0 || !state[o]) whole = false;
+      else if (state[o] === 1 && !done[o]) {
+        done[o] = 1;
+        patch.push(o);
+      }
+    }
+    if (whole) for (const o of patch) back.push(o);
+  }
+  if (!back.length) return made;
+  for (const t of back) state[t] = 3;
+  const points = q.length / 3, positions = new Float32Array(q.length + 9 * back.length), indices: number[] = [], source: number[] = [];
+  positions.set(q);
+  from.forEach((l, k) => {
+    if (l >= FIRST_OWN && state[l - FIRST_OWN] === 3) return;
+    indices.push(y[3 * k]!, y[3 * k + 1]!, y[3 * k + 2]!);
+    source.push(l);
+  });
+  back.forEach((t, n) => {
+    for (let i = 0; i < 3; i++) {
+      const v = 3 * x[3 * t + i]!;
+      positions.set([p[v]!, p[v + 1]!, p[v + 2]!], q.length + 9 * n + 3 * i);
+      indices.push(points + 3 * n + i);
+    }
+    source.push(label[t]!);
+  });
+  return connect({ positions, indices: Uint32Array.from(indices), source: Int32Array.from(source) });
 }
 
 /** The mesh with fewer triangles, `source` being the number of each; null when the library does not take it. */
@@ -137,7 +261,7 @@ function simplified(engine: Engine, mesh: Local, label: Uint32Array, toleranceMm
         numProp: 3, vertProperties: Float64Array.from(mesh.positions), triVerts: mesh.indices, runIndex: new Uint32Array([0, mesh.indices.length]), runOriginalID: new Uint32Array([id]), faceID: label,
       })));
       const m = own(whole.simplify(toleranceMm)).getMesh64();
-      return connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts), source: Int32Array.from(m.faceID) });
+      return putBack(mesh, label, connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts), source: Int32Array.from(m.faceID) }));
     });
   } catch (e) {
     if (isFatal(e)) throw e; // the library itself: said as it is, so the app can start it again
@@ -163,40 +287,129 @@ function rims({ positions: p, indices: x }: TriMesh, kind: (t: number) => number
   }
   return { line: { positions: p, indices: Uint32Array.from(pieces) }, long };
 }
-/** The farthest a point or the middle of a piece of one line is from the other, both ways. */
-function apart(a: Rims, b: Rims): number {
-  if (!a.line.indices.length && !b.line.indices.length) return 0;
-  const from = ({ line: { positions: p, indices: x } }: Rims, { line }: Rims): number => {
+/** What is measured: the farthest of what is within the limit, the points that are not, and how many there were. */
+interface Far { most: number; points: number[]; of: number }
+function measure(tree: TriTree, a: number, b: number, c: number, limit: number, far: Far): number {
+  // Looked for no further than the limit, which is many times quicker than how far the far ones are.
+  // And no nearer than the farthest so far, as what is nearer does not change it.
+  const d = tree.nearest(a, b, c, limit * (1 + 1e-6), far.most);
+  far.of++;
+  if (d <= limit) far.most = Math.max(far.most, d);
+  else far.points.push(a, b, c);
+  return d;
+}
+/** From the points and the middles of the pieces of one line to the other, both ways. */
+function apart(a: Rims, b: Rims, limit: number, far: Far): void {
+  const from = ({ line: { positions: p, indices: x } }: Rims, { line }: Rims): void => {
+    if (!x.length) return;
     const tree = new TriTree(line.positions, line.indices);
-    let far = 0;
     for (let i = 0; i < x.length; i += 3) for (const w of [0, 0.5, 1]) {
       const [u, v, k] = [0, 1, 2].map((j) => (1 - w) * p[3 * x[i]! + j]! + w * p[3 * x[i + 1]! + j]!) as [number, number, number];
-      far = Math.max(far, tree.nearest(u, v, k));
+      measure(tree, u, v, k, limit, far);
     }
-    return far;
   };
-  return Math.max(from(a, b), from(b, a));
+  from(a, b);
+  from(b, a);
 }
 
-function moved(mesh: Local, tree: TriTree, { positions: q, indices: y }: { positions: Float32Array; indices: Uint32Array }): number {
-  const p = mesh.positions, to = new TriTree(q, y);
-  let far = 0;
-  for (let i = 0; i < p.length; i += 3) far = Math.max(far, to.nearest(p[i]!, p[i + 1]!, p[i + 2]!));
-  // And back, from its points, which the library may place anew, and from between them: the middle of each triangle and of its sides.
-  for (let i = 0; i < q.length; i += 3) far = Math.max(far, tree.nearest(q[i]!, q[i + 1]!, q[i + 2]!));
-  for (let t = 0; t < y.length; t += 3) for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]] as const) {
-    const at = [0, 1, 2].map((k) => w[0] * q[3 * y[t]! + k]! + w[1] * q[3 * y[t + 1]! + k]! + w[2] * q[3 * y[t + 2]! + k]!);
-    far = Math.max(far, tree.nearest(at[0]!, at[1]!, at[2]!));
+/**
+ * What a try measured, for the next one, which has mostly the same triangles: `away`, no less than how far each new triangle is from the
+ * model, and for each point of the model the new triangle `at` which it was found and no less than how far, `off`.
+ */
+interface Known { positions: Float32Array; indices: Uint32Array; away: Float64Array; at: Int32Array; off: Float64Array }
+function moved(mesh: Local, tree: TriTree, { positions: q, indices: y }: { positions: Float32Array; indices: Uint32Array }, limit: number, far: Far, known?: Known): Known {
+  const p = mesh.positions, to = new TriTree(q, y), tris = y.length / 3, points = p.length / 3, slack = limit * (1 + 1e-6);
+  const now: Known = { positions: q, indices: y, away: new Float64Array(tris), at: new Int32Array(points), off: new Float64Array(points) };
+  const { was, is } = known ? sameTriangles(known, now) : { was: null, is: null };
+  // What was no farther than the farthest so far need not be looked for again where the very same triangle is there again.
+  for (let v = 0; v < points; v++) {
+    const old = known ? is![known.at[v]!] ?? -1 : -1;
+    if (old >= 0 && known!.off[v]! <= far.most) {
+      far.of++;
+      now.at[v] = old;
+      now.off[v] = known!.off[v]!;
+      continue;
+    }
+    const [a, b, c] = [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], [d, t] = to.near(a, b, c, slack, far.most);
+    far.of++;
+    if (d <= limit) far.most = Math.max(far.most, d);
+    else far.points.push(a, b, c);
+    now.at[v] = t;
+    now.off[v] = d;
   }
-  return far;
+  // And back, from its points, which the library may place anew, and from between them: the middle of each triangle and of its sides.
+  const point = new Float64Array(q.length / 3).fill(-1);
+  for (let t = 0; t < tris; t++) {
+    const old = was ? was[t]! : -1;
+    if (old >= 0 && known!.away[old]! <= far.most) {
+      far.of += 4;
+      now.away[t] = known!.away[old]!;
+      continue;
+    }
+    let most = 0;
+    for (let i = 0; i < 3; i++) {
+      const v = y[3 * t + i]!;
+      if (point[v]! < 0) point[v] = measure(tree, q[3 * v]!, q[3 * v + 1]!, q[3 * v + 2]!, limit, far);
+      most = Math.max(most, point[v]!);
+    }
+    for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]] as const) {
+      const at = (k: number): number => w[0] * q[3 * y[3 * t]! + k]! + w[1] * q[3 * y[3 * t + 1]! + k]! + w[2] * q[3 * y[3 * t + 2]! + k]!;
+      most = Math.max(most, measure(tree, at(0), at(1), at(2), limit, far));
+    }
+    now.away[t] = most;
+  }
+  return now;
+}
+
+type Triangles = { positions: Float32Array; indices: Uint32Array };
+/** Which triangle of `a` each of `b` is (`was`), and the other way round (`is`), -1 for none: those with exactly the same corners, in the same order. */
+function sameTriangles(a: Triangles, b: Triangles): { was: Int32Array; is: Int32Array } {
+  const count = a.indices.length / 3, was = new Int32Array(b.indices.length / 3).fill(-1), is = new Int32Array(count).fill(-1);
+  let size = 16;
+  while (size < 2 * count) size *= 2;
+  const table = new Int32Array(size).fill(-1), next = new Int32Array(count).fill(-1);
+  // From the corner whose place comes first, so that it does not matter where a triangle begins.
+  const first = ({ positions: p, indices: x }: Triangles, t: number): number => {
+    let best = 0;
+    for (let i = 1; i < 3; i++) for (let k = 0; k < 3; k++) {
+      const d = p[3 * x[3 * t + i]! + k]! - p[3 * x[3 * t + best]! + k]!;
+      if (d < 0) best = i;
+      if (d) break;
+    }
+    return best;
+  };
+  const at = ({ positions: p, indices: x }: Triangles, t: number, from: number, j: number): number => p[3 * x[3 * t + ((from + ((j / 3) | 0)) % 3)]! + (j % 3)]!;
+  const slot = (m: Triangles, t: number, from: number): number => {
+    let h = 0;
+    for (let j = 0; j < 9; j++) h = Math.imul(h ^ Math.round(at(m, t, from, j) * 65536), 0x9e3779b1) ^ (h >>> 13);
+    return (h ^ (h >>> 15)) & (size - 1);
+  };
+  for (let t = 0; t < count; t++) {
+    const k = slot(a, t, first(a, t));
+    next[t] = table[k]!;
+    table[k] = t;
+  }
+  for (let t = 0; t < was.length; t++) {
+    const from = first(b, t);
+    for (let o = table[slot(b, t, from)]!; o >= 0; o = next[o]!) {
+      const start = first(a, o);
+      let same = is[o]! < 0;
+      for (let j = 0; same && j < 9; j++) same = at(a, o, start, j) === at(b, t, from, j);
+      if (!same) continue;
+      was[t] = o;
+      is[o] = t;
+      break;
+    }
+  }
+  return { was, is };
 }
 
 /**
  * What each new triangle is on the model as it was opened. One with a number of its own, or that did not change, stays what it was, with all that is painted on it;
- * one made of several has the colour of the one nearest to its middle, of its own colour. Null when there is none: then it is not where it should be.
+ * one made of several has the colour of the one nearest to its middle, of its own colour. `lost`: where there is none, so it is not where it should be.
  */
-function sources(mesh: Local, tree: TriTree, colour: Uint32Array, { positions: q, indices: y }: { positions: Float32Array; indices: Uint32Array }, from: Int32Array, kind: (t: number) => number): Int32Array | null {
-  const { positions: p, indices: x, source } = mesh, out = new Int32Array(y.length / 3);
+function sources(mesh: Local, tree: TriTree, colour: Uint32Array, { positions: q, indices: y }: { positions: Float32Array; indices: Uint32Array }, from: Int32Array, kind: (t: number) => number): { source: Int32Array | null; lost: number[] } {
+  const lost: number[] = [], { positions: p, indices: x, source } = mesh, out = new Int32Array(y.length / 3);
   const same = (t: number, u: number): boolean => [0, 1, 2].every((i) => [0, 1, 2].some((j) => [0, 1, 2].every((k) => q[3 * y[3 * t + i]! + k] === p[3 * x[3 * u + j]! + k])));
   for (let t = 0; t < out.length; t++) {
     if (from[t]! >= FIRST_OWN) {
@@ -221,17 +434,51 @@ function sources(mesh: Local, tree: TriTree, colour: Uint32Array, { positions: q
           if (d < best || (d === best && u < found)) [best, found] = [d, u];
         });
       }
-      if (found < 0) return null;
+      if (found < 0) {
+        lost.push(a, b, c);
+        continue;
+      }
     }
     const s = source[found]!;
     out[t] = s === -1 ? -1 : madeLike(Math.max(s, likeOf(s)));
   }
-  return out;
+  return { source: lost.length ? null : out, lost };
 }
 
-/** No fault that was not there before, nor more of one that was, and as many shells: a thin one must not vanish. */
-function sound(was: MeshHealth, now: MeshHealth): boolean {
-  return now.ready && now.shells === was.shells && now.issues.every((i) => i.count <= (was.issues.find((w) => w.kind === i.kind)?.count ?? 0));
+/** Which of the triangles are marked, as runs of "not" and "yes" (seven bits to a byte), as text. */
+function packRuns(on: Uint8Array): string {
+  const bytes: number[] = [];
+  let run = 0, yes = 0;
+  const put = (): void => {
+    for (; run > 127; run = Math.floor(run / 128)) bytes.push((run & 127) | 128);
+    bytes.push(run);
+    run = 0;
+  };
+  for (const v of on) {
+    if (v !== yes) {
+      put();
+      yes = v;
+    }
+    run++;
+  }
+  if (yes) put();
+  return btoa(Array.from(bytes, (v) => String.fromCharCode(v)).join(''));
+}
+function unpackRuns(text: string, count: number): Uint8Array {
+  const on = new Uint8Array(count), raw = atob(text);
+  let at = 0, run = 0, by = 1, yes = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const v = raw.charCodeAt(i);
+    run += (v & 127) * by;
+    by *= 128;
+    if (v & 128) continue;
+    if (yes) on.fill(1, Math.min(at, count), Math.min(at + run, count));
+    at += run;
+    run = 0;
+    by = 1;
+    yes = 1 - yes;
+  }
+  return on;
 }
 
 /** Two sums over every number of the mesh (FNV-1a), as 16 signs. */
