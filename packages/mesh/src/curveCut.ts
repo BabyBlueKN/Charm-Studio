@@ -29,6 +29,13 @@
  * So the first layer of the piece, which spreads on the plate, has room under it and beside it. Only in a strip under the loop the
  * two walls touch, as the edge of a tapered seat does (`seatOf`), so the seam on the skin stays where it was drawn and shows no gap.
  * The piece is not changed by this, and the cut is checked as the two fit exactly, before the recess is made wider.
+ *
+ * A limb can go on under what it comes out of, beyond the loop and deeper than the floor (the root of a tail that runs on under the
+ * rim of a shell and ends there): no one flat floor lies behind a loop round all of it. With `foot`, points round that root, what
+ * the rest has inside what they span (their hull) and joined to the piece comes off with the piece as well: the piece has its plug
+ * with the flat floor, and a foot beside it. The rest has room round the foot, `footGapMm` all round: more than the gaps of the plug,
+ * so that the foot only hangs in its pocket and the plug alone seats the piece, with the peg in its floor (pegs are looked for no
+ * further across than the plug's gaps). A foot that would not come free the way the piece comes off is not taken.
  */
 import type { Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
@@ -76,6 +83,8 @@ export interface CurveCutSizes {
   endGapMm: number;
   /** Under the loop the two walls touch for this far in, seen along the cut, mm: no gap shows on the skin. */
   ledgeMm: number;
+  /** Room all round the foot of a piece in the rest, mm: more than the gaps of the plug and what pegs are looked for across (see `foot`). */
+  footGapMm: number;
 }
 
 /**
@@ -99,7 +108,15 @@ export interface GrooveSizes {
   farShare: number;
 }
 
-export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2 };
+/** A foot comes free when, moved these mm the way the piece comes off, it goes into less of the rest than this share of (the move times its own face). */
+const FOOT_STEPS_MM = [0.5, 2], FOOT_CATCH = 0.02;
+/** What a foot cuts loose of the rest beside it goes with it, when it is no more than this share of the foot. */
+const FOOT_SLIVERS = 0.02;
+/** A foot may take this much of the flat floor at most: at least this share of it is left. */
+const FOOT_FLOOR = 0.35;
+/** The ways a point of a foot is moved to make its pocket wider: along the axes and between them, 26 ways; between two of them the pocket is wider by this share of the move at least. */
+const FOOT_WAYS: Vec3[] = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].flatMap((k): Vec3[] => (i || j || k ? [[i / Math.hypot(i, j, k), j / Math.hypot(i, j, k), k / Math.hypot(i, j, k)]] : [])))), FOOT_ROUND = 0.88;
+export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 };
 
 export interface CurveCutPart {
   mesh: TriMesh & { source: Int32Array };
@@ -130,6 +147,8 @@ export interface CurveCut {
   floorGapMm: number;
   /** Of the two as they fit exactly, before the recess was made deeper and wider than the piece. */
   gates: GateReport;
+  /** What came off with the piece as its foot, mm3; 0 when no foot was asked for, or none could be taken. */
+  footMm3: number;
 }
 
 /** The tool is this much wider than the loop all round, so that it takes in the skin just inside the loop and its side stands in the air, mm. */
@@ -465,7 +484,7 @@ function evenly(loop: readonly Vec3[], stepMm: number, most: number): Vec3[] {
   return points;
 }
 
-interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; seamFarShare: number; even: boolean }
+interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; seamFarShare: number; even: boolean }
 
 /**
  * Cuts `mesh` along the closed `loop`, which lies on its skin. The side that comes off is the one `toward` points to; without it, the
@@ -473,9 +492,13 @@ interface Tried { piece: Local; rest: Manifold; tool: Tool; way: Vec3; seamOffMm
  * with `exact` it lies across `toward` itself, so that a piece can be made to stand another way. Throws instead of giving parts that
  * fail a check. Where the loop goes across the face of an earlier cut (triangles of `mesh` whose `source` is negative), it need not lie
  * on it: how far the seam lies from the loop is only measured on the skin. With `groove` the cut goes on outward from the loop through
- * the groove it lies in, in place of the collar and the lid: for the rim of a shell.
+ * the groove it lies in, in place of the collar and the lid: for the rim of a shell. With `foot`, points round a root of
+ * the piece that lies beyond the loop, what the rest has inside their hull and joined to the piece comes off with the piece (see
+ * above); where that is nothing, or more than the piece itself, or would leave too little of the flat floor, or would not come free, or would leave
+ * the rest in pieces, the cut is made without it (`footMm3` 0). `footStop`: a plane the foot's pocket ends at, on the side its
+ * normal points to.
  */
-export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null): CurveCut {
+export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, foot: readonly Vec3[] | null = null, footStop: Plane | null = null): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
   if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
   const points = evenly(drawn, sizes.stepMm, sizes.mostSteps);
@@ -523,7 +546,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
         // The seam is the loop that was drawn.
         const piece = read(taken, originalId), { most: seamOffMm, farShare: seamFarShare } = seamOff(piece, points, shown, sizes.nearMm);
         if (groove ? !(seamFarShare <= groove.farShare) : !(seamOffMm <= sizes.nearMm)) throw new MeshError('cut-failed', `The cut cannot follow this loop: it would meet the skin ${seamOffMm.toFixed(1)} mm beside it. Draw the loop along the groove where the piece meets the part, or where the part is thicker.`);
-        return { piece, rest, tool, way, seamOffMm, seamFarShare, even };
+        return { piece, taken, rest, tool, way, seamOffMm, seamFarShare, even };
       } catch (e) {
         if (!(e instanceof MeshError) || isFatal(e)) throw e;
         if (!even) why.first ??= e;
@@ -541,16 +564,63 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     }
     if (!best) throw why.first ?? new MeshError('cut-failed', 'This loop could not be cut.');
 
-    const others = bodies.filter((b) => b !== home).map((b) => b.part), piece = best.piece;
+    // The foot: what the rest has inside the hull of its points that is joined to the piece. Only when the piece is one piece with it
+    // and the larger of the two, the foot comes free the way the piece does, and the rest stays whole; else the cut is as without it.
+    let footMm3 = 0, pocket: Manifold | null = null;
+    const cur: Tried = best;
+    if (foot && foot.length >= 4) {
+      try {
+        const hull = own(engine.Manifold.hull(foot.map((q) => [...q] as Vec3))), inside = pieces(own(cur.rest.intersect(hull))).filter((q) => q.volume() > CRUMB_MM3);
+        const mine = inside.filter((q) => pieces(own(engine.Manifold.union([cur.taken, q]))).filter((r) => r.volume() > CRUMB_MM3).length === 1), all = mine.reduce((v, q) => v + q.volume(), 0);
+        if (mine.length && all < cur.taken.volume()) {
+          // What the foot cuts loose of the rest beside it, slivers at its edge, goes with it.
+          const loose = pieces(own(cur.rest.subtract(own(engine.Manifold.union(mine))))).sort((a, b) => b.volume() - a.volume()), slivers = loose.slice(1).filter((q) => q.volume() > CRUMB_MM3);
+          if (slivers.reduce((v, q) => v + q.volume(), 0) > FOOT_SLIVERS * all) throw new MeshError('cut-failed', 'The foot would leave the rest in pieces.');
+          const took = own(engine.Manifold.union([...mine, ...slivers])), whole = pieces(own(engine.Manifold.union([cur.taken, took]))).sort((a, b) => b.volume() - a.volume());
+          const one = (list: Manifold[]): boolean => list.length > 0 && !list.some((q, i) => i > 0 && q.volume() > CRUMB_MM3);
+          // Its pocket: the hull, wider all round by the foot's gap. (Each point moved every way; between those ways a little less far.)
+          const gap = Math.max(sizes.footGapMm, 0) / FOOT_ROUND, widened = gap > 0 ? own(engine.Manifold.hull(foot.flatMap((q) => FOOT_WAYS.map((w): Vec3 => [q[0] + gap * w[0], q[1] + gap * w[1], q[2] + gap * w[2]])))) : null;
+          // The pocket ends at the plane it is told to stop at (the flat floor of a part that is cut after this one has to stay whole).
+          const stopAt = footStop && Math.hypot(...footStop.normal) > 0 ? unit(footStop.normal) : null, wide = widened && stopAt ? own(widened.trimByPlane(stopAt, dot(stopAt, footStop!.point))) : widened;
+          const stays = wide ? pieces(own(own(cur.rest.subtract(took)).subtract(wide))).sort((a, b) => b.volume() - a.volume()) : loose.slice(0, 1);
+          // Where the foot is joined to the plug through its floor, enough of the flat floor is left on both, beside the foot and its
+          // pocket: it seats the piece and carries the peg.
+          const floored = (m: Manifold): boolean => left(m, cur.tool).floorMm2 >= Math.max(FOOT_FLOOR * cur.tool.floorMm2, sizes.leastFloorMm2);
+          // Moved a little the way the piece comes off, the foot goes into nothing of the rest.
+          const free = one(whole) && one(stays) && floored(whole[0]!) && floored(stays[0]!) && FOOT_STEPS_MM.every((d) => own(own(took.translate(cur.way.map((w) => w * d) as Vec3)).intersect(stays[0]!)).volume() <= FOOT_CATCH * d * Math.cbrt(all) ** 2);
+          if (free) {
+            best = { ...cur, taken: whole[0]!, rest: own(cur.rest.subtract(took)), piece: read(whole[0]!, originalId) };
+            footMm3 = all;
+            pocket = wide;
+          }
+        }
+      } catch (e) {
+        if (isFatal(e)) throw e;
+        /* no foot */
+      }
+    }
+    const others = bodies.filter((b) => b !== home).map((b) => b.part);
     // First as the two fit exactly, which is checked like any cut; then the recess is made deeper and wider than the piece.
-    const gates = checkCut(model, [piece, concat([read(best.rest, originalId), ...others])], null, false);
+    const finish = (tried: Tried): { gates: GateReport; recess: Local | null; room: boolean } => {
+      const gates = checkCut(model, [tried.piece, concat([read(tried.rest, originalId), ...others])], null, false);
+      if (!gates.passed) return { gates, recess: null, room: false };
+      const plug = tried.tool.room(), room = tried !== cur && pocket ? (plug ? own(engine.Manifold.union([plug, pocket])) : pocket) : plug, kept = room ? pieces(own(tried.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [tried.rest];
+      const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > CRUMB_MM3) ? read(kept[0]!, originalId) : null;
+      return { gates, recess: recess && (!room || checkMesh(engine, recess).ready) ? recess : null, room: !!room };
+    };
+    let done = finish(best);
+    // With a foot that spoils the cut or its recess, the cut is made without it.
+    if (footMm3 > 0 && !done.recess) {
+      best = cur;
+      footMm3 = 0;
+      done = finish(best);
+    }
+    const { gates, recess, room } = done, piece = best.piece;
     if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Draw the loop a little differently and try again.`);
-    const room = best.tool.room(), kept = room ? pieces(own(best.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [best.rest];
-    const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > CRUMB_MM3) ? read(kept[0]!, originalId) : null;
-    if (!recess || (room && !checkMesh(engine, recess).ready)) throw new MeshError('cut-failed', 'The recess for the piece inside this loop could not be made deeper than the piece. Draw the loop a little differently and try again.');
+    if (!recess) throw new MeshError('cut-failed', 'The recess for the piece inside this loop could not be made deeper than the piece. Draw the loop a little differently and try again.');
     const rest = concat([recess, ...others]);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
   });
 }

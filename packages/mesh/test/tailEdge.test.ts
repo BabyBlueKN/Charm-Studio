@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, findLimbs, limbAtColour, limbLoop, loadEngine, neighboursOf, pegParts, smoothOutline, triangleArea, wayOffLoop, type CurveCut, type Engine, type Limb, type LimbLoop, type TriMesh, type Vec3 } from '../src/index';
+import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, findLimbs, footAbove, limbAtColour, limbLoop, loadEngine, neighboursOf, pegParts, smoothOutline, triangleArea, wayOffLoop, type CurveCut, type Engine, type Limb, type LimbLoop, type TriMesh, type Vec3 } from '../src/index';
 
 /** Distance fields, more than 0 inside. */
 type Field = (p: Vec3) => number;
@@ -60,6 +60,19 @@ function shelled(engine: Engine): { mesh: Model; paint: Uint8Array } {
   const M = engine.Manifold, solid = M.union([M.sphere(BALL, 96).translate([0, -HALF, MID]), M.sphere(BALL, 96).translate([0, HALF, MID]), M.hull([M.sphere(THICK, 32).translate(ROOT), M.sphere(THICK, 32).translate(END)])]).refineToLength(1.5);
   const m = solid.getMesh(), flat = connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }), n = flat.indices.length / 3;
   const paint = Uint8Array.from({ length: n }, (_, t) => { const c = middle(flat, t); return c[1] > 0 && Math.abs(apart(c, [0, HALF, MID]) - BALL) < 0.3 ? SHELL : BODY; });
+  return { mesh: { ...flat, source: Int32Array.from({ length: n }, (_, t) => t) }, paint };
+}
+/**
+ * The same two balls, with a tail of a colour of its own that lies along the bottom of the figure: it comes out backward and down
+ * from under the shell, and its root runs on forward under the rim and under the body, where it ends in a round cap. The line the
+ * tail is cut along is closed across the tail's own colour, and the root lies beyond it.
+ */
+const TAILC = 2, CAP: Vec3 = [0, -12, 7], BEND: Vec3 = [0, 10, 7], FAR: Vec3 = [0, 52, -32];
+function rooted(engine: Engine): { mesh: Model; paint: Uint8Array } {
+  const M = engine.Manifold, at = (c: Vec3) => M.sphere(THICK, 32).translate(c);
+  const solid = M.union([M.sphere(BALL, 96).translate([0, -HALF, MID]), M.sphere(BALL, 96).translate([0, HALF, MID]), M.hull([at(CAP), at(BEND)]), M.hull([at(BEND), at(FAR)])]).refineToLength(1.5);
+  const m = solid.getMesh(), flat = connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }), n = flat.indices.length / 3;
+  const paint = Uint8Array.from({ length: n }, (_, t) => { const c = middle(flat, t); return Math.max(rod(CAP, BEND, THICK)(c), rod(BEND, FAR, THICK)(c)) > -0.3 ? TAILC : c[1] > 0 && Math.abs(apart(c, [0, HALF, MID]) - BALL) < 0.3 ? SHELL : BODY; });
   return { mesh: { ...flat, source: Int32Array.from({ length: n }, (_, t) => t) }, paint };
 }
 const middle = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
@@ -231,6 +244,138 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     expect(open.parts[0].volumeMm3).toBeGreaterThan(0.98 * closed.parts[0].volumeMm3);
     expect(open.parts[0].volumeMm3).toBeLessThan(1.02 * closed.parts[0].volumeMm3);
   }, 60_000);
+
+  it('finds the root of a tail whose own colour runs on beyond the line, with points round all of it, and none where the colour goes on over the body', () => {
+    const { mesh, paint } = rooted(engine), near = neighboursOf(mesh.indices, mesh.positions.length / 3);
+    const tail = findLimbs(mesh, { ...D.limbs, front: [0, -1, 0] }).find((l) => l.kind === 'tail')!, found = limbLoop(mesh, paint, tail, LIMB_LOOP, near)!;
+    expect(found).not.toBeNull();
+    const skin = (yes: (t: number) => boolean): number => { let a = 0; for (let t = 0; t < paint.length; t++) if (yes(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
+    const own = skin((t) => paint[t] === TAILC);
+    // The line is closed across the tail's own colour, and what of that colour lies beyond it is the root: all of it, and nothing else.
+    expect(found.edge.openMm).toBeGreaterThan(THICK);
+    expect(found.root).not.toBeNull();
+    expect(found.rootMm2).toBeGreaterThan(0.15 * own);
+    expect(found.rootMm2).toBeLessThan(D.limbEdge.rootMost * skin((t) => !!tail.triangles[t]));
+    expect(found.rootMm2 + skin((t) => paint[t] === TAILC && !!found.edge.triangles[t])).toBeCloseTo(own, 3);
+    found.root!.forEach((v, t) => { if (v) { expect(paint[t]).toBe(TAILC); expect(found.edge.triangles[t]).toBe(0); } });
+    // Points round it: few enough to keep with a cut, and the root reaches beyond them no way but toward the line, where it is cut off.
+    const foot = found.foot!;
+    expect(foot.length).toBeGreaterThanOrEqual(4);
+    expect(foot.length).toBeLessThanOrEqual(D.limbEdge.rootPoints + 48);
+    for (const way of [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, -1]] as Vec3[]) {
+      let far = -Infinity;
+      found.root!.forEach((v, t) => { if (v) far = Math.max(far, dot(middle(mesh, t), way)); });
+      expect(Math.max(...foot.map((q) => dot(q, way)))).toBeGreaterThan(far);
+    }
+    // This root lies straight behind the flat floor of the tail's plug: taking it would leave no floor for the peg, so the cut is made
+    // without it, the very same as when no foot is asked for (which is how a cut kept before there was a foot is made again).
+    const cutWith = (...foot: [] | [Vec3[] | null]): CurveCut => cutAlongLoop(engine, mesh, found.loop.points, SIZES, found.way, true, found.groove ? D.edgeCut.groove : null, ...foot);
+    const before = cutWith(), bare = cutWith(null), cut = cutWith(foot);
+    expect(before.footMm3).toBe(0);
+    expect(cut.footMm3).toBe(0);
+    for (const other of [bare, cut]) for (const k of [0, 1] as const) {
+      expect(other.parts[k].mesh.positions).toEqual(before.parts[k].mesh.positions);
+      expect(other.parts[k].mesh.indices).toEqual(before.parts[k].mesh.indices);
+    }
+    // The tail of the figure whose tail has the colour of its body: that colour goes on over all of the body, which is no root.
+    const whole = figure(engine, 0), its = limbLoop(whole.mesh, whole.paint, findLimbs(whole.mesh, D.limbs).find((l) => l.kind === 'tail')!, LIMB_LOOP)!;
+    expect(its.edge.openMm).toBeGreaterThan(0);
+    expect(its.root).toBeNull();
+    expect(its.foot).toBeNull();
+  }, 120_000);
+
+  describe('a piece cut along a loop with a foot', () => {
+    // A block with a round post on it; the post is cut off along the line where it stands on the block. Under it a part of the block
+    // is its root: a square column down through the block to its underside, where its end shows.
+    const POST = 10, DEEP = 20, HALFW = 3, MIDX = 3;
+    const model = (): Model => {
+      const M = engine.Manifold, solid = M.union([M.cube([60, 60, DEEP], true).translate([0, 0, -DEEP / 2]), M.cylinder(20, POST, POST, 96)]).refineToLength(1.5);
+      const m = solid.getMesh(), flat = connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) });
+      return { ...flat, source: Int32Array.from({ length: flat.indices.length / 3 }, (_, t) => t) };
+    };
+    const ring: Vec3[] = Array.from({ length: 72 }, (_, i): Vec3 => [POST * Math.cos((i * Math.PI) / 36), POST * Math.sin((i * Math.PI) / 36), 0]);
+    /** Points round a column under the post: from `top` down to under the block, its middle moved by `lean` at the bottom. */
+    const column = (half: number, top: number, lean = 0, x = MIDX): Vec3[] => [-1, 1].flatMap((i) => [-1, 1].flatMap((j): Vec3[] => [[x + i * half, j * half, top], [x + lean + i * half, j * half, -DEEP - 0.3]]));
+    const cutWith = (mesh: Model, foot: Vec3[] | null, stop: { normal: Vec3; point: Vec3 } | null = null): CurveCut => cutAlongLoop(engine, mesh, ring, SIZES, [0, 0, 1], true, null, foot, stop);
+    /** Skin of the underside of the block within the column's end, mm2. */
+    const under = (part: Model, mesh: Model): number => {
+      let a = 0;
+      part.source.forEach((s, t) => { if (s < 0) return; const c = middle(mesh, s); if (c[2] < -DEEP + 1e-6 && Math.abs(c[0] - MIDX) < HALFW - 0.8 && Math.abs(c[1]) < HALFW - 0.8) a += triangleArea(part.positions, part.indices, t); });
+      return a;
+    };
+
+    it('takes the foot with the piece: the rest keeps none of its skin, has a pocket round it, and the flat floor still carries one peg', () => {
+      const mesh = model(), bare = cutWith(mesh, null), cut = cutWith(mesh, column(HALFW, 0)), columnMm3 = 4 * HALFW * HALFW * (DEEP - bare.depthMm);
+      expect(bare.footMm3).toBe(0);
+      expect(under(bare.parts[1].mesh, mesh)).toBeGreaterThan(5);
+      expect(under(bare.parts[0].mesh, mesh)).toBe(0);
+      // The column from the floor of the plug down, and nothing more.
+      expect(cut.footMm3).toBeGreaterThan(0.97 * columnMm3);
+      expect(cut.footMm3).toBeLessThan(1.03 * columnMm3);
+      expect(cut.parts[0].volumeMm3).toBeCloseTo(bare.parts[0].volumeMm3 + cut.footMm3, 0);
+      expect(cut.gates.passed).toBe(true);
+      for (const part of cut.parts) expect(checkMesh(engine, part.mesh)).toMatchObject({ ready: true, shells: 1 });
+      // Its end on the underside is the piece's now.
+      expect(under(cut.parts[1].mesh, mesh)).toBe(0);
+      expect(under(cut.parts[0].mesh, mesh)).toBeCloseTo(under(bare.parts[1].mesh, mesh), 0);
+      // The pocket: wider than the foot all round by the foot's gap, which is more than pegs are looked for across.
+      expect(D.curveCut.footGapMm).toBeGreaterThan(Math.max(D.curveCut.gapMm, D.curveCut.endGapMm) + 0.05);
+      const wide = 2 * (HALFW + D.curveCut.footGapMm), pocketMm3 = bare.parts[1].volumeMm3 - cut.parts[1].volumeMm3;
+      expect(pocketMm3).toBeGreaterThan(0.95 * wide * wide * (DEEP - bare.depthMm - D.curveCut.endGapMm));
+      expect(pocketMm3).toBeLessThan(1.25 * wide * wide * (DEEP - bare.depthMm - D.curveCut.endGapMm));
+      // The plug is as it was, and its floor, less where the foot goes down through it, carries the one peg across the end gap.
+      expect(cut.floorMm2).toBeCloseTo(bare.floorMm2, 6);
+      expect(cut.floorGapMm).toBe(0.4);
+      expect(cut.seamOffMm).toBeCloseTo(bare.seamOffMm, 6);
+      const { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs);
+      expect(joints).toHaveLength(1);
+      expect(joints[0]!.why).toBeNull();
+      expect(joints[0]!.pegs).toHaveLength(1);
+      expect(joints[0]!.pegs[0]!.apartMm).toBeCloseTo(0.4, 3);
+      expect(Math.abs(joints[0]!.pegs[0]!.way[2])).toBeGreaterThan(0.999);
+      // The peg stands beside the foot, not in it.
+      const at = joints[0]!.pegs[0]!.at, w = joints[0]!.pegs[0]!.widthMm / 2;
+      expect(Math.max(Math.abs(at[0] - MIDX), Math.abs(at[1]))).toBeGreaterThan(HALFW + w);
+    }, 60_000);
+
+    it('ends the pocket at the plane it is told to stop at, and the foot is whole all the same', () => {
+      const mesh = model(), free = cutWith(mesh, column(HALFW, 0)), stopped = cutWith(mesh, column(HALFW, 0), { normal: [0, 0, 1], point: [0, 0, -DEEP / 2] });
+      expect(stopped.footMm3).toBeCloseTo(free.footMm3, 3);
+      expect(stopped.parts[0].volumeMm3).toBeCloseTo(free.parts[0].volumeMm3, 3);
+      // Below the plane the rest lies against the foot; above it, it has the pocket.
+      const ringMm2 = (2 * (HALFW + D.curveCut.footGapMm)) ** 2 - (2 * HALFW) ** 2, more = stopped.parts[1].volumeMm3 - free.parts[1].volumeMm3;
+      expect(more).toBeGreaterThan(0.8 * ringMm2 * (DEEP / 2));
+      expect(more).toBeLessThan(1.3 * ringMm2 * (DEEP / 2));
+      for (const part of stopped.parts) expect(checkMesh(engine, part.mesh)).toMatchObject({ ready: true, shells: 1 });
+    }, 60_000);
+
+    it('is cut without the foot, as if none was asked for, when the foot would take the floor, would not come free, or is no part of it', () => {
+      const mesh = model(), bare = cutWith(mesh, null);
+      const none: [string, Vec3[]][] = [
+        ['all of the floor', column(POST + 2, 0, 0, 0)],
+        ['leans away under the block, and would catch', column(HALFW, 0, 14)],
+        ['beside the post, joined to nothing of it', column(HALFW, 0, 0, 22)],
+        ['too few points', column(HALFW, 0).slice(0, 3)],
+      ];
+      for (const [why, foot] of none) {
+        const cut = cutWith(mesh, foot);
+        expect(cut.footMm3, why).toBe(0);
+        for (const k of [0, 1] as const) { expect(cut.parts[k].mesh.positions, why).toEqual(bare.parts[k].mesh.positions); expect(cut.parts[k].mesh.indices, why).toEqual(bare.parts[k].mesh.indices); }
+      }
+    }, 90_000);
+  });
+
+  it('ends a foot at a plane: the points on the side asked for, and those where it goes through the plane', () => {
+    const cube: Vec3[] = [-1, 1].flatMap((i) => [-1, 1].flatMap((j) => [-1, 1].map((k): Vec3 => [i, j, k])));
+    // All of it on the side asked for: as it was.
+    expect(footAbove(cube, [0, 0, 1], -2)).toEqual(cube);
+    const half = footAbove(cube, [0, 0, 1], 0)!;
+    expect(half.every((q) => q[2] >= -1e-9)).toBe(true);
+    expect(half.filter((q) => q[2] === 1)).toHaveLength(4);
+    // The corners of the square it is cut off at.
+    for (const corner of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) expect(half.some((q) => Math.abs(q[2]) < 1e-9 && Math.abs(q[0] - corner[0]!) < 1e-9 && Math.abs(q[1] - corner[1]!) < 1e-9)).toBe(true);
+    expect(footAbove(cube, [0, 0, 1], 2)).toBeNull();
+  });
 
   let base: ReturnType<typeof tailOff> | null = null;
   // Facing -y, +x, +y, and askew: the front found from the shape each time, as the plan finds it without eyes.

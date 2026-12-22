@@ -13,7 +13,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, madeOf, madeOtherwise, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, madeOf, madeOtherwise, splitStep, loopStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { cleanWords, cutUnits, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -1068,7 +1068,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + go * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the loop. The piece stands on a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
   } else if ('loop' in step) {
-    const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim)), n = r.plane.normal;
+    const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null)), n = r.plane.normal;
     if (me !== session) return null;
     stored = step;
     // The piece moves out along its floor, the rest stays.
@@ -1774,7 +1774,7 @@ export async function cutPlan(most?: number): Promise<void> {
           let along = false;
           if (item.edge) {
             try {
-              await make({ part: at, loop: { points: item.edge.loop, way: item.edge.way, ...(item.edge.rim && { rim: true }) } }, 0);
+              await make(loopStep(at, item.edge), 0);
               if (me !== session) return;
               along = true;
             } catch (e) {

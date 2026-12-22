@@ -188,8 +188,15 @@ export const splitterDefaults = {
    * where it enters the shell, and the shell must not keep its root): a tail of the body's colour comes out from under the rim of a
    * shell, which lies over a part of its root only, and the rest of the edge is the shortest line across under it (measured: 0.46 on
    * a made-up figure whose rim lies over the upper half of the root, 0.74 on a 150 mm turtle whose tail is held between rim and belly).
+   * Where the edge was closed across the limb's own colour and that colour soon ends beyond it (at most `rootMost` times the skin of
+   * the limb: the root of that turtle's tail runs on under the rim and ends there, 0.18; a colour that goes on over the body is far
+   * more), what lies beyond is the limb's root and comes off with it, as a foot: what lies inside `rootPoints` points round the root,
+   * `rootOutMm` outside its skin, so that no skin of the root is left behind. The foot ends at the plane
+   * through the line where the root's colour ends, `rootLift` of the root's size beyond it (1 mm for that turtle's root at 150 mm; as much again and its shell could no longer be cut along its rim): there the root lies against what it grew out of, and what
+   * is cut along that line afterwards (a shell along its rim) has to find it whole. The flat floor of such a later cut has to stay
+   * whole as well: the pocket round the foot (`curveCut.footGapMm`) ends `rootClearMm` before it. NOT TESTED in print.
    */
-  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5 },
+  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootClearMm: 0.1 },
   /**
    * A seam drawn by hand, dot by dot (Draw dots): points `stepMm` apart, made smoother `rounds` times; a groove at least `grooveDeg`
    * sharp costs only 1 - `groove` of the way to follow, and a dot put down within `snapMm` of one moves into it. A closed seam lying
@@ -210,8 +217,11 @@ export const splitterDefaults = {
    * lies `endGapMm` under the floor of the piece and its wall stands `gapMm` back from the wall of the piece, square to it, but for a
    * strip `ledgeMm` wide under the seam, where the two touch so that no gap shows on the skin. These are the numbers of the pegs
    * (`pegs.gapMm`, `pegs.endGapMm`) and of the tapered seats (`clean.sizes.ledgeMm`), and a test keeps them the same.
+   * `footGapMm`: the room all round a foot (the root of a limb that comes off with it, beside its plug; CX-41). More than the gaps
+   * above and what pegs are looked for across (the wider of them + 0.05 mm), so that the plug alone seats the piece and its floor
+   * carries the peg. NOT TESTED in print.
    */
-  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2 },
+  curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.

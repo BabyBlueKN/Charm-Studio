@@ -306,7 +306,7 @@ export interface PlanItemData {
    * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
    * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
    */
-  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true };
+  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true; /** Of a limb whose root goes on beyond the line (a tail under the rim of a shell): points round the root; what lies inside them comes off with the limb. `footStop`: where its pocket ends. */ foot?: Vec3[]; footStop?: Plane };
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
   standsMm3?: number;
   turned?: boolean;
@@ -704,10 +704,11 @@ const api = {
   /**
    * Cuts a part along a closed line that lies on its skin, as it was worked out for a limb or a shell (Split it for me): the piece comes
    * off toward `way`, with a flat floor across it behind the line. `rim`: the line is the rim of a shell, and the cut goes on outward
-   * through the groove it lies in. The new parts are named as after any cut.
+   * through the groove it lies in. `foot`: what the part has inside these points and joined to the piece, the root of a tail, comes off
+   * with the piece. The new parts are named as after any cut.
    */
-  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false): Promise<SeamCutData> {
-    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true, rim ? splitterDefaults.edgeCut.groove : null);
+  async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null): Promise<SeamCutData> {
+    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
     dropCutter();
     const made = [...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3).map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -840,13 +841,14 @@ const api = {
       });
       // A tail too (owner, 2026-12-21): where it goes in under the rim of a shell, so that it is a part of its own and the shell does
       // not keep its root. One that lies against the shell has its edge in a groove, and is cut on outward through it as a rim is.
+      // What its colour goes on for beyond the line, the end of its root under the rim, comes off with it as a foot.
       const flatPlane = cut ? cut.plane : l.plane, found = paint && near && E.kinds.includes(l.kind) ? limbLoop(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm, loop: E, grooveShare: E.grooveShare }, near) : null;
       if (found) {
-        const { edge: at, loop, way } = found;
+        const { loop, way, root, foot } = found, all = root && foot ? Uint8Array.from(found.edge.triangles, (v, t) => (v || root[t] ? 1 : 0)) : found.edge.triangles;
         stands.delete(triangles);
-        edges.set(at.triangles, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane, ...(found.groove && { rim: true as const }) });
-        at.triangles.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
-        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles: at.triangles, plane: across(loop.points, way), ...(pair && { pair }) });
+        edges.set(all, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane, ...(found.groove && { rim: true as const }), ...(root && foot && { foot }) });
+        all.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
+        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles: all, plane: across(loop.points, way), ...(pair && { pair }) });
         continue;
       }
       flatLimbs.push({ triangles, areaMm2: l.areaMm2 });
@@ -898,6 +900,10 @@ const api = {
           // The body leans out over a part of the rim and the bead of the shell over the rest, so the cut goes on outward through the groove.
           const body = Uint8Array.from(rim, (v, t) => (v || gone[t] ? 0 : 1)), off = wayOffLoop(mesh, loop, body, cut.plane.normal.map((v) => -v) as Vec3, E);
           edges.set(cut.triangles, { loop: loop.points, way: off.way, offMm: loop.offMm, flat: cut.plane, rim: true });
+          // The flat floor between the shell and the body has to stay whole: the pocket round the foot of a limb cut before it (the
+          // root of a tail under the rim) ends before it.
+          const floor = Math.min(...loop.points.map((q) => q[0] * off.way[0] + q[1] * off.way[1] + q[2] * off.way[2])) - splitterDefaults.curveCut.marginMm + D.limbEdge.rootClearMm;
+          for (const edge of edges.values()) if (edge.foot) edge.footStop = { normal: off.way, point: off.way.map((v) => v * floor) as Vec3 };
         }
       }
       stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });

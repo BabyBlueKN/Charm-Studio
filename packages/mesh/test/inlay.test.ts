@@ -188,8 +188,10 @@ describe('an inlay: something small in the surface, cut straight back', () => {
 // Lead review of PR 177, finding 1 (after PR 186, the flat seat, took cleanup 3): inlays come with cleanup 4, and a split kept with
 // cleanup 1, 2 or 3 is made again as it was, without one.
 describe('inlays by cleanup', () => {
-  it('are cut only for a split kept with cleanup 4 or later, and a new split is kept with 4', () => {
-    expect(CLEANUP).toBe(4);
+  it('are cut only for a split kept with cleanup 4 or later, as a new split is', () => {
+    // 5 since CX-41 (the foot of a limb cut along a line), which changes nothing here.
+    expect(CLEANUP).toBeGreaterThanOrEqual(4);
+    expect(inlaysIn(CLEANUP)).toBe(true);
     expect([1, 2, 3].map(inlaysIn)).toEqual([false, false, false]);
     expect(inlaysIn(4)).toBe(true);
     expect(inlaysIn(undefined)).toBe(true);

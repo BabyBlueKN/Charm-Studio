@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CLEANUP as CLEANUP_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
+import { CLEANUP as CLEANUP_OF_MESH, footsIn, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { CLEANUP, cleanAsk, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -127,6 +127,10 @@ it('reads back a cut along a line that was worked out, and refuses one without a
   const rim = { ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true } }] };
   expect(readRecipe(structuredClone(rim))).toEqual(rim);
   expect(readRecipe({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: 'yes' } }] })).toBeNull();
+  // A limb with its root beyond the line: points round the root, kept with the cleanup it came with.
+  const foot = { ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true, foot: points.slice(0, 5) }, cleanup: CLEANUP }] };
+  expect(readRecipe(structuredClone(foot))).toEqual(foot);
+  for (const bad of [null, {}, [], points.slice(0, 3), [...points, [1, 2]], Array.from({ length: 1025 }, () => [0, 0, 0]), 'x']) expect(readRecipe({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], foot: bad }, cleanup: CLEANUP }] })).toBeNull();
 });
 
 it('reads back pegs chosen by hand, by joint, and refuses what it does not understand', () => {
@@ -329,6 +333,46 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
   expect(readRecipe(structuredClone(before))).toEqual(before);
   for (const layout of [0, 3, 1.5, '2']) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toBeNull();
   expect(readRecipe({ ...r, version: 3 })).toBeNull();
+});
+
+// CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
+it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
+  const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
+  expect(CLEANUP).toBe(5);
+  expect(FOOT_CLEANUP).toBe(5);
+  expect(footsIn(CLEANUP)).toBe(true);
+  expect(footsIn(undefined)).toBe(true);
+  for (const cleanup of [1, 2, 3, 4]) expect(footsIn(cleanup)).toBe(false);
+  // A new cut with a foot is kept with the cleanup of now beside it; one without a foot with none, as before.
+  expect(loopStep('0', { loop: points, way: [0, 0, 1], rim: true, foot: feet })).toEqual({ part: '0', loop: { points, way: [0, 0, 1], rim: true, foot: feet }, cleanup: CLEANUP });
+  expect(loopStep('0', { loop: points, way: [0, 0, 1], rim: true })).toEqual({ part: '0', loop: { points, way: [0, 0, 1], rim: true } });
+  expect(loopStep('0', { loop: points, way: [0, 0, 1] })).toEqual({ part: '0', loop: { points, way: [0, 0, 1] } });
+  const withFoot = (cleanup?: unknown) => ({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1], rim: true, foot: feet }, ...(cleanup !== undefined && { cleanup }) }] });
+  expect(readRecipe(withFoot(5))).toEqual(withFoot(5));
+  expect(recipeProblem(withFoot(5))).toBeNull();
+  // Below cleanup 5, or with none: no version made that, and it is refused in plain words, not read with the foot left out.
+  for (const cleanup of [undefined, 1, 2, 3, 4]) {
+    expect(readRecipe(withFoot(cleanup))).toBeNull();
+    expect(recipeProblem(withFoot(cleanup))).toBe(`A limb is cut off with its root (a foot), which comes with cleanup 5, but that cut is marked ${cleanup === undefined ? 'with no cleanup' : `cleanup ${cleanup}`}. No version makes that mix, so the file was probably joined from two or changed by hand.`);
+  }
+  // What a version at cleanup 4 looked at: a cleanup on a step that is no split off, which it refused. So it refuses a foot as well.
+  expect('cleanup' in withFoot(5).cuts[0]!).toBe(true);
+  // A cleanup that a newer version wrote is refused, on a cut along a line as on a split off, and the reason says so.
+  expect(readRecipe(withFoot(CLEANUP + 1))).toBeNull();
+  expect(recipeProblem(withFoot(CLEANUP + 1))).toBe(`They are marked cleanup ${CLEANUP + 1}, which a newer version of Charm Studio wrote: this version knows up to ${CLEANUP}, and would make them otherwise.`);
+  expect(recipeProblem({ ...r, cuts: [{ part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP + 1 }] })).toContain(`cleanup ${CLEANUP + 1}`);
+  // A cleanup on a cut along a line without a foot stays damaged, whatever its number.
+  for (const cleanup of [1, 4, 5]) expect(readRecipe({ ...r, cuts: [{ part: '0', loop: { points, way: [0, 0, 1] }, cleanup }] })).toBeNull();
+  // Recipes kept at cleanup 1 to 4 (and from before there was a number): read back exactly as they were kept, no foot and no cleanup added.
+  const split = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'plug' as const, gapMm: 0.15 } };
+  for (const cleanup of [undefined, 1, 2, 3, 4]) {
+    const old = { ...r, cuts: [{ ...split, ...(cleanup !== undefined && { cleanup }) }, { part: '1', loop: { points, way: [0, 0, 1] } }, { part: '2', loop: { points, way: [0, 1, 0], rim: true } }] };
+    const read = readRecipe(structuredClone(old))!;
+    expect(read).toEqual(old);
+    expect(recipeProblem(old)).toBeNull();
+    expect(cleanAsk(read.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup ?? 1);
+    for (const step of read.cuts.slice(1)) { expect('cleanup' in step).toBe(false); expect('foot' in (step as { loop: object }).loop).toBe(false); }
+  }
 });
 
 // Lead review of PR 177: pegs laid out as from layout 2 came with cleanup 4, and a file that mixes them with an older cleanup is refused in plain words.
