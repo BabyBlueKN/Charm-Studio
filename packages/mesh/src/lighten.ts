@@ -25,7 +25,7 @@ import { sealed } from './cleanSplit';
 import { crossingAt, crossings } from './crossings';
 import { paletteOf } from './palette';
 import { labOf, neighboursOf } from './regions';
-import { connect, edges, triangleArea } from './topology';
+import { connect, edges, triangleArea, weld } from './topology';
 import { toTriangle, TriTree } from './tree';
 import { likeOf, madeLike, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
@@ -163,7 +163,7 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
     }).flatMap(([a]) => a), before);
     // Without a place that is known, less is tried; with one, the same again shows whether that was all.
     if (!tried.failed && (!health.ready || more.length || health.shells !== old.shells)) fail('faults', -1);
-    if (!tried.failed && model.closed && !sealed(made)) fail('sealed', -1);
+    if (model.closed && !sealed(made)) leave('sealed', unsealedAt(made), before);
     if (tried.failed) {
       // With nothing more to leave alone, this much would come out the same again.
       if (frozen.reduce((n, v) => n + v, 0) === tried.frozen) tried.places = -1;
@@ -174,6 +174,11 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
   return none('unsafe');
 }
 
+/** Where a mesh is not closed any more once points at one place are one point, as in a file. */
+function unsealedAt(mesh: Local): number[] {
+  const { positions: p, indices: x } = weld(mesh), { open, nonManifold, flipped } = edges(x);
+  return [...open, ...nonManifold, ...flipped].flatMap((h) => [h, h % 3 === 2 ? h - 2 : h + 1].flatMap((i) => [p[3 * x[i]!]!, p[3 * x[i]! + 1]!, p[3 * x[i]! + 2]!]));
+}
 /** Where a mesh passes through itself, each as a piece of line. What is no deeper than the rounding of numbers does not count, as in `checkMesh`. */
 function crossedAt({ positions, indices }: TriMesh): [Vec3, Vec3][] {
   const least = 4 * roundingOf(positions);
@@ -185,7 +190,7 @@ function crossedAt({ positions, indices }: TriMesh): [Vec3, Vec3][] {
 const pointTree = (lines: [Vec3, Vec3][]): TriTree => new TriTree(Float32Array.from(lines.flat(2)), Uint32Array.from(lines.flatMap((_, i) => [2 * i, 2 * i + 1, 2 * i + 1])));
 
 /** Numbers from here on are of single triangles; below are colours. */
-const FIRST_OWN = 2 ** 24;
+export const FIRST_OWN = 2 ** 24;
 
 /** A number for the colour of each triangle. A triangle that looks unlike the colour it was counted to, such as a speck, has one for its own look. */
 function colourOf(mesh: Local, rgb: Uint8Array, one: number): Uint32Array {
@@ -228,7 +233,7 @@ function labels(mesh: Local, colour: Uint32Array, keep: Uint8Array | undefined, 
  * The library takes sides shorter than the tolerance away whatever the numbers of their triangles are. Where that changed triangles with a
  * number of their own, and all those around them are still as they were, the triangles of the model are put back in their place.
  */
-function putBack(mesh: Local, label: Uint32Array, made: Local): Local {
+export function putBack(mesh: Local, label: Uint32Array, made: Local): Local {
   const { positions: p, indices: x } = mesh, { positions: q, indices: y, source: from } = made, tris = label.length;
   /** 0: no number of its own. 1: changed or gone. 2: as it was. 3: to be put back. */
   const state = Uint8Array.from(label, (l) => (l < FIRST_OWN ? 0 : 1)), seen = new Uint8Array(tris);
@@ -245,11 +250,17 @@ function putBack(mesh: Local, label: Uint32Array, made: Local): Local {
   const near = neighboursOf(x, p.length / 3), done = new Uint8Array(tris), extra: number[] = [], indices: number[] = [], source: number[] = [];
   /** The point in `made` at a corner of a triangle that is as it was. */
   const pointAt = (t: number, v: number): number => [0, 1, 2].map((i) => y[3 * now[t]! + i]!).find((w) => [0, 1, 2].every((c) => q[3 * w + c] === p[3 * v + c]))!;
+  /** Points of `made` that are one point again: the library makes two of one where taking a side away pinched the surface together. */
+  const one = new Map<number, number>(), pointOf = (w: number): number => {
+    let v = w;
+    while (one.has(v)) v = one.get(v)!;
+    return v;
+  };
   for (let t = 0; t < tris; t++) {
     if (state[t] !== 1 || done[t]) continue;
     // The points around the patch are those its neighbours have: with points of its own it would have to be joined by place, and so would
     // bodies that only touch.
-    const patch = [t], at = new Map<number, number>();
+    const patch = [t], at = new Map<number, number>(), pinched: [number, number][] = [];
     let whole = true;
     done[t] = 1;
     for (let i = 0; i < patch.length; i++) for (let k = 0; k < 3; k++) {
@@ -260,11 +271,15 @@ function putBack(mesh: Local, label: Uint32Array, made: Local): Local {
         done[o] = 1;
       } else if (state[o] === 2) for (const v of [x[3 * u + k]!, x[3 * u + ((k + 1) % 3)]!]) {
         const w = pointAt(o, v);
-        if ((at.get(v) ?? w) !== w) whole = false; // one point became two there
-        at.set(v, w);
+        if (at.has(v)) pinched.push([at.get(v)!, w]);
+        else at.set(v, w);
       }
     }
     if (!whole) continue;
+    for (const [a, b] of pinched) {
+      const v = pointOf(a), w = pointOf(b);
+      if (v !== w) one.set(w, v);
+    }
     for (const u of patch) {
       state[u] = 3;
       for (let i = 0; i < 3; i++) {
@@ -287,7 +302,8 @@ function putBack(mesh: Local, label: Uint32Array, made: Local): Local {
   // Only the points that are still used.
   const number = new Int32Array((q.length + extra.length) / 3).fill(-1), used: number[] = [];
   const point = (v: number, c: number): number => (3 * v < q.length ? q[3 * v + c]! : extra[3 * v + c - q.length]!);
-  const joined = indices.map((v) => {
+  const joined = indices.map((w) => {
+    const v = pointOf(w);
     if (number[v]! < 0) {
       number[v] = used.length / 3;
       used.push(point(v, 0), point(v, 1), point(v, 2));

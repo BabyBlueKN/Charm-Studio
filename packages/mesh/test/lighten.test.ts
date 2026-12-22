@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkMesh, connect, cutColours, engineBytes, lighten, likeOf, loadEngine, paletteOf, volume, type Engine, type LightenSizes, type Paint, type TriMesh } from '../src/index';
 import type { Local } from '../src/cut';
+import { FIRST_OWN, putBack } from '../src/lighten';
 import { overlapping } from '../src/cleanSplit';
 import { crossings } from '../src/crossings';
 import { edges, triangleArea } from '../src/topology';
@@ -163,6 +164,18 @@ describe('Make lighter', () => {
     expect(r.after).toBeLessThan(0.3 * r.before);
     expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 2, issues: [] });
     expect(Math.max(off(m, r.mesh!), off(r.mesh!, m))).toBeLessThanOrEqual(0.02);
+  });
+
+  it('puts a triangle back where the library made two points of one', () => {
+    // As it does where a side taken away pinches the surface together. Seen on a real figure; made by hand here.
+    const m = connect(sphere(10, 12)), gone = 200, corner = m.indices[3 * gone + 1]!, beside = [...m.source.keys()].find((t) => t !== gone && [...m.indices.subarray(3 * t, 3 * t + 3)].includes(corner) && [...m.indices.subarray(3 * t, 3 * t + 3)].includes(m.indices[3 * gone + 2]!))!;
+    const label = Uint32Array.from(m.source, (_, t) => FIRST_OWN + t), indices = m.indices.slice(), other = m.positions.length / 3;
+    for (let i = 3 * beside; i < 3 * beside + 3; i++) if (indices[i] === corner) indices[i] = other;
+    const made = { positions: Float32Array.from([...m.positions, ...m.positions.subarray(3 * corner, 3 * corner + 3)]), indices: indices.filter((_, i) => Math.floor(i / 3) !== gone), source: Int32Array.from(label).filter((_, t) => t !== gone) };
+    const back = putBack(m, label, made);
+    expect(edges(back.indices)).toMatchObject({ open: [], nonManifold: [], flipped: [], shells: 1 });
+    expect([...back.source].sort((a, b) => a - b)).toEqual([...label]);
+    expect(volume(back)).toBeCloseTo(volume(m), 6);
   });
 
   it('makes a saved step again whatever share is thought worth it now', () => {
