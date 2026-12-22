@@ -11,6 +11,7 @@ import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-
 import type { PegWorkerApi } from './pegs.worker';
 import { jointKey, type DivideSizes, type DrawnArea } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
+import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
@@ -384,55 +385,6 @@ function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars
   const seen = Math.sqrt(Math.max(1e-6, Math.hypot(...n) / 2));
   if (!toward && high < splitterDefaults.clean.sizes.seat.flat * seen) return 'seat';
   return high >= 1.5 * size ? 'peg' : long >= 2.2 * wide ? 'bars' : 'plug';
-}
-/** Left and right as the figure sees it: it looks to -y, so its left is +x. */
-function limbName(kind: string, tip: Vec3): string {
-  const side = tip[0] > 0 ? 'Left' : 'Right';
-  return kind === 'arm' ? `${side} arm` : kind === 'leg' ? `${side} leg` : kind === 'ear' ? `${side} ear` : kind === 'head' ? 'Head' : kind === 'tail' ? 'Tail' : 'Part';
-}
-/** Names areas of colour by where they are: two alike, side by side on the front of the upper half, are the eyes. */
-function nameAreas(mesh: Mesh, areas: PartCandidate[]): void {
-  let zLo = Infinity, zHi = -Infinity;
-  for (let i = 2; i < mesh.positions.length; i += 3) [zLo, zHi] = [Math.min(zLo, mesh.positions[i]!), Math.max(zHi, mesh.positions[i]!)];
-  const facts = areas.map((c) => {
-    const mid: Vec3 = [0, 0, 0], n: Vec3 = [0, 0, 0];
-    let area = 0;
-    c.triangles.forEach((v, t) => {
-      if (!v) return;
-      const a = 3 * mesh.indices[3 * t]!, b = 3 * mesh.indices[3 * t + 1]!, d = 3 * mesh.indices[3 * t + 2]!, p = mesh.positions, w = triangleArea(p, mesh.indices, t);
-      area += w;
-      for (let k = 0; k < 3; k++) mid[k]! += (w * (p[a + k]! + p[b + k]! + p[d + k]!)) / 3;
-      const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[d]! - p[a]!, vy = p[d + 1]! - p[a + 1]!, vz = p[d + 2]! - p[a + 2]!;
-      n[1] += uz * vx - ux * vz;
-      n[0] += uy * vz - uz * vy;
-      n[2] += ux * vy - uy * vx;
-    });
-    return { mid: mid.map((v) => v / (area || 1)) as Vec3, front: n[1] < 0 && -n[1] > 0.5 * Math.hypot(...n), area };
-  });
-  const tall = zHi - zLo, named = new Set<number>(areas.flatMap((c, i) => (c.name ? [i] : [])));
-  let k = 0;
-  // Two alike areas mirrored left and right are a pair; on the front of the upper half, they are the eyes.
-  for (let i = 0; i < areas.length; i++) for (let j = i + 1; j < areas.length; j++) {
-    const a = facts[i]!, b = facts[j]!;
-    if (named.has(i) || named.has(j) || a.front !== b.front) continue;
-    if (Math.max(a.area, b.area) > 1.6 * Math.min(a.area, b.area) || Math.abs(a.mid[0] + b.mid[0]) > 0.15 * Math.abs(a.mid[0] - b.mid[0]) || Math.abs(a.mid[2] - b.mid[2]) > 0.1 * tall || Math.abs(a.mid[1] - b.mid[1]) > 0.1 * tall) continue;
-    const eyes = a.front && a.mid[2] > zLo + tall / 2 && b.mid[2] > zLo + tall / 2, n = ++k;
-    areas[i]!.name = eyes ? (a.mid[0] > 0 ? 'Left eye' : 'Right eye') : `Area ${n}, ${a.mid[0] > 0 ? 'left' : 'right'}`;
-    areas[j]!.name = eyes ? (b.mid[0] > 0 ? 'Left eye' : 'Right eye') : `Area ${n}, ${b.mid[0] > 0 ? 'left' : 'right'}`;
-    areas[i]!.pair = areas[j]!.pair = `area ${n}`;
-    named.add(i).add(j);
-  }
-  // A small area alone in the middle of the front of the upper half, below the eyes, is the mouth.
-  const whole = facts.reduce((n, f) => n + f.area, 0), wide = Math.max(...facts.map((f) => Math.abs(f.mid[0]))) || 1;
-  const eyeZ = areas.flatMap((c, i) => (c.name?.endsWith(' eye') ? [facts[i]!.mid[2]] : []));
-  let mouth = -1;
-  facts.forEach((f, i) => {
-    if (named.has(i) || !f.front || f.mid[2] < zLo + tall / 2 || Math.abs(f.mid[0]) > 0.15 * wide || f.area > 0.08 * whole) return;
-    if (eyeZ.length && f.mid[2] > Math.min(...eyeZ)) return;
-    if (mouth < 0 || f.area > facts[mouth]!.area) mouth = i;
-  });
-  if (mouth >= 0) { areas[mouth]!.name = 'Mouth'; named.add(mouth); }
-  areas.forEach((c, i) => { if (!named.has(i)) c.name = `Area ${++k}`; });
 }
 /** The parts of a split as they are handed on, with what filling and connecting did to each (`c`, when it was asked for). */
 function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c: CleanSplit | null): ObjectCutData['parts'] {
@@ -851,7 +803,13 @@ const api = {
     // The colour of each triangle as in the file, for the rim of small areas such as the silver edge of an eye.
     const own = (t: number): [number, number, number] | null => { const s = mesh.source[t]!, f = Math.max(s, likeOf(s)); return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
     if (paint) candidates.push(...colourCandidates(mesh, paint, sizes, own));
-    const limbs = findLimbs(mesh, D.limbs), skin = skinFor(mesh), flat = { ...D.flatCut, overhangDeg: D.wayUp.overhangDeg, supportShare: D.partPlan.supportShare, visibleTimes: D.partPlan.visibleTimes };
+    // Which way the figure faces: from its eyes where there is a pair, else from its shape (lead review of CX-37, finding 4).
+    const eyesFront = paint ? frontFromEyes(mesh, candidates.filter((c) => c.kind === 'colour'), total) : undefined;
+    const limbs = findLimbs(mesh, { ...D.limbs, ...(eyesFront && { front: eyesFront }) }), skin = skinFor(mesh), flat = { ...D.flatCut, overhangDeg: D.wayUp.overhangDeg, supportShare: D.partPlan.supportShare, visibleTimes: D.partPlan.visibleTimes };
+    const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < mesh.positions.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k]!, mesh.positions[i]!); hi[k] = Math.max(hi[k]!, mesh.positions[i]!); }
+    // Without limbs: facing -y, from the middle of its box, as before.
+    const frame: Frame = { front: eyesFront ?? limbs[0]?.front ?? [0, -1, 0], centre: limbs[0]?.centre ?? (lo.map((v, k) => (v + hi[k]!) / 2) as Vec3) };
     const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += skin.area[t]!; }); return a; };
     const small = (c: { kind: string; triangles?: Uint8Array; flat?: boolean }): boolean => c.kind === 'colour' && !c.flat && areaOf(c.triangles) < D.partPlan.smallShare * total;
     // No flat cut goes through a small area that is a part of its own, an eye or a mouth on a head: those come off whole.
@@ -885,12 +843,12 @@ const api = {
         stands.delete(triangles);
         edges.set(at.triangles, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane });
         at.triangles.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
-        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles: at.triangles, plane: across(loop.points, way), ...(pair && { pair }) });
+        candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles: at.triangles, plane: across(loop.points, way), ...(pair && { pair }) });
         continue;
       }
       flatLimbs.push({ triangles, areaMm2: l.areaMm2 });
       triangles.forEach((v, t) => { if (v) gone[t] = 1; });
-      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip), triangles, plane: flatPlane, ...(pair && { pair }) });
+      candidates.push({ kind: 'limb', name: limbName(l.kind, l.tip, frame), triangles, plane: flatPlane, ...(pair && { pair }) });
     }
     // A shell is found by one flat plane, after the limbs: fitted to its edge and moved in until the whole edge is on its side. An
     // area that no plane takes off, or only with too much of the body (a belly painted on a round body is no shell), stays an area
@@ -959,7 +917,7 @@ const api = {
     // large areas such as a shell, and last a straight cut through what is left. Limbs come off before a shell (owner, 2026-12-21): a
     // tail that comes out from under a shell is then a part of its own, and the shell's plane cuts only what is left.
     const rank = (i: { kind: string; triangles?: Uint8Array; flat?: boolean }): number => (i.kind === 'plane' ? 3 : small(i) ? 0 : i.kind === 'limb' ? 1 : 2);
-    nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'));
+    nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
     const ranks = new Map(candidates.map((c) => [c, rank(c)]));
     candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
     // The colours of the file as they are, by the triangles of the file: what a seam is measured in.
