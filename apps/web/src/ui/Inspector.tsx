@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { aabb } from '@charm-studio/core';
-import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
+import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, teardropProblem, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
@@ -85,6 +85,20 @@ function FullInspector() {
   return <NodeInspector key={id} node={n} />;
 }
 
+/** A round hole lying on its side has a flat crown that needs support; a teardrop top prints without (W-62c). */
+function TeardropButton({ id, locked }: { id: NodeId; locked: boolean }) {
+  const why = useApp((s) => teardropProblem(s.project, id));
+  const what = 'Give the hole a pointed top, so it prints lying down without support. The diameter and length stay the same: the point only takes away a little more above the circle.';
+  return (
+    <>
+      <button type="button" className="btn" disabled={locked || !!why} title={why ? `${what} ${why}` : what} data-testid="teardrop-hole" onClick={act(() => commands.teardropHole(docStore, id))}>
+        Make it a teardrop hole
+      </button>
+      {why && <p className="hint" data-testid="teardrop-why">{why}</p>}
+    </>
+  );
+}
+
 function NodeInspector({ node: n }: { node: SceneNode }) {
   const project = useApp((s) => s.project);
   // Stale results (from before the latest edit, or from a failed evaluation) are never shown as
@@ -138,6 +152,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
               onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))}
             />
           ))}
+          {n.primitive === 'cylinder' && n.role === 'hole' && <TeardropButton id={n.id} locked={locked} />}
         </Section>
       )}
 

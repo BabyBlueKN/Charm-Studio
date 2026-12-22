@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { handlePrintDefaults, fitCoupon, fitTestSteps, fitTestLabel, duoLockBackingMm, type FixedHandleRevision, flatHandle, lockParts, lockPlateDefaults, type LockPartId, handlePlateDefaults, handleSizes, hasHandleSizes, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { handlePrintDefaults, fitCoupon, fitTestSteps, fitTestLabel, duoLockBackingMm, type FixedHandleRevision, flatHandle, lockParts, lockPlateDefaults, type LockPartId, handlePlateDefaults, handleSizes, hasHandleSizes, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, primitiveDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -55,6 +55,7 @@ import type {
   GroupOp,
   NodeId,
   PrimitiveKind,
+  PrimitiveNode,
   PrimitiveParams,
   ProfileNode,
   TextNode,
@@ -299,6 +300,47 @@ function addSets(store: DocumentStore, sets: readonly CookieSetOptions[], label:
     }
   });
   return made.map((m) => ({ stampId: m.stamp.id, cutterId: m.cutter?.id ?? null, handleId: m.handle?.id ?? null }));
+}
+
+/** The axis of a cylinder in the world (its local +Z, turned and mirrored like the part). */
+function cylinderAxis(p: Project, id: NodeId): Vec3 {
+  return vec3.normalize(mat4.transformDirection(worldMatrix(p, id), [0, 0, 1]));
+}
+
+/**
+ * Why this part cannot become a teardrop hole (W-62c), in plain words; null when it can. Only a
+ * round cylinder that is a hole and lies flat, the way it prints, has a crown that needs support.
+ */
+export function teardropProblem(p: Project, id: NodeId): string | null {
+  const n = p.nodes[id];
+  if (!n) return 'The object no longer exists.';
+  if (n.kind !== 'primitive' || n.primitive !== 'cylinder') return 'Only a round hole (a cylinder) can become a teardrop hole.';
+  if (n.role !== 'hole') return 'Make the cylinder a hole first: only a hole becomes a teardrop hole.';
+  if (hasFixedPrintPart(p, rootOf(p, id))) return 'Cookie parts keep the shape the standard sets, so their holes stay as they are.';
+  if (piecesAround(p, id).length) return CUT;
+  if (Math.abs(n.params.width! - n.params.depth!) > 1e-9) return 'This hole is oval (its two diameters differ). Only a round hole can become a teardrop.';
+  if (n.features?.length) return 'Remove the extra shaping on this hole first: it was made for the round shape.';
+  const tol = (modelingDefaults.overhang.levelToleranceDeg * Math.PI) / 180;
+  const up = Math.abs(cylinderAxis(p, id)[2]);
+  if (up >= Math.cos(tol)) return 'This hole stands upright, so it already prints without support.';
+  if (up > Math.sin(tol)) return 'This hole is tilted. Turn it to lie flat first: a teardrop is for a hole lying on its side.';
+  return null;
+}
+
+/**
+ * Where the teardrop of a flat cylinder hole goes: along the same axis, with the circle's centre on
+ * the cylinder's middle and the point straight up in the world, in the frame of the parent.
+ */
+function teardropTransform(p: Project, id: NodeId, radius: number, length: number): Transform {
+  const w = worldMatrix(p, id);
+  const x = cylinderAxis(p, id);
+  const centre = mat4.transformPoint(w, [0, 0, length / 2]);
+  // Up, made exactly square to the axis (the axis may lean by the level tolerance).
+  const z = vec3.normalize(vec3.sub([0, 0, 1], vec3.scale(x, x[2])));
+  const y = vec3.cross(z, x);
+  const o = vec3.sub(centre, vec3.scale(z, radius));
+  const world = [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, o[0], o[1], o[2], 1];
+  return matrixToTransform(mat4.multiply(mat4.invertRigid(parentWorldMatrix(p, id)), world));
 }
 
 export const commands = {
@@ -1030,6 +1072,33 @@ export const commands = {
         const n = d.nodes[id];
         if (n) n.locked = locked;
       }
+    });
+  },
+
+  /**
+   * Turn a round cylinder hole lying flat into a teardrop hole (W-62c), in one undo step. The diameter
+   * and length stay exactly the same, and so do the axis and the middle; only the point above the
+   * circle is cut away as well, so the top of the hole slopes at the point angle instead of being flat.
+   */
+  teardropHole(store: DocumentStore, id: NodeId): void {
+    const p = store.project;
+    assertEditable(p, [id]);
+    const why = teardropProblem(p, id);
+    if (why) throw new Error(why);
+    const n = p.nodes[id] as PrimitiveNode;
+    const params: PrimitiveParams = { diameter: n.params.width!, length: n.params.height!, tipAngle: primitiveDefaults.teardrop.tipAngle };
+    const err = validatePrimitiveParams('teardrop', params);
+    if (err) throw new Error(err);
+    const transform = teardropTransform(p, id, params.diameter! / 2, params.length!);
+    // A name the app gave the cylinder follows the shape; a name the user chose stays.
+    const name = /^Cylinder( \d+)?$/.test(n.name) ? uniqueName(p, primitiveDefs.teardrop.label) : n.name;
+    store.transact('Make teardrop hole', (d) => {
+      const m = d.nodes[id];
+      if (!m || m.kind !== 'primitive') return;
+      m.primitive = 'teardrop';
+      m.params = params;
+      m.transform = transform;
+      m.name = name;
     });
   },
 

@@ -186,8 +186,11 @@ All primitives are exact OCCT B-rep solids, created with their minimum-Z face on
 | Torus | major radius 10, minor radius 3 |
 | Wedge | width 20, depth 20, height 20 |
 | Polygon prism | sides 6, circumradius 10, height 20 |
+| Teardrop (schema 25) | diameter 10, length 20 along X, point angle 45° from vertical (30–60°); the circle's bottom on the workplane, the point up: height r + r / sin(angle) |
 
 Every primitive has an analytic volume and bounding box used as a geometry accuracy test.
+
+**No-support fixes (W-62c, schema 25).** Rules in `modelingDefaults.overhang`: an overhang is a downward face more than 45° from vertical. *Overhang edges* (chamfer only) are the sharp edges where such a face meets another, all along the edge, in the part's printed orientation (its own and its groups' turn and mirroring), except edges within 0.01 mm of the part's lowest edge point (the plate) and smooth edges (faces meeting at under 1°). OCCT's chamfer adds a 45° gusset in an inside corner and cuts an outside edge; a flat underside wider than the chamfers stays an overhang. Where an outside edge of the set meets an inside corner of the set at a corner, the outside edge is left out (OCCT 7.x made an invalid solid there on a T of two boxes); every chamfered solid must pass OCCT's own check or the feature reports an error. A fillet refuses these edges (its foot is level). *Make it a teardrop hole* turns a round cylinder hole whose axis lies within 1° of level into a teardrop of the same diameter and length on the same axis and middle, point straight up; only the point is added to the hole. Neither is offered on cookie parts.
 
 ## Charm P1 geometry update (2026-12-12)
 

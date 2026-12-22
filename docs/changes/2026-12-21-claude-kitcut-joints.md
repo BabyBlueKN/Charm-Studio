@@ -39,6 +39,11 @@ Owner, 2026-12-21: "The back shell should also be tapered inward then flat, then
 - The plan gives a shell its rim line whenever it has one (it no longer asks that the body faces the eye along the rim), and the cut is a `loop` step with `rim: true` in the recipe, replayed by the worker's `loopCut`.
 - Fixed in the cut closed by a lid: a flat lid has corners only at its edge, so a piece held to the rest beyond the lid was not seen, and a flat loop round a whole part gave a 2 mm slice as the piece. The middle of each triangle of the lid is measured now.
 
+### Main merged in (W-62, CX-35e, CX-36), 2026-12-21
+
+- Merged main into CX-37. Recipes keep the new steps of both: Enhance and Divide in two (CX-36), what each step made and `checked` (CX-35e), and the `seam` and `loop` steps and pegs chosen by hand of CX-37. Divide in two does not offer the tapered seat (`DIVIDE_CONNECTORS`): it is for what lies in the surface.
+- Dropped from this branch: the smoother edge of a plain split-off (`splitterDefaults.outline`, `objectOutline.test.ts`, and the even cut just off the skin). Main's smooth seam (CX-35e) does that job, and main requires that a split kept before is made again exactly as it was; both changes broke that (three tests in `colourSeam.test.ts`). `packages/mesh/src/object.ts` is main's.
+
 ## Test results
 
 ### Seams in the model's lines, big pegs, inlays (2026-12-21, Windows)

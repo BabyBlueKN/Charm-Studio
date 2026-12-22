@@ -125,6 +125,11 @@ export const splitterDefaults = {
   clean: {
     fill: true, connector: 'auto' as 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none',
     /**
+     * A split by colour cuts along a smooth line through each painted edge, not along the steps of its triangles ("Smooth seams between
+     * colours", on for a new split; CX-35e). Kept with the step. NOT TESTED in print.
+     */
+    smoothSeam: true,
+    /**
      * `ledgeMm`: what stays as it is around the edge of a face, so the seam is tight. `behindMm`: material left behind a connector.
      * `deepMm`: how long a plug or rectangle is, and `mostDeepMm` the longest peg (a peg is as long as it is wide): short, because their
      * walls are filament that printing in one piece would not need; the parts are glued. `leastDeepMm`: the shortest that still places
@@ -153,15 +158,6 @@ export const splitterDefaults = {
      */
     part: { leastMm2: 25, widthMm: 2, clusterMm2: 400 },
   },
-  /**
-   * The edge of an object that is split off (`cutObject`): a smooth line over the surface, not a staircase along the triangles of the
-   * model. `rounds`: how often the edge is smoothed at least, each time over about one triangle. `acrossTriangles`: only something at
-   * least this many triangles across is smoothed, so a model of few, large triangles keeps the edge that was chosen. `keepShare`: a
-   * patch that would keep less than this share of its area stays as it was chosen; 0.9 as the check of a cut allows a tenth less than chosen. `held`: where the edge is smoothed only `rounds`
-   * times, a point with nothing but chosen triangles around it, or with none, stays this far on its side (1 is deep inside), so the
-   * line moves by less than a triangle. Chosen on spheres of 0.7 to 1.6 mm triangles by measuring the edge, NOT TESTED in print.
-   */
-  outline: { rounds: 4, acrossTriangles: 4, keepShare: 0.9, held: 0.05 },
   /** A spot of the surface made smooth: how far around a click. */
   spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },
   /**
@@ -278,6 +274,13 @@ export const splitterDefaults = {
   project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
+  /**
+   * Enhance (CX-36): finer triangles and a smooth surface for a model that shows its facets. An edge between faces that meet at more
+   * than `creaseDeg` stays sharp; it stops when most edges are flatter than `smoothDeg`, after `maxLevels` steps of four triangles for
+   * one at most, and it is refused when a part would get more than `maxTriangles`. `fits`: how often the surface is laid back through
+   * the points of the model.
+   */
+  enhance: { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, maxTriangles: 1_500_000, fits: 5 },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,
@@ -324,6 +327,21 @@ export const modelingDefaults = {
    * 65,536 mm float32 spacing is ~0.004 mm, already close to the 0.01 mm tolerance budget.
    */
   maxExportCoordinateMm: 65536,
+  /**
+   * Parts that stick out (W-62c): the overhang chamfer and teardrop holes. Geometry rules, not
+   * slicer settings. The usual FDM rule of thumb: a surface up to 45° from vertical prints without
+   * support. NOT TESTED on a printer here.
+   */
+  overhang: {
+    /** Steepest surface that prints without support, degrees from vertical. Steeper downward faces are overhangs. */
+    maxDeg: 45,
+    /** An edge this close to the part's lowest point lies on the plate, and the overhang chamfer leaves it alone. */
+    plateToleranceMm: 0.01,
+    /** Faces meeting at less than this bend form a smooth edge, which is never chamfered. */
+    smoothEdgeDeg: 1,
+    /** A hole's axis this close to level lies flat (it can become a teardrop); this close to vertical it stands upright. */
+    levelToleranceDeg: 1,
+  },
 } as const;
 
 /** Initial parameters of new primitives (mm). The tube wall is a printable 5 perimeters at 0.4 mm. */
@@ -338,6 +356,29 @@ export const primitiveDefaults = {
   torus: { majorRadius: 10, minorRadius: 3 },
   wedge: { width: 20, depth: 20, height: 20 },
   polygon: { sides: 6, diameter: 20, height: 20 },
+  /** Lying along X with its point up (+Z); the point's sides are `tipAngle` degrees from vertical. */
+  teardrop: { diameter: 10, length: 20, tipAngle: 45 },
+} as const;
+
+/**
+ * Printability check (W-62a, `printCheck` in packages/mesh): where a part prints badly without support, as it stands. Starting
+ * values for an advisory estimate on the mesh. Not compared with a slicer and NOT TESTED in print.
+ */
+export const printCheckDefaults = {
+  /** Leaning over more than this from upright needs support: the common 45° rule of thumb for FDM. */
+  overhangDeg: 45,
+  /** Leaning over this far or more is nearly flat and prints only as a bridge: lead default (W-62a, 80°). */
+  flatDeg: 80,
+  /** Slices that look for islands: the usual 0.2 mm layer (lead default). */
+  layerMm: 0.2,
+  /** A longer bridge may sag: about 10 mm is the span commonly quoted as safe. */
+  bridgeWarnMm: 10,
+  /** A longer bridge sags: lead default (W-62a). */
+  bridgeMaxMm: 25,
+  /** Smaller islands, flat patches and overhangs are specks and are not listed: lead default, a first guess. */
+  minIslandMm2: 0.5,
+  /** What lies this near to the lowest point lies on the plate: the same as Way up (packages/mesh/src/wayUp.ts). */
+  onPlateMm: 0.15,
 } as const;
 
 /**

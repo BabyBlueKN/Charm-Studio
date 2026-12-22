@@ -12,19 +12,48 @@ export function connectorLine(c: PartClean): string {
   return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}`;
 }
 
-/** Colours of a split by colour that could not be cut out. `asked`: how many were asked for. */
-export function skippedWords(skipped: readonly { index: number; why: string }[]): string {
-  // Named as in the list of parts, where the rest is Part 1 and the colours follow: each with its own reason.
+/** A plain name for a colour, as people say it: for a colour part that has no number any more once the parts are made. */
+export function colourName([r, g, b]: readonly number[]): string {
+  const [R, G, B] = [r!, g!, b!].map((v) => v / 255) as [number, number, number], hi = Math.max(R, G, B), lo = Math.min(R, G, B), light = (hi + lo) / 2, d = hi - lo;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * light - 1));
+  if (light < 0.15) return 'black';
+  if (sat < 0.18) return light > 0.85 ? 'white' : 'grey';
+  const hue = d === 0 ? 0 : hi === R ? (60 * ((G - B) / d) + 360) % 360 : hi === G ? 60 * ((B - R) / d) + 120 : 60 * ((R - G) / d) + 240;
+  if ((hue >= 15 && hue < 45) && light < 0.4) return 'brown';
+  return hue < 15 || hue >= 340 ? 'red' : hue < 45 ? 'orange' : hue < 70 ? 'yellow' : hue < 165 ? 'green' : hue < 200 ? 'turquoise' : hue < 255 ? 'blue' : hue < 290 ? 'purple' : 'pink';
+}
+
+/**
+ * Colours of a split by colour that could not be cut out, named by their colour: after the split the parts are numbered again, so a
+ * number from the list of colours could name a part that was made. Each with its own reason. `colours`: what the part was made of
+ * in the review; a joined part is named by all its colours, the small things of several colours as that.
+ */
+export function skippedWords(skipped: readonly { index: number; why: string; colours?: readonly ShownColour[] }[]): string {
   const why = (s: { why: string }) => s.why.replace(/, so nothing was cut\./, '.').replace(/ Choose a little more or less and try again\./, '');
-  return skipped.map((s) => `Part ${s.index + 2} could not be cut out, so it stays with the rest: ${why(s)}`).join(' ');
+  return skipped.map((s) => `${partWords(s.colours)} could not be cut out, so it stays with the rest: ${why(s)}`).join(' ');
+}
+const WHOLE_WORDS = 'small things of several colours';
+function partWords(colours?: readonly ShownColour[]): string {
+  if (!colours?.length) return 'One colour';
+  const names = [...new Set(colours.filter((c) => !c.whole).map((c) => colourName(c.rgb)))];
+  if (colours.length === 1) return names.length ? `The ${names[0]} part` : `The part of ${WHOLE_WORDS}`;
+  if (names.length < colours.length && colours.some((c) => c.whole)) names.push(`the ${WHOLE_WORDS}`);
+  return `The joined part (${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]})`;
 }
 
 /** What the grouping by colour did so that every part can be made, after the line that starts the list. */
-export function groupWords(notes: { nested: number; merged: number; ignored: number } | undefined): string {
+export function groupWords(notes: { nested: number; merged: number; whole: number; limited?: readonly { from: readonly number[]; to: readonly number[]; body?: boolean }[] } | undefined): string {
   if (!notes) return '';
-  const nested = notes.ignored ? ` ${notes.ignored === 1 ? 'One small thing' : `${notes.ignored} small things`} of several colours, such as an eye, ${notes.ignored === 1 ? 'is' : 'are'} not split and ${notes.ignored === 1 ? 'stays' : 'stay'} with the rest.` : '';
+  const nested = notes.whole === 1 ? ' One small thing of several colours, such as an eye, is not split by its colours: it comes off whole.'
+    : notes.whole ? ` ${notes.whole} small things of several colours, such as the eyes, are not split by their colours: they come off together as one part, each whole.` : '';
   const merged = notes.merged ? ` ${notes.merged === 1 ? 'One patch is' : `${notes.merged} patches are`} too small to be a part and ${notes.merged === 1 ? 'goes' : 'go'} with the colour around ${notes.merged === 1 ? 'it' : 'them'}.` : '';
-  return nested + merged;
+  // Colours that had to go with another to stay within the part limit: said by name, with what to do about it.
+  const went = (notes.limited ?? []).map(({ from, to, body }) => {
+    const a = colourName(from), b = colourName(to);
+    return `${a === b ? `one shade of ${a}` : `the ${a}`} ${body ? 'stays on the body' : `goes with the ${a === b ? 'other ' : ''}${b} part`}`;
+  });
+  const limited = went.length ? ` To stay within the part limit, ${went.length > 1 ? `${went.slice(0, -1).join(', ')} and ${went.at(-1)}` : went[0]}. Raise the part limit to keep ${went.length > 1 ? 'them' : 'it'} apart.` : '';
+  return nested + merged + limited;
 }
 
 const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg', seat: 'a tapered seat' } as const;
@@ -39,4 +68,29 @@ export function cleanWords(objects: readonly (PartClean | undefined)[], fill: bo
   const what = filled && got ? `The hidden sides are filled and ${got}.` : filled ? 'The hidden sides are filled.' : got ? `${got[0]!.toUpperCase()}${got.slice(1)}.` : '';
   const left = unfilled ? ` ${unfilled === 1 ? 'One object lies' : `${unfilled} objects lie`} in the surface, so ${unfilled === 1 ? 'it was' : 'they were'} left as cut.` : '';
   return `Split off.${what && ` ${what}`}${left}`;
+}
+
+export interface ColourPlan { leave: number[]; joins: number[][] }
+/** A colour part as the review lists it. `whole`: the small things of several colours, such as the eyes. */
+export interface ShownColour { rgb: readonly number[]; whole?: boolean }
+/** One part the review makes of the colour parts: one colour, or several joined. `left`: it stays on the body. */
+export interface ColourUnit { members: number[]; left: boolean }
+/** The parts a split by colour makes as it was reviewed, the body (colour part 0) not among them; in the order of their first colour. */
+export function unitsOf(count: number, plan?: ColourPlan): ColourUnit[] {
+  const joins = plan?.joins ?? [], leave = plan?.leave ?? [], seen = new Set<number>(), units: ColourUnit[] = [];
+  for (let i = 1; i < count; i++) {
+    if (seen.has(i)) continue;
+    const members = joins.find((j) => j.includes(i)) ?? [i];
+    for (const m of members) seen.add(m);
+    units.push({ members: [...members].sort((a, b) => a - b), left: members.some((m) => leave.includes(m)) });
+  }
+  return units;
+}
+
+/**
+ * The parts that are cut off, as reviewed and in the order they are cut: for each the colour parts it is made of. What is left on the
+ * body is not among them, so a place in this list is a place in what is cut; the colours go along with it, whatever was joined or left.
+ */
+export function cutUnits<G extends ShownColour>(groups: readonly G[], plan?: ColourPlan): { members: number[]; colours: G[] }[] {
+  return unitsOf(groups.length, plan).filter((u) => !u.left).map((u) => ({ members: u.members, colours: u.members.map((i) => groups[i]!) }));
 }

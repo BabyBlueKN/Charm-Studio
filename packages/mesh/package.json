@@ -10,7 +10,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@charm-studio/defaults": "*",
     "earcut": "^3.2.4",
     "manifold-3d": "4.0.0"
   }

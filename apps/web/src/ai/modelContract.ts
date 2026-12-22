@@ -21,6 +21,7 @@ export const MODEL_SHAPES = {
   torus: ['majorRadius', 'minorRadius'],
   wedge: ['width', 'depth', 'height'],
   polygon: ['sides', 'diameter', 'height'],
+  teardrop: ['diameter', 'length', 'tipAngle'],
 } as const;
 export type ModelShape = keyof typeof MODEL_SHAPES;
 
@@ -49,7 +50,7 @@ export const modelInstructions = [
   'set_size(one basic-shape part, size: the keys to change). scale(parts, factor) scales uniformly about the part (not text). move(parts, xMm/yMm/zMm as offsets, null = 0). place(one part, xMm/yMm/zMm absolute position, null keeps that axis).',
   'rotate(parts, rotateXDeg/rotateYDeg/rotateZDeg absolute angles, null keeps that axis). delete(parts). duplicate(parts, xMm/yMm/zMm offset of the copy or null for the default). color(parts, color "#rrggbb").',
   'make_hole(parts) turns parts into holes that cut whatever solid they are joined with; make_solid(parts) turns them back. combine(parts, combine: union joins them into one, intersect keeps only the overlap, subtract cuts the 2nd and later parts out of the first). Parts to combine must overlap to have an effect.',
-  'Shapes and their size keys: ' + Object.entries(MODEL_SHAPES).map(([k, v]) => `${k}(${v.join(', ')})`).join('; ') + '. Cylinder and sphere width/depth are diameters.',
+  'Shapes and their size keys: ' + Object.entries(MODEL_SHAPES).map(([k, v]) => `${k}(${v.join(', ')})`).join('; ') + '. Cylinder and sphere width/depth are diameters. A teardrop lies along X with its point up (tipAngle 30 to 60 degrees from vertical): made a hole, it is a round hole lying on its side that prints without support.',
   'Unused fields are null, parts [] when not used. Locked parts cannot change.',
 ].join(' ');
 
