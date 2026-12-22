@@ -2010,3 +2010,145 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
   await shot(page, 'dots-cut');
   await fits(page);
 });
+
+test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus after Delete, and dots behind or hidden (CX-45a)', async ({ page }) => {
+  await start(page);
+  await open(page, 'ball.obj', Buffer.from(ballObj()));
+  const box = (await page.getByTestId('parts-view').boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  type At = readonly [number, number];
+  const list = page.getByTestId('dots-list').getByRole('button'), chosen = page.locator('[data-testid="dots-list"] [aria-pressed="true"]'), dot = (i: number) => page.getByTestId(`dots-dot-${i}`);
+  const canvas = page.getByTestId('parts-view').locator('canvas'), back = page.getByTestId('dots-back');
+  /** Nothing chosen, then a click there: whether it chose dot `i`. */
+  const isAt = async (i: number, at: At) => {
+    if (await chosen.count()) await page.keyboard.press('Escape');
+    await expect(chosen).toHaveCount(0);
+    await page.mouse.click(...at);
+    await expect(dot(i)).toHaveAttribute('aria-pressed', 'true');
+  };
+  const a: At = [cx - 90, cy - 60], b: At = [cx + 90, cy - 60], c: At = [cx, cy + 90], b2: At = [cx + 110, cy - 110], c2: At = [cx + 40, cy + 110];
+  const three = async () => {
+    await page.getByTestId('model-cut-dots').click();
+    for (const [i, at] of [a, b, c].entries()) {
+      await page.mouse.click(...at);
+      await expect(list).toHaveCount(i + 1);
+    }
+  };
+  await three();
+
+  // Escape lets go of the chosen dot and keeps the dots, from the view and from the list.
+  await isAt(0, a);
+  await page.keyboard.press('Escape');
+  await expect(chosen).toHaveCount(0);
+  await expect(list).toHaveCount(3);
+  await dot(1).focus();
+  await page.keyboard.press('Escape');
+  await expect(chosen).toHaveCount(0);
+  await expect(list).toHaveCount(3);
+
+  // The right button pressed on one dot and let go on another, and a menu asked for over a dot after a press elsewhere, take nothing away.
+  await page.mouse.move(...a);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(...b, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  await canvas.evaluate((e, [x, y]) => e.dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true })), [a[0], a[1]]);
+  await isAt(1, b);
+  await isAt(0, a);
+  await expect(list).toHaveCount(3);
+
+  // A drag the page loses hold of ends where it was, and does not stand in the way of the next. Each is one step.
+  await page.evaluate(() => window.addEventListener('pointerdown', (e) => { (window as unknown as { pointer: number }).pointer = e.pointerId; }, true));
+  await page.mouse.move(...b);
+  await page.mouse.down();
+  await page.mouse.move(...b2, { steps: 6 });
+  await page.waitForTimeout(100);
+  await canvas.evaluate((e) => e.releasePointerCapture((window as unknown as { pointer: number }).pointer));
+  await page.mouse.move(cx, cy - 20, { steps: 4 });
+  await page.mouse.up();
+  await isAt(1, b2);
+  await page.mouse.move(...c);
+  await page.mouse.down();
+  await page.mouse.move(...c2, { steps: 6 });
+  await page.mouse.up();
+  await isAt(2, c2);
+  await back.click();
+  await isAt(2, c);
+  await isAt(1, b2);
+  await back.click();
+  await isAt(1, b);
+
+  // Taken away from the list, the focus goes to the dot with that number now, then to the one before, then to the model.
+  await dot(1).focus();
+  await page.keyboard.press('Delete');
+  await expect(list).toHaveCount(2);
+  await expect(dot(1)).toBeFocused();
+  await page.keyboard.press('Backspace');
+  await expect(list).toHaveCount(1);
+  await expect(dot(0)).toBeFocused();
+  await page.getByTestId('dots-remove').click();
+  await expect(list).toHaveCount(0);
+  await expect(canvas).toBeFocused();
+  // The top bar goes through the steps of the dots too, though no cut was made.
+  await expect(page.getByTestId('undo')).toHaveAccessibleName(/^Undo the last change to the dots/);
+  for (const n of [1, 2, 3]) {
+    await page.getByTestId('undo').click();
+    await expect(list).toHaveCount(n);
+  }
+  await page.getByTestId('redo').click();
+  await expect(list).toHaveCount(2);
+  await page.getByTestId('undo').click();
+  await expect(list).toHaveCount(3);
+
+  // From the back: with See inside a dot is seen through the ball, and a click there takes hold of it.
+  await dot(1).click();
+  await canvas.focus();
+  for (let i = 0; i < 26; i++) await page.keyboard.press('ArrowLeft');
+  await page.getByTestId('see-inside').click();
+  await expect(page.getByTestId('see-inside')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(400);
+  await shot(page, 'dots-see-inside');
+  const png = (await page.screenshot({ clip: { x: cx - 180, y: cy - 180, width: 360, height: 360 } })).toString('base64');
+  const blue = await page.evaluate(async (src) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const k = document.createElement('canvas'), g = k.getContext('2d')!;
+    [k.width, k.height] = [i.width, i.height];
+    g.drawImage(i, 0, 0);
+    const px = g.getImageData(0, 0, k.width, k.height).data, at: number[][] = [];
+    for (let n = 0; n < px.length; n += 4) if (px[n]! < 90 && px[n + 1]! > 80 && px[n + 1]! < 140 && px[n + 2]! > 225) at.push([(n / 4) % k.width, Math.floor(n / 4 / k.width)]);
+    return at.length ? [0, 1].map((d) => at.reduce((t, q) => t + q[d]!, 0) / at.length) : null;
+  }, `data:image/png;base64,${png}`);
+  expect(blue, 'the chosen dot is seen through the ball').not.toBeNull();
+  const behind: At = [cx - 180 + blue![0]!, cy - 180 + blue![1]!];
+  await isAt(1, behind);
+  await expect(list).toHaveCount(3);
+  // Without it the dot is behind the ball: the same click puts a new dot on this side.
+  await page.getByTestId('see-inside').click();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await expect(chosen).toHaveCount(0);
+  await page.mouse.click(...behind);
+  await expect(list).toHaveCount(4);
+  await expect(chosen).toHaveCount(0);
+
+  // Escape with none chosen stops drawing.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('dots-panel')).toHaveCount(0);
+
+  // The dots of a hidden part cannot be clicked.
+  await page.getByTestId('model-cut-flat').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await page.getByTestId('model-fit').click();
+  await page.getByTestId('model-cut-dots').click();
+  const top: At = [cx, cy - 110];
+  await page.mouse.click(...top);
+  await expect(list).toHaveCount(1);
+  const hide = page.locator('.model-parts li.on').getByRole('button', { name: /^Hide/ });
+  await hide.click();
+  await page.mouse.click(...top);
+  await page.waitForTimeout(200);
+  await expect(chosen).toHaveCount(0);
+  await page.locator('.model-parts li').getByRole('button', { name: /^Show/ }).click();
+  await isAt(0, top);
+});

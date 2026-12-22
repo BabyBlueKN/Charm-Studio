@@ -1,0 +1,221 @@
+/** Draw dots as the app plays it (CX-45a): edits wait for the worker, one after the other, and the dots may change before an edit gets its turn. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Vec3 } from '@charm-studio/core';
+
+vi.mock('../state/app', () => ({ toast: () => undefined }));
+
+import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsDone, dotSteps, dragDot, insertDot, startDots, undoDot, undoDots, useModel, workerForTest, type ModelPart } from './model';
+
+const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+const xs = () => useModel.getState().dots?.points.map((p) => p[0]);
+const past = () => useModel.getState().dotEdit?.past.length ?? 0;
+let gate: Promise<void> | null, bad: boolean, seams: number;
+/** The worker answers only once the returned function is called. */
+function hold(): () => void {
+  let open!: () => void;
+  gate = new Promise((r) => { open = r; });
+  return () => { gate = null; open(); };
+}
+/** A worker that puts a dot where the ray starts, and a line straight through the dots. */
+function newWorker(): void {
+  workerForTest({
+    seamDot: async (_: string, [x]: Vec3): Promise<Vec3> => {
+      if (gate) await gate;
+      if (bad) throw new Error('Not found.');
+      return [x, 0, 0];
+    },
+    seam: async (_: string, points: Vec3[], closed: boolean) => {
+      seams++;
+      if (gate) await gate;
+      return { line: Float32Array.from(points.flat()), closed, flat: true, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 };
+    },
+    places: async () => [],
+  } as never);
+  const whole: ModelPart = { key: '0', shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: 1 };
+  useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, now: { parts: [whole], cuts: [] }, past: [], future: [], selected: '0' });
+}
+const add = (x: number) => chooseAt('0', [x, 0, 0], UP);
+const dragTo = (i: number, x: number, done = false) => dragDot(i, '0', [x, 0, 0], UP, done);
+
+describe('Draw dots, with a worker that takes its time', () => {
+  beforeEach(async () => {
+    vi.stubGlobal('window', globalThis);
+    [gate, bad, seams] = [null, false, 0];
+    newWorker();
+    startDots();
+    for (const x of [1, 2, 3, 4, 5]) add(x);
+    await dotsDone();
+    await tick();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('Escape lets go of the chosen dot first and keeps the dots; the next one stops', () => {
+    chooseDot(1);
+    cancelModel();
+    expect([xs(), useModel.getState().dotEdit?.chosen, past()]).toEqual([[1, 2, 3, 4, 5], null, 5]);
+    cancelModel();
+    expect(useModel.getState().dots).toBeNull();
+  });
+
+  it('Backspace twice on one chosen dot takes away that one only', async () => {
+    const open = hold();
+    add(6);
+    chooseDot(1);
+    deleteChosenDot();
+    deleteChosenDot();
+    open();
+    await dotsDone();
+    expect(xs()).toEqual([1, 3, 4, 5, 6]);
+  });
+
+  it('takes away the dots that were shown as 1 and 3, not what has those numbers later', async () => {
+    const open = hold();
+    add(6);
+    deleteDot(0);
+    deleteDot(2);
+    open();
+    await dotsDone();
+    expect(xs()).toEqual([2, 4, 5, 6]);
+  });
+
+  it('takes the right dot away after it was moved by a drag still on its way', async () => {
+    const open = hold();
+    dragTo(2, 3.5, true);
+    deleteDot(2);
+    open();
+    await dotsDone();
+    expect(xs()).toEqual([1, 2, 4, 5]);
+  });
+
+  it('puts dots into the gaps that were clicked, two into one gap in order', async () => {
+    const open = hold();
+    insertDot(0, '0', [1.5, 0, 0], UP);
+    insertDot(2, '0', [3.5, 0, 0], UP);
+    insertDot(0, '0', [1.7, 0, 0], UP);
+    insertDot(0, '0', [1.2, 0, 0], UP);
+    open();
+    await dotsDone();
+    expect(xs()).toEqual([1, 1.2, 1.5, 1.7, 2, 3, 3.5, 4, 5]);
+  });
+
+  it('tells the gap by the dots the line was drawn for, while a new line is still on its way', async () => {
+    const open = hold();
+    deleteDot(0);
+    await dotsDone();
+    // The line shown is still the one from 1 to 5: its gap 2 is between 3 and 4.
+    insertDot(2, '0', [3.5, 0, 0], UP);
+    open();
+    await dotsDone();
+    expect(xs()).toEqual([2, 3, 3.5, 4, 5]);
+  });
+
+  it('puts nothing in when the dot before the gap is gone', async () => {
+    const open = hold();
+    add(6);
+    deleteDot(1);
+    insertDot(1, '0', [2.5, 0, 0], UP);
+    open();
+    await dotsDone();
+    expect(xs()).toEqual([1, 3, 4, 5, 6]);
+  });
+
+  it('a drag is one step, and undo and other edits do nothing while it lasts', async () => {
+    const before = past();
+    dragTo(2, 3.1);
+    await dotsDone();
+    undoDots();
+    undoDot();
+    deleteDot(0);
+    add(9);
+    dragTo(2, 3.2, true);
+    await dotsDone();
+    expect([xs(), past() - before]).toEqual([[1, 2, 3.2, 4, 5], 1]);
+    undoDots();
+    await dotsDone();
+    expect(xs()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('a drag that never ended does not block the next one, each a step of its own', async () => {
+    const before = past();
+    dragTo(0, 1.2);
+    await dotsDone();
+    dragTo(3, 4.4);
+    dragTo(3, 4.5, true);
+    await dotsDone();
+    expect([xs(), past() - before]).toEqual([[1.2, 2, 3, 4.5, 5], 2]);
+  });
+
+  it('a drag goes on after a place that could not be found', async () => {
+    const before = past();
+    dragTo(0, 1.2);
+    await dotsDone();
+    bad = true;
+    dragTo(0, 1.3);
+    await dotsDone();
+    bad = false;
+    dragTo(0, 1.6);
+    dragDot(0, '', ...NONE, true);
+    await dotsDone();
+    expect([xs(), past() - before]).toEqual([[1.6, 2, 3, 4, 5], 1]);
+  });
+
+  it('dots put down by code during a drag can be dragged at once', async () => {
+    dragTo(0, 1.2);
+    await dotsDone();
+    useModel.setState({ dots: { part: '0', points: [[7, 0, 0], [8, 0, 0], [9, 0, 0]], closed: true, groove: true, seam: null } });
+    expect(dotSteps(useModel.getState()).back).toBe(false);
+    dragTo(0, 7.5, true);
+    await dotsDone();
+    expect([xs(), past()]).toEqual([[7.5, 8, 9], 1]);
+  });
+
+  it('works the line out when a dragged dot rests or is let go, not all along the way', async () => {
+    seams = 0;
+    for (let i = 0; i < 8; i++) {
+      dragTo(0, 1 + i / 100);
+      await dotsDone();
+    }
+    expect(seams).toBe(0);
+    await tick(250);
+    expect(seams).toBe(1);
+    dragTo(0, 1.5, true);
+    await dotsDone();
+    await tick();
+    expect(seams).toBe(2);
+  });
+
+  it('chooses the dot that has the number now, or the one before, only when asked', async () => {
+    deleteDot(1, true);
+    await dotsDone();
+    expect(useModel.getState().dotEdit?.chosen).toBe(1);
+    deleteDot(3, true);
+    await dotsDone();
+    expect([xs(), useModel.getState().dotEdit?.chosen]).toEqual([[1, 3, 4], 2]);
+    deleteDot(0);
+    await dotsDone();
+    expect(useModel.getState().dotEdit?.chosen).toBeNull();
+  });
+
+  it('never cuts along a line of other dots', async () => {
+    closeDots();
+    await dotsDone();
+    await tick();
+    const { dots } = useModel.getState(), moved = dots!.points.map(([x]): Vec3 => [x + 10, 0, 0]);
+    // As after another file was opened while a line was worked out, and closed again: new dots, the line of the old ones.
+    useModel.setState({ dots: { ...dots!, points: moved } });
+    await cutAlongSeam();
+    expect(useModel.getState().plane?.point).toEqual([11, 0, 0]);
+  });
+
+  it('says nothing in the next model about an edit to the last one', async () => {
+    const open = hold();
+    bad = true;
+    add(6);
+    newWorker();
+    open();
+    await dotsDone();
+    await tick();
+    expect(useModel.getState().problem).toBeNull();
+  });
+});

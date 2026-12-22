@@ -528,11 +528,21 @@ export function stopDots(): void {
  * the newest of them is worked out. `seamWork` is done when the line shown is the one for the dots there are now.
  */
 let seamWork: Promise<void> | null = null, seamAgain = false;
+/** What each line was worked out for. Dots may have changed since, also in another file opened meanwhile. */
+const seamMade = new WeakMap<SeamData, { part: string; points: Vec3[]; closed: boolean; groove: boolean }>();
+/** The line shown is the one for the dots, open or closed and along grooves or not, as they are. */
+function seamFits(d: NonNullable<ModelState['dots']>): boolean {
+  const m = d.seam && seamMade.get(d.seam);
+  return !!m && m.points === d.points && m.closed === d.closed && m.groove === d.groove && m.part === d.part;
+}
+/** The dots the line shown was worked out for: which gap of it was clicked is told by these. */
+export const seamDots = (d: NonNullable<ModelState['dots']>): Vec3[] => (d.seam && seamMade.get(d.seam)?.points) ?? d.points;
 function redrawSeam(): void {
   if (seamWork) return void (seamAgain = true);
   const me = session;
   seamWork = (async () => {
     do {
+      if (me !== session) return;
       seamAgain = false;
       const d = get().dots;
       if (!d) return;
@@ -540,6 +550,7 @@ function redrawSeam(): void {
       const { part, points, closed, groove } = d;
       try {
         const seam = await ask((a) => a.seam(part, points, closed, groove));
+        seamMade.set(seam, { part, points, closed, groove });
         const now = get().dots;
         if (me !== session || !now) return;
         if (now.points === points && now.closed === closed && now.groove === groove && now.part === part) set({ dots: { ...now, seam } });
@@ -551,11 +562,26 @@ function redrawSeam(): void {
         set({ problem: words(e), ...(now && { dots: { ...now, seam: null } }) });
       }
     } while (seamAgain);
-  })().finally(() => { seamWork = null; });
+  })().finally(() => {
+    seamWork = null;
+    // Asked for by another model while the line of this one was worked out.
+    if (seamAgain) { seamAgain = false; redrawSeam(); }
+  });
 }
 /** Clicks and keys while drawing dots happen in the order they were given: a dot takes a moment to find on the skin. */
 let dotLine: Promise<void> = Promise.resolve();
-const inOrder = (job: () => void | Promise<void>): void => { dotLine = dotLine.then(job).catch((e: unknown) => set({ problem: words(e) })); };
+const inOrder = (job: () => void | Promise<void>): void => {
+  const me = session;
+  dotLine = dotLine.then(() => (me === session ? job() : undefined)).catch((e: unknown) => { if (me === session) set({ problem: words(e) }); });
+};
+/** An edit to the dots; none while a dot is being dragged, which is an edit of its own. */
+const editDots = (job: () => void | Promise<void>): void => { if (!dragLive()) inOrder(job); };
+/** Every dot is told by the first place it had: its number may change, and its place when it is dragged, before an edit gets its turn. */
+const firstPlace = new WeakMap<Vec3, Vec3>();
+const dotId = (p: Vec3): Vec3 => firstPlace.get(p) ?? p;
+const numberOf = (points: readonly Vec3[], id: Vec3 | null): number => (id ? points.findIndex((p) => dotId(p) === id) : -1);
+/** What the assistant and the tests wait for: every edit to the dots given so far is made. */
+export const dotsDone = (): Promise<void> => dotLine;
 const loopOf = (d: NonNullable<ModelState['dots']>): DotLoop => ({ part: d.part, points: d.points, closed: d.closed });
 /** The steps of the dots there are now; none for dots that were put down some other way. */
 function editNow(): NonNullable<ModelState['dotEdit']> {
@@ -563,12 +589,12 @@ function editNow(): NonNullable<ModelState['dotEdit']> {
   return dotEdit && dots && dotEdit.of === dots.points ? dotEdit : { ...NO_HISTORY, chosen: null, of: dots?.points ?? [] };
 }
 /** The dots become `next`; with `step`, as one edit that can be taken back. */
-function changeDots(next: DotLoop, chosen: number | null, step = true): void {
+function changeDots(next: DotLoop, chosen: number | null, step = true, line = true): void {
   const d = get().dots;
   if (!d) return;
   const e = editNow(), history = step && !same(loopOf(d), next) ? recorded(e, loopOf(d)) : { past: e.past, future: e.future };
   set({ problem: null, ...(next.part && { selected: next.part }), dots: { ...d, ...next, seam: next.points.length < 2 ? null : d.seam }, dotEdit: { ...history, chosen: chosen !== null && chosen < next.points.length ? chosen : null, of: next.points } });
-  redrawSeam();
+  if (line) redrawSeam();
 }
 const CLOSED = 'The loop is closed. Drag a dot to move it, click the line to add a dot, or right-click a dot to take it away.';
 /** A click on a part while drawing dots: a dot where it meets the skin. */
@@ -582,14 +608,14 @@ async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
   if (me !== session || !now || !at || (now.part && now.part !== part) || now.closed) return;
   changeDots(added(loopOf(now), part, at), null);
 }
-export const undoDot = (): void => inOrder(dropDot);
+export const undoDot = (): void => editDots(dropDot);
 function dropDot(): void {
   const d = get().dots;
   if (!d?.points.length) return;
   changeDots(lastRemoved(loopOf(d)), null);
 }
 /** Joins the last dot back to the first: a loop around the part. */
-export const closeDots = (): void => inOrder(shutDots);
+export const closeDots = (): void => editDots(shutDots);
 function shutDots(): void {
   const d = get().dots;
   if (!d || d.closed) return;
@@ -603,64 +629,119 @@ export function chooseDot(i: number | null): void {
   if (!d) return;
   set({ dotEdit: { ...editNow(), chosen: i !== null && i >= 0 && i < d.points.length ? i : null } });
 }
-/** Takes dot `i` away, wherever it is in the line. */
-export const deleteDot = (i: number): void => inOrder(() => {
-  const d = get().dots;
-  if (d && i >= 0 && i < d.points.length) changeDots(removed(loopOf(d), i), null);
-});
+/** Takes the dot that is number `i` now away. `next`: the one that then has its number is chosen, or the one before it. */
+export function deleteDot(i: number, next = false): void {
+  const p = get().dots?.points[i], id = p && dotId(p);
+  if (!id) return;
+  editDots(() => {
+    const d = get().dots, at = d ? numberOf(d.points, id) : -1;
+    if (d && at >= 0) changeDots(removed(loopOf(d), at), next && d.points.length > 1 ? Math.min(at, d.points.length - 2) : null);
+  });
+}
 /** Takes away the chosen dot, or else the last one. */
 export function deleteChosenDot(): void {
   const c = editNow().chosen;
   if (c === null) undoDot();
   else deleteDot(c);
 }
-/** A click on the line after dot `gap`: a new dot there, where the click meets the skin. */
-export const insertDot = (gap: number, part: string, from: Vec3, way: Vec3): void => inOrder(async () => {
-  const d = get().dots, me = session;
-  if (!d || d.part !== part || gap < 0 || gap >= d.points.length) return;
-  const at = await ask((a) => a.seamDot(part, from, way, d.groove));
-  const now = get().dots;
-  if (me !== session || !now || !at || now.part !== part || gap >= now.points.length) return;
-  changeDots(inserted(loopOf(now), gap, at), gap + 1);
-});
-/**
- * A dot dragged along the skin: it goes to where the ray meets the part, the newest place only while the worker is still finding the last.
- * The whole drag is one edit, taken back in one step. `part` empty: let go off the part, where the dot last was.
- */
-let drag: { index: number; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3 } | null; done: boolean; going: boolean } | null = null;
-export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done: boolean): void {
-  const d = get().dots;
-  if (!d || get().busy || index < 0 || index >= d.points.length) return;
-  // A drag that has been let go may still be on its way to its last place: the next one is a drag, and a step, of its own.
-  if (!drag || drag.done) drag = { index, before: null, aim: null, done: false, going: false };
-  if (drag.index !== index) return;
-  if (part === d.part) drag.aim = { part, from, way };
-  drag.done ||= done;
-  if (drag.going) return;
-  drag.going = true;
-  const me = session, mine = drag;
-  inOrder(async () => {
-    const at0 = get().dots;
-    if (me === session && at0) mine.before ??= loopOf(at0);
-    while (mine.aim) {
-      const { part: p, from: f, way: w } = mine.aim, now = get().dots;
-      mine.aim = null;
-      if (me !== session || !now) break;
-      const at = await ask((a) => a.seamDot(p, f, w, now.groove)), then = get().dots;
-      if (at && me === session && then && then.part === p && mine.index < then.points.length) changeDots(moved(loopOf(then), mine.index, at), mine.index, false);
+/** A click on the line after dot `gap` of the dots it was worked out for (`seamDots`): a new dot there, where the click meets the skin. */
+export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): void {
+  const was = get().dots;
+  if (!was || was.part !== part) return;
+  const shown = seamDots(was), before = shown[gap], after = shown[gap + 1];
+  if (!before) return;
+  editDots(async () => {
+    const d = get().dots, me = session;
+    if (!d || d.part !== part || numberOf(d.points, dotId(before)) < 0) return;
+    const at = await ask((a) => a.seamDot(part, from, way, d.groove));
+    const now = get().dots;
+    if (me !== session || !now || !at || now.part !== part) return;
+    const first = numberOf(now.points, dotId(before)), end = after ? numberOf(now.points, dotId(after)) : now.points.length;
+    if (first < 0) return;
+    // Dots put into the same gap a moment ago: between the two where it makes the way least longer.
+    const far = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let to = first, least = Infinity;
+    for (let i = first; i < end; i++) {
+      const a = now.points[i]!, b = now.points[(i + 1) % now.points.length]!, more = far(a, at) + far(at, b) - far(a, b);
+      if (more < least) [to, least] = [i, more];
     }
-    mine.going = false;
-    if (!mine.done && me === session) return;
-    if (drag === mine) drag = null;
-    const end = get().dots;
-    // The drag as one step: from the dots before it to the dots now.
-    if (me === session && end && mine.before && !same(mine.before, loopOf(end))) set({ dotEdit: { ...recorded(editNow(), mine.before), chosen: mine.index, of: end.points } });
+    changeDots(inserted(loopOf(now), to, at), to + 1);
   });
 }
+/**
+ * A dot dragged along the skin: it goes to where the ray meets the part, the newest place only while the worker is still finding the last.
+ * The whole drag is one edit, taken back in one step. `part` empty: let go off the part, where the dot last was. The line is worked out
+ * when the dot rests or is let go.
+ */
+interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3 } | null; done: boolean; going: boolean }
+let drag: Drag | null = null, resting: ReturnType<typeof setTimeout> | undefined;
+/** The dot rests this long, ms, before the line is worked out for where it is. */
+const REST_MS = 150;
+const dragLive = (): boolean => !!drag && !drag.done && drag.me === session && !!get().dots;
+export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done: boolean): void {
+  const { dots: d, dotEdit, busy } = get();
+  if (!d || busy) return void (drag = null);
+  // A drag from another model, or of dots that were since put down anew by code, is over.
+  if (drag && (drag.me !== session || (dotEdit?.of !== d.points && numberOf(d.points, drag.id) < 0))) drag = null;
+  if (drag && !drag.done && drag.index !== index) {
+    drag.done = true;
+    goDrag(drag);
+  }
+  // A drag that has been let go may still be on its way to its last place: the next one is a drag, and a step, of its own.
+  if (!drag || drag.done) {
+    const p = d.points[index];
+    if (!p) return;
+    drag = { me: session, index, id: dotId(p), before: null, aim: null, done: false, going: false };
+  }
+  if (part === d.part) drag.aim = { part, from, way };
+  drag.done ||= done;
+  goDrag(drag);
+}
+function goDrag(mine: Drag): void {
+  if (mine.going) return;
+  mine.going = true;
+  inOrder(async () => {
+    try {
+      const first = get().dots;
+      if (first) mine.before ??= loopOf(first);
+      while (mine.aim) {
+        const { part, from, way } = mine.aim, now = get().dots;
+        mine.aim = null;
+        if (!now) break;
+        let at: Vec3 | null = null;
+        try {
+          at = await ask((a) => a.seamDot(part, from, way, now.groove));
+        } catch (e) {
+          // This place was not found: the drag goes on with the next one.
+          if (mine.me === session) set({ problem: words(e) });
+        }
+        const then = get().dots, i = then ? numberOf(then.points, mine.id) : -1;
+        if (mine.me !== session) return;
+        if (!at || !then || then.part !== part || i < 0) continue;
+        firstPlace.set(at, mine.id);
+        changeDots(moved(loopOf(then), i, at), i, false, false);
+        clearTimeout(resting);
+        resting = setTimeout(() => { if (mine.me === session) redrawSeam(); }, REST_MS);
+      }
+    } finally {
+      mine.going = false;
+      if (mine.done) endDrag(mine);
+    }
+  });
+}
+/** The drag as one step: from the dots before it to the dots now. */
+function endDrag(mine: Drag): void {
+  if (drag === mine) drag = null;
+  const end = get().dots, i = end ? numberOf(end.points, mine.id) : -1;
+  if (mine.me !== session || !end || i < 0 || !mine.before || same(mine.before, loopOf(end))) return;
+  clearTimeout(resting);
+  set({ dotEdit: { ...recorded(editNow(), mine.before), chosen: i, of: end.points } });
+  redrawSeam();
+}
 /** Takes the last edit to the dots back. */
-export const undoDots = (): void => inOrder(() => stepDots(undone));
+export const undoDots = (): void => editDots(() => stepDots(undone));
 /** Makes the edit taken back again. */
-export const redoDots = (): void => inOrder(() => stepDots(redone));
+export const redoDots = (): void => editDots(() => stepDots(redone));
 function stepDots(how: typeof undone): void {
   const d = get().dots;
   if (!d) return;
@@ -685,11 +766,18 @@ export function followGrooves(on: boolean): void {
  * across the model, so it can still be moved, and is cut with Cut here.
  */
 export async function cutAlongSeam(): Promise<void> {
+  const me = session;
   await dotLine;
-  // The line for the dots as they are now, not as they were a moment ago.
+  // Only along the line for the dots as they are now: not as they were a moment ago, nor before another file was opened and closed.
   while (seamWork) await seamWork;
-  const { dots: d, dotEdit } = get(), me = session;
-  if (!d?.part || !d.seam || get().busy) return;
+  const old = get().dots;
+  if (me === session && old?.seam && !seamFits(old)) {
+    redrawSeam();
+    while (seamWork) await seamWork;
+  }
+  const { dots: d, dotEdit } = get();
+  if (me !== session || !d?.part || !d.seam || get().busy) return;
+  if (!seamFits(d)) return set({ problem: 'The line is not ready yet. Try again in a moment.' });
   if (!d.seam.closed) return set({ problem: 'Close the loop first: press Enter or Close the loop.' });
   if (!d.seam.flat || !d.seam.plane) {
     // Along the curve, with a flat floor behind it for the piece to stand on.
@@ -819,7 +907,7 @@ export function startChoosing(): void {
 export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'drop'): void {
   const s = get();
   if (s.busy) return;
-  if (s.dots) return inOrder(() => addDot(part, from, way));
+  if (s.dots) return editDots(() => addDot(part, from, way));
   if (s.plan?.edit) return void (part === s.plan.part && planClick(from, way));
   if (s.spots) {
     if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });
@@ -854,6 +942,8 @@ export function cancelModel(): void {
   if (get().plan && !get().plan!.edit) dropPlan();
   else if (get().plan?.edit) cancelPlanEdit();
   else if (get().choice) clearChoice();
+  // The chosen dot first, then drawing dots.
+  else if (get().dots) { if (editNow().chosen === null) stopDots(); else chooseDot(null); }
   else setPlane(null);
 }
 

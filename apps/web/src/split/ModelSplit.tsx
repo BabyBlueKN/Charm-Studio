@@ -1,5 +1,5 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, Redo2, Trash2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanEye, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -9,7 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, undoDots, redoDots, dotSteps,
+  closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, undoDots, redoDots, dotSteps, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
@@ -139,20 +139,23 @@ function View() {
   useEffect(() => view.current?.setLooping(!!around || !!dividing, !!dividing, LINE_MOST), [around, dividing]);
   useEffect(() => view.current?.setDotting(!!dots), [dots]);
   const chosenDot = dotEdit && dots && dotEdit.of === dots.points ? dotEdit.chosen : null;
-  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed, chosen: chosenDot } : null), [dots, chosenDot]);
+  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()) } : null), [dots, chosenDot]);
   // While drawing dots: Enter closes the loop, Backspace or Delete takes the chosen dot away (Backspace the last one when none is chosen),
-  // Escape lets go of the chosen dot, or stops. Undo and redo (the usual keys) go through the steps of the dots: see `undoModel`.
+  // The panel takes Backspace and Delete itself, to keep the focus. Escape, undo and redo are the app's: see `cancelModel` and `undoModel`.
   useEffect(() => {
     if (!dots) return;
     const key = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.ctrlKey || e.metaKey || e.altKey || (e.key === 'Enter' && t?.tagName === 'BUTTON')) return;
-      const chosen = (): number | null => { const s = useModel.getState(); return s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null; };
-      const act = { Enter: closeDots, Backspace: deleteChosenDot, Delete: () => { const c = chosen(); if (c !== null) deleteDot(c); }, Escape: () => (chosen() === null ? stopDots() : chooseDot(null)) }[e.key];
+      // Not for a window over the model, nor for what is outside it.
+      if (document.querySelector('[role="dialog"], dialog[open]') || (t && t !== document.body && !t.closest('.model-split'))) return;
+      if (e.key !== 'Enter' && t?.closest('.dots-panel')) return;
+      const act = { Enter: closeDots, Backspace: deleteChosenDot, Delete: () => { const s = useModel.getState(), c = s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null; if (c !== null) deleteDot(c); } }[e.key];
       if (!act) return;
       e.preventDefault();
-      act();
+      e.stopImmediatePropagation();
+      if (!e.repeat) act();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
@@ -530,8 +533,24 @@ function DotsPanel() {
   const hint = !n ? 'Click on the model to put down dots around the part, where it should come off. Each dot is joined to the last along the surface.'
     : d.closed ? 'The loop is closed. You can still change it: drag a dot to move it, click the line to add a dot, or right-click a dot to take it away.'
     : `${n} ${n === 1 ? 'dot' : 'dots'}. Keep clicking around the part, then press Enter or Close the loop. Drag a dot to move it, click the line to add a dot between two, right-click a dot to take it away.`;
+  // After a dot is taken away from here the focus goes to the one that has its number now, or the one before; with none left, to the model.
+  const panel = useRef<HTMLDivElement>(null), refocus = useRef(false);
+  const take = (i: number): void => { refocus.current = true; deleteDot(i, true); };
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (chosen === null ? document.querySelector<HTMLElement>('.parts-canvas') : panel.current?.querySelector<HTMLElement>(`[data-testid="dots-dot-${chosen}"]`))?.focus();
+  }, [d.points]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (chosen !== null) take(chosen);
+    else if (e.key === 'Backspace') undoDot();
+  };
   return (
-    <div className="dots-panel" data-testid="dots-panel">
+    <div className="dots-panel" data-testid="dots-panel" ref={panel} onKeyDown={key}>
       <p className="hint" data-testid="dots-hint">{hint}</p>
       <label className="check"><input type="checkbox" checked={d.groove} disabled={busy} data-testid="dots-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves<small>The line snaps into a groove or hem near the dots, so the seam hides there.</small></label>
       {seam?.closed && <p className="hint" data-testid="dots-flat">{seam.flat ? `Flat: it lies within ${L.len(seam.unevenMm, 1)} of one plane, so it is cut straight across. ${L.len(seam.lengthMm, 0)} around.` : `It bends ${L.len(seam.unevenMm, 1)} away from flat, so it is cut along the line itself, with a flat face behind it for the piece to stand on. ${L.len(seam.lengthMm, 0)} around.`}</p>}
@@ -545,7 +564,7 @@ function DotsPanel() {
       <div className="dots-steps">
         <button type="button" className="icon" title="Undo the last change to the dots" aria-label="Undo the last change to the dots" disabled={busy || !back} data-testid="dots-back" onClick={undoDots}><Undo2 aria-hidden /></button>
         <button type="button" className="icon" title="Redo the change to the dots" aria-label="Redo the change to the dots" disabled={busy || !forth} data-testid="dots-forth" onClick={redoDots}><Redo2 aria-hidden /></button>
-        {chosen !== null && <button type="button" disabled={busy} data-testid="dots-remove" onClick={() => deleteDot(chosen)}><Trash2 aria-hidden /> Take dot {chosen + 1} away</button>}
+        {chosen !== null && <button type="button" disabled={busy} data-testid="dots-remove" onClick={() => take(chosen)}><Trash2 aria-hidden /> Take dot {chosen + 1} away</button>}
       </div>
       <div className="split-ways" role="group" aria-label="Dots">
         <button type="button" disabled={busy || !n} data-testid="dots-undo" onClick={undoDot}><Undo2 aria-hidden /> Take the last dot away</button>
