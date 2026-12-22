@@ -5,8 +5,12 @@ import type { Engine } from '../src/index';
  * A figure standing up (z): body, head on a neck, arms with hands, legs with feet, a tail; blue skin, a brown shell with a cream band,
  * a cream belly, green hands and feet, a dark cap, and two eyes, white with a black pupil. `edgeMm` sets how fine it is: 0.48 gives
  * 378,000 triangles, 0.33 gives 697,000. As an OBJ with a colour at each point, y up.
+ *
+ * `limbs` (CX-35h) paints it more like a turtle figure: arms, legs, tail and head in the blue of the skin, so that after a split by
+ * colour the blue part is the body with its limbs, which a split at the joints then cuts off; no green and no cap, and a red mouth
+ * under the eyes. 6 colours. The same shape and triangles as without it.
  */
-export function paintedFigure(engine: Engine, edgeMm: number): string {
+export function paintedFigure(engine: Engine, edgeMm: number, look: 'plain' | 'limbs' = 'plain'): string {
   const M = engine.Manifold;
   let all = M.sphere(1, 128).scale([32, 26, 36]).add(M.sphere(22, 128).translate([0, -4, 62])).add(M.cylinder(14, 10, 10, 64).translate([0, -2, 32]));
   for (const s of [-1, 1]) {
@@ -20,8 +24,9 @@ export function paintedFigure(engine: Engine, edgeMm: number): string {
     let c = [0.3, 0.55, 0.85];
     if (z > -30 && z < 30 && y > 4 && outside) c = Math.abs(z) < 1.2 ? [0.95, 0.9, 0.7] : [0.55, 0.35, 0.15];
     if (z > -26 && z < 26 && y < -16 && outside) c = [0.95, 0.9, 0.7];
-    if (Math.abs(x) > 40 || z < -36) c = [0.35, 0.7, 0.3];
-    if (z > 76) c = [0.2, 0.3, 0.6];
+    if (look === 'plain' && (Math.abs(x) > 40 || z < -36)) c = [0.35, 0.7, 0.3];
+    if (look === 'plain' && z > 76) c = [0.2, 0.3, 0.6];
+    if (look === 'limbs' && y < -18 && Math.abs(x) < 6 && Math.abs(z - 55) < 1.4) c = [0.8, 0.15, 0.15];
     for (const s of [-1, 1]) {
       const d = Math.hypot(x - 9 * s, z - 66);
       if (y < -18 && d < 5) c = d < 2.2 ? [0.05, 0.05, 0.05] : [1, 1, 1];
