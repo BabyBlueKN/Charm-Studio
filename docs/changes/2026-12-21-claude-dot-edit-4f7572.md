@@ -60,6 +60,7 @@
   - With #197 merged in: Chrome on the dev server, model-split, clean-split and a11y, 54 of 54; on the production build, model-split, 48 of 48. The two Draw dots tests are among both.
   - All unit tests: 1787 passed, 7 skipped, 4 failed on time limits while run together (two in packages/kernel, Enhance on 90 000 triangles, rough places on 400 000). This change touches neither package. Run again one file at a time, the four files passed.
   - #198 and #199 (hosting server, CI groups) were merged in after that; they touch nothing of the app. The tests of the hosting server pass.
+  - CI on Linux then found a fault that Windows does not show: a dot was taken away as soon as the right button was pressed on it, because Linux (and macOS) asks for the menu at the press. It is now taken away when the button is let go on the same dot. The browser test asks for the menu at both moments: it failed before the fix, and both Draw dots tests pass after it (Chrome, dev server). The other browser tests were not run again on this PC after the fix.
   - Two independent reviews: the first asked for changes, the second accepted. Its seven smaller findings are fixed after it, with tests for the ones that can be tested without a graphics card or a touch screen; those last fixes have not been reviewed again.
   - Typecheck and eslint clean.
 - Not tested: a real finger on a touch screen, an assistant's undo while dots are drawn, and Follow grooves on a model with grooves in the browser.

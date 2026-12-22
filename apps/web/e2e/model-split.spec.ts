@@ -2052,11 +2052,15 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await expect(list).toHaveCount(3);
 
   // The right button pressed on one dot and let go on another, and a menu asked for over a dot after a press elsewhere, take nothing away.
+  // Windows asks for the menu when the button is let go, macOS and Linux when it is pressed: here both, so that each system tests both.
+  const menu = (at: At) => canvas.evaluate((e, [x, y]) => e.dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true })), [at[0], at[1]]);
   await page.mouse.move(...a);
   await page.mouse.down({ button: 'right' });
+  await menu(a);
   await page.mouse.move(...b, { steps: 5 });
   await page.mouse.up({ button: 'right' });
-  await canvas.evaluate((e, [x, y]) => e.dispatchEvent(new MouseEvent('contextmenu', { clientX: x, clientY: y, button: 2, bubbles: true, cancelable: true })), [a[0], a[1]]);
+  await menu(a);
+  await expect(list).toHaveCount(3);
   await isAt(1, b);
   await isAt(0, a);
   await expect(list).toHaveCount(3);
