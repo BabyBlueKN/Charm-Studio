@@ -99,3 +99,10 @@
   - 100 mm: foot 0.82 cm3, floor left 58 mm2, other colours on the tail 68 mm2 (white 42), blue on the shell 14 mm2, rim cut passes (0.7 %). 200 mm: foot 7.0 cm3, floor left 290 mm2, other colours on the tail 233 mm2 (white 145), blue on the shell 8 mm2, rim cut passes (5.2 %).
 - Dead ends, measured at 150 mm: the cheapest plane before the white rim, tried 96 ways, costs 185 mm2 of the root's 897 (by the middle of the white, 239); planes patch by patch cost 78 and 31 mm2 for the two white patches and the foot is then refused; letting a later cut's floor have a small hole where a pocket goes through it worked but would change how saved cuts are made again, and was taken out.
 - Not done: no run in the app or the browser; only one real model; the visible 0.5 mm gap round the foot's outline was not measured, it follows from the pocket; no slicing, no print. Self-review only.
+
+### 2026-12-22 · UNFINISHED, stopped here for the move to another PC (CX-41)
+
+- Run in the app (Chrome, the owner's Squirtle, 150 mm): 11 parts, eyes and mouth with a tapered seat, opened again with 11 parts and no problem shown. Charmander: the same plan as on main; its limbs, tail and head stay on the body, left out by the limit of parts.
+- Open: the app shows the peg between shell and tail as 6 mm wide; the script measured 8 x 8 mm. Cause not known.
+- Open: the full checks after the merge of main (14d69bf4) have not been run on this branch. A full run before that merge had 8 failures, not all looked at.
+- Next, in order: merge main once PR 197 (planned cuts and their cleanup, also in this branch as 7a4d68bc) is in; find the cause of the 6 mm peg; types, lint, unit tests, build, `model-split` in Chrome; labelled pictures for the owner; open the PR.
