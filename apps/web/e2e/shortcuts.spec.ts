@@ -250,3 +250,74 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
   await expect(menu).toHaveCount(0);
   await expect(page.getByTestId('layouts')).toBeFocused();
 });
+
+test('the labels in the 2D and 3D views show the changed keys, and none for an action without a key', async ({ page }) => {
+  const setKey = async (id: string, press: string) => {
+    await page.getByTestId(`key-${id}`).click();
+    await page.keyboard.press(press);
+    await expect(page.getByTestId(`key-${id}`)).not.toHaveText('Press a key…');
+  };
+  /** Build on the top of a box until the message says this (the app may still be working on the design). */
+  const buildSays = (text: string) => expect(async () => {
+    await page.evaluate(async () => {
+      interface Box { min: number[]; max: number[] }
+      const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string }> } }; kernel: { whenIdle: () => Promise<unknown> }; useApp: { getState: () => { results: Map<string, { bounds: Box }> } }; commands: { addPrimitive: (...a: unknown[]) => string }; actions: { setWorkplaneFromHit: (h: unknown) => Promise<void> } } }).__charmStudio;
+      const id = Object.entries(cs.docStore.project.nodes).find(([, n]) => n.kind === 'primitive')?.[0] ?? cs.commands.addPrimitive(cs.docStore, 'box', {});
+      await cs.kernel.whenIdle();
+      const { min, max } = cs.useApp.getState().results.get(id)!.bounds;
+      await cs.actions.setWorkplaneFromHit({ id, point: [(min[0]! + max[0]!) / 2, (min[1]! + max[1]!) / 2, max[2]!], normal: [0, 0, 1] });
+    });
+    await expect(page.getByText(text).first()).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+
+  // A ring as one closed line, being cut.
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    const circle = (r: number, cw = false) => Array.from({ length: 72 }, (_, i) => { const a = ((cw ? -1 : 1) * 2 * Math.PI * i) / 72; return [r * Math.cos(a), r * Math.sin(a)]; });
+    const { stampId } = cs.commands.addCookieSet(cs.docStore, { name: 'Probe', artwork: { detail: [{ outer: circle(8), holes: [circle(7, true)] }], silhouette: [{ outer: circle(25), holes: [] }], source: null }, cutter: false, handle: false });
+    cs.actions.setSelection([stampId]);
+  });
+  await page.keyboard.press('3');
+  await page.getByTestId('artwork-make-pieces').click();
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Control+a');
+  await page.getByTestId('design-make-lines').click();
+  await page.getByTestId('artwork-cut-start').click();
+  const apply = page.getByTestId('artwork-cut-apply');
+  const side = page.getByTestId('artwork-cut-side');
+  await expect(apply).toHaveAttribute('title', 'Delete the highlighted part (Enter)');
+  await expect(side).toHaveAttribute('title', 'Remove the other part of the loop (O)');
+
+  await page.getByTestId('help').click();
+  await setKey('cutApply', 'x');
+  await setKey('cutSide', 'y');
+  await setKey('workplane', 'j');
+  await setKey('selectAll', 'Control+j');
+  await setKey('fitAll', 'q');
+  await setKey('fit', 'z');
+  await page.keyboard.press('Escape');
+  await expect(apply).toHaveAttribute('title', 'Delete the highlighted part (X)');
+  await expect(side).toHaveAttribute('title', 'Remove the other part of the loop (Y)');
+  await page.getByTestId('artwork-cut-cancel').click();
+
+  // The menus on empty space, in both views.
+  await page.getByTestId('artwork-canvas').click({ button: 'right', position: { x: 90, y: 90 } });
+  await expect(page.getByTestId('menu-select-all').locator('kbd')).toHaveText('Ctrl+J');
+  await expect(page.getByTestId('menu-fit').locator('kbd')).toHaveText('Z');
+  await page.keyboard.press('Escape');
+  const view = (await page.getByTestId('viewport').boundingBox())!;
+  await page.getByTestId('viewport').click({ button: 'right', position: { x: view.width / 2, y: view.height - 60 } });
+  await expect(page.getByTestId('menu-select-all').locator('kbd')).toHaveText('Ctrl+J');
+  await expect(page.getByTestId('menu-fit-all').locator('kbd')).toHaveText('Q');
+  await page.keyboard.press('Escape');
+
+  await buildSays('To go back, press J and click an empty spot.');
+
+  // Another action takes the key: the first one has none, and no label names one.
+  await page.getByTestId('help').click();
+  await page.getByTestId('key-fitAll').click();
+  await page.keyboard.press('j');
+  await page.getByTestId('key-replace').click();
+  await page.keyboard.press('Escape');
+  await buildSays('To go back, choose Surface and click an empty spot.');
+});
