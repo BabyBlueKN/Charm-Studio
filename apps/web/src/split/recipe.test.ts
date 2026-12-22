@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLEANUP as CLEANUP_OF_MESH, footsIn, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -391,6 +391,29 @@ it('refuses pegs of layout 2 beside a part split off with an older cleanup, and 
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=' }] })).not.toBeNull();
 });
 
+it('reads back a model made lighter before its cuts (CX-45d), and refuses one that could not be made again exactly', () => {
+  const done = { toleranceMm: 0.02, print: '0123456789abcdef', frozen: 'BQo=', before: 5000, after: 900, movedMm: 0.0113 }, lighten = { moveMm: 0.02, colour: 10, done };
+  const enhance = { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, fits: 5, levels: 1 }, cut = { part: '0.1', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null };
+  const read = (...cuts: unknown[]): unknown => readRecipe({ version: 1, tallMm: 100, turns: 0, cuts, names: {} });
+  const step = { part: '0', lighten };
+  expect(read(step, cut)).toMatchObject({ cuts: [step, cut] });
+  expect(read({ part: '0', enhance }, { part: '0.1', lighten })).not.toBeNull();
+  // One made before places were left alone has none.
+  expect(read({ part: '0', lighten: { ...lighten, done: { ...done, frozen: undefined } } })).not.toBeNull();
+  // Without what came of it, or with that damaged, it can not be checked.
+  for (const bad of [undefined, null, {}, { ...done, print: '' }, { ...done, print: '0123456789ABCDEF' }, { ...done, print: 5 }, { ...done, frozen: 5 }, { ...done, frozen: 'BQo' }, { ...done, frozen: '****' }, { ...done, toleranceMm: 0.03 }, { ...done, toleranceMm: 0 }, { ...done, after: 5001 }, { ...done, after: 1.5 }, { ...done, movedMm: 0.03 }, { ...done, movedMm: NaN }]) expect(read({ part: '0', lighten: { ...lighten, done: bad } })).toBeNull();
+  for (const bad of [null, {}, { ...lighten, moveMm: 0 }, { ...lighten, moveMm: 5 }, { ...lighten, colour: -1 }]) expect(read({ part: '0', lighten: bad })).toBeNull();
+  // What the button goes by is what can be read back: not a flat base that was made whole again after it, for one.
+  const base = { part: '0', base: { low: 1, high: 2 } }, repair = { part: '0', repair: {} }, smooth = { part: '0', smooth: { spots: [], triangles: [1], keepColours: false } };
+  expect([[], [{ part: '0', enhance }], [smooth], [{ part: '0', enhance }, smooth]].map((c) => uncutSteps(c as CutStep[]))).toEqual([true, true, true, true]);
+  expect([[base], [base, repair], [repair], [cut], [step], [{ part: '0', enhance }, cut]].map((c) => uncutSteps(c as CutStep[]))).toEqual([false, false, false, false, false, false]);
+  // Only the whole model is made lighter; the trial inside a split by colour stays refused; one step is one kind.
+  expect(read(cut, { part: '0.1.1', lighten })).toBeNull();
+  expect(read(step, { part: '0.1', lighten })).toBeNull(); // twice would move the surface twice as far
+  expect(read({ part: '0', object: ['BQo='], lighter: { toleranceMm: 0.05, version: 1 } })).toBeNull();
+  expect(read({ part: '0', lighten, enhance })).toBeNull();
+});
+
 it('keeps with a cut along drawn dots how its line was made, and reads one from before without it', () => {
   const dots = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], read = (more: object) => readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', seam: { dots, groove: true }, ...more }], names: {} });
   expect(read({ cleanup: DRAWN_CLEANUP })!.cuts[0]).toEqual({ part: '0', seam: { dots, groove: true }, cleanup: DRAWN_CLEANUP });
@@ -400,6 +423,18 @@ it('keeps with a cut along drawn dots how its line was made, and reads one from 
   expect(read({ cleanup: DRAWN_CLEANUP, smoothSeam: true })).toBeNull();
   // Other steps that are no split off still have none.
   expect(readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 1] }, at: null, cleanup: DRAWN_CLEANUP }], names: {} })).toBeNull();
+});
+
+it('reads a model made lighter before a cut along drawn dots and a cut with a foot, and not after them', () => {
+  const dots = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], six = [[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [1, -1, 0], [1, 1, 0]];
+  const done = { toleranceMm: 0.02, print: '0123456789abcdef', frozen: 'BQo=', before: 5000, after: 900, movedMm: 0.0113 }, light = (part: string) => ({ part, lighten: { moveMm: 0.02, colour: 10, done } });
+  const drawn = { part: '0.1', seam: { dots, groove: true }, cleanup: DRAWN_CLEANUP }, footed = { part: '0.1.1', loop: { points: six, way: [0, 0, 1], foot: six.slice(0, 4) }, cleanup: FOOT_CLEANUP };
+  const raw = (...cuts: unknown[]) => ({ version: 1, tallMm: 100, turns: 0, cuts, names: {} });
+  expect(recipeProblem(raw(light('0'), drawn, footed))).toBeNull();
+  expect(readRecipe(raw(light('0'), drawn, footed))!.cuts).toEqual([light('0'), drawn, footed]);
+  expect(readRecipe(raw({ ...drawn, part: '0' }, light('0.1')))).toBeNull();
+  // Neither cleanup belongs on it.
+  for (const cleanup of [CLEANUP, DRAWN_CLEANUP]) expect(readRecipe(raw({ ...light('0'), cleanup }))).toBeNull();
 });
 
 it('reads a cut along drawn dots and a cut with a foot in one model, each judged by its own cleanup', () => {

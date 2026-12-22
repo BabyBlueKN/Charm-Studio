@@ -6,7 +6,10 @@ import type { ModelWorkerApi } from './worker';
 
 const held = vi.hoisted(() => ({ bytes: null as number | null }));
 let api!: ModelWorkerApi;
-vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+// Make lighter runs here instead of in a worker of its own.
+const job = vi.hoisted(() => ({ make: null as ((...a: unknown[]) => Promise<unknown>) | null, ended: 0 }));
+vi.stubGlobal('Worker', class { terminate(): void { job.ended++; } });
+vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => ({ make: (...a: Parameters<typeof lightenJob>) => (job.make ?? (lightenJob as (...x: unknown[]) => Promise<unknown>))(...a) }) }));
 // The cutting library loads from its own package here, not from the address the bundler gives it.
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 // What the library holds can be made to look large, as after a heavy step on a large model.
@@ -15,12 +18,13 @@ vi.mock('@charm-studio/mesh', async (original) => {
   return { ...m, engineBytes: (e: Parameters<typeof m.engineBytes>[0]) => held.bytes ?? m.engineBytes(e) };
 });
 
+const { lightenJob } = await import('./lightenJob');
 const { FULL, roomFor } = await import('./worker');
 const GiB = 2 ** 30, { mostBytes, bytesPerTriangle } = splitterDefaults.memory;
 
 /** A ball, red on top and blue below, as an OBJ with a colour at each point. */
-function ballObj(): string {
-  const m = sphere(20, 48), v: string[] = [], f: string[] = [];
+function ballObj(n = 48): string {
+  const m = sphere(20, n), v: string[] = [], f: string[] = [];
   for (let i = 0; i < m.positions.length; i += 3) v.push(`v ${m.positions[i]} ${m.positions[i + 2]} ${-m.positions[i + 1]!} ${m.positions[i + 2]! > 8 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
   for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
   return [...v, ...f].join('\n');
@@ -70,6 +74,60 @@ describe('room in the browser for a split', () => {
     factors.colour = usual;
     const made = await api.cutOut('0', masks, null, 6, null, false);
     expect(made.parts).toHaveLength(2);
+  });
+
+  it('makes the opened model lighter with its colours, the same again from what is saved, and refuses what comes out otherwise (CX-45d)', async () => {
+    const rows = ballObj(120);
+    const { moveMm, colour } = splitterDefaults.lighten, ask = { moveMm, colour };
+    const opened = await api.open('ball.obj', new TextEncoder().encode(rows).buffer as ArrayBuffer);
+    api.settle(1, 0);
+    const before = await api.inks(['0'], 6), stages: string[] = [], { part, done } = (await api.lighten('0', ask, (pass, stage) => { stages.push(`${pass} ${stage}`); }))!;
+    expect(stages.slice(0, 2)).toEqual(['1 joining', '1 measuring']);
+    expect(stages.at(-1)).toMatch(/checking$/);
+    expect(done).toMatchObject({ before: opened.triangles });
+    expect(done.after).toBeLessThan(0.7 * done.before);
+    expect(done.movedMm).toBeLessThanOrEqual(moveMm);
+    const after = await api.inks([part.key], 6);
+    expect(after!.map((i) => i.hex)).toEqual(before!.map((i) => i.hex));
+    after!.forEach((i, k) => expect(i.parts[part.key]).toBeCloseTo(before![k]!.parts['0']!, 2));
+    api.settle(1, 0);
+    expect((await api.lighten('0', { ...ask, done }))!.done).toEqual(done);
+    // One saved before places were left alone has no `frozen`: this one had none to leave alone, so it is the same.
+    const { frozen, ...old } = done;
+    expect(frozen).toBe('');
+    expect((await api.lighten('0', { ...ask, done: old }))!.done).toEqual(done);
+    // Stopped while it runs: its worker is ended, nothing is made, and the model can still be used.
+    api.settle(1, 0);
+    const ended = job.ended;
+    job.make = () => new Promise(() => undefined);
+    const running = api.lighten('0', ask);
+    await new Promise((r) => setTimeout(r, 50));
+    api.noLighten();
+    expect(await running).toBeNull();
+    expect(job.ended).toBe(ended + 1);
+    expect(() => api.links(['0.1'])).toThrow('no longer there');
+    // The library crashing in that worker is not one here: said without the words that mean this one is broken, and the model stays.
+    job.make = () => Promise.reject(new Error('memory access out of bounds'));
+    await expect(api.lighten('0', ask)).rejects.toThrow('The model could not be made lighter, perhaps because that needs more memory');
+    expect((await api.check()).ready).toBe(true);
+    job.make = () => new Promise(() => undefined);
+    // Stopped before that worker is even there.
+    const early = api.lighten('0', ask);
+    api.noLighten();
+    expect(await early).toBeNull();
+    job.make = null;
+    expect((await api.lighten('0', ask))!.done).toEqual(done);
+    // A split by colour goes on from it.
+    const { groups = [] } = await api.byColour('0.1', 6);
+    expect((await api.cutOut('0.1', groups.slice(1).map((g) => g.object), null, 6, null, false)).parts).toHaveLength(2);
+    // Other paint, as when it could not be read the same: other triangles, so it is refused and nothing is made.
+    await api.open('ball.obj', new TextEncoder().encode(rows.replaceAll('0.9 0.1 0.1', '0.2 0.3 0.8')).buffer as ArrayBuffer);
+    api.settle(1, 0);
+    await expect(api.lighten('0', { ...ask, done })).rejects.toThrow('did not come out exactly as it was saved');
+    expect(() => api.links(['0.1'])).toThrow('no longer there');
+    held.bytes = 3.6 * GiB;
+    await expect(api.lighten('0', ask)).rejects.toThrow(FULL);
+    held.bytes = null;
   });
 
   it('refuses Enhance of the part it opened when the library is full', async () => {

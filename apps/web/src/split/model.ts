@@ -13,11 +13,11 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
-import type { MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
+import { cleanAsk, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
-import { cleanWords, cutUnits, skippedWords, type ColourPlan, type ShownColour } from './clean';
+import { cleanWords, cutUnits, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
@@ -63,6 +63,8 @@ export interface ModelState {
   health: Health | null;
   /** What is being worked on, in words for the screen. */
   busy: string | null;
+  /** What it is busy with can be stopped (`stopStep`), and leaves the model as it was. */
+  stoppable: boolean;
   problem: string | null;
   /** The last change is not in the browser's store: no room, or the store refused. */
   unsaved: boolean;
@@ -165,7 +167,7 @@ export interface PlanState {
 const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, dotEdit: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, dividing: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
@@ -213,7 +215,7 @@ const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promi
 
 const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
 /** The worker refused a step as too large for the browser, or its library is full (`roomFor`): said as it is, and nothing else is tried. */
-const TOO_LARGE = /too large to (split|divide|enhance)|used all the memory the browser gives/i;
+const TOO_LARGE = /too large to (split|divide|enhance|make lighter)|used all the memory the browser gives/i;
 
 /**
  * A step is being made or looked for: noted for this tab until it ends. When the page is closed meanwhile (by the browser, out of memory,
@@ -629,10 +631,13 @@ function shutDots(): void {
   if (!next) return set({ problem: 'Put at least three dots around the part before closing the loop.' });
   changeDots(next, null);
 }
+/** Counts the choices of a dot by hand: a drag that is still on its way to its last place does not take one made since back. */
+let choices = 0;
 /** Chooses a dot, to take it away with Delete; null chooses none. */
 export function chooseDot(i: number | null): void {
   const d = get().dots;
   if (!d) return;
+  choices++;
   set({ dotEdit: { ...editNow(), chosen: i !== null && i >= 0 && i < d.points.length ? i : null } });
 }
 /** Takes the dot that is number `i` now away. `next`: the one that then has its number is chosen, or the one before it. False: not taken up. */
@@ -679,10 +684,12 @@ export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): voi
  * The whole drag is one edit, taken back in one step. `part` empty: let go off the part, where the dot last was. The line is worked out
  * when the dot rests or is let go.
  */
-interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3 } | null; done: boolean; going: boolean }
+interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3 } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number }
 let drag: Drag | null = null, resting: ReturnType<typeof setTimeout> | undefined;
 /** The dot rests this long, ms, before the line is worked out for where it is. */
 const REST_MS = 150;
+/** What is chosen as a drag goes on: its dot, unless another choice was made since it began. */
+const chosenIn = (mine: Drag, i: number): number | null => (mine.choice === choices ? i : editNow().chosen);
 const dragLive = (): boolean => !!drag && !drag.done && drag.me === session && !!get().dots;
 export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done: boolean): void {
   const { dots: d, dotEdit, busy } = get();
@@ -705,7 +712,7 @@ export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done
   if (!drag || drag.done) {
     const p = d.points[index];
     if (!p) return;
-    drag = { me: session, index, id: dotId(p), before: null, aim: null, done: false, going: false };
+    drag = { me: session, index, id: dotId(p), before: null, aim: null, done: false, going: false, choice: choices };
   }
   if (part === d.part) drag.aim = { part, from, way };
   drag.done ||= done;
@@ -733,7 +740,7 @@ function goDrag(mine: Drag): void {
         if (mine.me !== session) return;
         if (!at || !then || then.part !== part || i < 0) continue;
         firstPlace.set(at, mine.id);
-        changeDots(moved(loopOf(then), i, at), i, false, false);
+        changeDots(moved(loopOf(then), i, at), chosenIn(mine, i), false, false);
         clearTimeout(resting);
         resting = setTimeout(() => { if (mine.me === session) redrawSeam(); }, REST_MS);
       }
@@ -749,7 +756,7 @@ function endDrag(mine: Drag): void {
   const end = get().dots, i = end ? numberOf(end.points, mine.id) : -1;
   if (mine.me !== session || !end || i < 0 || !mine.before || same(mine.before, loopOf(end))) return;
   clearTimeout(resting);
-  set({ dotEdit: { ...recorded(editNow(), mine.before), chosen: i, of: end.points } });
+  set({ dotEdit: { ...recorded(editNow(), mine.before), chosen: chosenIn(mine, i), of: end.points } });
   redrawSeam();
 }
 /** Takes the last edit to the dots back. */
@@ -1210,6 +1217,45 @@ export async function enhanceModel(): Promise<void> {
   }
 }
 
+/** Whether the model is still whole: what only the whole model can have done to it, such as Make lighter. */
+export const uncut = (s: { now: { parts: ModelPart[]; cuts: CutStep[] } }): boolean => s.now.parts.length === 1 && !s.now.parts[0]!.shape.cut.indices.length && uncutSteps(s.now.cuts.filter((c) => !('lighten' in c)));
+/** What Make lighter did to the model, once it was: a second time would move the surface further than it may. */
+export const lighterOf = (s: { now: { cuts: CutStep[] } }): NonNullable<LightenStep['lighten']['done']> | undefined => s.now.cuts.flatMap((c) => ('lighten' in c && c.lighten.done ? [c.lighten.done] : []))[0];
+/** Make lighter (CX-45d): fewer triangles for the whole model before any cut, its shape, sharp edges and colours kept. One step to undo. */
+export async function lightenModel(): Promise<void> {
+  const s = get(), me = session, key = s.now.parts[0]?.key;
+  if (!key || s.busy || !uncut(s) || lighterOf(s)) return;
+  const { moveMm, colour } = splitterDefaults.lighten;
+  cutting = me;
+  asked++; // a preview still on its way is not taken
+  const mine = (stopping = {});
+  set({ ...IDLE, busy: 'Making it lighter…', stoppable: true, problem: null });
+  try {
+    await make({ part: key, lighten: { moveMm, colour } }, 0);
+    if (me === session) done(key);
+  } catch (e) {
+    if (me === session) {
+      // What went wrong after it was stopped is no problem any more, unless the model itself is gone.
+      if (e instanceof Stopped || (stopping !== mine && !fatal(e))) set({ busy: null });
+      else fail(e);
+    }
+  } finally {
+    if (stopping === mine) stopping = null;
+    if (me === session) set({ stoppable: false });
+    if (cutting === me) cutting = -1;
+  }
+}
+/** The step was stopped by the user: nothing was made, and that is no problem to show. */
+class Stopped extends Error {}
+let stopping: object | null = null;
+/** Stops what can be stopped. The model stays open and as it was. */
+export function stopStep(): void {
+  if (!get().stoppable || !stopping) return;
+  stopping = null; // no more is said of how far it is
+  set({ busy: 'Stopping…', stoppable: false });
+  void ask((a) => a.noLighten()).catch(() => undefined);
+}
+
 /** Makes all the rough places the check found smooth. Only on the model as it was opened: a cut makes other triangles. */
 export async function smoothRough(keepColours: boolean): Promise<void> {
   const s = get(), me = session, triangles = [...new Set(s.rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
@@ -1331,6 +1377,22 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = { ...step, enhance: { ...step.enhance, levels: r.levels } };
     made = [partOf(r.part, old.way, old.number)];
     said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colours stay as they were.`;
+  } else if ('lighten' in step) {
+    const again = remaking === me, stage = Comlink.proxy((pass: number, what: LightenStage) => { if (me === session && stopping) set({ busy: lighterStage(pass, what) }); });
+    const r = await ask((a) => a.lighten(step.part, step.lighten, again ? undefined : stage));
+    if (me !== session) return null;
+    // Also when it was ready just as it was stopped.
+    if (!r || (!again && !stopping)) {
+      if (r) {
+        // It took the name of a part that Redo may still hold, so there is nothing to redo any more, as after any step.
+        void ask((a) => a.forget([r.part.key])).catch(() => undefined);
+        set({ future: [] });
+      }
+      throw new Stopped();
+    }
+    stored = { ...step, lighten: { ...step.lighten, done: r.done } };
+    made = [partOf(r.part, old.way, old.number)];
+    said = lighterWords(r.done);
   } else if ('smooth' in step) {
     const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles));
     if (me !== session) return null;
@@ -1480,7 +1542,7 @@ export const stopSplitting = (): void => { if (get().splitting) set({ splitting:
 function done(part: string, busyStill = false): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
-  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
+  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
   const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !changed.some((c) => k.startsWith(`${c}.`))));
   set((n) => {

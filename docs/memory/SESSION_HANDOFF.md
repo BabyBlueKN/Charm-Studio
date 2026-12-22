@@ -1,5 +1,15 @@
 # Session handoff
 
+**Session 2026-12-22 (Claude, new lead), the project's new computer and the splitter queue**
+
+- The lead session moved to the owner's other computer. The app is hosted there for the owner's own devices only (PR 198); machine facts are not kept in this public repository. Codex is not installed there yet, so a separate Claude agent reviews instead. [V]
+- Merged after lead review, all five CI checks green on the exact commit: 200 (CX-45a, edit dots), 202 (sharp corners), 201 (CX-41, tail as its own part). [V]
+- Each kind of saved step is judged by its own cleanup number: 5 for split-offs and a cut with a foot (`CLEANUP`), 7 for cuts along drawn dots (`DRAWN_CLEANUP`), 6 still reserved for CX-43. One number for all made a model with both kinds unreadable while 201 and 202 were being combined. [V]
+- PR 196 (CX-45d, Make lighter) read by the lead, its late Cancel fix included, and combined with the three above. [V]
+- Handles are saved at 100 % infill; a report that they get 15 % is wrong. A project file shows 15 % as its general setting, and every cookie part has 100 % of its own, which goes before it. A file of handles only has 100 % as its general setting. Shapes only carries no settings, and the save page says to set 100 %. Read from saved files, not from a new slice. [V]
+- Next: CX-48 limbs before small patches, CX-45b place dots, CX-43 eye plug, CX-42, CX-45c connector picker, CX-47 magnets, CX-44b, CX-46. [P]
+- Waiting on the owner: print lock plate 29 and say how the click feels; the first real cookie set (C4). Nothing was sliced or printed in this session. [O]
+
 **Session 2026-12-21/22 (Claude, lead), all sessions under one lead**
 
 - Owner, 2026-12-21: "consolidate all the active sessions under your lead" and "archive any sessions that are not active". The lead session reviews and merges; worker sessions (the splitter worker, the RunPod part-segmentation session, image to 3D) open PRs and report SHAs. Idle finished sessions were archived; the lock-study branch `claude/universal-lock-research-d9243c` was pushed to GitHub first, unmerged. [O]

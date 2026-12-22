@@ -136,6 +136,26 @@ describe('Draw dots, with a worker that takes its time', () => {
     expect(xs()).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('a dot chosen while a drag that was let go is still on its way stays chosen', async () => {
+    const chosen = () => useModel.getState().dotEdit?.chosen, open = hold();
+    dragTo(1, 20);
+    dragTo(1, 21, true);
+    chooseDot(0);
+    open();
+    await dotsDone();
+    expect([xs(), chosen(), past()]).toEqual([[1, 21, 3, 4, 5], 0, 6]);
+    // Letting go of the choice counts too; and the next drag chooses its own dot again.
+    const next = hold();
+    dragTo(2, 30, true);
+    chooseDot(null);
+    next();
+    await dotsDone();
+    expect([xs(), chosen()]).toEqual([[1, 21, 30, 4, 5], null]);
+    dragTo(3, 40, true);
+    await dotsDone();
+    expect([xs(), chosen()]).toEqual([[1, 21, 30, 40, 5], 3]);
+  });
+
   it('a drag cut short by other work stays one step that can be taken back, and a delete meanwhile says it was not taken up', async () => {
     const before = past();
     dragTo(2, 3.1);
