@@ -10,4 +10,10 @@
 
 ## Test results
 
-RESULTS_HERE
+### Handles tab, sizes and print settings · 16 December 2026
+- Typecheck, lint and production build pass. Unit tests: 946 passed, 5 skipped.
+- Full browser suite in Chrome: 181 passed, 6 skipped, 5 failed. Two tests expected the handle inside the shapes file and were updated; three were caused by a long-running development server and pass on a fresh one.
+- Bambu Studio sliced every starting route for the A1 with Bambu PLA Tough+. A mixed plate of 22 handles (12, 15 and 30 mm, and flat 20 mm): 76.6 g, 3 h 33 min. A full plate of 169 standard handles: 268.6 g, 14 h 52 min. Layers: 0.2 mm first, 0.08 mm up to 2.12 mm, then 0.2 mm.
+- A full plate saves in about 8 seconds (18.2 MB).
+- 3MF check against Bambu Studio: 78 passed, the 6 known `filament_prime_volume` differences remain.
+- Not printed: no size other than 15 mm, and no plate with these settings.
