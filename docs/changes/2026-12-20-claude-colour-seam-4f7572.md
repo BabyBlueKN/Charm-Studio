@@ -161,3 +161,8 @@ Made-up models only. Each new test of the geometry was run with its fix taken ou
 - `npx vitest run packages/mesh apps/web/src/split packages/render`: 33 files, 322 tests: 321 passed, 1 failed on time only while other agents ran tests on the same machine (hollow.test.ts "misses no hollow thinner than its cells in a large part" ran into its 120 s limit; not touched by this change). That file alone right after: 7 of 7 PASS (77 s).
 - `npx playwright test --project=chrome model-split clean-split` (port 5182), one whole pass on this commit: 38 of 38 passed (11.7 min). After it only the test itself got one more step (a recipe from before, without volumes and without `checked`, made again in full: two parts, nothing said, and stored with both right away); that test alone again: PASS.
 - NOT TESTED: a recipe from before (no volumes, no `checked`) held back by `safer` through the app, and its being kept after a new cut (the rod is tested in the geometry and the rule in recipe.test.ts; the Chrome test writes other volumes into a new recipe); `safer` carried over a try that fails (no test of its own); the words for more than one waiting cut, in Chrome.
+
+### 2026-12-21 - Lead: CX-36 as merged brought in, Windows
+
+- Conflicts in `model.ts` and `worker.ts` were the same lines on both sides; kept this branch's (it narrows the step and carries `cleanup` and `safer`).
+- PASS - `npm run typecheck`, eslint on both files, `npx vitest run packages/mesh packages/render apps/web/src/split` 321 of 322 with other sessions' tests running on the machine; the one failure, `enhance.test.ts` "a ball of 90 000 triangles in under a second and a half" (1516 ms), passed alone (16 of 16).
