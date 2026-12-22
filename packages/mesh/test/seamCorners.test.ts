@@ -58,6 +58,18 @@ describe('corners of a seam drawn dot by dot', () => {
     }
   });
 
+  it('still follows a groove, through a dot at a corner of it too', () => {
+    // A crease 1.4 mm deep in a block, going along x and then along y.
+    const M = engine.Manifold, crease = (x: boolean) => M.cube([2, 2, 20]).translate([-1, -1, 0]).rotate([0, 0, 45]).rotate(x ? [0, 90, 0] : [-90, 0, 0]);
+    const g = M.cube([50, 50, 8]).subtract(M.union([crease(true).translate([10, 20, 8]), crease(false).translate([30, 20, 8])])).refineToLength(1.2).getMesh();
+    const skin = seamSkin({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }), seam = seamThrough(skin, [[12, 20.3, 7], [30, 20, 6.6], [30.3, 38, 7]], false);
+    expect(seam.corners).toHaveLength(1);
+    for (const q of seam.points) expect(q[2]).toBeLessThan(6.8);
+    const at = seam.points[seam.corners[0]!]!;
+    expect(Math.hypot(at[0] - 30, at[1] - 20)).toBeLessThan(0.5);
+    expect(turnAt(seam, at, UP)).toBeGreaterThan(75);
+  });
+
   it('leaves the line of a cut kept before as it was', () => {
     const skin = seamSkin(plate()), old = seamThrough(skin, bent(90, 20), false, { ...SEAM_SIZES, cornerDeg: 0 });
     expect(old.corners).toEqual([]);

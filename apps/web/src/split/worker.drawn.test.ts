@@ -24,19 +24,20 @@ beforeAll(async () => {
 }, 120_000);
 /** Dots up and down round the upper half, where the line turns sharply at each. */
 const ZIGZAG = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), i % 2 ? 42 : 52]);
-/** Dots about the groove, which the line follows. */
-const WAVY = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), i === 2 ? 40 : 32]);
+/** Dots in a gentle wave above the groove, as drawn with Follow grooves on. */
+const WAVY = [0, 1, 2, 3, 4, 5].map((i): Vec3 => [10 * Math.cos((i * Math.PI) / 3), 10 * Math.sin((i * Math.PI) / 3), 46 + 3 * Math.sin((2 * i * Math.PI) / 3)]);
 async function cut(dots: Vec3[], groove: boolean, corners: boolean): Promise<string> {
   await api.open('post.obj', bytes.slice(0));
+  api.settle(1, 0);
   await api.check();
   const r = await api.seamCut('0', dots, groove, corners), h = createHash('sha256');
-  for (const p of r.parts!) h.update(JSON.stringify([...p.shape.positions])).update(JSON.stringify([...(p.shape.indices ?? [])]));
+  for (const p of r.parts!) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
   return `${r.parts!.length} parts, ${r.floorMm2.toFixed(4)} mm², ${h.digest('hex').slice(0, 16)}`;
 }
 
 it('makes a drawn cut kept before corners stayed again exactly as it was', async () => {
-  expect(await cut(ZIGZAG, false, false)).toBe('OLD1');
-  expect(await cut(WAVY, true, false)).toBe('OLD2');
+  expect(await cut(ZIGZAG, false, false)).toBe('2 parts, 213.6841 mm², cb994bebcb82dc41');
+  expect(await cut(WAVY, true, false)).toBe('2 parts, 189.4808 mm², 2371ab58f85c7a38');
 }, 120_000);
 
 it('cuts a new one with its corners kept, which is another cut', async () => {
