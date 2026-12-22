@@ -14,9 +14,9 @@ import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
 import { cleanAsk, madeOf, madeOtherwise, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
-import type { MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
+import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import { cleanWords, cutUnits, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
+import { cleanWords, cutUnits, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
@@ -62,6 +62,8 @@ export interface ModelState {
   health: Health | null;
   /** What is being worked on, in words for the screen. */
   busy: string | null;
+  /** What it is busy with can be stopped (`stopStep`), and leaves the model as it was. */
+  stoppable: boolean;
   problem: string | null;
   /** The last change is not in the browser's store: no room, or the store refused. */
   unsaved: boolean;
@@ -159,7 +161,7 @@ export interface PlanState {
 const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, dividing: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
@@ -998,15 +1000,31 @@ export async function lightenModel(): Promise<void> {
   const { moveMm, colour } = splitterDefaults.lighten;
   cutting = me;
   asked++; // a preview still on its way is not taken
-  set({ ...IDLE, busy: 'Making it lighter…', problem: null });
+  const mine = (stopping = {});
+  set({ ...IDLE, busy: 'Making it lighter…', stoppable: true, problem: null });
   try {
     await make({ part: key, lighten: { moveMm, colour } }, 0);
     if (me === session) done(key);
   } catch (e) {
-    if (me === session) fail(e);
+    if (me === session) {
+      if (e instanceof Stopped) set({ busy: null });
+      else fail(e);
+    }
   } finally {
+    if (stopping === mine) stopping = null;
+    if (me === session) set({ stoppable: false });
     if (cutting === me) cutting = -1;
   }
+}
+/** The step was stopped by the user: nothing was made, and that is no problem to show. */
+class Stopped extends Error {}
+let stopping: object | null = null;
+/** Stops what can be stopped. The model stays open and as it was. */
+export function stopStep(): void {
+  if (!get().stoppable || !stopping) return;
+  stopping = null; // no more is said of how far it is
+  set({ busy: 'Stopping…', stoppable: false });
+  void ask((a) => a.noLighten()).catch(() => undefined);
 }
 
 /** Makes all the rough places the check found smooth. Only on the model as it was opened: a cut makes other triangles. */
@@ -1131,8 +1149,11 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = [partOf(r.part, old.way, old.number)];
     said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colours stay as they were.`;
   } else if ('lighten' in step) {
-    const r = await ask((a) => a.lighten(step.part, step.lighten));
+    const again = remaking === me, stage = Comlink.proxy((pass: number, what: LightenStage) => { if (me === session && stopping) set({ busy: lighterStage(pass, what) }); });
+    const r = await ask((a) => a.lighten(step.part, step.lighten, again ? undefined : stage));
     if (me !== session) return null;
+    // Also when it was ready just as it was stopped.
+    if (!r || (!again && !stopping)) throw new Stopped();
     stored = { ...step, lighten: { ...step.lighten, done: r.done } };
     made = [partOf(r.part, old.way, old.number)];
     said = lighterWords(r.done);

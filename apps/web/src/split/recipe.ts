@@ -90,7 +90,7 @@ export interface EnhanceStep { part: string; enhance: { creaseDeg: number; smoot
  * from any other. Made again it must give the same print, or it is refused: the steps after it are for exactly those triangles. (A
  * trial of this inside a split by colour was called `lighter`; a recipe with that is still refused.)
  */
-export interface LightenStep { part: string; lighten: { moveMm: number; colour: number; /** Missing only before it is made. */ done?: { toleranceMm: number; print: string; /** Which triangles were left alone, as places near them failed. */ frozen: string; before: number; after: number; movedMm: number } } }
+export interface LightenStep { part: string; lighten: { moveMm: number; colour: number; /** Missing only before it is made. */ done?: { toleranceMm: number; print: string; /** Which triangles were left alone, as places near them failed; missing when it was made before there were any. */ frozen?: string; before: number; after: number; movedMm: number } } }
 /**
  * A part in two pieces along a line drawn across it (CX-36): points in the part's own place, in order, and the way the cut goes in
  * (the way it was looked at). The smaller piece gets the connector across the new face.
@@ -207,7 +207,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   const lighten = (c: LightenStep): boolean => {
     const l = c.lighten, d = l?.done;
     return !!l && typeof l === 'object' && num(l.moveMm, 1e-4, 1) && num(l.colour, 0, 100) && !!d && typeof d === 'object' && num(d.toleranceMm, 1e-6, l.moveMm) && typeof d.print === 'string' && /^[0-9a-f]{16}$/.test(d.print)
-      && typeof d.frozen === 'string' && d.frozen.length <= 4e6 && d.frozen.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(d.frozen)
+      && (d.frozen === undefined || (typeof d.frozen === 'string' && d.frozen.length <= 4e6 && d.frozen.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(d.frozen)))
       && whole(d.before, 4, 1e9) && whole(d.after, 4, d.before) && num(d.movedMm, 0, l.moveMm);
   };
   // Each size by its own kind: a list where a list is meant, a number where a number is; anything else that it names is left out below.

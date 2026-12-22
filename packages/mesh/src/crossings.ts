@@ -1,6 +1,7 @@
 /** Triangles that pass through each other. An edge must go strictly through the other triangle; touching does not count,
  * and neither does passing exactly through an edge or a corner, which real coordinates practically never do. */
 import { TriTree } from './tree';
+import type { Vec3 } from './types';
 
 export interface Crossing {
   a: number;
@@ -58,6 +59,21 @@ export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle:
       );
       if (depthMm > 0) out.push({ a: t, b: u, depthMm });
     });
+  }
+  return out;
+}
+
+/** Where the triangles of a crossing pass through each other: the points where a side of one goes through the other, mostly two. */
+export function crossingAt(pos: Float32Array, idx: Uint32Array, { a, b }: Crossing): Vec3[] {
+  const out: Vec3[] = [], corners = (t: number): [number, number, number] => [3 * idx[3 * t]!, 3 * idx[3 * t + 1]!, 3 * idx[3 * t + 2]!];
+  for (const [t, u] of [[a, b], [b, a]] as const) {
+    const s = corners(t), [d, e, f] = corners(u);
+    for (let i = 0; i < 3; i++) {
+      const p = s[i]!, q = s[(i + 1) % 3]!;
+      if (!edgeThrough(pos, p, q, d, e, f)) continue;
+      const v = orient(pos, d, e, f, p), w = v / (v - orient(pos, d, e, f, q));
+      out.push([0, 1, 2].map((k) => pos[p + k]! + w * (pos[q + k]! - pos[p + k]!)) as Vec3);
+    }
   }
   return out;
 }

@@ -1672,6 +1672,17 @@ test('Make lighter: fewer triangles before a cut, its picture kept, the same aga
   const section = page.getByRole('group', { name: 'Make lighter' }), go = page.getByTestId('lighter-go'), done = page.getByTestId('lighter-done');
   await expect(section).toContainText(`has ${n(before)} triangles now`);
   const colours = (): Promise<number[][]> => Promise.all([colourAt(page, 0.335, 0.5), colourAt(page, 0.665, 0.5)]);
+  // Stopped: the model stays as it was, without a problem, and it can be done again.
+  const busy = page.getByTestId('model-busy'), stop = page.getByTestId('step-stop');
+  await go.click();
+  await expect(busy).toContainText('Making it lighter');
+  await stop.click();
+  await expect(busy).toHaveCount(0, { timeout: 15_000 });
+  await expect(stop).toHaveCount(0);
+  await expect(done).toHaveCount(0);
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect(section).toContainText(`has ${n(before)} triangles now`);
+  await expect(page.getByTestId('undo')).toBeDisabled();
   await go.click();
   await expect(done).toContainText(`Made lighter: ${n(before)} triangles became`, { timeout: 60_000 });
   await expect(done).toContainText(/The surface moved 0\.0[012]\d mm at most, as measured\./);

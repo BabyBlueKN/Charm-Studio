@@ -9,6 +9,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
+import type { LightenWorkerApi } from './lighten.worker';
 import { jointKey, type DivideSizes, type DrawnArea, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
@@ -17,7 +18,7 @@ import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
-import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, lighten, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -99,6 +100,7 @@ let engine: Promise<Engine> | null = null;
 /** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
 let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
 let pegging: { end(): void } | null = null;
+let lightening: { end(): void } | null = null;
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
 const byIndex = (keys: string[], { shape, joints = {}, layout }: { shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number }): { shape?: PegShape; joints: [number, number, PegOverride][]; layout?: number } => ({
   ...(shape && { shape }),
@@ -680,22 +682,46 @@ const api = {
    * Make lighter (CX-45d): fewer triangles for the whole model before any cut, its shape and colours kept. Called like the first part of a cut.
    * `done`: of a saved step, which must come out exactly as it did.
    */
-  async lighten(key: string, { moveMm, colour, done }: LightenStep['lighten']): Promise<{ part: PartData; done: NonNullable<LightenStep['lighten']['done']> }> {
-    const engine = await ready(), mesh = part(key);
-    if (mesh.source.includes(-1)) throw new Error('Only the whole model can be made lighter, before it is cut.');
-    dropCutter(); // its memory is needed
-    roomFor(engineBytes(engine), mesh.indices.length / 3, 'lighten');
-    const rgb = await (triangleColours ??= coloursByTriangle());
-    // Colours that cannot be read cannot be kept, and a saved step would come out otherwise without them.
-    if (missing || (look && !rgb)) throw new Error('The colours of this model could not be read, so they could not be kept. Nothing was changed.');
-    const like = (s: number): number => Math.max(s, likeOf(s)), mixed = mixedTriangles;
-    const r = lighten(engine, mesh, rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) }, { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { again: done }) }, checked?.mesh === mesh ? checked.health : undefined);
-    if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');
-    if (r.reason === 'other') throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
-    if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colours, so nothing was changed.');
-    parts.set(`${key}.1`, r.mesh as Mesh);
-    const d = dataOf(`${key}.1`), { toleranceMm, print, frozen, before, after, movedMm } = r;
-    return Comlink.transfer({ part: d, done: { toleranceMm, print, frozen, before, after, movedMm } }, buffersOf(d));
+  async lighten(key: string, { moveMm, colour, done }: LightenStep['lighten'], onStage?: (pass: number, stage: LightenStage) => void): Promise<{ part: PartData; done: NonNullable<LightenStep['lighten']['done']> } | null> {
+    lightening?.end();
+    let worker: Worker | null = null, end!: () => void, fails!: (e: Error) => void;
+    const stopped = new Promise<null>((resolve, reject) => {
+      end = () => resolve(null);
+      fails = reject;
+    }), mine = (lightening = { end });
+    try {
+      const engine = await ready(), mesh = part(key);
+      if (mesh.source.includes(-1)) throw new Error('Only the whole model can be made lighter, before it is cut.');
+      dropCutter(); // its memory is needed
+      roomFor(engineBytes(engine), mesh.indices.length / 3, 'lighten');
+      const rgb = await (triangleColours ??= coloursByTriangle());
+      // Colours that cannot be read cannot be kept, and a saved step would come out otherwise without them.
+      if (missing || (look && !rgb)) throw new Error('The colours of this model could not be read, so they could not be kept. Nothing was changed.');
+      const like = (s: number): number => Math.max(s, likeOf(s)), mixed = mixedTriangles;
+      worker = new Worker(new URL('./lighten.worker.ts', import.meta.url), { type: 'module', name: 'lighter' });
+      worker.onerror = () => fails(new Error('The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.'));
+      const r = await Promise.race([Comlink.wrap<LightenWorkerApi>(worker).make({
+        mesh, paint: rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) },
+        // A step saved before places were left alone has none.
+        sizes: { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { again: { ...done, frozen: done.frozen ?? '' } }) },
+        ...(checked?.mesh === mesh && { health: checked.health }),
+      }, onStage && Comlink.proxy((pass: number, stage: LightenStage) => { if (lightening === mine) onStage(pass, stage); })), stopped]);
+      if (!r || lightening !== mine) return null;
+      if (r.reason === 'other') throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
+      if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');
+      if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colours, so nothing was changed.');
+      parts.set(`${key}.1`, r.mesh as Mesh);
+      const d = dataOf(`${key}.1`), { toleranceMm, print, frozen, before, after, movedMm } = r;
+      return Comlink.transfer({ part: d, done: { toleranceMm, print, frozen, before, after, movedMm } }, buffersOf(d));
+    } finally {
+      worker?.terminate();
+      if (lightening === mine) lightening = null;
+    }
+  },
+  /** Stops it: nothing is made, and the model stays as it is. */
+  noLighten(): void {
+    lightening?.end();
+    lightening = null;
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */

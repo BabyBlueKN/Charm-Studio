@@ -9,9 +9,12 @@ import { paintedFigure } from '../../../../packages/mesh/test/figure';
 import type { ModelWorkerApi } from './worker';
 
 let api!: ModelWorkerApi;
-vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+// Make lighter runs here instead of in a worker of its own.
+vi.stubGlobal('Worker', class { terminate(): void { /* nothing runs */ } });
+vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v, wrap: () => ({ make: (...a: Parameters<typeof lightenJob>) => lightenJob(...a) }) }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 
+const { lightenJob } = await import('./lightenJob');
 const MiB = 2 ** 20;
 // As a new split is made: filled, connected and with flat seats.
 const clean = { fill: true, kind: splitterDefaults.clean.connector, gapMm: splitterDefaults.pegs.gapMm, cleanup: 3, seatMm: splitterDefaults.pegs.wallMm };
@@ -57,7 +60,7 @@ describe.skipIf(!process.env.CHARM_MEMORY)('memory of a large painted figure in 
 
   it('makes a figure of 697,000 triangles lighter, and then there is room to split it by colour (CX-45d)', async () => {
     const triangles = await opened(0.33), { moveMm, colour } = splitterDefaults.lighten, before = await api.memory(), start = performance.now();
-    const was = await api.inks(['0'], 6), { part, done } = await api.lighten('0', { moveMm, colour }), ms = performance.now() - start, held = await api.memory();
+    const was = await api.inks(['0'], 6), { part, done } = (await api.lighten('0', { moveMm, colour }))!, ms = performance.now() - start, held = await api.memory();
     console.log(`${triangles} triangles became ${done.after}, moved ${done.movedMm.toFixed(4)} mm at tolerance ${done.toleranceMm}, ${(ms / 1000).toFixed(1)} s; held ${(before / MiB).toFixed(0)} to ${(held / MiB).toFixed(0)} MiB, ${(held / triangles).toFixed(0)} B a triangle`);
     expect(held / triangles).toBeLessThan(splitterDefaults.memory.bytesPerTriangle.lighten);
     const now = await api.inks([part.key], 6);

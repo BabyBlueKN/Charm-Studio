@@ -354,8 +354,10 @@ it('reads back a model made lighter before its cuts (CX-45d), and refuses one th
   const step = { part: '0', lighten };
   expect(read(step, cut)).toMatchObject({ cuts: [step, cut] });
   expect(read({ part: '0', enhance }, { part: '0.1', lighten })).not.toBeNull();
+  // One made before places were left alone has none.
+  expect(read({ part: '0', lighten: { ...lighten, done: { ...done, frozen: undefined } } })).not.toBeNull();
   // Without what came of it, or with that damaged, it can not be checked.
-  for (const bad of [undefined, null, {}, { ...done, print: '' }, { ...done, print: '0123456789ABCDEF' }, { ...done, print: 5 }, { ...done, frozen: undefined }, { ...done, frozen: 'BQo' }, { ...done, frozen: '****' }, { ...done, toleranceMm: 0.03 }, { ...done, toleranceMm: 0 }, { ...done, after: 5001 }, { ...done, after: 1.5 }, { ...done, movedMm: 0.03 }, { ...done, movedMm: NaN }]) expect(read({ part: '0', lighten: { ...lighten, done: bad } })).toBeNull();
+  for (const bad of [undefined, null, {}, { ...done, print: '' }, { ...done, print: '0123456789ABCDEF' }, { ...done, print: 5 }, { ...done, frozen: 5 }, { ...done, frozen: 'BQo' }, { ...done, frozen: '****' }, { ...done, toleranceMm: 0.03 }, { ...done, toleranceMm: 0 }, { ...done, after: 5001 }, { ...done, after: 1.5 }, { ...done, movedMm: 0.03 }, { ...done, movedMm: NaN }]) expect(read({ part: '0', lighten: { ...lighten, done: bad } })).toBeNull();
   for (const bad of [null, {}, { ...lighten, moveMm: 0 }, { ...lighten, moveMm: 5 }, { ...lighten, colour: -1 }]) expect(read({ part: '0', lighten: bad })).toBeNull();
   // Only the whole model is made lighter; the trial inside a split by colour stays refused; one step is one kind.
   expect(read(cut, { part: '0.1.1', lighten })).toBeNull();

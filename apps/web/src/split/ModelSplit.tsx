@@ -10,7 +10,7 @@ import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
   closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, LINE_MOST, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -170,10 +170,10 @@ function View() {
 }
 
 function Busy() {
-  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing), finding = useModel((s) => s.finding);
+  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing), finding = useModel((s) => s.finding), stoppable = useModel((s) => s.stoppable);
   return (
     <div className="model-note" role="status">
-      {busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} {opening && <button type="button" className="btn" onClick={closeModel}>Cancel</button>}</span>
+      {busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} {opening && <button type="button" className="btn" onClick={closeModel}>Cancel</button>}{stoppable && <button type="button" className="btn" data-testid="step-stop" onClick={stopStep}>Cancel</button>}</span>
         : finding ? <span className="model-busy" data-testid="model-finding"><span className="spinner" aria-hidden="true" /> {finding}</span>
         : drawing ? <span className="model-busy">Drag a line across the model. <button type="button" className="btn" onClick={() => setPlane(null)} data-testid="draw-stop">Cancel</button></span> : null}
     </div>
@@ -593,7 +593,7 @@ function LighterSection() {
   const why = done ? 'It is made lighter once, so that its shape stays. Undo takes it back.' : whole ? null : 'Only the whole model can be made lighter, and this one is already cut or has a flat base. Undo that first.';
   return (
     <Section kind="shape" icon={Feather} title="Make lighter" id="model-lighter">
-      <p className="hint">For a model with very many triangles: joins those that lie flat together, so that cutting it is quicker. Sharp edges and colours stay, and the surface moves {splitterDefaults.lighten.moveMm} mm at most.{whole && ` The model has ${triangles.toLocaleString('en')} triangles now.`}</p>
+      <p className="hint">For a model with very many triangles: joins those that lie flat together, so that cutting it is quicker. Sharp edges and colours stay, and the surface moves {splitterDefaults.lighten.moveMm} mm at most. A detailed painted figure ends up with about a third fewer triangles, which can take a minute or more.{whole && ` The model has ${triangles.toLocaleString('en')} triangles now.`}</p>
       {done && <p className="hint" data-testid="lighter-done">{lighterWords(done)}</p>}
       <button type="button" className="btn btn-main" disabled={!!busy || !health || !!why} aria-describedby={why ? 'lighter-why' : undefined} data-testid="lighter-go" onClick={() => void lightenModel()}><Feather aria-hidden /> Make the model lighter</button>
       {why && <p className="hint" id="lighter-why" data-testid="lighter-why">{why}</p>}

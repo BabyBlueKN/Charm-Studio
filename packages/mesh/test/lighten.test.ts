@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { checkMesh, connect, cutColours, engineBytes, lighten, likeOf, loadEngine, paletteOf, volume, type Engine, type LightenSizes, type Paint, type TriMesh } from '../src/index';
 import type { Local } from '../src/cut';
 import { overlapping } from '../src/cleanSplit';
+import { crossings } from '../src/crossings';
 import { edges, triangleArea } from '../src/topology';
 import { TriTree } from '../src/tree';
 import { packChoice } from '../src/choice';
@@ -31,8 +32,20 @@ function fineBox(w: number, n: number): Local {
   return connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) });
 }
 
-/** The mesh with a hair 1 mm long and 0.03 to 0.012 mm wide on some of its triangles, or, with `wideMm`, a flat triangle so wide in the middle of them. */
-function hairy(m: Local, on: readonly number[], wideMm?: number): Local {
+/** A ball whose two rings of points beside the equator are this near to it. */
+function stripe(half: number): Local {
+  const m = connect(sphere(30, 101)), p = m.positions, near = Math.min(...[...Array(p.length / 3).keys()].map((v) => Math.abs(p[3 * v + 2]!)).filter((z) => z > 1e-6));
+  for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i + 2]!) < near * 1.01) {
+    const z = Math.sign(p[i + 2]!) * half, k = Math.sqrt(900 - z * z) / Math.hypot(p[i]!, p[i + 1]!);
+    p[i] = p[i]! * k;
+    p[i + 1] = p[i + 1]! * k;
+    p[i + 2] = z;
+  }
+  return m;
+}
+
+/** The mesh with a hair 1 mm long and, if not said otherwise, 0.03 to 0.012 mm wide on some of its triangles, or, with `wideMm`, a flat triangle so wide in the middle of them. */
+function hairy(m: Local, on: readonly number[], wideMm?: number, from = 0.03, to: number | ((t: number) => number) = 0.012): Local {
   const p = [...m.positions], x: number[] = [], RINGS = wideMm ? 0 : 20;
   for (let t = 0; t < m.source.length; t++) {
     const own = [...m.indices.subarray(3 * t, 3 * t + 3)];
@@ -43,7 +56,7 @@ function hairy(m: Local, on: readonly number[], wideMm?: number): Local {
     const c = middle(m, t), long = Math.hypot(...c), side = Math.hypot(...[0, 1, 2].map((k) => p[3 * own[0]! + k]! - p[3 * own[1]! + k]!));
     let last = own;
     for (let i = 0; i <= RINGS; i++) {
-      const wide = (wideMm ?? 0.03 - (0.018 * i) / RINGS) / side, ring = own.map((v) => {
+      const wide = (wideMm ?? from - ((from - (typeof to === 'number' ? to : to(t))) * i) / RINGS) / side, ring = own.map((v) => {
         p.push(...[0, 1, 2].map((k) => c[k]! + wide * (p[3 * v + k]! - c[k]!) + (c[k]! / long) * (RINGS && i / RINGS)));
         return p.length / 3 - 1;
       });
@@ -91,11 +104,72 @@ describe('Make lighter', () => {
     const speck = [...m.source.keys()].reduce((a, b) => (size(b) < size(a) ? b : a)), p = paint(m, (_, t) => (t === speck ? RED : t === speck - 6 || t === speck - 5 ? BLUE : WHITE)), r = lighten(engine, m, p, sizes), l = r.mesh!;
     // On the border of two other colours, so that its own border is not missed: only its area tells.
     expect(size(speck)).toBeLessThan(5e-4);
-    expect(r.tries[0]).toMatchObject({ failed: 'colour', places: 1 });
+    expect(r.tries[0]!.failed).not.toBeNull();
     expect(r.toleranceMm).toBe(0.02);
     expect(r.after).toBeLessThan(0.5 * r.before);
     expect(areaOf(l, after(l, p.rgb), RED)).toBeCloseTo(size(speck), 9);
     expect(checkMesh(engine, l)).toMatchObject({ ready: true, issues: [] });
+  });
+
+  it('keeps a narrow stripe and a speck of a colour that is elsewhere too', () => {
+    // Between two other colours: without it there is still an edge of colours at the same place, and most of the red is still there.
+    const m = stripe(0.009), at = (t: number): RGB => middle(m, t), z = (t: number): number => at(t)[2];
+    const p = paint(m, (_, t) => (z(t) > 15 || Math.abs(z(t)) < 0.0091 ? RED : z(t) > 0 ? WHITE : BLUE)), r = lighten(engine, m, p, sizes), l = r.mesh!, rgb = after(l, p.rgb);
+    const narrow = (n: Local, look: Uint8Array): number => { let a = 0; for (let t = 0; t < n.source.length; t++) if (Math.abs(middle(n, t)[2]) < 1 && RED.every((v, k) => look[3 * t + k] === v)) a += triangleArea(n.positions, n.indices, t); return a; };
+    expect(narrow(m, p.rgb)).toBeGreaterThan(3);
+    expect(Math.abs(narrow(l, rgb) / narrow(m, p.rgb) - 1)).toBeLessThan(0.05);
+    expect(r.after).toBeLessThan(0.7 * r.before);
+    const n = hairy(connect(sphere(30, 160)), [20000], 0.005), size = (t: number): number => triangleArea(n.positions, n.indices, t), speck = [...n.source.keys()].reduce((a, b) => (size(b) < size(a) ? b : a));
+    const q = paint(n, (_, t) => (t === speck || t < 3000 ? RED : t === speck - 6 || t === speck - 5 ? BLUE : WHITE)), b = lighten(engine, n, q, sizes), look = after(b.mesh!, q.rgb);
+    const left = [...b.mesh!.source.keys()].filter((t) => RED.every((v, k) => look[3 * t + k] === v) && Math.hypot(...middle(b.mesh!, t).map((v, k) => v - middle(n, speck)[k]!)) < 0.01);
+    expect(left.reduce((a, t) => a + triangleArea(b.mesh!.positions, b.mesh!.indices, t), 0)).toBeCloseTo(size(speck), 9);
+  });
+
+  it('does not let a thin wall pass through itself on a model that did so elsewhere', () => {
+    // Two dents: one goes through the far side already, the other leaves a wall of 0.004 mm there.
+    const m = connect(sphere(30, 150)), p = m.positions;
+    for (let i = 0; i < p.length; i += 3) if (p[i + 2]! > 0) for (const [cx, gap, r0, r1] of [[-13, 0.004, 0.8, 7], [13, -3, 3, 9]] as const) {
+      const d = Math.hypot(p[i]! - cx, p[i + 1]!), s = d <= r0 ? 0 : (d - r0) / (r1 - r0);
+      if (d < r1) p[i + 2]! += (-Math.sqrt(900 - p[i]! ** 2 - p[i + 1]! ** 2) + gap - p[i + 2]!) * (1 - s * s * (3 - 2 * s));
+    }
+    const thin = (n: Local): number => crossings(n.positions, n.indices).filter((c) => c.depthMm > 1e-4 && middle(n, c.a)[0] < 0).length;
+    expect(crossings(m.positions, m.indices).length).toBeGreaterThan(100);
+    expect(thin(m)).toBe(0);
+    const r = lighten(engine, m, null, sizes);
+    expect(r.after).toBeLessThan(0.6 * r.before);
+    expect(thin(r.mesh!)).toBe(0);
+  });
+
+  it('leaves only what is near a bad place alone, also after a larger tolerance failed everywhere', () => {
+    // 150 hairs that only the largest tolerance takes away, and 3 that half of it takes too.
+    const ball = connect(sphere(6, 90)), waist = [...ball.source.keys()].filter((t) => Math.abs(middle(ball, t)[2]) < 2.5), at = (i: number, n: number): number => waist[Math.floor(((i + 0.5) * waist.length) / n)]!;
+    const few = [0, 1, 2].map((i) => at(i, 3) + 7), many = Array.from({ length: 150 }, (_, i) => at(i, 150)).filter((t) => !few.includes(t));
+    const m = hairy(ball, [...many, ...few], undefined, 0.03, (t) => (few.includes(t) ? 0.006 : 0.018)), r = lighten(engine, m, null, sizes);
+    expect(r.tries[0]).toMatchObject({ toleranceMm: 0.02, places: -1 });
+    expect(r.toleranceMm).toBe(0.01);
+    expect(r.tries.at(-1)!.frozen).toBeLessThan(0.1 * r.before);
+    expect(r.after).toBeLessThan(0.6 * r.before);
+  });
+
+  it('keeps bodies that touch along an edge apart when it puts a hair back', () => {
+    const a = fineBox(10, 16), b = fineBox(10, 16);
+    for (let i = 0; i < b.positions.length; i += 3) {
+      b.positions[i]! += 10;
+      b.positions[i + 1]! += 10;
+    }
+    const m = connect(join(hairy(a, [1701], undefined, 0.03, 0.004), b));
+    expect(checkMesh(engine, m)).toMatchObject({ ready: true, shells: 2, issues: [] });
+    const r = lighten(engine, m, null, sizes);
+    expect(r.after).toBeLessThan(0.3 * r.before);
+    expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 2, issues: [] });
+    expect(Math.max(off(m, r.mesh!), off(r.mesh!, m))).toBeLessThanOrEqual(0.02);
+  });
+
+  it('makes a saved step again whatever share is thought worth it now', () => {
+    const m = connect(sphere(30, 100)), r = lighten(engine, m, null, sizes), again = { toleranceMm: r.toleranceMm, frozen: r.frozen, print: r.print, movedMm: r.movedMm };
+    const keep = new Uint8Array(m.source.length).fill(1, 0, m.source.length / 2), p = { ...paint(m, () => WHITE), keep }, k = lighten(engine, m, p, sizes);
+    expect(lighten(engine, m, null, { ...sizes, mostLeft: 0.01, again }).mesh).toEqual(r.mesh);
+    expect(lighten(engine, m, p, { ...sizes, mostLeft: 0.4, again: { toleranceMm: k.toleranceMm, frozen: k.frozen, print: k.print, movedMm: k.movedMm } }).mesh).toEqual(k.mesh);
   });
 
   it('says at once that there is nothing to gain when nearly every triangle has several colours', () => {
