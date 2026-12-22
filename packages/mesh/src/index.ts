@@ -11,7 +11,7 @@ export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionT
 export { cutObject, type Deeper, type ObjectCut, type ObjectPart, type ObjectStage } from './object';
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
-export { joinsOf, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes } from './pegs';
+export { joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes } from './pegs';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
 export { insideLoop } from './loop';
