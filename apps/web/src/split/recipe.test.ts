@@ -346,3 +346,20 @@ it('refuses pegs of layout 2 beside a part split off with an older cleanup, and 
   expect(readRecipe({ ...r, version: 1, cuts: [{ ...split, cleanup: 2 }], pegs: { on: true, gapMm: 0.15, layout: 1 } })).not.toBeNull();
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=' }] })).not.toBeNull();
 });
+
+it('reads back a model made lighter before its cuts (CX-45d), and refuses one that could not be made again exactly', () => {
+  const done = { toleranceMm: 0.02, print: '0123456789abcdef', before: 5000, after: 900, movedMm: 0.0113 }, lighten = { moveMm: 0.02, colour: 10, done };
+  const enhance = { creaseDeg: 40, smoothDeg: 8, maxLevels: 3, fits: 5, levels: 1 }, cut = { part: '0.1', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null };
+  const read = (...cuts: unknown[]): unknown => readRecipe({ version: 1, tallMm: 100, turns: 0, cuts, names: {} });
+  const step = { part: '0', lighten };
+  expect(read(step, cut)).toMatchObject({ cuts: [step, cut] });
+  expect(read({ part: '0', enhance }, { part: '0.1', lighten })).not.toBeNull();
+  // Without what came of it, or with that damaged, it can not be checked.
+  for (const bad of [undefined, null, {}, { ...done, print: '' }, { ...done, print: '0123456789ABCDEF' }, { ...done, print: 5 }, { ...done, toleranceMm: 0.03 }, { ...done, toleranceMm: 0 }, { ...done, after: 5001 }, { ...done, after: 1.5 }, { ...done, movedMm: 0.03 }, { ...done, movedMm: NaN }]) expect(read({ part: '0', lighten: { ...lighten, done: bad } })).toBeNull();
+  for (const bad of [null, {}, { ...lighten, moveMm: 0 }, { ...lighten, moveMm: 5 }, { ...lighten, colour: -1 }]) expect(read({ part: '0', lighten: bad })).toBeNull();
+  // Only the whole model is made lighter; the trial inside a split by colour stays refused; one step is one kind.
+  expect(read(cut, { part: '0.1.1', lighten })).toBeNull();
+  expect(read(step, { part: '0.1', lighten })).toBeNull(); // twice would move the surface twice as far
+  expect(read({ part: '0', object: ['BQo='], lighter: { toleranceMm: 0.05, version: 1 } })).toBeNull();
+  expect(read({ part: '0', lighten, enhance })).toBeNull();
+});

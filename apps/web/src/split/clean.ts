@@ -12,6 +12,12 @@ export function connectorLine(c: PartClean): string {
   return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}${c.seat ? ' · flat seat' : ''}`;
 }
 
+/** What Make lighter did: the triangles before and after, and how far the surface moved as it was measured. */
+export function lighterWords({ before, after, movedMm }: { before: number; after: number; movedMm: number }): string {
+  const n = (v: number): string => v.toLocaleString('en');
+  return `Made lighter: ${n(before)} triangles became ${n(after)}, ${Math.round(100 * (1 - after / before))} % fewer. The surface moved ${movedMm < 0.0005 ? 'less than 0.001' : (Math.ceil(movedMm * 1000 - 1e-6) / 1000).toFixed(3)} mm at most, as measured.`;
+}
+
 /** A plain name for a colour, as people say it: for a colour part that has no number any more once the parts are made. */
 export function colourName([r, g, b]: readonly number[]): string {
   const [R, G, B] = [r!, g!, b!].map((v) => v / 255) as [number, number, number], hi = Math.max(R, G, B), lo = Math.min(R, G, B), light = (hi + lo) / 2, d = hi - lo;

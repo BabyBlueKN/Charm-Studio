@@ -13,10 +13,10 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, madeOf, madeOtherwise, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, madeOf, madeOtherwise, splitStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import type { MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
-import { cleanWords, cutUnits, skippedWords, type ColourPlan, type ShownColour } from './clean';
+import { cleanWords, cutUnits, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
@@ -985,6 +985,28 @@ export async function enhanceModel(): Promise<void> {
   }
 }
 
+/** Whether the model is still whole: what only the whole model can have done to it, such as Make lighter. */
+export const uncut = (s: { now: { parts: ModelPart[] } }): boolean => s.now.parts.length === 1 && !s.now.parts[0]!.shape.cut.indices.length;
+/** What Make lighter did to the model, once it was: a second time would move the surface further than it may. */
+export const lighterOf = (s: { now: { cuts: CutStep[] } }): NonNullable<LightenStep['lighten']['done']> | undefined => s.now.cuts.flatMap((c) => ('lighten' in c && c.lighten.done ? [c.lighten.done] : []))[0];
+/** Make lighter (CX-45d): fewer triangles for the whole model before any cut, its shape, sharp edges and colours kept. One step to undo. */
+export async function lightenModel(): Promise<void> {
+  const s = get(), me = session, key = s.now.parts[0]?.key;
+  if (!key || s.busy || !uncut(s) || lighterOf(s)) return;
+  const { moveMm, colour } = splitterDefaults.lighten;
+  cutting = me;
+  asked++; // a preview still on its way is not taken
+  set({ ...IDLE, busy: 'Making it lighter…', problem: null });
+  try {
+    await make({ part: key, lighten: { moveMm, colour } }, 0);
+    if (me === session) done(key);
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
+
 /** Makes all the rough places the check found smooth. Only on the model as it was opened: a cut makes other triangles. */
 export async function smoothRough(keepColours: boolean): Promise<void> {
   const s = get(), me = session, triangles = [...new Set(s.rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
@@ -1106,6 +1128,12 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = { ...step, enhance: { ...step.enhance, levels: r.levels } };
     made = [partOf(r.part, old.way, old.number)];
     said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colours stay as they were.`;
+  } else if ('lighten' in step) {
+    const r = await ask((a) => a.lighten(step.part, step.lighten));
+    if (me !== session) return null;
+    stored = { ...step, lighten: { ...step.lighten, done: r.done } };
+    made = [partOf(r.part, old.way, old.number)];
+    said = lighterWords(r.done);
   } else if ('smooth' in step) {
     const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles));
     if (me !== session) return null;
@@ -1255,7 +1283,7 @@ export const stopSplitting = (): void => { if (get().splitting) set({ splitting:
 function done(part: string, busyStill = false): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
-  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
+  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
   const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !changed.some((c) => k.startsWith(`${c}.`))));
   set((n) => {

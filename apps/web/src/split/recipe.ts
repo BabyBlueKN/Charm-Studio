@@ -86,6 +86,12 @@ export interface LoopStep { part: string; loop: { points: [number, number, numbe
 /** A part enhanced (CX-36): finer triangles and a smooth surface, with the settings it was made with, so it is made again the same. */
 export interface EnhanceStep { part: string; enhance: { creaseDeg: number; smoothDeg: number; maxLevels: number; fits: number; /** How many times four triangles for one it made: made again exactly so. */ levels?: number } }
 /**
+ * The whole model made lighter before any cut (CX-45d): what it was made with, what came of it, and its `print`, which tells the result
+ * from any other. Made again it must give the same print, or it is refused: the steps after it are for exactly those triangles. (A
+ * trial of this inside a split by colour was called `lighter`; a recipe with that is still refused.)
+ */
+export interface LightenStep { part: string; lighten: { moveMm: number; colour: number; /** Missing only before it is made. */ done?: { toleranceMm: number; print: string; before: number; after: number; movedMm: number } } }
+/**
  * A part in two pieces along a line drawn across it (CX-36): points in the part's own place, in order, and the way the cut goes in
  * (the way it was looked at). The smaller piece gets the connector across the new face.
  */
@@ -100,7 +106,7 @@ const DIVIDE_SIZE_RANGE: Record<(typeof DIVIDE_SIZE_KEYS)[number], [number, numb
 /** The most a saved Enhance may ask for, whatever the settings are now: the worker still refuses one with too many triangles. */
 const ENHANCE_MOST = { levels: 6, fits: 20 };
 export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number }; sizes?: DivideSizes } }
-export type CutStep = (StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | DivideStep) & {
+export type CutStep = (StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | DivideStep) & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
    * made again (a newer version may cut otherwise). Then the steps after it, made for the parts as they were, are not made. Missing
@@ -198,6 +204,11 @@ export function readRecipe(raw: unknown): Recipe | null {
     return !!e && typeof e === 'object' && num(e.creaseDeg, 1e-6, 179.999) && num(e.smoothDeg, 1e-6, 179.999) && whole(e.maxLevels, 1, ENHANCE_MOST.levels) && whole(e.fits, 0, ENHANCE_MOST.fits)
       && (e.levels === undefined || whole(e.levels, 1, e.maxLevels));
   };
+  const lighten = (c: LightenStep): boolean => {
+    const l = c.lighten, d = l?.done;
+    return !!l && typeof l === 'object' && num(l.moveMm, 1e-4, 1) && num(l.colour, 0, 100) && !!d && typeof d === 'object' && num(d.toleranceMm, 1e-6, l.moveMm) && typeof d.print === 'string' && /^[0-9a-f]{16}$/.test(d.print)
+      && whole(d.before, 4, 1e9) && whole(d.after, 4, d.before) && num(d.movedMm, 0, l.moveMm);
+  };
   // Each size by its own kind: a list where a list is meant, a number where a number is; anything else that it names is left out below.
   const sizes = (z: DivideSizes | undefined): boolean => z === undefined || (!!z && typeof z === 'object' && !Array.isArray(z) && DIVIDE_SIZE_KEYS.every((k) => {
     const v: unknown = z[k], [lo, hi] = DIVIDE_SIZE_RANGE[k];
@@ -214,14 +225,17 @@ export function readRecipe(raw: unknown): Recipe | null {
     return (CONNECTORS as readonly unknown[]).includes(d.connector?.kind) && num(d.connector.gapMm, gapLeast, gapMost) && sizes(d.sizes);
   };
   // Exactly one kind of step: one that also names another kind (even empty) is damaged.
-  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
+  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c)) return false;
-    return 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'divide' in c ? divide(c) : straight(c);
+    return 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
+  // Only the whole model is made lighter, and once, as the surface would move further each time: after a step that takes it apart, or gives it faces of a cut, that was never made.
+  const lightest = r.cuts.map((c) => 'lighten' in c).lastIndexOf(true);
+  if (r.cuts.slice(0, Math.max(0, lightest)).some((c) => !('enhance' in c || 'smooth' in c))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;

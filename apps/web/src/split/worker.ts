@@ -9,7 +9,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { jointKey, type DivideSizes, type DrawnArea } from './recipe';
+import { jointKey, type DivideSizes, type DrawnArea, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
@@ -17,7 +17,7 @@ import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbAtColour, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea } from '@charm-studio/mesh';
-import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CleanSplit, inlaysIn, painted, engineBytes, dividePart, enhance, lighten, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -116,6 +116,8 @@ let missing = false;
 let onlyPicture: { bytes: Uint8Array; mime: string } | null = null;
 /** Red, green and blue of every triangle of the file. */
 let triangleColours: Promise<Uint8Array | null> | null = null;
+/** 1 for each triangle of the file that has several colours on it. Known once its colours are. */
+let mixedTriangles: Uint8Array | null = null;
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
@@ -151,7 +153,7 @@ export function roomFor(heldBytes: number, triangles: number, step: HeavyStep): 
   const { mostBytes, bytesPerTriangle } = splitterDefaults.memory;
   if (heldBytes > mostBytes) throw new Error(FULL);
   if (step === 'enhance' || bytesPerTriangle[step] * triangles <= mostBytes) return;
-  throw new Error(`${step === 'colour' ? 'This model is too large to split by colour' : step === 'divide' ? 'This part is too large to divide' : 'This part is too large to split off this way'} in the browser. ${SMALLER}`);
+  throw new Error(`${step === 'colour' ? 'This model is too large to split by colour' : step === 'divide' ? 'This part is too large to divide' : step === 'lighten' ? 'This model is too large to make lighter' : 'This part is too large to split off this way'} in the browser. ${SMALLER}`);
 }
 
 const part = (key: string): Mesh => {
@@ -215,10 +217,18 @@ async function objectsOf(key: string): Promise<Objects> {
   }
   return (objects = { mesh, tree: regionTree(mesh, own), tidy: new Map() });
 }
+/** Colours on one triangle further apart than this, in red, green or blue, make it one of several colours: as the picture of a part keeps them apart. */
+const MIXED = 24;
 async function coloursByTriangle(): Promise<Uint8Array | null> {
-  const { indices } = file!, n = indices.length / 3, out = new Uint8Array(3 * n);
+  const { indices } = file!, n = indices.length / 3, out = new Uint8Array(3 * n), mixed = new Uint8Array(n);
   if (!look) return null;
   if ('colours' in look) {
+    const { colours: c } = look;
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+      const v = [0, 1, 2].map((j) => c[3 * indices[3 * t + j]! + k]!);
+      if (Math.max(...v) - Math.min(...v) > MIXED) mixed[t] = 1;
+    }
+    mixedTriangles = mixed;
     for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) out[3 * t + k] = Math.round((look.colours[3 * indices[3 * t]! + k]! + look.colours[3 * indices[3 * t + 1]! + k]! + look.colours[3 * indices[3 * t + 2]! + k]!) / 3);
     return out;
   }
@@ -236,7 +246,21 @@ async function coloursByTriangle(): Promise<Uint8Array | null> {
       for (let q = 0; q < 3; q++) sum[q]! += data[px + q]! / 4;
     }
     out.set(sum, 3 * t);
+    // Closer than a dot of the picture apart where it is small, else at 45 places; a little inside, as the dots beside a seam are of something else.
+    const span = Math.max(Math.abs(uv[a]! - uv[b]!) * w, Math.abs(uv[a + 1]! - uv[b + 1]!) * h, Math.abs(uv[a]! - uv[c]!) * w, Math.abs(uv[a + 1]! - uv[c + 1]!) * h), m = Math.min(8, Math.max(1, Math.ceil(span)));
+    const lo = [255, 255, 255], hi = [0, 0, 0];
+    for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) {
+      const [e, f, g] = [i, j, m - i - j].map((q) => 0.05 + (0.85 * q) / m) as [number, number, number];
+      const u = e * uv[a]! + f * uv[b]! + g * uv[c]!, v = e * uv[a + 1]! + f * uv[b + 1]! + g * uv[c + 1]!;
+      const px = 4 * (Math.min(h - 1, Math.floor((v - Math.floor(v)) * h)) * w + Math.min(w - 1, Math.floor((u - Math.floor(u)) * w)));
+      for (let q = 0; q < 3; q++) {
+        lo[q] = Math.min(lo[q]!, data[px + q]!);
+        hi[q] = Math.max(hi[q]!, data[px + q]!);
+      }
+    }
+    if (hi.some((v, q) => v - lo[q]! > MIXED)) mixed[t] = 1;
   }
+  mixedTriangles = mixed;
   return out;
 }
 /** The triangles that some picks stand for. Through the text that is kept, so that what is shown is what is cut, now and later. */
@@ -441,7 +465,7 @@ const api = {
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
-    triangleColours = objects = null;
+    triangleColours = objects = mixedTriangles = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
@@ -646,6 +670,28 @@ const api = {
     parts.set(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, before: r.before, after: r.after, levels: r.levels }, buffersOf(d));
+  },
+
+  /**
+   * Make lighter (CX-45d): fewer triangles for the whole model before any cut, its shape and colours kept. Called like the first part of a cut.
+   * `done`: of a saved step, which must come out exactly as it did.
+   */
+  async lighten(key: string, { moveMm, colour, done }: LightenStep['lighten']): Promise<{ part: PartData; done: NonNullable<LightenStep['lighten']['done']> }> {
+    const engine = await ready(), mesh = part(key);
+    if (mesh.source.includes(-1)) throw new Error('Only the whole model can be made lighter, before it is cut.');
+    dropCutter(); // its memory is needed
+    roomFor(engineBytes(engine), mesh.indices.length / 3, 'lighten');
+    const rgb = await (triangleColours ??= coloursByTriangle());
+    // Colours that cannot be read cannot be kept, and a saved step would come out otherwise without them.
+    if (missing || (look && !rgb)) throw new Error('The colours of this model could not be read, so they could not be kept. Nothing was changed.');
+    const like = (s: number): number => Math.max(s, likeOf(s)), mixed = mixedTriangles;
+    const r = lighten(engine, mesh, rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) }, { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { toleranceMm: done.toleranceMm }) });
+    if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');
+    if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colours, so nothing was changed.');
+    if (done && r.print !== done.print) throw new Error('Made lighter again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
+    parts.set(`${key}.1`, r.mesh as Mesh);
+    const d = dataOf(`${key}.1`), { toleranceMm, print, before, after, movedMm } = r;
+    return Comlink.transfer({ part: d, done: { toleranceMm, print, before, after, movedMm } }, buffersOf(d));
   },
 
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */

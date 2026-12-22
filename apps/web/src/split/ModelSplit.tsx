@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Spline, Undo2, CircleDot, Box, CircleCheck, Download, Eraser, Eye, EyeOff, Feather, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, ScanSearch, Scissors, Sparkles, SplitSquareHorizontal, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut } from '@charm-studio/render';
@@ -10,7 +10,7 @@ import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
   closeDots, followGrooves, startDots, stopDots, undoDot, cutAlongSeam,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { CONNECTORS, LINE_MOST, dot, hollowOf, reach, sizeFromFile, type ConnectorChoice } from './recipe';
@@ -21,7 +21,7 @@ import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import type { MeshIssueKind, PegShape } from '@charm-studio/mesh';
-import { colourName, CONNECTOR_NAMES, connectorLine, groupWords } from './clean';
+import { colourName, CONNECTOR_NAMES, connectorLine, groupWords, lighterWords } from './clean';
 import './split.css';
 
 const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
@@ -39,7 +39,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><EnhanceSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
+        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><EnhanceSection /><LighterSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -574,6 +574,22 @@ function EnhanceSection() {
           <button type="button" className="btn btn-main" disabled={blocked} data-testid="enhance-go" onClick={() => void enhanceModel()}><Sparkles aria-hidden /> Enhance {s.now.parts.length > 1 ? 'this part' : 'the model'}</button>
         </>
       )}
+    </Section>
+  );
+}
+
+/** Make lighter (CX-45d): fewer triangles for the whole model, before any cut. */
+function LighterSection() {
+  const s = useModel(), { busy, health, now } = s;
+  if (health && !health.ready) return null;
+  const whole = uncut(s), part = now.parts[0], triangles = part ? part.shape.indices.length / 3 : 0, done = lighterOf(s);
+  const why = done ? 'It is made lighter once, so that its shape stays. Undo takes it back.' : whole ? null : 'Only the whole model can be made lighter, and this one is already cut or has a flat base. Undo that first.';
+  return (
+    <Section kind="shape" icon={Feather} title="Make lighter" id="model-lighter">
+      <p className="hint">For a model with very many triangles: joins those that lie flat together, so that cutting it is quicker. Sharp edges and colours stay, and the surface moves {splitterDefaults.lighten.moveMm} mm at most.{whole && ` The model has ${triangles.toLocaleString('en')} triangles now.`}</p>
+      {done && <p className="hint" data-testid="lighter-done">{lighterWords(done)}</p>}
+      <button type="button" className="btn btn-main" disabled={!!busy || !health || !!why} aria-describedby={why ? 'lighter-why' : undefined} data-testid="lighter-go" onClick={() => void lightenModel()}><Feather aria-hidden /> Make the model lighter</button>
+      {why && <p className="hint" id="lighter-why" data-testid="lighter-why">{why}</p>}
     </Section>
   );
 }

@@ -54,4 +54,18 @@ describe.skipIf(!process.env.CHARM_MEMORY)('memory of a large painted figure in 
     await expect(api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, clean, true)).rejects.toThrow('This model is too large to split by colour in the browser. Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.');
     expect(await api.memory()).toBe(before);
   }, 600_000);
+
+  it('makes a figure of 697,000 triangles lighter, and then there is room to split it by colour (CX-45d)', async () => {
+    const triangles = await opened(0.33), { moveMm, colour } = splitterDefaults.lighten, before = await api.memory(), start = performance.now();
+    const was = await api.inks(['0'], 6), { part, done } = await api.lighten('0', { moveMm, colour }), ms = performance.now() - start, held = await api.memory();
+    console.log(`${triangles} triangles became ${done.after}, moved ${done.movedMm.toFixed(4)} mm at tolerance ${done.toleranceMm}, ${(ms / 1000).toFixed(1)} s; held ${(before / MiB).toFixed(0)} to ${(held / MiB).toFixed(0)} MiB, ${(held / triangles).toFixed(0)} B a triangle`);
+    expect(held / triangles).toBeLessThan(splitterDefaults.memory.bytesPerTriangle.lighten);
+    const now = await api.inks([part.key], 6);
+    console.log(JSON.stringify([was, now].map((l) => l!.map((i) => [i.hex, Object.values(i.parts)[0]!.toFixed(4)]))));
+    expect(now!.map((i) => i.hex)).toEqual(was!.map((i) => i.hex));
+    const { groups = [] } = await api.byColour(part.key, 6);
+    const made = await api.cutOut(part.key, groups.slice(1).map((g) => g.object), null, 6, clean, true);
+    expect(made.parts.length).toBeGreaterThanOrEqual(4);
+    console.log(`split by colour after it: ${made.parts.length} parts, held ${((await api.memory()) / MiB).toFixed(0)} MiB`);
+  }, 1_800_000);
 });

@@ -37,3 +37,4 @@ export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';
 export { enhance, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
+export { lighten, type Lightened, type LightenSizes, type Paint } from './lighten';

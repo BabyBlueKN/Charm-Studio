@@ -30,8 +30,8 @@ const PNG = (() => {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', size), chunk('IDAT', deflateSync(Buffer.from([0, 220, 20, 20, 20, 40, 220]))), chunk('IEND', Buffer.alloc(0))]);
 })();
 /** A standing ring, 50 units wide, with a picture on it. Lying on its side in the file when `tipped`. */
-function ringGlb(): Buffer {
-  const m = ring(), n = m.positions.length / 3, pos = new Float32Array(m.positions.length), uv = new Float32Array(2 * n);
+function ringGlb(m = ring()): Buffer {
+  const n = m.positions.length / 3, pos = new Float32Array(m.positions.length), uv = new Float32Array(2 * n);
   // GLB has y up: the ring stands in the x-y plane.
   for (let v = 0; v < n; v++) {
     pos.set([m.positions[3 * v]!, m.positions[3 * v + 2]!, -m.positions[3 * v + 1]!], 3 * v);
@@ -1662,6 +1662,49 @@ test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', a
   await fits(page);
   await page.getByTestId('undo').click();
   await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
+});
+
+test('Make lighter: fewer triangles before a cut, its picture kept, the same again when opened again, and greyed out once cut (CX-45d)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, 'light');
+  const m = ring(20, 5, 300, 150), n = (v: number): string => v.toLocaleString('en'), before = m.indices.length / 3;
+  await open(page, 'dense.glb', ringGlb(m));
+  const section = page.getByRole('group', { name: 'Make lighter' }), go = page.getByTestId('lighter-go'), done = page.getByTestId('lighter-done');
+  await expect(section).toContainText(`has ${n(before)} triangles now`);
+  const colours = (): Promise<number[][]> => Promise.all([colourAt(page, 0.335, 0.5), colourAt(page, 0.665, 0.5)]);
+  await go.click();
+  await expect(done).toContainText(`Made lighter: ${n(before)} triangles became`, { timeout: 60_000 });
+  await expect(done).toContainText(/The surface moved 0\.0[012]\d mm at most, as measured\./);
+  await expect(section).not.toContainText(`has ${n(before)} triangles now`);
+  const said = (await done.textContent())!, after = Number(/became ([\d,]+)/.exec(said)![1]!.replaceAll(',', ''));
+  expect(after).toBeLessThan(0.7 * before);
+  await shot(page, 'lighter');
+  await fits(page);
+  // Red on one side and blue on the other, as its picture says.
+  const both = await colours(), red = both.filter(([r, , b]) => r! > b! + 40), blue = both.filter(([r, , b]) => b! > r! + 40);
+  expect([red.length, blue.length], JSON.stringify(both)).toEqual([1, 1]);
+  // Opened again it is made again exactly so, or it would be refused with a problem.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(done).toHaveText(said, { timeout: 60_000 });
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  // Only once, as the surface would move further each time.
+  await expect(go).toBeDisabled();
+  await expect(page.getByTestId('lighter-why')).toContainText('made lighter once');
+  await page.getByTestId('undo').click();
+  await expect(section).toContainText(`has ${n(before)} triangles now`);
+  await expect(done).toHaveCount(0);
+  await expect(go).toBeEnabled();
+  // Cut, it is greyed out with the reason; undone, it is there again.
+  await page.getByTestId('model-cut-side').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await expect(go).toBeDisabled();
+  await expect(page.getByTestId('lighter-why')).toContainText('already cut');
+  await page.getByTestId('undo').click();
+  await expect(go).toBeEnabled();
 });
 
 test('Divide in two: a line drawn across a part cuts it there, and it is one step to undo (CX-36)', async ({ page }) => {

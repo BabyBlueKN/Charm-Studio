@@ -1,0 +1,141 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { checkMesh, connect, cutColours, engineBytes, lighten, likeOf, loadEngine, paletteOf, volume, type Engine, type LightenSizes, type Paint, type TriMesh } from '../src/index';
+import type { Local } from '../src/cut';
+import { overlapping } from '../src/cleanSplit';
+import { edges, triangleArea } from '../src/topology';
+import { TriTree } from '../src/tree';
+import { packChoice } from '../src/choice';
+import { box, join, ring, sphere } from './shapes';
+
+const sizes: LightenSizes = { moveMm: 0.02, colour: 10, mostLeft: 0.95 };
+type RGB = [number, number, number];
+const RED: RGB = [220, 30, 30], BLUE: RGB = [40, 60, 200], WHITE: RGB = [240, 240, 240];
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+
+const middle = ({ positions: p, indices: x }: TriMesh, t: number): RGB => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as RGB;
+const paint = (m: Local, look: (at: RGB, t: number) => RGB): Paint => ({ rgb: Uint8Array.from({ length: m.source.length }, (_, t) => t).reduce((out, _, t) => { out.set(look(middle(m, t), t), 3 * t); return out; }, new Uint8Array(3 * m.source.length)) });
+/** The colour of each triangle afterwards, from the triangle of the model it is shown as. */
+const after = (m: Local, rgb: Uint8Array): Uint8Array => { const out = new Uint8Array(3 * m.source.length); m.source.forEach((s, t) => { const f = Math.max(s, likeOf(s)); out.set(rgb.subarray(3 * f, 3 * f + 3), 3 * t); }); return out; };
+const areaOf = (m: Local, rgb: Uint8Array, c: RGB): number => { let a = 0; for (let t = 0; t < m.source.length; t++) if (c.every((v, k) => rgb[3 * t + k] === v)) a += triangleArea(m.positions, m.indices, t); return a; };
+/** The farthest any point of `a` is from `b`. */
+const off = (a: TriMesh, b: TriMesh): number => { const tree = new TriTree(b.positions, b.indices); let far = 0; for (let i = 0; i < a.positions.length; i += 3) far = Math.max(far, tree.nearest(a.positions[i]!, a.positions[i + 1]!, a.positions[i + 2]!)); return far; };
+/** A box with each face in `n` by `n` squares. */
+function fineBox(w: number, n: number): Local {
+  const p: number[] = [], x: number[] = [];
+  for (let axis = 0; axis < 3; axis++) for (const side of [0, 1]) {
+    const o = p.length / 3, u = (axis + 1) % 3, v = (axis + 2) % 3;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const q = [0, 0, 0]; q[axis] = side * w; q[u] = (i * w) / n; q[v] = (j * w) / n; p.push(...q); }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = o + i * (n + 1) + j, b = a + n + 1; x.push(...(side ? [a, b, b + 1, a, b + 1, a + 1] : [a, b + 1, b, a, a + 1, b + 1])); }
+  }
+  return connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) });
+}
+
+describe('Make lighter', () => {
+  it('gives a dense ball far fewer triangles, moves it no more than allowed and says how far', () => {
+    const m = connect(sphere(30, 160)), r = lighten(engine, m, null, sizes), l = r.mesh!;
+    expect(r.before).toBe(m.source.length);
+    expect(r.after).toBe(l.source.length);
+    expect(r.after).toBeLessThan(0.5 * r.before);
+    expect(r.movedMm).toBeGreaterThan(0);
+    expect(r.movedMm).toBeLessThanOrEqual(0.02);
+    expect(Math.max(off(m, l), off(l, m))).toBeLessThanOrEqual(r.movedMm + 1e-6);
+    expect(checkMesh(engine, l)).toMatchObject({ ready: true, issues: [] });
+    expect(Math.abs(volume(l) / volume(m) - 1)).toBeLessThan(0.002);
+  });
+
+  it('keeps sharp edges and corners exactly: a box of 9,600 triangles becomes one of a few', () => {
+    const m = fineBox(20, 28), r = lighten(engine, m, null, sizes), l = r.mesh!;
+    expect(r.after).toBeLessThan(60);
+    expect(r.movedMm).toBeLessThan(1e-5);
+    expect(volume(l)).toBeCloseTo(8000, 2);
+    for (const x of [0, 20]) for (const y of [0, 20]) for (const z of [0, 20]) expect([...Array(l.positions.length / 3).keys()].some((i) => l.positions[3 * i] === x && l.positions[3 * i + 1] === y && l.positions[3 * i + 2] === z)).toBe(true);
+  });
+
+  it('keeps the border between two colours where it is, and both colours', () => {
+    const m = connect(sphere(30, 160)), wave = ([x, y, z]: RGB): RGB => (z > 6 * Math.sin(4 * Math.atan2(y, x)) ? RED : BLUE), p = paint(m, wave), r = lighten(engine, m, p, sizes), l = r.mesh!, rgb = after(l, p.rgb);
+    expect(r.after).toBeLessThan(0.7 * r.before);
+    for (const c of [RED, BLUE]) expect(Math.abs(areaOf(l, rgb, c) / areaOf(m, p.rgb, c) - 1)).toBeLessThan(0.005);
+    // The line where the colours meet stays: each point of the new one lies on the old one, as nearly as the surface may move.
+    const border = (n: Local, look: Uint8Array): TriMesh => { const x: number[] = [], seen = new Map<string, number>(); n.indices.forEach((v, i) => { const w = n.indices[i - (i % 3) + ((i + 1) % 3)]!, t = Math.floor(i / 3), key = [v, w].sort((q, k) => q - k).join(), o = seen.get(key); if (o === undefined) seen.set(key, t); else if (look[3 * o] !== look[3 * t]) x.push(v, w, w); }); return { positions: n.positions, indices: Uint32Array.from(x) }; };
+    const old = border(m, p.rgb), now = border(l, rgb), points = Float32Array.from([...now.indices].flatMap((v) => [...l.positions.subarray(3 * v, 3 * v + 3)]));
+    expect(now.indices.length).toBeGreaterThan(60);
+    expect(off({ positions: points, indices: now.indices }, old)).toBeLessThanOrEqual(r.movedMm + 1e-6);
+    expect(r.movedMm).toBeLessThanOrEqual(0.02);
+  });
+
+  it('leaves a triangle with several colours painted on it as it is', () => {
+    const m = fineBox(20, 10), keep = new Uint8Array(m.source.length), chosen = [3, 50, 51, 200];
+    for (const t of chosen) keep[t] = 1;
+    const r = lighten(engine, m, { ...paint(m, () => WHITE), keep }, sizes), l = r.mesh!;
+    expect(r.after).toBeLessThan(0.3 * r.before);
+    for (const t of chosen) expect([...l.source]).toContain(m.source[t]);
+    // On a round surface too, where the points around it are placed anew.
+    const ball = connect(sphere(30, 160)), some = ball.source.map((_, t) => (middle(ball, t)[2] > 25 && middle(ball, t)[2] < 28 ? 1 : 0)), b = lighten(engine, ball, { ...paint(ball, () => WHITE), keep: Uint8Array.from(some) }, sizes);
+    expect(b.after).toBeLessThan(0.6 * b.before);
+    const left = new Set(b.mesh!.source), kept = [...some.keys()].filter((t) => some[t]);
+    expect(kept.length).toBeGreaterThan(1000);
+    expect(kept.filter((t) => !left.has(ball.source[t]!))).toEqual([]);
+  });
+
+  // CX-35b, review 2: a speck could come back as a large patch.
+  it('keeps a speck a speck: it neither goes nor becomes the colour of the surface around it', () => {
+    const m = fineBox(40, 40), speck = 1234, near = [2, 3], p = paint(m, (_, t) => (t === speck ? RED : near.includes(t) ? [225, 240, 215] : WHITE)), r = lighten(engine, m, p, sizes), l = r.mesh!, rgb = after(l, p.rgb);
+    expect(r.after).toBeLessThan(0.1 * r.before);
+    expect(areaOf(l, rgb, RED)).toBeCloseTo(triangleArea(m.positions, m.indices, speck), 5);
+    // Counted as a palette of 12 does, which drops so small a colour, nothing else changed either.
+    const share = (n: Local, look: Uint8Array): number[] => paletteOf(n, look, 12).colours.map((c) => c.share);
+    expect(share(l, rgb)).toHaveLength(share(m, p.rgb).length);
+  });
+
+  // CX-35b, review 2: simplified bodies could overlap when put back together.
+  it('keeps shells that touch from reaching into each other, and parts cut by colour afterwards fit', () => {
+    // A ball in a socket: the inside of the outer shell is the ball's own surface, turned over.
+    const n = 120, inner = sphere(15, n), outer = sphere(20, n), wall: TriMesh = { positions: inner.positions, indices: inner.indices.map((_, i, x) => x[i - (i % 3) + [0, 2, 1][i % 3]!]!) };
+    const m = connect(join(inner, outer, wall));
+    const own: Local = edges(m.indices).shells === 3 ? m : { ...join(inner, outer, wall), source: Int32Array.from({ length: m.source.length }, (_, t) => t) };
+    expect(edges(own.indices).shells).toBe(3);
+    const r = lighten(engine, own, null, sizes), l = r.mesh!;
+    expect(r.after).toBeLessThan(0.85 * r.before); // the outside only
+    const e = edges(l.indices), shell = (keep: (s: number) => boolean): Local => connect({ positions: l.positions, indices: Uint32Array.from([...l.source.keys()].filter((t) => keep(e.shell[t]!)).flatMap((t) => [...l.indices.subarray(3 * t, 3 * t + 3)])) });
+    // Largest first: the outside, the ball, and the inside of the socket, which is the ball's surface turned over.
+    const size = [0, 1, 2].map((s) => volume(shell((o) => o === s))), order = [0, 1, 2].sort((a, c) => size[c]! - size[a]!), [skin, ball, hollow] = order as [number, number, number];
+    expect(size[ball]! + size[hollow]!).toBeCloseTo(0, 3);
+    expect(overlapping(engine, own, [shell((s) => s === ball), shell((s) => s === skin || s === hollow)])).toBe(false);
+
+    const b = connect(sphere(30, 100)), p = paint(b, ([x, , z]) => (z > 18 ? RED : x > 20 ? WHITE : BLUE)), k = lighten(engine, b, p, sizes).mesh!, rgb = after(k, p.rgb);
+    const mask = (c: RGB): string => packChoice(k, Uint8Array.from(k.source, (_, t) => (c.every((v, i) => rgb[3 * t + i] === v) ? 1 : 0)));
+    const parts = cutColours(engine, k, [mask(RED), mask(WHITE)]);
+    expect(parts).toHaveLength(3);
+    expect(overlapping(engine, k, parts.map((q) => q.mesh))).toBe(false);
+    expect(parts.reduce((v, q) => v + volume(q.mesh), 0)).toBeCloseTo(volume(k), 1);
+  });
+
+  // CX-35b, review 2: a step could replay onto other triangles when the paint could not be read.
+  it('gives exactly the same again, and tells when it is not the same', () => {
+    const m = connect(ring(20, 6, 400, 160)), p = paint(m, ([x]) => (x > 0 ? RED : BLUE)), a = lighten(engine, m, p, sizes), saved = { ...sizes, toleranceMm: a.toleranceMm }, b = lighten(engine, m, p, saved);
+    expect(b.mesh).toEqual(a.mesh);
+    expect(b.print).toBe(a.print);
+    expect(a.print).toMatch(/^[0-9a-f]{16}$/);
+    expect(lighten(engine, m, null, saved).print).not.toBe(a.print); // the paint not read
+    expect(lighten(engine, m, paint(m, ([x]) => (x > 1 ? RED : BLUE)), saved).print).not.toBe(a.print);
+  });
+
+  it('keeps thin walls apart, and gives nothing rather than less than it was', () => {
+    // Two boxes nearer each other than the surface may move, and one with nothing to take away.
+    const pair = connect(join(fineBox(10, 12), { ...fineBox(10, 12), positions: fineBox(10, 12).positions.map((v, i) => (i % 3 ? v : v + 10.01)) })), r = lighten(engine, pair, null, sizes);
+    expect(edges(r.mesh!.indices).shells).toBe(2);
+    expect(checkMesh(engine, r.mesh!).issues).toEqual([]);
+    expect(lighten(engine, connect(box(10, 10, 10)), null, sizes)).toMatchObject({ mesh: null, reason: 'nothing', before: 12 });
+    // An open model is not taken.
+    const open = connect(box(10, 10, 10));
+    expect(lighten(engine, { ...open, indices: open.indices.slice(3), source: open.source.slice(1) }, null, sizes)).toMatchObject({ mesh: null, reason: 'unsafe' });
+  });
+
+  it('takes a ball of 320,000 triangles in seconds', () => {
+    const m = connect(sphere(40, 283)), p = paint(m, ([, , z]) => (z > 10 ? RED : BLUE)), held = engineBytes(engine), start = performance.now(), r = lighten(engine, m, p, sizes), ms = performance.now() - start;
+    console.log(`lighten ${r.before} -> ${r.after}, moved ${r.movedMm.toFixed(4)} mm, ${ms.toFixed(0)} ms, library ${(held / 2 ** 20).toFixed(0)} -> ${(engineBytes(engine) / 2 ** 20).toFixed(0)} MiB`);
+    expect(r.after).toBeLessThan(0.15 * r.before);
+    expect(ms).toBeLessThan(40_000);
+  });
+});
