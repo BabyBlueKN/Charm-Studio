@@ -70,6 +70,12 @@ Owner rule: a recessed channel is always deeper than the male end that goes into
 - Which way the figure faces comes from its eyes (a pair of small areas side by side in the upper half, facing the same way), else from its shape (`findLimbs`). Left and right of limbs, eyes and mouth are named as the figure sees them, in `apps/web/src/split/figure.ts`.
 - The plan view on each click: neighbours and the unpacked choices are kept per part, the arrays are typed, and the edit is laid on once. Moved to `apps/web/src/split/planShape.ts`.
 
+### Pegs across the floor of a deeper recess, 2026-12-21
+
+- From peg layout 2, parts whose cut faces lie within the end gap count as joined where one lies across from the other. A limb or a shell in its recess gets its large peg back: the peg sits midway between the two floors, is longer by the gap (`Peg.apartMm`), and goes as deep into each part from its own floor.
+- An eye or a mouth in its tapered seat takes no peg (owner's Squirtle spec), unless one is asked for by hand.
+- The joint list shows the depth into each part, not counting the gap.
+
 ## Test results
 
 ### Seams in the model's lines, big pegs, inlays (2026-12-21, Windows)
@@ -236,3 +242,9 @@ Measured on the private turtle figure at 150 mm (393 778 triangles), cut for rea
 - Names: a head with two eyes and a mouth, facing −y, +x, +y and a slant: the front is found within 10° from the eyes, and the eyes, mouth, left arm and right leg are named right every time; no front without a pair (`figure.test.ts`, 5 passed).
 - Plan view at 401,408 triangles, 9 parts: 697 ms the first time, 68 ms a click (was 820 to 1,021 ms a click, measured on the old code on the same sheet). The test allows 750 ms (`planShape.test.ts`).
 - Not run here: the app on a real figure after these changes.
+
+### Pegs across the floor of a deeper recess, 2026-12-21 (Windows, headless)
+
+- Limb post on a trunk: 620.9 mm², one 16 mm peg, 12 mm into each part, as with an exact fit (length 24.4 with 0.4 mm apart). At ca966634 it had none (33.9 mm², no room).
+- Eye inlay: seated, no peg, parts unchanged; by hand one 3 mm peg that leaves the eye's face whole.
+- `pegs`, `inlay`, `curveCut`, `seat`, `cleanSplit`: 66 passed; `hollow`, `object`: 24 passed. No test left marked to fail.
