@@ -875,20 +875,14 @@ export class PartsView {
     cancelAnimationFrame(this.tipping);
     this.stopHover();
     this.renderer.domElement.focus({ preventScroll: true });
-    // A right-click takes it away, in `onMenu`: here only the view is kept from moving.
+    // A right-click takes it away when it is let go, in `onUp`: here only the view is kept from moving.
     if (e.button !== 0 || e.ctrlKey) return void (this.pressed = { index: i, at });
     this.renderer.domElement.setPointerCapture(e.pointerId);
     this.dragging = { index: i, at, moved: false, pointer: e.pointerId, wait: 0 };
     this.renderer.domElement.style.cursor = 'grabbing';
   };
-  private readonly onMenu = (e: MouseEvent): void => {
-    // Only a click on the dot: not the end of moving the view that happens to be over one, nor a finger held still, which starts a drag.
-    const on = this.pressed, at = this.place(e as PointerEvent);
-    this.pressed = null;
-    if (!this.dotting || !on) return;
-    e.preventDefault();
-    if (!this.dragging && Math.hypot(at[0] - on.at[0], at[1] - on.at[1]) <= 4 && this.dotAt(at, false) === on.index) this.events.onDot?.(on.index, 'remove');
-  };
+  /** Only no menu of the browser: it is asked for when the button is let go on Windows, but when it is pressed on macOS and Linux, so nothing is done with it. */
+  private readonly onMenu = (e: MouseEvent): void => { if (this.dotting) e.preventDefault(); };
   private readonly onLost = (e: PointerEvent): void => { if (e.pointerId === this.dragging?.pointer) this.endDrag(); };
   /** Tells where a dragged dot goes: the part under the pointer, as a ray. Off the part, it stays where it was. */
   private dragTo(index: number, at: Px | null, done: boolean): void {
@@ -1005,8 +999,13 @@ export class PartsView {
       if (!drag.moved) this.events.onDot?.(drag.index, 'choose');
       return;
     }
-    const from = this.down, to = this.place(e);
-    this.down = null;
+    const from = this.down, to = this.place(e), on = this.pressed;
+    this.down = this.pressed = null;
+    // A right-click on a dot (or Ctrl and a click): only when it was pressed and let go on the same one.
+    if (on) {
+      if (this.dotting && Math.hypot(to[0] - on.at[0], to[1] - on.at[1]) <= 4 && this.dotAt(to, false) === on.index) this.events.onDot?.(on.index, 'remove');
+      return;
+    }
     if (!from) return;
     const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
     if (this.loop) {
