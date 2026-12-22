@@ -193,10 +193,13 @@ export const splitterDefaults = {
    * more), what lies beyond is the limb's root and comes off with it, as a foot: what lies inside `rootPoints` points round the root,
    * `rootOutMm` outside its skin, so that no skin of the root is left behind. The foot ends at the plane
    * through the line where the root's colour ends, `rootLift` of the root's size beyond it (1 mm for that turtle's root at 150 mm; as much again and its shell could no longer be cut along its rim): there the root lies against what it grew out of, and what
-   * is cut along that line afterwards (a shell along its rim) has to find it whole. The flat floor of such a later cut has to stay
-   * whole as well: the pocket round the foot (`curveCut.footGapMm`) ends `rootClearMm` before it. NOT TESTED in print.
+   * is cut along that line afterwards (a shell along its rim) has to find it whole. The foot takes the root, not its neighbours:
+   * where skin of another colour, `rootOtherMm2` or more of one colour, lies inside what the points span, the foot ends at a plane
+   * before that skin when that costs at most `rootSpare` of the root's own skin; at most `rootPlanes` such planes. (On that turtle
+   * one plane, before the yellow of the belly; a plane before the white rim over the root would cost 27 % of the root, and the
+   * foot would no longer come off: the tail still takes 86 mm2 of the rim with it at 150 mm.) NOT TESTED in print.
    */
-  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootClearMm: 0.1 },
+  limbEdge: { reach: 3, leastColourShare: 0.6, tailColourShare: 0.35, mostStub: 1, farther: 0.5, rootMost: 0.5, rootPoints: 96, rootOutMm: 0.3, rootLift: 0.033, rootOtherMm2: 15, rootSpare: 0.08, rootPlanes: 6 },
   /**
    * A seam drawn by hand, dot by dot (Draw dots): points `stepMm` apart, made smoother `rounds` times; a groove at least `grooveDeg`
    * sharp costs only 1 - `groove` of the way to follow, and a dot put down within `snapMm` of one moves into it. A closed seam lying

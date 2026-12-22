@@ -57,8 +57,10 @@ export interface LimbLoopSizes extends LimbEdgeSizes {
   rootOutMm: number;
   /** The foot ends at the plane through the line where the root's colour ends, this far beyond it: a share of the root's size (the side of a square with as much skin). */
   rootLift: number;
-  /** The pocket round a foot ends this far before the flat floor of a part cut after it, mm. */
-  rootClearMm: number;
+  /** Skin of another colour inside the foot, of this much or more, mm2, is left out by a plane before it, when that costs at most `rootSpare` of the root's own skin; at most `rootPlanes` planes. */
+  rootOtherMm2: number;
+  rootSpare: number;
+  rootPlanes: number;
 }
 
 export interface LimbLoop {
@@ -126,7 +128,7 @@ export function footAbove(points: readonly Vec3[], normal: Vec3, atMm: number): 
  * The root of a limb beyond its edge: what its colour goes on for there, when that is little, and points round it: the root lies
  * inside what they span. Null when the colour goes on over the body.
  */
-function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8Array, sizes: Pick<LimbLoopSizes, 'rootMost' | 'rootPoints' | 'rootOutMm' | 'rootLift'>, near: Int32Array): { triangles: Uint8Array; areaMm2: number; points: Vec3[] } | null {
+function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8Array, sizes: Pick<LimbLoopSizes, 'rootMost' | 'rootPoints' | 'rootOutMm' | 'rootLift' | 'rootPlanes' | 'rootOtherMm2' | 'rootSpare'>, near: Int32Array): { triangles: Uint8Array; areaMm2: number; points: Vec3[] } | null {
   const { positions: p, indices: x } = mesh, n = x.length / 3, by = new Map<number, number>();
   let limbMm2 = 0;
   for (let t = 0; t < n; t++) if (limb[t]) { const a = triangleArea(p, x, t); limbMm2 += a; if (paint[t] !== 255) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + a); }
@@ -176,7 +178,46 @@ function rootOf(mesh: TriMesh, paint: Uint8Array, limb: Uint8Array, taken: Uint8
   for (const t of todo) for (let k = 0; k < 3; k++) { const v = 3 * x[3 * t + k]!; sum += ((p[v]! - plane.point[0]) * plane.normal[0] + (p[v + 1]! - plane.point[1]) * plane.normal[1] + (p[v + 2]! - plane.point[2]) * plane.normal[2]) * triangleArea(p, x, t); }
   // The side the root lies on.
   const side = (sum > 0 ? plane.normal : plane.normal.map((v) => -v)) as Vec3, cut = footAbove(points, side, side[0] * plane.point[0] + side[1] * plane.point[1] + side[2] * plane.point[2] - sizes.rootLift * Math.sqrt(areaMm2));
-  return cut && { triangles, areaMm2, points: cut };
+  if (!cut) return null;
+  // The foot takes the root, not its neighbours: where skin of another colour lies inside what the points span (the rim of the shell
+  // over the root), the foot ends at a plane before that skin, as long as that costs little of the root's own skin.
+  const ways: Vec3[] = Array.from({ length: count }, (_, i): Vec3 => { const z = 1 - (2 * i + 1) / count, r = Math.sqrt(1 - z * z); return [r * Math.cos(golden * i), r * Math.sin(golden * i), z]; });
+  const mid = (t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3, at = (q: Vec3, d: Vec3): number => q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
+  const middle: Vec3 = [0, 0, 0];
+  for (const t of todo) { const c = mid(t), a = triangleArea(p, x, t) / areaMm2; for (let k = 0; k < 3; k++) middle[k]! += a * c[k]!; }
+  // Skin near the root that is not the limb's: only that can lie inside.
+  let reach = 0;
+  for (const q of cut) reach = Math.max(reach, Math.hypot(q[0] - middle[0], q[1] - middle[1], q[2] - middle[2]));
+  const others: number[] = [];
+  for (let t = 0; t < n; t++) if (!triangles[t] && !taken[t] && paint[t] !== 255) { const c = mid(t); if (Math.hypot(c[0] - middle[0], c[1] - middle[1], c[2] - middle[2]) <= reach) others.push(t); }
+  let foot = cut;
+  const tried = new Set<number>();
+  for (let pass = 0; pass < sizes.rootPlanes; pass++) {
+    const most = ways.map((d) => Math.max(...foot.map((q) => at(q, d)))), inside = (c: Vec3): boolean => ways.every((d, i) => at(c, d) <= most[i]!);
+    const groups = new Map<number, { area: number; sum: Vec3; list: number[] }>();
+    for (const t of others) {
+      if (tried.has(paint[t]!)) continue;
+      const c = mid(t);
+      if (!inside(c)) continue;
+      const a = triangleArea(p, x, t), g = groups.get(paint[t]!) ?? { area: 0, sum: [0, 0, 0] as Vec3, list: [] };
+      g.area += a; g.list.push(t);
+      for (let k = 0; k < 3; k++) g.sum[k]! += a * c[k]!;
+      groups.set(paint[t]!, g);
+    }
+    const [key, group] = [...groups].sort((a, b) => b[1].area - a[1].area)[0] ?? [];
+    if (key === undefined || !group || group.area < sizes.rootOtherMm2) break;
+    tried.add(key);
+    const to: Vec3 = [group.sum[0] / group.area - middle[0], group.sum[1] / group.area - middle[1], group.sum[2] / group.area - middle[2]], l = Math.hypot(...to);
+    if (!(l > 1e-6)) continue;
+    const d: Vec3 = [to[0] / l, to[1] / l, to[2] / l], stop = Math.min(...group.list.map((t) => Math.min(...[0, 1, 2].map((k) => { const v = 3 * x[3 * t + k]!; return p[v]! * d[0] + p[v + 1]! * d[1] + p[v + 2]! * d[2]; }))));
+    let lost = 0;
+    for (const t of todo) if (at(mid(t), d) > stop) lost += triangleArea(p, x, t);
+    if (lost > sizes.rootSpare * areaMm2) continue;
+    const less = footAbove(foot, d.map((v) => -v) as Vec3, -stop);
+    if (!less) break;
+    foot = less;
+  }
+  return { triangles, areaMm2, points: foot };
 }
 
 export interface LimbEdge {

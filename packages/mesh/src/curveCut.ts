@@ -132,6 +132,7 @@ export interface CurveCut {
   plane: Plane;
   /** What points down to the plate when the piece stands on its floor. */
   down: Vec3;
+  /** The flat floor of the piece: with a foot, what is left of it beside the foot. */
   floorMm2: number;
   /** How far the floor lies below the highest point of the loop, mm. */
   depthMm: number;
@@ -621,6 +622,6 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     const rest = concat([recess, ...others]);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: footMm3 > 0 ? left(best.taken, tool).floorMm2 : tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
   });
 }

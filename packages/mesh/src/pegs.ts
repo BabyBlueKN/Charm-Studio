@@ -115,8 +115,20 @@ const BESIDE = 0.3;
  */
 const WALLED = 0.2;
 
+/**
+ * A piece cut along a loop may take a foot with it, a root beside its plug, that only hangs in a pocket of the other part: with more
+ * room all round than pegs are looked for across. The pocket is no part of the joint, but where the foot leaves the plug the ring of
+ * slanted walls round the flat floor is open, and what is left of it leans the face to one side. So in a joint with such a pocket,
+ * cut faces of the two parts that lie across from each other further apart than they meet, up to `reach` times as far, and of at
+ * least `share` of the face they meet in and `mm2`, the pegs stand square to the flat floor that lies apart: the way the piece comes off. A
+ * floor is what looks the way of the whole face to within `flat`, and it is at least `floor` of the face. Joints without such a
+ * pocket and floor are as they were; so are those of less than `leastMm2`, where three parts meet in a corner and the faces of the
+ * third lie about as far.
+ */
+const POCKET = { reach: 2, share: 0.15, mm2: 30, flat: 0.95, exact: 0.9999, floor: 0.1, leastMm2: 40 };
+
 interface Spot { at: Vec3; normal: Vec3; area: number; /** How much of it lies across from the other part with room between. */ far?: number }
-interface Face { spots: Spot[]; area: number; way: Vec3; centre: Vec3; /** 1 when all of it faces one way. */ flat: number; /** Upright walls of a recess beside it, with room between, that are no part of it, mm². */ walls: number }
+interface Face { spots: Spot[]; area: number; way: Vec3; /** The way its flat floor looks, where it lies apart from the other part; null without one of some size. */ floor: Vec3 | null; centre: Vec3; /** 1 when all of it faces one way. */ flat: number; /** Upright walls of a recess beside it, with room between, that are no part of it, mm². */ walls: number }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
@@ -127,7 +139,7 @@ const unit = (a: Vec3): Vec3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-interface Contact { parts: [number, number]; faces: Face[]; area: number }
+interface Contact { parts: [number, number]; faces: Face[]; area: number; /** Cut faces across from each other beyond where they meet: the pocket of a foot, mm². */ pocket: number }
 interface Placed { contact: Contact; way: Vec3; pegs: Peg[] }
 
 /** Where parts were one before they were cut, the largest first. */
@@ -138,8 +150,8 @@ function contactsOf(parts: readonly Local[], touchMm = TOUCH_MM): { contacts: Co
   const contacts: Contact[] = [];
   for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
     if (!cut[a]!.length || !cut[b]!.length || [0, 1, 2].some((k) => box[a]![k]! > box[b]![k + 3]! + touchMm || box[b]![k]! > box[a]![k + 3]! + touchMm)) continue;
-    const faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!, touchMm), area = faces.reduce((s, f) => s + f.area, 0);
-    if (area >= LEAST_MM2) contacts.push({ parts: [a, b], faces, area });
+    const beyond = { mm2: 0 }, faces = facesOf(parts[a]!, cut[a]!, tree(b), box[b]!, touchMm, beyond), area = faces.reduce((s, f) => s + f.area, 0);
+    if (area >= LEAST_MM2) contacts.push({ parts: [a, b], faces, area, pocket: beyond.mm2 });
   }
   contacts.sort((a, b) => b.area - a.area);
   return { contacts, tree };
@@ -176,9 +188,11 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
     };
     const holes = parts.map((): { peg: Peg; solid: Manifold }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i);
     const joints = contacts.map((contact): PegJoint => {
-      const { parts: [a, b], faces, area } = contact, main = faces[0]!, joint: PegJoint = { parts: [a, b], centre: main.centre, areaMm2: area, pegs: [], why: null };
+      const { parts: [a, b], faces, area } = contact, top = faces[0]!, joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
       if (over?.mode === 'off') return { ...joint, why: 'off' };
+      // Beside a foot in its pocket, the way is that of the flat floor (see `POCKET`).
+      const main = area >= POCKET.leastMm2 && contact.pocket >= Math.max(POCKET.share * area, POCKET.mm2) && top.floor ? { ...top, way: top.floor } : top;
       if (!forced && (seated.includes(a) || seated.includes(b) || faces.reduce((s, f) => s + f.walls, 0) > WALLED * area)) return { ...joint, why: 'seated' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
@@ -438,7 +452,9 @@ function boxOf({ positions: p }: TriMesh, x: Uint32Array): number[] {
 }
 
 /** Where a part lies against another one: points all over the faces they share, and which of them hang together. Largest first. */
-function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box: number[], touchMm = TOUCH_MM): Face[] {
+function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box: number[], touchMm = TOUCH_MM, beyond: { mm2: number } | null = null): Face[] {
+  // Only where faces count as meeting across a room (layout 2) there can be a pocket beyond it.
+  const further = beyond && touchMm > TOUCH_MM ? POCKET.reach * touchMm : 0;
   const corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const tris: { a: Vec3; u: Vec3; v: Vec3; normal: Vec3; area: number }[] = [];
   let all = 0;
@@ -457,7 +473,10 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
       // The middle of each of n × n equal pieces.
       const up = j & 1, at = along(along(a, u, (i + (up ? 2 : 1) / 3) / n), v, ((j >> 1) + (up ? 2 : 1) / 3) / n);
       const gap = across(other, at, normal, touchMm);
-      if (gap < 0) continue;
+      if (gap < 0) {
+        if (further && across(other, at, normal, further) > touchMm) beyond!.mm2 += share;
+        continue;
+      }
       const cell = at.map((q) => Math.floor(q / step)), key = cell.join(), had = cells.get(key), far = gap > 0 ? share : 0;
       if (had) {
         had.area += share;
@@ -488,9 +507,13 @@ function facesOf({ positions: p }: TriMesh, x: Uint32Array, other: TriTree, box:
     const walls = kept.length ? spots.reduce((s, q) => s + q.area, 0) - kept.reduce((s, q) => s + q.area, 0) : 0;
     if (kept.length) spots = kept;
     const area = spots.reduce((s, q) => s + q.area, 0), sum = spots.reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), centre = spots.reduce<Vec3>((s, q) => along(s, q.at, q.area / area), [0, 0, 0]);
-    const length = Math.hypot(...sum);
+    const length = Math.hypot(...sum), facing = unit(sum), apartOnes = spots.filter((q) => (q.far ?? 0) > 0.5 * q.area);
+    // The flat floor: what lies apart and looks the way of the whole face, about; then, of that, what looks its own way exactly (a
+    // spot at its edge has a little of the wall in it). Flat enough for its summed length to be its area.
+    const about = apartOnes.filter((q) => dot(unit(q.normal), facing) > POCKET.flat).reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), roughly = unit(about);
+    const exact = apartOnes.filter((q) => dot(unit(q.normal), roughly) > POCKET.exact).reduce<Vec3>((s, q) => along(s, q.normal, 1), [0, 0, 0]), level = Math.hypot(...exact) > 0.5 * Math.hypot(...about) ? exact : about;
     // As long as the face is flat: 1 for a plane, 0 for a ball.
-    faces.push({ area, centre, walls, flat: length / area, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
+    faces.push({ area, centre, walls, flat: length / area, way: length > 0.5 * area ? unit(sum) : [0, 0, 0], floor: Math.hypot(...level) >= POCKET.floor * area ? unit(level) : null, spots: spots.map(({ at, normal, area: s }) => ({ at, normal: unit(normal), area: s })) });
   }
   return faces.sort((a, b) => b.area - a.area);
 }

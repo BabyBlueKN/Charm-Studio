@@ -20,6 +20,18 @@
 - Outside the scope first given for this task, by the lead's rule for saved splits: `packages/mesh/src/cleanSplit.ts` (CLEANUP 5, `footsIn`), `apps/web/src/split/recipe.ts` and its test, three lines of `apps/web/src/split/model.ts` (the import of `loopStep`, the step that is kept, the step that is made again), and `loopCut` in `apps/web/src/split/worker.ts` (two more arguments).
 - NOT TESTED in print. The foot's pocket, the 0.1 mm of the body left between the pocket and the shell's floor, and the peg beside the foot are untried.
 
+### Split it for me: the tail's peg stands the way the tail comes off, and the foot spares its neighbours (CX-41, third pass)
+
+- Lead review of the second step: the tail's peg stood 19 degrees off the way the tail comes off, and the foot took a square bite out of the shell's white rim.
+- Why the peg leaned: `pegParts` takes a joint's direction from all the faces the two parts meet in, the flat floor and the slanted walls round it. Where the foot leaves the plug the ring of walls is open, and what is left of it leans the sum (the foot's own faces were not in it, except where the pocket was stopped before the shell's floor and the foot lay against the body there).
+- `pegParts` (layout 2 only) now sees the pocket of a foot: cut faces of the two parts across from each other further apart than they meet (over 0.45 mm, up to twice that), of at least 15 % of the joint's face and 30 mm2, on a face of at least 40 mm2 with a flat floor lying apart of at least 10 % of it. In such a joint the pegs stand square to that floor, which is the way the piece comes off. A joint without such a pocket is made as before; this is a rule on the geometry, as the pegs worker passes nothing else, so a joint without a foot that happened to have such faces would change too. None of the turtle's 11 other joints does, at three sizes.
+- The pocket is no longer stopped before the shell's floor: the plan gives no `footStop` (`cutAlongLoop` and the recipe still take one). `limbEdge.rootClearMm` is gone.
+- `limbLoop` ends the foot before skin of another colour that lies inside it (`limbEdge.rootOtherMm2` 15 mm2 of one colour or more) at a plane before that skin, when that costs at most `rootSpare` 8 % of the root's own skin, at most `rootPlanes` 6 planes. With the smaller foot the shell's rim cut passes without the stop.
+- `cutAlongLoop` reports as `floorMm2` the flat floor that is left beside a foot, not the tool's.
+- Only partly met: the white rim. A plane before the rim over the root would cost 21 to 27 % of the root's skin and the foot then no longer comes off with the tail, so the foot still takes a bite of the rim, narrower than before. Where the foot's outline crosses the skin its pocket shows as a gap of 0.5 mm; hiding that behind a ledge, and keeping the rim's skin whole over the foot, needs a cut of the foot's own outline and is not done here.
+- Outside the scope first given, by the lead's rule for this pass: `packages/mesh/src/pegs.ts`.
+- NOT TESTED in print.
+
 ## Test results
 
 ### 2026-12-21 · Tail cut where it enters the shell (CX-41) · Windows, Node 26
@@ -66,3 +78,23 @@
   - The tail's cut forced to fail at 150 mm: the tail is cut flat out along itself as before CX-41 (26 x 38 x 44 mm, face 728 mm2), the shell's rim cut still passes (4.1 %), and the shell keeps the root (blue 3 223 mm2). The split as a whole does not fail.
 - Dead ends, measured at 150 mm: a foot of all the root's hull, or ended 2 mm beyond the plane, goes through the shell's floor and the shell's rim cut is refused (it falls back to a flat cut); a foot ended at the shell's floor leaves a web behind it that it catches on, and is left out; a foot that lies in the rest without a pocket takes the peg into the foot; a pocket of the plug's 0.15 mm makes the joint count as seated, with no peg.
 - Not done: no run in the app or the browser (typechecked; the worker's calls were run by the script only); only one real model; no slicing, no print. Self-review only, not an independent review.
+
+### 2026-12-22 · Peg along the way of the cut, assembly sweep, foot sparing other colours (CX-41, third pass) · Windows, Node 26
+
+- `packages/mesh/test/tailEdge.test.ts`, now 15 tests (3 new, 1 changed):
+  - A block with a post and a root beside the post that leaves the plug through its wall (two sizes): one peg, along the way of the cut to 1e-9 (the pegs code of before leaned it 1.4 and 3.0 degrees, measured outside the tests); the piece with its peg in it, moved out along the peg in 120 steps of 0.25 mm, goes into less than 0.001 mm3 of the rest with its hole and pocket; moved 0.5 mm sideways it goes into more than 1 mm3.
+  - The same post cut off without a foot: face, middle, peg place, direction, side and sizes equal what the pegs code of commit f00b5623 gave (held to 4 decimals), with layout 2 and with layout 1.
+  - Two balls and a tail with a root, with a round patch of another colour on the side of the root: by default the patch stays inside the foot (leaving it out would cost too much of the root); with more to spare the foot ends before it (under 10 % of the patch inside); a patch under the least area is let be.
+  - Changed: with a foot through the floor, `floorMm2` is the floor less the foot's 36 mm2.
+- `npx tsc -p tsconfig.json --noEmit`: passes. `npx eslint packages/mesh packages/defaults apps/web/src/split`: passes.
+- `npx vitest run packages/mesh/test/{tailEdge,curveCut,edgeLoop,limbs,limbEdge,pegs,inlay}.test.ts apps/web/src/split`: 16 files, 15 pass and 1 skipped; 129 tests pass, 2 skipped (skipped: `worker.memory.test.ts`, which skips itself, from main).
+- Measured on the owner's Squirtle (private file) by the script outside the repository, the plan's cuts and `pegParts` as they are; not run in the app. Second step is commit 9938b370:
+  - Sweep, at 100, 150 and 200 mm: the finished tail with its peg fixed in it, moved out along the peg in steps of 0.25 mm over 80, 120 and 160 mm, against the shell and the body in place with their holes, each alone and the two joined: largest overlap 0.0000 mm3 at every size, also at rest. Moved sideways instead, for comparison: 87, 375 and 970 mm3.
+  - Peg between tail and shell: 100 mm 4 x 4 mm, 3.0 mm into each part; 150 mm 8 x 8 mm, 6.0 mm (second step 6 x 6 mm, 4.7 mm); 200 mm 11 x 11 mm, 8.3 mm. It stands 0.00 degrees off the way the tail comes off at all three (second step 19 degrees at 150 mm; with the smaller foot and the pegs code of before 8.2, 7.3 and 7.3 degrees).
+  - The 11 other joints of the turtle, at each of the three sizes: the same pegs, places and reasons as with the pegs code of before, to 3 decimals.
+  - 150 mm: foot 2.95 cm3 (second step 4.48); tail part 46.1 cm3, 26 x 84 x 44 mm; flat floor left 170 mm2 of the tool's 263 (second step 107); gates pass. Other colours on the tail 139 mm2 (second step 380): white 86, brown 27, dark lines 13, two more 13; target under 60 not met (the tail's plug alone, without any foot, carries 49). Yellow 0 (48). Blue on the shell 4 mm2 (target under 50: met); 143 mm2 of the root's blue stays on the body, blue on blue (second step 118).
+  - 150 mm, shell: rim cut passes without the stop, seam 1.0 % further than 1.5 mm from the rim; brown 13 637, white 5 909 mm2 (second step 13 566 and 5 867).
+  - 150 mm, support, estimated: tail its best way 378 mm3 touching 254 mm2 of skin that shows; shell 12 166 mm3 touching 709 mm2.
+  - 100 mm: foot 0.82 cm3, floor left 58 mm2, other colours on the tail 68 mm2 (white 42), blue on the shell 14 mm2, rim cut passes (0.7 %). 200 mm: foot 7.0 cm3, floor left 290 mm2, other colours on the tail 233 mm2 (white 145), blue on the shell 8 mm2, rim cut passes (5.2 %).
+- Dead ends, measured at 150 mm: the cheapest plane before the white rim, tried 96 ways, costs 185 mm2 of the root's 897 (by the middle of the white, 239); planes patch by patch cost 78 and 31 mm2 for the two white patches and the foot is then refused; letting a later cut's floor have a small hole where a pocket goes through it worked but would change how saved cuts are made again, and was taken out.
+- Not done: no run in the app or the browser; only one real model; the visible 0.5 mm gap round the foot's outline was not measured, it follows from the pocket; no slicing, no print. Self-review only.

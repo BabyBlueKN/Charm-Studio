@@ -933,10 +933,6 @@ const api = {
           // The body leans out over a part of the rim and the bead of the shell over the rest, so the cut goes on outward through the groove.
           const body = Uint8Array.from(rim, (v, t) => (v || gone[t] ? 0 : 1)), off = wayOffLoop(mesh, loop, body, cut.plane.normal.map((v) => -v) as Vec3, E);
           edges.set(cut.triangles, { loop: loop.points, way: off.way, offMm: loop.offMm, flat: cut.plane, rim: true });
-          // The flat floor between the shell and the body has to stay whole: the pocket round the foot of a limb cut before it (the
-          // root of a tail under the rim) ends before it.
-          const floor = Math.min(...loop.points.map((q) => q[0] * off.way[0] + q[1] * off.way[1] + q[2] * off.way[2])) - splitterDefaults.curveCut.marginMm + D.limbEdge.rootClearMm;
-          for (const edge of edges.values()) if (edge.foot) edge.footStop = { normal: off.way, point: off.way.map((v) => v * floor) as Vec3 };
         }
       }
       stands.set(cut.triangles, { standsMm3: cut.supportMm3, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });

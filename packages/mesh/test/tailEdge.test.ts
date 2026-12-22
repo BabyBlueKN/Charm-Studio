@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, findLimbs, footAbove, limbAtColour, limbLoop, loadEngine, neighboursOf, pegParts, smoothOutline, triangleArea, wayOffLoop, type CurveCut, type Engine, type Limb, type LimbLoop, type TriMesh, type Vec3 } from '../src/index';
+import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, findLimbs, footAbove, limbAtColour, limbLoop, loadEngine, neighboursOf, pegMesh, pegParts, smoothOutline, triangleArea, wayOffLoop, type CurveCut, type Engine, type Limb, type LimbLoop, type TriMesh, type Vec3 } from '../src/index';
 
 /** Distance fields, more than 0 inside. */
 type Field = (p: Vec3) => number;
@@ -284,6 +284,40 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     expect(its.foot).toBeNull();
   }, 120_000);
 
+  it('ends the foot before skin of another colour that lies inside it, when that costs little of the root, and not when it costs much', () => {
+    // A round patch of another colour on the side of the root: the root's own skin goes round it, so it lies inside what the root spans.
+    const { mesh, paint: plain } = rooted(engine), near = neighboursOf(mesh.indices, mesh.positions.length / 3), PATCH = 3, AT: Vec3 = [THICK, -6, 7];
+    const paint = Uint8Array.from(plain, (c, t) => (c === TAILC && apart(middle(mesh, t), AT) < 2.2 ? PATCH : c));
+    const patch = [...paint.keys()].filter((t) => paint[t] === PATCH), patchMm2 = patch.reduce((a, t) => a + triangleArea(mesh.positions, mesh.indices, t), 0);
+    expect(patchMm2).toBeGreaterThan(8);
+    const tail = findLimbs(mesh, { ...D.limbs, front: [0, -1, 0] }).find((l) => l.kind === 'tail')!;
+    /** How much of the patch lies inside what the points of a foot span, mm2. */
+    const within = (foot: Vec3[]): number => {
+      const hull = engine.Manifold.hull(foot.map((q) => [...q] as Vec3));
+      let a = 0;
+      for (const t of patch) {
+        const dice = engine.Manifold.cube([0.02, 0.02, 0.02], true).translate(middle(mesh, t)), both = dice.intersect(hull);
+        if (both.volume() > 0) a += triangleArea(mesh.positions, mesh.indices, t);
+        dice.delete();
+        both.delete();
+      }
+      hull.delete();
+      return a;
+    };
+    // Leaving it out would cost a strip of the root all along it, more than may be spared: the foot is as without the patch's colour.
+    const kept = limbLoop(mesh, paint, tail, { ...LIMB_LOOP, rootOtherMm2: 3 }, near)!;
+    expect(kept.root).not.toBeNull();
+    expect(kept.root![patch[0]!]).toBe(0);
+    expect(within(kept.foot!)).toBeGreaterThan(0.8 * patchMm2);
+    // With more of the root to spare, the foot ends at a plane before the patch; and a patch too small to matter is let be.
+    const spared = limbLoop(mesh, paint, tail, { ...LIMB_LOOP, rootOtherMm2: 3, rootSpare: 0.4 }, near)!;
+    expect(spared.rootMm2).toBeCloseTo(kept.rootMm2, 6);
+    expect(spared.foot!.length).toBeGreaterThanOrEqual(4);
+    expect(within(spared.foot!)).toBeLessThan(0.1 * patchMm2);
+    const small = limbLoop(mesh, paint, tail, { ...LIMB_LOOP, rootOtherMm2: 2 * patchMm2, rootSpare: 0.4 }, near)!;
+    expect(small.foot).toEqual(kept.foot);
+  }, 120_000);
+
   describe('a piece cut along a loop with a foot', () => {
     // A block with a round post on it; the post is cut off along the line where it stands on the block. Under it a part of the block
     // is its root: a square column down through the block to its underside, where its end shows.
@@ -323,8 +357,10 @@ describe('a tail of the colour of the body that comes out from under the rim of 
       const wide = 2 * (HALFW + D.curveCut.footGapMm), pocketMm3 = bare.parts[1].volumeMm3 - cut.parts[1].volumeMm3;
       expect(pocketMm3).toBeGreaterThan(0.95 * wide * wide * (DEEP - bare.depthMm - D.curveCut.endGapMm));
       expect(pocketMm3).toBeLessThan(1.25 * wide * wide * (DEEP - bare.depthMm - D.curveCut.endGapMm));
-      // The plug is as it was, and its floor, less where the foot goes down through it, carries the one peg across the end gap.
-      expect(cut.floorMm2).toBeCloseTo(bare.floorMm2, 6);
+      // The plug is as it was, and its floor, less where the foot goes down through it, carries the one peg across the end gap. The
+      // floor that is told is what is left of it: without the column's 6 x 6 mm.
+      expect(cut.floorMm2).toBeGreaterThan(bare.floorMm2 - 4 * HALFW * HALFW - 1);
+      expect(cut.floorMm2).toBeLessThan(bare.floorMm2 - 4 * HALFW * HALFW + 1);
       expect(cut.floorGapMm).toBe(0.4);
       expect(cut.seamOffMm).toBeCloseTo(bare.seamOffMm, 6);
       const { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs);
@@ -363,6 +399,63 @@ describe('a tail of the colour of the body that comes out from under the rim of 
         for (const k of [0, 1] as const) { expect(cut.parts[k].mesh.positions, why).toEqual(bare.parts[k].mesh.positions); expect(cut.parts[k].mesh.indices, why).toEqual(bare.parts[k].mesh.indices); }
       }
     }, 90_000);
+
+    /** Points round a root beside the post: a box in the block from `x0` to `x1`, up through its top face, so it leaves the plug through its wall. */
+    const beside = (x0: number, x1: number, half: number, low: number): Vec3[] => [x0, x1].flatMap((x) => [-half, half].flatMap((y) => [low, 0.3].map((z): Vec3 => [x, y, z])));
+    const solidOf = (m: TriMesh) => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }));
+
+    it('stands the peg along the way the piece comes off when the foot leaves the plug through its wall, and the piece slides out along its peg', () => {
+      const mesh = model();
+      for (const foot of [beside(5, 16, 3, -9), beside(4, 20, 6, -10)]) {
+        const cut = cutWith(mesh, foot);
+        expect(cut.footMm3).toBeGreaterThan(300);
+        // Where the foot goes out, the ring of slanted walls round the floor is open: the face as a whole leans. The peg does not.
+        const made = pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs), joint = made.joints[0]!;
+        expect(made.joints).toHaveLength(1);
+        expect(joint.why).toBeNull();
+        expect(joint.pegs).toHaveLength(1);
+        const peg = joint.pegs[0]!, way: Vec3 = peg.way[2] < 0 ? [-peg.way[0], -peg.way[1], -peg.way[2]] : peg.way;
+        expect(dot(way, cut.plane.normal)).toBeGreaterThan(1 - 1e-9);
+        expect(peg.apartMm).toBeCloseTo(0.4, 3);
+        // Put together and taken apart: the piece with its peg in it, moved out along the peg in small steps, goes into nothing of
+        // the rest with its hole and its pocket. (Moved sideways instead, it does.)
+        const piece = solidOf(made.parts[0]!), stick = solidOf(pegMesh(engine, peg, D.pegs)), mover = engine.Manifold.union([piece, stick]), rest = solidOf(made.parts[1]!);
+        try {
+          let most = 0;
+          for (let step = 0; step <= 120; step++) {
+            const moved = mover.translate(way.map((w) => w * 0.25 * step) as Vec3), both = moved.intersect(rest);
+            most = Math.max(most, both.volume());
+            moved.delete();
+            both.delete();
+          }
+          expect(most).toBeLessThan(1e-3);
+          const aside = mover.translate([0.5, 0, 0]), caught = aside.intersect(rest);
+          expect(caught.volume()).toBeGreaterThan(1);
+          aside.delete();
+          caught.delete();
+        } finally {
+          for (const q of [piece, stick, mover, rest]) q.delete();
+        }
+      }
+    }, 120_000);
+
+    it('leaves the pegs of a joint without a foot as they were before a foot was looked for', () => {
+      // What the pegs code of before the pocket of a foot gave for this cut (2026-12-21, commit f00b5623), to the last digit kept.
+      const cut = cutWith(model(), null), parts = cut.parts.map((q) => q.mesh);
+      const [joint] = pegParts(engine, parts, D.pegs).joints, peg = joint!.pegs[0]!, near = (got: readonly number[], want: readonly number[]): void => got.forEach((v, k) => expect(v).toBeCloseTo(want[k]!, 4));
+      expect(joint!.why).toBeNull();
+      expect(joint!.pegs).toHaveLength(1);
+      expect(joint!.areaMm2).toBeCloseTo(352.696362, 3);
+      near(joint!.centre, [-0.062992, -0.08783, -0.842428]);
+      near(peg.at, [0.15691, 0.015162, -1.2]);
+      near(peg.way, [0, 0, -1]);
+      near(peg.side, [0.99832, -0.057944, 0]);
+      expect([peg.widthMm, peg.lengthMm, peg.apartMm]).toEqual([11, 16.9, 0.4]);
+      // Pegs laid out the way of before layout 2 look across no room, and so for no pocket: no room for one here, as it was.
+      const [older] = pegParts(engine, parts, D.pegs, [], { layout: 1 }).joints;
+      expect(older!.areaMm2).toBeCloseTo(36.628998, 3);
+      expect(older!.why).toBe('no-room');
+    }, 60_000);
   });
 
   it('ends a foot at a plane: the points on the side asked for, and those where it goes through the plane', () => {
