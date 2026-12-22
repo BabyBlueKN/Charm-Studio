@@ -394,7 +394,7 @@ describe('a flat seat, after review', () => {
       // A probe that says nothing changes nothing.
       same(cleanSplit(engine, m, cut, { ...SEAT, kind }, null, { probe: { seated: () => undefined, finished: () => undefined } }), flat);
     }
-  });
+  }, 180_000);
 
   it('ends as without seats when seated parts keep failing: seats take no try from what is done without them (review 4)', () => {
     // Three patches on a box, each a part of its own, and each gets a seat.

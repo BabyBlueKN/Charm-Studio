@@ -403,7 +403,13 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
         // What a seat that is not made was worked out with is freed at once, and of one that is made all but what it gives back:
         // each seat makes the rest again, and a rest held for every seat tried is more than a large model leaves room for.
         const now = base, mesh = read(o.now, o.tag);
-        for (const lower of [...SEAT_LOWER_MM, -1]) if ((made = scope.within((mine) => seatOf(engine, mine, keep, o.now, now, mesh, seen, (s) => read(tidy(s), o.tag), (s) => read(s, o.tag), closed, mended, inside, sizes, kept, lower), (r) => (r && r !== 'open' ? [r.object, r.rest, r.under, r.above] : []))) !== 'open') break;
+        // The object as it would be saved: what it was tidied into is freed once it is read.
+        const saved = (s: Manifold): Local => {
+          const tidied = tidy(s), flat = read(tidied, o.tag);
+          if (tidied !== s) scope.drop(tidied);
+          return flat;
+        };
+        for (const lower of [...SEAT_LOWER_MM, -1]) if ((made = scope.within((mine) => seatOf(engine, mine, keep, o.now, now, mesh, seen, saved, (s) => read(s, o.tag), closed, mended, inside, sizes, kept, lower), (r) => (r && r !== 'open' ? [r.object, r.rest, r.under, r.above] : []))) !== 'open') break;
       } catch (e) {
         if (isFatal(e)) throw e; // the library itself: said as it is
         made = null; // a seat that cannot be worked out is left out
