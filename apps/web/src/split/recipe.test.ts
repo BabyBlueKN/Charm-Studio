@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLEANUP as CLEANUP_OF_MESH, footsIn, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -381,12 +381,32 @@ it('refuses pegs of layout 2 beside a part split off with an older cleanup, and 
   const r = { version: 2, tallMm: 100, turns: 0, cuts: [{ ...split, cleanup: CLEANUP }], names: {}, pegs: { on: true, gapMm: 0.15, layout: 2 } };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   expect(recipeProblem(r)).toBeNull();
-  for (const cleanup of [undefined, 1, 2, 3]) {
-    const mixed = { ...r, cuts: [{ ...split, ...(cleanup !== undefined && { cleanup }) }] };
+  for (const cleanup of [1, 2, 3]) {
+    const mixed = { ...r, cuts: [{ ...split, cleanup }] };
     expect(readRecipe(mixed)).toBeNull();
-    expect(recipeProblem(mixed)).toBe(`Its pegs are laid out in the newer way (layout 2), which comes with cleanup 4, but a part was split off with cleanup ${cleanup ?? 1}. No version makes that mix, so the file was probably joined from two or changed by hand.`);
+    expect(recipeProblem(mixed)).toBe(`Its pegs are laid out in the newer way (layout 2), which comes with cleanup 4, but a part was split off with cleanup ${cleanup}. No version makes that mix, so the file was probably joined from two or changed by hand.`);
   }
   // Layout 1 beside an older cleanup is a model kept before: read as it is. So are cuts that were not filled or connected.
   expect(readRecipe({ ...r, version: 1, cuts: [{ ...split, cleanup: 2 }], pegs: { on: true, gapMm: 0.15, layout: 1 } })).not.toBeNull();
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=' }] })).not.toBeNull();
+});
+
+// Until 2026-12-22 Split it for me kept its cuts without a cleanup, beside pegs of layout 2.
+it('opens a model that Split it for me kept without a cleanup, and makes its cuts again as they were', () => {
+  const cut = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 } };
+  for (const layout of [2, PEG_LAYOUT]) {
+    const r = { version: 2, tallMm: 100, turns: 0, cuts: [cut], names: {}, pegs: { on: true, gapMm: 0.15, layout } };
+    expect(recipeProblem(r)).toBeNull();
+    expect(readRecipe(structuredClone(r))).toEqual(r);
+    expect(cleanAsk(r.cuts[0] as ObjectStep)?.cleanup).toBe(1);
+  }
+});
+
+it('cuts a planned part with the cleanup of now, so that an eye gets its tapered back', () => {
+  const filled = (kind: string) => ({ part: '0', object: 'BQo=', fill: true, connector: { kind, gapMm: 0.15 }, cleanup: CLEANUP });
+  const bare = { part: '0', object: 'BQo=' };
+  expect(planTries('0', 'BQo=', 'seat', 0.15)).toEqual([filled('auto'), filled('none'), bare]);
+  expect(planTries('0', 'BQo=', 'plug', 0.15)).toEqual([filled('plug'), filled('none'), bare]);
+  expect(planTries('0', 'BQo=', 'none', 0.15)).toEqual([filled('none'), bare]);
+  for (const step of planTries('0', 'BQo=', 'auto', 0.15)) expect(readRecipe({ version: 2, tallMm: 100, turns: 0, cuts: [step], names: {}, pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT } })).not.toBeNull();
 });
