@@ -1,5 +1,6 @@
 import { objectsChosen } from './workspace';
 import { closePages } from './pages';
+import { keyLabel } from './keyBindings';
 import { leaveModel } from '../split/model';
 import { planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
@@ -329,7 +330,8 @@ export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal
   const n = vec3.normalize(exact.normal);
   const wp: Workplane = { origin: exact.point, normal: n, xDir: faceXDir(n) };
   run('Building on this side', () => commands.setWorkplane(docStore, wp));
-  toast('You now build on this side: new parts land here. To go back, press W and click an empty spot.', 'info');
+  const key = keyLabel('workplane');
+  toast(`You now build on this side: new parts land here. To go back, ${key ? `press ${key}` : 'choose Surface'} and click an empty spot.`, 'info');
 }
 
 export function resetWorkplane(): void {
