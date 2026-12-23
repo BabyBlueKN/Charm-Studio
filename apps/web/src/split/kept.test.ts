@@ -1,0 +1,74 @@
+/**
+ * Splits kept before there were magnets (CX-47), opened again and saved the way a person does it: the app's own code with both its workers,
+ * run here, from the text that was kept to the files that are saved. The text is what the code before (97f51a7f) stored for a figure made
+ * here, and each number stands for every byte of a file which that code saved from it. This same test passes there.
+ */
+import { createHash } from 'node:crypto';
+import { unzipSync } from 'fflate';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { writeBinaryStl } from '@charm-studio/io';
+import { loadEngine, type Vec3 } from '@charm-studio/mesh';
+
+type Jobs = Record<string, (...args: unknown[]) => unknown>;
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], kept: null as unknown }));
+// Each worker's code runs here. What goes to it and comes back is copied, as between the page and a worker.
+vi.mock('comlink', () => ({
+  expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
+  wrap: (worker: { of: 'pegs' | 'model' }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
+}));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+vi.mock('../state/app', () => ({ toast: (text: string) => run.said.push(text) }));
+vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: (bytes: Uint8Array, name: string) => run.saved.push({ name, bytes }) }));
+vi.stubGlobal('window', globalThis);
+vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
+await import('./worker');
+await import('./pegs.worker');
+const { keep, modelLibrary, openKeptModel, quiet, saveParts, useModel } = await import('./model');
+
+let data: ArrayBuffer;
+/** A block with a head on top, an arm on each side and a foot below. */
+beforeAll(async () => {
+  const { Manifold: M } = await loadEngine(), box = (x: number, y: number, z: number, at: Vec3) => M.cube([x, y, z], true).translate(at);
+  const g = M.union([box(30, 24, 40, [0, 0, 0]), M.sphere(17, 48).translate([0, 0, 30]), box(26, 14, 14, [24, 0, 8]), box(26, 14, 14, [-24, 0, 8]), box(20, 20, 16, [0, 0, -26])]).getMesh();
+  data = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer;
+  vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, recipe) => { run.kept = JSON.parse(JSON.stringify(recipe)); return true; });
+}, 60_000);
+
+/** An eye in its seat, then the head, both arms and the foot cut off flat, each with what it was made as. */
+const cuts = [
+  { part: '0', object: 'FwIGBwUCLQ0BAQMSAgEBAQEBrwMHBQQoHwEBAwEBAQIB', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 8, made: [1077.8124, 60038.1327] },
+  { part: '0.2', plane: { normal: [0, 0, 1], point: [0, 0, 53] }, at: null, made: [42308.5178, 17729.6149] },
+  { part: '0.2.1', plane: { normal: [1, 0, 0], point: [14.5, 0, 0] }, at: null, made: [37528.5178, 4780] },
+  { part: '0.2.1.1', plane: { normal: [1, 0, 0], point: [-14.5, 0, 0] }, at: null, made: [32748.5178, 4780] },
+  { part: '0.2.1.1.1', plane: { normal: [0, 0, 1], point: [0, 0, 15] }, at: null, made: [26452.5178, 6296] },
+];
+const [body, foot, left, right, head, eye] = ['0.2.1.1.1.1', '0.2.1.1.1.2', '0.2.1.1.2', '0.2.1.2', '0.2.2', '0.1'] as const;
+const kept = (version: 1 | 2, more: object) => ({ version, checked: 1, tallMm: 81, turns: 0, cuts, names: { [body]: 'Body', [foot]: 'Foot', [left]: 'Left arm', [right]: 'Right arm', [head]: 'Head', [eye]: 'Eye' }, ...more });
+
+/** Opens what was kept and saves the parts: each file by its name, as its length and a number made of all of it. */
+async function files(recipe: object): Promise<Record<string, string>> {
+  run.saved.length = run.said.length = 0;
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data, recipe: JSON.parse(JSON.stringify(recipe)) as unknown } as never);
+  await openKeptModel('kept');
+  await quiet();
+  expect([useModel.getState().problem, useModel.getState().pegProblem, useModel.getState().rest, run.said]).toEqual([null, null, [], []]);
+  await saveParts();
+  const zip = unzipSync(run.saved[0]!.bytes);
+  return Object.fromEntries(Object.entries(zip).map(([name, b]) => [name.replace('.stl', ''), `${b.length} ${createHash('sha256').update(b).digest('hex').slice(0, 12)}`]));
+}
+
+describe('a split kept before there were magnets', () => {
+  it.each([
+    { was: 'pegs as they were first laid out', recipe: kept(1, { pegs: { on: true, gapMm: 0.15, layout: 1 } }), gave: { Eye: '64084 62a7eff7dcf7', Body: '31084 cd5f42356b7e', Foot: '11584 760cb752a3d4', Head: '174784 0f921192f397', 'Left arm': '7884 390bf65e3d81', 'Right arm': '7784 3a3d852342fb', 'Pegs (6)': '18084 6e3234d49c4a' } },
+    { was: 'pegs of the newest layout, in a hollow body', recipe: kept(2, { pegs: { on: true, gapMm: 0.15, layout: 4 }, hollow: { [body]: { on: true, wallMm: 3, solidMm: 1.6 } } }), gave: { Eye: '64084 62a7eff7dcf7', Body: '578884 68d923be5a03', Foot: '8984 58648eaea139', Head: '172584 34c0e7c4d087', 'Left arm': '8684 be974566eada', 'Right arm': '8584 c043be22e18b', 'Pegs (4)': '11484 8a8410d0facf' } },
+    { was: 'pegs chosen by hand, and one joint without', recipe: kept(2, { pegs: { on: true, gapMm: 0.2, shape: 'round', joints: { [`${body}|${head}`]: { mode: 'on', shape: 'hex', widthMm: 8 }, [`${body}|${right}`]: { mode: 'off' }, [`${left}|${head}`]: { mode: 'on' } }, layout: 4 } }), gave: { Eye: '64084 62a7eff7dcf7', Body: '47084 9f6f60078667', Foot: '21784 43b759175ef1', Head: '171584 c2579a2169da', 'Left arm': '20684 8bac7e0b79ea', 'Right arm': '4384 01fe5972e0c9', 'Pegs (3)': '28284 f73cada5e8a0' } },
+    { was: 'no pegs', recipe: kept(1, {}), gave: { Eye: '64084 62a7eff7dcf7', Body: '11484 bf7bebe33f13', Foot: '4784 eadaffecbf22', Head: '168384 c1d056ac9630', 'Left arm': '4484 aea5fd5de087', 'Right arm': '4384 01fe5972e0c9' } },
+  ])('gives the very same files: $was', async ({ recipe, gave }) => {
+    expect(await files(recipe)).toEqual(gave);
+    // Kept again it is the same text: nothing of the new choice gets into it.
+    run.kept = null;
+    keep();
+    await vi.waitFor(() => expect(run.kept).not.toBeNull());
+    expect(run.kept).toEqual(recipe);
+  }, 120_000);
+});
