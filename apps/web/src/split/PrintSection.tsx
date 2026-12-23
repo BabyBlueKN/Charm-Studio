@@ -11,7 +11,7 @@ import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLi
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, TaperSliders } from './Connectors';
 import { DotsPanel } from './DotsPanel';
-import { gramsOf, standsWords, tiltNotes, tiltOptions } from './holdWords';
+import { braceNotes, domeOptions, gramsOf, standsWords, tiltNotes } from './holdWords';
 import { layVerdict, layWords, touchWords } from './layWords';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
@@ -140,21 +140,26 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   );
 }
 
-/** How a dome is printed (CX-58): tilted with its own support, or the usual way. Nothing for a part that is no dome. */
+/** How a dome is printed (CX-58): standing with a brace, tilted with its own support, or the usual way. Nothing for a part that is no dome. */
 function TiltChoice({ of, name }: { of: string; name: string }) {
-  const s = useModel(), { busy, holding } = s, t = holdsNow(s)[of]?.tilt, asked = !!s.lay.tilt?.[of], used = tiltNow(s, of);
-  if (!t) return asked ? <small className="tilt-wait" role="status" data-testid="tilt-wait">{holding === of && <span className="spinner" aria-hidden />} Working out a tilted way with its own support. This can take a minute, and you can go on meanwhile.</small> : null;
-  if (t.problem) return asked ? <><small className="warn" role="alert" data-testid="tilt-problem">Its own support could not be worked out: {t.problem}</small><button type="button" className="btn" disabled={!!busy} data-testid="tilt-drop" onClick={() => setTilt(of, false)}>Print it the usual way</button></> : null;
-  if (!t.worth) return asked ? <small data-testid="tilt-not">{t.words} It lies the usual way up.</small> : null;
+  const s = useModel(), { busy, holding } = s, has = holdsNow(s)[of], way = s.lay.tilt?.[of], used = tiltNow(s, of), t = way === 'brace' ? has?.brace : has?.tilt;
+  if (!t || way === 'best') return way ? <small className="tilt-wait" role="status" data-testid="tilt-wait">{holding === of && <span className="spinner" aria-hidden />} Looking for the best way up for it… This can take a minute, and you can go on meanwhile.</small> : null;
+  if (way && t.problem) return <><small className="warn" role="alert" data-testid="tilt-problem">{way === 'brace' ? 'Its brace' : 'Its own support'} could not be worked out: {t.problem}</small><button type="button" className="btn" disabled={!!busy} data-testid="tilt-drop" onClick={() => setTilt(of, false)}>Print it the usual way</button></>;
+  // Offered when all its ways are known, so that none changes under the hand.
+  if (!way && t.dome && !has?.brace) return null;
+  const not = way && !t.worth ? <small data-testid="tilt-not">{t.words} It lies the usual way up.</small> : null;
+  const options = domeOptions(has ?? {}, used?.kind ?? 'usual', shellWayDefaults.tiltDeg);
+  if (!options.length) return not;
   return (
     <>
+      {not}
       <div role="radiogroup" aria-label={`How to print ${name}`} className="tilt-choice" data-testid="tilt-choice">
-        {tiltOptions(t, shellWayDefaults.tiltDeg).map((o) => (
-          <label key={String(o.tilt)} className={`strategy ${!!used === o.tilt ? 'on' : ''}`}><input type="radio" name={`tilt-${of}`} checked={!!used === o.tilt} disabled={!!busy} data-testid={o.tilt ? 'tilt-own' : 'tilt-usual'} onChange={() => setTilt(of, o.tilt)} />
-            <span><strong>{o.name}</strong><span className="hint block">{o.hint}</span></span></label>
+        {options.map(({ kind, name: title, hint }) => (
+          <label key={kind} className={`strategy ${(used?.kind ?? 'usual') === kind ? 'on' : ''}`}><input type="radio" name={`tilt-${of}`} checked={(used?.kind ?? 'usual') === kind} disabled={!!busy} data-testid={kind === 'brace' ? 'tilt-brace' : kind === 'tilt' ? 'tilt-own' : 'tilt-usual'} onChange={() => setTilt(of, kind === 'brace' ? kind : kind === 'tilt')} />
+            <span><strong>{title}</strong><span className="hint block">{hint}</span></span></label>
         ))}
       </div>
-      {used && <small data-testid="tilt-notes">{tiltNotes(used).join(' ')}</small>}
+      {used && <small data-testid="tilt-notes">{(used.kind === 'brace' ? braceNotes(used) : tiltNotes(used)).join(' ')}</small>}
     </>
   );
 }
@@ -195,7 +200,7 @@ export function PrintSection() {
                   <li key={p.key} data-testid="lay-part">
                     <div>
                       <strong>{p.name}</strong>
-                      <small>{p.tilt ? `Tilted ${shellWayDefaults.tiltDeg}°, with its own support: ${gramsOf(p.tilt.grams ?? 0)} of filament to break off and throw away.` : layWords(p.before, p.after, p.turns, p.stays)}</small>
+                      <small>{p.tilt ? `${p.tilt.kind === 'brace' ? 'Standing up, with a brace' : `Tilted ${shellWayDefaults.tiltDeg}°, with its own support`}: ${gramsOf(p.tilt.grams ?? 0)} of filament to break off and throw away.` : layWords(p.before, p.after, p.turns, p.stays)}</small>
                       {!p.tilt && touchWords(p.used) && <small data-testid="lay-marks">{touchWords(p.used)}</small>}
                       <small>{L.size(p.size, 0)}{p.fits ? '' : ', too big'}</small>
                       {p.used.shutInMm3 > SHUT_IN_MM3 && <small className="warn">This way its hollow inside needs support that cannot be taken out.</small>}
