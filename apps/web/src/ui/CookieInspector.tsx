@@ -15,9 +15,9 @@ import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { PictureLooks } from './PictureLooks';
 import { Section } from './Section';
-import { openPage } from '../state/pages';
 import { SetOptions } from './SetCard';
 import { DesignPieces } from './DesignPieces';
+import { TextFields } from './TextFields';
 import { lengths, useLengths } from '../state/units';
 
 const tryCommit = (fn: () => void): string | void => {
@@ -502,21 +502,12 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
   );
 }
 
-/** 3D text: the letters come from the text settings; edit them in the text editor. */
+/** 3D text: the letters come from the text settings; curves and bold are on the text page. */
 export function TextSection({ n, locked }: { n: TextNode; locked: boolean }) {
-  const L = useLengths();
-  const t = n.text;
   return (
     <Section kind="picture" title="Text">
-      <p className="readout text-quote" data-testid="text-node-content">“{t.content.length > 60 ? t.content.slice(0, 60) + '…' : t.content}”</p>
-      <p className="readout">
-        {t.fontName} · capitals {L.len(t.capHeightMm)}{t.curve.mode !== 'none' ? ` · ${t.curve.mode}` : ''}
-      </p>
-      <button type="button" className="btn" disabled={locked} data-testid="text-edit" onClick={() => openPage('text', n.id)}>Edit text…</button>
+      <TextFields n={n} locked={locked} />
       <NumberField label="Extrude" value={n.heightMm} unit="mm" min={0.1} max={1000} step={0.5} slider={[0.5, 50]} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />
-      {n.notes.map((x, k) => (
-        <p key={k} className={`issue issue-${x.severity}`}>{L.text(x.message)}</p>
-      ))}
       <p className="hint">The outlines are stored in the project, so it opens and exports even on a computer without this font.</p>
     </Section>
   );

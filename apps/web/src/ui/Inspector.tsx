@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { aabb } from '@charm-studio/core';
-import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, teardropProblem, type NodeId, type SceneNode } from '@charm-studio/document';
+import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, teardropProblem, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
@@ -19,9 +19,13 @@ import { SimpleInspector } from './SimpleInspector';
 import { Cylinder } from 'lucide-react';
 import { stampFor } from './stampActions';
 import { useSimple } from '../state/uiMode';
-import { useWorkspace } from '../state/workspace';
+import { livePieces, useWorkspace } from '../state/workspace';
 import { openPage } from '../state/pages';
-import { ArtworkSelection } from './ArtworkSelection';
+import { useFace } from '../state/face';
+import { ArtworkSelection, PieceHead } from './ArtworkSelection';
+import { DesignPieces } from './DesignPieces';
+import { FacePanel } from './FacePanel';
+import { canBeHole, panelFor } from './panelFor';
 import { PlacementSections } from './Placement';
 import { useLengths } from '../state/units';
 
@@ -48,7 +52,8 @@ export function Inspector() {
   // Something else is selected: start reading at the top, not where the last part was left.
   const part = useApp((s) => s.selection.join());
   const pieces = useWorkspace((s) => s.pieceSel.ids.join());
-  const key = `${part} ${simple} ${pieces}`;
+  const face = useFace((s) => s.face);
+  const key = `${part} ${simple} ${pieces} ${!!face}`;
   useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
   return <>{simple ? <SimpleInspector /> : <FullInspector />}<FitTest /></>;
 }
@@ -60,7 +65,11 @@ function FullInspector() {
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const current = useApp((s) => s.resultsProject === s.project);
+  const pieceSel = useWorkspace((s) => s.pieceSel);
+  const face = useFace((s) => s.face);
   if (selection.length === 0) return null;
+  const nodes = selection.map((id) => project.nodes[id]).filter((n): n is SceneNode => !!n);
+  const kind = panelFor({ parts: nodes, pieces: livePieces(nodes[0]?.kind === 'stamp' ? nodes[0] : null, pieceSel).length, faceOf: face?.project === project ? face.id : null });
   if (selection.length > 1) {
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
     const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
@@ -70,8 +79,8 @@ function FullInspector() {
         {size && <p className="readout">Combined size: {L.size(size)}</p>}
         <div className="button-row">
           <button type="button" className="btn" onClick={() => void A.groupSelection()}>Join</button>
-          <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>
-          <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
+          {canBeHole(nodes) && <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>}
+          {canBeHole(nodes) && <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>}
         </div>
         <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
         {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />}
@@ -83,7 +92,25 @@ function FullInspector() {
   const id = selection[0]!;
   const n = project.nodes[id];
   if (!n) return null;
+  if (kind === 'pieces' && n.kind === 'stamp') return <PiecesInspector key={id} n={n} />;
+  if (kind === 'face') return <FacePanel key={id} n={n} face={face!} />;
   return <NodeInspector key={id} node={n} />;
+}
+
+/** Chosen pieces of a picture: only what is about them. The stamp's own settings are one step back. */
+function PiecesInspector({ n }: { n: StampNode }) {
+  const result = useApp((s) => (s.resultsProject === s.project ? s.results.get(n.id) : undefined));
+  const locked = useApp((s) => isEffectivelyLocked(s.project, n.id));
+  const sel = useWorkspace((s) => s.pieceSel);
+  return (
+    <section className="panel inspector simple" aria-label="Properties" data-testid="piece-panel">
+      <PieceHead stamp={n} d={n.artwork.design!} ids={livePieces(n, sel)} />
+      <Issues result={result} stamp={n} only="problems" />
+      <ArtworkSelection />
+      <DesignPieces n={n} locked={locked} />
+      <NumberHint />
+    </section>
+  );
 }
 
 /** A round hole lying on its side has a flat crown that needs support; a teardrop top prints without (W-62c). */
@@ -114,7 +141,6 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
     <section className="panel inspector" aria-label="Properties">
       <PartHead n={n} locked={locked} />
 
-      {n.kind === 'stamp' && <ArtworkSelection />}
       {(n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && <SetCard n={n} result={result} locked={locked} />}
 
       {/* Solid or hole matters for modelling; a cookie set's parts are always solid parts. */}

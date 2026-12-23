@@ -8,7 +8,7 @@ import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
 import { StampTypePicker } from './StampTypePicker';
 import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
-import { Copy, Image, PenLine, Ruler, Trash2, Type } from 'lucide-react';
+import { Copy, Image, PenLine, Ruler, Trash2 } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { editDesign, resizeDesign, setPieceHeight } from '../state/design';
@@ -17,6 +17,8 @@ import { useSplit } from '../state/split';
 import { showAllTools } from '../state/tabs';
 import { useAppTab } from '../state/uiMode';
 import { livePieces, useWorkspace } from '../state/workspace';
+import { panelFor } from './panelFor';
+import { TextFields } from './TextFields';
 import { ArtworkSelection } from './ArtworkSelection';
 import { ColourRow } from './ColourRow';
 import { ColourOrFilament } from './FilamentChoice';
@@ -58,12 +60,14 @@ export function SimpleInspector() {
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const splitter = useAppTab() === 'splitter';
   const cutting = useSplit((s) => s.cutting) && splitter;
-  if (selection.length > 1) return <Several ids={selection} />;
-  const n = selection.length ? project.nodes[selection[0]!] : undefined;
+  const parts = selection.flatMap((id) => project.nodes[id] ?? []);
+  const n = parts[0];
+  const kind = panelFor({ parts, pieces: livePieces(n?.kind === 'stamp' ? n : null, pieceSel).length, splitter, cutting });
+  if (kind === 'several') return <Several ids={selection} />;
   if (!n) return null;
   // Pieces of the picture are the selection: their panel takes over until the user goes back.
-  if (!splitter && n.kind === 'stamp' && livePieces(n, pieceSel).length) return <ArtworkSelection />;
-  if (cutting) return <Cut key={n.id} n={n} />;
+  if (kind === 'pieces') return <ArtworkSelection />;
+  if (kind === 'cut') return <Cut key={n.id} n={n} />;
   return n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? <CookiePart key={n.id} n={n} /> : <OtherPart key={n.id} n={n} />;
 }
 
@@ -183,6 +187,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
   const linked = stampFor(n, project.nodes);
   // An older handle has no link of its own; its set is the one that counts it as a part.
   const stamp = linked ?? Object.values(project.nodes).find((s): s is StampNode => s.kind === 'stamp' && setPartsOf(project, s.id).handleIds.includes(n.id)) ?? null;
+  const words = n.kind === 'stamp' && !!n.artwork.text;
   const stampLocked = !stamp || isEffectivelyLocked(project, stamp.id);
   const piece = stamp && cutPieceOfSet(project, stamp.id);
   if (piece) {
@@ -201,12 +206,10 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       <Head n={n} locked={locked} />
       {locked && <Locked n={n} />}
       {stamp && (
-        <Section kind="picture" title="Picture" id="simple-picture">
+        <Section kind="picture" title={words ? 'Text' : 'Picture'} id="simple-picture">
+          {words && <TextFields n={n} locked={locked} />}
           <div className="simple-stack">
             {n.kind !== 'stamp' && <button type="button" className="btn btn-main" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>{n.kind === 'handle' ? <Image aria-hidden /> : <PenLine aria-hidden />} Edit the picture</button>}
-            {n.kind === 'stamp' && (n.artwork.text
-              ? <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}><Type aria-hidden /> Change the words</button>
-              : null)}
             <SaveShapeButton stampId={stamp.id} />
           </div>
           {n.kind === 'stamp' && <Depth stamp={n} locked={locked} />}
@@ -272,7 +275,7 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
         ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-fixed">{L.len(size, 1)}</b></p>
         : <NumberField label="Cookie size" description={hasCutter ? "This is the longer way across. The cutter changes with it." : "This is the longer way across."} value={size} min={5} slider={[30, 150]} disabled={locked} testId="cookie-size" onCommit={resize} />}
       {fixed && <p className="hint">
-        {fixed === 'words' ? 'The size follows your letters: use Change the words.' : 'This stamp has a shape of its own, set in all tools.'}
+        {fixed === 'words' ? 'The size follows your letters. Change the letter size to change it.' : 'This stamp has a shape of its own, set in all tools.'}
       </p>}
     </div>
   );
@@ -369,7 +372,7 @@ function OtherPart({ n }: { n: SceneNode }) {
       <Head n={n} locked={locked} />
       {locked && <Locked n={n} />}
       <Issues result={result} only="problems" />
-      {n.kind === 'text' && <button type="button" className="btn btn-primary btn-main" disabled={locked} data-testid="text-edit" onClick={() => openPage('text', n.id)}><Type aria-hidden /> Change the words</button>}
+      {n.kind === 'text' && <Section kind="picture" title="Text" id="simple-words"><TextFields n={n} locked={locked} /></Section>}
       <Section kind="size" title="Size" id="simple-size">
         {n.kind === 'primitive' && primitiveDefs[n.primitive].params.map((d) => (
           <NumberField key={d.key} label={d.label} value={n.params[d.key]!} unit={d.unit} min={d.min} max={d.max} step={d.unit === 'count' ? 1 : 0.5} integer={d.integer} slider={sliderEnds(d.min, d.max, n.params[d.key]!)} disabled={locked} testId={`param-${d.key}`}
