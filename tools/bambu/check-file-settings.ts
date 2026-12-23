@@ -68,8 +68,8 @@ console.log(JSON.stringify(found.view, (k, v: unknown) => (k === 'text' && typeo
 check('the start-up code is noticed', found.view.code.some((c) => c.id === 'machine_start_gcode' && c.text.startsWith('; MARK-OF-THE-FILE')) && found.view.code.length === 1, found.view.code.map((c) => c.id).join());
 check('what cannot be used is listed', found.view.left.some((l) => l.label === 'Prime tower brim width'));
 
-const save = (code: string[]) => { const { project, made } = openWithSettings(theirs, code), p = planFile(project, made); return p.save(); };
-const without = studio('used', save([]).bytes), withCode = studio('used-with-code', save(['machine_start_gcode']).bytes);
+const save = async (code: string[]) => (await planFile(openWithSettings(theirs, code).project)).save();
+const without = studio('used', (await save([])).bytes), withCode = studio('used-with-code', (await save(['machine_start_gcode'])).bytes);
 
 // 3. What arrived.
 const code = without['Metadata/plate_1.gcode'] ?? '', cfg = JSON.parse(without['Metadata/project_settings.config']!) as Record<string, string | string[]>, model = without['Metadata/model_settings.config']!;
