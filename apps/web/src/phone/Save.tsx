@@ -3,16 +3,18 @@
  * so the file is made first and then passed on with the phone's own share menu, or kept in its Files app.
  */
 import { useState } from 'react';
-import { Download, FileBox, Share } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, FileBox } from 'lucide-react';
 import { FILE_EXTENSION, fileNameFor, serializeProject, type Project } from '@charm-studio/document';
 import { collectFiles, downloadBytes, safeFileName, type MadeFile } from '@charm-studio/io';
 import * as A from '../state/actions';
 import { docStore, toast, useApp } from '../state/app';
 import { NOT_SLICED, NOT_TESTED, nextSteps, type Step } from '../state/wording';
-import { exportBambu, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
+import { exportBambu, savesHandles, savesShapesOnly, setExportQuality, usePrinting } from '../printing/printing';
 import { EXPORT_QUALITIES } from '../printing/exportQuality';
-import { MainButton } from '../ui/MainButton';
 import { glueStep } from '../ui/SimpleExport';
+import { wasSaved } from './cookie';
+import { Fold } from './Fold';
 
 type Kind = 'print' | 'stl' | 'design';
 /** Files that are ready to go, and the design they were made from. */
@@ -40,24 +42,32 @@ async function make(kind: Kind): Promise<Ready | null> {
   return { kind, files, project, steps };
 }
 
-/** At the end of the 3D step: what the file will be, and the button that makes it. */
-export function SaveFor({ ready, making, done, onReady }: { ready: boolean; /** The parts are being made. */ making: boolean; /** The file is there already. */ done: boolean; onReady: (r: Ready) => void }) {
-  const [busy, setBusy] = useState(false);
-  const project = useApp((s) => s.project), quality = usePrinting((s) => s.exportQuality);
-  const shapesOnly = savesShapesOnly(project, quality), printer = project.printing.printer, nozzles = printer && [...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ');
+export interface Saving { file: Ready | null; busy: boolean; run: (kind: Kind) => void }
+/** The file of the design as it is now: after any change it has to be made again. */
+export function useSaving(): Saving {
+  const [made, setMade] = useState<Ready | null>(null), [busy, setBusy] = useState(false), project = useApp((s) => s.project);
   const run = (kind: Kind) => {
     setBusy(true);
-    void make(kind).then((r) => { if (r) onReady(r); }, () => toast('The file could not be made. Try again.', 'error', 7000)).finally(() => setBusy(false));
+    void make(kind).then((r) => { if (r) { setMade(r); wasSaved(); } }, () => toast('The file could not be made. Try again.', 'error', 7000)).finally(() => setBusy(false));
   };
+  return { file: made?.project === project ? made : null, busy, run };
+}
+
+/** The last step: what the file will be. Its button is at the bottom of the screen. */
+export function SaveFor({ ready, saving: { busy, run } }: { ready: boolean; saving: Saving }) {
+  const project = useApp((s) => s.project), quality = usePrinting((s) => s.exportQuality);
+  const shapesOnly = savesShapesOnly(project, quality), printer = project.printing.printer, nozzles = printer && [...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ');
+  const parts = project.rootIds.map((id) => project.nodes[id]!).filter((n) => n.visible && n.role === 'solid');
+  const choice = EXPORT_QUALITIES.find((q) => q.id === quality)!, warn = shapesOnly ? NOT_TESTED : NOT_SLICED;
   return <>
-    {!done && <MainButton ready={ready && !busy} waiting={making && !busy} onPress={() => run('print')} testId="phone-save">{busy ? 'Making your file…' : 'Save for printing'}</MainButton>}
-    <p>The cookie only shows the result: it is not in the file. {shapesOnly ? 'The file holds the shapes only, with no print settings.' : `The file has ${EXPORT_QUALITIES.find((q) => q.id === quality)!.name} print settings${printer ? ` for a ${printer.modelName} with a ${nozzles} mm nozzle` : ''}.`}</p>
-    <p><strong>{shapesOnly ? NOT_TESTED.title : NOT_SLICED.title}.</strong> {shapesOnly ? `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}` : NOT_SLICED.body}</p>
-    <details>
-      <summary>Other files</summary>
+    <ul className="phone-parts" aria-label="In the file">{parts.map((n) => <li key={n.id}><Check aria-hidden />{n.name}</li>)}</ul>
+    {!savesHandles(project) && printer && <label className="phone-row">Print quality<select value={quality} data-testid="phone-quality" onChange={(e) => setExportQuality(e.target.value as typeof quality)}>{EXPORT_QUALITIES.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}</select></label>}
+    <p>{shapesOnly ? 'Shapes only, with no print settings.' : `${choice.name} print settings${printer ? ` for a ${printer.modelName}, ${nozzles} mm nozzle` : ''}.`}</p>
+    <Fold tone="look" testId="phone-unchecked" title={warn.title}><p>{shapesOnly ? `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}` : NOT_SLICED.body}</p><p>The cookie only shows the result: it is not in the file.</p></Fold>
+    <Fold tone="more" title="Other files">
       <button type="button" disabled={!ready || busy} onClick={() => run('design')}>The design itself<small>To go on with it on your computer</small></button>
       <button type="button" disabled={!ready || busy} onClick={() => run('stl')}>STL file<small>The shapes, for other print programs</small></button>
-    </details>
+    </Fold>
   </>;
 }
 
@@ -76,7 +86,7 @@ function canSend(files: File[]): boolean {
 const PRIVATE = /\.ts\.net$/;
 
 /** The file is there: send it to the computer, or keep it on the phone. */
-export function FileReady({ ready }: { ready: Ready }) {
+export function FileReady({ ready, bar }: { ready: Ready; /** Where its buttons go, at the bottom of the screen. */ bar: HTMLElement | null }) {
   const [kept, setKept] = useState<Ready | null>(null);
   const [files] = useState(() => filesOf(ready)), [sends] = useState(() => canSend(files));
   const one = files.length === 1;
@@ -98,8 +108,10 @@ export function FileReady({ ready }: { ready: Ready }) {
   };
   return <>
     <ul className="phone-files">{files.map((f) => <li key={f.name}><FileBox aria-hidden /><span>{f.name}</span></li>)}</ul>
-    {sends && <button type="button" className="phone-primary" onClick={() => void send()}><Share aria-hidden />Send to my computer</button>}
-    <button type="button" className={sends ? undefined : 'phone-primary'} onClick={() => void keep()}><Download aria-hidden />Keep on this phone</button>
+    {bar && createPortal(<>
+      <button type="button" className={sends ? undefined : 'phone-primary'} onClick={() => void keep()}>Keep on this phone</button>
+      {sends && <button type="button" className="phone-primary" onClick={() => void send()}>Send to my computer</button>}
+    </>, bar)}
     <p role="status">{kept === ready ? `Look in Downloads. On an iPhone that is in the Files app.${sends ? '' : ` Send ${one ? 'it' : 'them'} to your computer from there.`}` : ''}</p>
     {sends && <p>{PRIVATE.test(location.hostname) ? 'The phone asks how to send it. Choose Tailscale, then your computer: it arrives in the Downloads folder there. Mail works too.' : 'The phone asks how to send it, for example by mail.'}</p>}
     <h3>Then, on your computer</h3>

@@ -92,8 +92,9 @@ function placeOnPlate(project: Project, results: ReadonlyMap<NodeId, NodeResult>
   }
 }
 
-export function useCookiePreview(hidden: boolean): void {
-  const on = useApp((s) => s.cookiePreview) && !hidden;
+/** `always`: whatever is chosen for the 3D view on the computer. */
+export function useCookiePreview(hidden: boolean, always = false): void {
+  const chosen = useApp((s) => s.cookiePreview), on = (always || chosen) && !hidden;
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   useEffect(() => {

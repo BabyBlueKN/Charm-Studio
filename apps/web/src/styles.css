@@ -13,6 +13,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+/* A phone with a notch gives the page the whole screen. The phone page keeps clear of its edges itself. */
+body:not(:has(.phone)) { box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 button, input, select, textarea { font: inherit; color: inherit; }
 
 .app { display: grid; height: 100%; }
