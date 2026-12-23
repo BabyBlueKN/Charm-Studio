@@ -189,6 +189,16 @@ test('on its side: the same page, and the main button in view at every step', as
   }
 });
 
+test('the keyboard of an upright phone leaves little height: still one column', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 553 });
+  await page.goto('/');
+  await chosen(page, 'Pumpkin');
+  await page.setViewportSize({ width: 375, height: 300 });
+  const picture = await page.getByRole('img', { name: /cookie$/i }).boundingBox(), size = await page.getByRole('spinbutton').boundingBox();
+  expect(size!.y).toBeGreaterThanOrEqual(picture!.y + picture!.height);
+  expect(await unusable(page)).toEqual([]);
+});
+
 test('trying sizes keeps one design; My designs and a reload go on with it', async ({ page }) => {
   const pictures = new Set<string>();
   page.on('request', (r) => { if (/library.*[.]svg/.test(r.url())) pictures.add(r.url()); });

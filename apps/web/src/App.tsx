@@ -127,7 +127,7 @@ export function App() {
           if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(null));
           // A closed tab's snapshot is copied into this tab before its original is removed.
           if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
-            toast('Reopened your last design; its original snapshot was kept because it could not be moved into this tab.', 'warning', 7000);
+            toast('Your last design is open again. An earlier copy of it was kept too.', 'info', 7000);
           }
           if (docStore.revision !== initialRevision) return void (await restoreTabs(null));
           A.restoreSnapshot(last.project, last.kept);

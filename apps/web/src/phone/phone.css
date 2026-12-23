@@ -75,8 +75,8 @@
 .phone .toast .toast-action { width: auto; min-height: 44px; }
 .phone .modal-actions { flex-wrap: wrap; }
 
-/* On its side: the rest of a step goes beside its picture or 3D view, where a thumb can scroll. */
-@media (height < 500px) and (orientation: landscape) {
+/* On its side: the rest of a step goes beside its picture or 3D view, where a thumb can scroll. Not on an upright phone whose keyboard leaves little height. */
+@media (height < 500px) and (width >= 540px) {
   .phone { scroll-padding-top: 8px; }
   .phone header { position: static; min-height: 48px; }
   .phone-ways { grid-template-columns: repeat(4, 1fr); }
