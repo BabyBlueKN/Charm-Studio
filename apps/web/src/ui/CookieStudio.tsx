@@ -194,6 +194,7 @@ export function CookieStudio() {
     if (pick.kind !== 'library' ? !trial || stopped : !ready) return;
     setBusy(true);
     try {
+      A.roomForSet();
       const ids = commands.addCookieSet(docStore, {
         name: label,
         ...(pick.kind !== 'library'

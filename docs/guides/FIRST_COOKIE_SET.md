@@ -16,7 +16,7 @@ One stamp, one cutter and one handle, printed together on a Bambu Lab A1. You gl
 2. Leave **Cookie size** at **Medium**, 65 mm.
 3. Open **More options** and tick **Make a handle with this stamp**. Leave **Handle size** at 15 mm, the only size anyone has tried.
 4. Press **Make my cookie cutter**. On the stamp, the picture and any words are the wrong way round. That is right: pressing turns them round again.
-5. Press **Save for printing** at the top. Under **Your printer** it must say **Bambu Lab A1** and **0.4 mm nozzle**. A new design starts at 0.2 mm, so press **Change to 0.4 mm**.
+5. Press **Save for printing** at the top. Under **Your printer** it must say **Bambu Lab A1** and **0.4 mm nozzle**. The first time it says 0.2 mm: press **Change to 0.4 mm**. After that, new designs on this device start with the printer, nozzle and plate you chose last. A design you made before keeps its own, so always look here.
 6. Leave **Fine detail** chosen and press the large **Save for printing** button at the bottom. The file is in your Downloads folder, and its name ends in **-FineDetail-NotSliced.3mf**.
 
 ## 3. Print it with Bambu Studio
