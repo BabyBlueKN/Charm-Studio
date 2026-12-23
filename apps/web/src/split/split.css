@@ -129,3 +129,8 @@
 .dots-steps button.icon { width: 36px; justify-content: center; padding: 0; }
 .dots-steps button svg { width: 16px; height: 16px; }
 .dots-steps button:disabled { opacity: 0.6; cursor: default; }
+
+/* Check before printing (CX-49): with the look of the Print check (ui/visual.css). */
+.parts-check { display: grid; gap: var(--sp-2); }
+.parts-check > .btn:not(.btn-main) { justify-self: start; }
+.parts-check .hint { margin: 0; }

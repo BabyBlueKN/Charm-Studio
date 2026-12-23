@@ -62,6 +62,15 @@ export const splitterDefaults = {
    * the screen but not in a print with 0.2 mm layers (NOT TESTED in print: half a layer).
    */
   check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
+  /**
+   * Check before printing (CX-49), over the parts of a split figure. A wall is too thin under the width of the nozzle
+   * (`project.nozzleMm`), but only where it goes on for `thinReachNozzles` nozzles around a point: the sharp edge of a tapered seam
+   * is narrower than that. Two parts run into each other from `overlapMm` deep on, which is more than the rounding
+   * of a cut. A part does not go in where more than `snagLeastMm2` stands in the way by more than `snagMm`; less gives way or is sanded
+   * off. `nearMm` is more than the widest room between a part and its place (`pegs.endGapMm`, `curveCut.footGapMm`).
+   * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
+   */
+  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
   /** Colours of the parts, light enough for the shape to show. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
   /**

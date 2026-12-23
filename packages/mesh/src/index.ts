@@ -39,3 +39,4 @@ export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type Prin
 export { enhance, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
+export { checkParts, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
