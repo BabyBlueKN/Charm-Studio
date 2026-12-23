@@ -1490,6 +1490,8 @@ test('review joints and colours before splitting the balls, undo each batch once
   await expect(page.getByLabel('Smooth seams between colours')).toBeVisible();
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(3, { timeout: 90_000 });
+  // The message says what was done to the seams; the undo further down takes it back together with the cut.
+  await expect(page.getByText(/Seams made smooth/).first()).toBeVisible();
   const keptSteps = (): Promise<{ smoothSeam?: boolean; object?: unknown }[]> => page.evaluate(() => new Promise((done) => {
     const r = indexedDB.open('charm-studio-models');
     r.onsuccess = () => {
@@ -1566,7 +1568,8 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await expect(parts).toHaveCount(6, { timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // Six parts, as many as allowed in all before: the body can still be split by its colours.
-  const body = parts.filter({ hasText: /\d{3} × \d{3} ×/ });
+  // The body is by far the largest, about 98 mm wide where its limbs came off flat; a limb is about 34 mm.
+  const body = parts.filter({ hasText: /(9\d|\d{3}) × (9\d|\d{3}) ×/ });
   await expect(body).toHaveCount(1);
   await body.click();
   await expect(body).toHaveAttribute('aria-pressed', 'true');
