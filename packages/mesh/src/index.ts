@@ -33,6 +33,7 @@ export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type Seam
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
+export { cutLoopPlug, loopPlan, plugPreview, type LoopPlan, type LoopPlugCode, type LoopPlugCut, type LoopPlugFailed, type LoopPlugPart, type LoopPlugSizes, type LoopPlugWhy, type PlugPreview, type PlugShape, type PlugSide } from './loopPlug';
 export { edgeLoop, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlay, cutStanding, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
