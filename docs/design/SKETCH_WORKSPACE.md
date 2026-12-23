@@ -1,0 +1,151 @@
+# Drawing a shape: the sketch workspace
+
+Design of 2026-12-23 (W-63), accepted by the lead the same day: one drawing place, no fourth workspace. Section 1 is the window as it was before slice 1. What is built stands in section 4.
+
+**Recommendation: no fourth workspace.** Make one full-window drawing place, opened from the Cookie Cutter ("Draw a shape", next to "Use a picture") and from the 3D Editor. It ends in a cookie cutter or a solid. Start with a small repair of today's window: a drawing can no longer be lost, and the words are plain.
+
+## 1. What exists now
+
+Tried in Chrome on 2026-12-23 at 1366 × 768, 1280 × 640, 1024 × 640 and on a phone size, as someone who wants a small house. Where a line was only read in the code, it says so.
+
+**From nothing to a solid:** 3D Editor → Sketch → Draw a shape → five clicks for the corners → a sixth on the first corner → Add to plate. That is ten clicks, and the solid is right (45 × 32 × 10 mm after one size was typed). Snapping, lines that stay level, and the solver work well. The engine is good; the window around it is made for engineers.
+
+**Where a beginner gets stuck, worst first**
+
+| # | What happens | Why it hurts |
+|---|---|---|
+| 1 | Escape, a click beside the window, or × closes it and **the drawing is gone**, without a question. Opened again, it is empty | The hint on screen says "Esc ends the line". Pressed once too often, it ends the drawing |
+| 2 | **No undo.** Ctrl+Z does nothing and there is no button | FRIENDLY_UI rule 8: undo always works |
+| 3 | **A drawing cannot become a cookie cutter.** The solid has no such choice in its menu, and the Cookie Cutter offers shape, picture, photo and name, but not drawing | It is what this person came for |
+| 4 | A shape that is not closed looks finished. The line under it is green: "1 open line · 8 degrees of freedom left". Only Add to plate says "The sketch has no closed shape yet", not where, and with no button to close it | The most likely first mistake |
+| 5 | A size takes five steps: Select, click the line, Distance, find the new field at the bottom of a list, type. In a low window that list has to be scrolled to | Nobody finds it without help |
+| 6 | Fifteen rule buttons are always in view, all grey at first: Coincident, Tangent, Point on circle… Two lines need Shift, which only a hint says | More than twice the seven choices of rule 6 |
+| 7 | Words: Extrude, Revolve, Draft, Construction, constraint, degrees of freedom. An empty page says "Empty · fully constrained" in green | None is a baker's word |
+| 8 | Only points can be dragged. Dragging a line does nothing, and a whole shape cannot be moved | Everywhere else in the app things are dragged |
+| 9 | Arc asks for the centre, the start and the end, and always goes one way round | People know where a curve starts and ends, not where its centre is |
+| 10 | Typing 45 for a 30 mm line moved both ends outward by 7.5 mm | Surprising; one end should stay |
+| 11 | The drawing is small: 772 × 330 px of a 1366 × 768 window, 240 px high at 1024 × 640, and the grid does not fill it. The wheel zooms; there is no way to slide the picture (code) | |
+| 12 | Drawing needs a mouse. Keys only end a line and delete (code) | Rule: every screen works by keyboard |
+
+On a phone the finished part can be looked at and saved; the page says to change it on a computer.
+
+## 2. Is a separate workspace worth it?
+
+| | A fourth workspace | One drawing place, opened from two sides |
+|---|---|---|
+| Finding it | A fourth name at the top that says nothing about cookies | "Draw a shape" where a cookie is started, and Sketch among the shapes of the 3D Editor |
+| What a tab holds | A flat drawing that is not yet anything to print: a new kind of design to save, open and explain | Nothing new. A drawing is a step on the way to a cookie or a part |
+| After drawing | Carry the result over to another workspace | One button, and the result is where it is needed |
+| Room to draw | The whole window | The whole window as well |
+| Many drawings at once, drawings that depend on each other | Possible | Not possible, and this person does not need it |
+| Work | The slices below **plus** tabs, files, recovery, start page and settings for a fourth workspace | The slices below |
+
+**The drawing place is better for this person.** They do not want a sketch; they want a cookie or a part. A workspace pays for people who keep many related drawings, and that is engineering. Handles already works this way: a place inside a workspace that fills the window and has a way back (W-61).
+
+What we give up: a drawing cannot be kept half done as a file of its own. Slice 4 keeps an unfinished drawing with its design tab, which covers "I will go on later" in the same browser. If the owner ever keeps several drawings open, this place can become a workspace without being drawn again.
+
+## 3. The screen
+
+Opened from the Cookie Cutter:
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│ Cookie Cutter  3D Editor  3D Splitter                          ↶ Undo  ↷ Redo   ⚙ │
+├───────────────────────────────────────────────────────────────────────────────────┤
+│ ‹ Back    Draw your cookie                                     − ▭ Show all  +    │
+├──────────┬──────────────────────────────────────────────────┬─────────────────────┤
+│ ↖ Change │                                                  │ YOUR SHAPES         │
+│ ╱ Line   │                      ╱╲                          │ ▣ Shape 1           │
+│ ◠ Curve  │                   ╱      ╲                       │ ○ Circle            │
+│ ▭ Box    │                ╱            ╲                    │─────────────────────│
+│ ◯ Circle │               │              │  20               │ Shape 1             │
+│ ♡ Ready- │               │              │                   │ Wide   [ 45   mm ]  │
+│   made   │               └──────────────┘                   │ High   [ 32   mm ]  │
+│          │                    [45 mm]  ← type here          │ Keep proportions ☑  │
+│ ▸ More   │     ┌────────────────────────────────────┐       │                     │
+│          │     │ Same length as…   Keep level   ⋯   │       │ ▸ More              │
+│          │     └────────────────────────────────────┘       │                     │
+├──────────┴──────────────────────────────────────────────────┴─────────────────────┤
+│ ✓ The shape is closed.                Make it a solid    [ Make my cookie cutter ]│
+└───────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Tools, left.** Six with their names: Change, Line, Curve, Box, Circle, Ready-made. Ready-made are the simple shapes the app already has, put down as lines that can be changed; the first shape need not be drawn from nothing. Under More, closed: helper line (does not become part of the shape), round a corner, lining up, delete. The page opens with Line on and one sentence in the middle, "Click to put down corners. Click the first one again to finish.", which goes away with the first click.
+
+**Objects, right.** Shapes, not lines and points: one row for each closed shape, and "Not closed yet" in amber for an open one. Pointing at a row lights it up. Under the list are the sizes of the chosen shape, as everywhere else (W-61). With nothing chosen: the size of the whole drawing.
+
+**Drawing**
+- While a line is drawn its length follows the pointer. Typing digits then sets the length in that direction, Enter puts the corner down.
+- The first corner grows when the pointer is near it. When a shape is left open, the bottom line says "Not closed yet" with the button **Close the shape**, and the two loose ends are marked.
+- Curve: click the start, click the end, then pull the middle. A straight line can be bent the same way.
+- With Change, everything can be dragged: a corner, a line, a whole shape from its inside. The space bar or the right mouse button slides the picture, the wheel zooms.
+
+**Sizes.** Click a line and its size stands on it as a field, ready to type: one click instead of four. A size that was typed stays on the drawing in blue and is kept; one that is only measured is grey. The left or lower end stays where it is, the other one moves. Wide and High on the right scale the whole shape, typed sizes with it.
+
+**Rules, offered and never asked for.** When something is chosen, a small bar under it offers at most three things that make sense, and the rest under ⋯. No Shift is needed: "Same length as…" waits for a click on the other line. A rule in use shows as a small sign on the line; click it to take it off. Straight lines stay level by themselves, as today.
+
+| Today | On the screen | Offered for |
+|---|---|---|
+| Equal | Same length as… / Same size as… | a line / a circle |
+| Horizontal, vertical | Keep level / Keep upright | a line nearly so |
+| Perpendicular | Square corner | a corner near 90° |
+| Parallel | Same direction as… | a line |
+| Fixed | Pin it here | a point |
+| Tangent | Smooth join | a corner of a line and a curve |
+| Radius | Size across (typed as the diameter) | a circle |
+| Angle | Angle (typed on the corner) | a corner, under ⋯ |
+| Coincident | nothing: drop one point on another | |
+| Point on line, on circle; distance across, distance up | under ⋯ | |
+| Construction | Helper line | More |
+| Degrees of freedom | not shown; under More: "Some parts can still move" | |
+| Extrude, depth | Make it a solid, How high | |
+| Revolve | Spin it round | More |
+| Draft, symmetric | Slanted sides, Up and down | More |
+
+A rule that does not fit changes nothing and says why: "That does not go with the 45 mm you typed", with the button **Let go of 45 mm**. The solver already lists the rules it could not meet; the newest typed size among them is the one to offer.
+
+**What it becomes.** Two buttons, and the main one follows from where the person came: "Make my cookie cutter" from the Cookie Cutter, "Make it a solid" from the 3D Editor. Both wait until a shape is closed and say why.
+- *Cookie cutter:* goes to the page for a ready shape, with its picture, cookie size and main button. The line that was drawn is the edge of the cookie. Exact sizes are therefore not needed for a cookie: its size is chosen at the end.
+- *Solid:* asks How high (10 mm), then shows it in the 3D Editor, chosen. "Change the drawing" in its properties comes back here, and the main button is then "Save the changes".
+
+**Undo.** Undo and Redo in the top bar and Ctrl+Z / Ctrl+Y act on the drawing while it is open, one step for each click or drag. Afterwards the whole drawing is one step of the design. Back never loses anything. Only "Start again" throws a drawing away, and it can be undone.
+
+**Keyboard.** L, C, B, O choose Line, Curve, Box, Circle; V is Change. Tab goes from point to point and line to line, the arrows move by 1 mm (Shift: 10), Enter opens the size, Delete removes. Escape ends the line, then lets go of the choice, and never closes the page. Box, Circle and Ready-made put a shape in the middle with Enter, so a drawing can be made without a mouse. The keys go in the shortcut list and can be changed there.
+
+**Small windows.** Below 900 px the right column becomes a button, "Shapes and sizes". In a low window the tools take two columns before they scroll; the drawing keeps at least half the height. A tablet draws with a finger or a pen: two fingers slide and zoom, and a point can be taken from 20 px away.
+
+**Phone.** No drawing. Exact corners under a finger on a small screen make a bad cookie. The phone keeps shape, picture and name; a drawing made on the computer can be looked at and saved there, as now.
+
+## 4. Order of work
+
+Sizes are rough, in changed lines with tests. After each slice the app is better by itself, and any of them can be the last.
+
+| | What the person gets | Files | Tests | Size |
+|---|---|---|---|---|
+| **1** (built) | **Nothing gets lost, and plain words**, in today's window. A click beside it does nothing; Escape never closes a page with a drawing on it; Cancel and × ask when something would be lost. Undo and redo. "Not closed yet" with **Close the shape**. The fifteen rules and their list under a closed More | `sketch/SketchDialog.tsx`, `sketch/SketchCanvas.tsx`, new `sketch/drawingHistory.ts`, `visual.css`; new `closeChain` in `packages/sketch/src/edit.ts` | Unit: history, closing one and several open lines. Browser, as a first-time user: draw, Escape, undo, close, solid. `advanced`, `snapping` and `tabs` specs open More first | 350 |
+| **2** (built) | **Draw a cookie**: "Draw a shape" on the start page of the Cookie Cutter and in Create, "Make my cookie cutter" at the end | `sketch/SketchDialog.tsx`, `ui/Welcome.tsx`, `ui/CookieStudio.tsx`, `state/app.ts`; `packages/kernel/src/occt/sizing.ts`, `client.ts`, `worker.ts` (the shape page's sizing, for any outline) | Unit: a drawn heart and a drawn circle give the same set as the ready ones; a shape too narrow for its rim is refused, one too narrow for its handle is explained, in plain words. Browser: drawing to finished set | 450 |
+| **3** | **Sizes on the drawing**: click a line and type; type while drawing; Wide and High; one end stays | `SketchCanvas.tsx`, new `sketch/SizeOnLine.tsx`; new `scaleSketch` in `packages/sketch`; which end stays in `solver.ts` | Unit: scaling keeps rules and typed sizes; the end that stays, stays. Browser: 30 to 45 in one click and one number | 400 |
+| **4** | **The whole window**: the screen of section 3, with shapes on the right, dragging lines and shapes, sliding the picture, an unfinished drawing kept with its tab | new `sketch/DrawPage.tsx`, `SketchCanvas.tsx`, `ui/SketchStart.tsx`, `state/tabs.ts`, `App.tsx`, `ui/pageKeys.ts` | Browser: both themes, 1024 × 640 and 900 px wide, leave and come back, accessibility | 700 |
+| **5** | **Rules offered** in the small bar, with signs on the lines and a way out of a clash | new `packages/sketch/src/suggest.ts`, new `sketch/OfferBar.tsx`, `SketchCanvas.tsx` | Unit: what is offered for each choice, never more than three, never one that is already so. Browser: same length in two clicks | 500 |
+| **6** | **Curves and ready-made shapes**: pull a line into a curve, round a corner, start from a heart; shapes inside the cookie are pressed by the stamp | `packages/sketch/src/edit.ts`, `SketchCanvas.tsx`, `CookieStudio.tsx` | Unit: a bent line goes through its three points, a rounded corner stays smooth. Browser: a heart with a line in it | 500 |
+| **7** | Keyboard drawing and fingers on a tablet | `SketchCanvas.tsx`, `state/shortcutRegistry.ts` | Browser: a box with a size and a cutter from it, without a mouse; touch events | 300 |
+
+Slice 1 comes first because it is small, touches no geometry, and ends the three things that make a beginner give up: a lost drawing, no way back, and a shape that is open without saying so. Slice 2 brings the most for cookies and needs nothing from 3 to 7.
+
+**Watch out for**
+- *Slice 1:* undo must also step back the line being drawn. The next click looks up the last corner, and it would be missing.
+- *Slice 2, the way through the picture page is the wrong one.* Tried with a house as an SVG file: the drawing becomes the picture pressed by the stamp, and the cutter runs round it at a distance with round corners. The page for ready shapes uses the outline itself as the edge of the cookie. That it takes any drawn outline was tried on 2026-12-23 with a house, a heart, a circle and awkward shapes: it does, and a drawn circle and heart give the same set as the ready ones. Several separate shapes and a shape too narrow for the rim are stopped; widening for the handle, a shortened point, a thin neck and thin dough are said.
+- *Slice 2, changing the drawing later.* A cookie does not keep the drawing it came from. Its lines can be changed in the 2D view, but typed sizes and rules are gone. Keeping them needs a new field in the saved file (a schema step). Decided by the lead: slice 2 ships without it and says so on the page. Until the cookie is made the drawing is kept, also when the page is closed, but not over a browser reload.
+- *Slice 4:* going to another design tab closes the sketch window today (code), so the drawing has to be put away first.
+- Existing sketches, "Edit sketch", drawing on a side of a part, Blend shapes and Follow a path use the same drawing area. They must open unchanged after every slice.
+- The new words go into the word list of [FRIENDLY_UI](FRIENDLY_UI.md) with slice 1, for this screen only.
+
+## 5. Left out
+
+- A fourth workspace, and drawings as files of their own.
+- Freehand drawing and smooth free curves. The drawing knows lines and arcs only; a free curve would change the solver, the solid engine and the saved file. A picture or a photo is the better way to such a cookie, and it exists.
+- Trim, extend, copies in a row, tables of sizes, formulas, drawings that depend on each other, printed drawings with dimensions.
+- Sketches on several planes in one place. "Sketch on it" on a side of a part stays.
+- New ways to make solids. Blend shapes and Follow a path keep their windows until slice 4, then use the same drawing area.
+- Drawing on a phone.
+- Anything that says a drawn cutter is ready to print. The checks and limits are those of every other cutter.

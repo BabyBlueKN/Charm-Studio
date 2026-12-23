@@ -58,6 +58,14 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 | Threshold, smoothing | Detail: less / more |
 | Minimum feature, thin region | Too thin to print |
 | 3MF, export | Save for printing (the file type goes in small text) |
+| Sketch (the window) | Draw a shape, the drawing |
+| Extrude, depth | Pull it up, how high |
+| Revolve | Spin it round |
+| Draft (of a drawing), symmetric | Slanted sides; half up, half down |
+| Constraint, dimension | Rule, size |
+| Horizontal, vertical, equal, perpendicular, tangent | Level, upright, same size, square corner, smooth join |
+| Construction line | Helper line |
+| Degrees of freedom | The drawing can still change in 4 ways (under More only) |
 | Twist lock: geometry only, print on hold | Twist-lock handle: not yet tested in print |
 
 Names in the engine, files and tests keep their technical terms; only what is shown changes. The same thing has the same name on every screen.

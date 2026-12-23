@@ -46,20 +46,20 @@ export function SketchSection({ n, locked }: { n: SketchNode; locked: boolean })
   const set = (patch: Record<string, number | boolean>) => tryCommit(() => commands.updateSketchNode(docStore, n.id, { operation: { ...op, ...patch } as SketchNode['operation'] }, 'Edit sketch operation'));
   return (
     <Section title="Sketch" kind="shape">
-      <p className="readout">{n.sketch.entities.length} lines and curves · {n.sketch.constraints.length} constraints</p>
+      <p className="readout">{n.sketch.entities.length} lines and curves · {n.sketch.constraints.length} rules</p>
       {op.kind === 'extrude' ? (
         <>
-          <NumberField label="Depth" value={op.depthMm} min={0.001} max={10000} disabled={locked} testId="sketch-depth" onCommit={(v) => set({ depthMm: v })} />
-          <NumberField label="Draft" value={op.draftDeg} unit="deg" min={-44.9} max={44.9} step={0.5} disabled={locked} testId="sketch-draft" onCommit={(v) => set({ draftDeg: v })} />
+          <NumberField label="How high" value={op.depthMm} min={0.001} max={10000} disabled={locked} testId="sketch-depth" onCommit={(v) => set({ depthMm: v })} />
+          <NumberField label="Slanted sides" value={op.draftDeg} unit="deg" min={-44.9} max={44.9} step={0.5} disabled={locked} testId="sketch-draft" onCommit={(v) => set({ draftDeg: v })} />
           <label className="check">
             <input type="checkbox" checked={op.symmetric} disabled={locked} onChange={(e) => set({ symmetric: e.target.checked })} />
-            Both directions (symmetric)
+            Half up, half down
           </label>
         </>
       ) : (
-        <NumberField label="Revolve angle" value={op.angleDeg} unit="deg" min={0.1} max={360} disabled={locked} testId="sketch-angle" onCommit={(v) => set({ angleDeg: v })} />
+        <NumberField label="How far round" value={op.angleDeg} unit="deg" min={0.1} max={360} disabled={locked} testId="sketch-angle" onCommit={(v) => set({ angleDeg: v })} />
       )}
-      <button type="button" className="btn" disabled={locked} data-testid="edit-sketch" onClick={() => openSketchDialog('sketch', n.id)}>Edit sketch…</button>
+      <button type="button" className="btn" disabled={locked} data-testid="edit-sketch" onClick={() => openSketchDialog('sketch', n.id)}>Change the drawing…</button>
     </Section>
   );
 }
