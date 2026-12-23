@@ -32,4 +32,6 @@
 - `apps/web/e2e/file-settings.spec.ts` in Chrome: 12 pass. For three of the projects the browser saves the same models, painting and heights as the code that was sliced.
 - 28 existing exports (265 files: cookie sets, plain shapes, handles, fine stamps, figures) are byte for byte the same as on main 1eb6a43c.
 - A painted shape of 500,000 triangles: 1.5 s to open, 3.6 s to save, measured in Node.
+- Whole test suite with other work on the PC: 2094 passed, 9 skipped, 3 stopped at their time limits (two of `packages/mesh`, one of `packages/kernel`, both unchanged here). Run alone, the two passed, and the third passed in 86 s in a copy with a longer limit.
+- Browser specs for export, printing, painted meshes and opening shapes: 10 more pass.
 - Nothing was printed, and no project from another person was tried.
