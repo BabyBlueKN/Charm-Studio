@@ -19,6 +19,7 @@ import { closeTab, loadEmpty, useTabs } from '../state/tabs';
 import { initialSettings } from '../ui/artworkImport';
 import { plainError, type PlainNote } from '../ui/plainIssues';
 import { pictureDepth } from '../ui/simpleParts';
+import { useShared } from '../state/sharedDesigns';
 import { prepare } from './prepare';
 
 /** Where a cookie comes from: a drawing, a design that was made before, or else its name written on it. */
@@ -216,8 +217,8 @@ export function newDesign(name: string): void {
 let begun: { epoch: number; mark: object | undefined; saved: boolean } | null = null;
 const isBegun = () => begun?.epoch === docStore.loadEpoch;
 export const canUndo = (): boolean => docStore.canUndo() && !(isBegun() && docStore.stepsSince(begun!.mark) === 0);
-/** Nobody changed or saved it: only looked at. */
-export const onlyLookedAt = (): boolean => isBegun() && !begun!.saved && !docStore.canRedo() && docStore.stepsSince(begun!.mark) === 0;
+/** Nobody changed or saved it: only looked at. With the shared folder on it is on the computer too, where someone may count on it. */
+export const onlyLookedAt = (): boolean => isBegun() && !useShared.getState().offered && !begun!.saved && !docStore.canRedo() && docStore.stepsSince(begun!.mark) === 0;
 /** A file was made of it, so it stays. */
 export const wasSaved = (): void => { if (isBegun()) begun!.saved = true; };
 
