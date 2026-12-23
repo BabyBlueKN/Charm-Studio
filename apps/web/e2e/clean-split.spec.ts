@@ -349,7 +349,14 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
     for (const item of await page.getByTestId('plan-item').all()) await item.getByRole('checkbox').first().setChecked((await item.locator('.plan-name').first().evaluate((e) => (e as HTMLInputElement).value ?? e.textContent)) === 'Shell');
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
   };
-  /** The volumes of what is saved: the peg, the shell and the body. */
+  /** Opens the choices of the shell in the plan. */
+  const more = async () => {
+    const list = page.getByTestId('plan-item');
+    for (let n = 0; n < (await list.count()) && !(await page.getByTestId('plan-seam').count()); n++) if (await list.nth(n).getByTestId('plan-connector').isEnabled()) await list.nth(n).getByTestId('plan-connector').click();
+    await expect(page.getByTestId('plan-kind-pin')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('plan-more').click();
+  };
+  /** The volumes of what is saved: the shell with its pins and the body with the holes. */
   const cut = async () => {
     await page.getByTestId('plan-cut').click();
     await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
@@ -357,7 +364,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
     await expect(parts).toHaveCount(2);
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
     const files = await saved(page);
-    expect(files).toHaveLength(3);
+    expect(files).toHaveLength(2);
     for (const f of files) expect(closed(f)).toBe(true);
     return files.map(stlVolume).sort((a, b) => a - b);
   };
@@ -375,10 +382,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
 
   await plan();
   // One part has the choice, under More options, with what differs, and the groove is the usual one.
-  const list = page.getByTestId('plan-item');
-  for (let n = 0; n < (await list.count()) && !(await page.getByTestId('plan-seam').count()); n++) if (await list.nth(n).getByTestId('plan-connector').isEnabled()) await list.nth(n).getByTestId('plan-connector').click();
-  await expect(page.getByTestId('plan-kind-pin')).toHaveAttribute('aria-checked', 'true');
-  await page.getByTestId('plan-more').click();
+  await more();
   await expect(page.getByTestId('plan-seam')).toHaveCount(1);
   await expect(groove).toBeChecked();
   await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main colour\./);
@@ -422,10 +426,11 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   // And on the rim: the strip that curls under stays on the body, so the shell is smaller.
   while (await page.getByTestId('undo').isEnabled()) { await page.getByTestId('undo').click(); await idle(); }
   await plan();
+  await more();
   await rim.check();
   const onRim = await cut();
-  expect(onRim[1]!).toBeLessThan(0.97 * inGroove[1]!);
-  expect(onRim[2]!).toBeGreaterThan(inGroove[2]!);
+  expect(onRim[0]!).toBeLessThan(0.97 * inGroove[0]!);
+  expect(onRim[1]!).toBeGreaterThan(inGroove[1]!);
   await page.getByTestId('undo').click();
   await expect(parts).toHaveCount(0);
   await page.getByTestId('redo').click();
