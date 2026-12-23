@@ -1152,6 +1152,18 @@ export const propDefaults = {
 } as const;
 
 /**
+ * A dome such as a shell printed tilted, with its own support (CX-58, packages/mesh/src/shellWay.ts, where each number is explained; necks, gaps
+ * and pads come from `propDefaults`). Lead defaults, chosen on one real shell that was sliced in Bambu Studio: NOTHING HERE HAS BEEN PRINTED.
+ * - `tiltDeg`: 45 (owner, 2026-12-23). `flatDeg`: a layer of 0.2 mm then ends 0.43 mm from the next, one line of a 0.4 mm nozzle.
+ * - `holdDeg`: a slicer supports what leans over more than 60 degrees; a degree less, as in `layWay`.
+ */
+export const shellWayDefaults = {
+  tiltDeg: 45, ways: 24, flatDeg: 25, leastShare: 0.3, leastMm2: 100, marksShare: 0.1, nearShare: 1.25, openShare: 0.35, mostHigh: 0.75,
+  holdDeg: 59, patchMm2: 3, everyMm: 8, skinEveryMm: 5, crestMm: 0.6, crestHighMm: 1, neckEveryMm: 8, anchors: 6,
+  ribEveryMm: 16, ribShare: 0.15, ribMm: [3, 10] as readonly [number, number], wallMm: 0.84, legMm: 3, padWideMm: 6, barMm: 5, toeMm: 4,
+} as const;
+
+/**
  * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet
  * connector as well"). Both parts get a round pocket with straight walls, on one line. NOT TESTED: nothing has been printed with these
  * numbers, and the room has to be found for each filament with the test piece.
