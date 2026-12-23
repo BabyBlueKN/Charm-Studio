@@ -144,6 +144,8 @@ function TiltChoice({ of, name }: { of: string; name: string }) {
   const s = useModel(), { busy, holding } = s, has = holdsNow(s)[of], way = s.lay.tilt?.[of], used = tiltNow(s, of), t = way === 'brace' ? has?.brace : has?.tilt;
   if (!t || way === 'best') return way ? <small className="tilt-wait" role="status" data-testid="tilt-wait">{holding === of && <span className="spinner" aria-hidden />} Looking for the best way up for it… This can take a minute, and you can go on meanwhile.</small> : null;
   if (way && t.problem) return <><small className="warn" role="alert" data-testid="tilt-problem">{way === 'brace' ? 'Its brace' : 'Its own support'} could not be worked out: {t.problem}</small><button type="button" className="btn" disabled={!!busy} data-testid="tilt-drop" onClick={() => setTilt(of, false)}>Print it the usual way</button></>;
+  // Offered when all its ways are known, so that none changes under the hand.
+  if (!way && t.dome && !has?.brace) return null;
   const not = way && !t.worth ? <small data-testid="tilt-not">{t.words} It lies the usual way up.</small> : null;
   const options = domeOptions(has ?? {}, used?.kind ?? 'usual', shellWayDefaults.tiltDeg);
   if (!options.length) return not;
