@@ -193,3 +193,9 @@ describe('what the sheet is made of', () => {
     expect(filamentsFor(now, null)).toBeNull();
   });
 });
+
+it('names by part what was printed only to hold it, to be broken off first', () => {
+  const words = (c: SheetContent): string => sheetHtml(c).replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, '');
+  expect(words({ ...content, own: [{ key: 'a', what: 'two small props' }] })).toMatch(/Break off by hand what was printed to hold a part up: [^.]*: two small props\. Then cut or sand/);
+  expect(words(content)).not.toContain('Break off by hand');
+});
