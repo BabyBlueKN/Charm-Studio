@@ -1,0 +1,24 @@
+## Changelog
+
+### 2026-12-23 - Line thickness, smooth lines and hollow parts (W-66)
+
+- **Line thickness shows how thick the chosen lines are, and sets that thickness.** It says "about" when the lines differ much, and it stays where it is put. Before, it always read 0 and every drag was added to the last. Now every change starts from the lines as they were, so going back gives the old lines exactly. No line gets thinner than 0.5 mm, and lines stop before they run into each other. A short sentence says so when some lines cannot follow.
+- **Filled areas, such as eyes and dots, are no lines and keep their size.** Growing them with the lines would close the highlight in an eye.
+- **New: Smooth lines, from 0 to 100 %.** It takes out wobbles, kinks and thick line ends, also on the edges of filled parts. Corners stay sharp. A line that is already about as thin as it may be keeps its curve.
+- **New: Inside, with As drawn, Filled and Hollow**, in place of "Fill in". Hollow leaves a line along the edge, and Line thickness then sets how thick that line is. A highlight inside goes with the filling, and comes back with As drawn. A part that is too small to be hollow says so.
+- **The new lines are drawn over the stamp while you drag**, in 3D and in the picture. The stamp itself follows when you let go. Each drag is one step to undo, and so is a row of presses on the arrow keys.
+- The same settings are in the properties of the pieces, in place of Thinner and Thicker. The box beside the pieces looks for a place where it does not cover the other pieces.
+- The arrow keys now move the slider beside a number from every value; at some values, such as 0.8, they did nothing.
+- After a file is opened again, the lines in it are the new start.
+
+## Test results
+
+### 2026-12-23 - Line thickness, smooth lines and hollow parts (W-66)
+
+- Before, on the sample line drawing at 65 mm: 0.3 thicker and 0.3 thinner again left the lines at 0.73 mm in place of 0.80 mm, with 39 mm² of the picture different.
+- Now, on two versions of that drawing, a photographed picture and two ready-made hearts: there and back gives the same points every time. No piece and no hole is lost at the thinnest and the thickest setting, at 50 and 100 % smooth, or with both together.
+- The usual line of the drawing goes from 0.80 mm to 1.09 mm when 1.1 mm is asked for, and to 0.55 mm at the thinnest.
+- One step of a drag, from the move to the new lines on screen, in Chrome on a computer busy with other work: line thickness 55 to 90 ms after the first step. Smooth lines takes longer, 130 to 370 ms in the same runs.
+- The first look at the lines of a detailed picture took 5 to 6 seconds on the busy computer. The sliders say "Measuring…" until then.
+- New tests: `lines.test.ts`, `lineMarks.test.ts`, and in the browser `viewport-edit.spec.ts` (dragging, undo, arrow keys, hollow).
+- Not tested: a print, a real finger on a touch screen, Firefox and Safari. In very small insides, such as buttons of 2 mm, thicker lines get slightly uneven edges.

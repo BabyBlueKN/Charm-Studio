@@ -373,15 +373,22 @@ export function smoothLines(body: Region[], s: SmoothOptions, quick = false, end
   }
   let next = pass();
   const spots: { at: Vec2; r: number; share: number }[] = [];
-  const gapsBefore = offset(crowdedGaps(body, s.minGapMm), 0.05);
-  for (const share of [0.4, 0.1]) {
+  const gapsBefore = offset(crowdedGaps(body, s.minGapMm), 0.05), thinBefore = offset(thinLines(body, s.minWidthMm), 0.05);
+  const thinNow = () => difference(thinLines(next, s.minWidthMm), thinBefore).filter((x) => regionArea(x) > 1e-3);
+  for (const share of [0.4, 0.1, 0]) {
     const worse = difference(crowdedGaps(next, s.minGapMm), gapsBefore).filter((x) => regionArea(x) > 2e-3);
-    if (!worse.length) break;
+    // A line that is about as thin as it may be keeps its curve: given its thickness back afterwards it would wobble.
+    const slim = thinNow();
+    if (!worse.length && !slim.length) break;
+    for (const g of slim) {
+      let from = Infinity;
+      g.outer.forEach((q, i) => { const p = g.outer[(i + g.outer.length - 1) % g.outer.length]!; from += Math.hypot(q[0] - p[0], q[1] - p[1]); if (from > 0.4) { from = 0; spots.push({ at: q, r: 1.2, share: share / 2 }); } });
+    }
     for (const g of worse) { const b = bounds([g])!; spots.push({ at: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2], r: Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]) / 2 + 1, share }); }
     next = pass((p) => spots.reduce((m, x) => (Math.hypot(p[0] - x.at[0], p[1] - x.at[1]) < x.r ? Math.min(m, x.share) : m), 1));
   }
   // Where a line came out too thin it gets its thickness back, around its new middle.
-  const thin = difference(thinLines(next, s.minWidthMm), offset(thinLines(body, s.minWidthMm), 0.05)).filter((x) => regionArea(x) > 1e-3);
+  const thin = thinNow();
   if (thin.length) {
     const back = evened(medialEnvelope(next, offset(thin, 0.3), { widthMm: s.minWidthMm + MARGIN, jump: 1.75, noTips: true, below: s.minWidthMm + 0.1, pixelMm: 0.025, maxPixels: MOST_CELLS }), 0.025);
     const { good, bad } = whole(union(next, back), next);
