@@ -1,0 +1,33 @@
+/* Short lessons (W-38): the ring around a control, the card, and the list. Above the pages (20) and bars (35), below dialogs (60). */
+.lesson-ring { position: fixed; z-index: 50; border: 3px solid var(--accent); border-radius: var(--radius); box-shadow: 0 0 0 4px var(--accent-ring); pointer-events: none; animation: lesson-ring 1.6s ease-in-out infinite; }
+@keyframes lesson-ring { 50% { box-shadow: 0 0 0 9px var(--accent-ring); } }
+@media (prefers-reduced-motion: reduce) { .lesson-ring { animation: none; } }
+
+.lesson-card { position: fixed; z-index: 55; display: grid; gap: var(--sp-2); width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); border: 1px solid var(--border-strong); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-md); line-height: 1.45; }
+.lesson-card:focus { outline: none; }
+.lesson-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lesson-card header { display: flex; align-items: center; gap: var(--sp-2); }
+.lesson-card header > .lucide { color: var(--accent); }
+.lesson-card h2 { flex: 1; margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.lesson-card p { margin: 0; }
+.lesson-say { display: grid; gap: var(--sp-1); }
+.lesson-say strong { font-size: calc(var(--fs-md) + 2px); font-weight: 600; }
+.lesson-count, .lesson-hint { color: var(--text-2); font-size: var(--fs-sm); }
+.lesson-card footer { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.lesson-card footer .btn { max-width: 100%; text-align: left; }
+.lesson-tick { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); }
+
+.learn-link { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ctl-h); font-size: var(--fs-md); }
+/* At the end of a sentence it takes no height of its own. */
+p > .learn-link { margin: -8px 0 -8px var(--sp-1); vertical-align: middle; }
+.learn-panel { padding-bottom: var(--sp-4); }
+.learn-count { color: var(--text-2); font-size: var(--fs-sm); }
+.learn-list { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: 0; list-style: none; }
+.learn-list button { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--ctl-h-lg); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.learn-list button:hover { border-color: var(--accent); background: var(--accent-2); }
+.learn-mark { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-2); color: var(--accent); }
+.learn-list .done .learn-mark { background: var(--ok-bg); color: var(--ok-text); }
+.learn-words { display: grid; flex: 1; min-width: 0; }
+.learn-words strong { font-size: var(--fs-md); font-weight: 600; }
+.learn-words > span { color: var(--text-2); font-size: var(--fs-sm); }
+.learn-state { flex: none; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; }

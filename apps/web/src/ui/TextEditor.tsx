@@ -29,6 +29,9 @@ import { useLengths } from '../state/units';
 
 type Create = 'text' | StampMode;
 
+/** What the field says before anything is typed. */
+export const FIRST_WORDS = 'Bánh quy';
+
 interface Generated {
   regions: Region[];
   notes: Issue[];
@@ -154,7 +157,7 @@ function TextEditor({ id }: { id: string | null }) {
   const L = useLengths();
   const simple = useSimple();
   const node = id ? docStore.project.nodes[id] : undefined;
-  const initial: TextSpec = node?.kind === 'text' ? node.text : node?.kind === 'stamp' && node.artwork.text ? node.artwork.text : defaultTextSpec('Bánh quy');
+  const initial: TextSpec = node?.kind === 'text' ? node.text : node?.kind === 'stamp' && node.artwork.text ? node.artwork.text : defaultTextSpec(FIRST_WORDS);
   const [t, setT] = useState<TextSpec>(() => structuredClone(initial));
   const [list, setList] = useState<FontEntry[]>([]);
   const [g, setG] = useState<Generated | null>(null);
