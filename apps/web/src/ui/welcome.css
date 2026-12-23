@@ -181,7 +181,8 @@
 .help-list dd { margin: 0; color: var(--text-2); text-align: right; }
 
 /* ---------------------------------------------------------------- welcome screen */
-.welcome { grid-area: 4 / 1 / 5 / -1; position: relative; z-index: 10; display: flex; min-height: 0; overflow: auto; background: var(--bg); }
+/* Above the panels that lie over the design behind it (z-index 12 in workspace.css): the properties of a chosen part, the Add panel. */
+.welcome { grid-area: 4 / 1 / 5 / -1; position: relative; z-index: 13; display: flex; min-height: 0; overflow: auto; background: var(--bg); }
 .welcome-in { display: grid; gap: clamp(16px, 3.2vh, 32px); width: min(1080px, 100%); margin: auto; padding: var(--sp-5); animation: welcome-in 0.18s ease-out; }
 @keyframes welcome-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .welcome-in { animation: none; } }
