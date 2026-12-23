@@ -8,7 +8,8 @@ import { libraryShapes, libraryUrl, type LibraryShape } from '../state/cookieLib
 import { NOT_TESTED } from '../state/wording';
 import { Problem } from '../ui/Problem';
 import { flowIssues } from '../state/flow';
-import { exportBambu } from '../printing/printing';
+import { exportBambu, savesShapesOnly, usePrinting } from '../printing/printing';
+import { EXPORT_QUALITIES } from '../printing/exportQuality';
 import { useCookieOutline } from '../ui/cookiePreview';
 import { COOKIE_SIZES, CookiePicture } from '../ui/StartParts';
 import { ViewportPanel } from '../ui/ViewportPanel';
@@ -63,6 +64,8 @@ export function Phone({ computer }: { computer: () => void }) {
   const check = useRef<HTMLElement>(null);
   const save = useRef<HTMLElement>(null);
   const project = useApp(s => s.project);
+  const quality = usePrinting(s => s.exportQuality);
+  const shapesOnly = quality === 'shapes' || savesShapesOnly(project, quality);
   const results = useApp(s => s.results);
   const current = useApp(s => s.resultsProject === s.project);
   const draft = preview?.choice === choice ? preview.draft : undefined;
@@ -152,8 +155,9 @@ export function Phone({ computer }: { computer: () => void }) {
       </section>
       <section ref={save}><h2>Save for printing</h2>
         <p>{NOT_TESTED.hold}</p>
-        <p>The 3MF file has Fine detail print settings for your printer. It has not been sliced: open it in Bambu Studio and check the layers before printing.</p>
-        <button className="phone-primary" disabled={!ready || saving} onClick={() => { setSaving(true); void exportBambu().finally(() => setSaving(false)); }}>Save 3MF</button>
+        <p>{shapesOnly ? 'The file holds the shapes only, with no print settings. Choose your printer and filament in Bambu Studio.'
+          : `The 3MF file has ${EXPORT_QUALITIES.find(q => q.id === quality)!.name} print settings for your printer. It has not been sliced: open it in Bambu Studio and check the layers before printing.`}</p>
+        <button className="phone-primary" disabled={!ready || saving} onClick={() => { setSaving(true); void exportBambu().finally(() => setSaving(false)); }}>{shapesOnly ? 'Save shapes' : 'Save 3MF'}</button>
         <button disabled={!ready || saving} onClick={() => { setSaving(true); void A.exportStl(false).finally(() => setSaving(false)); }}>Save STL</button>
       </section>
       <footer>Drawing tools, the 3D Editor and Splitter need a bigger screen.

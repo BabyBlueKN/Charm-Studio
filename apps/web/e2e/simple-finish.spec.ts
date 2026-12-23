@@ -92,6 +92,28 @@ async function expectFits(page: Page, action: string) {
   await expect(page.getByTestId(action)).toBeInViewport({ ratio: 1 });
 }
 
+test('the pages say what the saved file holds, for the quality that is chosen', async ({ page }) => {
+  await makeSet(page);
+  await openExport(page);
+  const lead = page.locator('.finish-lead'), printerPage = page.getByTestId('printing-dialog');
+  // With print settings (the first choice) nothing says "shapes only".
+  await page.getByTestId('export-change-printer').click();
+  await expect(printerPage).toContainText('We use it to check that your parts fit');
+  await expect(printerPage).not.toContainText('shapes only');
+  await page.getByTestId('printing-next').click();
+  // Stamps and cutters apart: the handles are in the file of the stamps, unless only shapes are saved.
+  await page.evaluate(() => {
+    const w = (window as unknown as { __charmStudio: { docStore: { project: { printing: { plates: unknown[] } } }; commands: { setApart: (...a: unknown[]) => void } } }).__charmStudio;
+    w.commands.setApart(w.docStore, true, w.docStore.project.printing.plates, []);
+  });
+  await expect(lead.first()).toContainText('two files');
+  await expect(lead.first()).not.toContainText('The handles get a file');
+  await page.getByTestId('export-quality-shapes').click();
+  await expect(lead.first()).toContainText('as shapes only. The handles get a file with their print settings');
+  await page.getByTestId('export-change-printer').click();
+  await expect(printerPage).toContainText('Your saved file holds the shapes only');
+});
+
 test('a first-time user chooses a printer, saves the set and sees what to do next', async ({ page }) => {
   await makeSet(page);
   await openExport(page);
