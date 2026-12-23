@@ -2200,11 +2200,14 @@ export const taperStart = (s: Pick<ModelState, 'pegs'>): TaperShape => { const {
 
 /* The face and the plug, shown through the model while the sliders move. */
 let faceOf: { of: string | number; plan: string | null; face: Promise<TaperFace> } | null = null, looksAt = 0;
+/** The taper shown last of a joint, so that it stays in view while the parts are worked out again. */
+let lastBuilt: { of: string; built: NonNullable<Joined['joints'][number]['built']> } | null = null;
 /** Shows the taper of a joint (by its key) or of a part of the plan (by its number) with these numbers. Null: shows none. */
 export async function showTaper(of: string | number | null, shape?: TaperShape): Promise<void> {
   const s = get(), me = session, mine = ++looksAt, none = (): void => { if (get().taperShown) set({ taperShown: null }); };
   if (of === null || !shape) return none();
-  const item = typeof of === 'number' ? s.plan?.items[of] : undefined, joint = typeof of === 'string' ? s.joined?.joints.find((j) => jointKey(...j.between) === of)?.built : undefined;
+  const item = typeof of === 'number' ? s.plan?.items[of] : undefined, joint = typeof of === 'string' ? s.joined?.joints.find((j) => jointKey(...j.between) === of)?.built ?? (!s.joined && lastBuilt?.of === of ? lastBuilt.built : undefined) : undefined;
+  if (typeof of === 'string' && joint) lastBuilt = { of, built: joint };
   const part = item ? (s.plan?.part ?? null) : (joint?.on ?? null), plane = item?.plane;
   if (part === null || (item ? !plane : !joint?.face)) return none();
   try {
