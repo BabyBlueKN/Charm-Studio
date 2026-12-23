@@ -34,6 +34,8 @@ export interface ObjectInput {
   filament: number;
   /** Per-object settings. */
   settings: Config;
+  /** Settings of the first part alone, where the object has more (`extra`). */
+  partSettings?: Config;
   ranges: HeightRange[];
   /** More parts of the same object, in its frame, each with settings of its own (a purge piece). */
   extra?: PartInput[];
@@ -195,6 +197,7 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     ms.push(`    <part id="${meshId}" subtype="normal_part">\n`);
     ms.push(kv('      ', 'name', o.name));
     ms.push(kv('      ', 'matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'));
+    for (const [k, v] of Object.entries(o.partSettings ?? {})) ms.push(kv('      ', k, serialize(v)));
     ms.push(`    </part>\n`);
     (o.extra ?? []).forEach((e, k) => {
       ms.push(`    <part id="${extraIds[i]![k]!}" subtype="normal_part">\n`);

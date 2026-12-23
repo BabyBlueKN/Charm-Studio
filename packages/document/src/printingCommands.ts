@@ -1,7 +1,7 @@
 import { cleanNumber, newId } from '@charm-studio/core';
 import { printingDefaults } from '@charm-studio/defaults';
 import { isEffectivelyLocked } from './project';
-import { validateFilamentSlot, validateOptimisation, validatePrinterSetup, type FilamentSlot, type OptimisationSettings, type Plate, type PrinterSetup } from './printing';
+import { hasFileCode, isCodeKey, validateFilamentSlot, validateOptimisation, validatePrinterSetup, type FilamentSlot, type OptimisationSettings, type Plate, type PrinterSetup } from './printing';
 import type { DocumentStore } from './store';
 import type { NodeId, Project, Transform } from './types';
 
@@ -44,12 +44,32 @@ export const printingCommands = {
     });
   },
 
-  /** Choose the optimisation strategy (and custom layer heights). */
+  /** Print with the settings that came with an opened file, or with the project's own strategy. */
+  setFileSettings(store: DocumentStore, use: boolean): void {
+    if (!store.project.printing.fromFile || store.project.printing.fromFile.use === use) return;
+    store.transact(use ? 'Use the settings from the file' : 'Stop using the settings from the file', (d) => {
+      d.printing.fromFile!.use = use;
+    });
+  },
+
+  /** Leave out code that was turned on when the file was opened. It cannot be turned on again here: it is not kept. */
+  dropFileCode(store: DocumentStore): void {
+    const f = store.project.printing.fromFile;
+    if (!f || !hasFileCode(f)) return;
+    store.transact('Leave out the code from the file', (d) => {
+      const file = d.printing.fromFile!;
+      delete file.code;
+      for (const v of Object.values(file.filaments ?? {})) for (const k of Object.keys(v)) if (isCodeKey(k)) delete v[k];
+    });
+  },
+
+  /** Choose the optimisation strategy (and custom layer heights). Settings from a file are kept, but no longer used. */
   setOptimisation(store: DocumentStore, o: OptimisationSettings): void {
     const err = validateOptimisation(o);
     if (err) throw new Error(err);
     store.transact('Print strategy', (d) => {
       d.printing.optimisation = { strategy: o.strategy, custom: o.custom ? { ...o.custom } : null };
+      if (d.printing.fromFile) d.printing.fromFile.use = false;
     });
   },
 

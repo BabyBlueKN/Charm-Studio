@@ -26,7 +26,7 @@ import {
 import { handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
 import { commands, hasFitRings, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
-import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
+import { fileHeldBack, fileInUse, planFromFile, planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
@@ -38,7 +38,7 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { handPlaced } from '../state/placement';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
-import { qualitySuffix, savedQuality, saveQuality, strategyFor, withPartSupports, withStandardSettings, type ExportQuality } from './exportQuality';
+import { qualitySuffix, savedQuality, saveQuality, strategyFor, withFileParts, withPartSupports, withStandardSettings, type ExportQuality } from './exportQuality';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -254,6 +254,8 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const parts = printedParts(p, results);
   const bounds = new Map(parts.map((q) => [q.id, q.bounds]));
   const features = projectFeatures(p, (id) => bounds.get(id) ?? null);
+  const file = fileInUse(p);
+  if (file) return withFileParts(planFromFile(cat, p, file, features, checkPlates(p, results, cat).plateOf), p);
   const o = p.printing.optimisation;
   const shared = sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
   const q = usePrinting.getState().exportQuality;
@@ -316,9 +318,12 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   const plan = planFor(p, results, cat);
   if (plan && !plan.ok) issues.push({ severity: 'error', message: plan.error });
   if (plan && plan.ok) {
+    for (const message of plan.plan.fromFile?.warnings ?? []) issues.push({ severity: 'warning', message });
     if (plan.plan.nozzle) issues.push({ severity: 'warning', message: plan.plan.nozzle.message });
     for (const o of plan.plan.objects) if (o.note) issues.push({ severity: 'info', message: `${o.name}: ${o.note}` });
   }
+  const held = fileHeldBack(p);
+  if (held) issues.push({ severity: 'warning', message: `The print settings from ${held.name} are not used, because this design now holds cookie parts, which keep their own. Put the cookie parts in a design of their own to use them.` });
   if (!current) issues.push({ severity: 'info', message: 'Waiting for the exact geometry…' });
   return { ready: current && !issues.some((i) => i.severity === 'error'), waiting: !current, issues, plan, parts };
 }

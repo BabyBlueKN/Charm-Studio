@@ -2,19 +2,41 @@ import { coloursOf } from './modelColours';
 import { matchPaint } from './meshPaint';
 import type { OwnedFilament } from '../printing/ownedFilaments';
 import { newId } from '@charm-studio/core';
-import { createProject, identityTransform, packed, PALETTE, type Project } from '@charm-studio/document';
+import { createProject, identityTransform, packed, PALETTE, type MeshNode, type Project } from '@charm-studio/document';
 import { MODEL_LIMITS, readModel, type ModelPicture } from '@charm-studio/io';
 import { checkMesh, connect, loadEngine, volume, type Engine } from '@charm-studio/mesh';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { read3mf, type Shape } from './read3mf';
+import { isHelper, read3mf, type Shape } from './read3mf';
+import type { FileSettingsView, FoundSettings } from '../printing/fromFile';
 
-export interface Preview { width: number; unit: number; fixed: boolean; ignored: boolean; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean }
+export interface Preview { width: number; unit: number; fixed: boolean; ignored: boolean; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
+/** What the user chose. `settings`: use the print settings of the file, with the code that was turned on by its id. */
+export interface Choice { unit: number; fix: boolean; settings: { code: string[] } | null }
 export type Reply = { preview: Preview } | { project: Project } | { error: string } | { checked: string };
 let original: Shape[] = [], repaired: Shape[] = [], name = '', pending = false;
+let found: FoundSettings | null = null;
 const send = (message: Reply) => self.postMessage(message);
 
-async function read(name: string, bytes: Uint8Array, companions: File[]) {
-  if (/\.3mf$/i.test(name)) return read3mf(bytes);
+/** Print settings of a 3MF in plain words; null when there are none or they cannot be understood. The shapes never depend on them. */
+async function understand(file: ReturnType<typeof read3mf>): Promise<FoundSettings | null> {
+  if (!file.slicer) return null;
+  try {
+    const [{ bambuCatalog }, { vendorData }, { bambuPresets }, { vendorPresets }, { mergeVendors }, m] = await Promise.all([
+      import('@charm-studio/catalog/bambu'), import('@charm-studio/catalog/vendors'), import('@charm-studio/catalog/presets'), import('@charm-studio/catalog/vendor-presets'), import('@charm-studio/catalog'), import('../printing/fromFile'),
+    ]);
+    return m.understandSettings(file.slicer, file, mergeVendors(bambuCatalog, vendorData), bambuPresets, vendorPresets);
+  } catch (e) {
+    console.warn('The print settings of this file could not be read.', e);
+    return null;
+  }
+}
+
+async function read(name: string, bytes: Uint8Array, companions: File[]): Promise<{ shapes: Shape[]; ignored: boolean; settings?: FoundSettings | null }> {
+  if (/\.3mf$/i.test(name)) {
+    const file = read3mf(bytes);
+    const settings = await understand(file);
+    return { shapes: file.shapes, ignored: file.ignored || (file.configured && !settings), settings };
+  }
   const images = new Map<string, ModelPicture>();
   let mtl = '';
   for (const file of companions) {
@@ -96,7 +118,17 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
   const solid = new engine.Manifold(input.merge());
   try {
     const out = solid.getMesh();
-    const fixed: Shape = { name: shape.name, positions: out.vertProperties.slice(), indices: out.triVerts.slice() };
+    const fixed: Shape = { name: shape.name, positions: out.vertProperties.slice(), indices: out.triVerts.slice(), ...(shape.from && { from: shape.from }) };
+    const painted = shape.from?.slots;
+    if (painted) {
+      const slots = new Uint8Array(fixed.indices.length / 3);
+      for (let t = 0; t < slots.length; t++) {
+        const from = out.faceID[t];
+        if (from === undefined || from >= painted.length) throw Error('Repair lost the original colours.');
+        slots[t] = painted[from]!;
+      }
+      fixed.from = { ...shape.from!, slots };
+    }
     if (shape.rgb) {
       fixed.rgb = new Uint8Array(fixed.indices.length);
       for (let t = 0; t < fixed.indices.length/3; t++) {
@@ -132,23 +164,28 @@ async function inspect() {
 let owned: OwnedFilament[] = [];
 async function open({file, companions, list}: {file: File; companions: File[]; list: OwnedFilament[]}) {
   owned = list;
+  found = null;
   if (file.size > MODEL_LIMITS.bytes) throw Error('This file is larger than 300 MB.');
   name = file.name;
   if (companions.reduce((n,f) => n+f.size,file.size) > MODEL_LIMITS.bytes) throw Error('Choose files under 300 MB in total.');
-  const { shapes, ignored } = await read(name, new Uint8Array(await file.arrayBuffer()), companions);
+  const { shapes, ignored, settings } = await read(name, new Uint8Array(await file.arrayBuffer()), companions);
   original = shapes;
+  found = settings ?? null;
   const { width } = bounds(shapes);
   const fixed = /\.(3mf|glb)$/i.test(name);
   const unit = /\.glb$/i.test(name) ? 1000 : fixed || width >= 12 ? 1 : width < .25 ? 1000 : width <= 4 ? 25.4 : 10;
   pending = shapes.reduce((sum,s) => sum+s.indices.length,0) > 900000;
   const health = pending ? { repairs: 0, broken: 0 } : await inspect();
-  send({ preview: { width, unit, fixed, ignored, count: shapes.length, pending, ...health } });
+  send({ preview: { width, unit, fixed, ignored, count: shapes.length, pending, ...health, ...(found && { settings: found.view }) } });
 }
 
-async function place(unit: number, fix: boolean) {
+async function place({ unit, fix, settings }: Choice) {
   const shapes = fix ? repaired : original, { origin } = bounds(shapes);
   const project = createProject(name.slice(0,200));
-  const paints = await matchPaint(project, shapes, owned);
+  const used = settings && found?.view.usable ? found : null;
+  // With the filaments of the file there is nothing to match.
+  const paints = used?.filaments?.length ? new Map<Shape, never>() : await matchPaint(project, shapes, owned);
+  const made: { shape: Shape; source: Shape; node: MeshNode; middle: number[] }[] = [];
   for (const [i, shape] of shapes.entries()) {
     const id = newId();
     // Place each local origin at its own base, so rotation keeps the part in place.
@@ -160,9 +197,15 @@ async function place(unit: number, fix: boolean) {
     const mesh = connect({ positions, indices: shape.indices });
     const data = mesh.indices.length === shape.indices.length ? mesh : { positions, indices: shape.indices };
     const paint = paints.get(shape);
-    project.nodes[id] = { id, kind: 'mesh', name: (shape.name || name).slice(0,200), parentId: null, transform,
-      ...(paint && { paint, filamentId: paint.colours[0]!.filamentId }), visible: true, locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
+    const node: MeshNode = { id, kind: 'mesh', name: (shape.name || name).slice(0,200), parentId: null, transform,
+      ...(paint && { paint, filamentId: paint.colours[0]!.filamentId }), visible: !isHelper(shape), locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
+    project.nodes[id] = node;
     project.rootIds.push(id);
+    made.push({ shape, source: original[i]!, node, middle: local });
+  }
+  if (used) {
+    const [{ applyFileSettings }, { bambuCatalog }] = await Promise.all([import('../printing/fromFile'), import('@charm-studio/catalog/bambu')]);
+    applyFileSettings(project, name, used, made, new Set(settings!.code), bambuCatalog);
   }
   send({ project });
   if (pending) {
@@ -176,6 +219,6 @@ async function place(unit: number, fix: boolean) {
   }
 }
 
-self.onmessage = ({ data }: MessageEvent<Parameters<typeof open>[0] | { unit: number; fix: boolean }>) => {
-  void ('file' in data ? open(data) : place(data.unit, data.fix)).catch(e => send({ error: e instanceof Error ? e.message : String(e) }));
+self.onmessage = ({ data }: MessageEvent<Parameters<typeof open>[0] | Choice>) => {
+  void ('file' in data ? open(data) : place(data)).catch(e => send({ error: e instanceof Error ? e.message : String(e) }));
 };
