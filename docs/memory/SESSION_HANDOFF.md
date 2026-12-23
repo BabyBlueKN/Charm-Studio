@@ -1,5 +1,17 @@
 # Session handoff
 
+**Session 2026-12-23 (Claude, lead), simple connectors, the shell at 45° and one folder for designs**
+
+- Merged, all nine checks green on the exact commit: 230 (small windows, keyboard), 231, 232 (phone version, second slice), 233 (W-27, designs in one folder), 234 (CX-42, seam of the shell in its groove), 235 (flat claw cuts, cleanup 9; Click a part, engine), 236 (CX-56b, a plug for any loop, engine), 237 (a colour of its own for each part, long parts further apart). [V]
+- Owner, about connectors: "You're making the connector type too complex. It should be a simple peg, or round pin, or taper"; with the taper chosen its cut is set by sliders and shown at once. So CX-57: Peg, Round pin, Taper, None; everything else, magnets too, under a closed "More options". CX-46 (ball joint) rests for this reason, its draft is on a local branch. [O]
+- Owner, about the turtle: the cut of the shell is fine; it gets two small pins that go into holes in the body, and is to be printed at 45° (CX-58). Measured on slices: 45° has far finer steps than lying on the opening, but standing, as the app lays it today, has finer ones still; 45° with a support of our own leaves about a third of the marks on what shows, for 13 g and 54 minutes more. Engine only so far, nothing printed. [V]
+- Owner, about claws: those of one foot come off as one piece (CX-59, cleanup 11). Two shapes were tried; taken is a strip 0.8 mm high under the foot in the colour of the claws: no peg, no support, no filament change. [V]
+- "The tail is not cut again" (owner): it was cut, but had the colour of the shell beside it, since there were eight part colours for 11 parts. Look at the picture the owner sees before saying that a part is fine. [V]
+- W-27: the folder is switched on for the owner. Tried live at the private address with a phone-size and a computer browser; requests without the owner's sign-in are refused. Not tried on a real phone. How to switch it on: `docs/DEPLOYMENT.md`. [V]
+- Owner, 2026-12-23: every worker is Opus 5.6 at medium effort, to save usage; for split tools the lead may raise it and says so. This replaces all earlier rules on effort. [O]
+- At work: `claude/simple-connectors` (CX-57, cleanup 10), `claude/shell-45` (CX-58, engine), `claude/claws-together` (CX-59), `claude/purge-editor` (CX-52b), `claude/remember-printer` (from the rehearsal of the cookie set). Then: props in the splitter (CX-51), the interface of Click a part and Draw around it (CX-56c to e), magnets under More options (CX-47). [V]
+- Nothing was printed in this session. [P]
+
 **Session 2026-12-22 (Claude, new lead), the project's new computer and the splitter queue**
 
 - The lead session moved to the owner's other computer. The app is hosted there for the owner's own devices only (PR 198); machine facts are not kept in this public repository. Codex is not installed there yet, so a separate Claude agent reviews instead. [V]

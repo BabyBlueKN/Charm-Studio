@@ -7,7 +7,7 @@
  * A tab belongs to one or more workspaces: "Show all tools" shows the same design in the 3D Editor too.
  */
 import { create } from 'zustand';
-import { createProject, type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
+import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
 import type { KeptLink } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
@@ -15,6 +15,7 @@ import { fitWhenReady, setRenderMode } from './actions';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
 import { designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, type KeptState } from './designs';
+import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
 import { modeOf, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
 import { withDetails } from './wording';
@@ -217,7 +218,7 @@ export async function closeTab(key: number): Promise<void> {
 }
 
 /** An empty design in the tab on screen. */
-export function loadEmpty(project: Project = createProject()): void {
+export function loadEmpty(project: Project = emptyDesign()): void {
   docStore.load(project);
   void storage.clearAutosave();
   useApp.setState({ selection: [], fileName: null });

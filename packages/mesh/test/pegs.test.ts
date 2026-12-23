@@ -4,7 +4,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutAtPlane, joinsOf, loadEngine, PEG_LAYOUT, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
-const sizes = splitterDefaults.pegs;
+/** Loose pegs, as before one of the parts carried them; that is in builtIn.test.ts. */
+const sizes = { ...splitterDefaults.pegs, post: undefined };
 /** As where the faces are not flat: small pegs, several where there is room. */
 const { big: _big, ...small } = sizes;
 let engine: Engine;
@@ -15,7 +16,8 @@ const meshOf = (s: Manifold): TriMesh => {
 };
 const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
 const halves = (s: Manifold, z: number, normal: [number, number, number] = [0, 0, 1]): Local[] => cutAtPlane(engine, meshOf(s), { normal, point: [0, 0, z] }).parts.map((p) => p.mesh as Local);
-const pegged = (parts: Local[], with_: typeof small = sizes): { parts: Local[]; joints: PegJoint[] } => pegParts(engine, parts, with_);
+/** With the large pegs with slanted ends, as models kept before layout 5 have them. */
+const pegged = (parts: Local[], with_: typeof small = sizes): { parts: Local[]; joints: PegJoint[] } => pegParts(engine, parts, with_, [], { layout: 4 });
 /** Room between a peg and a part, and that nothing overlaps. */
 const gap = (peg: TriMesh, part: TriMesh): number => solidOf(peg).minGap(solidOf(part), 2);
 
@@ -101,7 +103,7 @@ describe('pegs', () => {
     const up = (p: TriMesh, i: number): number => wayOf(p, [0, 0, i ? -1 : 1], splitterDefaults.wayUp).supportMm3;
     const order = out.map((p) => Math.max(...Array.from(p.positions).filter((_, k) => k % 3 === 2)) > 10 ? 1 : 0);
     out.forEach((p, i) => expect(up(p, order[i]!)).toBeLessThan(1));
-    const level = pegParts(engine, parts, { ...sizes, big: { ...sizes.big, roof: 0 } });
+    const level = pegParts(engine, parts, { ...sizes, big: { ...sizes.big, roof: 0 } }, [], { layout: 4 });
     level.parts.forEach((p, i) => expect(up(p, order[i]!)).toBeGreaterThan(1000));
     const solid = pegMesh(engine, peg!, sizes);
     let low = Infinity, high = -Infinity;
@@ -196,7 +198,7 @@ describe('pegs', () => {
     const belly = local(box([0, -14, 0], [40, 0, 60]).add(box([5, -0.01, 8], [35, 10, 52]))), strip = local(box([0, -14, -16], [40, 60, 0]));
     const between = (r: { joints: PegJoint[] }, a: number, b: number): PegJoint => r.joints.find((j) => j.parts.includes(a) && j.parts.includes(b))!;
     for (const [parts, at] of [[[body, belly, strip], [0, 1, 2]], [[strip, belly, body], [2, 1, 0]]] as const) {
-      const [b, f, s] = at, before = pegParts(engine, parts, sizes, [], { layout: 3 }), now = pegParts(engine, parts, sizes);
+      const [b, f, s] = at, before = pegParts(engine, parts, sizes, [], { layout: 3 }), now = pegParts(engine, parts, sizes, [], { layout: 4 });
       expect(between(before, f, s).pegs.length).toBeGreaterThan(0);
       expect(between(now, f, s)).toMatchObject({ pegs: [], why: 'held' });
       expect(between(now, b, f)).toMatchObject({ pegs: [], why: 'seated' });
@@ -214,7 +216,7 @@ describe('pegs', () => {
   });
   // Lead review of CX-37, finding 2: the large peg and pegs in rings changed the pegs of every model kept before, with nothing to say so.
   it('lays out pegs as before for a model kept before layout 2: small pegs on a flat face, none in a ring that holds', () => {
-    expect(PEG_LAYOUT).toBe(4);
+    expect(PEG_LAYOUT).toBe(5);
     const flat = halves(engine.Manifold.cube([40, 20, 40], true), 2), before = pegParts(engine, flat, sizes, [], { layout: 1 }), now = pegParts(engine, flat, sizes, [], { layout: 2 });
     // As `small` gives them, the pegs of before.
     expect(before.joints[0]!.pegs.map((p) => p.widthMm)).toEqual(pegged(flat, small).joints[0]!.pegs.map((p) => p.widthMm));
@@ -292,9 +294,9 @@ describe('pegs chosen by hand', () => {
     for (let i = 2; i < m.positions.length; i += 3) { low = Math.min(low, m.positions[i]!); high = Math.max(high, m.positions[i]!); }
     return [low, high];
   };
-  const by = (o: PegOverride, shape?: 'square') => pegParts(engine, box(), sizes, [], { ...(shape && { shape }), joints: () => o });
+  const by = (o: PegOverride) => pegParts(engine, box(), sizes, [], { layout: 4, joints: () => o });
   for (const shape of PEG_SHAPES) it(`makes a ${shape} peg that fits its hole with the gap all round, inside the walls, and lies flat to print`, () => {
-    const parts = box(), r = pegParts(engine, parts, sizes, [], { shape }), [peg, ...more] = r.joints[0]!.pegs;
+    const parts = box(), r = pegParts(engine, parts, sizes, [], { shape, layout: 4 }), [peg, ...more] = r.joints[0]!.pegs;
     expect(more).toHaveLength(0);
     expect(peg!.shape ?? 'square').toBe(shape);
     expect(peg!.widthMm).toBeGreaterThanOrEqual(12);
@@ -323,7 +325,7 @@ describe('pegs chosen by hand', () => {
     expect(by({ shape: 'hex', widthMm: 10, depthMm: 6 }).joints[0]!.smaller).toBeUndefined();
   });
   it('makes a peg too wide or too deep for the place the largest that fits, and says what did not fit', () => {
-    const wide = by({ widthMm: 40 }).joints[0]!, auto = pegParts(engine, box(), sizes).joints[0]!;
+    const wide = by({ widthMm: 40 }).joints[0]!, auto = pegged(box()).joints[0]!;
     expect(wide.pegs).toHaveLength(1);
     expect(wide.pegs[0]!.widthMm).toBeLessThanOrEqual(30 - 2 * sizes.wallMm - 2 * sizes.gapMm);
     expect(wide.pegs[0]!.widthMm).toBeGreaterThanOrEqual(auto.pegs[0]!.widthMm);

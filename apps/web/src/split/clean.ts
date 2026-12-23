@@ -2,7 +2,8 @@
 import type { ConnectorChoice } from './recipe';
 import type { PartClean, Seams } from './worker';
 
-export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
+/** The words for what a cut made: a plug and a seat are both a taper on the screen (owner, 2026-12-23: too many kinds). */
+export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Taper', bars: 'Raised bars', peg: 'Peg', seat: 'Taper', none: 'None' };
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
 const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (k.placed ?? 0), 0);
 /**
@@ -71,7 +72,7 @@ export function groupWords(notes: { nested: number; merged: number; whole: numbe
   return nested + merged + limited;
 }
 
-const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg', seat: 'a tapered seat' } as const;
+const CONNECTOR_WORDS = { plug: 'a taper', bars: 'raised bars', peg: 'a peg', seat: 'a taper' } as const;
 /**
  * What filling and connecting did, in words for the toast after a split. `objects`: what each part that came off got. `unfilled`: how
  * many objects lie in the surface, and `seated`: how many of those got a flat seat. Both count the same thing: each piece by itself,

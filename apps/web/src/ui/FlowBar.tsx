@@ -17,6 +17,7 @@ import { useThinLines } from '../state/thinLines';
 import { useSimple } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { handleNote } from './handleWords';
+import { goToTab } from './AppTabs';
 import { useFit } from './useFit';
 
 function Mark({ state, n }: { state: FlowState; n: number }) {
@@ -81,24 +82,30 @@ export function FlowBar() {
     return () => { window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
   }, [checking]);
 
-  const { stamp, cutterId, handleIds } = flow;
+  const { stamp, cutterId, handleIds, ready, loose } = flow;
   const onParts = selection.some((id) => id === cutterId || handleIds.includes(id));
   const at: FlowStepId | null = page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
 
   const errors = flow.issues.filter((i) => i.severity === 'error').length;
   const warnings = flow.issues.length - errors;
   // Simple mode always says where you are: with nothing made yet, that is the first step.
-  const here = at ?? (simple && !stamp && flow.steps[0]!.state === 'todo' ? 'start' : null);
-  const next: FlowStepId | null = !simple || !stamp || !current ? null : errors ? 'check' : 'export';
+  const here = at ?? (simple && !ready ? 'start' : null);
+  const next: FlowStepId | null = !simple || !ready || !current ? null : errors ? 'check' : 'export';
 
   const go = (id: FlowStepId) => {
     if (id !== 'check') setChecking(false);
     if (id === 'start') {
-      openPage('studio');
+      if (loose) goToTab('handles');
+      else openPage('studio');
       return;
     }
     if (id === 'export') {
       openPage('export');
+      return;
+    }
+    if (id === 'check') {
+      closePages();
+      setChecking((c) => !c);
       return;
     }
     if (!stamp) return;
@@ -107,14 +114,12 @@ export function FlowBar() {
       // The 2D editor must be on screen; the pieces being edited and their keys stay as they are.
       if (view === '3d') setPrefs({ view: 'split' });
       showStamp(stamp.id);
-    } else if (id === 'cutter') {
+    } else {
       // The 3D view must be on screen. Choosing the cutter is choosing an object: keys go to objects.
       const part = cutterId ?? handleIds[0];
       if (!part) return;
       if (view === '2d') setPrefs({ view: 'split' });
       A.setSelection([part]);
-    } else {
-      setChecking((c) => !c);
     }
   };
   // An issue leads to the part and to the view where it is put right: artwork problems to the 2D
@@ -123,9 +128,9 @@ export function FlowBar() {
   const [row, tight] = useFit<HTMLOListElement>(1, flow.steps.map((s) => s.state).join() + next + here + errors + warnings);
   const show = (i: FlowIssue) => {
     setChecking(false);
-    if (stamp && i.nodeId === stamp.id) {
+    if (project.nodes[i.nodeId]?.kind === 'stamp') {
       if (view === '3d') setPrefs({ view: 'split' });
-      showStamp(stamp.id);
+      showStamp(i.nodeId);
     } else {
       if (view === '2d') setPrefs({ view: 'split' });
       A.setSelection([i.nodeId]);
@@ -137,9 +142,10 @@ export function FlowBar() {
     <nav className={`flowbar${simple ? ' simple' : ''}`} aria-label="Cookie cutter steps" data-testid="flowbar" ref={host}>
       <ol ref={row} className={tight ? 'tight' : undefined}>
         {flow.steps.map((s, i) => {
-          const idle = (!stamp && s.id !== 'start' && (simple ? empty : s.id !== 'export')) || (s.id === 'cutter' && !cutterId && !handleIds.length);
+          // With several sets and none chosen, the picture and the cutter are not of one set to go to.
+          const idle = s.id === 'artwork' ? !stamp : s.id === 'cutter' ? !cutterId && !handleIds.length : s.id === 'check' ? !ready : s.id === 'export' && simple && empty;
           const on = here === s.id;
-          const hint = simple ? plainHint(s.id, s.state, errors, warnings, !!stamp, next === s.id) : s.hint;
+          const hint = simple ? plainHint(s.id, s.state, errors, warnings, ready, next === s.id) : s.hint;
           return (
             <li key={s.id} className={s.state === 'done' ? 'done' : undefined}>
               {i > 0 && !simple && <ChevronRight size={14} className="flow-sep" aria-hidden="true" />}
@@ -155,7 +161,7 @@ export function FlowBar() {
                 onClick={() => go(s.id)}
               >
                 <span className="flow-mark"><Mark state={s.state} n={i + 1} /></span>
-                <span className="flow-label">{simple ? PLAIN_LABELS[s.id] : s.label}</span>
+                <span className="flow-label">{simple && !(loose && s.id === 'start') ? PLAIN_LABELS[s.id] : s.label}</span>
                 {/* The state is a colour and an icon on screen; in words for a screen reader. */}
                 <span className="flow-sr">{simple ? (hint ? ', ' : '') : `, ${STATE_WORDS[s.state]}${hint ? ', ' : ''}`}</span>
                 {/* The tick already says done: no room is spent on the word. */}
@@ -171,7 +177,7 @@ export function FlowBar() {
           {!current ? (
             <p className="hint">{CHECK_WORDS.working}</p>
           ) : flow.issues.length === 0 ? (
-            <p className="hint">{CHECK_WORDS.clean}</p>
+            <p className="hint">{loose ? `${problemWords(0, 0)}.` : CHECK_WORDS.clean}</p>
           ) : (
             <ul>
               {flow.issues.map((i, k) => (
@@ -195,12 +201,12 @@ export function FlowBar() {
           {!current ? (
             <p className="hint">{CHECK_WORDS.building}</p>
           ) : flow.issues.length === 0 ? (
-            <p className="hint">No problems found in the stamp{cutterId ? ', the cutter' : ''}{handleIds.length ? ' or the handle' : ''}. This checks the geometry; a sliced file is still the proof for printing.</p>
+            <p className="hint">No problems found{stamp ? ` in the stamp${cutterId ? ', the cutter' : ''}${handleIds.length ? ' or the handle' : ''}` : ''}. This checks the geometry; a sliced file is still the proof for printing.</p>
           ) : (
             <ul>
               {flow.issues.map((i, k) => (
                 <li key={k}>
-                  <button type="button" className={`flow-issue is-${i.severity}`} onClick={() => show(i)} title={stamp && i.nodeId === stamp.id ? 'Open the artwork of this stamp' : 'Select and show this part'}>
+                  <button type="button" className={`flow-issue is-${i.severity}`} onClick={() => show(i)} title={project.nodes[i.nodeId]?.kind === 'stamp' ? 'Open the artwork of this stamp' : 'Select and show this part'}>
                     {i.severity === 'error' ? <CircleAlert size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />}
                     <strong>{i.name}</strong>
                     <span>{i.message}</span>

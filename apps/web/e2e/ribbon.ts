@@ -14,6 +14,11 @@ export async function openSketch(page: Page, id: 'sketch' | 'loft' | 'sweep'): P
   await page.getByTestId(`sketch-${id}`).click();
 }
 
+/** Exact sizes and rules of the drawing window are behind More. */
+export async function openRules(page: Page): Promise<void> {
+  if (!(await page.getByTestId('sk-constraints').isVisible())) await page.getByTestId('sk-more').click();
+}
+
 /** The tools that change only the view: open their button in the top bar, if it is not open. */
 export async function openView(page: Page): Promise<void> {
   if (!(await page.getByTestId('layouts').isVisible())) await page.getByTestId('rb-fold-view').click();

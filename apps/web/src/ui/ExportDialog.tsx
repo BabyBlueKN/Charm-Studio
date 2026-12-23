@@ -16,6 +16,8 @@ import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save
 import { useSimple } from '../state/uiMode';
 import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
+import { orderFor, usePrintOrder } from '../printing/printOrder';
+import { PrintOrder } from './PrintOrder';
 import { Problem } from './Problem';
 import { FineStampRow, SimpleExport } from './SimpleExport';
 import { SaveExtras } from './save/SaveExtras';
@@ -37,9 +39,10 @@ export function ExportDialog() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
   const quality = usePrinting((s) => s.exportQuality);
-  // The quality changes the plan (read inside exportReport), so the report follows it.
+  const order = usePrintOrder((s) => s.order);
+  // The quality and the print order change the plan (read inside exportReport), so the report follows them.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const rep = useMemo(() => (open ? exportReport(project, results, current, cat) : null), [open, project, results, current, cat, quality]);
+  const rep = useMemo(() => (open ? exportReport(project, results, current, cat) : null), [open, project, results, current, cat, quality, order]);
   const check = useMemo(() => (open && cat ? checkProject(project, results, cat) : null), [open, project, results, cat]);
   if (!open || !rep) return null;
   const apart = !!project.printing.apart;
@@ -120,7 +123,7 @@ export function ExportDialog() {
                 <tr>
                   <th>Plates</th>
                   <td>
-                    {project.printing.plates.map((pl, k) => {
+                    {orderFor(project) ? 'New ones when you save, for the print order below' : project.printing.plates.map((pl, k) => {
                       const n = check ? [...check.plateOf.values()].filter((i) => i === k).length : 0;
                       return <div key={pl.id}>{pl.name}: {n} part{n === 1 ? '' : 's'}</div>;
                     })}
@@ -130,6 +133,7 @@ export function ExportDialog() {
             </table>
             {picksQuality && <QualityPicker disabled={exporting} />}
             <CutterNote plan={rep.plan} />
+            <PrintOrder />
             {current && !errors.length && <SaveExtras />}
             <p className="hint">Exact geometry, tessellated to 0.005 mm. Checked by loading and slicing exports in Bambu Studio {BAMBU_STUDIO_VERSION}.</p>
           </div>

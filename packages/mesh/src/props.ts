@@ -154,7 +154,7 @@ function pointsOf(mesh: TriMesh, hidden: Uint8Array | null, keepOff: Uint8Array 
 }
 
 /** Whether a neck may sit there: a flat place, away from every edge and hole, and not in a recess. */
-function goodPlace(tree: TriTree, face: (t: number) => Vec3, hidden: Uint8Array | null, keepOff: Uint8Array | null, q: Point, sizes: PropSizes): boolean {
+export function goodPlace(tree: TriTree, face: (t: number) => Vec3, hidden: Uint8Array | null, keepOff: Uint8Array | null, q: Point, sizes: PropSizes): boolean {
   const n = q.normal, side = unit(Math.abs(n[2]) > 0.8 ? cross(n, [1, 0, 0]) : cross(n, [0, 0, 1])), third = cross(n, side), flat = q.hidden ? FLAT.hidden : FLAT.skin;
   const far = sizes.keepMm + (q.hidden ? sizes.neckMm : sizes.skinNeckMm) / 2;
   for (const r of [far / 2, far]) for (let i = 0; i < 8; i++) {

@@ -3,7 +3,7 @@
  * browser; the check itself runs in the model's worker. Its findings are estimates from the shape: nothing here says that a figure will
  * print well, also not when nothing was found.
  */
-import type { PartsCheckStage } from '@charm-studio/mesh';
+import { magnetName, type PartsCheckStage } from '@charm-studio/mesh';
 import { plural } from '../state/wording';
 import type { PartsFault } from './worker';
 
@@ -16,16 +16,16 @@ export interface Verdict { tone: 'ok' | 'warn' | 'fail'; text: string }
 /** Never more than that nothing was found: the check cannot know that it will print well. */
 export function verdictWords(faults: readonly Pick<PartsFault, 'kind'>[], parts: number): Verdict {
   if (!faults.length) return { tone: 'ok', text: `Nothing found in ${plural(parts, 'part')}` };
-  return { tone: faults.some((f) => f.kind !== 'thin') ? 'fail' : 'warn', text: `${plural(faults.length, 'place')} to look at` };
+  return { tone: faults.some((f) => f.kind === 'overlap' || f.kind === 'stuck') ? 'fail' : 'warn', text: `${plural(faults.length, 'place')} to look at` };
 }
 
 /** What was looked for: said when nothing was found, so that it is clear what that covers. */
-export const lookedFor = (nozzleMm: number): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, and parts that cannot be pushed into place.`;
+export const lookedFor = (nozzleMm: number, magnets = false): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, ${magnets ? 'parts that cannot be pushed into place, and pockets for magnets with too little around them or too wide a roof' : 'and parts that cannot be pushed into place'}.`;
 export const ESTIMATE = 'These are estimates from the shape, not a test print. Parts are only tried in a straight line, so a part may still go in at an angle. How tight they fit, how strong they are and the support they need are not checked.';
 
 export interface FaultWords { tag: string; tone: 'error' | 'warn'; title: string; what: string; fix: string }
 /** `name`: of a part, by its key. `len`: a length as it is shown on screen. The nozzle stays in mm, as nozzles are sold. */
-export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
+export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'magnet' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
   const part = name(f.part), other = f.other === undefined ? 'another part' : name(f.other);
   if (f.kind === 'thin') {
     return {
@@ -33,10 +33,16 @@ export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'bloc
       fix: 'Try: a taller figure, or another connector for this part.',
     };
   }
+  if (f.kind === 'pocket-wall' || f.kind === 'pocket-roof') {
+    const pocket = `the pocket for the ${f.magnet ? magnetName(f.magnet) : ''} magnet toward ${other}`;
+    return f.kind === 'pocket-wall'
+      ? { tag: 'Thin wall at a magnet', tone: 'warn', title: part, what: `Only about ${len(f.mm, 2)} of material is left at ${pocket}. It may break through.`, fix: 'Try: a smaller magnet, or a thicker wall if this part is hollow.' }
+      : { tag: 'Wide roof over a magnet', tone: 'warn', title: part, what: `As this part is printed, ${pocket} has a level roof ${len(f.mm, 1)} wide. Printed in the air, it may sag, and the magnet does not go all the way in.`, fix: 'Try: a smaller magnet, or let your printing program put support there and take it out before you glue.' };
+  }
   if (f.kind === 'overlap') {
     return { tag: 'In each other', tone: 'error', title: `${part} and ${other}`, what: `They run into each other by about ${len(f.mm, 1)}, so they do not fit together.`, fix: 'Try: undo this cut and make it again, or choose another connector.' };
   }
-  if (f.pegs) return { tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`, what: `${part} cannot be pushed into ${other}: its pegs do not all point the same way.`, fix: 'Try: turn off one of its pegs under “Pegs”.' };
+  if (f.pegs) return { tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`, what: `${part} cannot be pushed into ${other}: its pegs or pins do not all point the same way.`, fix: 'Try: choose None for one of its joints under “Connectors”.' };
   return {
     tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`,
     what: `${part} cannot be pushed straight into ${other}: ${f.blocker === undefined ? `the shape of ${other}` : name(f.blocker)} is in the way.`,

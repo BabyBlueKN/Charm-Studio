@@ -10,7 +10,7 @@ import { contourDefaults } from '@charm-studio/defaults';
 import { addSavedCookie, savedCookie, savedCookieProblem, type NodeId } from '@charm-studio/document';
 import { downloadBytes } from '@charm-studio/io';
 import { SHAPE_NAME_MAX, type ShapeCard } from '@charm-studio/persistence';
-import { fitWhenReady, setSelection } from '../state/actions';
+import { fitWhenReady, roomForSet, setSelection } from '../state/actions';
 import { docStore, staysHere, toast, useApp } from '../state/app';
 import { artDrag, setArtDrag } from '../state/artDrag';
 import { artItem, clickToCarry } from '../state/carry';
@@ -124,6 +124,7 @@ async function addMyShape(c: ShapeCard): Promise<void> {
     const cookie = await openCookieShape(c.id);
     if (!here()) return;
     closePages();
+    roomForSet();
     setSelection([addSavedCookie(docStore, cookie, c.name).stampId]);
     await fitWhenReady();
   } catch (e) {

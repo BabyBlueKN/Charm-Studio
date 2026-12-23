@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { CLEANUP, checkMesh, connect, cutInlay, inlaysIn, loadEngine, pegParts, MeshError, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import { TriTree } from '../src/tree';
+import { onePost } from './onePost';
 
 const D = splitterDefaults, sizes = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm };
 let engine: Engine;
@@ -70,7 +71,8 @@ describe('an inlay: something small in the surface, cut straight back', () => {
     expect(older.joints.every((q) => !q.pegs.length)).toBe(true);
     older.parts.forEach((p, i) => expect(p).toBe(parts[i]));
     // Asked for by hand, one square peg goes in its flat back, as deep into the eye as into the body, and stays inside the eye.
-    const hand = pegParts(engine, parts, D.pegs, [], { joints: () => ({ mode: 'on' }) }), peg = hand.joints[0]!.pegs[0]!;
+    onePost(pegParts(engine, parts, D.pegs, [], { joints: () => ({ mode: 'on' }) }), Math.max(sizes.endGapMm, sizes.gapMm));
+    const hand = pegParts(engine, parts, D.pegs, [], { layout: 4, joints: () => ({ mode: 'on' }) }), peg = hand.joints[0]!.pegs[0]!;
     expect(hand.joints[0]!.pegs).toHaveLength(1);
     expect(peg.widthMm).toBeGreaterThanOrEqual(3);
     expect(peg.apartMm).toBeCloseTo(Math.max(sizes.endGapMm, sizes.gapMm), 3);

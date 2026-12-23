@@ -1,9 +1,16 @@
+/** Random bytes drawn ahead: a call for every id is slow in a browser, and a picture's pieces have thousands of ids. */
+const ID_BYTES = 9;
+const pool = new Uint8Array(ID_BYTES * 512);
+let used = pool.length;
+
 /** Short, collision-resistant ids for document nodes. */
 export function newId(prefix = 'n'): string {
-  const bytes = new Uint8Array(9);
-  globalThis.crypto.getRandomValues(bytes);
+  if (used === pool.length) {
+    globalThis.crypto.getRandomValues(pool);
+    used = 0;
+  }
   let s = '';
-  for (const b of bytes) s += b.toString(36).padStart(2, '0');
+  for (const end = used + ID_BYTES; used < end; used++) s += pool[used]!.toString(36).padStart(2, '0');
   return `${prefix}_${s.slice(0, 14)}`;
 }
 
