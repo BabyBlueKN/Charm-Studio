@@ -303,7 +303,7 @@ test('the thickness of a line, and the sizes on the save page in inches', async 
   // The number is the real thickness of the line, and it is what the line gets.
   const width = page.getByTestId('piece-line-width');
   await expect(width).toBeEnabled({ timeout: 30_000 });
-  await expect(width).toHaveValue('2.00');
+  await expect(width).toHaveValue('2.0');
   const put = async (v: string) => {
     await width.focus();
     // The field marks its number a moment after it gets the focus.

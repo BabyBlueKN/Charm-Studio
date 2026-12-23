@@ -30,7 +30,7 @@ function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp: Stamp
   const body = (
     <>
       {view?.widthMm !== null && (
-        <NumberField label="Line thickness" description={view?.about ? 'The lines differ. This is the usual thickness.' : 'How thick the lines are.'} value={view?.widthMm ?? null} step={0.1} decimals={2} disabled={disabled || !view}
+        <NumberField label="Line thickness" description={view?.about ? 'The lines differ. This is the usual thickness.' : 'How thick the lines are.'} value={view?.widthMm ?? null} step={0.1} decimals={1} disabled={disabled || !view}
           {...(view && { min: view.ends[0], slider: view.ends, ...(drawn ? {} : { max: view.ends[1] }) })} testId="piece-line-width"
           onSlide={(v) => slide(view!.widthMm!, v, { widthMm: v })} onCommit={(v) => void setLines({ widthMm: v })} />
       )}
