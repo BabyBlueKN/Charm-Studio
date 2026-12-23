@@ -5,6 +5,7 @@ import { docStore, initialRevision, kernel, storage, toast, useApp } from './sta
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
 import { leaveTabs, restoreTabs, savedTabs } from './state/tabs';
+import { startSharing } from './state/sharedDesigns';
 import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
@@ -69,6 +70,7 @@ export function App() {
   useShortcuts();
   useTheme();
   useEffect(keepFocus, []);
+  useEffect(startSharing, []);
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
   const tab = useAppTab();

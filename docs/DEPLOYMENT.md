@@ -74,7 +74,7 @@ tailscale serve --bg 4180          # once: gives the app an https address on the
 certificates for the network. `tailscale serve status` shows what is shared, and `tailscale serve --bg 4180 off` ends it. Sharing comes back by itself after
 a restart of the PC; `npm run host` does not and has to be started again.
 
-`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else. It has no assistant chat, MCP or photo redraw, so
+`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else, unless the folder for designs below is switched on. It has no assistant chat, MCP or photo redraw, so
 those do not work through it: they still need the app opened on the PC itself (`npm run mcp`). What Tailscale passes on is answered
 only when it says who is signed in, and never when it comes from Tailscale **Funnel**, which is public. Do not use Funnel. Anyone who
 is let into the private network, or whom this PC is shared with in Tailscale, can open the app.
@@ -83,7 +83,27 @@ After an update: `git pull`, `npm ci`, `npm run build`, then stop `npm run host`
 started with.
 
 Designs stay in the browser of each device, and separately for each address: a design made at `127.0.0.1` is not at the `ts.net` address.
-Save the design as a file to move it.
+Save the design as a file to move it, or switch on the folder below.
+
+### One folder for the designs of the phone and the computer
+
+**Off by default.** Switch it on only after the security review in [PHONE_AND_COMPUTER.md](design/PHONE_AND_COMPUTER.md). Set all three before `npm run host`:
+
+```powershell
+$env:CHARM_DESIGNS_FOLDER = "<full path>\Charm Studio"          # made when it is not there; the folder above it must exist
+$env:CHARM_DESIGNS_LOGIN  = "<your Tailscale login>"            # the only one that may use it
+$env:CHARM_DESIGNS_SITE   = "https://<PC name>.<network name>.ts.net"   # exactly the address of the app, no slash at the end
+npm run host
+```
+
+The server then says "Designs are kept in the folder that was set", or what is wrong with a setting; the app itself opens in both cases.
+Keep the values out of the repository.
+
+- **Open the app at its `ts.net` address on the computer too.** At `127.0.0.1` nobody is signed in, so the folder is not offered there.
+  Designs that were made at `127.0.0.1` stay there: save them as files and open those at the `ts.net` address.
+- It needs `npm ci` with the development packages (`tsx`), as the build does.
+- Put the folder where your backup finds it. Do not make it a link. Run only one server on it.
+- To switch it off, start the server without the three settings. The files stay, and each device keeps its own copies.
 
 ## Before publishing
 
