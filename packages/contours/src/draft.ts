@@ -194,7 +194,6 @@ class SegmentGrid {
     });
     return best;
   }
-  /** Distance from q to the nearest segment not owned by `self`, searched up to maxR. */
   /** Segments of other details in the cells meeting the box (a superset of those within it). */
   othersIn(x0: number, y0: number, x1: number, y1: number, self: number): number[] {
     const out: number[] = [];
@@ -235,18 +234,48 @@ class SegmentGrid {
     }
     return true;
   }
+  /**
+   * Distance from q to the nearest segment not owned by `self`, at most maxR. Looks at the cells
+   * around q ring by ring and stops once everything nearer than the best one found has been seen.
+   */
   nearestOther(q: Vec2, self: number, maxR: number): number {
-    let best = maxR;
-    this.around(q[0] - maxR, q[1] - maxR, q[0] + maxR, q[1] + maxR, (i) => {
-      if (this.owner[i] === self) return;
-      const [p, r] = this.segs[i]!;
-      const d = sub(r, p);
-      const l2 = dot(d, d);
-      const t = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(q, p), d) / l2)) : 0;
-      const dist = len(sub(q, add(p, mul(d, t))));
-      if (dist < best) best = dist;
-    });
-    return best;
+    const cell = this.cell, qx = q[0], qy = q[1];
+    const cx = Math.floor(qx / cell), cy = Math.floor(qy / cell);
+    // After ring k every segment within k · cell + edge of q has been seen.
+    const edge = Math.min(qx - cx * cell, (cx + 1) * cell - qx, qy - cy * cell, (cy + 1) * cell - qy) - 1e-9;
+    // The square only rules out what is clearly farther; a candidate is measured with Math.hypot.
+    let best = maxR, limit = maxR * maxR * (1 + 1e-9);
+    if (++this.query === 0xffffffff) {
+      this.seen.fill(0);
+      this.query = 1;
+    }
+    const query = this.query;
+    for (let k = 0; ; k++) {
+      for (let x = cx - k; x <= cx + k; x++) {
+        const step = k === 0 || x === cx - k || x === cx + k ? 1 : 2 * k;
+        for (let y = cy - k; y <= cy + k; y += step) {
+          const c = this.cells.get(SegmentGrid.key(x, y));
+          if (!c) continue;
+          for (const i of c) {
+            if (this.seen[i] === query) continue;
+            this.seen[i] = query;
+            if (this.owner[i] === self) continue;
+            const [p, r] = this.segs[i]!;
+            const ddx = r[0] - p[0], ddy = r[1] - p[1];
+            const l2 = ddx * ddx + ddy * ddy;
+            const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - p[0]) * ddx + (qy - p[1]) * ddy) / l2)) : 0;
+            const dx = qx - (p[0] + ddx * t), dy = qy - (p[1] + ddy * t);
+            if (dx * dx + dy * dy > limit) continue;
+            const dist = Math.hypot(dx, dy);
+            if (dist < best) {
+              best = dist;
+              limit = dist * dist * (1 + 1e-9);
+            }
+          }
+        }
+      }
+      if (best <= k * cell + edge) return best;
+    }
   }
 }
 
