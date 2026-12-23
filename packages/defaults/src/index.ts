@@ -636,9 +636,18 @@ export const charmProcessTargets = {
 } as const;
 
 /**
+ * The same for the 2.50 mm hole of V7.1 (V7.1/STANDARD.md, "Layers of a stamp for two nozzles"): a layer ends at the floor of the hole
+ * and one of 0.20 mm closes it. Only the backing up to 3.60 mm differs. Not sliced with the two-nozzle utility and not printed.
+ */
+const v71StampRanges = [
+  ...([[0, 1.2, 0.24], [1.2, 2.5, 0.26], [2.5, 2.7, 0.2], [2.7, 3.6, 0.225]] as const).map(([minZ, maxZ, layer]) => ({ minZ, maxZ, settings: { ...stampRanges[0]!.settings, layer_height: String(layer) } })),
+  ...stampRanges.filter((r) => r.minZ >= 3.6),
+];
+
+/**
  * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details)
- * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `ranges` is Stamp_source_ranges.xml, kept equal
- * by a test. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
+ * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `rangesFor2mmHole` is Stamp_source_ranges.xml, kept
+ * equal by a test; it was made for the 2.00 mm hole of older handles. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
  * half of them, so the project itself stays on the X2D 0.4 profile. Array settings are written once
  * per process variant of that profile.
  */
@@ -663,7 +672,7 @@ export const fineStampDefaults = {
     filament_nozzle_map: ['2', '1'], filament_map_mode: 'Manual' },
   /** One value for every process variant. */
   variantSettings: { initial_layer_speed: '25', initial_layer_infill_speed: '55', bridge_speed: '18' },
-  ranges: stampRanges,
+  rangesFor2mmHole: stampRanges, ranges: v71StampRanges,
 } as const;
 
 export const charm = {

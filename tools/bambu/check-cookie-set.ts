@@ -242,7 +242,7 @@ type Say = (part: string, what: string, asked: string, got: string, ok?: boolean
 /** What the plate of a part means for its layers: with several filaments every part has the same (`shares`). `alone`: a file of one cutter. */
 interface OnPlate { shares: boolean; alone: boolean; maxFlow: number; kept: (key: string) => string }
 function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][string], say: Say, on4: OnPlate) {
-  const on = (z: number) => part.tops.some((t) => near(t, z, 0.0051)), edge = (what: string, z: number, open?: true) => say(node.name, `layer ends at ${what}`, z.toFixed(2), on(z) ? z.toFixed(2) : 'no', on(z), open);
+  const on = (z: number) => part.tops.some((t) => near(t, z, 0.0051)), edge = (what: string, z: number) => say(node.name, `layer ends at ${what}`, z.toFixed(2), on(z) ? z.toFixed(2) : 'no', on(z));
   const plan = s.plan?.objects.find((o) => o.id === node.id);
   for (const r of plan?.ranges ?? []) {
     const z = part.zone(Math.max(r.minZ, 0.21), r.maxZ);
@@ -251,8 +251,8 @@ function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][stri
     for (const [k, line] of [['outer_wall_speed', 'Outer wall'], ['inner_wall_speed', 'Inner wall']] as const) { const v = speed(k), got = z.speed[line]; if (v !== undefined && got !== undefined) say(node.name, `${line.toLowerCase()} ${r.minZ}-${r.maxZ} mm (mm/s, at most)`, num(v), num(got), got <= v + 1); }
   }
   if (node.kind === 'stamp') {
-    // The height table for two nozzles (R23.5 section 5) was made for a hole of 2.00 mm; that of V7.1 is 2.50 mm deep.
-    if (node.settings.recess.enabled) edge('the floor of the hole', node.settings.recess.depthMm, s.recipe === 'fine stamps' ? true : undefined);
+    // For two nozzles too: the V7.1 supplement has a height table of its own for that depth.
+    if (node.settings.recess.enabled) edge('the floor of the hole', node.settings.recess.depthMm);
     edge('the top of the backing', node.settings.backingMm);
     // For two nozzles the picture has the heights the two-nozzle slicer starts from, not those it prints.
     if (s.recipe !== 'fine stamps') edge('the top of the picture', node.settings.backingMm + node.settings.detailMm);

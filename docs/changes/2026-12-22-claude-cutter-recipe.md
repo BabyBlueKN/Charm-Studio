@@ -12,6 +12,8 @@ The check of the cookie sets (same day) left five points open. The project lead 
 - **New warning** when filaments that need different plate temperatures share a plate. It names each filament and its temperature.
 - `tools/bambu/check-cookie-set.ts` now fails when the recipe of section 4.1 is not in the G-code.
 
+- **The stamp for an X2D with two nozzle sizes has layers that fit the V7.1 hole.** The height table of R23.5 section 5 was made for a hole of 2.00 mm, and no layer ended at the floor of the 2.50 mm hole. The V7.1 supplement has a table for it now: a layer ends at 2.50 mm, one of 0.20 mm closes the hole, and the 4.00 mm backing, the picture and the settings stay. Older stamps with a 2.00 mm hole keep the table of R23.5; the two kinds cannot be saved in one file. R23.5 itself is unchanged.
+
 Bambu Studio does not take two values of the recipe as written:
 
 - **Acceleration of the outer walls** (2500, and 1000 near the edge). It has one for a whole file and ignores one for a height. A file with only cutters gets 1000 everywhere; in a file with other parts it stays that of Bambu Studio's own settings (5000), because the other parts would lose theirs.
@@ -51,5 +53,6 @@ Slicing only. Nothing was printed, and no fit, edge or print quality follows fro
 - `check-cookie-set.ts --all`: 26 files. One row failed at first: the jumpsuit cutter has 0.2 to 2.8 mm of inner wall in some layers from 12 to 14 mm, in a sharp corner, 0.1 % of the lines there. The check now allows under 1 %, and none in the edge itself; the jumpsuit set was sliced again and passed.
 - With small cutters or PETG some layers go slower than asked, so that they can cool. Section 4.1 allows that.
 - The handle's own layers are in every set with two filaments (before: not).
-- Unit tests: 449 passed in the printing, wording, planning, 3MF, catalog, defaults and document folders. Browser tests in Chrome: 97 passed, 4 of them new (`cookie-handles.spec.ts`). Typecheck and lint passed.
+- Stamp for two nozzles: a layer ends at 2.50 and at 4.00 mm when the file is sliced directly in Bambu Studio, which treats both nozzles as 0.4 mm (39 min, 11.96 g). **Not sliced for two nozzles**: the utility for that (`x2d_mixed_slice.py`) was not found on this computer.
+- Unit tests: 451 passed in the printing, wording, planning, 3MF, catalog, defaults and document folders. Browser tests in Chrome: 97 passed, 4 of them new (`cookie-handles.spec.ts`). Typecheck and lint passed.
 - Not run: the whole unit and browser suites, printing, the P1 profile audit, the comparison with the former 0.20/0.16 mm baseline that section 4.1 asks for on a real print, and Bambu Studio's own window.
