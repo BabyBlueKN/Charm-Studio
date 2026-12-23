@@ -1,0 +1,128 @@
+/**
+ * Supports of our own, from what is chosen to the files that are saved (CX-58): the app's own code with both its workers, run
+ * here, on a pebble made here whose upper half is cut off along its widest line, with a hidden hollow the lower half goes into, as a shell is.
+ */
+import { unzipSync } from 'fflate';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { writeBinaryStl } from '@charm-studio/io';
+import { loadEngine } from '@charm-studio/mesh';
+import type { Tilted } from './holding';
+import { tiltNotes, tiltOptions } from './holdWords';
+
+type Jobs = Record<string, (...args: unknown[]) => unknown>;
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], kept: null as unknown, project: null as unknown }));
+vi.mock('comlink', () => ({
+  expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
+  wrap: (worker: { of: 'pegs' | 'model' }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
+}));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+vi.mock('../state/app', () => ({ toast: (text: string) => run.said.push(text) }));
+vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: (bytes: Uint8Array, name: string) => run.saved.push({ name, bytes }) }));
+vi.stubGlobal('window', globalThis);
+vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
+await import('./worker');
+await import('./pegs.worker');
+const { holdsNow, layOf, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setTilt, supportNow, tiltNow, undoModel, useModel } = await import('./model');
+
+let data: ArrayBuffer;
+beforeAll(async () => {
+  const { Manifold: M } = await loadEngine(), g = M.sphere(1, 96).scale([26, 26, 11]).translate([0, 0, 11]).getMesh();
+  data = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer;
+  vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, recipe) => { run.kept = JSON.parse(JSON.stringify(recipe)); return true; });
+}, 60_000);
+
+const round = Array.from({ length: 96 }, (_, i) => [26 * Math.cos((i * Math.PI) / 48), 26 * Math.sin((i * Math.PI) / 48), 11]);
+const cuts = [{ part: '0', loop: { points: round, way: [0, 0, -1] } }], [TOP, LOW] = ['0.1', '0.2'];
+const open = async (lay: object): Promise<void> => {
+  run.saved.length = run.said.length = 0;
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Pebble' }, fileName: 'pebble.stl', data, recipe: { version: 1, tallMm: 22, turns: 0, cuts, names: { [TOP!]: 'Shell', [LOW!]: 'Base' }, lay } } as never);
+  await openKeptModel('kept');
+  await quiet();
+  expect([useModel.getState().problem, useModel.getState().rest]).toEqual([null, []]);
+};
+/** What is saved: each file by its name, with the volume and the height of what is in it, and whether it lies on the plate. */
+const files = async (): Promise<Record<string, { mm3: number; high: number; low: number }>> => {
+  run.saved.length = 0;
+  await saveParts();
+  expect(useModel.getState().problem).toBeNull();
+  return Object.fromEntries(Object.entries(unzipSync(run.saved[0]!.bytes)).map(([name, b]) => {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), at = (t: number, c: number): number[] => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * t + 12 + 12 * c + 4 * k, true));
+    let mm3 = 0, high = -Infinity, low = Infinity;
+    for (let t = 0; t < v.getUint32(80, true); t++) {
+      const [p, q, r] = [at(t, 0), at(t, 1), at(t, 2)] as [number[], number[], number[]];
+      mm3 += (p[0]! * (q[1]! * r[2]! - q[2]! * r[1]!) - p[1]! * (q[0]! * r[2]! - q[2]! * r[0]!) + p[2]! * (q[0]! * r[1]! - q[1]! * r[0]!)) / 6;
+      high = Math.max(high, p[2]!, q[2]!, r[2]!);
+      low = Math.min(low, p[2]!, q[2]!, r[2]!);
+    }
+    return [name.replace('.stl', ''), { mm3, high, low }];
+  }));
+};
+
+describe('a dome printed tilted, with its own support', () => {
+  it('is saved so when it is chosen, even right after opening, and the other half as before', async () => {
+    await open({ on: true, stay: [], tilt: { [TOP!]: true } });
+
+    const got = await files(), s = useModel.getState(), t = tiltNow(s, TOP!)!, plain = s.now.parts.find((p) => p.key === TOP)!.volumeMm3;
+    expect(Object.keys(got).sort()).toEqual(['Base', 'Shell (own support)']);
+    expect(got['Base']!.high).toBeCloseTo(s.ways!.parts[LOW!]!.turned.size[2], 2);
+    // All of the part is in it, and its support.
+    expect(Math.abs(got['Shell (own support)']!.mm3 - plain - (t.grams! / 1.24) * 1000)).toBeLessThan(5);
+    expect(got['Shell (own support)']!.high).toBeGreaterThan(30);
+    expect(got['Shell (own support)']!.low).toBeCloseTo(0, 3);
+    expect(layOf(s, TOP!)!.size[2]).toBeCloseTo(got['Shell (own support)']!.high, 2);
+    expect(run.said.at(-1)).toContain('Shell has its own support: turn supports off for it there.');
+    // The support is drawn beside the part, below its lowest places as it lies.
+    const { lay } = t, high = (p: Float32Array): number[] => Array.from({ length: p.length / 3 }, (_, i) => lay.turn[2][0] * p[3 * i]! + lay.turn[2][1] * p[3 * i + 1]! + lay.turn[2][2] * p[3 * i + 2]! + lay.move[2]), z = high(supportNow(s, TOP!)!.positions);
+    expect(z.reduce((a, b) => Math.min(a, b))).toBeCloseTo(0, 2);
+    expect(z.reduce((a, b) => Math.max(a, b))).toBeLessThan(got['Shell (own support)']!.high);
+  }, 200_000);
+
+  it('goes back and forth with Undo, and is kept with the split', async () => {
+    await vi.waitFor(() => expect(holdsNow(useModel.getState())[LOW!]?.tilt).toBeDefined(), { timeout: 150_000 });
+    expect(holdsNow(useModel.getState())[LOW!]!.tilt!.worth).toBe(true);
+    setTilt(LOW!, true);
+    setTilt(TOP!, false);
+    expect(useModel.getState().lay.tilt).toEqual({ [TOP!]: false, [LOW!]: true });
+    expect(useModel.getState().now.parts).toHaveLength(2);
+    await vi.waitFor(() => expect((run.kept as { lay: object }).lay).toEqual({ on: true, stay: [], tilt: { [TOP!]: false, [LOW!]: true } }));
+    undoModel();
+    expect(useModel.getState().lay.tilt).toEqual({ [TOP!]: true, [LOW!]: true });
+    undoModel();
+    expect(useModel.getState().lay.tilt).toEqual({ [TOP!]: true });
+    redoModel();
+    expect(useModel.getState().lay.tilt).toEqual({ [TOP!]: true, [LOW!]: true });
+    expect(tiltNow(useModel.getState(), LOW!)).not.toBeNull();
+    // The cut before it is taken back as ever.
+    undoModel();
+    undoModel();
+    expect(useModel.getState().now.parts).toHaveLength(1);
+  }, 200_000);
+
+  it('leaves a split from before as it was, and still offers it', async () => {
+    await open({ on: true, stay: [] });
+    const got = await files();
+    expect(Object.keys(got).sort()).toEqual(['Base', 'Shell']);
+    const { parts } = useModel.getState().ways!, cut = useModel.getState().now.parts;
+    for (const [name, key] of [['Shell', TOP!], ['Base', LOW!]] as const) {
+      expect(got[name]!.high).toBeCloseTo(parts[key]!.turned.size[2], 2);
+      expect(Math.abs(got[name]!.mm3 - cut.find((p) => p.key === key)!.volumeMm3)).toBeLessThan(1); // nothing was added
+    }
+    await vi.waitFor(() => expect(holdsNow(useModel.getState())[TOP!]?.tilt?.worth).toBe(true), { timeout: 150_000 });
+    expect(tiltNow(useModel.getState(), TOP!)).toBeNull();
+  }, 200_000);
+});
+
+describe('the words for both ways', () => {
+  const t = (levelMm2: number, marksMm2: number, level: number, marks: number): Pick<Tilted, 'shows' | 'usual' | 'grams'> => ({ shows: { levelMm2, marksMm2 }, usual: { levelMm2: level, marksMm2: marks }, grams: 13 });
+  it('names each way by what it does better on this part, never by what it does not', () => {
+    expect(tiltOptions(t(958, 300, 2691, 100), 45).map((o) => o.name)).toEqual(['Fewer layer lines: tilted 45°, with its own support', 'Fewer support marks: the usual way up, with support from your printing program']);
+    expect(tiltOptions(t(958, 76, 381, 222), 45).map((o) => o.name)).toEqual(['Fewer support marks: tilted 45°, with its own support', 'Fewer layer lines: the usual way up, with support from your printing program']);
+    expect(tiltOptions(t(958, 76, 2691, 501), 45).map((o) => o.name)).toEqual(['Fewer layer lines and support marks: tilted 45°, with its own support', 'The usual way up, with support from your printing program']);
+    expect(tiltOptions(t(958, 2, 2691, 501), 45)[0].hint).toBe('About 9.6 cm² that shows lies nearly level, where layer lines are widest. Support hardly touches what shows. The support takes about 13 g of filament.');
+  });
+  it('says what to do with the support, and that no print has tested it', () => {
+    const notes = tiltNotes({ shows: { levelMm2: 1, marksMm2: 76 }, hiddenMm2: 68 }).join(' ');
+    expect(notes).toMatch(/break its support off downward.*comes near 0\.8 cm² that shows.*supports turned off for this part only.*No print has tested this yet\./);
+    expect(tiltNotes({ shows: { levelMm2: 1, marksMm2: 0 }, slicerToo: true })[1]).toContain('Leave the supports of your printing program on');
+  });
+});

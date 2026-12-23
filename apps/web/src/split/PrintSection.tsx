@@ -1,19 +1,21 @@
 /** How the parts are laid on the plate: which way up, for which printer, and whether they fit. */
 import { useEffect, useState } from 'react';
 import { ChevronDown, Layers, Minus, Pencil, Plus, Scissors, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
-import { splitterDefaults } from '@charm-studio/defaults';
+import { shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, taperedCut, taperStart, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setTilt, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, taperedCut, taperStart, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, TaperSliders } from './Connectors';
 import { DotsPanel } from './DotsPanel';
+import { gramsOf, tiltNotes, tiltOptions } from './holdWords';
 import { layVerdict, layWords, touchWords } from './layWords';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 
+const GRAMS_PER_CM3 = standDefaults.filaments[splitterDefaults.filaments.type].gramsPerCm3;
 /** Less than this inside a closed room is the rounding of a roof. */
 const SHUT_IN_MM3 = 100;
 
@@ -137,14 +139,34 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   );
 }
 
+/** How a dome is printed (CX-58): tilted with its own support, or the usual way. Nothing for a part that is no dome. */
+function TiltChoice({ of, name }: { of: string; name: string }) {
+  const s = useModel(), { busy, holding } = s, t = holdsNow(s)[of]?.tilt, asked = !!s.lay.tilt?.[of], used = tiltNow(s, of);
+  if (!t) return asked ? <small className="tilt-wait" role="status" data-testid="tilt-wait">{holding === of && <span className="spinner" aria-hidden />} Working out a tilted way with its own support. This can take a minute, and you can go on meanwhile.</small> : null;
+  if (t.problem) return asked ? <><small className="warn" role="alert" data-testid="tilt-problem">Its own support could not be worked out: {t.problem}</small><button type="button" className="btn" disabled={!!busy} data-testid="tilt-drop" onClick={() => setTilt(of, false)}>Print it the usual way</button></> : null;
+  if (!t.worth) return asked ? <small data-testid="tilt-not">{t.words} It lies the usual way up.</small> : null;
+  return (
+    <>
+      <div role="radiogroup" aria-label={`How to print ${name}`} className="tilt-choice" data-testid="tilt-choice">
+        {tiltOptions(t, shellWayDefaults.tiltDeg).map((o) => (
+          <label key={String(o.tilt)} className={`strategy ${!!used === o.tilt ? 'on' : ''}`}><input type="radio" name={`tilt-${of}`} checked={!!used === o.tilt} disabled={!!busy} data-testid={o.tilt ? 'tilt-own' : 'tilt-usual'} onChange={() => setTilt(of, o.tilt)} />
+            <span><strong>{o.name}</strong><span className="hint block">{o.hint}</span></span></label>
+        ))}
+      </div>
+      {used && <small data-testid="tilt-notes">{tiltNotes(used).join(' ')}</small>}
+    </>
+  );
+}
+
 export function PrintSection() {
   const L = useLengths(), s = useModel(), { lay, now, busy, health, onPlate, wayProblem } = s, catalog = usePrinting((p) => p.catalog), printer = useSplitPrinter((p) => p.id);
   if (health && !health.ready) return null;
   const plate = plateOf(catalog, printer), ways = waysNow(s), list = ways ? now.parts.flatMap((p) => {
     const w = ways.parts[p.key];
     if (!w) return [];
-    const stays = lay.stay.includes(p.key), turns = w.best.down !== w.now.down && w.best.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-6), used = turns && !stays ? w.best : w.now, size = (stays ? w.stands : w.turned).size;
-    return [{ key: p.key, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns, used, before: w.now, after: w.best, size, fits: fitsHow(size, plate) !== null }];
+    const stays = lay.stay.includes(p.key), turns = w.best.down !== w.now.down && w.best.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-6), tilt = tiltNow(s, p.key), size = layOf(s, p.key)!.size;
+    const used = tilt ? { supportMm3: ((tilt.grams ?? 0) / GRAMS_PER_CM3) * 1000, touchedMm2: (tilt.hiddenMm2 ?? 0) + tilt.shows.marksMm2, skinTouchedMm2: tilt.shows.marksMm2, shutInMm3: 0 } : turns && !stays ? w.best : w.now;
+    return [{ key: p.key, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns, tilt, used, before: w.now, after: w.best, size, fits: fitsHow(size, plate) !== null }];
   }) : [];
   const all = (of: 'before' | 'used') => list.reduce((n, p) => ({ supportMm3: n.supportMm3 + p[of].supportMm3, touchedMm2: n.touchedMm2 + p[of].touchedMm2, skinTouchedMm2: n.skinTouchedMm2 + p[of].skinTouchedMm2 }), { supportMm3: 0, touchedMm2: 0, skinTouchedMm2: 0 }), big = list.filter((p) => !p.fits);
   return (
@@ -163,17 +185,19 @@ export function PrintSection() {
                   <li key={p.key} data-testid="lay-part">
                     <div>
                       <strong>{p.name}</strong>
-                      <small>{layWords(p.before, p.after, p.turns, p.stays)}</small>
-                      {touchWords(p.used) && <small data-testid="lay-marks">{touchWords(p.used)}</small>}
+                      <small>{p.tilt ? `Tilted ${shellWayDefaults.tiltDeg}°, with its own support: ${gramsOf(p.tilt.grams ?? 0)} of filament to break off and throw away.` : layWords(p.before, p.after, p.turns, p.stays)}</small>
+                      {!p.tilt && touchWords(p.used) && <small data-testid="lay-marks">{touchWords(p.used)}</small>}
                       <small>{L.size(p.size, 0)}{p.fits ? '' : ', too big'}</small>
                       {p.used.shutInMm3 > SHUT_IN_MM3 && <small className="warn">This way its hollow inside needs support that cannot be taken out.</small>}
+                      <TiltChoice of={p.key} name={p.name} />
                     </div>
-                    {p.turns && <button type="button" className="btn" disabled={!!busy} aria-label={p.stays ? `Turn ${p.name}` : `Leave ${p.name} as it stands`} data-testid="lay-turn" onClick={() => setStay(p.key, !p.stays)}>{p.stays ? 'Turn it' : 'Leave it'}</button>}
+                    {p.turns && !p.tilt && <button type="button" className="btn" disabled={!!busy} aria-label={p.stays ? `Turn ${p.name}` : `Leave ${p.name} as it stands`} data-testid="lay-turn" onClick={() => setStay(p.key, !p.stays)}>{p.stays ? 'Turn it' : 'Leave it'}</button>}
                   </li>
                 ))}
               </ul>
             </>
           )}
+          {list.some((p) => p.tilt) && <p className="hint" data-testid="own-support-key"><span className="own-support" style={{ background: splitterDefaults.plates.supportColour }} aria-hidden /> On the plate, support that is broken off after printing has this colour. In the file it has the filament of its part.</p>}
           <p className="hint">An estimate: it counts the space under surfaces that lean over more than {splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.</p>
         </>
       )}
