@@ -111,7 +111,7 @@ export function MagnetsForAll({ mine, chosen }: { mine: Joined | null; chosen: b
         <Safety />
         <span className="field-label">Size of the magnets, across × thick, mm</span>
         <Sizes value={size} disabled={!!s.busy} testId="magnets-size" onChoose={(m) => useMagnets.setState({ size: m })} />
-        <label className="check"><input type="checkbox" checked={smaller} disabled={!!s.busy} data-testid="magnets-smaller" onChange={(e) => setSmaller(e.target.checked)} /> Where they do not fit, use the largest that does</label>
+        <label className="check"><input type="checkbox" checked={smaller} disabled={!!s.busy} data-testid="magnets-smaller" onChange={(e) => setSmaller(e.target.checked)} /> Where there is too little room, use a smaller size</label>
         {(seated > 0 || seats) && <label className="check"><input type="checkbox" checked={seats} disabled={!!s.busy} data-testid="magnets-seats" onChange={(e) => setSeats(e.target.checked)} /> Also behind eyes and other parts that sit in a seat</label>}
         <button type="button" className="btn btn-main" disabled={blocked} data-testid="magnets-all" onClick={() => void magnetsEverywhere(size, { smaller, seats })}><MagnetIcon aria-hidden /> Magnets in all joints</button>
         {chosen && <button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-none" onClick={pegsEverywhere}><Puzzle aria-hidden /> Glued pegs in all joints</button>}

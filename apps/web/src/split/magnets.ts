@@ -25,12 +25,13 @@ export interface ShownMagnet { id: string; between: [string, string]; part: stri
 export interface PegsHere { between: [string, string]; pegs: number; why: NoPeg | null }
 
 const magnetsOf = (m: Pick<JointMagnets, 'pairs'>): string => (m.pairs.length === 2 ? 'Two magnets' : 'One magnet');
-/** What holds a joint that found no room for its magnets: in its line of the list, and as a sentence in its panel. `why`: why it has no peg either. */
-export function insteadOf(pegs: number, why: NoPeg | null): { line: string; says: string } {
-  if (pegs) return { line: 'it has a glued peg instead', says: 'So this joint has a glued peg instead.' };
-  if (why === 'seated') return { line: 'it keeps its own seat or plug', says: 'It keeps its own seat or plug, which is glued.' };
-  if (why === 'held') return { line: 'other parts hold it already', says: 'Other parts hold these two already.' };
-  return { line: 'only glue holds it', says: 'There is no peg here either, so only glue holds these two.' };
+export interface Instead { line: string; says: string; many: string }
+/** What holds a joint that found no room for its magnets: in its line of the list, as a sentence in its panel, and for several joints at once. `why`: why it has no peg either. */
+export function insteadOf(pegs: number, why: NoPeg | null): Instead {
+  if (pegs) return { line: 'it has a glued peg instead', says: 'So this joint has a glued peg instead.', many: 'So these joints have a glued peg instead.' };
+  if (why === 'seated') return { line: 'it keeps its own seat or plug', says: 'It keeps its own seat or plug, which is glued.', many: 'They keep their own seat or plug, which is glued.' };
+  if (why === 'held') return { line: 'other parts hold it already', says: 'Other parts hold these two already.', many: 'Other parts hold these already.' };
+  return { line: 'only glue holds it', says: 'There is no peg here either, so only glue holds these two.', many: 'There is no peg there either, so only glue holds them.' };
 }
 /** The line of a joint in the list. `pegs`: how many glued pegs it has, and `why` it has none. */
 export function magnetLine(m: JointMagnets, pegs: number, why: NoPeg | null): string {
@@ -151,13 +152,19 @@ export function forAll(joints: readonly PegsHere[], chosen: Readonly<Record<stri
   }
   return { ask, seated, held, none };
 }
-/** What "Magnets in all joints" did: how many got which size, and what did not and why. Nothing is left out silently. */
-export function allWords(got: readonly { magnet: Magnet }[], refused: readonly { name: string; text: string }[], rest: { seated: number; held: number; none: number }): string[] {
+/** What "Magnets in all joints" did: how many got which size, and what is `told` of single joints: that their parts can turn, or that they got none, why, and what holds them instead. */
+export function allWords(got: readonly { magnet: Magnet }[], told: readonly { name: string; text: string; instead?: Instead }[], rest: { seated: number; held: number; none: number }): string[] {
   const sizes = new Map<string, number>(), joints = (n: number): string => `${n} ${n === 1 ? 'joint' : 'joints'}`;
   for (const { magnet } of got) sizes.set(magnetName(magnet), (sizes.get(magnetName(magnet)) ?? 0) + 1);
+  // The same reason is told once, with all joints it holds for: six claws need no six paragraphs.
+  const why = new Map<string, { names: string[]; text: string; instead: Instead | undefined }>();
+  for (const { name, text, instead } of told) {
+    const same = `${text} ${instead?.line}`;
+    why.set(same, { names: [...(why.get(same)?.names ?? []), name], text, instead });
+  }
   return [
     got.length ? `Magnets in ${joints(got.length)}: ${listed([...sizes].map(([size, n]) => (sizes.size === 1 ? size : `${n} with ${size}`)))}.` : 'No joint took a magnet.',
-    ...refused.map((r) => `${r.name}: ${r.text}`),
+    ...[...why.values()].map(({ names, text, instead }) => [`${names.join('; ')}: ${text}`, ...(instead ? [names.length > 1 ? instead.many : instead.says] : [])].join(' ')),
     ...(rest.held ? [`${joints(rest.held)} ${rest.held === 1 ? 'needs' : 'need'} none: other parts hold there already.`] : []),
     ...(rest.seated ? [`${joints(rest.seated)} ${rest.seated === 1 ? 'keeps its' : 'keep their'} own seat or plug.`] : []),
     ...(rest.none ? [`${joints(rest.none)} you set to none ${rest.none === 1 ? 'stays' : 'stay'} so.`] : []),

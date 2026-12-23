@@ -130,5 +130,14 @@ describe('choosing magnets', () => {
       'Magnets in 3 joints: 2 with 5 × 2 mm and 1 with 8 × 3 mm.', 'Tail and Body: The face is too small.', '1 joint needs none: other parts hold there already.', '1 joint keeps its own seat or plug.', '1 joint you set to none stays so.',
     ]);
     expect(allWords([], [], { seated: 0, held: 0, none: 0 })).toEqual(['No joint took a magnet.']);
+    // The same reason once.
+    expect(allWords([{ magnet: small }], [{ name: 'Claw 1 and Body', text: 'The face is too small.' }, { name: 'Eye and Head', text: 'A hole is in the way.' }, { name: 'Claw 2 and Body', text: 'The face is too small.' }], { seated: 0, held: 0, none: 0 })).toEqual([
+      'Magnets in 1 joint: 5 × 2 mm.', 'Claw 1 and Body; Claw 2 and Body: The face is too small.', 'Eye and Head: A hole is in the way.',
+    ]);
+    // And what holds them instead, for one and for several.
+    const seated = insteadOf(0, 'seated'), text = 'The face is too small.';
+    expect(allWords([], [{ name: 'Claw 1 and Body', text, instead: seated }, { name: 'Claw 2 and Body', text, instead: seated }, { name: 'Tail and Shell', text, instead: insteadOf(1, null) }], { seated: 0, held: 0, none: 0 })).toEqual([
+      'No joint took a magnet.', 'Claw 1 and Body; Claw 2 and Body: The face is too small. They keep their own seat or plug, which is glued.', 'Tail and Shell: The face is too small. So this joint has a glued peg instead.',
+    ]);
   });
 });

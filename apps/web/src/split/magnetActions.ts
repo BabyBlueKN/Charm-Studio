@@ -1,9 +1,9 @@
 /** Choosing magnets for the joints of the open model (CX-47): one by one or all at once, and measuring which sizes fit. */
 import { create } from 'zustand';
 import { magnetDefaults } from '@charm-studio/defaults';
-import type { Magnet, MagnetAsk } from '@charm-studio/mesh';
+import { magnetHold, type Magnet, type MagnetAsk } from '@charm-studio/mesh';
 import { holdsItself } from './clean';
-import { allWords, forAll, gluedThrough, listed, magnetFor, type GluedThrough, type JointMagnets } from './magnets';
+import { allWords, forAll, gluedThrough, insteadOf, listed, magnetFor, type GluedThrough, type JointMagnets } from './magnets';
 import { askModel, chooseJoints, failWith, partNamed, setPegs, useModel, type Joined, type ModelPart, type ModelState } from './model';
 import { isMagnet, jointKey, MAGNET_LAYOUT, type JointChoice, type MagnetChoice } from './recipe';
 
@@ -14,7 +14,7 @@ interface MagnetState {
   /** What was measured, by joint, for the parts and the room it was measured with. `list` missing: at work; null: it failed. */
   fits: Record<string, { parts: [ModelPart, ModelPart]; gapMm: number; roomMm: number; list?: Fit[] | null }>;
   /** "Magnets in all joints" as it was asked last, with the parts and the choices it left: `keys` got magnets, the rest did not. What came of it: `saidNow`. */
-  said: { now: ModelState['now']; pegs: ModelState['pegs']; keys: string[]; refused: { name: string; text: string }[]; rest: { seated: number; held: number; none: number } } | null;
+  said: { now: ModelState['now']; pegs: ModelState['pegs']; keys: string[]; refused: { key: string; text: string }[]; rest: { seated: number; held: number; none: number } } | null;
   /** The joints as they were found last, so that they stay in the list while they are worked out again. */
   last: Pick<Joined, 'now' | 'joints' | 'magnets'> | null;
 }
@@ -57,9 +57,12 @@ export async function measureFits(key: string): Promise<void> {
   }
 }
 
+/** How hard one pair pulls, magnets lying as deep as they are drawn. */
+const holds = (m: Magnet): number => magnetHold(m, 2 * magnetDefaults.belowMm, magnetDefaults.remanenceT);
 /**
  * Magnets of one size in all joints that can take them, as one step. `smaller`: where the size does not fit, the largest common one that
- * does. `seats`: also where a part has a seat or plug of its own. What did not get any, and why, is said (`saidNow`).
+ * does; and where only one fits, so that the parts could turn, two of a smaller size, if those hold as hard. `seats`: also where a part
+ * has a seat or plug of its own. What did not get any, and why, is said (`saidNow`).
  */
 export async function magnetsEverywhere(magnet: Magnet, { smaller, seats }: { smaller: boolean; seats: boolean }): Promise<void> {
   const s = useModel.getState(), { now, joined } = s;
@@ -72,14 +75,14 @@ export async function magnetsEverywhere(magnet: Magnet, { smaller, seats }: { sm
   try {
     const tries = keys.length ? await askModel((a) => a.magnetTries(now.parts.map((p) => p.key), asks, s.pegs.gapMm, roomOf(s))) : {};
     if (!still()) return;
-    const change: Record<string, JointChoice | null> = {}, refused: { name: string; text: string }[] = [];
+    const change: Record<string, JointChoice | null> = {}, refused: { key: string; text: string }[] = [];
     for (const k of keys) {
-      const t = tries[k], size = t?.hold ? magnet : smaller ? t?.largest : undefined;
+      const t = tries[k], less = smaller ? t?.largest : undefined, size = !t?.hold || (t.hold === 'one' && less && 2 * holds(less) >= holds(magnet)) ? less : magnet;
       if (size) change[k] = magnetFor(size, hasSeat(s, k));
       else {
         // Magnets chosen before would not fit either: the joint goes back to its peg.
         if (isMagnet(chosen?.[k])) change[k] = null;
-        refused.push({ name: jointName(s, k), text: t?.text ?? 'These two parts do not meet in a cut face.' });
+        refused.push({ key: k, text: t?.text ?? 'These two parts do not meet in a cut face.' });
       }
     }
     useModel.setState({ busy: null });
@@ -94,9 +97,14 @@ export async function magnetsEverywhere(magnet: Magnet, { smaller, seats }: { sm
  * room in the next. Null while they are being made, and once anything else was chosen.
  */
 export function saidNow(s: ModelState, said: MagnetState['said']): string[] | null {
-  if (!said || said.now !== s.now || said.pegs !== s.pegs || (said.keys.length && s.joined?.now !== s.now)) return null;
-  const made = said.keys.flatMap((k) => s.joined!.magnets.filter((m) => jointKey(...m.between) === k));
-  return allWords(made.filter((m) => m.hold), [...made.filter((m) => !m.hold).map((m) => ({ name: jointName(s, jointKey(...m.between)), text: m.text })), ...said.refused], said.rest);
+  if (!said || said.now !== s.now || said.pegs !== s.pegs || s.joined?.now !== s.now) return null;
+  const { joints, magnets } = s.joined, made = said.keys.flatMap((k) => magnets.filter((m) => jointKey(...m.between) === k).map((m) => ({ ...m, key: k })));
+  // Told of single joints: those whose parts can turn on one magnet, and those that have none.
+  const told = [...made.filter((m) => !m.hold || (m.hold === 'one' && !m.seat)), ...said.refused.map((r) => ({ ...r, hold: null }))].map(({ key, text, hold }) => {
+    const j = hold ? undefined : joints.find((q) => jointKey(...q.between) === key);
+    return { name: jointName(s, key), text, ...(j && { instead: insteadOf(j.pegs, j.why) }) };
+  });
+  return allWords(made.filter((m) => m.hold), told, said.rest);
 }
 /** Every joint with magnets back to what the Splitter chooses, as one step. */
 export function pegsEverywhere(): void {

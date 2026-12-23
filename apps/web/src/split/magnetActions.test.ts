@@ -81,12 +81,31 @@ describe('magnets chosen for the joints of a model', () => {
     undoModel();
     expect(Object.keys(chosen()!)).toEqual([ab, bc]);
   });
+  it('for all joints: where only one fits, the parts could turn, so two of a smaller size go in if they hold as hard', async () => {
+    const four = { diameterMm: 4, thickMm: 2 }, tiny = { diameterMm: 3, thickMm: 1 };
+    figure({ [ab]: { hold: 'one', text: '', largest: four }, [bc]: { hold: 'peg', text: '', largest: four } });
+    await magnetsEverywhere(small, { smaller: true, seats: false });
+    // With a peg beside it nothing turns: that one stays.
+    expect(chosen()).toEqual({ [ab]: { mode: 'magnet', magnet: four }, [bc]: { mode: 'magnet', magnet: small } });
+    // Two far weaker ones are no gain, and neither is anything smaller when only this size was asked for: then the turning is told.
+    for (const [magnet, largest, smaller] of [[large, tiny, true], [small, four, false]] as const) {
+      figure({ [ab]: { hold: 'one', text: '', largest }, [bc]: { hold: 'two', text: '' } });
+      await magnetsEverywhere(magnet, { smaller, seats: false });
+      expect(chosen()![ab]).toEqual({ mode: 'magnet', magnet });
+      pocketsMade({ [ab]: null, [bc]: null });
+      useModel.setState((s) => ({ joined: { ...s.joined!, magnets: s.joined!.magnets.map((m) => (jointKey(...m.between) === ab ? { ...m, hold: 'one' as const, text: 'A single magnet lets the parts turn.' } : m)) } }));
+      expect(saidLines()).toContain('Part 1 and Part 2: A single magnet lets the parts turn.');
+    }
+  });
   it('for all joints, the size asked for only: a joint that has no room keeps its peg, and says so', async () => {
     figure({ [ab]: { hold: 'two', text: '' }, [bc]: { hold: null, text: 'The face is too small.', largest: { diameterMm: 3, thickMm: 1 } } });
     await magnetsEverywhere(small, { smaller: false, seats: false });
     expect(Object.keys(chosen()!)).toEqual([ab]);
     pocketsMade({ [ab]: null });
     expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: The face is too small.', '1 joint keeps its own seat or plug.']);
+    // And what it has instead, as soon as that is known.
+    useModel.setState((s) => ({ joined: { ...s.joined!, joints: [{ between: ['0.2', '0.3'], pegs: 1, why: null, at: [0, 0, 0], loose: [] }] } }));
+    expect(saidLines()![1]).toBe('Part 2 and Part 3: The face is too small. So this joint has a glued peg instead.');
   });
   it('a joint that has no room after all, once the pockets are made, is told as that, and nothing is told any more after another choice', async () => {
     figure({ [ab]: { hold: 'two', text: '' }, [bc]: { hold: 'two', text: '' } });
