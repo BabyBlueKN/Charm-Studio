@@ -278,3 +278,47 @@ test('sketch: a dragged point snaps to the origin and other points, keeps its co
   await expect(page.getByTestId('snap-edges')).toBeChecked();
   await expect(page.getByTestId('snap-points')).not.toBeChecked();
 });
+
+/** A closed ring as binary STL: `n` x `m` x 2 triangles, 60 mm across and 20 high. */
+function ringStl(n: number, m: number): Buffer {
+  const at = (i: number, j: number) => {
+    const a = (2 * Math.PI * (i % n)) / n, b = (2 * Math.PI * (j % m)) / m, r = 20 + 10 * Math.cos(b);
+    return [r * Math.cos(a), r * Math.sin(a), 10 + 10 * Math.sin(b)];
+  };
+  const out = Buffer.alloc(84 + 100 * n * m);
+  out.writeUInt32LE(2 * n * m, 80);
+  let o = 84;
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+    const [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+    for (const t of [[a, b, c], [a, c, d]]) {
+      t.flat().forEach((v, k) => out.writeFloatLE(v!, o + 12 + 4 * k));
+      o += 50;
+    }
+  }
+  return out;
+}
+
+test('3D move: smooth with 200 parts and beside a part of 400 000 triangles', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.getByTestId('open-input').setInputFiles({ name: 'ring.stl', mimeType: 'model/stl', buffer: ringStl(1000, 200) });
+  await page.getByTestId('open-shapes').click();
+  await expect.poll(() => page.evaluate(() => window.__charmStudio.docStore.project.rootIds.length), { timeout: 60_000 }).toBe(1);
+  const row = Array.from({ length: 200 }, (_, i): Block => ({ size: [8, 8, 5], at: [(i % 20) * 12 - 114, Math.floor(i / 20) * 12 + 45, 0] }));
+  await blocks(page, row);
+  await look(page, [-60, 60, 0], [0.5, -1, 1.2], 70);
+  await page.evaluate(() => {
+    const v = window.__charmStudio.viewport as unknown as { snapGizmo(d: unknown): unknown; onGizmoStart(ids: string[]): void };
+    const { snapGizmo, onGizmoStart } = v, w = window as unknown as { took: number[]; began: number };
+    w.took = [];
+    v.onGizmoStart = (ids) => { const t = performance.now(); onGizmoStart(ids); w.began = performance.now() - t; };
+    v.snapGizmo = (d) => { const t = performance.now(), r = snapGizmo(d); w.took.push(performance.now() - t); return r; };
+  });
+  for (const way of [X, Y, Z]) await drag(page, way, way, 30, 0);
+  const { took, began } = await page.evaluate(() => { const w = window as unknown as { took: number[]; began: number }; return { took: w.took.sort((a, b) => a - b), began: w.began }; });
+  const middle = took[Math.floor(took.length / 2)]!, most = took.at(-1)!;
+  console.log(`snapping with 200 parts and 400 000 triangles: start ${began.toFixed(1)} ms, step ${middle.toFixed(2)} ms, slowest of ${took.length} steps ${most.toFixed(1)} ms`);
+  expect(took.length).toBeGreaterThan(20);
+  // A frame at 60 per second is 16.7 ms.
+  expect(middle).toBeLessThan(5);
+  expect(began).toBeLessThan(200);
+});

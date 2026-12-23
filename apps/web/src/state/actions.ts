@@ -453,7 +453,6 @@ export function commitGizmo(r: GizmoResult): void {
     }
     if (n.kind !== 'primitive') return toast('Change the size of this part in its drawing or its properties. The handles here only move and turn it.', 'warning');
     const def = primitiveDefs[n.primitive];
-    const size = def.size(n.params);
     // The drag has snapped the size already (state/partSnap); untouched dimensions are kept exactly.
     const factors = r.scale.map((f) => (Math.abs(Math.abs(f) - 1) < 1e-9 ? 1 : Math.abs(f))) as Vec3;
     if (factors.every((f) => f === 1)) return;

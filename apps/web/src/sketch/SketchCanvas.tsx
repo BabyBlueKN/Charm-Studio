@@ -307,7 +307,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       const l = addEntity(next, { kind: 'line', a: prev, b: id });
       next = l.sketch;
       // Exactly horizontal or vertical lines (snapping) keep that as a constraint, unless the
-      // constraints there are already make it so.
+      // constraints there already make it so.
       const kind = Math.abs(a.y - b.y) < 1e-9 ? 'horizontal' : Math.abs(a.x - b.x) < 1e-9 ? 'vertical' : null;
       if (kind) {
         const c = addConstraint(next, { kind, line: l.id });
