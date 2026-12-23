@@ -71,7 +71,16 @@ describe('a dome printed tilted, with its own support', () => {
     expect(got['Shell (own support)']!.low).toBeCloseTo(0, 3);
     expect(layOf(s, TOP!)!.size[2]).toBeCloseTo(got['Shell (own support)']!.high, 2);
     expect(run.said.at(-1)).toContain('Shell has its own support: turn supports off for it there.');
-    // The support is drawn beside the part, below its lowest places as it lies.
+    // The support is drawn beside the part, below its lowest places as it lies, with faces that light falls on however many they are.
+    // Only a face with no area at all, which is not seen, looks nowhere.
+    const { normals, positions: q } = supportNow(s, TOP!)!, dark: number[] = [];
+    for (let i = 0; i < normals.length; i += 9) {
+      if (Math.abs(Math.hypot(normals[i]!, normals[i + 1]!, normals[i + 2]!) - 1) < 1e-3) continue;
+      const [a, b, c, d, e, f] = [3, 4, 5, 6, 7, 8].map((k) => q[i + k]! - q[i + (k % 3)]!) as [number, number, number, number, number, number];
+      dark.push(Math.hypot(b * f - c * e, c * d - a * f, a * e - b * d) / 2);
+    }
+    expect(Math.max(0, ...dark)).toBeLessThan(1e-6);
+    expect(dark.length).toBeLessThan(0.01 * (normals.length / 9));
     const { lay } = t, high = (p: Float32Array): number[] => Array.from({ length: p.length / 3 }, (_, i) => lay.turn[2][0] * p[3 * i]! + lay.turn[2][1] * p[3 * i + 1]! + lay.turn[2][2] * p[3 * i + 2]! + lay.move[2]), z = high(supportNow(s, TOP!)!.positions);
     expect(z.reduce((a, b) => Math.min(a, b))).toBeCloseTo(0, 2);
     expect(z.reduce((a, b) => Math.max(a, b))).toBeLessThan(got['Shell (own support)']!.high);

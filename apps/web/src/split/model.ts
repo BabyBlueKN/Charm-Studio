@@ -1965,10 +1965,19 @@ export const steadyNow = (s: ModelState, key: string): (Steady & { down: Vec3; l
 export const supportNow = (s: ModelState, key: string): PartShape | null => {
   const added = (tiltNow(s, key) ?? steadyNow(s, key))?.support;
   if (!added) return null;
-  const known = drawn.get(added) ?? { ...added, normals: new Float32Array(added.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } };
+  const known = drawn.get(added) ?? facetted(added);
   drawn.set(added, known);
   return known;
 };
+/** With hard edges however many triangles it has: each has its corners for itself, which look the way it does. */
+function facetted({ positions: p, indices: x }: TriMesh): PartShape {
+  const positions = Float32Array.from({ length: 3 * x.length }, (_, i) => p[3 * x[Math.floor(i / 3)]! + (i % 3)]!), normals = new Float32Array(positions.length);
+  for (let t = 0; t < positions.length; t += 9) {
+    const [a, b, c, d, e, f] = [3, 4, 5, 6, 7, 8].map((k) => positions[t + k]! - positions[t + (k % 3)]!) as [number, number, number, number, number, number], n = [b * f - c * e, c * d - a * f, a * e - b * d], long = Math.hypot(...n) || 1;
+    for (let k = 0; k < 9; k++) normals[t + k] = n[k % 3]! / long;
+  }
+  return { positions, indices: Uint32Array.from({ length: x.length }, (_, i) => i), normals, cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } };
+}
 const drawn = new WeakMap<TriMesh, PartShape>();
 /** What is to be worked out next: first the tilted parts, then whether the others stand, then whether one of them could be tilted. With `chosen` only what these parts are saved with. */
 function nextHold(s: ModelState, chosen?: readonly string[]): HoldJob | null {
