@@ -72,6 +72,17 @@ describe('traced pictures are fair curves', () => {
     expect(totalArea(a.detail) / (560 * 12)).toBeCloseTo(a.scale[0] * a.scale[1], 2);
   });
 
+  it('a corner cut off by a few pixels is one corner', () => {
+    // 0.1 mm per pixel; the corner lacks 2 px.
+    const plate: Vec2[] = [[20, 20], [620, 20], [620, 418], [618, 420], [20, 420]];
+    const image = render(640, 440, CLEAR, [{ color: BLACK, inside: inside(plate) }], 4);
+    const [plain, clean] = [0, o.smoothing].map((smoothing) => traceRaster(image, { ...mm(60), smoothing }).detail);
+    expect(plain![0]!.outer.length).toBeGreaterThan(6);
+    expect(clean).toHaveLength(1);
+    expect(corners(clean![0]!.outer)).toBe(4);
+    expect(clean![0]!.outer).toHaveLength(4);
+  });
+
   it('two lines 0.6 mm apart stay apart and keep their width, also in a small picture', () => {
     // 65 mm over 1300 or 200 pixels; two rings 0.6 mm wide with 0.6 mm between them.
     for (const px of [1300, 200]) {

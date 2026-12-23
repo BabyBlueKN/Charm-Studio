@@ -6,7 +6,7 @@
  * basis for cutters and contoured backings.
  */
 import { contourDefaults } from '@charm-studio/defaults';
-import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union } from './clip';
+import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union, SCALE } from './clip';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
 import { fairRings, type FairOptions } from './fair';
@@ -281,7 +281,9 @@ export function importSvgArtwork(text: string, o: ContourOptions): Artwork {
   const b = bounds(res.silhouette) ?? bounds(res.detail);
   if (!b) return finish('svg', [], [], [1, 1], issues, o);
   const t = sizeTransform(b, o.size, [1, 1]);
-  const f = (p: Vec2): Vec2 => [(p[0] - t.cx) * t.sx, (p[1] - t.cy) * t.sy];
+  // A faired edge is laid on the grid that every later step works on, so that none of them moves it by a rounding.
+  const grid = (v: number) => (res.faired ? Math.round(v * SCALE) / SCALE : v);
+  const f = (p: Vec2): Vec2 => [grid((p[0] - t.cx) * t.sx), grid((p[1] - t.cy) * t.sy)];
   const detail = mapRegions(res.detail, f);
   let silhouette = mapRegions(res.silhouette, f);
   if (fair && res.faired) silhouette = settleOutline(silhouette, detail, d.fair.settleGrains * fair.grainMm, fair);

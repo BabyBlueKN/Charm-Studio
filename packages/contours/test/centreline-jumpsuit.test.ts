@@ -93,3 +93,11 @@ it('recovers the thickened jumpsuit seams from the editable stamp', () => {
   expect(rebuilt).toHaveLength(1);
   expect(rebuilt[0]!.holes).toHaveLength(10);
 }, 60000);
+
+it('widens the jumpsuit at a size where tidying up its edges had cost the whole widening (W-64)', () => {
+  const image = decodePng(readFileSync('fixtures/artwork/jumpsuit-decoded.png'));
+  const art = traceRaster(image, { ...defaultContourOptions(), size: { mode: 'fit', longestMm: 59.3 } });
+  const th = thicken(art.detail, { minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, longestMm: 59.3, fair: art.fair });
+  expect(th.issues.filter((i) => i.severity === 'error')).toEqual([]);
+  expect(th.addedAreaMm2).toBeGreaterThan(200);
+}, 90_000);

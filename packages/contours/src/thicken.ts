@@ -536,6 +536,8 @@ function withoutNeedles(r: Region[]): Region[] {
     }
     return false;
   };
+  // All the drawing that may go for it, together (mm²): `thicken` calls more than twice this a loss.
+  let spare = 4e-5;
   const NEEDLE = 0.3, ADDS = 0.01, TAKES = 2e-5;
   const clean = (ring: Ring): Ring => {
     const q = [...ring];
@@ -545,7 +547,8 @@ function withoutNeedles(r: Region[]): Region[] {
       const turn = u[0] * v[1] - u[1] * v[0], along = u[0] * v[0] + u[1] * v[1], short = Math.min(Math.hypot(...u), Math.hypot(...v));
       // A sharp point back on itself, or a step too small to be one. A left turn is material: hardly any may go.
       const sharp = Math.abs(Math.atan2(turn, along)) > (short < 0.004 ? 0.4 : 2.4);
-      if (sharp && short < NEEDLE && Math.abs(turn) / 2 < (turn > 0 ? TAKES : ADDS)) {
+      if (sharp && short < NEEDLE && Math.abs(turn) / 2 < (turn > 0 ? Math.min(TAKES, spare) : ADDS)) {
+        if (turn > 0) spare -= turn / 2;
         q.splice(k, 1);
         i = Math.max(0, k - 2);
         still = 0;
@@ -660,7 +663,11 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   }
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
-  const lost = difference(a, r);
+  let lost = difference(a, r);
+  if (r !== a && totalArea(lost) > 5e-5) {
+    r = union(r, a);
+    lost = difference(a, r);
+  }
   if (totalArea(lost) > 1e-4) issues.push({ severity: 'error', code: 'thicken-lost', message: 'Thickening removed part of the artwork. This is a bug; the original artwork is kept.' });
   if (countHoles(r) < holesBefore) issues.push({ severity: 'error', code: 'thicken-holes', message: 'Thickening closed a hole or counter. This is a bug; the original artwork is kept.' });
   if (issues.some((i) => i.severity === 'error')) r = a;

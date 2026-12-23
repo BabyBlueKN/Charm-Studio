@@ -19,8 +19,11 @@ import type { Issue, Region } from './types';
 const EPS = 0.002;
 
 export function thinParts(rs: Region[], w: number, arcToleranceMm?: number): Region[] {
-  if (rs.length === 0 || w <= 0) return [];
-  const open = opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm);
+  return rs.length === 0 || w <= 0 ? [] : thinnerThan(rs, opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm), w, arcToleranceMm);
+}
+
+/** `thinParts`, with the opened artwork already made. */
+function thinnerThan(rs: Region[], open: Region[], w: number, arcToleranceMm?: number): Region[] {
   const t = difference(rs, open);
   if (t.length === 0) return [];
   const sig = difference(t, offset(open, 0.25 * w, arcToleranceMm));
@@ -34,9 +37,8 @@ export function thinParts(rs: Region[], w: number, arcToleranceMm?: number): Reg
  * stroke or tail reaches farther, so neither is a corner tip. Parts can hang together by slivers a
  * few thousandths of a millimetre wide along an edge, so each piece is judged without them.
  */
-export function cornerTips(rs: Region[], thin: Region[], w: number, arcToleranceMm?: number): Region[] {
+export function cornerTips(rs: Region[], thin: Region[], w: number, arcToleranceMm?: number, open = thin.length ? opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm) : []): Region[] {
   if (!thin.length) return [];
-  const open = opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm);
   if (!open.length) return [];
   const beyond = difference(thin, offset(open, w, arcToleranceMm));
   // Only what is near a piece is compared with it: the rest cannot touch it, and there can be a lot of it.
@@ -55,8 +57,9 @@ export function cornerTips(rs: Region[], thin: Region[], w: number, arcTolerance
 
 /** Parts thinner than `w` that are strokes: `thinParts` without the tips of sharp corners. */
 export function thinLines(rs: Region[], w: number, arcToleranceMm?: number): Region[] {
-  const thin = thinParts(rs, w, arcToleranceMm);
-  const tips = new Set(cornerTips(rs, thin, w, arcToleranceMm));
+  if (rs.length === 0 || w <= 0) return [];
+  const open = opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm), thin = thinnerThan(rs, open, w, arcToleranceMm);
+  const tips = new Set(cornerTips(rs, thin, w, arcToleranceMm, open));
   return thin.filter((g) => !tips.has(g));
 }
 
@@ -88,13 +91,10 @@ export function removeThinParts(rs: Region[], w: number, arcToleranceMm?: number
 export function narrowGaps(rs: Region[], g: number, arcToleranceMm?: number): Region[] {
   if (rs.length === 0 || g <= 0) return [];
   const r = Math.max(0, g / 2 - EPS);
-  const n = difference(closing(rs, r, arcToleranceMm), rs);
+  const closed = closing(rs, r, arcToleranceMm), n = difference(closed, rs);
   if (n.length === 0) return [];
-  const b = bounds(rs)!;
-  const pad = g * 2 + 1;
-  const empty = difference([rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad)], rs);
-  const openEmpty = opening(empty, r, arcToleranceMm);
-  const sig = difference(n, offset(openEmpty, 0.25 * g, arcToleranceMm));
+  // Everything outside the closed artwork is wide free space: a gap that matters reaches deeper in than its edge.
+  const sig = intersection(n, offset(closed, -0.25 * g, arcToleranceMm));
   return touching(n, sig, 1e-5);
 }
 
