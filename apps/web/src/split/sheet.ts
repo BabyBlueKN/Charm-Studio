@@ -26,6 +26,8 @@ export interface SheetInput {
   then: PartThen[];
   picture: ImageBitmap | null;
   filaments: { of: Record<string, SheetFilament[]>; pegs: SheetFilament; painted: boolean } | null;
+  /** What was printed with a part to hold it, by part, in words. */
+  own?: { key: string; what: string }[];
 }
 
 /** From the front, a little to one side and above, as the 3D view starts. */
@@ -106,7 +108,7 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
     return sheetHtml({
       title: input.title, tallMm: input.tallMm, whole: wholeShot, apart: apartShots, parts: sheetParts,
       pegs, ...(magnets && { magnets }),
-      pegFilament: input.filaments?.pegs ?? null, painted: !!input.filaments?.painted,
+      pegFilament: input.filaments?.pegs ?? null, painted: !!input.filaments?.painted, ...(input.own?.length && { own: input.own }),
       first: { key: first, picture: { src: jpeg(start.canvas), width: wide, height: high, about: `${of.get(first)!.name}, the part to start with` } }, steps: stepShots,
     });
   } finally {

@@ -317,6 +317,7 @@ export class Viewport {
   private cookieKeys = new Map<string, THREE.Group>();
   /** Detail level: which overlays are drawn (a view preference only). */
   private detail: DetailFlags = defaultDetail();
+  private noPlate = false;
   private readonly overlays = new THREE.Group();
   private readonly labelLayer: HTMLDivElement;
   private labels: OverlayLabel[] = [];
@@ -718,6 +719,13 @@ export class Viewport {
     this.applyDetail();
   }
 
+  /** Without the plate: a page that only shows the parts (the phone, W-27). */
+  showPlate(on: boolean): void {
+    this.noPlate = !on;
+    this.plate.visible = on;
+    this.applyDetail();
+  }
+
   get detailFlags(): DetailFlags {
     return { ...this.detail };
   }
@@ -742,6 +750,7 @@ export class Viewport {
       const key = o.userData.detail as DetailKey | undefined;
       if (key) o.visible = this.shown(key);
     };
+    if (this.noPlate) this.plate.visible = false;
     this.plate.traverse(apply);
     this.workplaneGrid?.traverse(apply);
     this.overlays.traverse(apply);

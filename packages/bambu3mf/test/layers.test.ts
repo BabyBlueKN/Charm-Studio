@@ -140,4 +140,25 @@ describe('reading the layers of a sliced plate', () => {
     expect(code(() => readLayers(bytes(CODE), { ...LAYER_LIMITS, layers: 1 }))).toBe('too-large');
     expect(code(() => { const r = new LayerReader(); for (let i = 0; i < 6; i++) r.push(new Uint8Array(2 ** 20).fill(65)); })).toBe('broken');
   });
+
+  // The code that a project adds for each layer is copied by the slicer as it is, so all of this can stand in a file.
+  it('gives only numbers that can be drawn, whatever the file says', () => {
+    const all = (s: ReturnType<typeof readLayers>): number[] => [...s.xy, s.seconds, s.readySeconds, s.slicerGrams, s.slicerLayers, ...s.layers.flatMap((l) => [l.z, l.heightMm, l.seconds, l.flushedGrams, ...l.grams]), ...s.filaments.flatMap((x) => [x.grams, x.gramsPerCm3])];
+    const first = (more: string) => CODE.replace('; CHANGE_LAYER\n', (m) => `${m}${more}\n`), many = '9'.repeat(400);
+    for (const code of [first(`G1 X9 F0.${'0'.repeat(306)}1 E1`), first('; Z_HEIGHT: 1e300'), CODE.replace('total estimated time: 4m 0s', `total estimated time: ${many}d`), CODE.replace('density = 1.25,1', 'density = 1e300,-5'), CODE.replace('diameter = 1.75,1.75', 'diameter = 1e200,0'), CODE.replace('number: 2', 'number: Infinity'), CODE.replace('0.10,0.20', '1e308,1e308')])
+      expect(all(readLayers(bytes(code))).filter((v) => !Number.isFinite(v))).toEqual([]);
+    for (const w of ['X', 'Y', 'E', 'F', 'I']) expect(() => readLayers(bytes(first(`G2 ${w}${many}`))), w).toThrow('cannot be');
+  });
+
+  it('does not grow or hang with words that come again and again', () => {
+    const more = (line: string, n: number) => readLayers(bytes(CODE.replace('; CHANGE_LAYER\n', (m) => `${m}${line.repeat(n)}`)));
+    // Each end of the print took a kilobyte.
+    expect(readLayers(bytes(CODE + '; MACHINE_END_GCODE_START\n'.repeat(1000))).layers).toHaveLength(2);
+    expect(() => more('; MACHINE_END_GCODE_START\n; CHANGE_LAYER\n', 2)).toThrow('after its end');
+    expect(readLayers(bytes(CODE.replace('; CHANGE_LAYER\n', (m) => m + Array.from({ length: 1000 }, (_, i) => `; FEATURE: ${i}\n`).join('')))).unknown).toHaveLength(50);
+    // Took minutes: the time was looked for again at each digit, and at each time it was named.
+    const t = performance.now();
+    for (const time of ['9'.repeat(200_000), `${'; total estimated time: '.repeat(20_000)}\r1`]) readLayers(bytes(CODE.replace('total estimated time: 4m 0s', `total estimated time: ${time}`)));
+    expect(performance.now() - t).toBeLessThan(3000);
+  });
 });
