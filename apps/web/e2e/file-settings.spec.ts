@@ -1,4 +1,9 @@
 /** Print settings of a file from Bambu Studio, from the Open window to the saved file (W-26d). */
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { strFromU8, unzipSync } from 'fflate';
@@ -26,8 +31,8 @@ async function save(page: Page) {
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-3mf').click()]);
   const chunks: Buffer[] = [];
   for await (const c of await file.createReadStream()) chunks.push(c as Buffer);
-  const z = unzipSync(Buffer.concat(chunks)), text = (k: string) => strFromU8(z[k]!);
-  return { cfg: JSON.parse(text('Metadata/project_settings.config')) as Record<string, string | string[]>, model: text('Metadata/model_settings.config'), ranges: text('Metadata/layer_config_ranges.xml') };
+  const z = unzipSync(Buffer.concat(chunks)), text = (k: string) => (z[k] ? strFromU8(z[k]) : '');
+  return { cfg: JSON.parse(text('Metadata/project_settings.config')) as Record<string, string | string[]>, model: text('Metadata/model_settings.config'), ranges: text('Metadata/layer_config_ranges.xml'), files: z };
 }
 
 test('shows the settings before anything uses them, and saves with them once chosen', async ({ page }) => {
@@ -37,7 +42,7 @@ test('shows the settings before anything uses them, and saves with them once cho
   await expect(settings).toContainText('Bambu Lab A1, 0.4 mm nozzle, Textured PEI Plate');
   await expect(page.getByTestId('file-settings-rows')).toContainText('25 %, gyroid (wavy)');
   await expect(page.getByTestId('file-settings-parts')).toContainText('0.08 mm layers, 6 walls');
-  await expect(page.getByTestId('file-settings-left')).toContainText('Prime tower brim width');
+  await expect(page.getByTestId('file-settings')).not.toContainText('Charm Studio cannot use these');
   // The code is text, and off.
   const code = page.getByTestId('file-code');
   await expect(code).toContainText('Start-up code (before the print): left out');
@@ -68,7 +73,7 @@ test('shows the settings before anything uses them, and saves with them once cho
 
   const { cfg, model, ranges } = await save(page);
   await expect(page.getByTestId('export-summary')).toContainText('As in boat.3mf');
-  expect(cfg).toMatchObject({ printer_settings_id: 'Bambu Lab A1 0.4 nozzle', wall_loops: '4', sparse_infill_density: '25%', sparse_infill_pattern: 'gyroid', brim_width: '4' });
+  expect(cfg).toMatchObject({ printer_settings_id: 'Bambu Lab A1 0.4 nozzle', wall_loops: '4', sparse_infill_density: '25%', sparse_infill_pattern: 'gyroid', brim_width: '4', prime_tower_brim_width: '7' });
   expect((cfg.nozzle_temperature as string[])[0]).toBe('225');
   expect(JSON.stringify(cfg)).not.toContain('S999');
   expect(model.match(/<object id=/g)).toHaveLength(2);
@@ -123,6 +128,61 @@ test('a repaired shape keeps the filaments it was painted with', async ({ page }
   expect(top.paint!.colours.map((c) => p.printing.filaments.findIndex((f) => f.id === c.filamentId) + 1)).toEqual([2, 1]);
   expect([top.paint!.of.length, top.paint!.of.split('1').length - 1]).toEqual([12, 1]);
   await save(page);
+});
+
+/** One of the projects the slicing comparison uses, as it is made and as it is saved without a browser. Node makes them: this test runner cannot load the printer catalogue. */
+function files(name: string) {
+  const folder = mkdtempSync(join(tmpdir(), 'charm-round-trip-')), root = resolve(fileURLToPath(import.meta.url), '../../../..');
+  try {
+    execFileSync(process.execPath, ['--import', 'tsx', 'tools/bambu/round-trip-files.ts', name, folder], { cwd: root });
+    return { made: readFileSync(join(folder, 'made.3mf')), saved: readFileSync(join(folder, 'saved.3mf')) };
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+}
+async function openCase(page: Page, name: string) {
+  const { made, saved } = files(name);
+  await page.getByTestId('open-input').setInputFiles({ name: 'sample.3mf', mimeType: 'model/3mf', buffer: made });
+  await page.getByTestId('open-with-settings').check();
+  await page.getByTestId('open-shapes').click();
+  await expect.poll(async () => (await project(page)).printing.fromFile?.name).toBe('sample.3mf');
+  return saved;
+}
+
+for (const name of ['together', 'helpers', 'tilted']) test(`${name}: the browser saves what the slicing comparison sliced`, async ({ page }) => {
+  await start(page);
+  const want = unzipSync(await openCase(page, name)), got = await save(page);
+  const same = Object.keys(want).filter((k) => /^3D\/|Metadata\/(model_settings|layer_|custom_gcode|brim_ear)/.test(k));
+  expect(same.length).toBeGreaterThan(4);
+  // The names Bambu Studio gives a project's parts are made from numbers, so both are the same text; only the dates differ.
+  const text = (z: Record<string, Uint8Array>, k: string) => strFromU8(z[k] ?? new Uint8Array()).replace(/\d{4}-\d\d-\d\d/g, '');
+  for (const k of same) expect(text(got.files, k) === text(want, k), k).toBe(true);
+});
+
+test('a helper shape is hidden, says what it is for, and prints only when it is shown', async ({ page }) => {
+  await start(page);
+  await openCase(page, 'helpers');
+  const p = await project(page), id = Object.values(p.nodes).find((n) => n.name === 'No support here')!.id;
+  expect(p.nodes[id]!.visible).toBe(false);
+  await page.evaluate((x) => (window as unknown as { __charmStudio: { useApp: { setState(s: unknown): void } } }).__charmStudio.useApp.setState({ selection: [x] }), id);
+  await expect(page.getByTestId('helper-note')).toContainText('It is not printed: it keeps supports away');
+  await page.evaluate((x) => { const { docStore } = (window as unknown as { __charmStudio: { docStore: { transact(l: string, f: (d: Project) => void): void } } }).__charmStudio; docStore.transact('Show', (d) => { d.nodes[x]!.visible = true; }); }, id);
+  await expect(page.getByTestId('helper-note')).toContainText('It is shown, so it prints as a part');
+  await page.getByTestId('export-menu').click();
+  await page.getByTestId('export-bambu').click();
+  await expect(page.getByTestId('export-report')).toContainText('It is shown, so it is printed as a part');
+});
+
+test('says before saving what goes when a part is turned, and what the file held that is not saved', async ({ page }) => {
+  await start(page);
+  await openCase(page, 'layers-follow');
+  await page.getByTestId('export-menu').click();
+  await page.getByTestId('export-bambu').click();
+  await expect(page.getByTestId('export-3mf')).toBeEnabled();
+  await expect(page.getByTestId('export-report')).not.toContainText('Not saved from');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { const { docStore } = (window as unknown as { __charmStudio: { docStore: { transact(l: string, f: (d: Project) => void): void } } }).__charmStudio; docStore.transact('Turn', (d) => { Object.values(d.nodes)[0]!.transform.rotation[1] = 180; }); });
+  await page.getByTestId('export-menu').click();
+  await page.getByTestId('export-bambu').click();
+  await expect(page.getByTestId('export-report')).toContainText('Not saved from sample.3mf: the layer heights that follow the shape of “Dome”');
 });
 
 for (const theme of ['light', 'dark']) for (const width of [1440, 1024]) test(`the window is readable in ${theme} at ${width}`, async ({ page }, info) => {

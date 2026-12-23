@@ -1,12 +1,13 @@
 import { coloursOf } from './modelColours';
 import { matchPaint } from './meshPaint';
 import type { OwnedFilament } from '../printing/ownedFilaments';
-import { newId } from '@charm-studio/core';
-import { createProject, identityTransform, packed, PALETTE, type MeshNode, type Project } from '@charm-studio/document';
+import { createProject, type Project } from '@charm-studio/document';
 import { MODEL_LIMITS, readModel, type ModelPicture } from '@charm-studio/io';
 import { checkMesh, connect, loadEngine, volume, type Engine } from '@charm-studio/mesh';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { isHelper, read3mf, type Shape } from './read3mf';
+import { addMeshNodes, bounds } from './meshNodes';
+import { marksAfterRepair } from './marks';
+import { read3mf, type Shape } from './read3mf';
 import type { FileSettingsView, FoundSettings } from '../printing/fromFile';
 
 export interface Preview { width: number; unit: number; fixed: boolean; ignored: boolean; repairs: number; broken: number; count: number; pending: boolean; followup?: boolean; settings?: FileSettingsView }
@@ -82,20 +83,6 @@ async function read(name: string, bytes: Uint8Array, companions: File[]): Promis
   return { shapes, ignored };
 }
 
-function bounds(shapes: Shape[]) {
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (const { positions: p, indices } of shapes) {
-    for (const i of indices) for (let d = 0; d < 3; d++) {
-      const v = p[3*i+d]!;
-      lo[d] = Math.min(v, lo[d]!);
-      hi[d] = Math.max(v, hi[d]!);
-    }
-  }
-  const width = Math.max(...hi.map((v,i) => v-lo[i]!));
-  if (!Number.isFinite(width) || width <= 0) throw Error('This file has no measurable shape.');
-  return { width, origin: [(hi[0]!+lo[0]!)/2, (hi[1]!+lo[1]!)/2, lo[2]!] };
-}
-
 function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: boolean, shape: Shape): Shape {
   let faceID = Uint32Array.from(mesh.source);
   let indices = mesh.indices.slice();
@@ -119,6 +106,8 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
   try {
     const out = solid.getMesh();
     const fixed: Shape = { name: shape.name, positions: out.vertProperties.slice(), indices: out.triVerts.slice(), ...(shape.from && { from: shape.from }) };
+    if (shape.origin) fixed.origin = shape.origin;
+    if (shape.from?.marks) fixed.from = { ...shape.from, ...marksAfterRepair(shape, fixed, out.faceID) };
     const painted = shape.from?.slots;
     if (painted) {
       const slots = new Uint8Array(fixed.indices.length / 3);
@@ -127,7 +116,7 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
         if (from === undefined || from >= painted.length) throw Error('Repair lost the original colours.');
         slots[t] = painted[from]!;
       }
-      fixed.from = { ...shape.from!, slots };
+      fixed.from = { ...fixed.from!, slots };
     }
     if (shape.rgb) {
       fixed.rgb = new Uint8Array(fixed.indices.length);
@@ -180,29 +169,12 @@ async function open({file, companions, list}: {file: File; companions: File[]; l
 }
 
 async function place({ unit, fix, settings }: Choice) {
-  const shapes = fix ? repaired : original, { origin } = bounds(shapes);
+  const shapes = fix ? repaired : original;
   const project = createProject(name.slice(0,200));
   const used = settings && found?.view.usable ? found : null;
   // With the filaments of the file there is nothing to match.
   const paints = used?.filaments?.length ? new Map<Shape, never>() : await matchPaint(project, shapes, owned);
-  const made: { shape: Shape; source: Shape; node: MeshNode; middle: number[] }[] = [];
-  for (const [i, shape] of shapes.entries()) {
-    const id = newId();
-    // Place each local origin at its own base, so rotation keeps the part in place.
-    const local = shapes.length === 1 ? origin : bounds([shape]).origin;
-    const transform = identityTransform();
-    for (let d = 0; d < 3; d++) transform.position[d] = (local[d]! - origin[d]!) * unit;
-    const positions = shape.positions.map((v,j) => (v-local[j%3]!)*unit);
-    if (!positions.every(Number.isFinite)) throw Error('The shape is too large.');
-    const mesh = connect({ positions, indices: shape.indices });
-    const data = mesh.indices.length === shape.indices.length ? mesh : { positions, indices: shape.indices };
-    const paint = paints.get(shape);
-    const node: MeshNode = { id, kind: 'mesh', name: (shape.name || name).slice(0,200), parentId: null, transform,
-      ...(paint && { paint, filamentId: paint.colours[0]!.filamentId }), visible: !isHelper(shape), locked: false, role: 'solid', color: PALETTE[i%PALETTE.length]!, positions: packed(data.positions), indices: packed(data.indices) };
-    project.nodes[id] = node;
-    project.rootIds.push(id);
-    made.push({ shape, source: original[i]!, node, middle: local });
-  }
+  const made = addMeshNodes(project, shapes, original, name, unit, paints);
   if (used) {
     const [{ applyFileSettings }, { bambuCatalog }] = await Promise.all([import('../printing/fromFile'), import('@charm-studio/catalog/bambu')]);
     applyFileSettings(project, name, used, made, new Set(settings!.code), bambuCatalog);

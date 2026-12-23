@@ -3,11 +3,12 @@
  * The file's values go on top of Bambu Studio's own print profile. A document is as untrusted as the file was, so
  * every value is checked again here, and only names in `PRINT_SETTINGS`, `FILAMENT_SETTINGS` and the code lists pass.
  */
-import { checkSetup, type BambuCatalog } from '@charm-studio/catalog';
+import { checkSetup, plateGeometry, toPrinter, type BambuCatalog } from '@charm-studio/catalog';
+import { printingDefaults } from '@charm-studio/defaults';
 import { fixedPrintPart, type FilePartSettings, type FilePrintSettings, type FileValues, type Project, type SceneNode } from '@charm-studio/document';
 import type { ObjectFeatures } from './features';
 import { allowedFilamentValue, allowedValue, CODE_NAMES, FILAMENT_CODE_NAMES, printSetting, type PrintSetting } from './printSettings';
-import { processesFor, type PlanObject, type PlanRange, type PlanResult, type Settings } from './strategy';
+import { processesFor, type FilePlan, type FilePlatePlan, type PlanObject, type PlanRange, type PlanResult, type Settings } from './strategy';
 
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 const cookie = (n: SceneNode): boolean => fixedPrintPart(n.kind) || (n.kind === 'primitive' && n.fitStep !== undefined);
@@ -42,6 +43,11 @@ function together(project: Project, ids: readonly string[], plateOf: ReadonlyMap
   }
   return out;
 }
+
+/** Kinds of build plate as Bambu Studio writes them for one plate, with the name used here. */
+const BEDS: Readonly<Record<string, string>> = { 'Cool Plate': 'Cool Plate', 'Engineering Plate': 'Engineering Plate', 'High Temp Plate': 'Smooth PEI Plate / High Temp Plate', 'Textured PEI Plate': 'Textured PEI Plate' };
+
+const few = (names: readonly string[], most = 4): string => { const all = [...new Set(names)], n = all.length - most; return n > 0 ? `${all.slice(0, most).join(', ')} and ${n} more` : all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)!}` : all[0]!; };
 
 export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrintSettings, objects: readonly ObjectFeatures[], plateOf: ReadonlyMap<string, number>): PlanResult {
   const setup = project.printing.printer!;
@@ -80,8 +86,11 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
 
   if (!own) warn(`The settings from ${file.name} were made for ${file.machine ?? 'another printer'}. With ${mp.name}, its layers, walls, filling, supports and brim are used, but not its speeds, line widths, filament changes or code.`);
 
+  /** What came with the file and no longer fits. */
+  const gone: string[] = [];
   const partOf = together(project, objects.map((o) => o.id), plateOf), mainOf = new Map(partOf);
   const heights: number[] = [layer];
+  const node = (id: string) => project.nodes[id]!;
   const plans = objects.map((o): PlanObject => {
     const n = project.nodes[o.id]!, f = n.filePrint;
     const settings = usable(f?.settings, (s, k) => s.scope !== 'print' && k !== 'extruder');
@@ -106,6 +115,55 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
     }
     return { id: o.id, name: o.name, role: o.role, heightMm: o.heightMm, layerHeightMm: h, settings, ranges, note: null, ...(Object.keys(partSettings).length && { partSettings }) };
   });
+
+  // ---- what belongs to whole objects: copies, helper shapes, layer heights that follow the shape, brim ears
+  const groups = objects.filter((o) => node(o.id).filePrint && !mainOf.has(o.id)).map((o) => [o, ...objects.filter((x) => mainOf.get(x.id) === o.id)]);
+  const copyOf: FilePlan['copyOf'] = [], helpers: FilePlan['helpers'] = [], layers: FilePlan['layers'] = {}, ears: FilePlan['ears'] = {};
+  const from = (a: string, b: string) => node(a).transform.position.map((v, d) => v - node(b).transform.position[d]!);
+  /** The parts of an object stand to each other as in the file, as high as they were. */
+  const whole = (set: readonly ObjectFeatures[]) => set.every((x) => {
+    const n = node(x.id), f = n.filePrint!, at = node(set[0]!.id).filePrint!.at;
+    return !!at && !!f.at && asOpened(n, f, x.heightMm) && from(x.id, set[0]!.id).every((v, d) => Math.abs(v - (f.at![d]! - at[d]!)) < 0.001);
+  });
+  // The shape is left out: the parts of copies come from one part of the file, and it is compared when the file is written.
+  const looks = (set: readonly ObjectFeatures[]) => JSON.stringify(set.map((x) => {
+    const n = node(x.id), f = n.filePrint!;
+    return [f.source, f.part, n.name, n.filamentId ?? null, n.support ?? null, n.brim ?? null, n.seam ?? null, n.transform.rotation, n.transform.mirror, from(x.id, set[0]!.id).map((v) => Math.round(v * 1000)), n.kind === 'mesh' ? n.paint?.colours ?? null : null, f.settings ?? null, f.partSettings ?? null];
+  }));
+  const seen = new Map<string, string>(), shapes = Object.values(project.nodes).filter((n) => n.filePrint?.helper), placed = new Set<string>();
+  for (const set of groups) {
+    const main = set[0]!, f = node(main.id).filePrint!;
+    if (!f.source) continue;
+    const look = looks(set), first = seen.get(look);
+    if (first) copyOf.push([main.id, first]);
+    else seen.set(look, main.id);
+    const about = file.objects && has(file.objects, f.source) ? file.objects[f.source]! : null;
+    if (about?.layers) {
+      const thick = about.layers.split(';').filter((_, i) => i % 2).map(Number), low = Math.min(...thick), high = Math.max(...thick);
+      if (!whole(set) || set.length !== about.parts) gone.push(`the layer heights that follow the shape of “${main.name}”, which was turned or taken apart`);
+      else if (!own && (low < mp.layerHeightMm.min - 1e-6 || high > mp.layerHeightMm.max + 1e-6)) gone.push(`the layer heights that follow the shape of “${main.name}”, which this printer cannot print`);
+      else { layers[main.id] = about.layers; heights.push(Math.round(low * 1000) / 1000, Math.round(high * 1000) / 1000); }
+    }
+    if (about?.ears) {
+      if (whole(set)) ears[main.id] = about.ears;
+      else gone.push(`the brim ears of “${main.name}”, which was turned or taken apart`);
+    }
+    const done = new Set<number>();
+    for (const h of shapes.filter((x) => x.filePrint!.object === f.object).sort((a, b) => a.filePrint!.part - b.filePrint!.part)) {
+      placed.add(h.id);
+      if (h.visible || !h.filePrint!.at || h.kind !== 'mesh' || done.has(h.filePrint!.part)) continue;
+      done.add(h.filePrint!.part);
+      const settings = usable(h.filePrint!.partSettings, (s) => s.scope === 'part'), filament = Number(settings.extruder ?? 0);
+      delete settings.extruder;
+      helpers.push({ id: h.id, main: main.id, kind: h.filePrint!.helper!, filament, settings });
+    }
+  }
+  for (const h of shapes) {
+    if (h.visible) warn(`“${h.name}” is a helper shape in ${file.name}. It is shown, so it is printed as a part. Hide it to use it as a helper again.`);
+    else if (!placed.has(h.id)) gone.push(`the helper shape “${h.name}”, whose part is no longer printed`);
+  }
+  const lost = objects.filter((o) => node(o.id).filePrint?.marksLost).map((o) => `“${o.name}”`);
+  if (lost.length) gone.push(`some of the painting on ${few(lost)}, which was repaired when it was opened`);
 
   const { min, max } = mp.layerHeightMm;
   const outside = [...new Set(heights)].filter((h) => h < min - 1e-6 || h > max + 1e-6);
@@ -133,6 +191,58 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
     if (names.length) warn(`The saved file will carry code from ${file.name}, as you chose: ${[...new Set(names)].join(', ')}. You can leave it out on the Optimise page.`);
   }
 
+  // ---- plates
+  const g = plateGeometry(sc.model, { width: 0, depth: 0, height: 0 }, printingDefaults.plateGapRatio);
+  const numberOf = (id: string) => slots.findIndex((s) => s.id === id) + 1;
+  const plates = project.printing.plates.map((pl, k): FilePlatePlan => {
+    const was = file.plates && has(file.plates, pl.id) ? file.plates[pl.id]! : null, on = objects.filter((o) => plateOf.get(o.id) === k), out: FilePlatePlan = {};
+    if (!was) return out;
+    // Heights and places hold for the parts of this plate only, standing as they were opened.
+    const same = on.length > 0 && on.every((o) => { const f = node(o.id).filePrint; return f?.plate?.id === pl.id && asOpened(node(o.id), f, o.heightMm); });
+    const still = same && on.every((o) => {
+      const f = node(o.id).filePrint!, [x, y] = toPrinter(g, k, node(o.id).transform.position[0], node(o.id).transform.position[1]);
+      return !!f.at && Math.abs(x - g.bed.x0 - f.at[0] - f.plate!.x) < 0.01 && Math.abs(y - g.bed.y0 - f.at[1] - f.plate!.y) < 0.01;
+    });
+    if (was.bed) {
+      if (checkSetup(cat, { ...setup, bedType: BEDS[was.bed] ?? was.bed }).issues.some((i) => i.code === 'plate-type') || !has(BEDS, was.bed)) gone.push(`the kind of build plate of ${pl.name}, which does not fit ${sc.model!.name}`);
+      else out.bed = was.bed;
+    }
+    if (was.vase) out.vase = true;
+    if (own && still && was.tower) out.tower = was.tower;
+    if (own && was.nozzles && ['Auto For Flush', 'Auto For Match', 'Manual'].includes(was.nozzles.mode)) {
+      const nozzles = sc.model!.extruders.length, chosen = slots.some((s) => s.extruder !== 'auto');
+      out.mapMode = nozzles > 1 && chosen && slots.every((s) => s.extruder !== 'auto') ? 'Manual' : was.nozzles.mode;
+      out.maps = slots.map((s) => (s.extruder !== 'auto' ? s.extruder + 1 : Math.min(nozzles, was.nozzles!.of.find((x) => x.filamentId === s.id)?.nozzle ?? 1)));
+    }
+    const all = slots.map((_, i) => i + 1);
+    /** The order with the filaments of this design: every one once. */
+    const order = (ids: readonly string[]) => { const o = [...new Set(ids.map(numberOf))]; return o.includes(0) ? null : [...o, ...all.filter((n) => !o.includes(n))]; };
+    const first = was.first && order(was.first), later = was.later?.map((l) => ({ from: l.from, to: l.to, order: order(l.order) }));
+    if (first) out.first = first;
+    if (later?.length && later.every((l) => l.order)) out.later = later as NonNullable<FilePlatePlan['later']>;
+    if (first === null || later?.some((l) => !l.order)) gone.push(`the order of the filaments on ${pl.name}, because one of them is gone`);
+    if (was.events?.length) {
+      const happens = was.events.map((e) => ({ z: e.z, kind: e.kind, filament: e.kind === 'filament' ? numberOf(e.filamentId) : 0, code: e.kind === 'code' ? e.code : '' })).sort((a, b) => a.z - b.z);
+      if (!on.length) return out;
+      if (!same) gone.push(`pauses and changes at certain heights on ${pl.name}, because its parts are not the same any more`);
+      else if (happens.some((e) => e.kind === 'filament' && !e.filament)) gone.push(`changes of filament at certain heights on ${pl.name}, because one filament is gone`);
+      else {
+        out.events = happens.filter((e) => own || e.kind !== 'code');
+        if (out.events.some((e) => e.kind === 'code')) warn(`The saved file will carry code from ${file.name} at certain heights on ${pl.name}, as you chose. You can leave it out on the Optimise page.`);
+      }
+    }
+    return out;
+  });
+  const flush = own && file.flush && file.flush.filaments.length === slots.length && file.flush.filaments.every((f, i) => f.id === slots[i]!.id && f.hex === slots[i]!.hex && f.type === slots[i]!.type) &&
+    file.flush.matrix.length === slots.length ** 2 * sc.model.extruders.length && [...file.flush.matrix, ...(file.flush.multiplier ?? [])].every((v) => /^\d{1,5}(\.\d{1,9})?$/.test(v)) ? file.flush : null;
+
+  if (own && file.flush && !flush) gone.push('how much is flushed between two filaments, because the filaments were changed');
+
+  const fresh = objects.filter((o) => !node(o.id).filePrint).map((o) => `“${o.name}”`);
+  if (fresh.length) warn(`${few(fresh)} ${fresh.length === 1 ? 'was' : 'were'} cut, reshaped or added after ${file.name} was opened. ${fresh.length === 1 ? 'It prints' : 'They print'} with the settings for the whole file, without painting, helper shapes or settings of a part.`);
+  const missing = [...gone, ...(file.left?.length ? [few(file.left.map((l) => l.charAt(0).toLowerCase() + l.slice(1)), 8)] : [])];
+  if (missing.length) warn(`Not saved from ${file.name}: ${missing.join('; ')}.`);
+
   const inTurn = project.printing.plates.flatMap((pl, k) => ((file.order && has(file.order, pl.id) ? file.order[pl.id] : globalSettings.print_sequence) === 'by object' ? [k] : []));
   return {
     ok: true,
@@ -148,7 +258,7 @@ export function planFromFile(cat: BambuCatalog, project: Project, file: FilePrin
       objects: plans,
       nozzle: null,
       notes: [],
-      fromFile: { warnings, partOf, inTurn, filaments, code },
+      fromFile: { warnings, partOf, inTurn, filaments, code, standard: (file.standard ?? []).filter((k) => has(globalSettings, k)), copyOf, helpers, layers, ears, plates, flush: flush && { matrix: flush.matrix, ...(flush.multiplier && { multiplier: flush.multiplier }) } },
     },
   };
 }

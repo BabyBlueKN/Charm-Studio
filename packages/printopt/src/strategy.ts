@@ -5,6 +5,7 @@
  * geometry so the top of the backing, the engraving floor, the handle recess and the blade start on
  * a layer boundary.
  */
+import type { FileHelper } from '@charm-studio/document';
 import { printOptDefaults } from '@charm-studio/defaults';
 import type { BambuCatalog, MachinePreset, PrinterModel, ProcessPreset } from '@charm-studio/catalog';
 import { checkSetup } from '@charm-studio/catalog';
@@ -87,6 +88,31 @@ export interface FilePlan {
   filaments: Record<string, Settings>;
   /** Code the user turned on. */
   code: Settings;
+  /** Changed settings the file holds without calling them changes. */
+  standard: string[];
+  /** Objects saved as another copy of one before them: [first part of this object, first part of that one]. */
+  copyOf: [string, string][];
+  /** Helper shapes of an object: [helper, first part of the object]. */
+  helpers: { id: string; main: string; kind: FileHelper; filament: number; settings: Settings }[];
+  /** By the first part of an object: heights and thicknesses in turn, mm, with ";" between them. */
+  layers: Record<string, string>;
+  /** Brim ears, by the first part of an object: x, y, z and radius from the middle of the object, mm. */
+  ears: Record<string, readonly (readonly [number, number, number, number])[]>;
+  /** By place of the plate. Filaments and nozzles are numbers from 1. */
+  plates: FilePlatePlan[];
+  flush: { matrix: string[]; multiplier?: string[] } | null;
+}
+
+export interface FilePlatePlan {
+  bed?: string;
+  vase?: true;
+  tower?: readonly [number, number];
+  mapMode?: string;
+  maps?: number[];
+  first?: number[];
+  later?: { from: number; to: number; order: number[] }[];
+  /** A pause, filament `filament` from here on, or code. */
+  events?: { z: number; kind: 'pause' | 'filament' | 'code'; filament: number; code: string }[];
 }
 
 export type PlanResult = { ok: true; plan: PrintPlan } | { ok: false; error: string };

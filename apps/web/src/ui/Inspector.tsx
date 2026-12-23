@@ -11,6 +11,7 @@ import { FitTest } from './FitTest';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
+import { HelperNote } from './HelperNote';
 import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
 import { ColourRow } from './ColourRow';
@@ -148,6 +149,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         <button type="button" role="radio" aria-checked={n.role === 'solid'} className={n.role === 'solid' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'solid'))}>Solid</button>
         <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
       </div>}
+
+      <HelperNote node={n} />
 
       {n.kind !== 'stamp' && <Issues result={result} stamp={stampFor(n, project.nodes)} />}
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
