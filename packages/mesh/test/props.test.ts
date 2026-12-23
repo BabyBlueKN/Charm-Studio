@@ -4,6 +4,7 @@ import { printCheckDefaults, propDefaults, splitterDefaults, standDefaults } fro
 import { checkMesh, connect, loadEngine, printCheck, propsFor, propTestPiece, standing, steady, steadyWords, volume, type Engine, type PropSizes, type StandSizes, type Steadied, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { growthOf, judge } from '../src/stand';
+import { triangleArea } from '../src/topology';
 import { sphere } from './shapes';
 
 let engine: Engine;
@@ -11,7 +12,7 @@ beforeAll(async () => { engine = await loadEngine(); });
 const filament = (name: 'PLA' | 'PETG'): { stand: StandSizes; sizes: PropSizes } => ({ stand: { ...standDefaults.sizes, ...standDefaults.filaments[name] }, sizes: { ...propDefaults.sizes, ...propDefaults.filaments[name] } });
 const { stand, sizes } = filament('PLA'), way = { ...splitterDefaults.wayUp, supportShare: splitterDefaults.partPlan.supportShare, visibleTimes: splitterDefaults.partPlan.visibleTimes }, DOWN: Vec3 = [0, 0, -1];
 const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: Float32Array.from(m.positions), triVerts: Uint32Array.from(m.indices) }));
-/** A made-up part; \`cut\` says from the middle of a triangle and the way it looks whether it is a cut face. */
+/** A made-up part; `cut` says from the middle of a triangle and the way it looks whether it is a cut face. */
 const partOf = (m: Manifold, cut: (at: Vec3, normal: Vec3) => boolean): Local => {
   const g = m.getMesh(), { positions: p, indices: x } = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) });
   const source = Int32Array.from({ length: x.length / 3 }, (_, t) => {
@@ -69,6 +70,8 @@ describe('props', () => {
     // What was made is no skin and no triangle of the part: -1, as a cut face; the rest keeps its number.
     const skin = new Set(part.source);
     expect(got.mesh.source.every((s) => s === -1 || skin.has(s))).toBe(true);
+    const seen = (m: Local): number => m.source.reduce((sum, s, t) => (s < 0 ? sum : sum + triangleArea(m.positions, m.indices, t)), 0);
+    expect(seen(got.mesh)).toBeCloseTo(seen(part), 1);
   });
   it('stands on whole layers, a gap of so many below the part', () => {
     const got = propsFor(engine, arm(), stand, { ...sizes, gapLayers: 3 })!;
@@ -110,10 +113,13 @@ describe('props', () => {
     for (const p of got.props) expect(Math.abs(p.normal[2])).toBeLessThan(0.1);
     sound(part, got, sizes, stand);
   });
+  it('refuses a part that does not lie on the plate', () => {
+    expect(() => propsFor(engine, arm(armShape().translate([0, 0, 3])), stand, sizes)).toThrow('lie on the plate');
+  });
   it('gives back a part that stands as it is, and says when nothing helps', () => {
     const cube = partOf(engine.Manifold.cube([20, 20, 20]), () => true);
     expect(propsFor(engine, cube, stand, sizes)).toMatchObject({ props: [], brimMm: 0, grams: 0, mesh: cube });
-    const ball = { ...sphere(20), source: new Int32Array(64 * 4 * 63).fill(-1) };
+    const ball = sphere(20, 64, [0, 0, 20]);
     expect(propsFor(engine, { ...ball, source: new Int32Array(ball.indices.length / 3).fill(-1) }, stand, sizes, null, 1)).toBeNull();
   });
 });
@@ -137,12 +143,12 @@ describe('all of it for one part', () => {
     expect(steadyWords(r)).toMatch(/^It leans out: .* As it lies it should stand with a prop \(right, 0\.\d g\)\. Break it off and cut the stub flush/);
   });
   it('is honest about what nothing holds', () => {
-    const ball = sphere(20), r = run({ ...ball, source: Int32Array.from({ length: ball.indices.length / 3 }, (_, t) => t) });
+    const ball = sphere(20, 64, [0, 0, 20]), r = run({ ...ball, source: Int32Array.from({ length: ball.indices.length / 3 }, (_, t) => t) });
     expect(['none', 'prop', 'brim']).toContain(r.what);
     if (r.what === 'none') expect(r.made).toBeNull();
     else expect(r.stands.verdict).toBe('stands');
     // A pin 60 mm high and 0.6 mm thick bends whatever is done to its foot.
-    const pin = run(partOf(engine.Manifold.sphere(1, 24).add(engine.Manifold.cylinder(60, 0.3, 0.3, 16)), () => false), sizes, { ...propDefaults.way, tries: 0 });
+    const pin = run(partOf(engine.Manifold.sphere(1, 24).add(engine.Manifold.cylinder(60, 0.3, 0.3, 16)).translate([0, 0, 1]), () => false), sizes, { ...propDefaults.way, tries: 0 });
     expect(pin).toMatchObject({ what: 'none', made: null });
     expect(steadyWords(pin)).toContain('No side, brim or prop that was tried holds it');
   });

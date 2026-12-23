@@ -4,7 +4,7 @@ import type { Manifold } from 'manifold-3d';
 import { propDefaults, splitterDefaults, standDefaults } from '../../defaults/src/index';
 import { connect, loadEngine, standing, standingWay, standWords, turnedTo, type Engine, type StandSizes, type TriMesh } from '../src';
 import { growthOf, judge } from '../src/stand';
-import { box, sphere, table } from './shapes';
+import { box, join, sphere, table } from './shapes';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -15,7 +15,7 @@ const post = (w: number, h: number, s: StandSizes): number => {
   const grams = (w * w * h * s.gramsPerCm3 * s.filled) / 1000;
   return ((s.gripMPa * w ** 3) / 3 + (grams / 1000) * 9.81 * (w / 2)) / (s.pushN * h + ((s.shakeMmS2 / 1e6) * grams * h) / 2);
 };
-/** A post that leans over: its top is \`over\` further along x than its foot. */
+/** A post that leans over: its top is `over` further along x than its foot. */
 const leaning = (w: number, h: number, over: number, x = 0): Manifold => engine.Manifold.cube([w, w, h]).transform([1, 0, 0, 0, 0, 1, 0, 0, over / h, 0, 1, 0, x, 0, 0, 1]);
 
 describe('a part that stands by itself, or not', () => {
@@ -73,6 +73,7 @@ describe('a part that stands by itself, or not', () => {
     expect(standing(ball(2), S)).toMatchObject({ verdict: 'falls', why: 'push' });
     expect(standing(ball(12), S).verdict).toBe('stands');
     expect(standing(sphere(15), S).verdict).toBe('falls');
+    expect(standWords({ verdict: 'falls', why: 'push', atMm: 0.4, heightMm: 30, foot: { areaMm2: 0.2, widthMm: 0.5 } })).toBe('Small foot for its height (a point, 30 mm high): from the first layers on the nozzle would push it over.');
   });
   it('sees a part that would stand only once it is finished', () => {
     // Two posts that lean together: each goes over before the beam joins them, 40 mm up; the whole stands well.
@@ -83,6 +84,10 @@ describe('a part that stands by itself, or not', () => {
     expect(s.insideMm).toBeGreaterThan(2);
     // The same legs upright are two posts, and each stands.
     expect(standing(table(), S).verdict).toBe('stands');
+    // Of two posts, the thin one goes over: it is its foot that is told, and not all there is on the plate.
+    const two = standing(join(box(20, 20, 60), box(4, 4, 60, 40)), S);
+    expect(two.verdict).toBe('falls');
+    expect(two.foot.widthMm).toBeCloseTo(4, 0);
   });
   it('counts what begins in the air', () => {
     const hook = meshOf(engine.Manifold.union([engine.Manifold.cube([15, 15, 40]), engine.Manifold.cube([30, 15, 5]).translate([10, 0, 35]), engine.Manifold.cube([5, 15, 20]).translate([35, 0, 18])]));

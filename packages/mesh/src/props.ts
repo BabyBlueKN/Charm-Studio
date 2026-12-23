@@ -24,7 +24,7 @@ import { standWords, footOf, growthOf, gripOf, judge, regionAt, stepOn, WAYS, ty
 import { fairWay, RANK, rateWay, standingWay, turnedTo, type StandWay, type StandWaySizes } from './standWay';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
-import type { TriMesh, Vec3 } from './types';
+import { MeshError, type TriMesh, type Vec3 } from './types';
 import type { WaySizes, WayUp } from './wayUp';
 
 export { standing, standWords, type Standing, type StandSizes, type StandVerdict } from './stand';
@@ -110,6 +110,8 @@ const BUILDS = 12;
 const OTHER_MM = 1.5;
 /** Props lighter than each other by less than this are as light: the one that holds better is taken, g. */
 const GRAMS = 0.1;
+/** The part lies on the plate to within this, mm. */
+const ON_PLATE_MM = 0.01;
 /** A neck longer than this is a stick, mm. */
 const LONGEST_MM = 1.6;
 
@@ -278,11 +280,14 @@ interface Way { skin: boolean; brim: boolean; props: boolean }
 const ORDER: readonly Way[] = [{ props: true, skin: false, brim: false }, { props: false, skin: false, brim: true }, { props: true, skin: false, brim: true }, { props: true, skin: true, brim: false }, { props: true, skin: true, brim: true }];
 
 /**
- * What makes a part stand as it lies on the plate: props, a brim, or both; null when nothing does. `part.source`: less than 0 for a cut
+ * What makes a part stand as it lies on the plate, its lowest point at z = 0: props, a brim, or both; null when nothing does. `part.source`: less than 0 for a cut
  * face, which is not seen; `keepOff`: 1 for each triangle where another part comes to lie, or that may not be marked for another reason.
  * `only`: the first so many of the ways to do it (see `ORDER`). A part that stands comes back with no prop.
  */
 export function propsFor(engine: Engine, part: Local, stand: StandSizes, sizes: PropSizes, keepOff: Uint8Array | null = null, only = ORDER.length): (Steadied & { order: number }) | null {
+  let low = Infinity;
+  for (let i = 0; i < part.indices.length; i++) low = Math.min(low, part.positions[3 * part.indices[i]! + 2]!);
+  if (Math.abs(low) > ON_PLATE_MM) throw new MeshError('bad-file', 'The part has to lie on the plate, its lowest point at z = 0.');
   const g = growthOf(part, stand), plain = judge(g, stand);
   if (plain.verdict === 'stands') return { stands: plain, brimMm: 0, props: [], grams: 0, mesh: part, order: 0 };
   const { positions: p, indices: x } = part, hidden = Uint8Array.from(part.source, (s) => Number(s < 0)), open = openColumns(g, sizes.leastMm / 2);
@@ -448,9 +453,9 @@ export function steady(engine: Engine, part: Local, stand: StandSizes, way: WayS
   let best: Found | null = here && { down: now.down, way: now.way, made: here };
   // Another side is worth looking at when the way it lies now takes more than a prop on a hidden face.
   if (!here || here.order > 0) {
-    const others = tried.map((w) => ({ ...w, mesh: turnedTo(part, w.down) as Local })).map((w) => ({ ...w, way: { ...rateWay(w.mesh, hidden, way), down: w.down } })).filter((w) => fairWay(w.way, now.way, waySizes)).sort((a, b) => a.way.costMm3 - b.way.costMm3).slice(0, ways);
+    const others = tried.map((w) => ({ down: w.down, way: w.way ?? { ...rateWay(turnedTo(part, w.down), hidden, way), down: w.down } })).filter((w) => fairWay(w.way, now.way, waySizes)).sort((a, b) => a.way.costMm3 - b.way.costMm3).slice(0, ways);
     for (const o of others) {
-      const made = propsFor(engine, o.mesh, stand, sizes, keepOff, best ? best.made.order : undefined);
+      const made = propsFor(engine, turnedTo(part, o.down) as Local, stand, sizes, keepOff, best ? best.made.order : undefined);
       if (made && (!best || made.order < best.made.order)) best = { down: o.down, way: o.way, made };
     }
   }

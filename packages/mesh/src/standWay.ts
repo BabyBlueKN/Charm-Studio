@@ -27,6 +27,9 @@ export interface StandWay {
   way: WayUp;
 }
 
+/** A side that was looked at; `way` when it was rated. */
+export type Tried = Omit<StandWay, 'way'> & { way?: WayUp };
+const COARSE = 2;
 export const RANK: Readonly<Record<StandVerdict, number>> = { stands: 0, wobbly: 1, falls: 2 };
 const DOWN: Vec3 = [0, 0, -1];
 
@@ -96,14 +99,21 @@ function flatSides(mesh: TriMesh, { flatDeg, nearMm, leastMm2, tries }: StandWay
 /**
  * How the part stands now, and the best other way up, when it does not stand by itself: null when none is better. `hidden`: 1 for each triangle
  * that will not be seen, such as a cut face. A way that stands goes before one that is wobbly; of those that are as good, the one
- * that costs least. All ways that were looked at are in `tried`.
+ * that costs least. All ways that were looked at are in `tried`, seen in columns twice as wide (`COARSE`), and rated only where that was needed.
  */
-export function standingWay(mesh: TriMesh, hidden: Uint8Array | null, stand: StandSizes, way: WaySizes, sizes: StandWaySizes): { now: StandWay; better: StandWay | null; tried: Omit<StandWay, 'way'>[] } {
+export function standingWay(mesh: TriMesh, hidden: Uint8Array | null, stand: StandSizes, way: WaySizes, sizes: StandWaySizes): { now: StandWay; better: StandWay | null; tried: Tried[] } {
   const now: StandWay = { down: DOWN, stands: standing(mesh, stand), way: rateWay(mesh, hidden, way) };
   if (now.stands.verdict === 'stands') return { now, better: null, tried: [] };
-  const tried = flatSides(mesh, sizes).filter((d) => d[2] > -0.9998).map((down) => ({ down, mesh: turnedTo(mesh, down) })).map(({ down, mesh: m }) => ({ down, stands: standing(m, stand) }));
-  // Rating takes longer than judging: only what stands better than now.
-  const fair = tried.filter((w) => RANK[w.stands.verdict] < RANK[now.stands.verdict]).map((w): StandWay => ({ ...w, way: { ...rateWay(turnedTo(mesh, w.down), hidden, way), down: w.down } })).filter((w) => fairWay(w.way, now.way, sizes));
+  const rough: StandSizes = { ...stand, cellMm: COARSE * stand.cellMm, cells: stand.cells / COARSE }, better = (w: { stands: Standing }): boolean => RANK[w.stands.verdict] < RANK[now.stands.verdict];
+  const tried = flatSides(mesh, sizes).filter((d) => d[2] > -0.9998).map((down): Tried => ({ down, stands: standing(turnedTo(mesh, down), rough) }));
+  const fair: StandWay[] = [];
+  for (const w of tried.filter(better)) {
+    const m = turnedTo(mesh, w.down);
+    w.way = { ...rateWay(m, hidden, way), down: w.down };
+    if (!fairWay(w.way, now.way, sizes)) continue;
+    w.stands = standing(m, stand); // closely, now that it matters
+    if (better(w)) fair.push({ ...w, way: w.way });
+  }
   fair.sort((a, b) => RANK[a.stands.verdict] - RANK[b.stands.verdict] || a.way.costMm3 - b.way.costMm3);
   return { now, better: fair[0] ?? null, tried };
 }

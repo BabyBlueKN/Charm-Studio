@@ -71,7 +71,7 @@ export interface Standing {
   bendMm: number;
   /** How far inside the edge of its foot its weight lies when it is finished, mm: less than 0 is beyond it. */
   insideMm: number;
-  foot: { areaMm2: number; /** Across its narrowest side, corner to corner of everything that touches the plate. */ widthMm: number };
+  foot: { areaMm2: number; /** Across its narrowest side: of the piece that goes over, when it stands on several, or else of everything that touches the plate. */ widthMm: number };
   heightMm: number;
   /** By `filled` and `gramsPerCm3`. */
   grams: number;
@@ -387,6 +387,8 @@ export function gripOf(f: Foot, d: number, gripMPa: number): number {
 }
 const gripsOf = (f: Foot, gripMPa: number): Float64Array => Float64Array.from(COS, (_, d) => gripOf(f, d, gripMPa));
 const NONE = new Float64Array(0);
+/** A foot across its narrowest side. */
+const across = (f: Foot): number => f.reach.reduce((least, v, d) => Math.min(least, v + f.reach[(d + WAYS / 2) % WAYS]!), Infinity);
 /** A foot with a brim round it, taken as a ring round everything the foot spans. */
 function brimmed(f: Foot, wide: number): Foot {
   const out: Foot = { ...f, reach: f.reach.map((v) => v + wide) }, turn = (2 * Math.PI) / WAYS, sin = Math.sin(turn);
@@ -450,8 +452,8 @@ export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brim
   };
   const holds = new Map<number, Held[]>();
   for (const h of held) holds.set(h.region, [...(holds.get(h.region) ?? []), h]);
-  const bad: Record<'falls' | 'wobbly', { at: number; why: 'push' | 'weight' | 'bend'; toward: [number, number] | null } | null> = { falls: null, wobbly: null };
-  const note = (level: 'falls' | 'wobbly', at: number, why: 'push' | 'weight' | 'bend', way = -1): void => { bad[level] ??= { at, why, toward: way < 0 ? null : [COS[way]!, SIN[way]!] }; };
+  const bad: Record<'falls' | 'wobbly', { at: number; why: 'push' | 'weight' | 'bend'; toward: [number, number] | null; wide: number } | null> = { falls: null, wobbly: null };
+  const note = (level: 'falls' | 'wobbly', at: number, why: 'push' | 'weight' | 'bend', way = -1, foot: Foot | null = null): void => { bad[level] ??= { at, why, toward: way < 0 ? null : [COS[way]!, SIN[way]!], wide: foot ? across(foot) : 0 }; };
   for (let k = 0; k < layers; k++) {
     const z0 = k * step, z = z0 + step, active = new Map<number, number>();
     for (let r = first[k]!; r < first[k + 1]!; r++) {
@@ -517,11 +519,11 @@ export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brim
           out = weight * -inside > turn;
         }
         if (inside < s.margin * deep) balanced = false;
-        if (inside < s.margin * deep && got < s.alone) note(got < 1 ? 'falls' : 'wobbly', z, inside < 0 || got >= s.sure ? 'weight' : 'push', d);
+        if (inside < s.margin * deep && got < s.alone) note(got < 1 ? 'falls' : 'wobbly', z, inside < 0 || got >= s.sure ? 'weight' : 'push', d, foot);
       }
       safety = Math.min(safety, least);
-      if (least < 1) note('falls', z, out ? 'weight' : 'push', way);
-      if (least < s.sure) note('wobbly', z, out ? 'weight' : 'push', way);
+      if (least < 1) note('falls', z, out ? 'weight' : 'push', way, foot);
+      if (least < s.sure) note('wobbly', z, out ? 'weight' : 'push', way, foot);
     }
     if (z < enough && (bad.falls || bad.wobbly)) break;
   }
@@ -530,14 +532,11 @@ export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brim
   const verdict: StandVerdict = bad.falls ? 'falls' : bad.wobbly ? 'wobbly' : 'stands', why = verdict === 'stands' ? null : bad[verdict];
   const stood = tops.filter((b) => b.all).sort((a, b) => b.grams - a.grams), whole = stood[0], foot = footOf();
   for (const b of stood) addFoot(foot, b.all!);
-  let inside = whole ? Infinity : -Infinity, width = whole ? Infinity : 0;
-  if (whole) for (let d = 0; d < WAYS; d++) {
-    inside = Math.min(inside, whole.all!.reach[d]! - (COS[d]! * whole.x + SIN[d]! * whole.y) / whole.grams);
-    width = Math.min(width, foot.reach[d]! + foot.reach[(d + WAYS / 2) % WAYS]!);
-  }
+  let inside = whole ? Infinity : -Infinity;
+  if (whole) for (let d = 0; d < WAYS; d++) inside = Math.min(inside, whole.all!.reach[d]! - (COS[d]! * whole.x + SIN[d]! * whole.y) / whole.grams);
   return {
     verdict, why: why?.why ?? null, atMm: why?.at ?? null, fromMm: why ? Math.min(why.at, bad.wobbly?.at ?? Infinity) : null, toward: why?.toward ?? null, balanced, safety: Number.isFinite(safety) ? safety : 0, bendMm: bend, insideMm: inside,
-    foot: { areaMm2: foot.area, widthMm: width }, heightMm: g.heightMm, grams: tops.reduce((sum, b) => sum + b.grams, 0), hanging,
+    foot: { areaMm2: foot.area, widthMm: why?.wide || (whole ? across(foot) : 0) }, heightMm: g.heightMm, grams: tops.reduce((sum, b) => sum + b.grams, 0), hanging,
   };
 }
 
@@ -549,8 +548,8 @@ export function standing(mesh: TriMesh, sizes: StandSizes): Standing {
 /** What was found, in plain words. Never more than an estimate. */
 export function standWords(s: Pick<Standing, 'verdict' | 'why' | 'atMm' | 'heightMm' | 'foot'>, len: (mm: number) => string = (mm) => `${Math.round(mm)} mm`): string {
   if (s.verdict === 'stands') return 'Should stand by itself.';
-  const from = s.atMm! >= s.heightMm - 0.5 ? 'near its top' : `from ${len(s.atMm!)} up`, sure = s.verdict === 'falls';
+  const from = s.atMm! < 1 ? 'from the first layers on' : s.atMm! >= s.heightMm - 0.5 ? 'near its top' : `from ${len(s.atMm!)} up`, sure = s.verdict === 'falls';
   if (s.why === 'bend') return `Thin for its height: ${from} the nozzle ${sure ? 'would' : 'may'} push it aside.`;
   if (s.why === 'weight') return `It leans out: ${from} its weight lies ${sure ? 'beyond its foot, and the plate cannot hold it' : 'at the edge of its foot or beyond, so it is its grip on the plate that holds it'}.`;
-  return `Small foot for its height (${len(s.foot.widthMm)} across, ${len(s.heightMm)} high): ${from} the nozzle ${sure ? 'would' : 'may'} push it over.`;
+  return `Small foot for its height (${s.foot.widthMm < 1 ? 'a point' : `${len(s.foot.widthMm)} across`}, ${len(s.heightMm)} high): ${from} the nozzle ${sure ? 'would' : 'may'} push it over.`;
 }

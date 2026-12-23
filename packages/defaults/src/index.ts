@@ -1020,8 +1020,11 @@ export const standDefaults = {
  * values, NOTHING HERE HAS BEEN PRINTED:
  * - Fins 1.2 mm thick, the gap (one layer for PLA, two for PETG) and the room beside (0.4 to 0.8 mm) are those collected in
  *   docs/research/SUPPORT_FREE_PRINTING.md, section 2, from guides and forums.
- * - Necks: from one and a half to two lines of a 0.4 mm nozzle, so that the slicer still prints them; smaller on the finished skin, and
- *   for PETG, which holds on harder. `neckMPa`: half of the strength between layers that the Prusament data sheets give (PLA 17).
+ * - Necks: no source found. One to two lines of a 0.4 mm nozzle, so that the slicer still prints them; smaller on the finished skin, and
+ *   for PETG, which holds on harder. Bambu Studio prints them wider than drawn (tools/bambu/prop-check.ts): 0.5 as about 0.7, 0.8 as
+ *   about 0.9 mm. The test piece has to find the right one. `neckMPa`: half of the strength between layers that the Prusament data sheets give (PLA 17).
+ * - `brimCountsMm`: of a brim 5 mm wide only the inner 2 mm are counted, since one layer bends up; and in the test of Spitaels et al. a cube with a
+ *   brim of 8 mm came off sooner than one without. So a brim is something to try, not something to rely on.
  * - The rest are lead defaults, chosen on two real figures. `test`: what the test piece tries.
  */
 export const propDefaults = {
