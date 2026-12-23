@@ -5,7 +5,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d';
 import type { Local, Own } from './cut';
 import { withSolids, type Engine } from './engine';
-import { apartOf, faceOf, roundOf, sideOf, SKIN_MM, type Joint, type Place } from './jointFace';
+import { acrossOf, apartOf, faceOf, placeFrom, roundOf, sideOf, SKIN_MM, type Joint, type Place } from './jointFace';
 import type { PlugShape } from './loopPlug';
 import type { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
@@ -46,7 +46,7 @@ export interface TaperSizes extends Omit<PlugShape, 'gapMm'> {
 export interface TaperFace { at: Vec3; way: Vec3; side: Vec3; outline: [number, number][][] }
 /** A pin, by number of the part it is on and the part with its hole. `at`: on the face of its own part; `way`: out of that part. `lengthMm`: how far it goes into the other part. */
 export interface Pin { on: number; into: number; at: Vec3; way: Vec3; widthMm: number; lengthMm: number; /** The two faces lie this far apart, mm. */ apartMm: number }
-export interface Taper { on: number; into: number; /** Out of its part. */ way: Vec3; /** As it was made. */ shape: TaperShape; areaMm2: number; /** The two faces lie this far apart, mm. */ apartMm: number; face: TaperFace }
+export interface Taper { on: number; into: number; /** Out of its part. */ way: Vec3; /** As it was made. */ shape: TaperShape; areaMm2: number; /** The two faces lie this far apart, mm. */ apartMm: number; face: TaperFace; /** Moved this far from its own place, as `outline` is seen. */ shift?: [number, number]; /** Its middle, from the middle of the joint (`acrossOf`). */ place?: [number, number] }
 /** What a connector is as solids: what is added to its part, and what is taken from the other. */
 export interface Solids { add: Manifold; hole: Manifold }
 
@@ -66,6 +66,22 @@ export interface Room {
   endGapMm: number;
   mouthMm: number;
 }
+/** The middle of the joint, and the place chosen by hand: to the right of it and up (`acrossOf`), mm. */
+export interface AtHand { middle: Vec3; at?: readonly [number, number] }
+/** From the place asked for (1) back toward the one known to fit (0): the first step that fits, then a little further out again. Null when none does. */
+export function furthestOut<T>(farMm: number, tryAt: (t: number) => T | null): T | null {
+  const steps = Math.min(24, Math.max(1, Math.ceil(farMm / 0.5)));
+  for (let i = steps; i > 0; i--) {
+    let best = tryAt(i / steps);
+    if (!best) continue;
+    for (let k = 0, lo = i / steps, hi = (i + 1) / steps; k < 3 && i < steps; k++) {
+      const mid = (lo + hi) / 2, more = tryAt(mid);
+      if (more) { best = more; lo = mid; } else hi = mid;
+    }
+    return best;
+  }
+  return null;
+}
 
 /** A round solid with a sloped end: `tip` long, as narrow at the end as that makes it. */
 function pointed(engine: Engine, own: Own, at: Vec3, way: Vec3, radius: number, from: number, to: number, tip: number): Manifold {
@@ -84,7 +100,7 @@ export function pinSolids(engine: Engine, own: Own, p: Pin, s: PinSizes, { gapMm
  * Two pins far apart along the long middle line of the joint, so that they line the parts up and these cannot turn; one in the middle
  * where only one fits. `wide`, `long`: chosen by hand, then the largest that fits. Nothing when there is no flat face with room.
  */
-export function pinsIn(engine: Engine, own: Own, room: Room, on: number, sizes: PinSizes, hand: { widthMm?: number; lengthMm?: number } = {}): Pin[] {
+export function pinsIn(engine: Engine, own: Own, room: Room, on: number, sizes: PinSizes, hand: { widthMm?: number; lengthMm?: number; count?: 1 | 2; betweenMm?: number; place?: AtHand } = {}): Pin[] {
   const { pair, gapMm, endGapMm, mouthMm } = room, down = (from: number): number[] => Array.from({ length: Math.max(1, Math.floor((from - 2) / 0.5) + 1) }, (_, i) => from - 0.5 * i);
   const widths = hand.widthMm !== undefined ? down(hand.widthMm) : sizes.widthsMm, longs = hand.lengthMm !== undefined ? down(hand.lengthMm) : sizes.longMm;
   const across = Math.max(...widths) / 2 + gapMm + mouthMm + sizes.wallMm, joint = faceOf(room.parts, pair, room.trees, room.taken, sizes, { across: across + sizes.spareMm + 2, deep: Math.max(...longs) + endGapMm + sizes.wallMm + 1 });
@@ -96,22 +112,53 @@ export function pinsIn(engine: Engine, own: Own, room: Room, on: number, sizes: 
     const r = p.widthMm / 2 + sizes.wallMm, side = sideOf(p.way), start = sizes.flatMm + SKIN_MM;
     return room.inside(p.on, own(roundOf(engine, p.at, p.way, side, r, -sizes.rootMm - sizes.wallMm, -start))) && room.inside(p.into, own(roundOf(engine, p.at, p.way, side, r + gapMm, p.apartMm + start, p.apartMm + p.lengthMm + endGapMm + sizes.wallMm)));
   };
-  const placesFor = (w: number, l: number, spare = 0): Place[] => joint.fitting(w / 2 + gapMm + mouthMm + spare, first ? [sizes.rootMm, l + endGapMm] : [l + endGapMm, sizes.rootMm], sizes.wallMm);
-  for (const widthMm of widths) for (const lengthMm of longs) for (const spare of [sizes.spareMm, 0]) {
+  const deepFor = (l: number): [number, number] => (first ? [sizes.rootMm, l + endGapMm] : [l + endGapMm, sizes.rootMm]);
+  const placesFor = (w: number, l: number, spare = 0): Place[] => joint.fitting(w / 2 + gapMm + mouthMm + spare, deepFor(l), sizes.wallMm);
+  // By hand many sizes are tried: a width that has no place at its shortest has none at all.
+  const none = new Map<number, boolean>(), skip = (w: number): boolean => { if (longs.length < 5) return false; if (!none.has(w)) none.set(w, !placesFor(w, Math.min(...longs)).length); return none.get(w)!; };
+  /** The distance and the place chosen by hand, as near as they fit. */
+  const settle = (pins: Pin[], places: readonly Place[], w: number, l: number): Pin[] => {
+    const { betweenMm, place } = hand;
+    if (betweenMm === undefined && !place?.at) return pins;
+    const p = places[0]!, q = places[1] ?? p, far = apartOf(p, q), way = far ? [(q.u - p.u) / far, (q.v - p.v) / far] as const : [0, 0] as const, middle = { u: (p.u + q.u) / 2, v: (p.v + q.v) / 2 };
+    const at = (m: { u: number; v: number }, d: number): Pin[] | null => {
+      const out: Pin[] = [];
+      for (const s of far ? [-0.5, 0.5] : [0]) {
+        const one = joint.placeAt(m.u + s * d * way[0], m.v + s * d * way[1], w / 2 + gapMm + mouthMm, deepFor(l), sizes.wallMm), pin = one && pinAt(one, w, l);
+        if (!pin || !whole(pin)) return null;
+        out.push(pin);
+      }
+      return out;
+    };
+    let now = pins, d = far;
+    if (far && betweenMm !== undefined) {
+      // Never so near that the wall between the two holes gets too thin.
+      const want = Math.max(betweenMm, w + 2 * (gapMm + mouthMm) + sizes.wallMm), got = furthestOut(Math.abs(want - far), (t) => { const to = far + t * (want - far), made = at(middle, to); return made && { made, to }; });
+      if (got) ({ made: now, to: d } = got);
+    }
+    if (place?.at) {
+      const { right, up } = acrossOf(joint.way), to = joint.seen(along(along(place.middle, right, place.at[0]), up, place.at[1])), du = to.u - middle.u, dv = to.v - middle.v;
+      now = furthestOut(Math.hypot(du, dv), (t) => at({ u: middle.u + t * du, v: middle.v + t * dv }, d)) ?? now;
+    }
+    return now;
+  };
+  if (hand.count !== 1) for (const widthMm of widths) for (const lengthMm of longs) for (const spare of [sizes.spareMm, 0]) {
+    if (skip(widthMm)) continue;
     let fit = placesFor(widthMm, lengthMm, spare);
     for (let n = 0; n < TRIES && fit.length > 1; n++) {
       const two = bestTwo(fit, line, sizes.offLine);
       if (!two || apartOf(...two) < sizes.apart * widthMm) break;
       const pins = two.map((p) => pinAt(p, widthMm, lengthMm)), bad = two.find((_, i) => !whole(pins[i]!));
-      if (!bad) return pins;
+      if (!bad) return settle(pins, two, widthMm, lengthMm);
       fit = fit.filter((q) => apartOf(bad, q) > 0.25 * widthMm);
     }
   }
   for (const widthMm of widths) for (const lengthMm of longs) {
+    if (skip(widthMm)) continue;
     let fit = placesFor(widthMm, lengthMm).sort((p, q) => joint.fromMiddle(p) - joint.fromMiddle(q));
     for (let n = 0; n < TRIES && fit.length; n++) {
       const best = fit[0]!, pin = pinAt(best, widthMm, lengthMm);
-      if (whole(pin)) return [pin];
+      if (whole(pin)) return settle([pin], [best], widthMm, lengthMm);
       fit = fit.filter((q) => apartOf(best, q) > 0.25 * widthMm);
     }
   }
@@ -130,7 +177,7 @@ function bestTwo(fit: readonly Place[], line: ReturnType<Joint['longLine']>, off
  * The outline both parts have where they meet in one plane, narrower and leaning in, as a plug on one part and a hole in the other.
  * What was asked for by hand is made smaller until it fits. Null where there is no such face or no room.
  */
-export function taperIn(engine: Engine, own: Own, room: Room, on: number, sizes: TaperSizes, solids: (i: number) => Manifold[], face: { at: Vec3; way: Vec3; areaMm2: number; apartMm: number }, hand: Partial<TaperShape> = {}): (Taper & Solids) | null {
+export function taperIn(engine: Engine, own: Own, room: Room, on: number, sizes: TaperSizes, solids: (i: number) => Manifold[], face: { at: Vec3; way: Vec3; areaMm2: number; apartMm: number }, hand: Partial<TaperShape> = {}, byHand?: AtHand): (Taper & Solids) | null {
   return withSections((keep) => {
     const first = room.pair[0] === on, into = first ? room.pair[1] : room.pair[0], way = first ? face.way : along([0, 0, 0], face.way, -1), at = first ? face.at : along(face.at, face.way, face.apartMm), { apartMm } = face;
     const seen = { at, way, side: sideOf(way) }, back = placeOf(seen), v = cross(way, seen.side), o = at, [u, w] = [seen.side, way];
@@ -142,12 +189,22 @@ export function taperIn(engine: Engine, own: Own, room: Room, on: number, sizes:
     if (!all || all.area() < 0.6 * face.areaMm2) return null;
     const want: TaperShape = { heightMm: hand.heightMm ?? sizes.heightMm, taperDeg: hand.taperDeg ?? sizes.taperDeg, coverShare: hand.coverShare ?? sizes.coverShare, gapMm: hand.gapMm ?? room.gapMm };
     for (const lessWide of sizes.less) for (const lessHigh of sizes.less) {
-      const shape = { ...want, coverShare: want.coverShare * lessWide, heightMm: want.heightMm * lessHigh }, plug = plugIn(all, shape.coverShare, sizes, keep);
-      if (!plug) return null;
-      const wide = keep(plug.offset(shape.gapMm + sizes.wallMm - 0.05, 'Round')), deep = shape.heightMm + room.endGapMm + sizes.wallMm - 0.05, place = (m: Manifold): Manifold => own(m.transform(back));
-      if (!room.inside(on, place(own(own(plug.extrude(0.95)).translate([0, 0, -1])))) || !room.inside(into, place(own(own(wide.extrude(deep)).translate([0, 0, apartMm + 0.05]))))) continue;
-      const { add, hole } = taperSolids(own, plug, shape, apartMm, room.endGapMm, keep);
-      return { on, into, way, shape, areaMm2: plug.area(), apartMm, face: { ...seen, outline: all.toPolygons() }, add: place(add), hole: place(hole) };
+      const shape = { ...want, coverShare: want.coverShare * lessWide, heightMm: want.heightMm * lessHigh }, start = plugIn(all, shape.coverShare, sizes, keep);
+      if (!start) return null;
+      const deep = shape.heightMm + room.endGapMm + sizes.wallMm - 0.05, place = (m: Manifold): Manifold => own(m.transform(back));
+      // Its own place, from the middle of the joint, and how far it is to be moved from there.
+      const [cx, cy] = centreOf(start.toPolygons()), point = (dx: number, dy: number): Vec3 => along(along(at, seen.side, cx + dx), v, cy + dy), mine = byHand && placeFrom(byHand.middle, point(0, 0), way), { right, up } = acrossOf(way);
+      const move = mine && byHand.at ? along(along([0, 0, 0], right, byHand.at[0] - mine[0]), up, byHand.at[1] - mine[1]) : null, dx = move ? dot(move, seen.side) : 0, dy = move ? dot(move, v) : 0;
+      const tryAt = (t: number): (Taper & Solids) | null => {
+        const plug = t ? keep(start.translate([t * dx, t * dy])) : start, wide = keep(plug.offset(shape.gapMm + sizes.wallMm - 0.05, 'Round'));
+        // Past the edge of the cut, seen flat: that needs no solids.
+        if (t && keep(wide.subtract(all)).area() > 0.01) return null;
+        if (!room.inside(on, place(own(own(plug.extrude(0.95)).translate([0, 0, -1])))) || !room.inside(into, place(own(own(wide.extrude(deep)).translate([0, 0, apartMm + 0.05]))))) return null;
+        const { add, hole } = taperSolids(own, plug, shape, apartMm, room.endGapMm, keep);
+        return { on, into, way, shape, areaMm2: plug.area(), apartMm, face: { ...seen, outline: all.toPolygons() }, ...(t && { shift: [t * dx, t * dy] as [number, number] }), ...(byHand && { place: placeFrom(byHand.middle, point(t * dx, t * dy), way) }), add: place(add), hole: place(hole) };
+      };
+      const made = (move && furthestOut(Math.hypot(dx, dy), tryAt)) ?? tryAt(0);
+      if (made) return made;
     }
     return null;
   });
@@ -160,16 +217,24 @@ export function taperFace(line: readonly Vec3[], at: Vec3, normal: Vec3): TaperF
   return { at, way, side, outline: [turns < 0 ? seen.reverse() : seen] };
 }
 /** The face of a joint and the plug on it, as triangles, without making the parts: quick enough to follow a slider. Null when the plug would be too small. */
-export function taperShow(engine: Engine, face: TaperFace, shape: TaperShape, sizes: TaperSizes, apartMm: number, endGapMm: number): { face: TriMesh; plug: TriMesh } | null {
+export function taperShow(engine: Engine, face: TaperFace, shape: TaperShape, sizes: TaperSizes, apartMm: number, endGapMm: number, shift?: readonly [number, number]): { face: TriMesh; plug: TriMesh; hole: TriMesh } | null {
   return withSolids((own) => withSections((keep) => {
-    const all = keep(new engine.CrossSection(face.outline)), plug = plugIn(all, shape.coverShare, sizes, keep), back = placeOf(face);
-    return plug && { face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug: meshOf(own(taperSolids(own, plug, shape, apartMm, endGapMm, keep).add.transform(back))) };
+    const all = keep(new engine.CrossSection(face.outline)), start = plugIn(all, shape.coverShare, sizes, keep), back = placeOf(face), plug = start && shift ? keep(start.translate([...shift])) : start;
+    if (!plug) return null;
+    const { add, hole } = taperSolids(own, plug, shape, apartMm, endGapMm, keep);
+    return { face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug: meshOf(own(add.transform(back))), hole: meshOf(own(own(hole.trimByPlane([0, 0, 1], apartMm)).transform(back))) };
   }));
 }
+/** The middle of the area of an outline with its holes. */
+export function centreOf(outline: readonly (readonly (readonly [number, number])[])[]): [number, number] {
+  let area = 0, x = 0, y = 0;
+  for (const l of outline) l.forEach((a, i) => { const b = l[(i + 1) % l.length]!, c = a[0] * b[1] - a[1] * b[0]; area += c; x += c * (a[0] + b[0]); y += c * (a[1] + b[1]); });
+  return Math.abs(area) < 1e-9 ? [0, 0] : [x / (3 * area), y / (3 * area)];
+}
 type Matrix = Parameters<Manifold['transform']>[0];
-type Keep = (c: CrossSection) => CrossSection;
+export type Keep = (c: CrossSection) => CrossSection;
 /** Outlines are freed by themselves. A set: the library gives the same one back where there was nothing to do. */
-function withSections<T>(work: (keep: Keep) => T): T {
+export function withSections<T>(work: (keep: Keep) => T): T {
   const flat = new Set<CrossSection>();
   try {
     return work((c) => (flat.add(c), c));
@@ -177,13 +242,13 @@ function withSections<T>(work: (keep: Keep) => T): T {
     flat.forEach((c) => c.delete());
   }
 }
-function placeOf({ at: o, way: w, side: u }: Pick<TaperFace, 'at' | 'way' | 'side'>): Matrix {
+export function placeOf({ at: o, way: w, side: u }: Pick<TaperFace, 'at' | 'way' | 'side'>): Matrix {
   return [...u, 0, ...cross(w, u), 0, ...w, 0, ...o, 1] as Matrix;
 }
-const largest = (c: CrossSection, keep: Keep): CrossSection | undefined => c.decompose().map(keep).sort((a, b) => b.area() - a.area())[0];
-const meshOf = (s: Manifold): TriMesh => { const m = s.getMesh(); return { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }; };
+export const largest = (c: CrossSection, keep: Keep): CrossSection | undefined => c.decompose().map(keep).sort((a, b) => b.area() - a.area())[0];
+export const meshOf = (s: Manifold): TriMesh => { const m = s.getMesh(); return { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }; };
 /** The outline moved in until it covers `share` of the face, without its thin tongues and with its corners rounded. */
-function plugIn(all: CrossSection, share: number, { roundMm, leastMm }: TaperSizes, keep: Keep): CrossSection | null {
+export function plugIn(all: CrossSection, share: number, { roundMm, leastMm }: TaperSizes, keep: Keep): CrossSection | null {
   const { min, max } = all.bounds(), want = share * all.area();
   const at = (by: number): CrossSection | undefined => { const c = keep(all.offset(-by - roundMm, 'Round')); return c.isEmpty() ? undefined : largest(keep(c.offset(roundMm, 'Round')), keep); };
   let lo = 0, hi = Math.min(max[0] - min[0], max[1] - min[1]) / 2;
@@ -194,7 +259,7 @@ function plugIn(all: CrossSection, share: number, { roundMm, leastMm }: TaperSiz
   return Math.min(b[0] - a[0], b[1] - a[1]) < leastMm ? null : keep(plug.simplify(0.02));
 }
 /** The plug, a millimetre into its own part, and its hole, as they stand on height 0. */
-function taperSolids(own: Own, plug: CrossSection, { heightMm, taperDeg, gapMm }: TaperShape, apartMm: number, endGapMm: number, keep: Keep): Solids {
+export function taperSolids(own: Own, plug: CrossSection, { heightMm, taperDeg, gapMm }: TaperShape, apartMm: number, endGapMm: number, keep: Keep): Solids {
   const lean = Math.tan((taperDeg * Math.PI) / 180), hole = keep(plug.offset(gapMm, 'Round'));
   /** Up to `to`, narrower upward. */
   const block = (c: CrossSection, to: number): Manifold => {

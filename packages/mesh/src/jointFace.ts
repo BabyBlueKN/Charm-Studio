@@ -266,6 +266,13 @@ export class Joint {
     }
     return ok;
   }
+  /** The same for one place by itself: null where it does not fit there. */
+  placeAt(u: number, v: number, radius: number, depth: readonly [number, number], wall: number): Place | null {
+    const lies = this.levels(u, v, radius, wall), place = lies && { u, v, ...lies }, need = radius + wall;
+    return place && this.room(place, [depth[0] + wall, depth[1] + wall], need + 1, false) >= need - 1e-6 ? place : null;
+  }
+  /** A point seen along the joint. */
+  seen(p: Vec3): { u: number; v: number } { return { u: dot(p, this.u), v: dot(p, this.v) }; }
   /** Whether the face is flat enough somewhere for the mouth of a pocket. */
   levelSomewhere(radius: number): boolean { return this.places.some(({ u, v }) => this.levels(u, v, radius)); }
   /** The long middle line of the face: a point on it and the way it runs, of length 1. */
@@ -308,6 +315,18 @@ export function roundOf(engine: Engine, at: Vec3, way: Vec3, side: Vec3, radius:
 }
 export const sideOf = (way: Vec3): Vec3 => unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
 
+/**
+ * The two ways a connector is moved on its cut (CX-57): to the right and up, as seen from before the figure; on a level cut up is away from
+ * there. The same whichever of the two parts it is seen from.
+ */
+export function acrossOf(way: Vec3): { right: Vec3; up: Vec3 } {
+  const level = Math.abs(way[2]) > 0.9, start: Vec3 = level ? [1, 0, 0] : [0, 0, 1], first = unit(along(start, way, -dot(start, way)));
+  let other = unit(cross(way, first));
+  if (level ? other[1] < 0 : other[0] < -1e-6 || (Math.abs(other[0]) <= 1e-6 && other[1] < 0)) other = [-other[0], -other[1], -other[2]];
+  return level ? { right: first, up: other } : { right: other, up: first };
+}
+/** How far a point lies from another one, to the right and up. */
+export const placeFrom = (middle: Vec3, p: Vec3, way: Vec3): [number, number] => { const { right, up } = acrossOf(way), d = along(p, middle, -1); return [dot(d, right), dot(d, up)]; };
 /** The face between two parts, or null where they do not meet in one. `trees`: the cut faces of each part. `taken`: holes made in each already. `reach`: how far beside and under it things can be in the way. */
 export function faceOf(parts: readonly Local[], pair: readonly [number, number], trees: (i: number) => TriTree, taken: readonly TriMesh[][], sizes: FaceSizes, reach: { across: number; deep: number }): Joint | null {
   const [a, b] = pair.map((i) => parts[i]!) as [Local, Local], boxes = [boxOf(a), boxOf(b)];
