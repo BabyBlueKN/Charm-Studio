@@ -1,4 +1,4 @@
-/** Drawing a shape (W-63): nothing drawn gets lost, undo works, and an open shape says so and can be closed. */
+/** Drawing a shape (W-63): nothing drawn gets lost, undo works, and an open shape says so and can be closed. The page itself is in `draw-page.spec.ts`. */
 import { expect, test, type Page } from '@playwright/test';
 import { openRules, openSketch } from './ribbon';
 
@@ -28,7 +28,7 @@ interface Shown { kind: string; sketch?: unknown; sections?: unknown; profile?: 
 const nodes = (page: Page) => page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes) as unknown as Shown[]);
 const HOUSE: Array<[number, number]> = [[0, 0], [30, 0], [30, 20], [15, 30], [0, 20]];
 
-test('a house: Escape and a click beside the window keep it, undo steps back, and it can be closed with a button', async ({ page }) => {
+test('a house: Escape and a click beside the page keep it, undo steps back, and it can be closed with a button', async ({ page }) => {
   await openSketch(page, 'sketch');
   await expect(status(page)).toHaveText('Nothing drawn yet.');
   // What an engineer needs is not in view.
@@ -42,18 +42,18 @@ test('a house: Escape and a click beside the window keep it, undo steps back, an
   await expect(lines(page)).toHaveCount(3);
   await page.keyboard.press('Control+y');
   await expect(lines(page)).toHaveCount(4);
-  await page.getByTestId('sketch-undo').click();
+  await page.getByTestId('undo').click();
   await expect(lines(page)).toHaveCount(3);
   await click(page, [10, 28]);
   await expect(lines(page)).toHaveCount(4);
-  await expect(page.getByTestId('sketch-redo')).toBeDisabled();
-  await page.getByTestId('sketch-undo').click();
+  await expect(page.getByTestId('redo')).toBeDisabled();
+  await page.getByTestId('undo').click();
   await click(page, [0, 20]);
   await expect(lines(page)).toHaveCount(4);
 
-  // More Escapes than needed, and a click beside the window.
+  // More Escapes than needed, and a click beside the page.
   for (let i = 0; i < 4; i++) await page.keyboard.press('Escape');
-  await page.mouse.click(4, 450);
+  await page.mouse.click(900, 885);
   await expect(dialog(page)).toBeVisible();
   await expect(lines(page)).toHaveCount(4);
 
@@ -62,9 +62,9 @@ test('a house: Escape and a click beside the window keep it, undo steps back, an
   await expect(page.getByTestId('sketch-error')).toHaveText('The shape is not closed yet.');
   await expect(page.locator('.sk-pt.loose')).toHaveCount(2);
   await page.getByTestId('sk-tool-line').click();
-  await page.getByTestId('sketch-undo').click();
+  await page.getByTestId('undo').click();
   await expect(lines(page)).toHaveCount(3);
-  await page.getByTestId('sketch-redo').click();
+  await page.getByTestId('redo').click();
   await page.getByTestId('sk-close').click();
   await expect(status(page)).toHaveText('The shape is closed.');
   await expect(page.getByTestId('sk-close')).toHaveCount(0);
@@ -83,12 +83,12 @@ test('a house: Escape and a click beside the window keep it, undo steps back, an
   expect(await nodes(page)).toEqual([]);
 });
 
-test('leaving asks when something was drawn, and not when nothing was', async ({ page }) => {
-  await openSketch(page, 'sketch');
+test('Blend shapes and Follow a path ask before they are left with something drawn, and not without', async ({ page }) => {
+  await openSketch(page, 'sweep');
   await page.getByTestId('sketch-close').click();
   await expect(dialog(page)).toHaveCount(0);
 
-  await page.getByTestId('sketch-sketch').click();
+  await page.getByTestId('sketch-sweep').click();
   await page.getByTestId('sk-tool-rect').click();
   await click(page, [0, 0], [30, 20]);
   // A box begun and not wanted: undo lets go of its corner only.
@@ -141,7 +141,7 @@ test('drawings made before open as they were and save unchanged; a click on a po
       await page.getByTestId('sk-tool-select').click();
       const [x, y] = await px(page, 10.37, 0.21);
       await page.mouse.click(x + 2, y - 2);
-      await expect(page.getByTestId('sketch-undo')).toBeDisabled();
+      await expect(page.getByTestId('undo')).toBeDisabled();
     }
     await page.getByTestId('sketch-save').click();
     await expect(dialog(page)).toHaveCount(0);
@@ -306,7 +306,7 @@ test('Wide and High: evenly with typed sizes, one side only, the chosen shape on
   await wide.press('Enter');
   await expect(high).toHaveValue('30');
   await expect(page.getByTestId('sk-size-l1')).toHaveText('45 mm');
-  await page.getByTestId('sketch-undo').click();
+  await page.getByTestId('undo').click();
   await expect(high).toHaveValue('20');
   await expect(page.getByTestId('sk-size-l1')).toHaveText('30 mm');
   await page.getByTestId('sk-even').uncheck();

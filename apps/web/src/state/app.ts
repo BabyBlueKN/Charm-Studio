@@ -23,7 +23,7 @@ export interface ImportPreset {
 export type Tool = 'select' | 'workplane' | 'placeOnFace' | 'measure';
 
 /** Which advanced object the sketch dialog creates or edits (null id = a new one). */
-export type SketchDialogState = { kind: 'sketch' | 'loft' | 'sweep'; id: NodeId | null; /** Drawing the edge of a cookie (W-63): it goes on to the page of the ready shapes. */ cookie?: boolean };
+export type SketchDialogState = { kind: 'sketch' | 'loft' | 'sweep'; id: NodeId | null; /** Drawing the edge of a cookie (W-63): it goes on to the page of the ready shapes. */ cookie?: boolean; /** Which unfinished drawing of this tab (`drawings.ts`); worked out from the rest when it is not given. */ slot?: string };
 
 /** Exact face-to-face measurement (Measure tool): picks so far and the result. */
 export interface MeasureState {

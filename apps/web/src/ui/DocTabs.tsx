@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pencil, Plus, X } from 'lucide-react';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
+import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { closeTab, openIn, showTab, tabsIn, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
@@ -23,6 +24,7 @@ export function DocTabs() {
   useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 
   const show = (key: number) => {
+    if (key === active) leaveDrawing();
     closePages();
     leaveModel();
     // A tab is a design, so its place in this workspace makes way for it.
@@ -63,7 +65,7 @@ export function DocTabs() {
                   }} />
               ) : (
                 <button type="button" className="doc-name" aria-current={on ? 'page' : undefined} title={on ? `${labelOf(t)}: double-click to change the name` : labelOf(t)} data-testid="doc-name"
-                  onClick={() => { if (!on || place !== space) show(t.key); else closePages(); }} onDoubleClick={() => rename(t.key)}
+                  onClick={() => { if (!on || place !== space) show(t.key); else { leaveDrawing(); closePages(); } }} onDoubleClick={() => rename(t.key)}
                   onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); e.stopPropagation(); rename(t.key); } }}>
                   {labelOf(t)}
                 </button>

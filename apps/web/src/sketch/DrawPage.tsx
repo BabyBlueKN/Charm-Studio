@@ -1,0 +1,185 @@
+/**
+ * Drawing a shape in the whole window (W-63, slice 4): from the Cookie Cutter it becomes the edge of a
+ * cookie, from the 3D Editor a solid. The drawing itself lives in `state/drawings.ts`, with the tab of
+ * its design, so leaving this page in any way loses nothing.
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, PencilRuler } from 'lucide-react';
+import { featureDefaults } from '@charm-studio/defaults';
+import { commands, type SketchOperation } from '@charm-studio/document';
+import { emptySketch, sketchProfile, type SketchData } from '@charm-studio/sketch';
+import { docStore, toast, useApp } from '../state/app';
+import { beginDrawing, changeDrawing, dropDrawing, isUnfinished, leaveDrawing, redoDrawing, slotFor, undoDrawing, useDrawings, type Drawing, type DrawWork } from '../state/drawings';
+import { keyOverrides } from '../state/keyBindings';
+import { resolveKey } from '../state/shortcutRegistry';
+import { useUiMode } from '../state/uiMode';
+import { goToTab } from '../ui/AppTabs';
+import { dialogFocus } from '../ui/dialogFocus';
+import { NumberField } from '../ui/NumberField';
+import { cookieOutline } from './cookieOutline';
+import { hold, NOTHING_PENDING, record, sameData, type Pending } from './drawingHistory';
+import { showDrawnCookie } from './drawnCookie';
+import { closedProblem, ownUndo } from './ready';
+import { SketchCanvas } from './SketchCanvas';
+
+const KEPT = 'Your drawing is kept with this design. “Go on drawing” opens it again.';
+const KEPT_PART = 'Your changes are kept, but they are not in the part yet. “Change the drawing” opens them again.';
+
+export function DrawPage() {
+  const state = useApp((s) => s.sketchDialog)!;
+  const tab = useDrawings((s) => s.tab);
+  const slot = useMemo(() => state.slot ?? slotFor(state), [state]);
+  const drawing = useDrawings((s) => s.of[tab]?.[slot]);
+  const ready = useDrawings((s) => s.open[tab]?.slot === slot) && !!drawing;
+  useLayoutEffect(() => {
+    if (!beginDrawing(slot)) useApp.setState({ sketchDialog: null });
+  }, [slot, tab]);
+  return ready ? <Page key={`${tab} ${slot}`} slot={slot} drawing={drawing} /> : null;
+}
+
+function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
+  const { base, history } = drawing;
+  const { sketch, op } = history.now.data;
+  const cookie = slot === 'cookie', part = slot.startsWith('part:') ? slot.slice(5) : null;
+  const moving = useDrawings((s) => s.busy);
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
+  const windowRef = useCallback((el: HTMLDivElement | null) => {
+    box.current = el;
+    dialogFocus(el);
+  }, []);
+  useEffect(() => setError(null), [history.now.data]);
+  // Opened again, what Back said is done with; it would lie over the buttons.
+  useEffect(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.text !== KEPT && t.text !== KEPT_PART) })), []);
+
+  const edit = (patch: Partial<DrawWork>, pending?: Pending) => changeDrawing(slot, (h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending));
+  const onBusy = useCallback((busy: boolean) => useDrawings.setState({ busy }), []);
+  const changed = !sameData(history.now.data, base);
+
+  const back = () => {
+    const kept = isUnfinished(slot, drawing);
+    leaveDrawing();
+    if (!kept) return;
+    toast(part ? KEPT_PART : KEPT, 'info', 6000);
+  };
+  /** On to the page that makes the set. The drawing is kept until the cookie is made, to come back to. */
+  const toCookie = () => {
+    const o = cookieOutline(sketch);
+    if ('problem' in o) return setError(o.problem);
+    showDrawnCookie(sketch, o, slot);
+  };
+  const save = () => {
+    const p = closedProblem(sketch, 'The shape');
+    if (p) return setError(p);
+    if (op.kind === 'revolve') {
+      const xs = sketchProfile(sketch).regions.flatMap((r) => r.outer.polygon.map((q) => q[0]));
+      if (Math.min(...xs) < -1e-6) return setError('To spin it round, keep the whole drawing on the right of the dashed line.');
+    }
+    try {
+      if (part) commands.updateSketchNode(docStore, part, { sketch, operation: op });
+      else useApp.setState({ selection: [commands.addSketchNode(docStore, { sketch, operation: op, transform: drawing.transform })] });
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : String(e));
+    }
+    leaveDrawing();
+    dropDrawing(slot);
+    // What was made is a solid: show it where solids are worked on.
+    if (useUiMode.getState().tab === 'sketch') goToTab('editor');
+  };
+  /** Escape lets go of one thing at a time, and closes the page only when nothing is drawn. */
+  const escape = () => {
+    if (history.now.pending.at.length) changeDrawing(slot, (h) => hold(h, NOTHING_PENDING));
+    else if (!isUnfinished(slot, drawing)) leaveDrawing();
+  };
+
+  // Undo and redo act on the drawing from everywhere in the window, except in a field with something typed in it.
+  const keys = useRef((_: KeyboardEvent) => {});
+  keys.current = (e) => {
+    const t = e.target instanceof Element ? e.target : null, inside = !!t && !!box.current?.contains(t);
+    if (useApp.getState().helpOpen || (!inside && t?.closest('[role="dialog"], [role="menu"], .ctx-menu, input, textarea'))) return;
+    const id = resolveKey(keyOverrides(), e, ['app'])?.id;
+    if ((id === 'undo' || id === 'redo') && !ownUndo(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      (id === 'undo' ? undoDrawing : redoDrawing)();
+    } else if (!inside && e.key === 'Escape') {
+      e.stopPropagation();
+      escape();
+    }
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', on, true);
+    return () => window.removeEventListener('keydown', on, true);
+  }, []);
+
+  const tryOp = (patch: Partial<SketchOperation>) => edit({ op: { ...op, ...patch } as SketchOperation });
+  const title = cookie ? 'Draw your cookie' : part ? 'Change the drawing' : 'Draw a shape';
+  const again = (part ? changed : sketch.entities.length > 0) && (
+    <button type="button" className="btn" disabled={moving} data-testid="sketch-clear" title="Undo brings it back" onClick={() => edit(part ? base : { sketch: emptySketch() }, NOTHING_PENDING)}>{part ? 'Leave my changes out' : 'Start again'}</button>
+  );
+
+  return (
+    <div className="modal-backdrop page">
+      <div ref={windowRef} tabIndex={-1} aria-modal="false" className="modal modal-wide simple draw" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') escape(); }}>
+        <SketchCanvas
+          value={sketch}
+          onChange={(s: SketchData, p) => edit({ sketch: s }, p)}
+          pending={history.now.pending}
+          onPending={(p) => changeDrawing(slot, (h) => hold(h, p))}
+          onBusy={onBusy}
+          axis={!cookie && op.kind === 'revolve' ? 'revolve' : null}
+          page={{
+            sizes: !cookie,
+            error,
+            head: (
+              <>
+                <button type="button" className="btn draw-back" title="Your drawing is kept" data-testid="sketch-close" onClick={back}><ChevronLeft size={18} aria-hidden /> Back</button>
+                <h2><PencilRuler size={18} aria-hidden /> {title}</h2>
+              </>
+            ),
+            side: cookie ? (
+              <section className="section">
+                <h3 className="draw-heading">The edge of your cookie</h3>
+                <p className="hint">Draw one closed shape. Its line is where the cutter cuts. The size does not have to be right yet: you choose it on the next page.</p>
+                {again}
+              </section>
+            ) : (
+              <>
+                <fieldset className="section">
+                  <legend>Make it a solid</legend>
+                  <div className="segmented" role="radiogroup" aria-label="How it becomes a solid">
+                    <button type="button" role="radio" aria-checked={op.kind === 'extrude'} className={op.kind === 'extrude' ? 'on' : ''} data-testid="op-extrude" onClick={() => op.kind !== 'extrude' && edit({ op: { kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false } })}>Pull it up</button>
+                    <button type="button" role="radio" aria-checked={op.kind === 'revolve'} className={op.kind === 'revolve' ? 'on' : ''} data-testid="op-revolve" onClick={() => op.kind !== 'revolve' && edit({ op: { kind: 'revolve', angleDeg: featureDefaults.revolveAngleDeg } })}>Spin it round</button>
+                  </div>
+                  {op.kind === 'extrude' ? (
+                    <>
+                      <NumberField label="How high" value={op.depthMm} min={0.001} max={10000} testId="op-depth" onCommit={(v) => tryOp({ depthMm: v })} />
+                      <NumberField label="Slanted sides" description="The solid gets narrower towards the top. A number below 0 makes it wider" value={op.draftDeg} unit="deg" min={-44.9} max={44.9} step={0.5} testId="op-draft" onCommit={(v) => tryOp({ draftDeg: v })} />
+                      <label className="check">
+                        <input type="checkbox" checked={op.symmetric} onChange={(e) => tryOp({ symmetric: e.target.checked })} data-testid="op-symmetric" />
+                        Half up, half down
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <NumberField label="How far round" value={op.angleDeg} unit="deg" min={0.1} max={360} testId="op-angle" onCommit={(v) => tryOp({ angleDeg: v })} />
+                      <p className="hint">Draw one half, on the right of the dashed line. It spins round that line, like a vase on a wheel.</p>
+                    </>
+                  )}
+                </fieldset>
+                {again}
+              </>
+            ),
+            foot: (
+              <>
+                {!cookie && !part && <button type="button" className="btn" data-testid="sketch-to-cookie" disabled={moving} onClick={toCookie}>Make a cookie cutter</button>}
+                <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={cookie ? toCookie : save}>{cookie ? 'Next: choose the size' : part ? 'Save the changes' : 'Make it a solid'}</button>
+              </>
+            ),
+          }}
+        />
+      </div>
+    </div>
+  );
+}

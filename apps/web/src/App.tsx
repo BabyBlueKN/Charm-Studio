@@ -4,7 +4,7 @@ import { commands, hasFitRings } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
-import { leaveTabs, restoreTabs, savedTabs } from './state/tabs';
+import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs } from './state/tabs';
 import { startSharing } from './state/sharedDesigns';
 import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
@@ -72,7 +72,7 @@ export function App() {
   useEffect(keepFocus, []);
   useEffect(startSharing, []);
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
-  const page = usePage() !== null;
+  const opened = usePage(), page = opened !== null;
   const tab = useAppTab();
   const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles';
   // Properties slide out beside the parts list when something is chosen. Only the 3D Editor can keep them closed.
@@ -80,7 +80,7 @@ export function App() {
   const testingFit = useApp(s => cookie && hasFitRings(s.project));
   const propsOpen = testingFit || (chosen && (propsPref || !editor));
   const flowPref = useWorkspace((s) => s.flowOpen);
-  const flowOpen = cookie || (flowPref && editor);
+  const flowOpen = opened !== 'draw' && (cookie || (flowPref && editor));
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const carried = useCarry((s) => s.item !== null);
   const welcome = useWelcome();
@@ -114,7 +114,7 @@ export function App() {
         const last = await storage.loadAutosave();
         // The other tabs: those of this window before a reload, or of the window whose design is reopened.
         const mine = savedTabs(storage.sessionId), before = last ? savedTabs(last.sessionId) : null;
-        const more = !!mine && mine.tabs.length > 1;
+        const more = !!mine && (mine.tabs.length > 1 || mine.tabs.some((t) => t.draw));
         if (cancelled) return;
         const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
         if (own && docStore.revision === initialRevision) {
@@ -128,7 +128,7 @@ export function App() {
         } else if (!own && !more) {
           // Reopen the last autosaved project of a closed tab, like a desktop app.
           // Never replace work the user started while storage was loading.
-          if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(null));
+          if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(await rowWithDrawing()));
           // A closed tab's snapshot is copied into this tab before its original is removed.
           if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
             toast('Your last design is open again. An earlier copy of it was kept too.', 'info', 7000);

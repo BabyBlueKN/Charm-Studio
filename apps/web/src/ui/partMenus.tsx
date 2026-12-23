@@ -18,6 +18,7 @@ import { recentColours } from './colour';
 import type { MenuEntries, MenuEntry, MenuItem } from './ContextMenu';
 import { MirrorIcon } from './icons';
 import { openAddPanel } from './Library';
+import { GO_ON, isWaiting } from '../state/drawings';
 import { STARTS } from './Welcome';
 
 type Icon = MenuItem['icon'];
@@ -81,7 +82,7 @@ const START_ICONS = { shape: Shapes, draw: PencilRuler, picture: Image, photo: C
 /** The Create menu: the same starts in every tab, then what goes into the open project. */
 export const createEntries = (): MenuEntries => [
   { heading: 'Make a cookie cutter' },
-  ...STARTS.map((s) => ({ label: s.title, hint: s.text, icon: START_ICONS[s.id], testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),
+  ...STARTS.map((s) => ({ label: s.id === 'draw' && isWaiting('cookie') ? GO_ON : s.title, hint: s.text, icon: START_ICONS[s.id], testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),
   'separator',
   { label: 'Handles', hint: 'Many at once, to glue to your stamps', icon: StampIcon, testId: 'create-handles', run: () => goToTab('handles') },
   { label: 'Add to this project', hint: 'Another shape, or artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
