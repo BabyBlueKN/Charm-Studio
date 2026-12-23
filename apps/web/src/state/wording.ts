@@ -73,6 +73,7 @@ const RULES: Rule[] = [
   // Printers and filaments.
   [/cannot slice (.+) with different nozzle sizes/i, (m) => `The ${m[1]} needs the same nozzle size on both sides. Choose one size for both.`],
   [/lists rules for mixing nozzle sizes on (.+?), but/i, (m) => `Two different nozzle sizes on the ${m[1]} have not been tested with this app. Use the same size on both sides to be safe.`],
+  [/^Bambu Studio [\d.]+ cannot use .+? in one (.+?) job: .*prints everything with ([\d./ ]+) mm nozzles/i, (m) => `Bambu Studio cannot use two nozzle sizes in one file for the ${m[1]}, so every part prints with the ${m[2]} mm nozzle.`],
   [/^Bambu Studio has no (.+) profile for a ([\d.]+) mm nozzle/i, (m) => `Bambu Studio has no settings for the ${m[1]} with a ${m[2]} mm nozzle. Choose another nozzle size.`],
   [/^(.+) is not in the printer catalog/i, (m) => `This app does not know the printer ${m[1]}. Choose another printer.`],
   [/^Choose a printer before exporting/i, 'Choose your printer first, so the file is made for it.'],

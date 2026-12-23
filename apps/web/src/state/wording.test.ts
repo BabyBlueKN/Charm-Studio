@@ -5,6 +5,9 @@ import { handleNote } from '../ui/handleWords';
 /** Words of the left column of the list in docs/design/FRIENDLY_UI.md, and engine words. */
 const BANNED = /\b(kernel|geometry|backing|recess|engraving|deboss\w*|emboss\w*|workplane|transform|contours?|silhouette|tessellat\w*|B-rep|IndexedDB|schema|JSON|topology|preset|3MF)\b/i;
 
+/** From the plan for a printer with two nozzles (packages/printopt/src/strategy.ts). */
+const TWO_NOZZLES = 'Bambu Studio 02.09 cannot use 0.4 mm for the cutter, handle and backing and 0.2 mm for the detail in one Bambu Lab X2D job: every Bambu Lab X2D profile sets both nozzles to the same size, and a height range cannot change the nozzle. This plan prints everything with 0.4 mm nozzles instead, using 0.24 mm layers for the structural parts and 0.12 mm layers with careful walls for the transition and detail.';
+
 // Messages as the engine, the catalog and the file reader raise them today.
 const REAL = [
   'The geometry kernel stopped twice on this design (worker error). Reload the page, then undo the last change.',
@@ -24,6 +27,7 @@ const REAL = [
   'The 40 × 30 mm backing is too small for the design and its edge clearance. It needs at least 52.1 × 41.0 mm. Use Auto fit, enlarge the backing, make the text smaller, or reduce the edge clearance.',
   'The handle recess does not fit at the chosen position with a 2 mm margin. It was left out. Move it, use automatic placement, or turn the recess off.',
   'Insufficient continuous backing under the recess',
+  TWO_NOZZLES,
   'Invalid project file: nodes.n1.transform is missing',
   'No migration from schema 3',
   'Project file is not valid JSON',
@@ -44,6 +48,7 @@ describe('plain messages', () => {
 
   it('keeps the numbers and the names that matter', () => {
     expect(plainMessage(REAL[8]!).text).toBe('The stamp would be too thin: 0.50 mm left where it needs at least 1.5 mm. Make the stamp thicker, or press the picture less deep.');
+    expect(plainMessage(TWO_NOZZLES).text).toBe('Bambu Studio cannot use two nozzle sizes in one file for the Bambu Lab X2D, so every part prints with the 0.4 mm nozzle.');
     expect(plainMessage(REAL[11]!).text).toContain('1 spot is too thin to print well: about 0.32 mm wide, and 0.5 mm is needed');
     expect(plainMessage('"Cat stamp" is 300.00 mm tall; this printer prints up to 256 mm here.').text).toBe('"Cat stamp" is too tall: 300.00 mm, and this printer can print up to 256 mm.');
     expect(plainMessage('This project was saved by a newer version (schema 999). Please update the app.').text).toMatch(/newer version/);
