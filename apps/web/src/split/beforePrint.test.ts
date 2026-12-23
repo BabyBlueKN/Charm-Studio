@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { lengthsFor } from '../state/units';
+import { checkStage, ESTIMATE, faultWords, lookedFor, verdictWords } from './beforePrint';
+
+const NAMES: Record<string, string> = { '0.1': 'Head', '0.2': 'Mouth', '0.3': 'Left arm' }, name = (key: string): string => NAMES[key]!;
+const mm = lengthsFor('mm').len, inch = lengthsFor('in').len;
+
+describe('check before printing, in words', () => {
+  it('says what is wrong with which part, and what to try', () => {
+    const thin = faultWords({ kind: 'thin', part: '0.1', mm: 0.253 }, name, mm, 0.4);
+    expect(thin).toMatchObject({ tag: 'Too thin to print', tone: 'warn', title: 'Head' });
+    expect(thin.what).toBe('The wall here is about 0.25 mm thick. A 0.4 mm nozzle may leave it out.');
+    const both = faultWords({ kind: 'overlap', part: '0.2', other: '0.1', mm: 1.04 }, name, mm, 0.4);
+    expect(both).toMatchObject({ tag: 'In each other', tone: 'error', title: 'Mouth and Head' });
+    expect(both.what).toBe('They run into each other by about 1 mm, so they do not fit together.');
+    const stuck = faultWords({ kind: 'stuck', part: '0.2', other: '0.1', mm: 3 }, name, mm, 0.4);
+    expect(stuck).toMatchObject({ tag: 'Does not go in', tone: 'error', title: 'Mouth into Head' });
+    expect(stuck.what).toBe('Mouth cannot be pushed straight into Head: the shape of Head is in the way.');
+    for (const w of [thin, both, stuck]) expect(w.fix).toMatch(/^Try: /);
+  });
+  it('says so when only the pegs keep a part out', () => {
+    expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', pegs: true, mm: 0 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed into Head: its pegs do not all point the same way.');
+  });
+  it('names a third part that is in the way', () => {
+    expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', blocker: '0.3', mm: 3 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed straight into Head: Left arm is in the way.');
+  });
+  it('never says 0 mm for a wall that is next to nothing, and gives inches to who wants them, but not for the nozzle', () => {
+    expect(faultWords({ kind: 'thin', part: '0.1', mm: 0.004 }, name, mm, 0.4).what).toBe('The wall here is thinner than 0.05 mm. A 0.4 mm nozzle may leave it out.');
+    expect(faultWords({ kind: 'thin', part: '0.1', mm: 0.254 }, name, inch, 0.4).what).toBe('The wall here is about 0.01 in thick. A 0.4 mm nozzle may leave it out.');
+  });
+  it('gives a verdict by the worst finding, and never calls a figure ready', () => {
+    expect(verdictWords([], 12)).toEqual({ tone: 'ok', text: 'Nothing found in 12 parts' });
+    expect(verdictWords([{ kind: 'thin' }], 12)).toEqual({ tone: 'warn', text: '1 place to look at' });
+    expect(verdictWords([{ kind: 'thin' }, { kind: 'stuck' }], 12)).toEqual({ tone: 'fail', text: '2 places to look at' });
+    for (const t of [verdictWords([], 3).text, lookedFor(0.4), ESTIMATE]) expect(t).not.toMatch(/ready|perfect|will print|no problem/i);
+    expect(lookedFor(0.4)).toMatch(/thinner than a 0\.4 mm nozzle.*run into each other.*pushed into place/);
+    expect(ESTIMATE).toMatch(/estimates from the shape, not a test print/);
+  });
+  it('says how far it is', () => {
+    expect(checkStage({ what: 'thin', done: 0.426, of: 1 })).toBe('Looking for thin walls… 42 %');
+    expect(checkStage({ what: 'overlap', done: 1, of: 9 })).toMatch(/run into each other…$/);
+    expect(checkStage({ what: 'stuck', done: 0.2, of: 1 })).toMatch(/put the parts together…$/);
+  });
+});

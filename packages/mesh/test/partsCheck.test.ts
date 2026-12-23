@@ -1,0 +1,242 @@
+import type { Manifold } from 'manifold-3d';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { checkParts, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { box, invert, join, sphere } from './shapes';
+
+const D = splitterDefaults, sizes: PartsCheckSizes = { ...D.partsCheck, thinMm: D.project.nozzleMm, thinReachMm: D.partsCheck.thinReachNozzles * D.project.nozzleMm };
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+const meshOf = (m: Manifold): TriMesh => { const g = m.getMesh(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }; };
+/** A block between two corners. */
+const block = (a: Vec3, b: Vec3): Manifold => engine.Manifold.cube([b[0] - a[0], b[1] - a[1], b[2] - a[2]]).translate(a);
+
+type Given = TriMesh | { mesh: TriMesh; ways: Vec3[] };
+/** All findings, and how often it gave up its turn. */
+function run(list: Given[], joints: CheckedJoint[] = [], change: Partial<PartsCheckSizes> = {}): { found: PartsFinding[]; turns: number } {
+  const g = checkParts(list.map((p) => ('mesh' in p ? p : { mesh: p, ways: [] })), joints, { ...sizes, ...change });
+  for (let turns = 0; ; turns++) {
+    const r = g.next();
+    if (r.done) return { found: r.value, turns };
+    expect(r.value.done).toBeGreaterThanOrEqual(0);
+    expect(r.value.done).toBeLessThanOrEqual(r.value.of);
+  }
+}
+const find = (...a: Parameters<typeof run>): PartsFinding[] => run(...a).found;
+const areaOf = ({ face }: PartsFinding): number => { let sum = 0; for (let t = 0; t < face.indices.length / 3; t++) sum += triangleArea(face.positions, face.indices, t); return sum; };
+/** Lowest and highest of what is marked, along one axis. */
+const span = ({ face }: PartsFinding, k: number): [number, number] => { let lo = Infinity, hi = -Infinity; for (let i = k; i < face.positions.length; i += 3) { lo = Math.min(lo, face.positions[i]!); hi = Math.max(hi, face.positions[i]!); } return [lo, hi]; };
+/** A long wedge that runs out to nothing at x = 0, `degrees` wide there, 20 mm long and 12 mm to its thick end. */
+function wedge(degrees: number): TriMesh {
+  const h = 12 * Math.tan((degrees * Math.PI) / 180);
+  return meshOf(new engine.CrossSection([[[0, 0], [12, 0], [12, h]]]).extrude(20));
+}
+
+describe('check before printing: walls too thin for the nozzle', () => {
+  it('finds a plate thinner than the nozzle, with how thin it is and where', () => {
+    const [f, ...more] = find([box(20, 15, 0.3)]);
+    expect(more).toEqual([]);
+    expect(f).toMatchObject({ kind: 'thin', part: 0 });
+    expect(f!.mm).toBeCloseTo(0.3, 2);
+    // Its top and its bottom, 300 mm2 each.
+    expect(areaOf(f!)).toBeGreaterThan(560);
+    expect(f!.areaMm2).toBeGreaterThan(560);
+    expect(f!.centre[0]).toBeCloseTo(10, 0);
+    expect(f!.centre[1]).toBeCloseTo(7.5, 0);
+  });
+  it('finds a thin fin on a thick block, and marks the fin only', () => {
+    const [f, ...more] = find([box(20, 20, 5, 50), meshOf(block([0, 0, 0], [30, 20, 5]).add(block([10, 5, 5], [10.35, 15, 11])))]);
+    expect(more).toEqual([]);
+    expect(f).toMatchObject({ kind: 'thin', part: 1 });
+    expect(f!.mm).toBeCloseTo(0.35, 2);
+    expect(span(f!, 0)[0]).toBeGreaterThan(9.9);
+    expect(span(f!, 0)[1]).toBeLessThan(10.45);
+    expect(span(f!, 2)[0]).toBeGreaterThan(4.5);
+  });
+  it('finds a hole that comes too near to the surface of a part', () => {
+    const [f, ...more] = find([join(box(30, 30, 20), invert(box(10, 10, 10, 10, 10, 9.75)))]);
+    expect(more).toEqual([]);
+    expect(f!.mm).toBeCloseTo(0.25, 2);
+    expect(span(f!, 0)[0]).toBeGreaterThan(9);
+    expect(span(f!, 0)[1]).toBeLessThan(21);
+    expect(span(f!, 2)[0]).toBeGreaterThan(19.7);
+  });
+  it('goes by the nozzle: a wall of 0.5 mm is no trouble for 0.4 mm, and too thin for 0.6 mm', () => {
+    expect(find([box(20, 15, 0.5)])).toEqual([]);
+    expect(find([box(20, 15, 0.5)], [], { thinMm: 0.6, thinReachMm: D.partsCheck.thinReachNozzles * 0.6 })).toHaveLength(1);
+  });
+  it('says nothing of edges that run out to nothing, however sharp, as tapered seams and claws do', () => {
+    for (const degrees of [45, 30, 20, 12]) expect(find([wedge(degrees)]), `${degrees} degrees`).toEqual([]);
+    const spike = engine.Manifold.cylinder(12, 2, 0, 48);
+    expect(find([meshOf(spike)])).toEqual([]);
+  });
+  it('does say so of an edge as flat as paper, which would be missing for many millimetres', () => {
+    expect(find([wedge(3)]).map((f) => f.kind)).toEqual(['thin']);
+  });
+  it('says from where a thin wall is seen, although it faces two ways: not through the part, nor through another one', () => {
+    // A sail on the back of a block, and the same with a board to its left.
+    const body = meshOf(block([0, 0, 0], [30, 30, 40]).add(block([15, 29, 10], [15.3, 41, 22]))), board = box(2, 20, 50, 6, 30.5, -5);
+    const [f] = find([body]), [g] = find([body, board]);
+    expect(Math.abs(f!.look[0])).toBeGreaterThan(0.6);
+    expect(f!.look[1]).toBeGreaterThan(-0.4);
+    expect(g!.look[0]).toBeGreaterThan(0.6);
+  });
+  it('says nothing of a small speck of thin wall', () => {
+    // A crumb, thin but hardly there.
+    expect(find([join(box(20, 20, 10), box(0.8, 0.8, 0.3, 30))])).toEqual([]);
+    expect(find([join(box(30, 30, 20), invert(box(0.8, 0.8, 10, 10, 10, 9.7)))])).toEqual([]);
+  });
+});
+
+describe('check before printing: parts that run into each other', () => {
+  it('finds a part that lies in another, with both names and how deep', () => {
+    const [f, ...more] = find([box(20, 20, 10), box(6, 6, 10, 7, 7, 9)]).filter((x) => x.kind === 'overlap');
+    expect(more).toEqual([]);
+    expect([f!.part, f!.other].sort()).toEqual([0, 1]);
+    expect(f!.mm).toBeGreaterThan(0.7);
+    expect(f!.mm).toBeLessThanOrEqual(1.001);
+    expect(span(f!, 2)[0]).toBeGreaterThan(8.9);
+    expect(span(f!, 2)[1]).toBeLessThan(10.7);
+  });
+  it('finds a part that is wholly inside another', () => {
+    expect(find([box(40, 40, 40), box(6, 6, 6, 17, 17, 17)]).filter((x) => x.kind === 'overlap')).toMatchObject([{ part: 1, other: 0 }]);
+  });
+  it('says nothing of parts that touch, nor of the rounding between them', () => {
+    expect(find([box(20, 20, 10), box(20, 20, 10, 0, 0, 10)])).toEqual([]);
+    expect(find([box(20, 20, 10), box(20, 20, 10, 0, 0, 9.95)])).toEqual([]);
+    // Two halves of a ball, cut along the same facets.
+    const ball = engine.Manifold.sphere(15, 64), lower = block([-20, -20, -20], [20, 20, 1.3]);
+    expect(find([meshOf(ball.intersect(lower)), meshOf(ball.subtract(lower))])).toEqual([]);
+  });
+});
+
+describe('check before printing: parts that cannot be pushed into place', () => {
+  /** A block with a hole in its top, 10 mm across and 8 mm deep, 0.15 mm wider than the plug. */
+  const holed = (): Manifold => block([-15, -15, -20], [15, 15, 0]).subtract(engine.Manifold.cylinder(8.4, 5.15, 5.15, 48).translate([0, 0, -8]));
+  const plug = (): Manifold => engine.Manifold.cylinder(7.6, 5, 5, 48).translate([0, 0, -7.6]);
+  /** The plug with a rim below that is wider than the mouth of its hole. */
+  const rimmed = (): [Manifold, Manifold] => [
+    block([-15, -15, -20], [15, 15, 0]).subtract(engine.Manifold.cylinder(8.4, 5.15, 5.15, 48).translate([0, 0, -8]).add(engine.Manifold.cylinder(2.4, 7.15, 7.15, 48).translate([0, 0, -8]))),
+    plug().add(engine.Manifold.cylinder(2, 7, 7, 48).translate([0, 0, -7.6])),
+  ];
+
+  it('lets a plug into its hole', () => {
+    expect(find([meshOf(holed()), { mesh: meshOf(plug()), ways: [[0, 0, 1]] }])).toEqual([]);
+  });
+  it('finds a plug with a rim wider than its hole, and marks what is in the way', () => {
+    const [body, wide] = rimmed(), [f, ...more] = find([meshOf(body), { mesh: meshOf(wide), ways: [[0, 0, 1]] }]);
+    expect(more).toEqual([]);
+    expect(f).toMatchObject({ kind: 'stuck', part: 1, other: 0 });
+    // Nothing else is in the way.
+    expect(f!.blocker).toBeUndefined();
+    // The way in is down, and it is looked at from above.
+    expect(f!.way![2]).toBeCloseTo(-1, 5);
+    expect(f!.look[2]).toBeCloseTo(1, 5);
+    // The rim, at its upper side, between 5 and 7 mm from the middle.
+    expect(f!.areaMm2).toBeGreaterThan(40);
+    expect(f!.centre[2]).toBeGreaterThan(-6.5);
+    expect(f!.centre[2]).toBeLessThan(-5);
+  });
+  it('lets a rim of 0.2 mm past, which gives way', () => {
+    const lip = holed().add(engine.Manifold.cylinder(1, 6, 6, 48).subtract(engine.Manifold.cylinder(1, 4.8, 4.8, 48)).translate([0, 0, -1]));
+    const groove = plug().subtract(engine.Manifold.cylinder(1.2, 6, 6, 48).subtract(engine.Manifold.cylinder(1.2, 4.6, 4.6, 48)).translate([0, 0, -1.1]));
+    expect(find([meshOf(lip), { mesh: meshOf(groove), ways: [[0, 0, 1]] }]).filter((f) => f.kind === 'stuck')).toEqual([]);
+  });
+  it('finds a part shut in on all sides', () => {
+    const shell = join(sphere(20, 48), invert(sphere(8.2, 32)));
+    expect(find([shell, sphere(8, 32)])).toMatchObject([{ kind: 'stuck', part: 1, other: 0 }]);
+  });
+  it('is content when the parts go together in some order: the plug first, then the lid on it', () => {
+    const lid = block([-15, -15, 0], [15, 15, 5]);
+    expect(find([meshOf(holed()), { mesh: meshOf(plug()), ways: [[0, 0, 1]] }, { mesh: meshOf(lid), ways: [[0, 0, 1]] }])).toEqual([]);
+  });
+  it('names the part that is in the way when that one cannot come off either', () => {
+    // A bridge over the plug that is held in the block by a wide foot on each side.
+    const foot = (x: number, by: number): Manifold => block([x - 1 - by, -4 - by, -3], [x + 1 + by, 4 + by, 0.5]).add(block([x - 2.5 - by, -4 - by, -6 - by], [x + 2.5 + by, 4 + by, -3 + by]));
+    const hold = block([-15, -15, -20], [15, 15, 0]).subtract(engine.Manifold.cylinder(8.4, 5.15, 5.15, 48).translate([0, 0, -8])).subtract(foot(-11, 0.15)).subtract(foot(11, 0.15));
+    const bridge = block([-14, -4, 0.3], [14, 4, 3]).add(foot(-11, 0)).add(foot(11, 0));
+    const found = find([meshOf(hold), { mesh: meshOf(plug()), ways: [[0, 0, 1]] }, { mesh: meshOf(bridge), ways: [[0, 0, 1]] }]);
+    expect(found.every((f) => f.kind === 'stuck')).toBe(true);
+    expect(found.find((f) => f.part === 1)).toMatchObject({ other: 0, blocker: 2 });
+    expect(found.find((f) => f.part === 2)).toMatchObject({ other: 0 });
+  });
+  it('takes several parts off together when none comes off alone', () => {
+    // A tongue in a rail, which it leaves sideways only; both stand in a tray with walls on those two sides.
+    const rail = block([-10, -6, 0], [10, 6, 12]).subtract(block([-11, -4.15, 3], [11, 4.15, 9.4])).subtract(block([-11, -2.15, 9], [11, 2.15, 13]));
+    const tongue = block([-10, -4, 3.3], [10, 4, 9]).add(block([-10, -2, 8.5], [10, 2, 16]));
+    const tray = block([-14, -10, -4], [14, 10, 9]).subtract(block([-10.15, -6.15, 0], [10.15, 6.15, 10]));
+    expect(find([meshOf(rail), meshOf(tongue)])).toEqual([]);
+    expect(find([meshOf(rail), meshOf(tongue), meshOf(tray)])).toEqual([]);
+    // With a wall too close over the tongue the tray lets neither go.
+    const shut = tray.add(block([-14, -10, 8.5], [14, 10, 20])).subtract(block([-10.15, -6.15, 0], [10.15, 6.15, 16.4]));
+    expect(find([meshOf(rail), meshOf(tongue), meshOf(shut)]).some((f) => f.kind === 'stuck')).toBe(true);
+  });
+  it('parts two pairs from each other first, when each pair keeps the other from coming apart', () => {
+    // A tongue slides out of its rail along x, but the lower rail has walls there; and the same upside down, turned by a quarter.
+    const rail = (): Manifold => block([-10, -14, 0], [10, 14, 12]).add(block([-10, 10.15, -9], [10, 14, 0.5])).add(block([-10, -14, -9], [10, -10.15, 0.5])).subtract(block([-11, -4.15, 3], [11, 4.15, 9.4])).subtract(block([-11, -2.15, 9], [11, 2.15, 13]));
+    const tongue = (): Manifold => block([-10, -4, 3.3], [10, 4, 9]).add(block([-10, -2, 8.5], [10, 2, 16]));
+    const under = (m: Manifold): TriMesh => meshOf(m.rotate([180, 0, 90]).translate([0, 0, -0.1])), upper = [meshOf(rail()), meshOf(tongue())], lower = [under(rail()), under(tongue())];
+    expect(find(upper)).toEqual([]);
+    expect(find([...upper, ...lower])).toEqual([]);
+  });
+  it('goes only along the peg of a part that has one', () => {
+    // A block in a corner: it comes out up, not to the side of the wall.
+    const corner = meshOf(block([-15, -10, -20], [10, 10, 0]).add(block([-15, -10, 0], [-10, 10, 12]))), piece = { mesh: meshOf(block([-9.85, -10, 0], [10, 10, 10])), ways: [[0, 0, 1] as Vec3] };
+    const peg = (way: Vec3): CheckedJoint[] => [{ parts: [0, 1], pegs: [{ way, lengthMm: 12 }] }];
+    expect(find([corner, piece])).toEqual([]);
+    expect(find([corner, piece], peg([0, 0, 1]))).toEqual([]);
+    expect(find([corner, piece], peg([-Math.SQRT1_2, 0, Math.SQRT1_2]))).toMatchObject([{ kind: 'stuck', part: 1, other: 0 }]);
+    // Free to go up and to the side, but it has a peg for each.
+    const [f, ...more] = find([corner, piece], [{ parts: [0, 1], pegs: [{ way: [0, 0, 1], lengthMm: 12 }, { way: [1, 0, 0], lengthMm: 12 }] }]);
+    expect(more).toEqual([]);
+    expect(f).toMatchObject({ kind: 'stuck', part: 1, on: 1, other: 0, pegs: true });
+    expect(f!.areaMm2).toBeGreaterThan(100);
+  });
+  it('sees how far the peg has to come out, not only the faces', () => {
+    // A shelf 6 mm above the piece: free of its faces after a moment, but its peg is 16 mm long.
+    const shelf = meshOf(block([0, -10, -5], [30, 10, 0]).add(block([25, -10, 0], [30, 10, 30])).add(block([0, -10, 16], [30, 10, 30]))), piece = { mesh: meshOf(block([5, -5, 0], [15, 5, 10])), ways: [[0, 0, 1] as Vec3] };
+    expect(find([shelf, piece])).toEqual([]);
+    expect(find([shelf, piece], [{ parts: [0, 1], pegs: [{ way: [0, 0, 1], lengthMm: 16 }] }])).toMatchObject([{ kind: 'stuck', part: 1, other: 0 }]);
+  });
+});
+
+describe('check before printing: what the splitter makes itself', () => {
+  it('has nothing to say of an eye with its plug, which touches the body only in a narrow strip at the surface', () => {
+    const g = engine.Manifold.sphere(20, 96).refineToLength(1).getMesh(), c = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }), part = { ...c, source: Int32Array.from({ length: c.indices.length / 3 }, (_, t) => t) };
+    const chosen = Uint8Array.from(part.source, (t) => { const m = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, j) => s + part.positions[3 * part.indices[3 * t + j]! + k]!, 0) / 3); return Number(m[1]! > 0 && Math.hypot(m[0]!, m[2]!) < 7); });
+    const cut = cutInlay(engine, part, chosen, { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm });
+    expect(cut.parts).toHaveLength(2);
+    expect(find(cut.parts.map((p) => ({ mesh: p.mesh, ways: p.chosen ? [cut.way] : [] })))).toEqual([]);
+  });
+  it('has nothing to say of a thin patch of colour with slanted edges, set into the surface', () => {
+    // 1.2 mm thick, its edges at 45 degrees; the room for it 0.15 mm wider and 0.4 mm deeper.
+    const patch = (by: number, deep: number): Manifold => engine.CrossSection.square([16 - 2 * deep + 2 * by, 10 - 2 * deep + 2 * by], true).extrude(deep, 0, 0, [(16 + 2 * by) / (16 - 2 * deep + 2 * by), (10 + 2 * by) / (10 - 2 * deep + 2 * by)]).translate([0, 0, -deep]);
+    const body = block([-20, -20, -20], [20, 20, 0]).subtract(patch(0.15, 1.6));
+    expect(find([meshOf(body), { mesh: meshOf(patch(0, 1.2)), ways: [[0, 0, 1]] }])).toEqual([]);
+  });
+  it('has nothing to say of a flat cut that leaves the surface at a small angle', () => {
+    // A ball cut close to its top: the edge of the cap is at 25 degrees.
+    const ball = engine.Manifold.sphere(20, 128), above = block([-30, -30, 18.1], [30, 30, 30]);
+    expect(find([meshOf(ball.subtract(above)), { mesh: meshOf(ball.intersect(above)), ways: [[0, 0, 1]] }])).toEqual([]);
+  });
+});
+
+describe('check before printing: how it runs', () => {
+  it('gives up its turn often, says what it is doing in order, and changes nothing', () => {
+    const list = [sphere(20, 160), box(10, 10, 10, 30, 0, 0), box(10, 10, 10, 30, 0, 10)], before = list.map((m) => [m.positions.slice(), m.indices.slice()]);
+    const g = checkParts(list.map((mesh) => ({ mesh, ways: [] })), [], sizes), said: string[] = [];
+    let turns = 0;
+    for (let r = g.next(); !r.done; r = g.next()) { turns++; if (said.at(-1) !== r.value.what) said.push(r.value.what); }
+    expect(said).toEqual(['thin', 'overlap', 'stuck']);
+    expect(turns).toBeGreaterThan(20);
+    list.forEach((m, i) => { expect(m.positions).toEqual(before[i]![0]); expect(m.indices).toEqual(before[i]![1]); });
+  });
+  it('puts first what keeps the parts apart, then what runs into each other, then thin walls', () => {
+    const shell = join(sphere(20, 48), invert(sphere(8.2, 32))), found = find([shell, sphere(8, 32), box(10, 10, 0.3, 40), box(20, 20, 10, 60), box(6, 6, 10, 67, 7, 9)]);
+    expect([...new Set(found.map((f) => f.kind))]).toEqual(['stuck', 'overlap', 'thin']);
+  });
+  it('is content with a single part, and with none', () => {
+    expect(find([sphere(10, 32)])).toEqual([]);
+    expect(find([])).toEqual([]);
+  });
+});

@@ -14,13 +14,14 @@ import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
 import { cleanAsk, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
-import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PegShape } from '@charm-studio/mesh';
+import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PartsCheckStage, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, cutUnits, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
-import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
+import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
+import { checkStage } from './beforePrint';
 
 export interface ModelPart {
   key: string;
@@ -110,8 +111,10 @@ export interface ModelState {
   around: { area: DrawnArea | null; finding?: boolean } | null;
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
   dividing: { kind: ConnectorChoice; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
-  /** Where the check found one kind of fault, shown on the model: they are the `places`. */
-  marking: MeshIssueKind | 'rough' | null;
+  /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
+  marking: MeshIssueKind | 'rough' | 'parts' | null;
+  /** What the check before printing found (CX-49), for the parts as they were then: see `triedNow`. */
+  tried: Tried | null;
   /** Rough places of the model as it was opened, worst first; null while they are looked for. */
   rough: { places: PlaceData[]; triangles: number[][]; roughMm: number[]; failed?: boolean } | null;
   /** How far around the next click, mm. */
@@ -143,6 +146,8 @@ export interface ModelState {
   /** The parts that Split it for me would cut, to be looked at and changed first. Nothing is cut until it is confirmed. */
   plan: PlanState | null;
 }
+/** `shown`: the finding that was turned to. */
+export interface Tried { now: Shown; joined: Joined | null; faults: PartsFault[]; shown: number | null }
 /** The dots are those of a cut of the plan, put there to change it (CX-45b): the plan, which waits, and the dots as they were put. */
 export interface PlanLine { state: PlanState; index: number; now: Shown; start: { points: Vec3[]; groove: boolean } }
 export interface PlanItem extends PlanItemData {
@@ -176,7 +181,7 @@ const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, 
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -920,6 +925,7 @@ useModel.subscribe((s, was) => {
 
 export function togglePlace(id: number): void {
   const { kept, places, busy, spots, selected, around, marking } = get();
+  if (marking === 'parts') return showFault(id);
   if (marking) return;
   // The place goes, and an answer for the loop that comes later is not taken.
   if (around) return void (busy || (asked++, set({ around: { area: null }, places: [] })));
@@ -1314,8 +1320,67 @@ let stopping: object | null = null;
 export function stopStep(): void {
   if (!get().stoppable || !stopping) return;
   stopping = null; // no more is said of how far it is
+  endTry?.();
   set({ busy: 'Stopping…', stoppable: false });
-  void ask((a) => a.noLighten()).catch(() => undefined);
+  void ask((a) => Promise.all([a.noLighten(), a.noCheck()])).catch(() => undefined);
+}
+
+/* ------------------------------------------------------------------ check before printing */
+
+/** What the last check before printing found, while the parts, their pegs and their rooms are still the ones it looked at. */
+export const triedNow = (s: ModelState): Tried | null => (s.tried?.now === s.now && s.tried.joined === s.joined ? s.tried : null);
+/**
+ * The ways out that the cuts of a part were planned with, its last cut first. A part goes apart from where it was cut off, and that goes
+ * apart as well: only what each cut added is a way out.
+ */
+export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key: string): Vec3[] {
+  const all = new Map([...past, now].flatMap((s) => s.parts.map((p) => [p.key, p.way] as const))), out: Vec3[] = [];
+  for (let k = key, up: string; k.includes('.'); k = up) {
+    up = k.slice(0, k.lastIndexOf('.'));
+    const to = all.get(k), from = all.get(up), way = to && from && (to.map((v, i) => v - from[i]!) as Vec3);
+    if (way && Math.hypot(...way) > 1e-6) out.push(way);
+  }
+  return out;
+}
+/** Ends the wait for the pegs before a check. */
+let endTry: (() => void) | null = null;
+/** Looks at all parts, as they would be printed, for what would go wrong. Changes nothing, and can be stopped. */
+export async function tryParts(): Promise<void> {
+  const me = session;
+  if (get().busy || get().now.parts.length < 2) return;
+  const mine = (stopping = {});
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, tried: null, busy: 'Checking the parts…', stoppable: true });
+  try {
+    if (wanted(get()) && get().joined?.now !== get().now) {
+      set({ busy: 'Working out the pegs and hollow parts first…' });
+      // Stopped, it does not wait for them any longer; they go on.
+      await Promise.race([placingNow(), new Promise<void>((go) => { endTry = go; })]);
+      if (me !== session) return;
+      if (stopping === mine && get().joined?.now !== get().now) throw new Error('The pegs or the hollow parts could not be made. Turn them off to check the parts without them.');
+    }
+    const s = get(), { now, joined } = s, pegs = wanted(s);
+    const faults = stopping === mine ? await ask((a) => a.checkParts(now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key) })), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
+    if (me !== session) return;
+    set({ busy: null, ...(faults && stopping === mine && { tried: { now, joined, faults, shown: null }, ...(faults.length > 0 && { marking: 'parts' as const, places: faults.map((f) => f.place) }) }) });
+  } catch (e) {
+    if (me !== session) return;
+    if (stopping !== mine && !fatal(e)) set({ busy: null });
+    else fail(e);
+  } finally {
+    if (stopping === mine) stopping = null;
+    if (me === session) set({ stoppable: false });
+    endTry = null;
+  }
+}
+/** Marks the findings on the model; one of them in front, with its part chosen and in view. Null: no marks any more. */
+export function showFault(index: number | null): void {
+  const s = get(), t = triedNow(s), f = index === null ? undefined : t?.faults[index];
+  if (s.busy || !t) return;
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, tried: { ...t, shown: f ? index : null }, ...(f && { selected: f.part, hidden: s.hidden.filter((k) => k !== f.part && k !== f.on), marking: 'parts', places: t.faults.map((o) => o.place), kept: t.faults.flatMap((_, i) => (i === index ? [] : [i])) }) });
 }
 
 /** Makes all the rough places the check found smooth. Only on the model as it was opened: a cut makes other triangles. */
