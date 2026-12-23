@@ -1,5 +1,7 @@
 // Browser-only entry (uses Web Workers). Import from '@charm-studio/kernel/browser'.
 export { KernelClient, type KernelSnapshot, type KernelStatus } from './client';
+export { openStep } from './stepReader';
+export type { StepFile } from './occt/step';
 export * from './types';
 export type { CookiePreviewRegions } from './occt/stampNodes';
 export { solveSize, type FinishedSize } from './sizing';

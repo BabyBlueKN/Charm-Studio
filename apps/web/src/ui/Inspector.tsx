@@ -11,6 +11,7 @@ import { FitTest } from './FitTest';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
+import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
 import { ColourRow } from './ColourRow';
 import { FilamentChoice, MeshColours } from './FilamentChoice';
@@ -155,6 +156,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
           {n.primitive === 'cylinder' && n.role === 'hole' && <TeardropButton id={n.id} locked={locked} />}
         </Section>
       )}
+
+      {n.kind === 'imported' && <Section kind="size" title="Size"><ImportedSize n={n} result={result} locked={locked} /></Section>}
 
       {n.kind === 'profile' && (
         <Section kind="size" title="Outline">

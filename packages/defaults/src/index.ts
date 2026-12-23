@@ -374,6 +374,8 @@ export const modelingDefaults = {
   displayTessellation: {
     performance: { relative: 0.001, minTolerance: 0.02, maxTolerance: 0.25, angularTolerance: 0.35 },
     quality: { relative: 0.00018, minTolerance: 0.005, maxTolerance: 0.05, angularTolerance: 0.12 },
+    /** Parts opened from a STEP file with more faces than this: small round edges get fewer triangles (1,174 faces: 3 s instead of 19 s). */
+    detailed: { faces: 300, angularTolerance: 0.35 },
   },
   /** Manufacturing export tessellation. Never used for display. */
   exportTessellation: { tolerance: 0.005, angularTolerance: 0.1 },

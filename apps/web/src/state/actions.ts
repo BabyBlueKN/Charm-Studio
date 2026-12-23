@@ -23,9 +23,11 @@ import {
   type PrimitiveKind,
   type Role,
   type Workplane,
+  createProject,
   defaultFeature,
   FEATURE_LABELS,
   type FeatureKind,
+  type ImportedPart,
 } from '@charm-studio/document';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
@@ -622,6 +624,18 @@ export function openShapes(p: Project): void {
   openedDesign(null, false);
   const first = p.rootIds.find(id => { const n = p.nodes[id]; return n?.kind === 'mesh' && n.paint; });
   useApp.setState({ selection: first ? [first] : [], fileName: null });
+  void fitWhenReady();
+}
+
+/** The parts of a STEP file, in a tab of their own. Opening them is one undo step. */
+export function openExactShapes(fileName: string, parts: readonly ImportedPart[]): void {
+  closePages();
+  leaveModel();
+  roomForDesign();
+  docStore.load(createProject(fileName.replace(/\.[^.]*$/, '').trim().slice(0, 200) || undefined));
+  openedDesign(null, false);
+  const ids = commands.addImported(docStore, parts);
+  useApp.setState({ selection: ids.length === 1 ? ids : [], fileName: null });
   void fitWhenReady();
 }
 

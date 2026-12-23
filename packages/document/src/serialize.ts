@@ -1,3 +1,4 @@
+import { validateImported } from './imported';
 import { triangles } from './mesh';
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
@@ -201,6 +202,8 @@ export const migrations: Record<number, Migration> = {
   23: (raw) => ({ ...raw, schemaVersion: 24 }),
   // Teardrop holes and the overhang chamfer (W-62c) are new choices. Saved parts keep their shapes and edges.
   24: (raw) => ({ ...raw, schemaVersion: 25 }),
+  // Exact solids opened from STEP files ('imported', W-26b). Older projects have none and stay as they are.
+  25: (raw) => ({ ...raw, schemaVersion: 26 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -261,6 +264,9 @@ export function validateProject(raw: unknown): Project {
     } else if (n.kind === 'mesh') {
       if (n.parentId !== null) fail('Imported meshes must be top-level parts');
       try { triangles(n as unknown as SceneNode & { kind: 'mesh' }); } catch { fail('Invalid mesh triangles'); }
+    } else if (n.kind === 'imported') {
+      const err = validateImported(n);
+      if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'profile') {
       const err = validateProfile(n.regions, n.height);
       if (err) fail(`node ${id}: ${err}`);
@@ -356,7 +362,7 @@ export function validateProject(raw: unknown): Project {
 /** Parse, migrate and validate a project file. Throws CadError with a readable message. */
 export function parseProject(text: string): Project {
   if (text.length > MAX_PROJECT_BYTES ||
-      (text.length > 64 * 1024 * 1024 && !/"kind"\s*:\s*"mesh"/.test(text))) throw new CadError('Project file is too large', 'project/too-large');
+      (text.length > 64 * 1024 * 1024 && !/"kind"\s*:\s*"(mesh|imported)"/.test(text))) throw new CadError('Project file is too large', 'project/too-large');
   let data: unknown;
   try {
     data = JSON.parse(text);
