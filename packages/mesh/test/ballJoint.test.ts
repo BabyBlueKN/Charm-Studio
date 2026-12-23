@@ -1,10 +1,10 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ballDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { ballDefaults } from '@charm-studio/defaults';
 import { ballChoices, ballLip, ballOver, checkMesh, connect, connectWithBall, cutAtPlane, findPlaces, loadEngine, volume, type BallAsk, type BallFilament, type BallJoint, type BallOptions, type Engine, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
-const sizes = ballDefaults.sizes, pla: BallFilament = ballDefaults.filaments.PLA, petg: BallFilament = ballDefaults.filaments.PETG, pegs = splitterDefaults.pegs;
+const sizes = ballDefaults.sizes, pla: BallFilament = ballDefaults.filaments.PLA, petg: BallFilament = ballDefaults.filaments.PETG;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 const meshOf = (s: Manifold): TriMesh => {
@@ -23,7 +23,7 @@ const cutMiddle = (s: Manifold): Local[] => {
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const shared = (a: Manifold, b: Manifold): number => a.intersect(b).volume();
 const gone = (before: TriMesh, after: TriMesh): Manifold => solidOf(before).subtract(solidOf(after));
-const options = (more: Partial<BallOptions> = {}): BallOptions => ({ filament: () => pla, pegs, ...more });
+const options = (more: Partial<BallOptions> = {}): BallOptions => ({ filament: () => pla, ...more });
 const make = (parts: Local[], ask: BallAsk = {}, more: Partial<BallOptions> = {}): { parts: Local[]; joint: BallJoint } => {
   const done = connectWithBall(engine, parts, sizes, (a, b) => (a === 0 && b === 1 ? ask : undefined), options(more));
   expect(done.joints).toHaveLength(1);
@@ -55,7 +55,7 @@ const studOnPlate = (): Manifold => engine.Manifold.cube([60, 60, 6], true).tran
 describe('a ball joint between an arm and a body', () => {
   it('puts the socket in the thicker part and the ball on the arm, on the line through the middle of the seam', () => {
     const given = halves(armOnBody()), { parts, joint: j } = make(given);
-    expect(j).toMatchObject({ why: null, made: 'whole', socket: 0, ball: 1, moves: 1, ballMm: 12, parts: [0, 1] });
+    expect(j).toMatchObject({ why: null, made: true, socket: 0, ball: 1, moves: 1, ballMm: 12, parts: [0, 1] });
     // Out of the socket into the part with the ball: up the arm.
     expect(dot(j.way, [0, 0, 1])).toBeCloseTo(1, 6);
     expect(Math.hypot(j.at[0], j.at[1])).toBeLessThan(1e-3);
@@ -67,7 +67,7 @@ describe('a ball joint between an arm and a body', () => {
 
   it('leaves the room that was asked for between ball and socket, and no more: not tighter, not looser', () => {
     for (const roomMm of [0.05, 0.15]) {
-      const { parts, joint: j } = make(halves(armOnBody()), { ballMm: 10, ball: 'whole' }, { filament: () => ({ ...pla, roomMm }) }), [socket, ball] = [solidOf(parts[j.socket!]!), solidOf(parts[j.ball!]!)];
+      const { parts, joint: j } = make(halves(armOnBody()), { ballMm: 10 }, { filament: () => ({ ...pla, roomMm }) }), [socket, ball] = [solidOf(parts[j.socket!]!), solidOf(parts[j.ball!]!)];
       expect(shared(socket, ball)).toBeLessThan(1e-6);
       // Round things are made of flat sides: the room is within a few hundredths of what was asked.
       const least = socket.minGap(ball, 1);
@@ -171,7 +171,7 @@ describe('where the ball joint goes', () => {
     const { parts, joint: j } = make(halves(engine.Manifold.cylinder(60, 12, 12, 64).translate([0, 0, -30])), { openMm: 3, turnDeg: 15 });
     expect(j).toMatchObject({ why: null, turnDeg: 15 });
     expect(j.grooveMm).toBeGreaterThan(sizes.grooveMm);
-    expect(j.text).toMatch(/The seam is open by about/);
+    expect(j.text).toMatch(/The seam is open by up to/);
     for (let side = 0; side < 4; side++) expect(tipped(parts, j, 15, side)).toBeLessThan(0.05);
   });
 
@@ -184,7 +184,7 @@ describe('where the ball joint goes', () => {
     const ring = engine.Manifold.cylinder(60, 13, 13, 64).subtract(engine.Manifold.cylinder(60, 11.8, 11.8, 64)).translate([0, 0, -30]);
     for (const k of [0, 1]) {
       const { min, max } = gone(given[k]!, parts[k]!).intersect(ring).boundingBox();
-      if (max[2] > min[2]) expect(Math.max(-min[2], max[2])).toBeLessThan(3 + 1 + 0.8);
+      if (max[2] > min[2]) expect(Math.max(-min[2], max[2])).toBeLessThan(j.grooveMm + 0.3);
     }
   });
 
@@ -209,7 +209,7 @@ describe('where the ball joint goes', () => {
 describe('where no ball joint is made', () => {
   it('says that the face is too small, and leaves the parts as they are', () => {
     const given = halves(engine.Manifold.cube([30, 30, 40], true).translate([0, 0, -20]).add(engine.Manifold.cylinder(31, 4, 4, 48).translate([0, 0, -1]))), { parts, joint: j } = make(given);
-    expect(j).toMatchObject({ why: 'small-face', made: null, ball: null, socket: null, turns: [] });
+    expect(j).toMatchObject({ why: 'small-face', made: false, ball: null, socket: null, turns: [] });
     expect(j.text).toMatch(/^The face where these parts meet is too small for a ball of 6 mm: it needs 11\.\d mm across, and there is 8 mm\.$/);
     expect(parts[0]).toBe(given[0]);
     expect(parts[1]).toBe(given[1]);
@@ -217,7 +217,7 @@ describe('where no ball joint is made', () => {
 
   it('names the largest size that fits when the one asked for does not', () => {
     const given = halves(armOnBody()), { parts, joint: j } = make(given, { ballMm: 16 });
-    expect(j).toMatchObject({ why: 'small-face', made: null, ballMm: 16, largest: 12 });
+    expect(j).toMatchObject({ why: 'small-face', made: false, ballMm: 16, largest: 12 });
     expect(j.text).toMatch(/The largest common size that fits is 12 mm\.$/);
     expect(parts[1]).toBe(given[1]);
     expect(() => make(given, { ballMm: 40 })).toThrow(/6 to 30 mm/);
@@ -226,7 +226,7 @@ describe('where no ball joint is made', () => {
   it('refuses a seam that is not round where the part stands in a well: it could not turn', () => {
     const M = engine.Manifold, block = (deep: number): Manifold => M.cube([40, 40, 20 + deep], true).translate([0, 0, deep / 2 - 10]).subtract(M.cube([14, 14, deep + 1], true).translate([0, 0, (deep + 1) / 2]));
     const { joint: j } = make(cutMiddle(block(3).add(M.cube([12, 12, 31], true).translate([0, 0, 14.5]))));
-    expect(j).toMatchObject({ why: 'no-turn', made: null });
+    expect(j).toMatchObject({ why: 'no-turn', made: false });
     expect(j.text).toMatch(/not round and flat enough/);
     // It says how far the seam would have to be opened: from half a side to half a diagonal, and the room to turn.
     expect(j.text).toMatch(/reaches 6 mm one way and 8\.\d mm another, so it would have to be opened by about 3 mm where it is narrowest\.$/);
@@ -249,31 +249,25 @@ describe('where no ball joint is made', () => {
     const [body, arm] = halves(armOnBody()), two = cutAtPlane(engine, body!, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p): Local => { const m = p.mesh as Local; return { ...m, source: m.source.map((s) => (s < 0 ? -1 : body!.source[s]!)) }; });
     expect(two).toHaveLength(2);
     const { joints } = connectWithBall(engine, [two[0]!, arm!, two[1]!], sizes, (a, b) => (a === 0 && b === 1 ? {} : undefined), options());
-    expect(joints[0]).toMatchObject({ why: 'three-parts', made: null });
+    expect(joints[0]).toMatchObject({ why: 'three-parts', made: false });
     expect(joints[0]!.text).toMatch(/^A third part meets these two/);
   });
 
   it('keeps off spaces that are named, such as a pocket or the hole of a peg', () => {
     const pocket = meshOf(engine.Manifold.cylinder(6, 3, 3, 24).translate([0, 0, -8]));
     const { joint: j } = make(halves(armOnBody()), {}, { keepOff: [pocket] });
-    expect(j).toMatchObject({ why: 'cut-near', made: null });
+    expect(j).toMatchObject({ why: 'cut-near', made: false });
     expect(j.text).toBe('A hole, a seat or another connector is in the way of a ball joint here.');
   });
 });
 
-describe('the ball as a part of its own, the list to choose from, and pegs', () => {
-  it('makes the ball a loose part on a square peg where that is asked for', () => {
-    const given = halves(armOnBody()), { parts, joint: j } = make(given, { ballMm: 8, ball: 'pin' });
-    expect(j).toMatchObject({ why: null, made: 'pin', ball: 1 });
-    expect(checkMesh(engine, j.pin!.mesh)).toMatchObject({ ready: true, shells: 1 });
-    expect(sizes.pin.widthsMm).toContain(j.pin!.widthMm);
-    // The arm has the hole of the peg and no ball; the loose part has the ball, and does not lie in the socket's part.
-    const ball = engine.Manifold.sphere(3.9, 48).translate(j.at);
-    expect(shared(solidOf(parts[1]!), ball)).toBeLessThan(1e-6);
-    expect(shared(solidOf(j.pin!.mesh), ball) / ball.volume()).toBeGreaterThan(0.8);
-    expect(shared(solidOf(j.pin!.mesh), solidOf(parts[0]!))).toBeLessThan(1e-6);
-    expect(j.printing[1]).toMatch(/^Ball: a loose part on a square peg\. Print it lying/);
-    for (const p of parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+describe('how to print it, the list to choose from, and pegs', () => {
+  it('says how each side is printed, and when the ball needs support', () => {
+    const said = (up: Vec3): string[] => make(halves(armOnBody()), { ballMm: 8 }, { up: () => up }).joint.printing.slice(0, 2);
+    // As it stands the socket opens up and the ball hangs down from the arm; upside down it is the other way round.
+    expect(said([0, 0, 1])).toEqual([expect.stringMatching(/opening up and needs no support/), expect.stringMatching(/needs support under it/)]);
+    expect(said([0, 0, -1])).toEqual([expect.stringMatching(/opening down.*needs no support/), expect.stringMatching(/standing on its neck and needs no support/)]);
+    expect(said([1, 0, 0])).toEqual([expect.stringMatching(/socket lying/), expect.stringMatching(/needs support under the ball and the neck/)]);
   });
 
   it('lists the sizes with the part that gets the socket, and why one does not fit', () => {

@@ -1302,7 +1302,7 @@ export const ballDefaults = {
     freeMm: 0.8,
     /** The neck, times the radius of the ball: as thick as the turning leaves it, at most `neck`. A joint that would leave less than `leastNeck` turns less far instead. */
     neck: 0.65,
-    leastNeck: 0.45,
+    leastNeck: 0.5,
     /** The part with the ball keeps a wall this thick round the hollow in its face: two lines. Skin elsewhere is never left thinner than `leastMm`. */
     rimMm: 0.8,
     leastMm: 0.6,
@@ -1320,19 +1320,6 @@ export const ballDefaults = {
     nearMm: 0.45,
     /** Bits smaller than this that come loose inside are left out. */
     crumbMm3: 2,
-    /**
-     * A ball as a loose part on a square peg, printed lying: widths that are tried, how deep the peg goes (times its width), and how
-     * near the middle of the ball its flat side may come (times its radius; 1: the ball stays whole).
-     */
-    pin: { widthsMm: [16, 14, 12, 10, 8, 7, 6, 5, 4], deep: 1, flat: 0.85 },
-    /** A neck that would break at less than this, pushed at the far end of its part and printed upright, is better a loose ball that is printed lying. Own choice: a push with one finger. */
-    leastPushN: 15,
-    /**
-     * What is left of the grip after months. Printed PLA held bent loses 11 to 13 % within the first 500 seconds (Bertocco et al., Materials
-     * 15 (2022) 3509) and goes on; how far is our own guess. `real`: a printed neck against the test bars of a data sheet, our own guess too.
-     */
-    keeps: 0.5,
-    real: 0.5,
   },
   /**
    * `strain`: how much a lip may stretch when the ball snaps in, printed standing (it bends across the layers) and lying. A guide for
@@ -1342,19 +1329,16 @@ export const ballDefaults = {
    * yields at 5.1 % along and 2.5 % across the layers (Prusament PETG, as far as its data sheet could be read). Across for PLA, and both
    * for PLA Tough+, are our own guesses.
    * `roomMm`: the socket is this much wider than the ball, on each side. Makers print 0 to 0.1 mm of room and find more than 0.1 loose;
-   * what a printer adds or takes is not known before the test piece is printed. `bendMPa`, `breakMPa`: bending modulus and tensile
-   * strength across the layers, and `alongMPa` along them (Bambu Lab data sheets of PLA Basic, PLA Tough+ V3.0 and PETG HF V1.0; the
-   * last two only as quoted by a search engine). `rub`: friction of printed parts on each other, the middle of 0.12 to 0.38 (PLA) and
-   * 0.13 to 0.21 (PETG) as measured on slopes; PLA Tough+ as PLA. `gPerCm3`: density.
+   * what a printer adds or takes is not known before the test piece is printed.
    */
   filaments: {
-    'PLA': { strain: { standing: 0.017, lying: 0.02 }, roomMm: 0.05, bendMPa: 2370, breakMPa: 35, alongMPa: 39, rub: 0.25, gPerCm3: 1.24 },
-    'PLA Tough+': { strain: { standing: 0.02, lying: 0.024 }, roomMm: 0.05, bendMPa: 2066, breakMPa: 20.9, alongMPa: 34.9, rub: 0.25, gPerCm3: 1.24 },
-    'PETG': { strain: { standing: 0.0175, lying: 0.035 }, roomMm: 0.05, bendMPa: 1810, breakMPa: 23, alongMPa: 34, rub: 0.17, gPerCm3: 1.27 },
+    'PLA': { strain: { standing: 0.017, lying: 0.02 }, roomMm: 0.05 },
+    'PLA Tough+': { strain: { standing: 0.02, lying: 0.024 }, roomMm: 0.05 },
+    'PETG': { strain: { standing: 0.0175, lying: 0.035 }, roomMm: 0.05 },
   },
   /**
-   * The test piece: a socket for each room between ball and socket, in one row for each undercut (how far the lips reach in over the
-   * ball when it is in, on each side), and two balls: the one it needs and one spare.
+   * The test piece: one socket for each room between ball and socket, on each side, and one ball. As large as the balls that the
+   * arms of figures about 12 cm high turned out to have room for.
    */
-  test: { ballMm: 8, roomsMm: [0, 0.05, 0.1, 0.15], undercutsMm: [0.1, 0.2] },
+  test: { ballMm: 10, roomsMm: [0, 0.05, 0.1] },
 } as const;

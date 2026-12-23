@@ -14,7 +14,7 @@ import type { Manifold, Mat4 } from 'manifold-3d';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
 import { withSolids, type Engine } from './engine';
-import { pegMesh, type Peg, type PegOverride, type PegSizes } from './pegs';
+import type { PegOverride } from './pegs';
 import { volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -50,35 +50,25 @@ export interface BallSizes {
   flat: number;
   nearMm: number;
   crumbMm3: number;
-  pin: { widthsMm: readonly number[]; deep: number; flat: number };
-  leastPushN: number;
-  keeps: number;
-  real: number;
 }
 export interface BallFilament {
   /** How much a lip may stretch, printed standing (bent across the layers) and lying. */
   strain: { standing: number; lying: number };
   /** The socket is this much wider than the ball, on each side. */
   roomMm: number;
-  bendMPa: number;
-  breakMPa: number;
-  alongMPa: number;
-  rub: number;
-  gPerCm3: number;
 }
 /**
  * What is asked for one joint; what is missing is chosen. `ballMm`: the ball, across; missing: the largest common one with which
  * the joint can tip, or else the largest that fits. `turnDeg`: how far it should tip to every side at most. `socket`: the part
- * that gets the socket; missing: the thicker one where it fits. `ball`: 'whole' with its part, or a 'pin', a part of its own on a
- * square peg; missing: the stronger of the two. `openMm`: how wide the seam may be opened to make room for tipping, which shows as
- * a gap round the joint; missing: `grooveMm` of the sizes, which is hardly seen.
+ * that gets the socket; missing: the thicker one where it fits. `openMm`: how wide the seam may be opened to make room for tipping,
+ * which shows as a gap round the joint; missing: `grooveMm` of the sizes, which is hardly seen.
  */
-export interface BallAsk { ballMm?: number; turnDeg?: number; socket?: number; ball?: 'whole' | 'pin'; openMm?: number }
+export interface BallAsk { ballMm?: number; turnDeg?: number; socket?: number; openMm?: number }
 /**
  * `filament` by part. `keepOff`: spaces that stay as they are, such as pockets for magnets and the holes of pegs. `up`: which way a
- * part is printed, where that is known. `pegs`: the sizes of the pegs, for a ball on a pin; missing: no pins.
+ * part is printed, where that is known.
  */
-export interface BallOptions { filament: (part: number) => BallFilament; keepOff?: readonly TriMesh[]; up?: (part: number) => Vec3 | undefined; pegs?: PegSizes }
+export interface BallOptions { filament: (part: number) => BallFilament; keepOff?: readonly TriMesh[]; up?: (part: number) => Vec3 | undefined }
 /**
  * Why no ball: the parts do not meet in a cut face, or not in a flat enough one; a third part lies where the socket or the neck would
  * go; the face is too small; a part is too thin beside or behind the socket, or for the neck; the hole of another connector is in the
@@ -88,10 +78,8 @@ export type NoBall = 'apart' | 'not-flat' | 'three-parts' | 'small-face' | 'thin
 /**
  * How the lips of a socket bend. `gripDeg`: how far they reach round the ball, past its widest place. `undercutMm`: how far they
  * reach in over the ball, on each side, which is how far each has to bend out. `strain`: the greatest stretch in a lip then.
- * ESTIMATES: `snapN`, the push that snaps the ball in or out, and `stiffNPerMm`, how hard all lips together press for each
- * millimetre the socket is tighter than the ball.
  */
-export interface BallLip { gripDeg: number; undercutMm: number; strain: number; snapN: number; stiffNPerMm: number }
+export interface BallLip { gripDeg: number; undercutMm: number; strain: number }
 /** How far the part that is turned tips towards `way`. */
 export interface BallTurn { way: Vec3; deg: number }
 export interface BallJoint {
@@ -118,16 +106,12 @@ export interface BallJoint {
   turnDeg: number;
   turns: BallTurn[];
   twistDeg: [number, number];
-  /** How wide the seam was opened outside, on average all round it. */
+  /** How wide the seam is open outside at its widest place, measured on the finished parts. */
   grooveMm: number;
   neckMm: number;
-  /** The push at the far end of the part that would break the neck: printed upright, and lying. ESTIMATES. */
-  neckN: { upright: number; lying: number };
-  made: 'whole' | 'pin' | null;
-  /** The ball as a loose part, where it sits, and which of its sides lies on the plate. */
-  pin?: { mesh: TriMesh; down: Vec3; widthMm: number };
+  made: boolean;
+  /** How to print the two, in plain words. */
   printing: string[];
-  hold: string;
   /** What the joint takes up, for `keepOff` of the next ones. */
   spaces: TriMesh[];
 }
@@ -154,8 +138,8 @@ const TIP_MM = 0.2, ROOT_MM = 2, LONG = 2.5;
 const LYING_DEG = 45;
 /** Joints of less than this only meet along an edge. */
 const LEAST_MM2 = 3;
-/** Skin is looked at in pieces of this size. */
-const PIECE_MM = 0.8;
+/** Skin is looked at in pieces of this size. What is left of it thinner than a line of the nozzle is not printed, and counts as gone. */
+const PIECE_MM = 0.8, LINE_MM = 0.4;
 const FLAT = Math.SQRT2 - 1, RAD = Math.PI / 180;
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -185,10 +169,10 @@ const common = (a: Manifold, b: Manifold): number => { const m = a.intersect(b),
  * along its length, bent by a force at its tip: y = F / E · ∫ a² / I dz, and the strain at a section is F · a · c / (E · I), with a
  * the distance from the tip, I the second moment of the section and c the distance of its furthest fibre from its middle line. For a
  * section that stays the same this is the guide's y = 0.67 · strain · length² / thickness. The section here is a piece of a ring,
- * thicker where the hollow gets narrower, so the sum is taken in steps: `stretch` is the greatest strain and `push` the force at
- * the tip, both for 1 mm at the tip.
+ * thicker where the hollow gets narrower, so the sum is taken in steps: the result is the greatest strain for
+ * 1 mm at the tip. The force, and with it E, drops out.
  */
-function lipBeam(R: number, deg: number, deep: number, bendMPa: number, { lipMm, slots, slotMm }: BallSizes): { stretch: number; push: number } {
+function lipBeam(R: number, deg: number, deep: number, { lipMm, slots, slotMm }: BallSizes): number {
   const top = R * Math.sin(deg * RAD), long = top + deep, steps = 120;
   let give = 0, most = 0;
   for (let i = 0; i < steps; i++) {
@@ -198,29 +182,15 @@ function lipBeam(R: number, deg: number, deep: number, bendMPa: number, { lipMm,
     give += (arm * arm * long) / steps / stiff;
     most = Math.max(most, (arm * edge) / stiff);
   }
-  return { stretch: most / give, push: bendMPa / give };
+  return most / give;
 }
-/**
- * How far the lips may close over a ball: as far as they still bend out over it within what the filament stretches (`strain`), or
- * to `undercutMm` on each side where that is given.
- */
-export function ballLip(ballMm: number, f: Pick<BallFilament, 'strain' | 'roomMm' | 'bendMPa' | 'rub'>, sizes: BallSizes, lying = false, undercutMm?: number): BallLip {
-  const r = ballMm / 2, R = r + f.roomMm, most = lying ? f.strain.lying : f.strain.standing, deep = sizes.slotDeep * r;
-  const out = (deg: number): number => Math.max(0, r - R * Math.cos(deg * RAD)), at = (deg: number) => lipBeam(R, deg, deep, f.bendMPa, sizes);
-  let lo = 0, hi = undercutMm === undefined ? sizes.mostGripDeg : 45;
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    if (undercutMm === undefined ? at(mid).stretch * out(mid) <= most : out(mid) <= undercutMm) lo = mid;
-    else hi = mid;
-  }
-  const { stretch, push } = at(lo), slope = Math.atan(f.rub);
-  // Pushed in or pulled out, the ball presses the lips apart with an ever flatter side: the hardest moment lies between the first touch and its widest place.
-  let snapN = 0;
-  for (let i = 0; i <= 20; i++) {
-    const deg = (lo * i) / 20;
-    snapN = Math.max(snapN, sizes.slots * push * Math.max(0, r * Math.cos(deg * RAD) - R * Math.cos(lo * RAD)) * Math.tan(deg * RAD + slope));
-  }
-  return { gripDeg: lo, undercutMm: out(lo), strain: stretch * out(lo), snapN, stiffNPerMm: sizes.slots * push };
+/** How far the lips may close over a ball: as far as they still bend out over it within what the filament stretches (`strain`). */
+export function ballLip(ballMm: number, f: BallFilament, sizes: BallSizes, lying = false): BallLip {
+  const r = ballMm / 2, R = r + f.roomMm, most = lying ? f.strain.lying : f.strain.standing;
+  const out = (deg: number): number => Math.max(0, r - R * Math.cos(deg * RAD)), strain = (deg: number): number => lipBeam(R, deg, sizes.slotDeep * r, sizes) * out(deg);
+  let lo = 0, hi = sizes.mostGripDeg;
+  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (strain(mid) <= most) lo = mid; else hi = mid; }
+  return { gripDeg: lo, undercutMm: out(lo), strain: strain(lo) };
 }
 
 /* The shapes, with the middle of the ball at 0 and the way out of the socket up. */
@@ -339,7 +309,6 @@ const sizeOf = (l: readonly (readonly [number, number])[]): number => l.reduce((
 
 /* The joint, measured. */
 
-/** Where two parts were one: seen from the one of them whose cut face it is all of (the limb). */
 /**
  * Whether a place on a part lies against a face of another part. Only such faces are faces of a joint. A model can carry triangles
  * that are marked as made by a cut and lie against nothing: an empty pocket, or skin that an earlier clean-up made anew. Those
@@ -355,7 +324,8 @@ function against(parts: readonly Local[], trees: (i: number) => TriTree, nearMm:
   };
   return (part, m, only) => (only !== undefined ? touches(only, m) : parts.some((_, i) => i !== part && touches(i, m)));
 }
-interface Seam { limb: number; other: number; /** Out of the limb into the other. */ way: Vec3; centre: Vec3; /** The cut faces of the limb there, as corners. */ faces: Vec3[][]; points: Vec3[]; lengthMm: number }
+/** Where two parts were one: seen from the one of them whose cut face it is all of (the limb). */
+interface Seam { limb: number; other: number; /** Out of the limb into the other. */ way: Vec3; centre: Vec3; /** The cut faces of the limb there, as corners. */ faces: Vec3[][]; /** Its edge, as lines and as places along them. */ edge: [Vec3, Vec3][]; points: Vec3[] }
 function seamOf(parts: readonly Local[], a: number, b: number, trees: (i: number) => TriTree, nearMm: number): Seam | null {
   const lies = against(parts, trees, nearMm);
   const seen = [[a, b], [b, a]].map(([limb, other]): (Seam & { area: number }) | null => {
@@ -378,17 +348,18 @@ function seamOf(parts: readonly Local[], a: number, b: number, trees: (i: number
     for (const [u, v, w] of faces as [Vec3, Vec3, Vec3][]) { const n = cross(along(v, u, -1), along(w, u, -1)); area += Math.hypot(...n) / 2; sum = along(sum, n, 0.5); }
     if (area < LEAST_MM2) return null;
     // Its edge: where these faces end.
-    const points: Vec3[] = [];
+    const points: Vec3[] = [], edge: [Vec3, Vec3][] = [];
     let lengthMm = 0, centre: Vec3 = [0, 0, 0];
     for (const t of mine) for (let k = 0; k < 3; k++) {
       const i = x[3 * t + k]!, j = x[3 * t + ((k + 1) % 3)]!;
       if (edges.get(key(i, j))!.filter((n) => mine.has(n)).length > 1) continue;
       const u = corner(p, i), v = corner(p, j), l = Math.hypot(...along(u, v, -1)), n = Math.max(1, Math.ceil(2 * l));
       for (let m = 0; m < n; m++) points.push(along(u, along(v, u, -1), (m + 0.5) / n));
+      edge.push([u, v]);
       lengthMm += l;
       centre = along(centre, along(u, v, 1), l / 2);
     }
-    return points.length ? { limb: limb!, other: other!, way: unit(sum), centre: [centre[0] / lengthMm, centre[1] / lengthMm, centre[2] / lengthMm], faces, points, lengthMm, area } : null;
+    return points.length ? { limb: limb!, other: other!, way: unit(sum), centre: [centre[0] / lengthMm, centre[1] / lengthMm, centre[2] / lengthMm], faces, edge, points, area } : null;
   }).filter((s) => s !== null);
   // About the same face on both: the smaller part is the one that turns.
   const size = (s: Seam): number => Math.abs(volume(parts[s.limb]!));
@@ -642,7 +613,7 @@ export function connectWithBall(engine: Engine, given: readonly Local[], sizes: 
 /** The choices by hand for `pegParts` afterwards: no pegs where there is a ball joint. */
 export const ballOver = (joints: readonly BallJoint[], or?: (a: number, b: number) => PegOverride | undefined) => (a: number, b: number): PegOverride | undefined => (joints.some((j) => j.made && j.parts.includes(a) && j.parts.includes(b)) ? { mode: 'off' } : or?.(a, b));
 
-interface Spot { at: Vec3; normal: Vec3; area: number; /** From the seam, up to what was asked; further off it counts as that far. */ far: number }
+interface Spot { at: Vec3; normal: Vec3; /** From the seam, up to what was asked; further off it counts as that far. */ far: number }
 /**
  * The skin of a part in a round column along the joint, in small pieces, each with how far it is from the seam, up to `most`. Cut faces
  * that lie against nothing are skin as well; they are looked at in pieces twice as wide, for most of them lie against another part.
@@ -664,11 +635,11 @@ function skinNear({ positions: p, indices: x, source }: Local, frame: Frame, rad
   source.forEach((s, t) => {
     const [a, b, c] = [0, 1, 2].map((k) => corner(p, x[3 * t + k]!)) as [Vec3, Vec3, Vec3];
     if ([0, 1, 2].some((k) => Math.min(a[k]!, b[k]!, c[k]!) > frame.at[k]! + far || Math.max(a[k]!, b[k]!, c[k]!) < frame.at[k]! - far)) return;
-    const u = along(b, a, -1), v = along(c, a, -1), n = Math.max(1, Math.ceil(Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(...along(u, v, -1))) / (s < 0 ? 2 * PIECE_MM : PIECE_MM))), up = cross(u, v), area = Math.hypot(...up) / 2 / (n * n), normal = unit(up);
-    if (!(area > 0)) return;
+    const u = along(b, a, -1), v = along(c, a, -1), n = Math.max(1, Math.ceil(Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(...along(u, v, -1))) / (s < 0 ? 2 * PIECE_MM : PIECE_MM))), normal = unit(cross(u, v));
+    if (!dot(normal, normal)) return;
     for (let i = 0; i < n; i++) for (let j = 0; j < 2 * (n - i) - 1; j++) {
       const over = j & 1, q = along(along(a, u, (i + (over ? 2 : 1) / 3) / n), v, ((j >> 1) + (over ? 2 : 1) / 3) / n);
-      if (inside(q) && (s >= 0 || !lies(q))) out.push({ at: q, normal, area, far: fromSeam(q) });
+      if (inside(q) && (s >= 0 || !lies(q))) out.push({ at: q, normal, far: fromSeam(q) });
     }
   });
   return out;
@@ -706,13 +677,13 @@ class Hollow {
  * A way to make it that passed its checks on the parts near the seam. `bowl`: the room for turning, out of all parts that stay.
  * `ballTools`, `socketTools`: all that is taken out of the two. `root`: the height of the top of the neck, from the middle of the ball.
  */
-interface Plan { side: Side; ballMm: number; lying: boolean; frame: Frame; shape: Shape; turnDeg: number; out: number; /** Within this of the middle of the ball all the room for turning is there. */ near: number; bowl: Manifold; ballTools: Manifold[]; socketTools: Manifold[]; ballLeft: Manifold; grooveMm: number; root: number }
+interface Plan { side: Side; ballMm: number; lying: boolean; frame: Frame; shape: Shape; turnDeg: number; out: number; /** Within this of the middle of the ball all the room for turning is there. */ near: number; bowl: Manifold; ballTools: Manifold[]; socketTools: Manifold[]; root: number; /** How far from the seam skin of the parts that stay is gone or too thin to print. */ openMm: number }
 
 function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b: number, sizes: BallSizes, ask: BallAsk, options: BallOptions): { parts: readonly Local[]; joint: BallJoint } {
   const M = engine.Manifold, groove = Math.max(0, ask.openMm ?? sizes.grooveMm);
   const none = ({ why, text }: No, ballMm = ask.ballMm ?? 0, largest?: number, at: Vec3 = [0, 0, 0]): { parts: readonly Local[]; joint: BallJoint } => ({
     parts,
-    joint: { parts: [a, b], ball: null, socket: null, moves: null, ballMm, at, way: [0, 0, 1], why, text: text + (largest ? ` The largest common size that fits is ${mm(largest)}.` : ask.ballMm !== undefined && why !== 'apart' && why !== 'not-flat' ? ' None of the common sizes fits.' : ''), ...(largest && { largest }), turnDeg: 0, turns: [], twistDeg: [0, 0], grooveMm: 0, neckMm: 0, neckN: { upright: 0, lying: 0 }, made: null, printing: [], hold: '', spaces: [] },
+    joint: { parts: [a, b], ball: null, socket: null, moves: null, ballMm, at, way: [0, 0, 1], why, text: text + (largest ? ` The largest common size that fits is ${mm(largest)}.` : ask.ballMm !== undefined && why !== 'apart' && why !== 'not-flat' ? ' None of the common sizes fits.' : ''), ...(largest && { largest }), turnDeg: 0, turns: [], twistDeg: [0, 0], grooveMm: 0, neckMm: 0, made: false, printing: [], spaces: [] },
   });
   const trees = lazily((i: number) => cutTree(parts[i]!)), found = sidesOf(parts, a, b, sizes, options, Math.max(ask.ballMm ?? 0, ...sizes.ballsMm), trees);
   if (isNo(found)) return none(found);
@@ -782,18 +753,17 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
 
     // What shows of it: skin that is gone, and skin with too little left behind it. Away from the seam there must be neither.
     const rest = limbHasBall ? side.socket : side.ball, restIs = limbHasBall ? 'socket' : 'ball', thin: No = { why: restIs === 'socket' ? 'thin-behind' : 'thin-ball', text: `The part the other one turns on is too thin for ${name} to tip ${turnDeg}°: the room for turning would come through its skin.` };
-    // By the seam both only widen it, and are counted; away from it there must be neither.
-    let shown = 0;
+    let openMm = 0;
     for (const i of still) {
       const spots = skin(i), gone = hollow.holds(spots);
       for (let k = 0; k < spots.length; k++) {
-        const s = spots[k]!, by = s.far <= groove + 1;
+        const s = spots[k]!;
         if (!gone[k] && !(s.far > 0.4 && hollow.behind(s, leastMm))) continue;
-        if (!by) return i === rest ? thin : { why: 'three-parts', text: `${THIRD.slice(0, -1)}: the room for turning would ${gone[k] ? 'come through its skin' : 'leave its skin too thin'}.` };
-        shown += s.area;
+        // By the seam it only widens it, which is measured in the end. Never wider than was asked.
+        if (s.far > groove + 0.1) return i === rest ? thin : { why: 'three-parts', text: `${THIRD.slice(0, -1)}: the room for turning would ${gone[k] ? 'come through its skin' : 'leave its skin too thin'}.` };
+        if (gone[k] || hollow.behind(s, LINE_MM)) openMm = Math.max(openMm, s.far);
       }
     }
-    const grooveMm = shown / seam.lengthMm;
     // The two parts themselves, and what their own hollows leave of their skin.
     const hollows: [number, Manifold[], number, No][] = [
       [side.ball, [cupRoom], rimMm - 0.1, { why: 'thin-ball', text: `The part with the ball is too thin for ${name}: the hollow that the socket needs in its face would come through its skin.` }],
@@ -811,7 +781,7 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
     if (common(foot, socketLeft) < 0.99 * foot.volume()) return { why: 'thin-behind', text: `The part with the socket is too thin for ${name}: under the room for turning there is nothing left for the socket to stand on.` };
     const root = rootOf(engine, own, crop(side.ball), ballLeft, frame, shape, sizes);
     if (root === null) return { why: 'thin-ball', text: `The part with the ball is too thin for ${name}: its neck finds no hold behind the hollow it needs to turn.` };
-    return { side, ballMm, lying, frame, shape, turnDeg, out: place.out, near: farOf(...(seenFrom(from, frame.at).slice(0, 2) as [number, number])) - Math.abs(seenFrom(from, frame.at)[2]) - 0.5, bowl, ballTools, socketTools, ballLeft, grooveMm, root };
+    return { side, ballMm, lying, frame, shape, turnDeg, out: place.out, near: farOf(...(seenFrom(from, frame.at).slice(0, 2) as [number, number])) - Math.abs(seenFrom(from, frame.at)[2]) - 0.5, bowl, ballTools, socketTools, root, openMm };
   };
   /**
    * The furthest it can tip, for one size on one side. More room for tipping takes more out of the parts, so what fails at one angle
@@ -850,7 +820,7 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
       if (isNo(plan)) { say(plan, ballMm); if (!spins) return none(BLUNT, ask.ballMm, undefined, seam.centre); continue; }
       // A smaller ball than was asked for is not made: it is named.
       if (ask.ballMm !== undefined && ballMm !== ask.ballMm) return none(no!, ask.ballMm, ballMm, seam.centre);
-      const done = finish(engine, own, parts, bodies, whole, plan, seam, riders, still, sizes, ask, options, [a, b]);
+      const done = finish(engine, own, parts, bodies, whole, plan, seam, riders, still, sizes, options, [a, b]);
       if (!isNo(done)) return done;
       say(done, ballMm);
     }
@@ -895,20 +865,36 @@ function rootOf(engine: Engine, own: Own, whole: Manifold, left: Manifold, frame
 }
 const farFrom = ({ positions: p }: TriMesh, at: Vec3): number => { let most = 0; for (let i = 0; i < p.length; i += 3) most = Math.max(most, (p[i]! - at[0]) ** 2 + (p[i + 1]! - at[1]) ** 2 + (p[i + 2]! - at[2]) ** 2); return Math.sqrt(most); };
 
+/** The lines between skin and cut faces. */
+function bordersOf({ positions, indices, source }: Local): [Vec3, Vec3][] {
+  const skin = new Set<number>(), out: [Vec3, Vec3][] = [], each = (cut: boolean, at: (i: number, j: number) => void): void => source.forEach((s, t) => { if (s < 0 === cut) for (let k = 0; k < 3; k++) at(indices[3 * t + k]!, indices[3 * t + ((k + 1) % 3)]!); });
+  each(false, (i, j) => { skin.add(i * 0x4000000 + j); });
+  each(true, (i, j) => { if (skin.has(j * 0x4000000 + i)) out.push([corner(positions, i), corner(positions, j)]); });
+  return out;
+}
+/** How far the skin of a part now ends from the seam at most: borders that were there before, of other seams, do not count. */
+function openedBy(before: Local, after: Local, { edge }: Seam): number {
+  const key = (p: Vec3): string => p.map((v) => v.toFixed(3)).join(), had = new Set(bordersOf(before).flat().map(key));
+  let most = 0;
+  for (const [p] of bordersOf(after)) {
+    if (had.has(key(p))) continue;
+    let least = Infinity;
+    for (const [u, v] of edge) { const d = along(v, u, -1), f = Math.max(0, Math.min(1, dot(along(p, u, -1), d) / (dot(d, d) || 1))); least = Math.min(least, Math.hypot(...along(along(u, d, f), p, -1))); }
+    most = Math.max(most, least);
+  }
+  return most;
+}
+
 /** Makes the joint in the whole parts, checks them, and measures how far it turns. */
-function finish(engine: Engine, own: Own, parts: readonly Local[], bodies: (i: number) => ReturnType<typeof prepare>, whole: (i: number) => Manifold, plan: Plan, seam: Seam, riders: readonly number[], still: readonly number[], sizes: BallSizes, ask: BallAsk, options: BallOptions, pair: [number, number]): { parts: Local[]; joint: BallJoint } | No {
-  const M = engine.Manifold, { side: { ball, socket }, ballMm, frame, shape, turnDeg, bowl, root } = plan, { limb } = seam, at = placed(frame), fb = options.filament(ball), up = options.up?.(socket);
-  // What a push at the far end of the part does to the neck.
-  const far = farFrom(parts[limb]!, frame.at), bends = (Math.PI * shape.neck ** 3) / 4, neckN = { upright: (sizes.real * fb.breakMPa * bends) / far, lying: (sizes.real * fb.alongMPa * bends) / far };
-  const pin = ask.ball === 'whole' || !options.pegs || (!ask.ball && neckN.upright >= sizes.leastPushN) ? null : pinFor(engine, own, plan, sizes, options.pegs);
-  if (ask.ball === 'pin' && !pin) return { why: 'thin-ball', text: options.pegs ? `The part with the ball has no room for the square peg of a loose ball of ${mm(ballMm)}.` : 'A loose ball needs the sizes of the pegs.' };
-  const cup = own(cupSolid(engine, own, shape, sizes, sizes.wallMm).transform(at)), neck = pin ? null : own(own(ballSolid(engine, shape.r, shape.neck, root)).transform(at));
+function finish(engine: Engine, own: Own, parts: readonly Local[], bodies: (i: number) => ReturnType<typeof prepare>, whole: (i: number) => Manifold, plan: Plan, seam: Seam, riders: readonly number[], still: readonly number[], sizes: BallSizes, options: BallOptions, pair: [number, number]): { parts: Local[]; joint: BallJoint } | No {
+  const M = engine.Manifold, { side: { ball, socket }, ballMm, frame, shape, turnDeg, bowl, root } = plan, { limb } = seam, at = placed(frame);
+  const cup = own(cupSolid(engine, own, shape, sizes, sizes.wallMm).transform(at)), neck = own(own(ballSolid(engine, shape.r, shape.neck, root)).transform(at));
   const near = (p: TriMesh, s: Manifold): boolean => { const q = boxOf(p), { min, max } = s.boundingBox(); return [0, 1, 2].every((k) => q[k]! <= max[k]! && min[k]! <= q[k + 3]!); };
   // Where the neck and the foot of the cup stand: the body of a part that they are joined to.
   const holds = { ball: own(own(roundSolid(engine, shape.neck, root - ROOT_MM, root)).transform(at)), socket: own(own(roundSolid(engine, shape.outer, -shape.deep - sizes.wallMm, -shape.deep)).transform(at)) };
   const solids = new Map<number, Manifold[]>(), made: Local[] = [];
   for (let i = 0; i < parts.length; i++) {
-    const part = parts[i]!, take = i === ball ? [...plan.ballTools, ...(pin ? [own(pin.hole.transform(at))] : [])] : i === socket ? plan.socketTools : still.includes(i) ? [bowl] : [], add = i === ball ? neck : i === socket ? cup : null;
+    const part = parts[i]!, take = i === ball ? plan.ballTools : i === socket ? plan.socketTools : still.includes(i) ? [bowl] : [], add = i === ball ? neck : i === socket ? cup : null;
     if (!take.length) { made.push(part); continue; }
     const { bodies: list, originalId } = bodies(i), tool = own(M.union(take)), hold = i === ball ? holds.ball : holds.socket, main = add ? list.map((q, k) => ({ k, v: common(q.solid(), hold) })).sort((x, y) => y.v - x.v)[0]!.k : -1;
     let changed = false;
@@ -968,92 +954,65 @@ function finish(engine: Engine, own: Own, parts: readonly Local[], bodies: (i: n
   const degs = turns.map((q) => q.deg), low = Math.min(...degs), high = Math.max(...degs), spin = Math.min(...twistDeg);
   if (high < sizes.leastTurnDeg && Math.max(...twistDeg) < sizes.leastTurnDeg) return { why: 'no-turn', text: 'A ball joint could not turn here: the two parts are in each other\'s way all round the seam.' };
 
-  const lip = shape.lip, opensUp = !up || plan.lying ? null : dot(frame.w, up) > 0;
+    const widest = (list: readonly number[]): number => Math.max(0, ...list.filter((i) => made[i] !== parts[i]).map((i) => openedBy(parts[i]!, made[i]!, seam))), grooveMm = widest([limb]) + Math.max(plan.openMm, widest(rests));
   const joint: BallJoint = {
-    parts: pair, ball, socket, moves: limb, ballMm, at: frame.at, way: frame.w, why: null, lip, turnDeg, turns, twistDeg, grooveMm: plan.grooveMm, neckMm: 2 * shape.neck, neckN, made: pin ? 'pin' : 'whole',
-    ...(pin && { pin: { mesh: meshOf(own(pin.solid(shape.r).transform(at))), down: back(frame.u), widthMm: pin.widthMm } }),
-    text: `It ${high < 1 ? 'does not tip to the side' : `tips ${low === high ? `${low}°` : `${low}° to ${high}°`} to the side`}, and ${spin >= 180 ? 'turns all the way round' : `turns ${twistDeg[0] === twistDeg[1] ? `${spin}°` : `${twistDeg[0]}° one way and ${twistDeg[1]}° the other`} on the spot`}.${plan.grooveMm > sizes.gapMm + 0.1 ? ` The seam is open by about ${mm(plan.grooveMm)}.` : ''}`,
-    printing: printingOf(plan.lying, opensUp, neckN, pin !== null, sizes),
-    hold: holdText(movers.map((i) => made[i]!), frame.at, lip, shape, fb, options.filament(socket), sizes),
+    parts: pair, ball, socket, moves: limb, ballMm, at: frame.at, way: frame.w, why: null, lip: shape.lip, turnDeg, turns, twistDeg, grooveMm, neckMm: 2 * shape.neck, made: true,
+    text: `It ${high < 1 ? 'does not tip to the side' : `tips ${low === high ? `${low}°` : `${low}° to ${high}°`} to the side`}, and ${spin >= 180 ? 'turns all the way round' : `turns ${twistDeg[0] === twistDeg[1] ? `${spin}°` : `${twistDeg[0]}° one way and ${twistDeg[1]}° the other`} on the spot`}.${grooveMm > sizes.gapMm + 0.1 ? ` The seam is open by up to ${mm(Math.ceil(10 * grooveMm) / 10)}.` : ''}`,
+    printing: printingOf(plan, options),
     spaces: [meshOf(own(own(roundSolid(engine, shape.pit, -shape.deep - 2 * sizes.wallMm, root)).transform(at)))],
   };
   return { parts: made, joint };
 }
 
 /**
- * The ball as a loose part: the ball, its neck, and a square peg that is glued into the part. It is printed lying on a flat side of
- * the peg, so that the layers run along the neck; what of the ball reaches lower than that side is cut flat too. All as seen from the
- * middle of the ball. Null where no peg finds room.
+ * How to print the two. The cup prints with its mouth up or down without support (`cupSolid`). The ball prints without support only
+ * when it stands on its neck: the neck is thick enough for the underside of the ball to rise at 30 degrees at least, and at 40 where
+ * tipping leaves the neck its full thickness.
  */
-function pinFor(engine: Engine, own: Own, { frame, shape, ballLeft }: Plan, sizes: BallSizes, pegs: PegSizes): { solid: (r: number) => Manifold; hole: Manifold; widthMm: number } | null {
-  const M = engine.Manifold, here = own(ballLeft.transform(unplaced(frame))), gap = pegs.gapMm;
-  const square = (widthMm: number, from: number, deep: number): Manifold => {
-    const peg: Peg = { at: [0, 0, from], way: [0, 0, 1], side: [1, 0, 0], widthMm, lengthMm: 2 * deep, roofMm: Math.min(widthMm / 2 - 0.02, deep) }, m = pegMesh(engine, peg, pegs);
-    return own(own(new M(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }))).trimByPlane([0, 0, 1], from - 0.01));
-  };
-  for (const a of sizes.pin.widthsMm) {
-    // The peg is no thinner than the neck, and its flat side cuts no more off the ball than it may.
-    if (a < 2 * shape.neck || a < 2 * sizes.pin.flat * shape.r) continue;
-    const deep = Math.max(3, sizes.pin.deep * a);
-    for (let z = Math.sqrt(shape.r ** 2 - shape.neck ** 2) + 0.5; z < LONG * shape.r + 4; z += 0.5) {
-      const wall = square(a + 2 * gap + 2 * pegs.wallMm, z + 0.02, deep + pegs.endGapMm + gap + pegs.wallMm);
-      if (common(wall, here) < wall.volume() * 0.999) continue;
-      const hole = own(M.union([square(a + 2 * gap, z, deep + pegs.endGapMm + gap), own(roundSolid(engine, shape.neck + gap, 0, z + 0.01))])), peg = square(a, z, deep);
-      const solid = (r: number): Manifold => own(own(M.union([own(ballSolid(engine, r, shape.neck, z + 0.01)), peg])).trimByPlane([1, 0, 0], -a / 2)).decompose().map((s) => own(s)).sort((x, y) => y.volume() - x.volume())[0]!;
-      return { solid, hole, widthMm: a };
-    }
-  }
-  return null;
+function printingOf({ side: { ball, socket }, frame, lying }: Plan, options: BallOptions): string[] {
+  const way = (part: number, out: Vec3): 'up' | 'down' | 'lying' | null => { const up = options.up?.(part); return !up ? null : lyingAt(frame.w, up) ? 'lying' : dot(out, up) > 0 ? 'up' : 'down'; };
+  const opens = lying ? 'lying' : way(socket, frame.w), stands = way(ball, back(frame.w));
+  return [
+    opens === 'lying' ? 'Socket: this part is printed with the socket lying. Its lips are strongest so, but the roof of the hollow is printed over air: clean it and the slots before the ball goes in.'
+      : opens === 'up' ? 'Socket: it is printed with its opening up and needs no support inside. Keep support out of it.'
+        : opens === 'down' ? 'Socket: it is printed with its opening down. Its roof is slanted and needs no support; keep support out of it.'
+          : 'Socket: print this part with the opening of the socket up, or down on the plate: then nothing in it needs support. Lying works too, but less cleanly.',
+    stands === 'up' ? 'Ball: it is printed standing on its neck and needs no support. The neck is weakest so: push the ball in straight.'
+      : stands === 'down' ? 'Ball: it hangs under its part as it is printed, so it needs support under it. Clean the ball well: it has to be smooth to turn.'
+        : stands === 'lying' ? 'Ball: it is printed lying, which makes the neck strong, and needs support under the ball and the neck. Clean the ball well: it has to be smooth to turn.'
+          : 'Ball: with the ball on top it needs no support, but the neck is weakest so. Lying the neck is strong, but the ball and the neck need support.',
+    'Give the part with the ball four walls or more: with two the neck is hollow inside and breaks sooner.',
+  ];
 }
 
-function printingOf(lying: boolean, opensUp: boolean | null, neckN: BallJoint['neckN'], pin: boolean, sizes: BallSizes): string[] {
-  const out: string[] = [];
-  if (lying) out.push('Socket: this part is printed with the socket lying. Its lips are strongest so, but the roof of the hollow is printed over air: clean it and the slots before the ball goes in.');
-  else if (opensUp) out.push('Socket: it is printed with its opening up and needs no support inside. Keep support out of it.');
-  else if (opensUp === false) out.push('Socket: it is printed with its opening down. Its roof is slanted and needs no support; keep support out of it.');
-  else out.push('Socket: print this part with the opening of the socket up, or down on the plate: then nothing in it needs support. Lying works too, but less cleanly.');
-  out.push(pin
-    ? `Ball: a loose part on a square peg. Print it lying on its flat side, so that the layers run along the neck (it breaks at about ${neckN.lying.toFixed(0)} N at the far end of the part; printed upright at about ${neckN.upright.toFixed(0)} N), and glue the peg in.`
-    : `Ball: one piece with its part. Its neck is strongest when it lies; printed upright it breaks at about ${neckN.upright.toFixed(0)} N at the far end of the part.${neckN.upright < sizes.leastPushN ? ' That is little: a loose ball on a peg, printed lying, holds more.' : ''}`);
+/** Which of the seven bars of a figure are drawn: top, upper right, lower right, bottom, lower left, upper left, middle. */
+const BARS: Record<string, string> = { 0: '1111110', 1: '0110000', 2: '1101101', 3: '1111001', 4: '0110011', 5: '1011011', 6: '1011111', 7: '1110000', 8: '1111111', 9: '1111011' };
+/** A number in raised bars, its middle at (x, 0) and its foot on y: figures 3 mm wide and 5 mm high, which a 0.4 mm nozzle prints clearly. */
+function numberSolids(engine: Engine, own: Own, text: string, x: number, y: number, z: number, high: number): Manifold[] {
+  const bar = 0.9, wide = 3, tall = 5, gap = 0.9, mid = (tall - bar) / 2, long = mid + bar, right = wide - bar, step = (c: string): number => (c === '.' ? bar : wide) + gap;
+  const boxes = [[0, tall - bar, wide, bar], [right, mid, bar, long], [right, 0, bar, long], [0, 0, wide, bar], [0, 0, bar, long], [0, mid, bar, long], [0, mid, wide, bar]] as const, out: Manifold[] = [];
+  let at = x - ([...text].reduce((n, c) => n + step(c), 0) - gap) / 2;
+  for (const c of text) {
+    for (const [u, v, w, h] of c === '.' ? [[0, 0, bar, bar]] as const : boxes.filter((_, i) => BARS[c]![i] === '1')) out.push(own(own(engine.Manifold.cube([w, h, high])).translate([at + u, y + v, z])));
+    at += step(c);
+  }
   return out;
 }
 /**
- * ESTIMATE of whether the part stays where it is put: the rubbing in the socket against the weight of the part held out level. With
- * room between ball and socket nothing rubs but what the printer adds, so this says how much tighter the socket would have to be.
+ * A socket for each room between ball and socket, on one thin plate with the room in mm in front of it, and one ball on a foot: to be
+ * printed once for a filament, to find out which room grips. `strain`: how far the lips are bent when the ball goes in.
  */
-function holdText(parts: readonly Local[], at: Vec3, lip: BallLip, { r }: Shape, f: BallFilament, cup: BallFilament, sizes: BallSizes): string {
-  let six = 0;
-  const sum: Vec3 = [0, 0, 0];
-  for (const part of parts) for (let t = 0; t < part.indices.length; t += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => along(corner(part.positions, part.indices[t + k]!), at, -1)) as [Vec3, Vec3, Vec3], v = dot(a, cross(b, c));
-    six += v;
-    for (let k = 0; k < 3; k++) sum[k]! += (v * (a[k]! + b[k]! + c[k]!)) / 4;
-  }
-  // Newton millimetres: the weight of the part times how far its middle is from the ball; and what each 0.01 mm of tightness gives, after months.
-  const needs = ((Math.abs(six) / 6) * 1e-3 * f.gPerCm3 * 9.81e-3 * Math.hypot(...sum)) / (Math.abs(six) || 1), gives = lip.stiffNPerMm * 0.01 * cup.rub * r * sizes.keeps, tight = needs / gives / 100;
-  return `Estimate, not printed: held out level, this part pulls on the joint with ${needs.toFixed(1)} N·mm. A socket that is ${Math.max(0.01, tight).toFixed(2)} mm tighter than the ball all round holds that, also after months; the test piece shows which room gives it. The ball snaps in and out with about ${lip.snapN.toFixed(0)} N.`;
-}
-
-/**
- * Sockets on a thin plate, and two balls on a foot, to find out by printing which room between ball and socket grips: one dot more
- * for each room, and one bar more beside the dots for each undercut. `strain` of each says how far its lips are bent when the ball
- * goes in, for the filament given.
- */
-export function ballTestPiece(engine: Engine, f: BallFilament, test: { ballMm: number; roomsMm: readonly number[]; undercutsMm: readonly number[] }, sizes: BallSizes): { mesh: TriMesh; sockets: { roomMm: number; undercutMm: number; strain: number; at: Vec3 }[] } {
-  const floor = 1.6, r = test.ballMm / 2, wide = 2 * (r + Math.max(...test.roomsMm) + sizes.lipMm) + 3, deep = wide + 3.5, dots = 1.8, raise = 0.5, x = (i: number): number => (i + 0.5) * wide;
+export function ballTestPiece(engine: Engine, f: BallFilament, test: { ballMm: number; roomsMm: readonly number[] }, sizes: BallSizes): { mesh: TriMesh; sockets: { roomMm: number; strain: number; at: Vec3 }[]; /** The middle of the ball. */ ball: Vec3 } {
+  const floor = 1.6, r = test.ballMm / 2, wide = Math.max(15, 2 * (r + Math.max(...test.roomsMm) + sizes.lipMm) + 3), front = 8;
   return withSolids((own) => {
-    const M = engine.Manifold, sockets: { roomMm: number; undercutMm: number; strain: number; at: Vec3 }[] = [], solids: Manifold[] = [own(M.cube([wide * test.roomsMm.length, deep * test.undercutsMm.length, floor]))];
-    test.undercutsMm.forEach((undercutMm, j) => test.roomsMm.forEach((roomMm, i) => {
-      const lip = ballLip(test.ballMm, { ...f, roomMm }, sizes, false, undercutMm), shape = shapeOf(test.ballMm, lip, roomMm, 0, sizes), at: Vec3 = [x(i), j * deep + 3.5 + wide / 2, floor + shape.deep];
-      solids.push(own(cupSolid(engine, own, shape, sizes, 0.5).translate(at)));
-      const y = j * deep + 1.6;
-      for (let d = 0; d <= i; d++) solids.push(own(own(M.cylinder(raise + 0.2, 0.6, 0.6, 24)).translate([x(i) + (d - i / 2) * dots, y, floor - 0.2])));
-      for (let d = 0; d <= j; d++) solids.push(own(own(M.cube([4, 0.8, raise + 0.2], true)).translate([x(i), y + 1.4 + 1.3 * d, floor + raise / 2 - 0.1])));
-      sockets.push({ roomMm, undercutMm, strain: lip.strain, at });
-    }));
-    const plate = own(M.union(solids)), neck = sizes.neck * r, long = 1.6 * r + 6, stick = own(own(own(ballSolid(engine, r, neck, long)).add(own(own(M.cylinder(2, r + 3, r + 3, SIDES)).translate([0, 0, long - 1])))).rotate([180, 0, 0])), step = 2 * r + 9;
-    const balls = [0, 1].map((k) => own(stick.translate([(k + 0.5) * step, -r - 6, long + 1])));
-    const all = [plate, ...balls].map((s): Local => { const m = meshOf(s); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; });
-    return { mesh: concat(all), sockets };
+    const M = engine.Manifold, solids: Manifold[] = [own(M.cube([wide * test.roomsMm.length, front + wide, floor]))];
+    const sockets = test.roomsMm.map((roomMm, i) => {
+      const shape = shapeOf(test.ballMm, ballLip(test.ballMm, { ...f, roomMm }, sizes), roomMm, 0, sizes), at: Vec3 = [(i + 0.5) * wide, front + wide / 2, floor + shape.deep];
+      solids.push(own(cupSolid(engine, own, shape, sizes, 0.5).translate(at)), ...numberSolids(engine, own, roomMm.toFixed(2), at[0], 1.8, floor - 0.2, 0.8));
+      return { roomMm, strain: shape.lip.strain, at };
+    });
+    const foot = 2, long = 1.6 * r + 6, ball: Vec3 = [wide / 2, -r - 6, foot + long - 1], stick = own(own(own(ballSolid(engine, r, sizes.neck * r, long)).rotate([180, 0, 0])).translate(ball)), disc = own(own(M.cylinder(foot, r + 3, r + 3, SIDES)).translate([ball[0], ball[1], 0]));
+    const all = [own(M.union(solids)), own(stick.add(disc))].map((s): Local => { const m = meshOf(s); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; });
+    return { mesh: concat(all), sockets, ball };
   });
 }

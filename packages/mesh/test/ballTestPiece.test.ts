@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ballDefaults } from '@charm-studio/defaults';
-import { ballLip, ballTestPiece, checkMesh, loadEngine, type Engine, type TriMesh } from '../src';
+import { ballLip, ballTestPiece, checkMesh, loadEngine, type Engine, type TriMesh, type Vec3 } from '../src';
 
 const { sizes, filaments, test: piece } = ballDefaults, pla = filaments.PLA;
 let engine: Engine;
@@ -44,7 +44,7 @@ describe('the lips of a socket', () => {
   });
 
   it('have the sizes that were chosen: a changed default shows here', () => {
-    expect(sizes).toMatchObject({ ballsMm: [16, 14, 12, 10, 8, 6], customMm: [6, 30], lipMm: 1.2, wallMm: 1.2, slots: 6, slotMm: 0.8, slotDeep: 1.8, mostGripDeg: 25, leadMm: 0.6, freeMm: 0.8, neck: 0.65, leastNeck: 0.45, rimMm: 0.8, leastMm: 0.6, gapMm: 0.2, turnsDeg: [30, 25, 20, 15, 10, 0], grooveMm: 0.5 });
+    expect(sizes).toMatchObject({ ballsMm: [16, 14, 12, 10, 8, 6], customMm: [6, 30], lipMm: 1.2, wallMm: 1.2, slots: 6, slotMm: 0.8, slotDeep: 1.8, mostGripDeg: 25, leadMm: 0.6, freeMm: 0.8, neck: 0.65, leastNeck: 0.5, rimMm: 0.8, leastMm: 0.6, gapMm: 0.2, turnsDeg: [30, 25, 20, 15, 10, 0], grooveMm: 0.5 });
     expect(Object.fromEntries(Object.entries(filaments).map(([k, f]) => [k, [f.strain.standing, f.strain.lying, f.roomMm]]))).toEqual({ 'PLA': [0.017, 0.02, 0.05], 'PLA Tough+': [0.02, 0.024, 0.05], 'PETG': [0.0175, 0.035, 0.05] });
     const lip = ballLip(10, pla, sizes);
     expect(lip.gripDeg).toBeCloseTo(17.8, 1);
@@ -53,31 +53,35 @@ describe('the lips of a socket', () => {
 });
 
 describe('the test piece', () => {
-  it('has a socket for every room and undercut, and two balls: closed, and flat on the plate', () => {
+  it('has one socket for each of three rooms, and one ball: closed, small, and flat on the plate', () => {
     const { mesh, sockets } = ballTestPiece(engine, pla, piece, sizes);
-    expect(checkMesh(engine, mesh)).toMatchObject({ ready: true, shells: 3 });
-    expect(sockets.map((s) => [s.roomMm, s.undercutMm])).toEqual(piece.undercutsMm.flatMap((u) => piece.roomsMm.map((r) => [r, u])));
+    expect(checkMesh(engine, mesh)).toMatchObject({ ready: true, shells: 2 });
+    expect(sockets.map((s) => s.roomMm)).toEqual([0, 0.05, 0.1]);
     const { min, max } = solidOf(mesh).boundingBox();
     expect(min[2]).toBeCloseTo(0, 5);
-    // Small: it is there to be printed before a figure is.
-    expect(max[0] - min[0]).toBeLessThan(70);
-    expect(max[1] - min[1]).toBeLessThan(70);
+    expect(max[0] - min[0]).toBeLessThan(60);
+    expect(max[1] - min[1]).toBeLessThan(60);
   });
 
-  it('leaves in each socket the room, and lets its lips reach in by the undercut, that its marks stand for', () => {
-    const { mesh, sockets } = ballTestPiece(engine, pla, piece, sizes), solid = solidOf(mesh), r = piece.ballMm / 2, shared = (d: number, at: [number, number, number]): number => solid.intersect(engine.Manifold.sphere(d, 128).translate(at)).volume();
-    for (const { roomMm, undercutMm, strain, at } of sockets) {
+  it('leaves in each socket the room that is written before it, and lets the lips hold the ball', () => {
+    const { mesh, sockets, ball } = ballTestPiece(engine, pla, piece, sizes), solid = solidOf(mesh), r = piece.ballMm / 2, shared = (d: number, at: Vec3): number => solid.intersect(engine.Manifold.sphere(d, 128).translate(at)).volume();
+    for (const { roomMm, strain, at } of sockets) {
       // A ball a little smaller than the hollow is free in it, a little larger is not.
-      expect(shared(r + roomMm - 0.03, at as [number, number, number])).toBeLessThan(1e-6);
-      expect(shared(r + roomMm + 0.04, at as [number, number, number])).toBeGreaterThan(1e-3);
-      // Lifted until its widest place is at the lips, it lies in them by the undercut: narrower by that much, it goes through.
-      const R = r + roomMm, lift = R * Math.sin(Math.acos((r - undercutMm) / R)), up: [number, number, number] = [at[0], at[1], at[2] + lift];
+      expect(shared(r + roomMm - 0.03, at)).toBeLessThan(1e-6);
+      expect(shared(r + roomMm + 0.04, at)).toBeGreaterThan(1e-3);
+      const lip = ballLip(piece.ballMm, { ...pla, roomMm }, sizes), up: Vec3 = [at[0], at[1], at[2] + (r + roomMm) * Math.sin((lip.gripDeg * Math.PI) / 180)];
       expect(shared(r, up)).toBeGreaterThan(0.01);
-      expect(shared(r - undercutMm - 0.03, up)).toBeLessThan(1e-6);
-      expect(strain).toBeGreaterThan(0);
+      expect(shared(r - lip.undercutMm - 0.03, up)).toBeLessThan(1e-6);
+      expect(strain).toBe(lip.strain);
     }
-    // The deeper row bends its lips further.
-    const n = piece.roomsMm.length;
-    for (let i = 0; i < n; i++) expect(sockets[i + n]!.strain).toBeGreaterThan(sockets[i]!.strain);
+    expect(shared(r, ball) / engine.Manifold.sphere(r, 128).volume()).toBeGreaterThan(0.99);
+  });
+
+  it('writes the room in figures that stand out of the plate', () => {
+    const { mesh, sockets } = ballTestPiece(engine, pla, piece, sizes), cut = solidOf(mesh).slice(1.9), at = (x: number, y: number): boolean => !cut.intersect(engine.CrossSection.square([0.2, 0.2], true).translate([x, y])).isEmpty();
+    // 0.05: four signs, 12.6 mm across from the left; the 5 has its upper left bar and not its upper right one, the 0 before it both.
+    const left = sockets[1]!.at[0] - (3 * 3 + 0.9 + 3 * 0.9) / 2, zero = left + 3 + 0.9 + 0.9 + 0.9, five = zero + 3.9;
+    expect([at(zero + 0.45, 5.4), at(zero + 2.55, 5.4), at(five + 0.45, 5.4), at(five + 2.55, 5.4)]).toEqual([true, true, true, false]);
+    expect([at(five + 0.45, 3.2), at(five + 2.55, 3.2), at(zero + 1.5, 4.3), at(five + 1.5, 4.3)]).toEqual([false, true, false, true]);
   });
 });
