@@ -163,6 +163,15 @@ describe('strategies', () => {
     expect(speed.plan.objects[0]!.settings.slice_closing_radius).toBeUndefined();
   });
 
+  it('keeps a fine zone whose whole layers would come out just under what the printer prints, instead of making it coarse', () => {
+    const r = planPrint(cat, makeSetup(a1, 0.4), feats(cookieSet().s.project), 'custom', { structuralLayerMm: 0.16, precisionLayerMm: 0.08 });
+    if (!r.ok) throw new Error(r.error);
+    // 5 mm of cutting edge and 3 mm of picture: 63 and 38 layers would be 0.079 mm, and the printer starts at 0.08.
+    expect(r.plan.objects[1]!.ranges.at(-1)).toMatchObject({ kind: 'cutter-blade', minZ: 12, maxZ: 17, layers: 62 });
+    expect(r.plan.objects[0]!.ranges.at(-1)).toMatchObject({ kind: 'raised-detail', minZ: 4, maxZ: 7, layers: 37 });
+    for (const o of r.plan.objects) for (const x of o.ranges) expect(x.layerHeightMm).toBeGreaterThanOrEqual(0.08 - 1e-6);
+  });
+
   it('custom layer heights are used and checked against the printer', () => {
     const f = feats(cookieSet().s.project);
     const ok = planPrint(cat, A1, f, 'custom', { structuralLayerMm: 0.1, precisionLayerMm: 0.04 });

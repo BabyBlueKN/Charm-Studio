@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { printingDefaults } from '@charm-studio/defaults';
 import { setPartsOf, type CutterNode, type StampNode } from '@charm-studio/document';
 import { useApp } from '../../state/app';
 import { CookieDownload } from './CookieDownload';
@@ -57,8 +58,8 @@ export function SaveExtras() {
   const results = useApp(s => s.results);
   const catalog = usePrinting(s => s.catalog);
   useEffect(() => { void loadCatalog(); }, []);
-  // The filament the export uses when none is chosen (Bambu PLA Basic), so a first estimate shows without a choice.
-  const [product, setProduct] = useState('GFA00');
+  // The filament the export uses when none is chosen (Bambu PLA Tough+), so a first estimate shows without a choice.
+  const [product, setProduct] = useState<string>(printingDefaults.cookieFilament.productId);
   const [price, setPrice] = useState(() => {
     try { return localStorage.getItem(priceKey) ?? ''; } catch { return ''; }
   });

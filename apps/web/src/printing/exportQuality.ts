@@ -6,11 +6,12 @@
  * every cookie part are put on top of the chosen profiles (R23.5 section 4). Files with settings are not
  * sliced or tested by the program, and say so in their name.
  */
-import { splitterDefaults } from '@charm-studio/defaults';
+import { sameSetting } from '@charm-studio/catalog';
+import { handlePrintDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { brimFixed, hasFixedPrintPart, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { FileValues, PartSupport } from '@charm-studio/document';
-import type { PlanResult, Settings } from '@charm-studio/printopt';
+import { printSetting, type PlanResult, type Settings } from '@charm-studio/printopt';
 
 export type ExportQuality = 'shapes' | 'fast' | 'fine' | 'ultra';
 
@@ -53,6 +54,26 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
       objects: plan.plan.objects.map((o) => (COOKIE_ROLES.has(o.role) ? { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS } } : o)),
     },
   };
+}
+
+/**
+ * Handles print by their own recipe whatever the quality of the set (V7.1 "Printing handles"): fine layers for the part that
+ * goes into the stamp, which end on its lugs, ribs and the stamp's back, and normal ones above. `recipe` is a plan with those
+ * layers. `sharing`: parts on a plate with several filaments, where Bambu Studio wants the same layers for every part.
+ */
+export function withHandleRecipe(result: PlanResult, recipe: PlanResult, handles: ReadonlySet<string>, sharing: ReadonlySet<string>): PlanResult {
+  if (!result.ok) return result;
+  if (!recipe.ok) return recipe;
+  const set = result.plan.process.settings, own = recipe.plan.process.settings;
+  // The set may stand on another process than the handles: what that one does otherwise goes on the handle itself.
+  const process = Object.fromEntries(Object.entries(own).filter(([k, v]) => (printSetting(k)?.scope ?? 'print') !== 'print' && !sameSetting(v, set[k])));
+  const objects = result.plan.objects.map((o) => {
+    const handle = handles.has(o.id) && recipe.plan.objects.find((h) => h.id === o.id);
+    if (!handle) return o;
+    if (sharing.has(o.id)) return { ...o, note: o.note ?? 'It prints with the same layers as the other parts, because this plate has more than one filament. On a plate of its own it gets the finer layers made for handles.' };
+    return { ...o, ...handle, settings: { ...o.settings, ...process, ...handle.settings, ...handlePrintDefaults.settings, layer_height: String(handle.layerHeightMm) } };
+  });
+  return { ...result, plan: { ...result.plan, objects } };
 }
 
 const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'brim_ears', full: 'outer_only' };

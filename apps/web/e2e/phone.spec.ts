@@ -87,6 +87,17 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('the phone page names the quality the file is saved with', async ({ page }) => {
+  const remembered = async (q: string) => { await page.evaluate((v) => localStorage.setItem('charm-studio:export-quality', v), q); await page.reload(); };
+  await page.goto('/');
+  await expect(page.getByTestId('phone')).toContainText('has Fine detail print settings');
+  await remembered('fast');
+  await expect(page.getByTestId('phone')).toContainText('has Fast print settings');
+  await remembered('shapes');
+  await expect(page.getByTestId('phone')).toContainText('holds the shapes only, with no print settings');
+  await expect(page.getByRole('button', { name: 'Save shapes', exact: true })).toBeVisible();
+});
+
 test('phone breakpoint and remembered computer layout', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
