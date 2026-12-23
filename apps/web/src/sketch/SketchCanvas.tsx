@@ -4,45 +4,56 @@
  * constraint. Conflicting constraints are refused with a message instead of distorting the sketch.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { featureDefaults, workspaceDefaults } from '@charm-studio/defaults';
 import {
   addConstraint,
   addEntity,
   addRectangle,
+  changeSize,
   closeShapes,
   DIMENSION_KINDS,
+  isRound,
+  letGo,
   measure,
   openLines,
   pointAt,
   removeItems,
+  resizeShape,
   sampleSegment,
-  setDimension,
+  setEntitySize,
+  shapeOf,
+  sketchExtent,
   sketchProfile,
   solveSketch,
+  writtenSize,
   type Constraint,
   type ConstraintKind,
   type SketchData,
   type SketchEntity,
+  type Sized,
   type SolveResult,
 } from '@charm-studio/sketch';
 import { useApp } from '../state/app';
 import type { SolveReply, SolveRequest } from './solve.worker';
 import { NumberField } from '../ui/NumberField';
-import { useLengths } from '../state/units';
+import { toShown, toStored, useLengths } from '../state/units';
+import { evaluateExpression } from '../ui/expr';
 import { snapSketchPoint } from '../state/sketchSnap';
 import { NO_GUIDES, NOTHING_HELD, type SnapGuides } from '../state/snapping';
 import { useWorkspace } from '../state/workspace';
 import { SnapSettings } from '../ui/SnapSettings';
 import { NOTHING_PENDING, type Pending } from './drawingHistory';
-import { describeSketch, freedomWords, RULE_WORDS } from './words';
+import { ShapeSize, SizeField, SizeLabels, besideLine, sizeItems, type Stage } from './SizeOnLine';
+import { clashText, describeSketch, freedomWords, RULE_WORDS } from './words';
 
 type Tool = 'select' | 'line' | 'rect' | 'circle' | 'arc';
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 type NewConstraint = DistributiveOmit<Constraint, 'id'>;
 
 const TOOLS: Array<{ id: Tool; label: string; hint: string }> = [
-  { id: 'select', label: 'Change', hint: 'Drag a point to move it. Click a line or a circle to choose it; hold Shift to choose more.' },
-  { id: 'line', label: 'Line', hint: 'Click to put down corners. Click the first one again to finish. Escape ends the line.' },
+  { id: 'select', label: 'Change', hint: 'Click a line or a circle and type its size. Drag a point to move it. Hold Shift to choose more.' },
+  { id: 'line', label: 'Line', hint: 'Click to put down corners, or type a length and press Enter. Click the first corner again to finish. Escape ends the line.' },
   { id: 'rect', label: 'Box', hint: 'Click one corner, then the opposite one.' },
   { id: 'circle', label: 'Circle', hint: 'Click the middle, then a point on the edge.' },
   { id: 'arc', label: 'Curve', hint: 'Click the middle of the circle the curve belongs to, then where the curve starts, then where it ends. It turns to the left.' },
@@ -66,7 +77,14 @@ export interface SketchCanvasProps {
   testId?: string;
   /** Told when a point drag starts and when its result is committed (save waits for it). */
   onBusy?: (busy: boolean) => void;
+  /** Where Wide and High go; without it they are not offered. */
+  panel?: HTMLElement | null;
 }
+
+/** What went wrong, and the way out of it. */
+interface Message { text: string; go?: { label: string; size: string; run: () => void } }
+/** Largest size that can be typed, mm. */
+const MAX_MM = 10000;
 
 type DragTarget = { point: string; x: number; y: number };
 
@@ -171,7 +189,7 @@ function useDragSolver(onPreview: (s: SketchData) => void, onFinal: (s: SketchDa
   };
 }
 
-export function SketchCanvas({ value, onChange, pending: drawing, onPending, axis = null, testId = 'sketch-canvas', onBusy }: SketchCanvasProps) {
+export function SketchCanvas({ value, onChange, pending: drawing, onPending, axis = null, testId = 'sketch-canvas', onBusy, panel = null }: SketchCanvasProps) {
   const L = useLengths();
   const svgRef = useRef<SVGSVGElement>(null);
   const snapEnabled = useApp((s) => s.project.settings.snapEnabled);
@@ -186,8 +204,33 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   const setPending = (at: string[]) => { if (at.length || drawing.at.length) onPending(at.length ? { tool, at } : NOTHING_PENDING); };
   /** Give a change on, with what is being drawn after it. */
   const change = (s: SketchData, at: string[] = []) => onChange(s, at.length ? { tool, at } : NOTHING_PENDING);
+  /** A closed shape ends the Line tool by itself, so the next click can give a line its size. */
+  const ended = useRef(false);
+  const endLine = () => {
+    ended.current = true;
+    setTool('select');
+  };
+  // Undo of the closing line: drawing goes on from the corner before.
+  useEffect(() => {
+    if (!ended.current || tool !== 'select' || drawing.tool !== 'line' || !drawing.at.length) return;
+    ended.current = false;
+    setTool('line');
+    setSelected([]);
+  }, [drawing, tool]);
   const [hover, setHover] = useState<[number, number] | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setProblem] = useState<Message | null>(null);
+  const setMessage = (text: string | null) => setProblem(text === null ? null : { text });
+  /** What is typed in the size on the drawing; null when nothing is. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const sizeRef = useRef<HTMLInputElement>(null);
+  /** A number begun in any field: leaving the field takes it over, and only then the drawing can be moved. */
+  const typing = useRef(false);
+  /** Counts refused sizes: the field then shows the size that is still there. */
+  const [refused, setRefused] = useState(0);
+  const [even, setEven] = useState(true);
+  const [over, setOver] = useState<string | null>(null);
+  /** The last place the pointer gave, for a length typed in its direction. */
+  const aim = useRef<[number, number] | null>(null);
   const [drag, setDragState] = useState<{ point: string; base: SketchData } | null>(null);
   // Pointer events can arrive before React re-renders (a quick click right after a drag), so the
   // handlers read the drag from a ref, never from a stale render (CI flake 2026-12-15).
@@ -201,6 +244,15 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   };
   useEffect(() => () => { if (dragRef.current) busyCb.current?.(false); }, []);
   const [view, setView] = useState(() => fitView(value));
+  const [area, setArea] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const svg = svgRef.current!, read = () => setArea({ w: svg.clientWidth, h: svg.clientHeight });
+    read();
+    const seen = new ResizeObserver(read);
+    seen.observe(svg);
+    return () => seen.disconnect();
+  }, []);
+  const stage = useMemo<Stage>(() => ({ ...area, cx: view.cx, cy: view.cy, scale: Math.min(area.w / view.span, area.h / (view.span * 0.6)) }), [area, view]);
   // A drag shows the solver's live result without committing every step.
   const [live, setLive] = useState<SketchData | null>(null);
   const s = live ?? value;
@@ -221,11 +273,12 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   // Undo can take away what was chosen; a message is about the drawing it was said of.
   useEffect(() => {
     setSelected((cur) => cur.filter((id) => [value.points, value.entities, value.constraints].some((l) => l.some((x) => x.id === id))));
-    setMessage(null);
+    setProblem(null);
+    setDraft(null);
   }, [value]);
 
   /** Pixels → mm for sizes that should look constant on screen. */
-  const pxMm = () => view.span / Math.max(200, svgRef.current?.clientWidth ?? 600);
+  const pxMm = () => (stage.scale > 0 ? 1 / stage.scale : view.span / 600);
   const toMm = (e: { clientX: number; clientY: number }): [number, number] => {
     const svg = svgRef.current!;
     const pt = svg.createSVGPoint();
@@ -258,6 +311,33 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     return true;
   };
 
+  /** Give the drawing a size. One that does not fit changes nothing, and says what is in the way. */
+  const give = (op: (s: SketchData) => Sized, asked: string, otherwise?: () => string | null) => {
+    const take = (sk: SketchData) => {
+      if (sk !== value && !commit(sk, 'That size')) return;
+      setDraft(null);
+      const e = sketchExtent(sk), w = area.w / 2 / stage.scale, h = area.h / 2 / stage.scale;
+      if (e && (e.min[0] < view.cx - w || e.max[0] > view.cx + w || e.min[1] < view.cy - h || e.max[1] > view.cy + h)) setView(fitView(sk));
+    };
+    const r = op(value);
+    if (r.ok) {
+      setProblem(null);
+      return take(r.sketch);
+    }
+    setDraft(null);
+    setRefused((n) => n + 1);
+    const c = value.constraints.find((k) => k.id === r.clash);
+    const size = c && (c.kind === 'angle' ? `${writtenSize(c)}°` : L.len(writtenSize(c), 2));
+    setProblem({
+      text: clashText(asked, size ?? null, otherwise?.() ?? null),
+      go: c && size ? { label: `Let go of ${size}`, size: c.id, run: () => {
+        const again = op(letGo(value, c.id));
+        if (again.ok) take(again.sketch);
+        svgRef.current?.focus({ preventScroll: true });
+      } } : undefined,
+    });
+  };
+
   const addC = (c: NewConstraint) => {
     if (commit(addConstraint(value, c).sketch, RULE_WORDS[c.kind])) setSelected([]);
   };
@@ -274,10 +354,47 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   };
   const closeShape = () => {
     if (!closing) return;
-    commit(closing.lines.reduce(keepStraight, closing.sketch), 'Close the shape');
+    if (commit(closing.lines.reduce(keepStraight, closing.sketch), 'Close the shape') && tool === 'line') endLine();
     // The button goes away; the keys stay with the drawing.
     svgRef.current?.focus({ preventScroll: true });
   };
+
+  /** Read a typed length, mm; says what is wrong with it otherwise. */
+  const readLength = (text: string, now: number): number | null => {
+    const v = evaluateExpression(text, toShown(now, L.unit));
+    const mm = v === null ? null : toStored(v, L.unit);
+    if (mm !== null && mm >= 0.001 && mm <= MAX_MM) return mm;
+    setMessage(mm === null ? 'Type a number, like 45.' : mm < 0.001 ? 'A size has to be more than 0.' : `A size can be at most ${L.len(MAX_MM)}.`);
+    return null;
+  };
+  /** Put down the next corner of the line at the typed length, in the direction of the pointer. The length is kept. */
+  const putCorner = (text: string, towards: [number, number] | null) => {
+    const a = P.get(pending[pending.length - 1]!), d = a && towards ? Math.hypot(towards[0] - a.x, towards[1] - a.y) : 0;
+    const mm = readLength(text, d);
+    if (mm === null || !a) return;
+    if (!towards || d < 1e-9) return setMessage('Move the pointer to where the line should go, then press Enter.');
+    const end = pointAt(value, a.x + ((towards[0] - a.x) / d) * mm, a.y + ((towards[1] - a.y) / d) * mm, ON_POINT);
+    const l = addEntity(end.sketch, { kind: 'line', a: a.id, b: end.id });
+    const sized = addConstraint(keepStraight(l.sketch, l.id), { kind: 'distance', a: a.id, b: end.id, value: mm }).sketch;
+    setDraft(null);
+    const closes = end.id === pending[0];
+    if (commit(sized, 'Line', closes ? [] : [...pending, end.id]) && closes) endLine();
+  };
+  /** Choose a line or circle to give it its size; its field has the focus. */
+  const choose = (id: string) => {
+    setTool('select');
+    setSelected([id]);
+    setDraft(null);
+    setOver(null);
+    focusSize.current = true;
+  };
+  const focusSize = useRef(false);
+  useEffect(() => {
+    if (!focusSize.current) return;
+    focusSize.current = false;
+    sizeRef.current?.focus({ preventScroll: true });
+    sizeRef.current?.select();
+  });
 
   /** Pick the item under the pointer: a point first, then a line or curve. */
   const hitTest = (m: [number, number]): string | null => {
@@ -297,6 +414,17 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     return best;
   };
 
+  /**
+   * The line or circle whose size a click opens. Also with a drawing tool, as long as nothing is begun:
+   * a shape that starts on a line is rarely wanted. The middle of a curve can lie there, and a line can
+   * start exactly in the middle of another, where the ring shows it.
+   */
+  const lineUnder = (raw: [number, number]): string | null => {
+    if (pending.length || tool === 'arc') return null;
+    const hit = hitTest(raw), e = s.entities.find((x) => x.id === hit);
+    return e && (tool === 'select' || (!e.construction && !(tool === 'line' && guidesRef.current.point))) ? e.id : null;
+  };
+
   const onClick = (e: React.MouseEvent) => {
     if (drag) return;
     const raw = toMm(e);
@@ -304,9 +432,12 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     if (tool === 'select') {
       const hit = hitTest(raw);
       if (!hit) return setSelected([]);
+      if (!e.shiftKey && !P.has(hit)) return choose(hit);
       setSelected((cur) => (e.shiftKey ? (cur.includes(hit) ? cur.filter((x) => x !== hit) : [...cur, hit]) : [hit]));
       return;
     }
+    const line = !e.altKey && lineUnder(raw);
+    if (line) return choose(line);
     if (tool === 'rect') {
       if (!pending.length) {
         // The first corner is only remembered; the rectangle is created on the second click.
@@ -329,11 +460,13 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         change(next, [id]);
         return;
       }
+      if (draft !== null) return putCorner(draft, m);
       if (prev === id) return;
       const l = addEntity(next, { kind: 'line', a: prev, b: id });
       next = keepStraight(l.sketch, l.id);
       // Clicking the first point closes the shape and ends the line.
-      commit(next, 'Line', id === pending[0] ? [] : [...pending, id]);
+      const closes = id === pending[0];
+      if (commit(next, 'Line', closes ? [] : [...pending, id]) && closes) endLine();
       return;
     }
     if (tool === 'circle') {
@@ -366,6 +499,12 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   /** Where a point was pressed, until the pointer really moves: a click only chooses it. */
   const pressed = useRef<{ x: number; y: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
+    setMessage(null);
+    if (tool === 'select' && typing.current) {
+      // The number is taken over first; a drag begun now would bring the old drawing back.
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
     if (tool !== 'select' || e.button !== 0 || dragRef.current || preview.finishing) return;
     const hit = hitTest(toMm(e));
     if (hit && P.has(hit)) {
@@ -380,6 +519,8 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   const onPointerMove = (e: React.PointerEvent) => {
     const g = snapped(e);
     setHover(g);
+    aim.current = g;
+    if (!dragRef.current) setOver(e.altKey ? null : lineUnder(toMm(e)));
     const d = dragRef.current;
     if (!d) return;
     if (pressed.current && Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) < 3) return;
@@ -405,6 +546,61 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     const f = e.deltaY > 0 ? 1.15 : 1 / 1.15;
     setView((v) => ({ span: Math.min(5000, Math.max(1, v.span * f)), cx: m[0] + (v.cx - m[0]) * f, cy: m[1] + (v.cy - m[1]) * f }));
   };
+  const items = useMemo(() => sizeItems(s), [s]);
+  const chosen = tool === 'select' && selected.length === 1 ? (items.find((i) => i.id === selected[0]) ?? null) : null;
+  const from = tool === 'line' && pending.length ? P.get(pending[pending.length - 1]!) : undefined;
+  const towards = from ? (hover ?? (draft !== null ? aim.current : null)) : null;
+  /** The end of the line being drawn: at the pointer, or at the typed length towards it. */
+  const tip = ((): [number, number] | null => {
+    if (!from || !towards) return null;
+    const d = Math.hypot(towards[0] - from.x, towards[1] - from.y);
+    const v = draft === null ? null : evaluateExpression(draft, toShown(d, L.unit));
+    const k = v === null || !(v > 0) || d < 1e-9 ? 1 : Math.min(MAX_MM, toStored(v, L.unit)) / d;
+    return [from.x + (towards[0] - from.x) * k, from.y + (towards[1] - from.y) * k];
+  })();
+  const drawn = from && tip ? { at: besideLine([from.x, from.y], tip), mm: Math.hypot(tip[0] - from.x, tip[1] - from.y) } : null;
+  /** The size that can be typed now. */
+  const target = drawn ? { ...drawn, typed: null, id: null } : chosen;
+  const toDrawing = () => svgRef.current?.focus({ preventScroll: true });
+  /** Take over what was typed in the size on the drawing. */
+  const takeDraft = () => {
+    if (draft === null || !target) return;
+    if (target.id === null) return putCorner(draft, towards);
+    const { id, typed } = target;
+    if (!draft.trim() && typed) return void commit(letGo(value, typed), 'That size');
+    const mm = readLength(draft, target.mm);
+    if (mm === null) setDraft(null);
+    else give((sk) => setEntitySize(sk, id, mm), L.len(mm));
+  };
+  const onSizeKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Tab') return;
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      takeDraft();
+      typing.current = false;
+      toDrawing();
+    } else if (e.key === 'Escape') {
+      typing.current = false;
+      if (draft === null && !drawn) setSelected([]);
+      setDraft(null);
+      toDrawing();
+    } else if (e.key === 'Delete' && draft === null && !drawn) {
+      e.preventDefault();
+      deleteSelected();
+      toDrawing();
+    }
+  };
+  // Leaving the field takes the number over, but a line being drawn waits for its corner. `typing` is
+  // off when Enter or Escape already dealt with it.
+  const onSizeBlur = () => { if (typing.current && !drawn) takeDraft(); };
+  const shape = useMemo(() => {
+    const ids = shapeOf(value, selected);
+    return ids.size ? ids : undefined;
+  }, [value, selected]);
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+  const [onChoose] = useState(() => (id: string) => chooseRef.current(id));
+
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape' && pending.length) {
       e.stopPropagation();
@@ -415,6 +611,10 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length && !(e.target instanceof HTMLInputElement)) {
       e.stopPropagation();
       deleteSelected();
+    } else if (target && /^[0-9.,]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && e.target === svgRef.current) {
+      // The key itself lands in the field, in place of what it shows.
+      sizeRef.current?.focus({ preventScroll: true });
+      sizeRef.current?.select();
     }
   };
   const deleteSelected = () => {
@@ -474,13 +674,10 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   // A dragged point that its constraints keep elsewhere does not line up, whatever the pointer does.
   const held = drag ? P.get(drag.point) : null;
   const linesUp = (axis: 'x' | 'y', at: number | null | undefined) => at !== null && at !== undefined && (!drag || (!!held && Math.abs(held[axis] - at) < 1e-3));
-  const show = hover && (drag || tool !== 'select') ? guides : NO_GUIDES;
+  const show = hover && !over && (drag || tool !== 'select') ? guides : NO_GUIDES;
   const pendingPreview = (() => {
+    if (from && tip) return <line x1={from.x} y1={-from.y} x2={tip[0]} y2={-tip[1]} className="sk-preview" />;
     if (!hover) return null;
-    if (tool === 'line' && pending.length) {
-      const a = P.get(pending[pending.length - 1]!);
-      return a && <line x1={a.x} y1={-a.y} x2={hover[0]} y2={-hover[1]} className="sk-preview" />;
-    }
     if (tool === 'rect' && pending.length) {
       const [x0, y0] = pending[0]!.split(',').map(Number) as [number, number];
       return <rect x={Math.min(x0, hover[0])} y={-Math.max(y0, hover[1])} width={Math.abs(hover[0] - x0)} height={Math.abs(hover[1] - y0)} className="sk-preview" />;
@@ -495,10 +692,11 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   })();
 
   return (
-    <div className="sketch-editor" onKeyDown={onKey}>
+    <div className="sketch-editor" onKeyDown={onKey} onInput={() => { typing.current = true; }} onBlur={() => { typing.current = false; }}
+      onKeyDownCapture={(e) => { if (e.key === 'Enter' && e.target !== sizeRef.current) typing.current = false; }}>
       <div className="sketch-tools" role="toolbar" aria-label="Sketch tools">
         {TOOLS.map((t) => (
-          <button key={t.id} type="button" className={`btn ${tool === t.id ? 'on' : ''}`} aria-pressed={tool === t.id} title={t.hint} data-testid={`sk-tool-${t.id}`} onClick={() => { if (t.id !== tool) setPending([]); setTool(t.id); }}>
+          <button key={t.id} type="button" className={`btn ${tool === t.id ? 'on' : ''}`} aria-pressed={tool === t.id} title={t.hint} data-testid={`sk-tool-${t.id}`} onClick={() => { ended.current = false; if (t.id !== tool) setPending([]); setTool(t.id); setDraft(null); if (t.id !== 'select') setSelected([]); }}>
             {t.label}
           </button>
         ))}
@@ -508,9 +706,10 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         <SnapSettings where="sketch" />
       </div>
       <p className="hint">{TOOLS.find((t) => t.id === tool)!.hint}</p>
+      <div className="sketch-stage">
       <svg
         ref={svgRef}
-        className={`sketch-canvas tool-${tool}`}
+        className={`sketch-canvas tool-${tool} ${over ? 'over-size' : ''}`}
         viewBox={vb}
         preserveAspectRatio="xMidYMid meet"
         tabIndex={0}
@@ -521,7 +720,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => { setHover(null); setOver(null); }}
         onWheel={onWheel}
         onDoubleClick={() => setPending([])}
       >
@@ -532,7 +731,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
             <path key={i} className="sk-fill" fillRule="evenodd" d={[r.outer, ...r.holes].map((l) => l.polygon.map(([x, y], j) => `${j ? 'L' : 'M'}${x},${-y}`).join('') + 'Z').join('')} />
           ))}
           {s.entities.map((e) => {
-            const cls = `sk-ent ${e.construction ? 'construction' : ''} ${selected.includes(e.id) ? 'sel' : ''}`;
+            const cls = `sk-ent ${e.construction ? 'construction' : ''} ${selected.includes(e.id) ? 'sel' : over === e.id ? 'over' : ''}`;
             if (e.kind === 'line') {
               const a = P.get(e.a)!, b = P.get(e.b)!;
               return <line key={e.id} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} className={cls} data-id={e.id} />;
@@ -552,9 +751,20 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
             <circle key={p.id} cx={p.x} cy={-p.y} r={unit * (selected.includes(p.id) ? 5 : 3.5)} className={`sk-pt ${selected.includes(p.id) ? 'sel' : ''} ${pending.includes(p.id) ? 'pending' : !pending.length && loose.has(p.id) ? 'loose' : ''}`} data-id={p.id} />
           ))}
           {show.point && linesUp('x', show.point[0]) && linesUp('y', show.point[1]) && <circle className="art-snap-point" data-testid="sk-snap-point" cx={show.point[0]} cy={-show.point[1]} r={unit * 7} />}
-          {hover && tool !== 'select' && <circle cx={hover[0]} cy={-hover[1]} r={unit * 2.5} className="sk-cursor" />}
+          {hover && !over && tool !== 'select' && <circle cx={(tip ?? hover)[0]} cy={-(tip ?? hover)[1]} r={unit * 2.5} className="sk-cursor" />}
         </g>
       </svg>
+      {area.w > 0 && <SizeLabels items={items} stage={stage} L={L} chosen={chosen?.id ?? null} over={over} clash={message?.go?.size ?? null} through={pending.length > 0 || !!drag} onChoose={onChoose} />}
+      {area.w > 0 && target && !drag && <SizeField key={target.id ?? 'live'} ref={sizeRef} at={target.at} stage={stage} L={L} mm={target.mm} typed={!!target.typed} draft={draft} live={!!drawn} onDraft={setDraft} onKeyDown={onSizeKey} onBlur={onSizeBlur} />}
+      {message && (
+        <div className="alert alert-error sk-message" role="alert" data-testid="sk-message">
+          <span>{message.text}</span>
+          {message.go && <button type="button" className="btn" data-testid="sk-let-go" onClick={message.go.run}>{message.go.label}</button>}
+        </div>
+      )}
+      </div>
+      {panel && createPortal(<ShapeSize key={refused} sketch={s} ids={shape} round={isRound(value, shape)} even={even} onEven={setEven}
+        onSize={(side, mm) => give((sk) => resizeShape(sk, side, mm, even, shape), L.len(mm), () => (!even && resizeShape(value, side, mm, true, shape).ok ? 'With Keep proportions on it does.' : null))} />, panel)}
       {/* As high with the button as without, so nothing moves. */}
       <div className="sketch-state">
         <p className={`sketch-status ${status.tone}`} role="status" data-testid="sk-status">{status.text}</p>
@@ -562,7 +772,6 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       </div>
       {/* Always present, so the canvas never moves under the pointer. */}
       <p className="hint" data-testid="sk-pointer">{hover ? `Pointer: ${L.num(hover[0])}, ${L.len(hover[1])}` : '\u00a0'}</p>
-      {message && <div className="alert alert-error" role="alert" data-testid="sk-message">{message}</div>}
       <details className="disclosure" open={more} onToggle={(e) => { moreOpen = e.currentTarget.open; setMore(e.currentTarget.open); }}>
         <summary data-testid="sk-more">More: exact sizes and rules</summary>
         <p className="hint">With Change, choose a line, a point or a circle first. Then these work on it.</p>
@@ -580,12 +789,13 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
               <span>{RULE_WORDS[c.kind]}</span>
               {DIMENSION_KINDS.has(c.kind) && 'value' in c && (
                 <NumberField
+                  key={refused}
                   label=""
                   value={c.value}
                   unit={c.kind === 'angle' ? 'deg' : 'mm'}
                   min={c.kind === 'distance' || c.kind === 'radius' ? 0.001 : undefined}
                   testId={`sk-dim-${c.id}`}
-                  onCommit={(v) => (commit(setDimension(value, c.id, v), 'That size') ? undefined : 'Does not go with the other sizes and rules')}
+                  onCommit={(v) => give((sk) => changeSize(sk, c.id, v), c.kind === 'angle' ? `${v}°` : L.len(v))}
                 />
               )}
               {solved.redundant.includes(c.id) && <span className="tag" title="The other rules already make it so">not needed</span>}

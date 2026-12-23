@@ -310,6 +310,8 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .tab-row { margin-bottom: 6px; }
 .sketch-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border-strong); }
 .sketch-canvas { width: 100%; height: clamp(240px, calc(86vh - 290px), 560px); border: 1px solid var(--border); border-radius: var(--radius); outline: none; background: var(--canvas); cursor: crosshair; touch-action: none; }
+.sketch-stage { position: relative; }
+.sketch-stage > .sketch-canvas { display: block; }
 .sketch-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .sketch-canvas.tool-select { cursor: default; }
 .sketch-canvas * { vector-effect: non-scaling-stroke; }
@@ -320,6 +322,24 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .sketch-canvas .sk-ent { fill: none; stroke: var(--text); stroke-width: 2px; }
 .sketch-canvas .sk-ent.construction { stroke: var(--text-3); stroke-dasharray: 5 4; }
 .sketch-canvas .sk-ent.sel { stroke: var(--accent); stroke-width: 3px; }
+.sketch-canvas .sk-ent.over { stroke: var(--accent); }
+.sketch-canvas.over-size { cursor: pointer; }
+/* Sizes on the drawing: blue ones were typed and are kept, grey ones are measured. */
+.sk-size, .sk-size-field { position: absolute; transform: translate(-50%, -50%); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; border-radius: var(--radius-sm); }
+.sk-size { height: 22px; padding: 0 6px; border: 1px solid transparent; background: var(--panel); color: var(--text-2); opacity: 0; pointer-events: none; cursor: pointer; }
+.sk-size.over, .sk-size:focus-visible { opacity: 1; border-color: var(--border-strong); }
+.sk-size.typed { opacity: 1; pointer-events: auto; color: var(--accent); font-weight: 600; }
+.sk-size.typed:hover, .sk-size.typed:focus-visible { border-color: var(--accent); }
+.sk-size.clash { border-color: var(--error); color: var(--error-text); background: var(--error-bg); }
+.sk-sizes.through .sk-size { pointer-events: none; }
+.sk-size-field { display: flex; align-items: center; gap: 4px; width: 96px; height: 30px; padding: 0 6px; border: 1px solid var(--border-strong); background: var(--panel); color: var(--text-2); }
+.sk-size-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+.sk-size-field input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: none; outline: none; background: transparent; color: inherit; font: inherit; text-align: right; }
+.app .sk-size-field input:focus-visible { outline: none; border: none; box-shadow: none; }
+.sk-size-field.typed { color: var(--accent); font-weight: 600; }
+.sk-size-field.live { pointer-events: none; }
+.sk-message { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0; }
+.sk-message .btn { flex: none; }
 .sketch-canvas .sk-pt { fill: var(--panel); stroke: var(--text); stroke-width: 1.5px; }
 .sketch-canvas .sk-pt.sel, .sketch-canvas .sk-pt.pending { fill: var(--accent); stroke: var(--accent); }
 .sketch-canvas .sk-preview { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 4 3; }

@@ -50,7 +50,8 @@ interface Work {
 }
 
 const TITLES = { sketch: 'Draw a shape', loft: 'Blend shapes', sweep: 'Follow a path' } as const;
-const textField = (t: EventTarget | null) => t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(t.type);
+/** A field with its own undo. The size on a line has none until something is typed in it. */
+const textField = (t: EventTarget | null) => t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(t.type) && !t.dataset.drawingUndo;
 
 export function SketchDialog() {
   const state = useApp((s) => s.sketchDialog);
@@ -67,6 +68,8 @@ function SketchDialogBody() {
   const cookie = !!state.cookie;
   const [asking, setAsking] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
+  /** The place of Wide and High. A cookie has none: its size is chosen on the next page. */
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A point drag still being solved: saving now would keep the position before it.
   const [moving, setMoving] = useState(false);
@@ -148,7 +151,7 @@ function SketchDialogBody() {
   const escape = () => (asking ? keep() : history.now.pending.at.length ? setHistory((h) => hold(h, { tool: '', at: [] })) : !unsaved && close());
 
   const title = cookie ? 'Draw your cookie' : state.id ? 'Change the drawing' : TITLES[state.kind];
-  const canvas = { pending: history.now.pending, onPending: (p: Pending) => setHistory((h) => hold(h, p)), onBusy: setMoving };
+  const canvas = { pending: history.now.pending, onPending: (p: Pending) => setHistory((h) => hold(h, p)), onBusy: setMoving, panel };
 
   const save = () => {
     const transform = node?.transform ?? workplaneTransform(docStore.project.settings.workplane);
@@ -302,6 +305,7 @@ function SketchDialogBody() {
                 </p>
               </fieldset>
             )}
+            {!cookie && <div ref={setPanel} />}
             {error && <div className="alert alert-error" role="alert" data-testid="sketch-error">{error}</div>}
           </div>
         </div>
