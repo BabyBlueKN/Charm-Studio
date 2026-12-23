@@ -74,11 +74,12 @@ function alike(a: string[], b: string[]): number {
   for (const l of b) { const n = count.get(l) ?? 0; if (n) { both++; count.set(l, n - 1); } }
   return both / Math.max(a.length, b.length, 1);
 }
+const seconds = (t: string) => [['d', 86400], ['h', 3600], ['m', 60], ['s', 1]].reduce((n, [u, f]) => n + Number(new RegExp(`(\\d+)${u}`).exec(t)?.[1] ?? 0) * Number(f), 0);
 /** Names and notes that do not change the print. */
 const NOT_THE_PRINT = /^(different_settings_to_system|inherits_group|filament_ids|filament_settings_id|print_settings_id|printer_settings_id|filename_format|thumbnail_size|.*_notes|filament_colour_type|filament_multi_colour|compatible_.*|print_compatible_printers|upward_compatible_machine|default_.*_profile|filament_vendor)$/;
 
 const only = arg('--only')?.split(','), own = arg('--file');
-const cases = own ? [{ name: basename(own).replace(/\W+/g, '_'), about: own, bytes: new Uint8Array(readFileSync(own)), code: [] as string[], direct: true }] : CASES.filter((c) => !only || only.includes(c.name)).map((c) => ({ ...c, bytes: caseFile(c) }));
+const cases = own ? [{ name: basename(own).replace(/\W+/g, '_'), about: own, bytes: new Uint8Array(readFileSync(own)), code: [] as string[], direct: true, random: false }] : CASES.filter((c) => !only || only.includes(c.name)).map((c) => ({ ...c, bytes: caseFile(c) }));
 let differ = 0;
 const table: string[] = [];
 for (const c of cases) {
@@ -107,10 +108,11 @@ for (const c of cases) {
     if (x.layers.length === y.layers.length && x.layers.join() !== y.layers.join()) found.push(`${at}layer heights differ`);
     if (x.changes.join() !== y.changes.join()) found.push(`${at}filament changes ${x.changes.length} (${x.changes.slice(0, 3).join(', ')}) → ${y.changes.length} (${y.changes.slice(0, 3).join(', ')})`);
     say('pauses at', x.pauses.join(', '), y.pauses.join(', '));
-    say('time', x.time, y.time);
+    // Bambu Studio moves a second or two between two runs of one and the same file.
+    if (Math.abs(seconds(x.time) - seconds(y.time)) > Math.max(2, 0.005 * seconds(x.time))) say('time', x.time, y.time);
     say('printed area (mm)', x.box, y.box);
     say('prints of a part', String(x.parts), String(y.parts));
-    for (const f of new Set([...x.used.keys(), ...y.used.keys()])) { const p = x.used.get(f) ?? 0, q = y.used.get(f) ?? 0; if (Math.abs(p - q) > Math.max(1, 0.002 * p)) found.push(`${at}${f.toLowerCase()} ${p.toFixed(0)} → ${q.toFixed(0)} mm of filament`); }
+    for (const f of new Set([...x.used.keys(), ...y.used.keys()])) { const p = x.used.get(f) ?? 0, q = y.used.get(f) ?? 0; if (Math.abs(p - q) > Math.max(1, (c.random ? 0.05 : 0.002) * p)) found.push(`${at}${f.toLowerCase()} ${p.toFixed(0)} → ${q.toFixed(0)} mm of filament`); }
     for (const key of new Set([...x.config.keys(), ...y.config.keys()])) if (!NOT_THE_PRINT.test(key) && x.config.get(key) !== y.config.get(key)) found.push(`${at}setting ${key}: ${(x.config.get(key) ?? 'none').slice(0, 60)} → ${(y.config.get(key) ?? 'none').slice(0, 60)}`);
     least = Math.min(least, alike(x.lines, y.lines));
   }

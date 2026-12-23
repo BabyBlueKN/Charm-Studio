@@ -66,7 +66,7 @@ check('Bambu Studio saved the project itself', first['3D/3dmodel.model']!.includ
 const { found } = openFile(theirs);
 console.log(JSON.stringify(found.view, (k, v: unknown) => (k === 'text' && typeof v === 'string' && v.length > 200 ? `${v.slice(0, 60)}… (${v.length})` : v), 1));
 check('the start-up code is noticed', found.view.code.some((c) => c.id === 'machine_start_gcode' && c.text.startsWith('; MARK-OF-THE-FILE')) && found.view.code.length === 1, found.view.code.map((c) => c.id).join());
-check('what cannot be used is listed', found.view.left.some((l) => l.label === 'Prime tower brim width'));
+check('nothing is listed as not used', !found.view.left.length, JSON.stringify(found.view.left));
 
 const save = async (code: string[]) => (await planFile(openWithSettings(theirs, code).project)).save();
 const without = studio('used', (await save([])).bytes), withCode = studio('used-with-code', (await save(['machine_start_gcode'])).bytes);
@@ -76,12 +76,10 @@ const code = without['Metadata/plate_1.gcode'] ?? '', cfg = JSON.parse(without['
 check('both plates were sliced', !!code && !!without['Metadata/plate_2.gcode']);
 const inCode = (key: string) => new RegExp(`^; ${key} = (.*)$`, 'm').exec(code)?.[1]?.trim();
 for (const [k, v] of Object.entries(CHANGED)) {
-  if (k === 'prime_tower_brim_width') continue;
   const want = Array.isArray(v) ? v[0]! : v;
   check(`${k} = ${want} in the G-code`, (inCode(k) ?? '').split(',')[0] === want, inCode(k));
   check(`${k} = ${want} in the project`, [cfg[k]].flat()[0] === want, String(cfg[k]));
 }
-check('a setting that is not used stays at the standard', inCode('prime_tower_brim_width') !== '7');
 check('225 °C for filament 1 and 220 °C for filament 2', inCode('nozzle_temperature') === '225,220', inCode('nozzle_temperature'));
 check('the nozzle is heated to 225 °C', /^M10[49] S225/m.test(code));
 const base = /<object id[\s\S]*?value="Base"[\s\S]*?<\/object>/.exec(model)?.[0] ?? '', lid = /<object id[^>]*>\s*<metadata key="name" value="Lid"[\s\S]*?<\/object>/.exec(model)?.[0] ?? '';

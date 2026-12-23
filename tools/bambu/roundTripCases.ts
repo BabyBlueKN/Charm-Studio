@@ -9,7 +9,7 @@ export interface Shape3 { v: Point[]; f: Point[] }
 /** What a triangle is painted with, by its middle. The text is Bambu Studio's own way to write it. */
 type Marks = Partial<Record<'paint_color' | 'paint_supports' | 'paint_seam' | 'paint_fuzzy_skin', (middle: Point, t: number) => string | undefined>>;
 export interface CasePart { name: string; shape: Shape3; kind?: string; settings?: Record<string, string>; marks?: Marks; at?: Point; /** 9 numbers in place of an unturned part. */ turn?: number[] }
-export interface CaseObject { name: string; parts: CasePart[]; settings?: Record<string, string>; copies: { plate: number; x: number; y: number; turn?: number[]; hidden?: true }[]; ranges?: { from: number; to: number; settings: Record<string, string> }[]; profile?: string; ears?: string }
+export interface CaseObject { name: string; parts: CasePart[]; settings?: Record<string, string>; copies: { plate: number; x: number; y: number; z?: number; turn?: number[]; hidden?: true }[]; ranges?: { from: number; to: number; settings: Record<string, string> }[]; profile?: string; ears?: string }
 export interface RoundTripCase {
   name: string;
   /** What it is there to show. */
@@ -24,6 +24,8 @@ export interface RoundTripCase {
   code?: string[];
   /** Bambu Studio's command line cannot save this project so that it can slice it again: the project is used as it was made. */
   direct?: true;
+  /** Bambu Studio draws this at random: the same file sliced twice differs as much. */
+  random?: true;
 }
 
 export const box = (w: number, d: number, h: number): Shape3 => {
@@ -102,7 +104,7 @@ export function caseFile(c: RoundTripCase): Uint8Array {
     config.push(`<object id="${own}">${metadata({ name: o.name, extruder: '1', ...o.settings })}${parts.join('')}</object>`);
     o.copies.forEach((copy, n) => {
       const x = copy.x + (copy.plate % cols) * 256 * 1.2, y = copy.y - Math.floor(copy.plate / cols) * 256 * 1.2;
-      items.push(`<item objectid="${own}" ${uuid(3000 + items.length)} transform="${(copy.turn ?? LEVEL).join(' ')} ${x} ${y} 0" printable="${copy.hidden ? 0 : 1}"/>`);
+      items.push(`<item objectid="${own}" ${uuid(3000 + items.length)} transform="${(copy.turn ?? LEVEL).join(' ')} ${x} ${y} ${copy.z ?? 0}" printable="${copy.hidden ? 0 : 1}"/>`);
       on[copy.plate]!.push(`<model_instance>${metadata({ object_id: String(own), instance_id: String(n) })}</model_instance>`);
     });
     if (o.ranges) ranges.push(`<object id="${k + 1}">${o.ranges.map((r) => `<range min_z="${r.from}" max_z="${r.to}">${Object.entries({ extruder: '0', layer_height: '0.2', ...r.settings }).map(([key, v]) => `<option opt_key="${key}">${v}</option>`).join('')}</range>`).join('')}</object>`);
@@ -150,7 +152,7 @@ export const CASES: RoundTripCase[] = [
     { name: 'Fine', settings: { support_type: 'tree(manual)' }, parts: [{ name: 'Fine', shape: mushroom(), marks: { paint_supports: (m) => (down(m) && m[0] > 0 ? paintText(four(1, 1, 0, 1)) : undefined) } }], copies: [{ plate: 0, x: 110, y: 160 }] },
     { name: 'Kept away', settings: { support_type: 'tree(auto)' }, parts: [{ name: 'Kept away', shape: mushroom(), marks: { paint_supports: (m) => (down(m) && m[0] > 0 ? '8' : undefined) } }], copies: [{ plate: 0, x: 140, y: 60 }] }] },
   { name: 'seam-painted', about: 'the start of each layer, painted', objects: [{ name: 'Vase', parts: [{ name: 'Vase', shape: cylinder(15, 10, 2), marks: { paint_seam: (m) => (m[0] < -12 && m[2] > 0.1 && m[2] < 9.9 ? '4' : m[0] > 12 ? '8' : undefined) } }], copies: middle() }] },
-  { name: 'fuzzy-painted', about: 'rough skin, painted', objects: [{ name: 'Grip', parts: [{ name: 'Grip', shape: cylinder(15, 10, 2), marks: { paint_fuzzy_skin: (m) => (m[1] > 0 && m[2] > 0.1 && m[2] < 9.9 ? '4' : undefined) } }], copies: middle() }] },
+  { name: 'fuzzy-painted', random: true, about: 'rough skin, painted', objects: [{ name: 'Grip', parts: [{ name: 'Grip', shape: cylinder(15, 10, 2), marks: { paint_fuzzy_skin: (m) => (m[1] > 0 && m[2] > 0.1 && m[2] < 9.9 ? '4' : undefined) } }], copies: middle() }] },
   { name: 'helpers', about: 'helper shapes: other settings inside, a hole, supports kept away and asked for', colours: ['#FFFFFF', RED], settings: { enable_support: '1', support_type: 'tree(auto)' }, objects: [
     { name: 'Block', parts: [{ name: 'Block', shape: box(40, 40, 10) }, { name: 'Dense', kind: 'modifier_part', shape: box(16, 16, 10), at: [-8, -8, 0], settings: { sparse_infill_density: '80%', wall_loops: '4' } }, { name: 'Red band', kind: 'modifier_part', shape: box(50, 50, 2), at: [0, 0, 6], settings: { extruder: '2' } }, { name: 'Hole', kind: 'negative_part', shape: cylinder(5, 20), at: [10, 10, -5] }], copies: [{ plate: 0, x: 60, y: 80 }] },
     { name: 'Blocked', parts: [{ name: 'Blocked', shape: mushroom() }, { name: 'No support here', kind: 'support_blocker', shape: box(40, 20, 14), at: [0, 14, 0] }], copies: [{ plate: 0, x: 130, y: 60 }] },
@@ -167,4 +169,19 @@ export const CASES: RoundTripCase[] = [
   { name: 'flushing', about: 'how much is flushed between colours, and where the prime tower stands', colours: ['#FFFFFF', '#000000'], settings: { flush_volumes_matrix: ['0', '150', '600', '0'], flush_multiplier: ['1.4'], prime_tower_width: '45', prime_tower_brim_width: '7', wipe_tower_x: ['20'], wipe_tower_y: ['180'] }, objects: [{ name: 'Two', parts: [{ name: 'Left', shape: box(15, 15, 3), at: [-7.5, 0, 0] }, { name: 'Right', shape: box(15, 15, 3), at: [7.5, 0, 0], settings: { extruder: '2' } }], copies: middle() }] },
   { name: 'two-nozzles', direct: true, about: 'a printer with two nozzles, a filament for each', machine: 'Bambu Lab X2D 0.4 nozzle', process: '0.20mm Standard @BBL X2D', filament: 'Bambu PLA Basic @BBL X2D 0.4 nozzle', colours: ['#FFFFFF', RED], plates: [{ filament_map_mode: 'Manual', filament_maps: '1 2' }], objects: [{ name: 'Two', parts: [{ name: 'Left', shape: box(15, 15, 3), at: [-7.5, 0, 0] }, { name: 'Right', shape: box(15, 15, 3), at: [7.5, 0, 0], settings: { extruder: '2' } }], copies: middle() }] },
   { name: 'not-printed', about: 'one of two objects is turned off for printing', objects: [{ name: 'Ball', parts: [{ name: 'Ball', shape: dome() }], copies: [{ plate: 0, x: 60, y: 60 }, { plate: 0, x: 140, y: 60, hidden: true }] }] },
+  { name: 'together', about: 'two copies of one object with painting, a helper shape, layers that follow the shape, a pause and a change of filament, on the second plate', colours: ['#FFFFFF', RED], settings: { enable_support: '1', support_type: 'normal(manual)' }, plates: [{}, { first_layer_print_sequence: '2 1' }],
+    objects: [
+      { name: 'First', parts: [{ name: 'First', shape: cylinder(10, 3) }], copies: [{ plate: 0, x: 90, y: 90 }] },
+      { name: 'Pair', settings: { wall_loops: '3' }, parts: [
+        { name: 'Pair', shape: mushroom(), marks: { paint_supports: (m) => (down(m) && m[0] > 0 ? '4' : undefined), paint_color: (m, t) => (m[2] > 15.9 && t % 3 === 0 ? paintText(four(2, 0, 2, 0)) : undefined), paint_seam: (m) => (m[0] < -15 ? '4' : undefined) } },
+        { name: 'Dense', kind: 'modifier_part', shape: box(10, 10, 6), at: [0, 0, 1], settings: { sparse_infill_density: '70%' } }],
+        copies: [{ plate: 1, x: 60, y: 60 }, { plate: 1, x: 130, y: 90 }], profile: '0;0.2;0.2;0.2;3;0.2;8;0.12;16;0.12' }],
+    events: plateEvents(2, layer(2.2, 1, 'gcode="M400 U1"'), layer(5, 2, 'gcode="tool_change"').replace('extruder="1" color=""', `extruder="2" color="${RED}"`)) },
+  { name: 'tilted', about: 'objects the file tilts, stretches and mirrors, and one that stands twice, with painting and a helper shape', colours: ['#FFFFFF', RED], settings: { enable_support: '1', support_type: 'tree(auto)' }, objects: ([
+    ['Tilted', [{ plate: 0, x: 60, y: 60, z: 4.8, turn: [1, 0, 0, 0, 0.8, 0.6, 0, -0.6, 0.8] }]],
+    ['Stretched', [{ plate: 0, x: 120, y: 60, turn: [-1.2, 0, 0, 0, 1.1, 0, 0, 0, 1.4] }]],
+    ['Twice', [{ plate: 0, x: 90, y: 120, turn: [0, 1, 0, 1, 0, 0, 0, 0, 1] }, { plate: 0, x: 60, y: 120, turn: [0, -1, 0, 1, 0, 0, 0, 0, 1] }]],
+  ] as const).map(([name, copies]) => ({ name, copies: copies.map((c) => ({ ...c, turn: [...c.turn] })), parts: [
+    { name, shape: box(24, 16, 8), marks: { paint_color: (_: Point, t: number) => (t === 2 ? paintText(four(2, 0, 2, 0)) : t === 9 ? '8' : undefined), paint_supports: (_: Point, t: number) => (t < 2 ? '8' : undefined) } },
+    { name: `Cut of ${name}`, kind: 'negative_part', shape: box(6, 30, 4), at: [0, 0, 6] as Point }] })) },
 ];
