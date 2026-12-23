@@ -1,4 +1,4 @@
-import { bounds, cookieShape, cookieShapeBox, difference, draftProfile, mapRegions, offset, silhouetteCutter, stampBackingFit, thinDough, thinDoughWidth, totalArea, type CookieShape, type Region } from '@charm-studio/contours';
+import { bounds, cookieShape, cookieShapeBox, difference, draftProfile, mapRegions, offset, silhouetteCutter, stampBackingFit, thinDough, simplify, thinDoughWidth, totalArea, type CookieShape, type Region } from '@charm-studio/contours';
 import { drawnOutlineAdvice, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
 import { measureCutter, stampParams } from './stampNodes';
@@ -67,9 +67,12 @@ function trialOf(outline: Region[], handle: boolean | HandleMount, profile?: { h
   const settings = stampSettingsForMount('deboss', handle === true ? 'lock' : handle === false ? 'none' : handle, undefined, handleSizeMm);
   settings.backingClearanceMm = studioDefaults.shapeBackingClearanceMm;
   const flare = draftProfile(settings.detailMm, settings.draftDeg, settings.filletMm, 0.02).at(-1)!.s;
-  const rim = offset(outline, -studioDefaults.borderInsetMm, 0.01);
+  // The heart's points crowd at its notch, a few ten-thousandths of a millimetre apart. Moving an edge
+  // like that inwards leaves steps of hundredths beside the notch, seen as a small tangle at the rim's foot.
+  const edge = simplify(outline, 0.002);
+  const rim = offset(edge, -studioDefaults.borderInsetMm, 0.01);
   const detail = difference(rim, offset(rim, -studioDefaults.borderWidthMm, 0.01));
-  const artwork = { detail, silhouette: offset(outline, -flare, 0.01) };
+  const artwork = { detail, silhouette: offset(edge, -flare, 0.01) };
   const { size, cutter, backing, grown } = boundaries(artwork, settings, { ...defaultCutterSettings(), ...profile });
   return { artwork, size, lip: cutter.lip, wall: difference(cutter.edge, cutter.inner), bore: cutter.inner, backing, grown, mirror: settings.mirror };
 }
