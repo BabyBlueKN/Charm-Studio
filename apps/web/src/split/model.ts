@@ -17,7 +17,7 @@ import { cleanAsk, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, mad
 import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PartsCheckStage, PegShape } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
-import { cleanWords, cutUnits, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
+import { cleanWords, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { LoosePeg } from './assembly';
 import type { SheetInput } from './sheet';
@@ -1755,8 +1755,7 @@ function place(): Promise<void> {
   const { now, pegs, hollow } = get(), me = session, still = (): boolean => me === session && get().now === now && get().pegs === pegs && get().hollow === hollow;
   return (placing = (async () => {
     try {
-      // An eye or a mouth sits in its tapered seat and needs no peg (owner, 2026-12-21).
-      const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => p.clean?.connectors.some((c) => c.kind === 'seat')).map((p) => p.key);
+      const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => holdsItself(p.clean)).map((p) => p.key);
       const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1 }));
       if (!r || !still()) return;
       const between = r.joints.map((j) => j.parts.map((i) => keys[i]!) as [string, string]), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));

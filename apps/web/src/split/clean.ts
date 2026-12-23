@@ -5,6 +5,11 @@ import type { PartClean } from './worker';
 export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
 const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (k.placed ?? 0), 0);
+/**
+ * Whether a part needs no loose peg anywhere: an eye or a mouth sits in its tapered seat (owner, 2026-12-21), and pegs of its own hold a
+ * strip where the body has room (cleanup 8). A loose one beside them, pointing another way, would keep it from going in.
+ */
+export const holdsItself = (c: PartClean | undefined): boolean => !!c?.connectors.some((k) => k.kind === 'seat' || k.placed);
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
