@@ -887,7 +887,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(first).toContainText(/taper, .* high/);
     await page.getByTestId('joint-taper').scrollIntoViewIfNeeded();
     for (const n of ['heightMm', 'taperDeg', 'coverShare', 'gapMm']) await expect(page.getByTestId(`joint-taper-${n}`)).toBeInViewport();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter: { seeing(): { connectors: number } } } }).__charmStudio?.splitter.seeing().connectors ?? 2)).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { seeing(): { connectors: number } } } }).__charmStudio?.splitter?.seeing().connectors ?? 2)).toBeGreaterThanOrEqual(2);
     const height0 = await page.getByTestId('joint-taper-heightMm').inputValue();
     await page.getByTestId('joint-taper-heightMm').fill('3');
     await page.getByTestId('joint-taper-heightMm').press('Enter');

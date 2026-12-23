@@ -41,7 +41,7 @@ export interface PegSizes {
    * `up` (the cosine) on the plate takes it first, one that looks down by more than `down` never. On a face that looks to the side it is turned
    * onto an edge, so that its undersides slope, where one down to `turned` times as wide fits so. `small`: where there is no room for it with a wall round it in both parts.
    */
-  post?: { rootMm: number; up: number; down: number; turned: number; small: { widthsMm: readonly number[]; longMm: readonly number[]; wallMm: number } };
+  post?: { rootMm: number; up: number; down: number; turned: number; small: { widthsMm: readonly number[]; longMm: readonly number[]; shortMm: readonly number[]; wallMm: number } };
   /** Connectors that are part of one of the two parts (layout 5). */
   pin?: PinSizes;
   taper?: TaperSizes;
@@ -357,7 +357,9 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       if (!joint.pegs.length && merge && sizes.pin && !want.widthMm) {
         // A small face: only the hole needs a wall round it, and what carries the peg does not.
         const { small } = sizes.post!, onto = on ?? a, room = { parts, pair: [a, b] as const, trees: tree, taken: parts.map((_, i) => (i === a || i === b ? holes[i]!.map((h) => meshOf(h.solid)) : [])), inside, gapMm: sizes.gapMm, endGapMm: sizes.endGapMm, mouthMm: sizes.mouthMm };
-        const [pin] = on === null ? [] : pinsIn(engine, own, room, onto, { ...sizes.pin, widthsMm: small.widthsMm.map((w) => 2 * cornerOf(w, 0, sizes.edge)), longMm: small.longMm, wallMm: small.wallMm, spareMm: 0, apart: Infinity });
+        const pinOf = (longMm: readonly number[]): Pin | undefined => pinsIn(engine, own, room, onto, { ...sizes.pin!, widthsMm: small.widthsMm.map((w) => 2 * cornerOf(w, 0, sizes.edge)), longMm, wallMm: small.wallMm, spareMm: 0, apart: Infinity })[0];
+        // Shorter only when it was asked for by hand, as in the back of a thin eye.
+        const pin = on === null ? undefined : pinOf(small.longMm) ?? (forced ? pinOf(small.shortMm) : undefined);
         if (pin) {
           const widthMm = small.widthsMm.find((w) => Math.abs(2 * cornerOf(w, 0, sizes.edge) - pin.widthMm) < 1e-6)!, way = onto === a ? pin.way : back(pin.way);
           const peg: Peg = { at: along(pin.at, pin.way, pin.apartMm / 2), way, side: unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), widthMm, lengthMm: 2 * pin.lengthMm + pin.apartMm, ...(pin.apartMm && { apartMm: pin.apartMm }) };

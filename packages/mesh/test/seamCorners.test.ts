@@ -3,6 +3,7 @@ import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { cutAlongLoop, hitOn, loadEngine, pegParts, SEAM_SIZES, seamSkin, seamThrough, type Engine, type Seam, type SeamSkin, type TriMesh, type Vec3 } from '../src';
 import { sphere } from './shapes';
+import { onePost } from './onePost';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -153,9 +154,10 @@ describe('corners of a seam drawn dot by dot', () => {
     // Its peg stands square to the flat floor, seen from either part (peg layout 3).
     const parts = cut.parts.map((q) => q.mesh);
     for (const list of [parts, [...parts].reverse()]) {
-      const { joints } = pegParts(engine, list, splitterDefaults.pegs), pegs = joints.flatMap((j) => j.pegs);
+      const { joints } = pegParts(engine, list, splitterDefaults.pegs, [], { layout: 4 }), pegs = joints.flatMap((j) => j.pegs);
       expect(pegs.length).toBeGreaterThan(0);
       for (const q of pegs) expect(Math.abs(times(q.way, cut.plane.normal))).toBeGreaterThan(0.999);
+      expect(Math.abs(times(onePost(pegParts(engine, list, splitterDefaults.pegs)).way, cut.plane.normal))).toBeGreaterThan(0.999);
     }
   });
 });

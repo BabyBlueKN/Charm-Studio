@@ -89,7 +89,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('peg-panel').getByTestId('magnet-safety')).toHaveText(/Not for children: swallowed magnets can kill/);
     await expect(joint(page, 0)).toContainText('Two magnets in each part, 5 × 2 mm · set for this joint');
     // How many there are can be read in full, without opening the list.
-    expect(await page.getByTestId('magnet-hold').evaluate((s) => { const c = document.createElement('canvas').getContext('2d')!; c.font = getComputedStyle(s).font; return s.clientWidth - 30 - c.measureText('One, the parts can turn').width; })).toBeGreaterThan(0);
+    expect(await page.getByTestId('magnet-hold').evaluate((s) => { const c = document.createElement('canvas').getContext('2d')!; c.font = getComputedStyle(s).font; return s.clientWidth - 30 - Math.max(...[...(s as HTMLSelectElement).options].map((o) => c.measureText(o.text).width)); })).toBeGreaterThan(0);
     // Each of the eight sizes says whether it fits here.
     await expect(page.getByTestId('magnet-size')).toHaveCount(8);
     await expect(page.locator('[data-testid=magnet-size][data-fit]')).toHaveCount(8, { timeout: 60_000 });

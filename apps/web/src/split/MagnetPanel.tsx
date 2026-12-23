@@ -40,7 +40,7 @@ function Sizes({ value, fits, disabled, testId, onChoose }: { value: Magnet; fit
 }
 const Safety = () => <p className="magnet-safety" data-testid="magnet-safety"><TriangleAlert aria-hidden /> {warning.short}</p>;
 
-const HOLDS: { hold: NonNullable<MagnetChoice['hold']>; name: string }[] = [{ hold: 'two', name: 'Two in each part' }, { hold: 'peg', name: 'One, and a peg beside it' }, { hold: 'one', name: 'One, the parts can turn' }];
+const HOLDS: { hold: NonNullable<MagnetChoice['hold']>; name: string }[] = [{ hold: 'two', name: 'Two in each part' }, { hold: 'peg', name: 'One and a peg' }, { hold: 'one', name: 'One, can turn' }];
 /** The magnets of one joint: their size, how many, and what came of it. `found` missing: it is being worked out. `joint`: how many glued pegs it has, and why none. */
 export function MagnetJoint({ jointKey: key, choice, found, joint: { pegs, why }, glued }: { jointKey: string; choice: MagnetChoice; found: JointMagnets | undefined; joint: Pick<Joined['joints'][number], 'pegs' | 'why'>; glued: GluedThrough | undefined }) {
   const s = useModel(), m = useMagnets(), fits = fitsNow(s, m, key), blocked = !!s.busy, seat = hasSeat(s, key), ready = !!found;
