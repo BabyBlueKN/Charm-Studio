@@ -56,6 +56,9 @@ function circleRing(c: Vec2, r: number, n: number): Ring {
 /** Facets of the locating pin (a full circle within 0.005 mm). */
 const PIN_SEGMENTS = 64;
 
+/** Arc tolerance of an even foot's fillet (mm): steps of about 18°, which are shaded as one round and not drawn as edges. */
+const EVEN_ARC = 0.008;
+
 export interface StampParams {
   /** Debossing: raised detail. Embossing: detail engraved into the stamp face. */
   mode?: 'deboss' | 'emboss';
@@ -74,6 +77,8 @@ export interface StampParams {
   arcTolMm?: number;
   fanTolMm?: number;
   gapMarginMm?: number;
+  /** Raised detail: walls that meet in a corner run into one crease at the foot (W-64). Off in designs made before. */
+  evenFoot?: boolean;
   /** Embossing: least stamp material kept between neighbouring engravings at the face (mm). */
   minFaceWallMm?: number;
   /** Embossing: least material between an engraving and the rear face or recess (mm). */
@@ -509,7 +514,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   for (const [h, rs] of byHeight) for (const g of rs) { detail.push(g); heights.push(h); }
   const B = p.backingMm, H = heights.length ? Math.max(...heights) : p.detailMm;
   if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
-  const profile = (h: number) => (emboss ? pocketProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02));
+  const profile = (h: number) => (emboss ? pocketProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? (p.evenFoot ? EVEN_ARC : 0.02)));
   const profiles = new Map([...new Set(heights)].map((h) => [h, profile(h)] as const));
   const levelsOf = (i: number) => profiles.get(heights[i]!)!;
   /** Wall heights are relative to the backing top: up for raised detail, down for engravings. */
@@ -527,7 +532,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   // Each flare point stays nearer its own detail than any other by the margin, which keeps
   // neighbouring flares about one margin apart. Embossing keeps a real wall of stamp material
   // between engravings, so its margin is that wall.
-  const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05) };
+  const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05), evenFoot: !emboss && !!p.evenFoot };
   const margin = detail.map(() => opts.gapMarginMm);
   // Cache keys (see DraftCache): own outline, profile, margin, and the outlines within reach.
   const shapeKey = cache ? detail.map((g) => hash53(JSON.stringify(g))) : [];
@@ -558,7 +563,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   };
   const keyOf = (i: number): { key: string; base: string; near: string[] } => {
     const lv = levelsOf(i);
-    const r = draftInfluenceMm(detail[i]!, lv, opts.fanTolMm, margin[i]!);
+    const r = draftInfluenceMm(detail[i]!, lv, opts.fanTolMm, margin[i]!, opts.evenFoot);
     const b = box[i]!;
     const near: string[] = [];
     let cells: Set<number> | undefined;
@@ -569,7 +574,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       if (touches(j, r, (cells ??= cellsNear(i, r)))) near.push(shapeKey[j]!);
     });
     near.sort();
-    const base = [shapeKey[i], JSON.stringify(lv), margin[i], opts.fanTolMm].join('|');
+    const base = [shapeKey[i], JSON.stringify(lv), margin[i], opts.fanTolMm, opts.evenFoot].join('|');
     return { key: base + '|' + near.join(','), base, near };
   };
   const last = new Map<string, { near: string[]; result: DraftResult }>();
