@@ -31,7 +31,7 @@ Measured on two real models, 150 mm high (private, not in the repository). "Mark
 | Second figure, underside, now | 13 mm² | 9 mm² | 21 mm² | 9.6 g (0.6 g) | 47 min |
 
 - All other parts of both figures lie as before and are the same.
-- In their own colours the turtle's shell and body together go from about 372 g and 30 h 30 min to about 330 g and 24 h 20 min, with what is flushed: lying on its opening the shell needs 171 changes of filament instead of 575; the body needs 550 instead of 459, for the strip of the rim (X2D, colours grouped by a script, so approximate).
+- In their own colours the turtle's shell and body together go from about 372 g and 30 h 30 min to about 330 g and 24 h 20 min, with what is flushed: lying on its opening the shell needs 171 changes of filament instead of 575; the body needs 550 instead of 459, for the strip of the rim (sliced for an A1 as well, colours grouped by a script, so approximate).
 - Where the turtle's shell was touched (estimate, seam in the groove): lying as before, the rim beside the tail and legs, about 420 of 700 mm², and the grooves of the plates; on its opening, the underside of the rim nearly all the way round. No way up of 700 tried had less than 665 mm².
 - Other seams tried on the turtle: between the white rim and the brown back, 0 mm² on the shell but 621 mm² on the body (sliced); the rim as a part of its own, 929 mm² (estimate) and one part more; the seam left in the groove and the shell on its opening, 130 mm² (sliced).
 - The estimate is not the slicer: it counts more marks, and on the second figure's body it put a tilted way (607 mm² sliced) before standing (84 mm² sliced) until standing on support alone counted three times as much.

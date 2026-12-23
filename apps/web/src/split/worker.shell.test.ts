@@ -1,7 +1,10 @@
 /**
  * Split it for me on a figure with a shell on its back whose rim is a round bead (CX-42), by the model worker's own code, run here. The
- * figure is made here. Lying on its opening the bead would curl under: the seam goes to the line where the bead is widest.
+ * figure is made here. Lying on its opening the bead would curl under: the seam goes to the line where the bead is widest. A split kept
+ * before has its line in the groove: it is made again exactly as it was, told by a number made of every point and triangle of its parts,
+ * which is what the code before (8ff069ba) gave.
  */
+import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, type Vec3 } from '@charm-studio/mesh';
@@ -52,4 +55,11 @@ it('lies the shell on its opening then, with support only where it is hidden', a
   expect(best.down.reduce((s, v, k) => s + v * edge!.way[k]!, 0)).toBeGreaterThan(0.98);
   expect(best.skinTouchedMm2).toBeLessThan(40);
   expect(best.touchedMm2).toBeGreaterThan(500);
+});
+
+it('makes a split kept with its line in the groove again exactly as it was', async () => {
+  const { edge } = shell(), { loop, way } = edge!.groove ?? edge!, h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify([loop, way])).digest('hex').slice(0, 16);
+  const cut = await api.loopCut('0', loop, way, true);
+  for (const p of cut.parts!) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
+  expect([line, cut.parts!.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
 });
