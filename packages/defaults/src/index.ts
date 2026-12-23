@@ -753,7 +753,7 @@ export const handlePrintDefaults = {
   modelId: 'N2S', nozzleMm: 0.4, bedType: 'Textured PEI Plate',
   filament: { productId: 'GFA10', colourCode: '12107' },
   fineLayerMm: 0.08, normalLayerMm: 0.2, fineTopMm: handleSeatMm, normalProcess: '0.20mm Standard', fineProcess: '0.08mm High Quality',
-  settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim' },
+  settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim', resolution: '0.004', slice_closing_radius: '0.010' },
 } as const;
 export type HandleTypeId = (typeof handleTypes)[number]['id'];
 export const handleType = (id: HandleTypeId): (typeof handleTypes)[number] => handleTypes.find((t) => t.id === id)!;
@@ -933,6 +933,8 @@ export const printingDefaults = {
   printer: { modelId: 'N2S', modelName: 'Bambu Lab A1', nozzleMm: 0.2, nozzleMaterial: 'stainless_steel', flow: 'Standard', bedType: 'Textured PEI Plate' },
   /** First filament of new projects: Bambu PLA Basic, Jade White. */
   filament: { productId: 'GFA00', colourCode: '10100' },
+  /** Filament of a cookie set when none is chosen: Bambu PLA Tough+, white (owner, 2026-12-16: every cookie part prints in it for now). */
+  cookieFilament: handlePrintDefaults.filament,
   /** Space kept between parts by automatic arrangement (mm). */
   arrangeSpacingMm: 5,
   /** Space kept between parts and the edge of the printable area (mm). */

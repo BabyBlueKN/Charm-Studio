@@ -8,7 +8,7 @@ import { vendorPresets } from '@charm-studio/catalog/vendor-presets';
 import { commands, createProject, DocumentStore, type FilamentSlot } from '@charm-studio/document';
 import { rect } from '@charm-studio/contours';
 import { featuresOf, planPrint, primeTowerGroups } from '@charm-studio/printopt';
-import { bambuPlateOrigin, buildBambuProject, type PartMesh } from '../src';
+import { bambuPlateOrigin, buildBambuProject, filamentWhenNone, type PartMesh } from '../src';
 
 const a1 = printerById(cat, 'N2S')!;
 const g = plateGeometry(a1, { width: 256, depth: 256, height: 256 }, 0.2);
@@ -85,11 +85,13 @@ describe('Bambu Studio project export', () => {
     expect(items[1]![1]).toBeCloseTo(128, 3);
   });
 
-  it('exports with Bambu PLA Basic when the project has no filaments, and says so', () => {
+  it('exports cookie parts with Bambu PLA Tough+ when the project has no filaments, and says so', () => {
     const r = setup({ filaments: [] }).run();
     if (!r.ok) throw new Error('export failed');
-    expect(unzip(r.bytes).cfg.filament_settings_id).toEqual(['Bambu PLA Basic @BBL A1 0.2 nozzle']);
-    expect(r.issues.some((i) => i.severity === 'warning' && i.message.includes('no filaments'))).toBe(true);
+    // CURRENT_STANDARD, 16 December 2026: every cookie-cutter part in PLA Tough+.
+    expect(unzip(r.bytes).cfg).toMatchObject({ filament_settings_id: ['Bambu PLA Tough+ @BBL A1 0.2 nozzle'], filament_ids: ['GFA10'] });
+    expect(r.issues.some((i) => i.severity === 'warning' && i.message.includes('no filaments') && i.message.includes('PLA Tough+ (White)'))).toBe(true);
+    expect(filamentWhenNone(cat, { objects: [{ role: 'part' }] as never }).name).toBe('Bambu PLA Basic');
   });
 
   it('writes a custom filament as the generic preset with its own temperatures and density', () => {
