@@ -120,6 +120,22 @@ export const splitterDefaults = {
      */
     heldMm2: 400,
     /**
+     * The plain peg (owner, 2026-12-23: "You're making the connector type too complex. It should be a simple peg"), for every joint laid out
+     * from then on; `big` above is for splits kept before. Square, straight to its ends, at most `share` of the narrow way across the
+     * joint: up to then a peg was as wide as fitted (16 and 17 mm in the legs of a 150 mm figure) with a point at both ends, so that it
+     * looked like a many-sided stone. A third leaves a face to glue on all round it, and still looks stout (8 mm in those legs, 10 mm in the
+     * neck). Only its holes go on to a point past its ends, so that their roof needs no support. NOT TESTED in print.
+     */
+    plain: { share: 1 / 3, mostMm: 10, deep: [1, 0.75, 0.5] as readonly number[], mostDeepMm: 10 },
+    /**
+     * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
+     * protrude on the top shell"). Short, with a tip that slopes at 45 degrees, so that they also print on a part that lies tilted. The
+     * room round them is that of the pegs (`gapMm`). `wallMm`: more than round a peg, so that no pin comes near the skin. NOT TESTED in print.
+     */
+    pin: { widthsMm: [6, 5, 4, 3] as readonly number[], longMm: [6, 5, 4, 3] as readonly number[], tipMm: 1, rootMm: 1, wallMm: 2, spareMm: 4, apart: 2.5, offLine: 2, flatMm: 0.2, nearMm: 0.45 },
+    /** A taper on a flat cut: the outline of the cut, `insetsMm` narrower on every side, leaning in by `leanDeg`. NOT TESTED in print. */
+    taper: { insetsMm: [1.5, 2.5, 4, 6] as readonly number[], deepMm: [4, 3, 2] as readonly number[], leanDeg: 10, wallMm: 1.2, leastMm2: 12 },
+    /**
      * Pegs chosen by hand, joint by joint (owner, 2026-12-21: "manual control similar to KitCut to resize the peg or choose different
      * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the
      * largest that does, in steps of 0.5 mm. NOT TESTED in print.

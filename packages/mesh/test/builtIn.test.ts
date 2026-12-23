@@ -1,0 +1,124 @@
+import type { Manifold } from 'manifold-3d';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, wayOf, type Engine, type PegOptions, type PegOverride, type TriMesh } from '../src';
+import type { Local } from '../src/cut';
+
+/** The simple connectors (CX-57): a plain square peg, round pins that are part of one of the two, and a taper. */
+const sizes = splitterDefaults.pegs;
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+const meshOf = (s: Manifold): TriMesh => { const m = s.getMesh(); return connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts }); };
+const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
+/** The lower part first. */
+const halves = (s: Manifold, z = 0): Local[] => cutAtPlane(engine, meshOf(s), { normal: [0, 0, 1], point: [0, 0, z] }).parts.map((p) => p.mesh as Local).sort((a, b) => Math.min(...zs(a)) - Math.min(...zs(b)));
+const zs = (m: TriMesh): number[] => Array.from(m.positions).filter((_, i) => i % 3 === 2);
+const box = (x: number, y: number, z = 40): Local[] => halves(engine.Manifold.cube([x, y, z], true), 2);
+const make = (parts: Local[], options: PegOptions) => { const r = pegParts(engine, parts, sizes, [], options); return { ...r, joint: r.joints[0]! }; };
+const one = (parts: Local[], o: PegOverride) => make(parts, { joints: () => o });
+/** The least there is between the parts beside the face they meet in: the upper one is lifted a hair, so that the faces do not count. */
+const overlap = (a: TriMesh, b: TriMesh): number => solidOf(a).intersect(solidOf(b)).volume();
+/** What is left of the outside: nothing may come through the skin. */
+const skin = (x: number, y: number, z: number): Manifold => engine.Manifold.cube([x + 0.02, y + 0.02, z + 0.02], true).subtract(engine.Manifold.cube([x, y, z], true));
+
+describe('plain pegs', () => {
+  it('are square, end flat, and are no wider than a third of the joint', () => {
+    for (const [x, y] of [[40, 30], [25, 25], [60, 45], [90, 24]] as const) {
+      const { joint, parts } = make(box(x, y), {}), [peg, ...more] = joint.pegs;
+      expect(more).toHaveLength(0);
+      expect(peg!.shape ?? 'square').toBe('square');
+      expect(peg!.roofMm).toBeUndefined();
+      expect(peg!.widthMm).toBeLessThanOrEqual(Math.min(sizes.plain.mostMm, Math.min(x, y) * sizes.plain.share + 0.5));
+      expect(peg!.widthMm).toBeGreaterThan(Math.min(sizes.plain.mostMm, Math.min(x, y) * sizes.plain.share) - 1.5);
+      const solid = pegMesh(engine, peg!, sizes);
+      // A block but for its small bevels.
+      expect(solidOf(solid).volume()).toBeGreaterThan(0.93 * peg!.widthMm ** 2 * peg!.lengthMm);
+      for (const p of parts) {
+        expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+        const gap = solidOf(solid).minGap(solidOf(p), 2);
+        expect(gap).toBeGreaterThan(sizes.gapMm - 0.01);
+        expect(gap).toBeLessThan(sizes.gapMm + 0.05);
+      }
+      // Each part stands on its cut face with no support in the hole.
+      expect(wayOf(parts[1]!, [0, 0, -1], splitterDefaults.wayUp).supportMm3).toBeLessThan(1);
+      expect(wayOf(parts[0]!, [0, 0, 1], splitterDefaults.wayUp).supportMm3).toBeLessThan(1);
+    }
+  });
+  it('keep a width chosen by hand, and leave the wall also then', () => {
+    expect(one(box(40, 30), { widthMm: 6, depthMm: 5 }).joint.pegs[0]).toMatchObject({ widthMm: 6, lengthMm: 10 });
+    const wide = one(box(40, 30), { widthMm: 40 }).joint;
+    expect(wide.pegs[0]!.widthMm).toBeLessThanOrEqual(30 - 2 * sizes.wallMm - 2 * sizes.gapMm);
+    expect(wide.smaller).toEqual({ widthMm: 40 });
+  });
+});
+
+describe('round pins', () => {
+  const shell = (): PegOptions => ({ pinned: () => 1 });
+  it('stand on one part and go into holes in the other, with room all round and in one direction', () => {
+    const parts = box(60, 24), { joint, parts: out } = make(parts, shell()), pins = joint.pins!;
+    expect(joint.pegs).toHaveLength(0);
+    expect(joint.why).toBeNull();
+    expect(pins).toHaveLength(2);
+    for (const p of pins) {
+      expect(p).toMatchObject({ on: 1, into: 0, widthMm: 6, lengthMm: 6 });
+      expect(p.way[2]).toBeCloseTo(-1, 5);
+      expect(p.at[2]).toBeCloseTo(2, 3);
+      // On the long middle line.
+      expect(Math.abs(p.at[1])).toBeLessThan(1.5);
+    }
+    expect(Math.abs(pins[0]!.at[0] - pins[1]!.at[0])).toBeGreaterThan(25);
+    out.forEach((p) => expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 }));
+    // Only the upper part has something added, and it sticks out by the length of the pin; the lower one only has holes.
+    expect(Math.min(...zs(out[1]!))).toBeCloseTo(2 - 6, 3);
+    expect(solidOf(out[0]!).subtract(solidOf(parts[0]!)).volume()).toBeLessThan(1e-3);
+    expect(solidOf(parts[1]!).subtract(solidOf(out[1]!)).volume()).toBeLessThan(1e-3);
+    // Room round each pin, also when the part goes in or sits a little off; none past the room.
+    expect(overlap(out[0]!, out[1]!)).toBeLessThan(1e-3);
+    const pinsOnly = solidOf(out[1]!).trimByPlane([0, 0, -1], -1.4), room = pinsOnly.minGap(solidOf(out[0]!), 2);
+    expect(room).toBeGreaterThan(sizes.gapMm - 0.02);
+    expect(room).toBeLessThan(sizes.gapMm + 0.05);
+    expect(solidOf(out[1]!).translate([0, 0, 3]).intersect(solidOf(out[0]!)).volume()).toBeLessThan(1e-3);
+    // Turned a little it runs into its hole: the parts cannot turn.
+    expect(solidOf(out[1]!).trimByPlane([0, 0, -1], -1.9).rotate([0, 0, 2]).intersect(solidOf(out[0]!)).volume()).toBeGreaterThan(0.05);
+    // Never near the skin.
+    const taken = solidOf(parts[0]!).subtract(solidOf(out[0]!));
+    expect(taken.minGap(skin(60, 24, 40), 3)).toBeGreaterThan(sizes.pin.wallMm - 0.1);
+  });
+  it('are smaller where the joint is, one where two do not fit, and none, with the reason, where none does', () => {
+    const small = one(box(24, 10), { mode: 'pin', on: 0 }).joint.pins!;
+    expect(small.length).toBeGreaterThan(0);
+    expect(small[0]!.widthMm).toBeLessThan(6);
+    expect(small[0]).toMatchObject({ on: 0, into: 1 });
+    expect(one(box(12, 12), { mode: 'pin' }).joint.pins).toHaveLength(1);
+    expect(one(box(4, 4), { mode: 'pin' }).joint).toMatchObject({ pegs: [], why: 'no-room' });
+  });
+  it('stay out of a thin wall behind the face, and out of each other from two sides of a slice', () => {
+    // The lower part is only 7 mm high: a pin of 6 mm would go through.
+    const parts = halves(engine.Manifold.cube([60, 24, 40], true), -13), { joint, parts: out } = make(parts, shell());
+    expect(joint.pins!.length).toBeGreaterThan(0);
+    for (const p of joint.pins!) expect(p.lengthMm).toBeLessThan(7 - sizes.endGapMm - sizes.pin.wallMm);
+    expect(solidOf(parts[0]!).subtract(solidOf(out[0]!)).minGap(skin(60, 24, 40), 3)).toBeGreaterThan(sizes.pin.wallMm - 0.1);
+  });
+  it('take the width and length chosen by hand, and any choice for all joints', () => {
+    expect(one(box(60, 24), { mode: 'pin', widthMm: 4, depthMm: 3 }).joint.pins![0]).toMatchObject({ widthMm: 4, lengthMm: 3 });
+    expect(make(box(60, 24), { kind: 'pin' }).joint.pins).toHaveLength(2);
+    // A choice by hand goes before what is done for a shell, and models kept before have no pins.
+    expect(make(box(60, 24), { ...shell(), joints: () => ({ mode: 'on' }) }).joint.pegs).toHaveLength(1);
+    expect(make(box(60, 24), { ...shell(), layout: 4 }).joint.pins).toBeUndefined();
+  });
+});
+
+describe('a taper', () => {
+  it('has the outline of the cut, narrower and leaning in, on one part with a hole in the other', () => {
+    const parts = box(40, 24), { joint, parts: out } = one(parts, { mode: 'taper', on: 1 }), t = joint.taper!;
+    expect(t).toMatchObject({ on: 1, into: 0 });
+    expect(t.way[2]).toBeCloseTo(-1, 5);
+    out.forEach((p) => expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 }));
+    expect(Math.min(...zs(out[1]!))).toBeCloseTo(2 - t.lengthMm, 3);
+    const at = (z: number): number => solidOf(out[1]!).slice(z).area();
+    expect(at(1.8)).toBeGreaterThan(0.6 * 40 * 24);
+    expect(at(2.2 - t.lengthMm)).toBeLessThan(at(1.8));
+    expect(overlap(out[0]!, out[1]!)).toBeLessThan(1e-3);
+    expect(solidOf(parts[0]!).subtract(solidOf(out[0]!)).minGap(skin(40, 24, 40), 3)).toBeGreaterThan(sizes.taper.wallMm - 0.1);
+  });
+});
