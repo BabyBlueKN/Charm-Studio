@@ -870,10 +870,10 @@ const WAY_AT_ONCE = 256;
  * as far as the object is pulled, and the object may not lie in what that fills, but for a film where the two touch
  * (`WAY_FILM_MM`). That is all the object could ever meet, since the two do not lie in each other to start with. Only faces over what the object covers, seen along the way out, are looked at:
  * the rest is never cut up for this, however large it is. `reach`: how far the object is pulled, mm; null: all the way, until it
- * has passed everything of the rest. `take`: gets the space behind all that is in the way, one lot after another, and the search then
- * goes on to the end.
+ * has passed everything of the rest. `take`: gets the space behind all that is in the way, one lot after another; the search goes on as
+ * long as it says so.
  */
-export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, w]: readonly [Vec3, Vec3, Vec3], reach: number | null, take?: (space: Manifold) => void): boolean {
+export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, w]: readonly [Vec3, Vec3, Vec3], reach: number | null, take?: (space: Manifold) => boolean): boolean {
   const a = object.getMesh(), b = rest.getMesh();
   if (!a.triVerts.length || !b.triVerts.length) return false;
   // Both in the frame of the way out: along `u`, `v` and `w` for every point.
@@ -927,7 +927,7 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
     blocks.push({ corners, back });
   }
   // The first that are in the way end it; what was made for each lot is freed before the next.
-  let held = false;
+  let held = false, more = !!take;
   for (let i = 0; i < blocks.length; i += WAY_AT_ONCE) {
     const hit = withSolids((own) => {
       const drawn = (corners: Vec3[], by: number): Manifold | null => {
@@ -954,10 +954,10 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
       const there = own(own(engine.Manifold.union(mine.map((f) => f.front))).intersect(rest));
       const real = mine.filter((f) => own(f.front.intersect(there)).volume() > 0.25 * f.front.volume()).map((f) => f.block);
       if (!behind(real)) return false;
-      take?.(own(engine.Manifold.union(real)));
+      if (take) more = take(own(engine.Manifold.union(real)));
       return true;
     });
-    if (hit && !take) return true;
+    if (hit && !more) return true;
     held ||= hit;
   }
   return held;
@@ -970,11 +970,14 @@ const FREED_SHARE = 0.005, FREED_SKIN_MM2 = 1;
  * way out. Null when that is more than a little of it, when it is held still, or when it would no longer be one sound solid.
  */
 function freedFrom(engine: Engine, own: Own, object: Manifold, rest: Manifold, frame: readonly [Vec3, Vec3, Vec3], reach: number, readIt: (m: Manifold) => Local, sound: (m: Manifold) => boolean): Manifold | null {
+  const least = (1 - FREED_SHARE) * object.volume();
   let less = object;
-  if (!heldIn(engine, object, rest, frame, reach, (space) => { less = own(less.subtract(space)); })) return object;
+  // Once it has lost too much there is no need to look for the rest of what holds it.
+  if (!heldIn(engine, object, rest, frame, reach, (space) => { less = own(less.subtract(space)); return less.volume() >= least; })) return object;
+  if (less.volume() < least) return null;
   // The crumbs that come loose with them go too. One with a hollow inside, which counts as a piece of its own, is left alone.
   const pieces = less.decompose().map(own).sort((a, b) => b.volume() - a.volume()), free = pieces[0];
-  if (!free || pieces.some((q) => q.volume() < -HOLLOW_MM3) || !(free.volume() >= (1 - FREED_SHARE) * object.volume()) || skinMoved(readIt(object), readIt(free)).lostMm2 > FREED_SKIN_MM2) return null;
+  if (!free || pieces.some((q) => q.volume() < -HOLLOW_MM3) || !(free.volume() >= least) || skinMoved(readIt(object), readIt(free)).lostMm2 > FREED_SKIN_MM2) return null;
   return sound(free) && !heldIn(engine, free, rest, frame, reach) ? free : null;
 }
 
@@ -1308,8 +1311,8 @@ function placesFor(outlines: readonly [number, number][][], heights: readonly nu
   const out: { widthMm: number; places: { at: [number, number]; low: number; high: number }[] }[] = [], ones: typeof out = [];
   for (const widthMm of widthsMm) {
     const r = Math.ceil((widthMm / 2 + wallMm) / step - 1e-9), deep = deepOf(widthMm) + wallMm, room = new Float64Array(nx * ny);
-    // What a peg covers with its wall around it, round at the corners, from its middle.
-    const cover: [number, number][] = [], beyond = (i: number): number => Math.max(0, (Math.abs(i) - 1) * step - widthMm / 2);
+    // What a peg covers with its wall around it, round at the corners, from its middle. As fine as the grid: the hole itself is looked over later.
+    const cover: [number, number][] = [], beyond = (i: number): number => Math.max(0, Math.abs(i) * step - widthMm / 2);
     for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(beyond(i), beyond(j)) < wallMm) cover.push([i, j]);
     const span = (n: number): [number, number] | null => {
       const x = n % nx, y = Math.floor(n / nx);

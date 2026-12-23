@@ -1,10 +1,12 @@
 /**
  * A peg where the rest has room (cleanup 8), on feet made here: a flat pad that is thin all round, with a leg standing on it off its
  * middle. Its sole has the leg behind one part of its face and next to nothing behind the rest, as the soles of a real figure have.
+ * And on long strips: one under a curved tail, whose face rises and falls by more than a peg is long, as on a real figure as well.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { CLEANUP, checkMesh, cleanSplit, connect, cutObject, loadEngine, placedIn, triangleArea, volume, type CleanSizes, type CleanSplit, type Engine, type TriMesh } from '../src/index';
+import { CLEANUP, checkMesh, cleanSplit, connect, cutObject, loadEngine, placedIn, triangleArea, volume, type CleanSizes, type CleanSplit, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { readTagged, solidOf, type Tag } from '../src/cleanSplit';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -90,8 +92,8 @@ describe('a peg where the rest has room', () => {
   });
 
   it('is as wide as the leg has room for with its wall, and is left out where the leg has none', () => {
-    // Other sizes: a wall of 4 mm leaves a circle of 3 mm around the middle of the leg, which holds the corners of a square of 4, not of 5.
-    const thick = split(foot(4), { behindMm: 4 }).parts[0]!;
+    // Other sizes: a wall of 3.8 mm leaves a circle of 3.2 mm around the middle of the leg, which holds the corners of a square of 4, not of 5.
+    const thick = split(foot(4), { behindMm: 3.8 }).parts[0]!;
     expect(thick.connectors).toHaveLength(1);
     expect(thick.connectors[0]!.areaMm2).toBeCloseTo(3.7 * 3.7, 0);
     // Only narrow pegs allowed, and long ones: the first of them, as long as it is wide.
@@ -111,5 +113,72 @@ describe('a peg where the rest has room', () => {
       expect(part.connectors).toEqual([]);
       expect(part.why).toBe('no-room');
     }
+  });
+
+  /** The most a part shares with the rest, pulled straight out the way its connector points: mm3. */
+  const inTheWay = ({ parts: [part, rest] }: CleanSplit): number => {
+    const w = part!.connectors[0]!.down, a = solid(part!.mesh), b = solid(rest!.mesh);
+    return Math.max(...[0, 0.5, 1, 2, 3, 4, 6, 9, 14, 22].map((s) => a.translate([-s * w[0], -s * w[1], -s * w[2]]).intersect(b).volume()));
+  };
+  /** The pieces of a part that lie in the rest further than `mm` above the face it was cut along: its pegs, by their middles. */
+  const pegsOf = (now: CleanSplit, was: CleanSplit): Vec3[] => solid(now.parts[0]!.mesh).subtract(solid(was.parts[0]!.mesh)).decompose().filter((q) => q.volume() > 20).map((q) => { const { min, max } = q.boundingBox(); return [0, 1, 2].map((k) => (min[k]! + max[k]!) / 2) as Vec3; }).sort((a, b) => a[1] - b[1]);
+
+  it('a strip under a curved tail gets two, far apart, each from where its face lies there: before, it had none', () => {
+    // A tail 14 thick, bent by 80 degrees round a middle 60 above it, so it hangs down in between; and the strip along its underside.
+    const tail = meshOf(engine.Manifold.revolve(engine.CrossSection.circle(7, 48).translate([60, 0]), 128, 80).rotate([0, 0, -40]).rotate([0, 90, 0])), low = (c: Vec3): boolean => Math.hypot(c[1], c[2]) > 60 + 7 * Math.cos(Math.PI / 4);
+    const on = Uint8Array.from({ length: tail.indices.length / 3 }, (_, t) => Number(low([0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + tail.positions[3 * tail.indices[3 * t + c]! + k]! / 3, 0)) as Vec3))), parts = cutObject(engine, tail, on).parts;
+    const was = cleanSplit(engine, tail, parts, { ...SIZES, cleanup: 6 }), now = cleanSplit(engine, tail, parts, SIZES), [part, rest] = now.parts as [CleanSplit['parts'][0], CleanSplit['parts'][0]];
+    expect(was.parts[0]).toMatchObject({ connectors: [], why: 'no-room' });
+    expect(now.failed).toBeNull();
+    expect(part).toMatchObject({ why: null, supportMm3: null });
+    expect(part.connectors).toHaveLength(1);
+    expect(part.connectors[0]).toMatchObject({ kind: 'peg', placed: 2, depthMm: 4, holeMm: 4.4 });
+    // 5 wide: the round of the tail leaves no wall around one of 6.
+    expect(part.connectors[0]!.areaMm2).toBeCloseTo(2 * 4.7 * 4.7, 0);
+    for (const p of now.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+    // One on each side of the middle, further apart than three times their width, both in the middle of the strip across.
+    const pegs = pegsOf(now, was);
+    expect(pegs).toHaveLength(2);
+    expect(Math.max(...pegs.map((q) => q[1])) - Math.min(...pegs.map((q) => q[1]))).toBeGreaterThan(18);
+    for (const q of pegs) expect(Math.abs(q[0])).toBeLessThan(1);
+    // No skin is touched, and it comes straight out.
+    expect(skin(part.mesh) + skin(rest.mesh)).toBeCloseTo(skin(was.parts[0]!.mesh) + skin(was.parts[1]!.mesh), 1);
+    expect(inTheWay(now)).toBeLessThan(0.01);
+  });
+
+  it('a long strip gets one where the rest has room in one place only, and two where it has room in two', () => {
+    const pad = (posts: readonly number[]): Local => meshOf(posts.reduce((all, y) => all.add(engine.Manifold.cylinder(30, 6, 6, 64).translate([0, y, 0])), engine.Manifold.sphere(1, 96).scale([9, 45, 4]))), strip = (posts: readonly number[], cleanup?: number): CleanSplit => split(pad(posts), cleanup ? { cleanup } : {});
+    for (const [posts, at] of [[[20], [20]], [[-24, 20], [-24, 20]]] as const) {
+      const was = strip(posts, 6), now = strip(posts);
+      expect(was.parts[0]).toMatchObject({ connectors: [], why: 'no-room' });
+      expect(now.parts[0]!.connectors).toHaveLength(1);
+      expect(now.parts[0]!.connectors[0]).toMatchObject({ kind: 'peg', placed: at.length });
+      pegsOf(now, was).forEach((q, i) => expect(Math.hypot(q[0], q[1] - at[i]!)).toBeLessThan(1));
+      expect(pegsOf(now, was)).toHaveLength(at.length);
+      expect(inTheWay(now)).toBeLessThan(0.01);
+    }
+  });
+
+  it('a splinter that hooks into the rest is given up, so that the sole comes out; a part of it that holds it is not', () => {
+    const m = foot(4), cut = cutObject(engine, m, sole(m)).parts, keep = <T>(v: T): T => v;
+    /** The sole with a rib up into the leg beside its peg, and a bar on that which reaches sideways into the leg: `wide` thick. */
+    const hooked = (wide: number, long: number): CleanSplit['parts'][0]['mesh'][] => {
+      const tags: Tag[] = [], [a, b] = cut.map((p) => solidOf(engine, keep, p.mesh, tags)) as [Manifold, Manifold], x = 4 + 4.2;
+      const hook = engine.Manifold.cube([wide, wide, 4]).translate([x, LEG_Y - wide / 2, 0]).add(engine.Manifold.cube([wide, long, wide]).translate([x, LEG_Y - long / 2, 4 - wide])).intersect(b);
+      return [readTagged(a.add(hook), tags), readTagged(b.subtract(hook), tags)];
+    };
+    const run = (wide: number, long: number, more: Partial<CleanSizes> = {}): CleanSplit => cleanSplit(engine, m, hooked(wide, long).map((mesh, i) => ({ ...cut[i]!, mesh, volumeMm3: volume(mesh) })), { ...SIZES, fill: false, ...more });
+    const small = run(0.5, 2);
+    expect(run(0.5, 2, { cleanup: 6 }).parts[0]).toMatchObject({ connectors: [], why: 'no-room' });
+    expect(small.parts[0]).toMatchObject({ why: null });
+    expect(small.parts[0]!.connectors[0]).toMatchObject({ kind: 'peg', placed: 1 });
+    for (const p of small.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+    expect(inTheWay(small)).toBeLessThan(0.01);
+    // Its skin is all there: what it gave up lay inside.
+    expect(skin(small.parts[0]!.mesh)).toBeCloseTo(skin(hooked(0.5, 2)[0]!), 1);
+    // A bar that is more than a splinter of the sole holds it, and it stays as it was cut.
+    const big = run(1.8, 9), was = hooked(1.8, 9)[0]!;
+    expect(big.parts[0]).toMatchObject({ connectors: [], why: 'held' });
+    expect(big.parts[0]!.volumeMm3).toBeCloseTo(volume(was), 3);
   });
 });

@@ -1,0 +1,98 @@
+/**
+ * An inlay cut along the way it comes out (cleanup 8), on a head made here. The upper lip hangs in front of its open mouth: straight
+ * out the way it faces, the mouth came to nothing, and cut along its own edge it was held in the head.
+ */
+import { createHash } from 'node:crypto';
+import type { Manifold } from 'manifold-3d';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, wayOf, type Engine, type InlayCut, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { inMouth, middleOf, modelOf, mouthHead, onLip, onTooth, pickOn, type Whole } from './mouth';
+
+const D = splitterDefaults, { mostAstray, ...inlay } = D.inlay, before = { ...inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray }, P = D.inlayPlug, W = D.inlayWay;
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
+/** The part that comes off, and the body. */
+const both = (cut: { parts: readonly { chosen: boolean; mesh: Whole }[] }): [Whole, Whole] => [cut.parts.find((p) => p.chosen)!.mesh, cut.parts.find((p) => !p.chosen)!.mesh];
+/** The skin of a part that came from triangles for which `on` says so: mm2. Of the model itself: all of it. */
+const skin = (q: Whole, on: (from: number) => boolean): number => q.source.reduce((s, from, t) => (from >= 0 && on(from) ? s + triangleArea(q.positions, q.indices, t) : s), 0);
+/** What the part shares with the body, pulled straight out along `way` by each of some lengths: mm3, the most of them. */
+function inTheWay(cut: InlayCut, way: Vec3): number {
+  const [part, body] = both(cut).map(solidOf) as [Manifold, Manifold];
+  return Math.max(...[0, 0.5, 1, 2, 3, 5, 8, 12, 18, 30].map((s) => part.translate([s * way[0], s * way[1], s * way[2]]).intersect(body).volume()));
+}
+/** What the check before printing finds: it reads the finished parts alone. */
+function findings(parts: readonly Whole[], way: Vec3): PartsFinding[] {
+  const { thinReachNozzles, ...check } = D.partsCheck, { nozzleMm } = D.project, work = checkParts(parts.map((mesh, i) => ({ mesh, ways: i ? [] : [way] })), [], { ...check, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm });
+  for (let r = work.next(); ; r = work.next()) if (r.done) return r.value;
+}
+/** All there is to a cut, as one number: every point and triangle of its parts, and what is told about it. */
+function made(cut: InlayCut): string {
+  const h = createHash('sha256');
+  for (const { mesh, ...p } of cut.parts) h.update(JSON.stringify(p)).update(Buffer.from(mesh.positions.slice().buffer)).update(Buffer.from(mesh.indices.slice().buffer)).update(Buffer.from(mesh.source.slice().buffer));
+  return h.update(JSON.stringify({ ...cut, parts: 0 })).digest('hex');
+}
+
+describe('an inlay cut along the way it comes out', () => {
+  it('a mouth with teeth under an upper lip comes out under that lip with all its teeth, where before it was held from all around', () => {
+    const m = modelOf(mouthHead(engine)), mouth = pickOn(m, inMouth), on = (f: number): boolean => !!mouth[f], teeth = (f: number): boolean => on(f) && onTooth(middleOf(m, f));
+    // As it was: it cannot be cut straight back the way it faces, and cut along its own edge no connector lets it out.
+    for (const s of [before, sizes]) expect(() => cutInlay(engine, m, mouth, s, P)).toThrow(MeshError);
+    const was = cleanSplit(engine, m, cutObject(engine, m, mouth).parts, { fill: true, kind: 'auto', gapMm: D.pegs.gapMm, endGapMm: D.pegs.endGapMm, aroundMm: D.repair.aroundMm, widthsMm: [...D.pegs.widthsMm], overhangDeg: D.wayUp.overhangDeg, ...D.clean.sizes, insetsMm: [...D.clean.sizes.insetsMm] });
+    expect(was.parts.find((p) => p.chosen)).toMatchObject({ connectors: [], why: 'held' });
+
+    const cut = cutInlayAlong(engine, m, mouth, sizes, W), [part, body] = both(cut), all = skin(m, on);
+    // Forward and a little down, and not to a side: the head is the same on the left and on the right.
+    expect(cut.way[1]).toBeLessThan(-0.9);
+    expect(cut.way[2]).toBeLessThan(-0.15);
+    expect(Math.abs(cut.way[0])).toBeLessThan(0.01);
+    expect(cut.parts).toHaveLength(2);
+    for (const p of cut.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+    // It comes straight out, with nothing in the way at any place, and the check before printing agrees.
+    expect(inTheWay(cut, cut.way)).toBeLessThan(0.01);
+    expect(findings([part, body], cut.way).filter((f) => f.kind !== 'thin')).toEqual([]);
+    // All of every tooth, and the mouth but for the strip behind the lip, which stays on the head. Next to nothing of the head.
+    expect(skin(m, teeth)).toBeGreaterThan(60);
+    expect(skin(part, teeth)).toBeCloseTo(skin(m, teeth), 1);
+    expect(skin(part, on)).toBeGreaterThan(0.88 * all);
+    expect(skin(part, on) + cut.leftMm2).toBeCloseTo(all, -1);
+    expect(skin(part, (f) => !on(f))).toBeLessThan(0.5);
+    // The lip is whole, and none of it on the part.
+    const lip = (f: number): boolean => onLip(middleOf(m, f));
+    expect(skin(part, lip)).toBe(0);
+    expect(skin(body, lip)).toBeCloseTo(skin(m, lip), 1);
+    // A flat back to stand on, face up.
+    expect(cut.share).toBeGreaterThan(0.7);
+    expect(wayOf(part, cut.way.map((v) => -v) as Vec3, D.wayUp).contactMm2).toBeGreaterThan(0.9 * cut.areaMm2);
+  });
+
+  it('keeps clear of what hangs over it by the first of the clearances that works, and gives the same cut every time', () => {
+    const m = modelOf(mouthHead(engine)), mouth = pickOn(m, inMouth), by = (...clearsMm: number[]): string => made(cutInlayAlong(engine, m, mouth, sizes, { ...W, clearsMm })), one = by(0.5);
+    // 60 mm clear of the lip nothing is left of the mouth, and it goes on to the next.
+    expect(by(60, 0.5)).toBe(one);
+    expect(by(0.5, 0.8)).toBe(one);
+    expect(by(0.8)).not.toBe(one);
+    expect(() => by(60)).toThrow(MeshError);
+  });
+
+  it('one that no straight way lets out is not cut', () => {
+    // The lip hangs in front of more of the mouth than may stay behind.
+    const deep = modelOf(mouthHead(engine, 21)), mouth = pickOn(deep, inMouth);
+    expect(freeWay(engine, deep, mouth, W)).toBeNull();
+    expect(() => cutInlayAlong(engine, deep, mouth, sizes, W)).toThrow(MeshError);
+    // A hollow wider than the gap in front of it, above and below.
+    const M = engine.Manifold, slot = modelOf(M.cube([40, 40, 40]).subtract(M.cube([28, 12, 20]).translate([6, 4, 10])).subtract(M.cube([28, 6, 4]).translate([6, -1, 18])).refineToLength(1)), inside = pickOn(slot, (c) => c[0] > 5.99 && c[0] < 34.01 && c[1] > 0.01 && c[1] < 16.01 && c[2] > 9.99 && c[2] < 30.01);
+    expect(freeWay(engine, slot, inside, W)).toBeNull();
+    expect(() => cutInlayAlong(engine, slot, inside, sizes, W)).toThrow(MeshError);
+  });
+
+  it('leaves alone what comes out the way it faces: an eye, and a mouth with nothing in front of it, are cut as before to the last corner', () => {
+    const M = engine.Manifold, ball = modelOf(M.sphere(20, 96).refineToLength(1)), eye = pickOn(ball, (c) => c[1] > 0 && Math.hypot(c[0], c[2]) < 7);
+    const face = modelOf(M.cube([40, 40, 40]).translate([-20, 0, -20]).subtract(M.sphere(1, 64).scale([12, 2, 7])).add(M.cylinder(2, 1.5, 0.8, 16).rotate([90, 0, 0]).translate([0, 2.2, 0])).refineToLength(1)), open = pickOn(face, (c) => c[1] > 0.001 && c[1] < 3 && Math.hypot(c[0] / 12, c[2] / 7) < 1.001);
+    for (const [m, on] of [[ball, eye], [face, open]] as const) {
+      expect(freeWay(engine, m, on, W)).toBeNull();
+      expect(made(cutInlay(engine, m, on, sizes, P))).toBe(made(cutInlay(engine, m, on, before, P)));
+    }
+  });
+});
