@@ -9,8 +9,10 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
+import { readyDesk } from './readyDesk';
+import type { Found } from './readyJob';
 import type { LightenWorkerApi } from './lighten.worker';
-import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep } from './recipe';
+import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import { piecesOf } from './pieces';
@@ -20,6 +22,7 @@ import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import type { ReadyDone, ReadyJob, ReadyPaint } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -239,6 +242,11 @@ function localColours(mesh: Mesh, rgb: Uint8Array): Uint8Array {
     }
   });
   return local;
+}
+/** The colours of the model as it was opened, for the jobs that make it ready. `lost`: it has some, and they could not be read. */
+async function paintOf(): Promise<{ paint: ReadyPaint | null; lost: boolean }> {
+  const rgb = await (triangleColours ??= coloursByTriangle());
+  return { paint: rgb && !missing ? { rgb, mixed: mixedTriangles } : null, lost: missing || (!!look && !rgb) };
 }
 /** Where the check found each kind of fault, as it was opened. */
 let found = new Map<MeshIssueKind, Vec3[]>();
@@ -856,6 +864,33 @@ const api = {
     lightening?.end();
     lightening = null;
   },
+
+  /* Get your model ready (CX-62): the work is in readyJob.ts, in a worker of its own. */
+  async readyLook(key: string, sizes: ReadyStep['ready']['sizes']): Promise<Found | null> {
+    const mesh = part(key), { paint } = await paintOf(), { check: { aroundMm }, ready: { touchMm } } = splitterDefaults;
+    return readyDesk.look({ mesh, paint, sizes, ...(checked?.mesh === mesh && { health: checked.health }), aroundMm, touchMm });
+  },
+  /** Does the jobs that are needed, for the whole model before any cut. Called like the first part of a cut. `done`: of a saved step, which is made again the same. Null when it was stopped; no part when nothing changed. */
+  async makeReady(key: string, { jobs, sizes, done }: ReadyStep['ready'], onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void): Promise<{ part: PartData | null; done: ReadyDone; health: Health } | null> {
+    const mesh = part(key), { paint, lost } = await paintOf(), left: ReadyJob[] = [];
+    if (mesh.source.includes(-1)) throw new Error('Only the whole model can be made ready, before it is cut.');
+    dropCutter(); // its memory is needed
+    const goes = jobs.filter((j) => {
+      // Colours that cannot be read cannot be kept, and a model too large for this browser is left as heavy as it is: the other jobs are done.
+      const ok = done || !((lost && (j === 'colours' || j === 'simplify')) || (j === 'simplify' && splitterDefaults.memory.bytesPerTriangle.lighten * mesh.source.length > splitterDefaults.memory.mostBytes));
+      if (!ok) left.push(j);
+      return ok;
+    });
+    const r = await readyDesk.make({ mesh, paint, jobs: goes, sizes, ...(done && { again: done }) }, onStage);
+    if (!r) return null;
+    if (r.other || (done && !r.mesh)) throw new Error('Made ready again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
+    const all = [...left, ...(r.done.left ?? [])], said = { ...r.done, ...(all.length && { left: all }) }, h = r.health, health = { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count, shown: 0 })) };
+    if (!r.mesh) return { part: null, done: said, health };
+    parts.set(`${key}.1`, r.mesh as Mesh);
+    const d = dataOf(`${key}.1`);
+    return Comlink.transfer({ part: d, done: said, health }, buffersOf(d));
+  },
+  noReady: (): void => readyDesk.stop(),
 
   /**
    * Check before printing (CX-49): what would go wrong with the parts as they are printed, with the holes for their pegs and their rooms

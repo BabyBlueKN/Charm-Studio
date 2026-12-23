@@ -231,7 +231,7 @@ function pairsOf(mesh: Local, paint: Uint8Array): { a: number; b: number }[] {
 }
 
 /** Whether a line runs in teeth: how far its sides turn off the way it goes over a few millimetres, on average along it. */
-function toothed(line: readonly Vec3[], closed: boolean, { toothDeg, toothMm, leastMm, stepMm }: ColourLineSizes): boolean {
+function toothed(line: readonly Vec3[], closed: boolean, { toothDeg, toothMm, mostMm, leastMm, stepMm }: ColourLineSizes): boolean {
   const n = line.length, sides = closed ? n : n - 1, from: number[] = [0];
   for (let i = 0; i < sides; i++) from.push(from[i]! + far(line[i]!, line[(i + 1) % n]!));
   const all = from[sides]!;
@@ -253,7 +253,9 @@ function toothed(line: readonly Vec3[], closed: boolean, { toothDeg, toothMm, le
     off += far(mean, q) ** 2;
     count++;
   }
-  if (Math.sqrt(off / count) < toothMm) return false;
+  // Steps larger than a line may be moved are the shape of the colour, or of a model with few triangles, and no teeth.
+  const beside = Math.sqrt(off / count);
+  if (beside < toothMm || beside > mostMm) return false;
   return (180 / Math.PI) * (sum / count) > toothDeg;
 }
 

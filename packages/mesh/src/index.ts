@@ -57,7 +57,7 @@ export { propsFor, propTestPiece, standing, standingWay, standWords, steady, ste
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
-export { colourLines, type ColourLines, type ColourLineSizes } from './colourLines';
+export { colourLines, unevenColours, type ColourLines, type ColourLineSizes } from './colourLines';
 export { mend, type Mended, type MendSizes } from './mend';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 export { lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';

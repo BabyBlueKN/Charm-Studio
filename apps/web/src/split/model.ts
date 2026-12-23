@@ -14,9 +14,9 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
-import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperFace, TaperShape, TriMesh } from '@charm-studio/mesh';
+import type { ReadyJob, LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperFace, TaperShape, TriMesh } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -29,6 +29,8 @@ import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartCl
 import { cm2, HARDLY_MM2 } from './layWords';
 import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
+import { doneLines, readyDone, readySizes, readyStage, simplified, type ReadyButton } from './readyWords';
+import type { Found } from './readyJob';
 
 export interface ModelPart {
   key: string;
@@ -67,7 +69,7 @@ export interface Ways { now: Shown; joined: Joined | null; parts: Record<string,
  * else has changed it, the step gives it back whole, with the pegs laid out as they were (`PegChoice.layout`). `of`: then the parts and cuts as
  * they were in view, so that what was found for them is still known to be theirs.
  */
-interface Shown { parts: ModelPart[]; cuts: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; of?: Shown }
+interface Shown { parts: ModelPart[]; cuts: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; of?: Shown; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health }
 
 export interface ModelState {
   /** Nothing open, a file being read, or a model to work on. */
@@ -130,7 +132,7 @@ export interface ModelState {
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
   dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
-  marking: MeshIssueKind | 'rough' | 'parts' | null;
+  marking: MeshIssueKind | ReadyButton | 'parts' | null;
   /** What the check before printing found (CX-49), for the parts as they were then: see `triedNow`. */
   tried: Tried | null;
   /** Rough places of the model as it was opened, worst first; null while they are looked for. */
@@ -451,12 +453,15 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   set({ phase: 'open', tallMm, turns, now: { parts: [partOf(d, [0, 0, 0], 1)], cuts: [] }, past: [], future: [], hidden: [], selected: d.key, kept: [], busy: 'Looking for faults…' });
   const health = await ask((a) => a.check());
   if (me !== session) return false;
+  openedHealth = health;
   set({ health, busy: null, rough: null });
   // Rough surface takes longer to find: it comes when it is found, and the model can be used meanwhile.
   if (health.ready) void ask((a) => a.rough()).then((rough) => { if (me === session && get().health === health) set({ rough }); }, () => { if (me === session && get().health === health) set({ rough: { places: [], triangles: [], roughMm: [], failed: true } }); });
   return true;
 }
 
+/** The check of the model as it was opened: it counts again when the step that made it ready is undone. */
+let openedHealth: Health | null = null;
 /** Set once `settle` starts to change the model in view. */
 let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
@@ -1203,13 +1208,12 @@ function showSpots(part: string, spots: { triangle: number; radiusMm: number }[]
   });
 }
 /** Shows where the check found one kind of fault, or nothing again. */
-export function showMarks(kind: MeshIssueKind | 'rough' | null): void {
+export function showMarks(kind: MeshIssueKind | null): void {
   const s = get(), me = session, turn = ++asked;
   if (s.busy) return;
   if (!kind || s.marking === kind) return void set({ ...IDLE });
   // What the check found is on the model as it was opened: once it is cut or changed, the places would be shown in the wrong spot.
   if (s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
-  if (kind === 'rough') return void set({ ...IDLE, marking: kind, places: s.rough?.places ?? [] });
   // No places yet while they are found (`null`); none found is said as that.
   set({ ...IDLE, marking: kind, places: null });
   void ask((a) => a.marks(kind, splitterDefaults.check.aroundMm)).then((places) => {
@@ -1220,6 +1224,12 @@ export function showMarks(kind: MeshIssueKind | 'rough' | null): void {
     if (fatal(e)) return void (set({ marking: null, places: null }), fail(e));
     set({ marking: null, places: null, problem: words(e) });
   });
+}
+/** Shows where a job to make the model ready would work, as the look at it found (`split/ready.ts`), or nothing again. */
+export function showReady(id: ReadyButton, places: PlaceData[]): void {
+  const s = get();
+  asked++;
+  if (!s.busy) set(s.marking === id ? { ...IDLE } : { ...IDLE, marking: id, places });
 }
 /** Draws a loop around the place to be made smooth, instead of clicking spots; or clicks spots again. What was chosen goes. */
 export function drawAround(on: boolean): void {
@@ -1325,24 +1335,29 @@ export async function enhanceModel(): Promise<void> {
 
 /** Whether the model is still whole: what only the whole model can have done to it, such as Make lighter. */
 export const uncut = (s: { now: { parts: ModelPart[]; cuts: CutStep[] } }): boolean => s.now.parts.length === 1 && !s.now.parts[0]!.shape.cut.indices.length && uncutSteps(s.now.cuts.filter((c) => !('lighten' in c)));
-/** What Make lighter did to the model, once it was: a second time would move the surface further than it may. */
-export const lighterOf = (s: { now: { cuts: CutStep[] } }): NonNullable<LightenStep['lighten']['done']> | undefined => s.now.cuts.flatMap((c) => ('lighten' in c && c.lighten.done ? [c.lighten.done] : []))[0];
-/** Make lighter (CX-45d): fewer triangles for the whole model before any cut, its shape, sharp edges and colours kept. One step to undo. */
-export async function lightenModel(): Promise<void> {
+/** What the whole model needs before it is cut (CX-62). Null when the look at it was stopped. */
+export const lookModel = (key: string): Promise<Found | null> => ask((a) => a.readyLook(key, readySizes()));
+/** Makes the whole model ready before any cut (CX-62): these jobs, each only where it is needed. One step to undo. `all`: by the button for all of it. */
+export async function readyModel(asks: readonly ReadyJob[], all: boolean): Promise<void> {
   const s = get(), me = session, key = s.now.parts[0]?.key;
-  if (!key || s.busy || !uncut(s) || lighterOf(s)) return;
-  const { moveMm, colour } = splitterDefaults.lighten;
+  // Once only, or the surface would move further than it may.
+  const jobs = asks.filter((j) => j !== 'simplify' || !simplified(s.now.cuts));
+  if (!key || s.busy || !uncut(s) || !jobs.length) return;
   cutting = me;
   asked++; // a preview still on its way is not taken
   const mine = (stopping = {});
-  set({ ...IDLE, busy: 'Making it lighter…', stoppable: true, problem: null });
+  set({ ...IDLE, busy: 'Getting the model ready…', stoppable: true, problem: null });
   try {
-    await make({ part: key, lighten: { moveMm, colour } }, 0);
+    await make({ part: key, ready: { jobs, sizes: readySizes(), ...(all && { all }), from: s.now.parts[0]!.shape.indices.length / 3 } }, 0);
     if (me === session) done(key);
   } catch (e) {
     if (me === session) {
       // What went wrong after it was stopped is no problem any more, unless the model itself is gone.
-      if (e instanceof Stopped || (stopping !== mine && !fatal(e))) set({ busy: null });
+      if (e instanceof Unchanged) {
+        set({ busy: null });
+        toast(e.message, 'info', 8000);
+      }
+      else if (e instanceof Stopped || (stopping !== mine && !fatal(e))) set({ busy: null });
       else fail(e);
     }
   } finally {
@@ -1353,6 +1368,8 @@ export async function lightenModel(): Promise<void> {
 }
 /** The step was stopped by the user: nothing was made, and that is no problem to show. */
 class Stopped extends Error {}
+/** Nothing was made, as there was nothing to do or nothing could be done without harm: said, and no problem either. */
+class Unchanged extends Error {}
 let stopping: object | null = null;
 /** Stops what can be stopped. The model stays open and as it was. */
 export function stopStep(): void {
@@ -1360,7 +1377,7 @@ export function stopStep(): void {
   stopping = null; // no more is said of how far it is
   endTry?.();
   set({ busy: 'Stopping…', stoppable: false });
-  void ask((a) => Promise.all([a.noLighten(), a.noCheck()])).catch(() => undefined);
+  void ask((a) => Promise.all([a.noReady(), a.noLighten(), a.noCheck()])).catch(() => undefined);
 }
 
 /* ------------------------------------------------------------------ check before printing */
@@ -1424,21 +1441,6 @@ export function showFault(index: number | null): void {
   set({ ...IDLE, tried: { ...t, shown: f ? index : null }, ...(f && { selected: f.part, hidden: s.hidden.filter((k) => k !== f.part && k !== f.on), marking: 'parts', places: t.faults.map((o) => o.place), kept: t.faults.flatMap((_, i) => (i === index ? [] : [i])) }) });
 }
 
-/** Makes all the rough places the check found smooth. Only on the model as it was opened: a cut makes other triangles. */
-export async function smoothRough(keepColours: boolean): Promise<void> {
-  const s = get(), me = session, triangles = [...new Set(s.rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
-  if (!triangles.length || s.busy || s.now.parts.length !== 1 || s.now.parts[0]!.key !== '0') return;
-  cutting = me;
-  set({ ...IDLE, busy: 'Making it smooth…', problem: null });
-  try {
-    await make({ part: '0', smooth: { spots: [], triangles, keepColours } }, 0);
-    if (me === session) done('0');
-  } catch (e) {
-    if (me === session) fail(e);
-  } finally {
-    if (cutting === me) cutting = -1;
-  }
-}
 export async function smoothModel(keepColours: boolean): Promise<void> {
   const s = get(), me = session;
   const area = s.around?.area;
@@ -1502,7 +1504,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   let next = Math.max(0, ...taken);
   if (remaking !== me) step = withSeams(step); // a cut kept from before is made again as it was
   const fix = 'seams' in step && step.seams === true;
-  let seams: Seams | undefined, made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
+  let health = from.health, seams: Seams | undefined, made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step || 'divide' in step) {
@@ -1564,6 +1566,22 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = { ...step, lighten: { ...step.lighten, done: r.done } };
     made = [partOf(r.part, old.way, old.number)];
     said = lighterWords(r.done);
+  } else if ('ready' in step) {
+    const again = remaking === me, stage = Comlink.proxy((job: ReadyJob, pass?: number, what?: LightenStage) => { if (me === session && stopping) set({ busy: readyStage(job, pass, what) }); });
+    const r = await ask((a) => a.makeReady(step.part, step.ready, again ? undefined : stage));
+    if (me !== session) return null;
+    if (!r || (!again && !stopping)) {
+      if (r?.part) {
+        void ask((a) => a.forget([r.part!.key])).catch(() => undefined);
+        set({ future: [] });
+      }
+      throw new Stopped();
+    }
+    if (!r.part) throw new Unchanged(r.done.left ? 'This could not be done to this model without harm, so nothing was changed.' : 'There was nothing to change.');
+    stored = { ...step, ready: { ...step.ready, done: r.done } };
+    made = [partOf(r.part, old.way, old.number)];
+    health = r.health;
+    said = `${doneLines(r.done, step.ready.from).join('. ')}. Undo takes it back.`;
   } else if ('smooth' in step) {
     const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours, step.smooth.area, step.smooth.triangles));
     if (me !== session) return null;
@@ -1616,14 +1634,14 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
   stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes) };
-  const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, now = { parts: [...from.parts.slice(0, i).map(others), ...made, ...from.parts.slice(i + 1).map(others)], cuts: [...from.cuts, stored] };
+  const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, now = { parts: [...from.parts.slice(0, i).map(others), ...made, ...from.parts.slice(i + 1).map(others)], cuts: [...from.cuts, stored], ...(health && { health }) };
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
   // After an object the rest is next in line, for the next object.
   const onward = 'object' in step || 'divide' in step ? made.find((p) => p.way === old.way)! : made[0]!, loose = now.parts.length > 1;
   asked++;
-  set({ ...IDLE, choosing: s.choosing && 'object' in step && !limit, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
+  set({ ...IDLE, choosing: s.choosing && 'object' in step && !limit, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0), health: health ?? openedHealth });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   seamsNow = joinSeams(seamsNow, seams);
   if (seamWords(seams)) said = `${said ?? 'Cut.'} ${seamWords(seams)}`;
@@ -1718,7 +1736,7 @@ export const stopSplitting = (): void => { if (get().splitting) set({ splitting:
 function done(part: string, busyStill = false): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
-  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
+  const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
   const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !changed.some((c) => k.startsWith(`${c}.`))));
   const pieces = new Map(changed.map((c) => [c, now.parts.map((p) => p.key).filter((k) => k.startsWith(`${c}.`))]));
@@ -1972,7 +1990,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   }
   (from === 'past' ? future : past).push(whole ? { ...s.now, of: s.now, pegs: { there: s.pegs, here: whole } } : s.now);
   asked++;
-  set({ ...IDLE, ...(whole && { pegs: whole }), choosing: s.choosing, now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
+  set({ ...IDLE, ...(whole && { pegs: whole }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();
 }
 /** While drawing dots, the steps are those of the dots. */
@@ -2263,14 +2281,17 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
   try {
     let smoothed = 0;
     // Before: what the check found rough on the model as it was opened is made smooth, keeping its colours.
-    const rough = get().rough, triangles = [...new Set(rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
+    // Of a model that was made ready otherwise only, they are looked for again.
+    const rough = key === '0' ? get().rough : uncut(s) && s.now.cuts.some((c) => 'ready' in c) && !readyDone(s.now.cuts).includes('smooth') ? await ask((a) => a.rough(key)) : null;
+    if (me !== session) return;
+    const triangles = [...new Set(rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
     let part = key;
     // Not when there is something to redo, or steps of the recipe still to make: taking the smoothing back must leave them as they were.
-    if (triangles.length && get().now.parts.length === 1 && key === '0' && !get().future.length && !get().rest.length) {
+    if (triangles.length && get().now.parts.length === 1 && !get().future.length && !get().rest.length) {
       set({ busy: 'Making rough places smooth first…' });
-      await make({ part: '0', smooth: { spots: [], triangles, keepColours: true } }, 0);
+      await make({ part: key, smooth: { spots: [], triangles, keepColours: true } }, 0);
       if (me !== session) return;
-      done('0', true);
+      done(key, true);
       after = get().now;
       smoothed = rough!.triangles.length;
       part = get().now.parts[0]!.key;
