@@ -11,6 +11,7 @@
     "apps/web/assistantServer.ts",
     "tools/validate/*.ts",
     "tools/designFolder.ts",
+    "tools/slicer.ts",
     "vitest.config.ts"
   ]
 }

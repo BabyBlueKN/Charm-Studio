@@ -55,6 +55,8 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
       if (v < min[a]!) min[a] = v;
       if (v > max[a]!) max[a] = v;
     }
+    // Room for its brim beside the next part.
+    for (const k of [0, 1] as const) { min[k] -= p.brimMm ?? 0; max[k] += p.brimMm ?? 0; }
     return { id: `part-${i + 1}`, min, max, extruders: model.extruders.map((_, e) => e) };
   });
   const features = boxes.map((b, i): ObjectFeatures => {
@@ -63,7 +65,8 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   });
   const planned = planPrint(catalog, setup, features, D.strategy);
   if (!planned.ok) return fail(planned.error);
-  const plan = { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...D.settings } };
+  const own = new Map(boxes.map((b, i) => { const { support, brimMm } = parts[i]!; return [b.id, { ...(support === false && { enable_support: '0' }), ...(brimMm && { brim_type: 'outer_only', brim_width: String(brimMm) }) }]; }));
+  const plan = { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...D.settings }, objects: planned.plan.objects.map((o) => ({ ...o, settings: { ...o.settings, ...own.get(o.id) } })) };
 
   /** One height where all layers have it, else the top of each. */
   const layersOf = (i: number): number | number[] => {

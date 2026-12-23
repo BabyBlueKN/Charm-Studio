@@ -28,7 +28,7 @@ import { MeshError, type TriMesh, type Vec3 } from './types';
 import type { WaySizes, WayUp } from './wayUp';
 
 export { standing, standWords, type Standing, type StandSizes, type StandVerdict } from './stand';
-export { standingWay, turnedTo, type StandWay, type StandWaySizes } from './standWay';
+export { standingWay, turnedTo, turnTo, type StandWay, type StandWaySizes } from './standWay';
 
 export interface PropSizes {
   /** The layers of the slicer after the first, mm: the gap above a prop is counted in whole ones. */

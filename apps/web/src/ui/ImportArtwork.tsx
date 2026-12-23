@@ -63,7 +63,8 @@ interface View {
   vy: number;
 }
 
-function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint, cookie = null }: CanvasProps) {
+/** The traced picture, where areas are taken out or filled in with a mouse or a finger. The phone page (W-27) uses it too. */
+export function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint, cookie = null }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef<View | null>(null);
   const [lasso, setLasso] = useState<Vec2[] | null>(null); // canvas pixels

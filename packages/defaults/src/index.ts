@@ -462,7 +462,7 @@ export const splitterDefaults = {
    */
   inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
   /** Room between parts shown on the plate, and between plates. */
-  plates: { gapMm: 5, betweenMm: 40 },
+  plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
   filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
@@ -1315,4 +1315,73 @@ export const magnetDefaults = {
     source: 'US Consumer Product Safety Commission, Magnets',
     url: 'https://www.cpsc.gov/Safety-Education/Safety-Education-Centers/Magnets',
   },
+} as const;
+
+/**
+ * Ball joints between two parts of a split figure, so that an arm or a head can be turned and posed (CX-46). A ball on a short neck
+ * snaps into a socket in the thicker part: a cup with slots that stands free in a pit, so that its lips can bend out when the ball goes
+ * in. NOT TESTED: nothing has been printed with these numbers. Every one of them is a starting value; the room between ball and socket
+ * above all has to be found for each filament and printer with the test piece (`ballTestPiece`).
+ */
+export const ballDefaults = {
+  sizes: {
+    /** Balls to choose from, across, the largest first: a larger one holds firmer and has a thicker neck. Own choice. */
+    ballsMm: [16, 14, 12, 10, 8, 6],
+    /** Under 6 mm the neck gets thinner than 4 mm. */
+    customMm: [6, 30],
+    /** Thickness of the lips, and material that stays round and behind the pit: three lines of a 0.4 mm nozzle, as round the hole of a peg. */
+    lipMm: 1.2,
+    wallMm: 1.2,
+    /** Slots between the lips. More of them make a lip flatter across, which bends with less strain; with six a lip is still 3 mm wide on a 6 mm ball. */
+    slots: 6,
+    slotMm: 0.8,
+    /** How far the slots go down below the middle of the ball, times its radius. Long lips bend easily: at 1 instead of 1.8 the strain is 1.6 times as high. */
+    slotDeep: 1.8,
+    /** The lips never close further over the ball than this, whatever the filament allows: beyond it the ball is hard to push in. */
+    mostGripDeg: 25,
+    /** Slanted edge that leads the ball in. */
+    leadMm: 0.6,
+    /** Room behind the lips, which bend out by less than half of it: two lines, so that a slicer keeps lip and wall apart. */
+    freeMm: 0.8,
+    /** The neck, times the radius of the ball: as thick as the turning leaves it, at most `neck`. A joint that would leave less than `leastNeck` turns less far instead. */
+    neck: 0.65,
+    leastNeck: 0.5,
+    /** The part with the ball keeps a wall this thick round the hollow in its face: two lines. Skin elsewhere is never left thinner than `leastMm`. */
+    rimMm: 0.8,
+    leastMm: 0.6,
+    /** Room between the two parts while they turn, all round. */
+    gapMm: 0.2,
+    /** How far a joint tips to every side: the first of these for which there is room. 0: it only turns on the spot. */
+    turnsDeg: [30, 25, 20, 15, 10, 0],
+    /** The part that stays may be opened this far outside the seam, where the other needs the room to turn. What that leaves is measured, not promised. */
+    grooveMm: 0.5,
+    /** A joint that neither tips nor turns on the spot by this much is not made. */
+    leastTurnDeg: 5,
+    /** A seam may rise and fall this much, times its radius, from a plane. */
+    flat: 0.35,
+    /** Cut faces this near each other still meet, as for magnets. */
+    nearMm: 0.45,
+    /** Bits smaller than this that come loose inside are left out. */
+    crumbMm3: 2,
+  },
+  /**
+   * `strain`: how much a lip may stretch when the ball snaps in, printed standing (it bends across the layers) and lying. A guide for
+   * plastics allows 70 % of the yield strain once for glass-like plastics, and 60 % of that for joints taken apart often (Bayer
+   * MaterialScience, "Snap-Fit Joints for Plastics: A Design Guide"). PLA yields at 2.9 % along the layers (Prusament PLA, technical data
+   * sheet), so 2 %; a ball of 20 mm in a socket without slots agrees: 2 % went in, 4.6 % did not (T. Bich, "3D Printing Ball Joints"). PETG
+   * yields at 5.1 % along and 2.5 % across the layers (Prusament PETG, as far as its data sheet could be read). Across for PLA, and both
+   * for PLA Tough+, are our own guesses.
+   * `roomMm`: the socket is this much wider than the ball, on each side. Makers print 0 to 0.1 mm of room and find more than 0.1 loose;
+   * what a printer adds or takes is not known before the test piece is printed.
+   */
+  filaments: {
+    'PLA': { strain: { standing: 0.017, lying: 0.02 }, roomMm: 0.05 },
+    'PLA Tough+': { strain: { standing: 0.02, lying: 0.024 }, roomMm: 0.05 },
+    'PETG': { strain: { standing: 0.0175, lying: 0.035 }, roomMm: 0.05 },
+  },
+  /**
+   * The test piece: one socket for each room between ball and socket, on each side, and one ball. As large as the balls that the
+   * arms of figures about 12 cm high turned out to have room for.
+   */
+  test: { ballMm: 10, roomsMm: [0, 0.05, 0.1] },
 } as const;
