@@ -70,7 +70,7 @@ export const cutterRing = () => {
 };
 
 /** The cookie as it comes out of the cutter: dough, the pressed picture, and the cutter around it. */
-export function CookiePicture({ outline, art, cutter = true, label, testId }: { outline: readonly Region[]; art: readonly Region[]; cutter?: boolean; label: string; testId?: string }) {
+export function CookiePicture({ outline, art, cutter = true, label, testId, children }: { outline: readonly Region[]; art: readonly Region[]; cutter?: boolean; label: string; testId?: string; /** Marks over the picture, in its millimetres (y down). */ children?: ReactNode }) {
   const b = boundsOfRegions(outline.length ? outline : art);
   if (!b) return null;
   const { rim, edge } = cutterRing();
@@ -82,6 +82,7 @@ export function CookiePicture({ outline, art, cutter = true, label, testId }: { 
       {d && <path d={d} className="cp-dough" />}
       {cutter && d && <path d={d} className="cp-edge" strokeWidth={edge} />}
       {art.length > 0 && <path d={regionsPath(art)} className="cp-art" />}
+      {children}
     </svg>
   );
 }

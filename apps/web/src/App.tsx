@@ -45,7 +45,7 @@ import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
-import { Phone, usePhone } from './phone/Phone';
+import { Phone, ToPhone, usePhone } from './phone/Phone';
 
 // Button-based radio groups need the same arrow keys as native radio inputs.
 // Handle these before a dialog or a modelling shortcut can consume the key.
@@ -129,7 +129,7 @@ export function App() {
           if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(null));
           // A closed tab's snapshot is copied into this tab before its original is removed.
           if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
-            toast('Reopened your last design; its original snapshot was kept because it could not be moved into this tab.', 'warning', 7000);
+            toast('Your last design is open again. An earlier copy of it was kept too.', 'info', 7000);
           }
           if (docStore.revision !== initialRevision) return void (await restoreTabs(null));
           A.restoreSnapshot(last.project, last.kept);
@@ -163,8 +163,8 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  const computer = usePhone();
-  if (computer) return <Phone computer={computer} />;
+  const layout = usePhone();
+  if (layout.phone) return <Phone computer={() => layout.choose('computer')} />;
 
   return (
     <div
@@ -206,6 +206,7 @@ export function App() {
       {handles && !page && <HandlesStart />}
       <FloatingChat hidden={page || sketch || handles} />
       <StatusBar />
+      {layout.small && <ToPhone onPress={() => layout.choose('phone')} />}
       <Toasts />
       <ContextMenu />
       <ShortcutsPanel />
