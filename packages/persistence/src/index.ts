@@ -178,6 +178,11 @@ export class ProjectStorage {
     return fn();
   }
 
+  /** Whether an earlier session is provably not running in any tab any more. */
+  async isClosed(sessionId: string): Promise<boolean> {
+    return (await this.withDeadSession(sessionId, async () => true)) === true;
+  }
+
   private toInfo(r: AutosaveRecord): RecoveryInfo | null {
     try {
       return { savedAt: r.savedAt, name: r.name, project: parseProject(r.data), sessionId: r.key, ...(r.kept ? { kept: r.kept } : {}) };

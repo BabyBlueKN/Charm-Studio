@@ -1,35 +1,27 @@
 /**
- * Create or edit sketch-based objects: an extruded or revolved sketch, a loft through several
- * sections, or a sweep of a profile along a path. Nothing is added until the sketch closes.
+ * The way in to every drawing. A shape is drawn in the whole window (`DrawPage`); a loft through several
+ * sections and a sweep of a profile along a path have a window of their own, here.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PencilRuler, Redo2, Undo2, X } from 'lucide-react';
 import { featureDefaults } from '@charm-studio/defaults';
-import { commands, workplaneTransform, type LoftSection, type SketchOperation } from '@charm-studio/document';
+import { commands, workplaneTransform, type LoftSection } from '@charm-studio/document';
 import { addRectangle, emptySketch, sketchProfile, solveSketch, type SketchData } from '@charm-studio/sketch';
 import { docStore, toast, useApp } from '../state/app';
 import { NumberField } from '../ui/NumberField';
 import { SketchCanvas } from './SketchCanvas';
 import { dialogFocus } from '../ui/dialogFocus';
 import { useLengths } from '../state/units';
+import { slotFor } from '../state/drawings';
+import { usePage } from '../state/pages';
 import { keyOverrides, useKeyLabels } from '../state/keyBindings';
 import { resolveKey } from '../state/shortcutRegistry';
 import { canUndo, hold, record, redo, sameData, startHistory, undo, type Pending } from './drawingHistory';
-import { CLASH, plainProblem } from './words';
-import { cookieOutline } from './cookieOutline';
-import { showDrawnCookie, useDrawnCookie } from './drawnCookie';
+import { closedProblem, ownUndo } from './ready';
+import { CLASH } from './words';
+import { DrawPage } from './DrawPage';
 
 const square = (w: number) => addRectangle(emptySketch(), -w / 2, -w / 2, w / 2, w / 2);
-
-/** Why a sketch cannot be made solid, or null. */
-function closedProblem(s: SketchData, what: string, single = false): string | null {
-  const r = solveSketch(s);
-  if (r.status !== 'ok') return `${what}: ${r.status === 'conflict' ? CLASH : r.message}`;
-  const p = sketchProfile(r.sketch);
-  if (!p.regions.length) return !s.entities.length ? `${what} is empty. Draw a closed shape first.` : p.chains.length || !p.issues.length ? `${what} is not closed yet.` : `${what} cannot be used yet. ${plainProblem(p.issues[0]!)}`;
-  if (single && (p.regions.length !== 1 || p.regions[0]!.holes.length)) return `${what} must be one closed shape without holes.`;
-  return null;
-}
 
 function pathProblem(s: SketchData): string | null {
   const r = solveSketch(s);
@@ -41,42 +33,34 @@ function pathProblem(s: SketchData): string | null {
 
 /** All that is drawn and set in the window, whatever it makes: one undo for everything. */
 interface Work {
-  sketch: SketchData;
-  op: SketchOperation;
   sections: LoftSection[];
   ruled: boolean;
   profile: SketchData;
   path: SketchData;
 }
 
-const TITLES = { sketch: 'Draw a shape', loft: 'Blend shapes', sweep: 'Follow a path' } as const;
-/** A field with its own undo. The size on a line has none until something is typed in it. */
-const textField = (t: EventTarget | null) => t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(t.type) && !t.dataset.drawingUndo;
-
+const TITLES = { loft: 'Blend shapes', sweep: 'Follow a path' } as const;
 export function SketchDialog() {
-  const state = useApp((s) => s.sketchDialog);
+  const state = useApp((s) => s.sketchDialog), page = usePage();
   if (!state) return null;
-  return <SketchDialogBody key={`${state.kind}:${state.id ?? 'new'}:${state.cookie ? 'cookie' : ''}`} />;
+  if (state.kind === 'sketch') return page === 'draw' ? <DrawPage /> : null;
+  return <SketchDialogBody key={`${state.kind}:${state.id ?? 'new'}`} state={{ ...state, kind: state.kind }} />;
 }
 
-function SketchDialogBody() {
+function SketchDialogBody({ state }: { state: { kind: 'loft' | 'sweep'; id: string | null } }) {
   const L = useLengths();
-  const state = useApp((s) => s.sketchDialog)!;
   const node = state.id ? docStore.project.nodes[state.id] : undefined;
   const { tip } = useKeyLabels();
   const close = () => useApp.setState({ sketchDialog: null });
-  const cookie = !!state.cookie;
   const [asking, setAsking] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
-  /** The place of Wide and High. A cookie has none: its size is chosen on the next page. */
+  /** The place of Wide and High. */
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A point drag still being solved: saving now would keep the position before it.
   const [moving, setMoving] = useState(false);
 
   const [first] = useState<Work>(() => ({
-    sketch: node?.kind === 'sketch' ? node.sketch : (cookie && useDrawnCookie.getState().drawn?.sketch) || emptySketch(),
-    op: node?.kind === 'sketch' ? node.operation : { kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false },
     sections: node?.kind === 'loft' ? node.sections : [{ zMm: 0, sketch: square(30) }, { zMm: featureDefaults.loftHeightMm, sketch: square(15) }],
     ruled: node?.kind === 'loft' ? node.ruled : false,
     profile: node?.kind === 'sweep' ? node.profile : emptySketch(),
@@ -84,7 +68,7 @@ function SketchDialogBody() {
   }));
   const [history, setHistory] = useState(() => startHistory(first));
   const work = history.now.data;
-  const { sketch, op, sections, ruled, profile, path } = work;
+  const { sections, ruled, profile, path } = work;
   /** Which outline is shown: the section of Blend shapes; 0 the profile and 1 the path of Follow a path. */
   const [place, setPlace] = useState(0);
   const active = Math.min(place, sections.length - 1);
@@ -105,15 +89,8 @@ function SketchDialogBody() {
     if (r.place !== null) setPlace(r.place);
     setError(null);
   };
-  /** On to the page that makes the set. The drawing is kept until the cookie is made, to come back to. */
-  const toCookie = () => {
-    const o = cookieOutline(sketch);
-    if ('problem' in o) return setError(o.problem);
-    close();
-    showDrawnCookie(sketch, o);
-  };
   /** Something would be lost by closing: a line at least, and not what was there when it opened. */
-  const drawn = state.id || state.kind === 'loft' || sketch.entities.length + profile.entities.length + path.entities.length > 0;
+  const drawn = state.id || state.kind === 'loft' || profile.entities.length + path.entities.length > 0;
   const unsaved = !!drawn && !sameData(work, first);
   const leave = () => (unsaved ? setAsking(true) : close());
   const keep = () => {
@@ -133,7 +110,7 @@ function SketchDialogBody() {
     const outside = !(e.target instanceof Node && box.current?.contains(e.target));
     if (outside && e.target !== document.body) return;
     const id = resolveKey(keyOverrides(), e, ['app'])?.id;
-    if ((id === 'undo' || id === 'redo') && !textField(e.target)) {
+    if ((id === 'undo' || id === 'redo') && !ownUndo(e.target)) {
       e.preventDefault();
       e.stopPropagation();
       if (!asking) step(id === 'undo' ? undo : redo);
@@ -150,22 +127,13 @@ function SketchDialogBody() {
   /** Escape lets go of one thing at a time and never closes a window with something to lose. */
   const escape = () => (asking ? keep() : history.now.pending.at.length ? setHistory((h) => hold(h, { tool: '', at: [] })) : !unsaved && close());
 
-  const title = cookie ? 'Draw your cookie' : state.id ? 'Change the drawing' : TITLES[state.kind];
+  const title = state.id ? 'Change the drawing' : TITLES[state.kind];
   const canvas = { pending: history.now.pending, onPending: (p: Pending) => setHistory((h) => hold(h, p)), onBusy: setMoving, panel };
 
   const save = () => {
     const transform = node?.transform ?? workplaneTransform(docStore.project.settings.workplane);
     try {
-      if (state.kind === 'sketch') {
-        const p = closedProblem(sketch, 'The shape');
-        if (p) return setError(p);
-        if (op.kind === 'revolve') {
-          const ext = sketchProfile(sketch).regions.flatMap((r) => r.outer.polygon.map((q) => q[0]));
-          if (Math.min(...ext) < -1e-6) return setError('To spin it round, keep the whole drawing on the right of the dashed line.');
-        }
-        if (state.id) commands.updateSketchNode(docStore, state.id, { sketch, operation: op });
-        else useApp.setState({ selection: [commands.addSketchNode(docStore, { sketch, operation: op, transform })] });
-      } else if (state.kind === 'loft') {
+      if (state.kind === 'loft') {
         for (const [i, s] of sections.entries()) {
           const p = closedProblem(s.sketch, `Outline ${i + 1}`, true);
           if (p) return setError(p);
@@ -184,8 +152,6 @@ function SketchDialogBody() {
     }
   };
 
-  const tryOp = (patch: Partial<SketchOperation>) => edit({ op: { ...op, ...patch } as SketchOperation });
-
   return (
     <div className="modal-backdrop">
       <div ref={windowRef} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') escape(); }}>
@@ -199,7 +165,6 @@ function SketchDialogBody() {
         </div>
         <div className="sketch-layout">
           <div>
-            {state.kind === 'sketch' && <SketchCanvas {...canvas} value={sketch} onChange={(s, p) => edit({ sketch: s }, p)} axis={op.kind === 'revolve' ? 'revolve' : null} />}
             {state.kind === 'loft' && (
               <>
                 <div className="tab-row" role="tablist" aria-label="Outlines">
@@ -227,38 +192,6 @@ function SketchDialogBody() {
             )}
           </div>
           <div className="sketch-side">
-            {cookie && (
-              <fieldset className="section">
-                <legend>The edge of your cookie</legend>
-                <p className="hint">Draw one closed shape. Its line is where the cutter cuts. The size does not have to be right yet: you choose it on the next page.</p>
-                {sketch.entities.length > 0 && <button type="button" className="btn" disabled={moving} data-testid="sketch-clear" onClick={() => edit({ sketch: emptySketch() }, { tool: '', at: [] })}>Start again</button>}
-              </fieldset>
-            )}
-            {state.kind === 'sketch' && !cookie && (
-              <fieldset className="section">
-                <legend>Make it a solid</legend>
-                <div className="segmented" role="radiogroup" aria-label="How it becomes a solid">
-                  <button type="button" role="radio" aria-checked={op.kind === 'extrude'} className={op.kind === 'extrude' ? 'on' : ''} data-testid="op-extrude" onClick={() => op.kind !== 'extrude' && edit({ op: { kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false } })}>Pull it up</button>
-                  <button type="button" role="radio" aria-checked={op.kind === 'revolve'} className={op.kind === 'revolve' ? 'on' : ''} data-testid="op-revolve" onClick={() => op.kind !== 'revolve' && edit({ op: { kind: 'revolve', angleDeg: featureDefaults.revolveAngleDeg } })}>Spin it round</button>
-                </div>
-                {op.kind === 'extrude' ? (
-                  <>
-                    <NumberField label="How high" value={op.depthMm} min={0.001} max={10000} testId="op-depth" onCommit={(v) => tryOp({ depthMm: v })} />
-                    <NumberField label="Slanted sides" value={op.draftDeg} unit="deg" min={-44.9} max={44.9} step={0.5} testId="op-draft" onCommit={(v) => tryOp({ draftDeg: v })} />
-                    <label className="check">
-                      <input type="checkbox" checked={op.symmetric} onChange={(e) => tryOp({ symmetric: e.target.checked })} data-testid="op-symmetric" />
-                      Half up, half down
-                    </label>
-                    <p className="hint">With slanted sides the solid gets narrower towards the top. A number below 0 makes it wider.</p>
-                  </>
-                ) : (
-                  <>
-                    <NumberField label="How far round" value={op.angleDeg} unit="deg" min={0.1} max={360} testId="op-angle" onCommit={(v) => tryOp({ angleDeg: v })} />
-                    <p className="hint">Draw one half, on the right of the dashed line. It spins round that line, like a vase on a wheel.</p>
-                  </>
-                )}
-              </fieldset>
-            )}
             {state.kind === 'loft' && (
               <fieldset className="section">
                 <legend>Outline {active + 1}</legend>
@@ -305,7 +238,7 @@ function SketchDialogBody() {
                 </p>
               </fieldset>
             )}
-            {!cookie && <div ref={setPanel} />}
+            <div ref={setPanel} />
             {error && <div className="alert alert-error" role="alert" data-testid="sketch-error">{error}</div>}
           </div>
         </div>
@@ -319,8 +252,7 @@ function SketchDialogBody() {
           ) : (
             <>
               <button type="button" className="btn" onClick={leave}>Cancel</button>
-              {state.kind === 'sketch' && !cookie && !state.id && <button type="button" className="btn" data-testid="sketch-to-cookie" disabled={moving} onClick={toCookie}>Make a cookie cutter</button>}
-              <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={cookie ? toCookie : save}>{cookie ? 'Next: choose the size' : state.id ? 'Save the changes' : 'Make it a solid'}</button>
+              <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={save}>{state.id ? 'Save the changes' : 'Make it a solid'}</button>
             </>
           )}
         </div>
@@ -334,8 +266,8 @@ export function openCookieDrawing(): void {
   useApp.setState({ sketchDialog: { kind: 'sketch', id: null, cookie: true } });
 }
 
-/** Open the dialog for a new object or an existing one. */
-export function openSketchDialog(kind: 'sketch' | 'loft' | 'sweep', id: string | null = null): void {
+/** Draw a new object or change an existing one. `onSide`: on the side that was just chosen to build on. */
+export function openSketchDialog(kind: 'sketch' | 'loft' | 'sweep', id: string | null = null, onSide = false): void {
   if (id && !docStore.project.nodes[id]) return toast('That object no longer exists', 'warning');
-  useApp.setState({ sketchDialog: { kind, id } });
+  useApp.setState({ sketchDialog: { kind, id, ...(kind === 'sketch' ? { slot: slotFor({ id }, onSide) } : {}) } });
 }

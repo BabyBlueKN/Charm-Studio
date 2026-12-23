@@ -52,7 +52,9 @@ export function NumberField({ label, description, value: stored, decimals, unit 
 
   useEffect(() => {
     if (!focused.current) setText(display);
-  }, [value, display]);
+    // Changed by Undo while the field has the focus, and nothing was typed in it.
+    else if (!draftDirty.current) setText(exactText(value));
+  }, [value, display]); // eslint-disable-line react-hooks/exhaustive-deps -- exactText only depends on the unit, which has its own effect
 
   // Another unit: a number begun in the old one would now mean something else.
   useEffect(() => {
@@ -101,7 +103,7 @@ export function NumberField({ label, description, value: stored, decimals, unit 
         <input
           aria-label={spoken} aria-invalid={error ? true : undefined}
           aria-description={description} data-testid={testId}
-          value={text}
+          value={text} data-draft={draftDirty.current || undefined}
           disabled={disabled}
           inputMode="decimal"
           spellCheck={false}

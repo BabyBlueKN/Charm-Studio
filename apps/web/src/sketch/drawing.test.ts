@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addConstraint, addEntity, addPoint, addRectangle, emptySketch, type SketchData } from '@charm-studio/sketch';
 import { cookieOutline, outlineNotes } from './cookieOutline';
 import { canUndo, hold, HISTORY_STEPS, NOTHING_PENDING, record, redo, startHistory, undo } from './drawingHistory';
-import { CLASH, describeSketch, freedomWords } from './words';
+import { CLASH, describeSketch, freedomWords, shapeNames } from './words';
 
 describe('undo in the drawing window', () => {
   const line = (...at: string[]) => ({ tool: 'line', at });
@@ -115,5 +115,13 @@ describe('a drawing as the edge of a cookie', () => {
     expect(notes.map((n) => n.tone)).toEqual(['stop', 'look', 'look', 'look', 'look', 'look']);
     expect(notes[4]!.text).toContain('about 2 mm wide');
     expect(outlineNotes([], false, len)).toEqual([]);
+  });
+});
+
+describe('the rows of the list of shapes', () => {
+  it('shapes and circles are counted apart, and a single circle has no number', () => {
+    const shape = (state: 'closed' | 'open' | 'bad', circle = false) => ({ state, circle });
+    expect(shapeNames([shape('closed'), shape('closed', true), shape('open'), shape('closed'), shape('bad')])).toEqual(['Shape 1', 'Circle', 'Not closed yet', 'Shape 2', 'Lines cross or touch']);
+    expect(shapeNames([shape('closed', true), shape('closed', true)])).toEqual(['Circle 1', 'Circle 2']);
   });
 });

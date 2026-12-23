@@ -1,5 +1,5 @@
 /** What the drawing window says, in plain words (docs/design/FRIENDLY_UI.md, SKETCH_WORKSPACE.md). */
-import { sketchProfile, solveSketch, type ConstraintKind, type SketchData, type SolveResult } from '@charm-studio/sketch';
+import { sketchProfile, solveSketch, type ConstraintKind, type DrawnShape, type SketchData, type SolveResult } from '@charm-studio/sketch';
 
 export const RULE_WORDS: Record<ConstraintKind, string> = {
   coincident: 'Join the points',
@@ -63,4 +63,11 @@ export function describeSketch(s: SketchData, r: SolveResult = solveSketch(s), p
 /** How much the rules leave open; shown under More only. */
 export function freedomWords(dof: number): string {
   return dof === 0 ? 'Nothing can move any more.' : `The drawing can still change in ${dof} ${dof === 1 ? 'way' : 'ways'}.`;
+}
+
+/** What the rows of the list of shapes are called. */
+export function shapeNames(shapes: ReadonlyArray<Pick<DrawnShape, 'state' | 'circle'>>): string[] {
+  const circles = shapes.filter((s) => s.state === 'closed' && s.circle).length;
+  let shape = 0, circle = 0;
+  return shapes.map((s) => (s.state === 'open' ? 'Not closed yet' : s.state === 'bad' ? 'Lines cross or touch' : s.circle ? (circles > 1 ? `Circle ${++circle}` : 'Circle') : `Shape ${++shape}`));
 }

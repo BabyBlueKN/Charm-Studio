@@ -18,7 +18,7 @@ export interface EntitySize {
   typed: SketchId | null;
 }
 
-const pointsOf = (e: SketchEntity): SketchId[] => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' ? [e.c, e.a, e.b] : [e.c]);
+export const pointsOf = (e: SketchEntity): SketchId[] => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' ? [e.c, e.a, e.b] : [e.c]);
 const without = (s: SketchData, id: SketchId): SketchData => ({ ...s, constraints: s.constraints.filter((c) => c.id !== id) });
 
 /** The length of a line, or the size across a circle or curve. */
@@ -37,7 +37,7 @@ export function entitySize(s: SketchData, id: SketchId): EntitySize | null {
 export const writtenSize = (c: Constraint): number => ('value' in c ? (c.kind === 'radius' ? 2 * c.value : Math.abs(c.value)) : 0);
 
 /** Solve with some points and circles kept exactly where they are, if the rules allow it. */
-function solveHeld(s: SketchData, points: Iterable<SketchId>, circles: Iterable<SketchId> = []): ReturnType<typeof solveSketch> {
+export function solveHeld(s: SketchData, points: Iterable<SketchId>, circles: Iterable<SketchId> = []): ReturnType<typeof solveSketch> {
   const holds: Constraint[] = [];
   for (const id of new Set(points)) {
     const p = s.points.find((q) => q.id === id)!;
