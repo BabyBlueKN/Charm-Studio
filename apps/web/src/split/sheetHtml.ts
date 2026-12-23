@@ -21,7 +21,14 @@ export interface SheetPart {
 }
 export interface SheetPicture { src: string; width: number; height: number; about: string }
 /** The magnets of a figure: what to buy, and for each joint the two faces with the magnets in their pockets. `seen`: of each pocket, whether the pen mark is seen when the magnet is in. */
-export interface SheetMagnets { buy: { magnet: Magnet; count: number; src: string }[]; joints: { between: [string, string]; faces: { part: string; seen: boolean[]; picture: SheetPicture }[] }[]; /** Parts that glue holds together all the same, in plain words. */ glued: string[] }
+export interface SheetMagnets {
+  buy: { magnet: Magnet; count: number; src: string }[];
+  joints: { between: [string, string]; faces: { part: string; seen: boolean[]; picture: SheetPicture }[] }[];
+  /** Joints with magnets that glue holds together all the same, in plain words. */
+  glued: { between: [string, string]; text: string }[];
+  /** Two parts that only touch and get no glue, as magnets hold them by way of others (`onlyTouch`). */
+  dry: [string, string][];
+}
 export interface SheetContent {
   title: string;
   tallMm: number;
@@ -69,9 +76,11 @@ export function holdWords(h: Hold, part: string, onto: string, name: Named): str
     case 'none': return 'Nothing but glue: there is no connector here. Line it up by eye.';
   }
 }
-/** Where the glue goes. */
-export function glueWords(holds: readonly Hold[]): string {
-  if (holds.some((h) => h.kind === 'magnets')) return `None on the faces: the magnets hold, and the parts come apart again. The magnets are glued into their pockets before.${holds.some((h) => h.kind === 'pegs') ? ' Glue the peg into one part only.' : ''}`;
+/** Where the glue goes. `joints`: what holds each joint that closes. `stuck`: glue elsewhere keeps the parts from coming apart again. */
+export function glueWords(joints: readonly (readonly Hold[])[], stuck = false): string {
+  const loose = joints.filter((q) => q.some((h) => h.kind === 'magnets')), holds = joints.filter((q) => !loose.includes(q)).flat(), peg = loose.flat().some((h) => h.kind === 'pegs');
+  if (loose.length && holds.length) return `None where the magnets are${peg ? ', and the peg beside a magnet into one part only' : ''}. At the other places: ${lower(glueWords([holds]))}`;
+  if (loose.length) return `None on the faces: the magnets hold${stuck ? '' : ', and the parts come apart again'}. The magnets are glued into their pockets before.${peg ? ' Glue the peg into one part only.' : ''}`;
   if (!places(holds)) return 'On the faces that touch. Hold the parts together until the glue grips.';
   if (holds.some((h) => h.kind === 'pegs')) return 'In the holes for the pegs, and on the faces that touch.';
   return holds.some((h) => h.kind === 'plug' || h.kind === 'bars' || h.kind === 'peg') ? 'In the holes, and on the faces that touch.' : 'In the hollow.';
@@ -140,15 +149,15 @@ export function sheetHtml(c: SheetContent): string {
   const figure = (p: SheetPicture): string => `<figure>${picture(p)}<figcaption>${escaped(p.about)}</figcaption></figure>`;
   const ink = (f: SheetFilament): string => `<span class="ink"><i style="background:${/^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : 'transparent'}"></i><span>${escaped(f.name)}</span></span>`;
   const tick = (what: string): string => `<input type="checkbox" class="tick" aria-label="${escaped(what)}">`;
-  const pegs = c.pegs.reduce((n, p) => n + p.count, 0), joins = c.steps.flatMap((s) => s.joins), held = joins.some((j) => places(j.holds)), loose = joins.filter((j) => !places(j.holds)), narrow = joins.filter((j) => places(j.holds) && j.holds.every((h) => h.kind === 'recess')), turning = c.pegs.some((p) => p.shape === 'round');
+  const pegs = c.pegs.reduce((n, p) => n + p.count, 0), joins = c.steps.flatMap((s) => s.joins), held = joins.some((j) => places(j.holds)), alike = (a: readonly string[], b: readonly string[]): boolean => a.every((k) => b.includes(k)), loose = joins.filter((j) => !places(j.holds) && !c.magnets?.dry.some((two) => alike(two, [j.part, j.onto]))), narrow = joins.filter((j) => places(j.holds) && j.holds.every((h) => h.kind === 'recess')), turning = c.pegs.some((p) => p.shape === 'round');
 
-  const M = c.magnets, magnets = M?.buy.reduce((n, b) => n + b.count, 0) ?? 0;
+  const M = c.magnets, magnets = M?.buy.reduce((n, b) => n + b.count, 0) ?? 0, onlyMagnets = magnets > 0 && joins.every((j) => [j, ...j.also].every((o) => o.holds.some((h) => h.kind === 'magnets')));
   const before = [
     'Lay out all parts and tick them off in the list below.',
     ...(magnets ? ['Buy the magnets in the list. Glue them into the parts first, and let the glue set: see “Put the magnets in first”.'] : []),
     `Take off all supports, also inside the holes${magnets ? ' and the round pockets for the magnets' : ''}.${c.painted ? ' A block with bands of several colours is a purge piece. It is not a part: throw it away.' : ''}`,
     ...(pegs ? [`A loose peg goes half into one part and half into the other.${joins.some((j) => [j, ...j.also].some((o) => ['magnets', 'pegs'].every((k) => o.holds.some((h) => h.kind === k)))) ? ' Beside a magnet it is glued into one of them only, so that the parts come apart.' : ''}`] : []),
-    ...(held ? ['Press each part in dry first, without glue. When it closes all the way, take it out, put on a little glue, and press it in again.', 'Is it too tight? Sand it a little, and do not force it. The app worked out how the parts fit, and this has not been tested in print yet.'] : ['Try each part in its place without glue first.']),
+    ...(held ? [`Press each part in dry first, without glue. When it closes all the way${onlyMagnets ? ', it is right: no glue goes on the faces.' : `, take it out, put on a little glue, and press it in again.${magnets ? ' No glue goes on faces that magnets hold: each step says where.' : ''}`}`, 'Is it too tight? Sand it a little, and do not force it. The app worked out how the parts fit, and this has not been tested in print yet.'] : ['Try each part in its place without glue first.']),
   ];
   const partItem = (p: SheetPart): string => `<li data-part="${p.number}"><div class="shots">${p.pictures.map((s) => `<img src="${escaped(s.src)}" width="224" height="224" alt="${escaped(s.about)}">`).join('')}</div><div class="says">${tick(`Part ${p.number} is here`)}<h3>${badge(p)} ${escaped(p.name)}</h3>
 <p>${p.size.map(mm).join(' × ')} mm</p><p>How many: 1${p.pieces > 1 ? `, in ${many(p.pieces)} loose pieces` : ''}</p>${p.filaments?.length ? `<div>${p.filaments.map(ink).join('')}</div>` : ''}</div></li>`;
@@ -161,7 +170,7 @@ export function sheetHtml(c: SheetContent): string {
 <div class="warn" data-warning><p><b>${escaped(warning.title)}.</b> ${escaped(warning.text)}</p><p><small>${escaped(warning.source)}: ${escaped(warning.url)}</small></p></div>
 <ol class="before" style="margin-top:12px">${MAGNET_MARKING.map((m) => `<li>${escaped(m)}</li>`).join('')}</ol>
 <p class="sub">In the pictures a red dot is the pen mark. No dot: the mark faces into the part.</p>
-${M.glued.length ? `<div class="eye" data-glued><p><b>These parts have magnets but will not come apart:</b></p><ul>${M.glued.map((g) => `<li>${escaped(g)}</li>`).join('')}</ul></div>` : ''}
+${M.glued.length ? `<div class="eye" data-glued><p><b>These parts have magnets but will not come apart:</b></p><ul>${M.glued.map((g) => `<li>${escaped(g.text)}</li>`).join('')}</ul></div>` : ''}
 <div class="steps" style="margin-top:12px">${M.joints.map((j) => `<section class="step" data-magnets>${tick('These magnets are in')}<h3>${escaped(of.get(j.between[0])!.name)} and ${escaped(of.get(j.between[1])!.name)}</h3><div class="pair">${j.faces.map((f) => `<figure>${picture(f.picture)}<figcaption>${name(f.part)}: ${marks(f.seen)}</figcaption></figure>`).join('')}</div></section>`).join('\n')}
 </div>
 `;
@@ -169,15 +178,19 @@ ${M.glued.length ? `<div class="eye" data-glued><p><b>These parts have magnets b
     // Parts that are put together by themselves first, and only then go on the rest.
     const known = new Set([c.first.key, ...c.steps.slice(0, i - 2).flatMap((q) => q.joins.flatMap((j) => [j.onto, j.part]))]), aside = !known.has(s.joins[0]!.onto) && !s.joins.some((j) => known.has(j.part)), along = s.joins.flatMap((j) => j.along);
     const [a] = s.joins, onto = a!.onto, both = s.joins.length > 1;
+    // Faces that touch here and get no glue, and a part that nothing holds yet: the magnets of a later step do.
+    const dry = (M?.dry ?? []).filter(([x, y]) => s.joins.some((j) => { const on = [j.part, ...j.along]; return (on.includes(x) && j.base.includes(y)) || (on.includes(y) && j.base.includes(x)); }));
+    const later = (j: Joining): boolean => !places(j.holds) && dry.some((two) => alike(two, [j.part, j.onto])), stuck = !!M?.glued.some((g) => s.joins.some((j) => [j, ...j.also].some((o) => alike(g.between, [o.part, o.onto]))));
+    const held = s.joins.flatMap((j) => [...(later(j) ? [] : [j.holds]), ...j.also.map((o) => o.holds)]), glue = held.some((q) => !q.some((h) => h.kind === 'magnets'));
     // Two that are held alike are told once, for each of them.
-    const each = s.joins.map((j) => j.holds.map((h) => holdWords(h, j.part, onto, (key) => (key === j.part ? 'each' : name(key)))).join(' ')), same = both && each.every((w) => w === each[0]);
-    const says = same ? `${a!.holds[0]!.kind === 'pegs' ? 'For each, ' : ''}${a!.holds[0]!.kind === 'pegs' ? lower(each[0]!) : each[0]!}` : s.joins.map((j) => { const w = j.holds.map((h) => holdWords(h, j.part, j.onto, name)).join(' '); return both ? `${name(j.part)}: ${lower(w)}` : w; }).join(' ');
+    const each = s.joins.map((j) => later(j) ? 'Nothing yet: the magnets of a later step hold it.' : j.holds.map((h) => holdWords(h, j.part, onto, (key) => (key === j.part ? 'each' : name(key)))).join(' ')), same = both && each.every((w) => w === each[0]);
+    const says = same ? `${a!.holds[0]!.kind === 'pegs' ? 'For each, ' : ''}${a!.holds[0]!.kind === 'pegs' ? lower(each[0]!) : each[0]!}` : s.joins.map((j) => { const w = later(j) ? 'Nothing yet: the magnets of a later step hold it.' : j.holds.map((h) => holdWords(h, j.part, j.onto, name)).join(' '); return both ? `${name(j.part)}: ${lower(w)}` : w; }).join(' ');
     const also = s.joins.flatMap((j) => j.also.map((o) => `${name(o.part)} and ${name(o.onto)} are joined at the same time: ${o.holds.map((h) => lower(holdWords(h, o.part, o.onto, name))).join(' ')}`));
     const free = s.joins.every((j) => !places(j.holds));
     return `<section class="step" data-step="${i}">${picture(s.picture)}${tick(`Step ${i} is done`)}<h3>${i}. ${s.joins.map((j) => escaped(of.get(j.part)!.name)).join(' and ')}</h3>
 <p>${aside ? 'Set aside what you have for now. ' : ''}Put ${list(s.joins.map((j) => name(j.part)))}${along.length ? `, with ${list(along.map(name))} already on it,` : ''} on ${list([...new Set([onto, ...s.joins.flatMap((j) => j.also.map((o) => o.onto))])].map(name))}${s.joins.every((j) => j.at) ? `, as the ${both || also.length ? 'arrows show' : 'arrow shows'}` : ''}.${s.joins.some((j) => !j.sure) ? ' The app could not tell exactly where it touches: look at the picture of the whole figure.' : ''}</p>
 <p><b>Held by:</b> ${says}${also.length ? ` ${also.join(' ')}` : ''}</p>
-<p><b>Glue:</b> ${glueWords(s.joins.flatMap((j) => [...j.holds, ...j.also.flatMap((o) => o.holds)]))}${free ? '' : ' Press it in dry first.'}</p></section>`;
+<p><b>Glue:</b> ${held.length ? `${glueWords(held, stuck)}${free ? '' : ' Press it in dry first.'}` : 'None.'}${glue && dry.length ? ` Put none between ${dry.map(([x, y]) => `${name(x)} and ${name(y)}`).join(', or between ')}, which only touch: with glue there they would not come apart again.` : ''}</p></section>`;
   };
   const eye = loose.length ? `<p>These parts have no connector. Line them up by eye with the picture of the whole figure, and hold them until the glue grips:</p><ul>${loose.map((j) => `<li>${name(j.part)} on ${name(j.onto)}</li>`).join('')}</ul>` : '<p>Every part has something that shows its place.</p>';
   const notes = `${narrow.length ? `<p>${list(narrow.map((j) => name(j.part)))} ${narrow.length > 1 ? 'sit in a hollow' : 'sits in a hollow'} without a peg. Check that the edges meet all around before the glue grips.</p>` : ''}${turning ? '<p>A round peg can turn in its hole. Turn the part until its edges meet before the glue grips.</p>' : ''}`;

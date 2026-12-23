@@ -7,7 +7,7 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { magnetsToBuy } from '@charm-studio/mesh';
 import { innermost, PartPictures, type PartShape, type PictureAsk, type PicturePlace } from '@charm-studio/render';
 import { assemble, pegList, type AssemblyPart, type Joining, type LoosePeg, type Meeting, type PartThen } from './assembly';
-import { gluedThrough, gluedWords, type JointMagnets, type ShownMagnet } from './magnets';
+import { gluedThrough, gluedWords, onlyTouch, type JointMagnets, type ShownMagnet } from './magnets';
 import type { CutStep } from './recipe';
 import { sheetHtml, type SheetFilament, type SheetMagnets, type SheetPart, type SheetPicture } from './sheetHtml';
 
@@ -136,8 +136,8 @@ async function magnetsShown(input: SheetInput, pictures: PartPictures, then: Rea
     const disc = input.discs.find((d) => d.mark && made.some((m) => m.magnet.diameterMm === b.magnet.diameterMm && m.magnet.thickMm === b.magnet.thickMm && m.between.join() === d.between.join()))!, id = disc.id.replace(/ mark$/, ''), m = made.find((q) => q.between.join() === disc.between.join())!;
     return { ...b, src: jpeg(pictures.take({ show: [{ id }, { id: disc.id }], way: pocketWay(m.pairs.flatMap((p, i) => p.pockets.filter((_, k) => m.parts[i]![k] === disc.part))[0]!.way, 0.9), width: 224, height: 224, margin: [40, 40] }).canvas) };
   });
-  const glued = gluedThrough(input.meetings.map((q) => ({ between: [...q.between], pegs: q.pegs?.length ?? 0, why: q.why ?? null })), made, input.cuts, then).map((g) => gluedWords(g, name));
-  return { buy, joints, glued };
+  const met = input.meetings.map((q) => ({ between: [...q.between] as [string, string], pegs: q.pegs?.length ?? 0, why: q.why ?? null }));
+  return { buy, joints, glued: gluedThrough(met, made, input.cuts, then).map((g) => ({ between: g.between, text: gluedWords(g, name) })), dry: onlyTouch(met, made, input.cuts, then) };
 }
 /** To the eye out of a pocket, turned to one side and up by a little, so that its depth shows. */
 function pocketWay(into: Vec3, tilt = 0.35): Vec3 {

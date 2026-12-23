@@ -70,14 +70,15 @@ describe('the assembly sheet as a page', () => {
     expect(holdWords({ kind: 'plug', on: 'b', count: 1 }, 'a', 'b', name)).toBe('The plug on B goes into the hole in A.');
     expect(holdWords({ kind: 'bars', on: 'a', count: 2 }, 'a', 'b', name)).toBe('The two raised rectangles on A go into the slots in B.');
     expect(holdWords({ kind: 'recess', on: 'a' }, 'a', 'b', name)).toBe('The end of A gets narrower and sits in a hollow in B.');
-    expect(glueWords([{ kind: 'flat' }])).toContain('Hold the parts together');
-    expect(glueWords([{ kind: 'seat', on: 'a', count: 1 }])).toBe('In the hollow.');
+    expect(glueWords([[{ kind: 'flat' }]])).toContain('Hold the parts together');
+    expect(glueWords([[{ kind: 'seat', on: 'a', count: 1 }]])).toBe('In the hollow.');
   });
 });
 
 describe('magnets on the assembly sheet', () => {
   const magnet = { diameterMm: 5, thickMm: 2 }, held: Hold = { kind: 'magnets', magnet, count: 2, turns: false }, shotOf = (part: string) => ({ part, seen: [true, false], picture: shot });
-  const sheet = (more: Partial<SheetContent> = {}): string => sheetHtml({ ...content, pegs: [], magnets: { buy: [{ magnet, count: 4, src: shot.src }], joints: [{ between: ['b', 'a'], faces: [shotOf('b'), { ...shotOf('a'), seen: [false] }] }], glued: [`${EVIL} is glued`] }, steps: [{ joins: [{ ...content.steps[0]!.joins[0]!, holds: [held] }], picture: shot }], ...more });
+  const sheetMagnets: NonNullable<SheetContent['magnets']> = { buy: [{ magnet, count: 4, src: shot.src }], joints: [{ between: ['b', 'a'], faces: [shotOf('b'), { ...shotOf('a'), seen: [false] }] }], glued: [{ between: ['b', 'c'], text: `${EVIL} is glued` }], dry: [] };
+  const sheet = (more: Partial<SheetContent> = {}): string => sheetHtml({ ...content, pegs: [], magnets: sheetMagnets, steps: [{ joins: [{ ...content.steps[0]!.joins[0]!, holds: [held] }], picture: shot }], ...more });
   const words = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   it('tells what to buy, the danger, which way round they go, and that they are glued in, once', () => {
     const html = sheet(), text = words(html);
@@ -97,8 +98,35 @@ describe('magnets on the assembly sheet', () => {
     const text = words(sheet());
     expect(text).toContain('Two magnets in each part, 5 × 2 mm.');
     expect(text).toContain('None on the faces: the magnets hold');
-    expect(glueWords([held, { kind: 'pegs', pegs: [peg] }])).toContain('Glue the peg into one part only.');
+    expect(text).toContain('and the parts come apart again');
+    expect(glueWords([[held, { kind: 'pegs', pegs: [peg] }]])).toContain('Glue the peg into one part only.');
     expect(holdWords({ ...held, count: 1, turns: true }, 'a', 'b', (k) => k)).toBe('One magnet in each part, 5 × 2 mm. The parts can turn on each other: turn the part until its edges meet.');
+  });
+  it('says to put glue on after a dry try only where there is glue at all', () => {
+    expect(words(sheet())).toContain('When it closes all the way, it is right: no glue goes on the faces.');
+    const mixed = words(sheet({ steps: [{ joins: [{ ...content.steps[0]!.joins[0]!, holds: [held] }], picture: shot }, { joins: [{ ...content.steps[0]!.joins[0]!, part: 'c' }], picture: shot }] }));
+    expect(mixed).toContain('put on a little glue, and press it in again. No glue goes on faces that magnets hold: each step says where.');
+    expect(words(sheetHtml(content))).toContain('put on a little glue, and press it in again. Is it too tight?');
+  });
+  it('does not promise that parts come apart where glue holds them elsewhere', () => {
+    const text = words(sheet({ magnets: { ...sheetMagnets, glued: [{ between: ['a', 'b'], text: 'They will not come apart.' }] } }));
+    expect(text).toContain('None on the faces: the magnets hold. The magnets are glued into their pockets before.');
+    expect(text).not.toContain('come apart again');
+  });
+  it('tells the glue of a peg from that of magnets when both close in one step', () => {
+    const pegs: Hold = { kind: 'pegs', pegs: [peg] };
+    expect(glueWords([[held], [pegs]])).toBe('None where the magnets are. At the other places: in the holes for the pegs, and on the faces that touch.');
+    expect(glueWords([[held, pegs], [pegs]])).toContain('and the peg beside a magnet into one part only. At the other places: in the holes for the pegs');
+  });
+  it('puts no glue between parts that only touch, when magnets hold them by way of others', () => {
+    const j = content.steps[0]!.joins[0]!, dry: [string, string][] = [['c', 'b']], magnets = { ...sheetMagnets, glued: [], dry };
+    // The shell (c) goes on the body (a) with a peg, and touches the head (b) that magnets hold there.
+    const steps = [{ joins: [{ ...j, holds: [held] }], picture: shot }, { joins: [{ ...j, part: 'c', onto: 'a', base: ['a', 'b'], holds: [{ kind: 'pegs' as const, pegs: [peg] }] }], picture: shot }], text = words(sheet({ magnets, steps }));
+    expect(text).toMatch(/In the holes for the pegs, and on the faces that touch. Press it in dry first. Put none between Mouth \(3\) and .* \(2\)\s*, which only touch: with glue there they would not come apart again./);
+    // The other way round: the shell goes on the head first, and only the magnets of the step after hold it there.
+    const early = words(sheet({ magnets, steps: [{ joins: [{ ...j, part: 'c', onto: 'b', base: ['b'], holds: [{ kind: 'flat' }] }], picture: shot }, { joins: [{ ...j, along: ['c'], holds: [held] }], picture: shot }] }));
+    expect(early).toContain('Held by: Nothing yet: the magnets of a later step hold it. Glue: None.');
+    expect(early).toContain('Every part has something that shows its place.');
   });
   it('says nothing of magnets when there are none', () => {
     expect(words(sheetHtml(content))).not.toMatch(/magnet/i);
