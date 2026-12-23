@@ -222,6 +222,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const [half, setHalf] = useState<{ design: CookieDesign; cuts: WaitingCuts } | null>(null);
   const waiting: WaitingCuts = tool === 'cut' && half && half.design === d ? half.cuts : {};
   const waitingLines = [...new Set(Object.values(waiting).flat())];
+  const pieceBoxes = useMemo(() => (d?.entities ?? []).filter((e) => !e.excluded).flatMap((e) => piecesBounds(d!, [e.id]) ?? []), [d]);
   const ghost = useLines((s) => s.ghost?.stampId === stamp.id);
   const [eraserMm, setEraserMm] = useState<number>(workspaceDefaults.eraserMm[1]);
   const [pushMm, setPushMm] = useState<number>(workspaceDefaults.pushMm[1]);
@@ -741,22 +742,26 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const inset = 8 + (ruled ? RULER_LEFT_PX : 0);
   const contextTop = !frame ? 0 : frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44 - (ruled ? RULER_BOTTOM_PX : 0), frame.b[1] + 26);
   // Prefer the outside of the picture so the bar leaves neighbouring pieces available for Shift-click.
-  // The box with the sliders goes over that bar, or under the pieces, or beside them; only when none of these has room over them.
-  const sliderAt = ((): [number, number] => {
-    if (!frame) return [0, 0];
-    const x = (frame.a[0] + frame.b[0]) / 2, over = contextTop < frame.a[1], under = over ? frame.b[1] + 24 : contextTop + 44;
-    const left = room?.left ?? inset, right = Math.min(size[0] - 8, room?.right ?? Infinity);
-    if (over && contextTop - SLIDERS_ABOVE >= (room?.top ?? 44)) return [x, contextTop - SLIDERS_ABOVE + 6];
-    if (under + SLIDERS_ABOVE < size[1]) return [x, under];
-    const mid = (frame.a[1] + frame.b[1] - SLIDERS_ABOVE) / 2;
-    if (frame.b[0] + 14 + SLIDERS_WIDE < right) return [frame.b[0] + 14 + SLIDERS_WIDE / 2, mid];
-    if (frame.a[0] - 14 - SLIDERS_WIDE > left) return [frame.a[0] - 14 - SLIDERS_WIDE / 2, mid];
-    return [x, over ? contextTop + 44 : contextTop - SLIDERS_ABOVE];
-  })();
   const contextWidth = simple && !cut ? 224 : 300;
   // Clear of the tools at the left, and of the properties, which have the same buttons.
   const contextLeft = Math.max(inset, room?.left ?? 0), contextRight = Math.min(size[0] - 8, room?.right ?? Infinity);
   const contextFits = !room || contextRight - contextLeft >= contextWidth || !document.querySelector('.props-window');
+  // The box with the sliders goes where it hides least of the chosen pieces and of the others, so that they can still be clicked, and not far off.
+  const sliderAt = ((): [number, number] => {
+    if (!frame) return [0, 0];
+    const left = room?.left ?? inset, right = Math.min(size[0] - 8, room?.right ?? Infinity), top = room?.top ?? 44, bottom = size[1] - SLIDERS_ABOVE, w = SLIDERS_WIDE, h = SLIDERS_ABOVE - 6;
+    const px = (b: { min: readonly number[]; max: readonly number[] }) => { const p = toPx([b.min[0]!, b.max[1]!]), q = toPx([b.max[0]!, b.min[1]!]); return [p[0], p[1], q[0], q[1]]; };
+    const others = pieceBoxes.map(px), mine = [frame.a[0], frame.a[1] - 24, frame.b[0], frame.b[1] + 20], bar = [contextLeft, contextTop - 4, contextLeft + contextWidth, contextTop + 40];
+    bar[0] = Math.min(Math.max(contextLeft, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(contextLeft, contextRight - contextWidth));
+    bar[2] = bar[0]! + contextWidth;
+    const mx = (frame.a[0] + frame.b[0]) / 2 - w / 2, my = (frame.a[1] + frame.b[1] - h) / 2;
+    const spots = [[mx, contextTop - h - 4], [mx, frame.a[1] - 24 - h], [mx, frame.b[1] + 22], [mx, contextTop + 42], [frame.b[0] + 14, my], [frame.a[0] - 14 - w, my], [left, top], [right - w, top], [left, bottom], [right - w, bottom], [left, my], [right - w, my]]
+      .map(([x, y]) => [Math.min(Math.max(left, x!), right - w), Math.min(Math.max(top, y!), bottom)] as const);
+    const over = (x: number, y: number, b: readonly number[]) => Math.max(0, Math.min(x + w, b[2]!) - Math.max(x, b[0]!)) * Math.max(0, Math.min(y + h, b[3]!) - Math.max(y, b[1]!));
+    const cost = ([x, y]: readonly [number, number]) => 4 * over(x, y, mine) + 8 * over(x, y, bar) + others.reduce((m, b) => { const o = over(x, y, b); return m + (o ? 20_000 + o : 0); }, 0) + 25 * Math.hypot(x - mx, y - my);
+    const best = spots.reduce((m, q) => (cost(q) < cost(m) ? q : m));
+    return [best[0] + w / 2, best[1]];
+  })();
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (

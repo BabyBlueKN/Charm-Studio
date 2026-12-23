@@ -293,14 +293,25 @@ test('the tools fit a narrow view and can be read', async ({ page }) => {
   }
 });
 
-test('thicker and thinner lines, and the sizes on the save page in inches', async ({ page }) => {
+test('the thickness of a line, and the sizes on the save page in inches', async ({ page }) => {
   await openSet(page);
   await page.getByTestId('artwork-make-pieces').click();
   const start = await state(page);
   await click(page, 0, -13);
   const line = (s: Awaited<ReturnType<typeof state>>) => s.pieces.find((p) => p.min[1] < -10)!;
   const wide = (s: Awaited<ReturnType<typeof state>>) => line(s).max[1] - line(s).min[1];
-  await page.getByTestId('piece-thicker').click();
+  // The number is the real thickness of the line, and it is what the line gets.
+  const width = page.getByTestId('piece-line-width');
+  await expect(width).toBeEnabled({ timeout: 30_000 });
+  await expect(width).toHaveValue('2.00');
+  const put = async (v: string) => {
+    await width.focus();
+    // The field marks its number a moment after it gets the focus.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await width.fill(v);
+    await width.press('Enter');
+  };
+  await put('2.2');
   await expect.poll(async () => wide(await state(page))).toBeCloseTo(2.2, 1);
   const thick = await state(page);
   expect(thick.errors).toEqual([]);
@@ -310,12 +321,14 @@ test('thicker and thinner lines, and the sizes on the save page in inches', asyn
   for (const k of [0, 1, 2]) expect(thick.bounds!.max[k]).toBeCloseTo(start.bounds!.max[k]!, 3);
   // The other pieces did not change, and the line is still chosen for the next press.
   expect(thick.pieces.filter((p) => p.id !== line(thick).id)).toEqual(start.pieces.filter((p) => p.id !== line(start).id));
-  for (let k = 0; k < 9; k++) {
-    const before = (await state(page)).undo;
-    await page.getByTestId('piece-thinner').click();
-    await expect(page.getByTestId('piece-thinner')).toBeEnabled();
-    await expect.poll(async () => (await state(page)).undo > before || (await page.locator('.toast').filter({ hasText: 'cannot be made thinner' }).count()) > 0).toBe(true);
-  }
+  // Back to where it was: the very same line.
+  await put('2');
+  await expect.poll(async () => (await state(page)).pieces).toEqual(start.pieces);
+  // Asking for less than the thinnest line that prints is answered in the field.
+  await put('0.2');
+  await expect(page.getByTestId('piece-panel').getByRole('alert')).toHaveText('Minimum is 0.5');
+  await put('0.5');
+  await expect.poll(async () => wide(await state(page))).toBeLessThan(0.75);
   const thin = await state(page);
   expect(thin.errors).toEqual([]);
   expect(wide(thin)).toBeGreaterThan(0.49);
@@ -346,9 +359,13 @@ test('every line of the goat thicker, then thinner: the stamp still builds', asy
   await page.keyboard.press('Control+a');
   await expect(page.getByTestId('piece-name')).toHaveText(`${a.pieces.length} pieces`);
   let undo = a.undo;
-  for (const way of ['thicker', 'thicker', 'thinner', 'thinner', 'thinner']) {
+  const width = page.getByTestId('piece-line-width-slider');
+  await expect(width).toBeEnabled({ timeout: 60_000 });
+  const lines = () => page.evaluate(() => JSON.stringify((Object.values((window as unknown as W).__charmStudio.docStore.project.nodes) as any[]).find((n) => n.kind === 'stamp').artwork.design.entities.map((e: any) => [e.outer, ...e.holes].map((c: any) => c.segments.map((q: any) => q.start)))));
+  const was = await lines(), from = await width.inputValue();
+  for (const way of ['thicker', 'thicker', 'thinner', 'thinner', 'thinner', 'thicker']) {
     const t0 = Date.now();
-    await page.getByTestId(`piece-${way}`).click();
+    await width.press(way === 'thicker' ? 'ArrowRight' : 'ArrowLeft');
     await expect.poll(() => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.undoStack.length), { timeout: 30_000 }).toBe(++undo);
     console.log(`${way}: ${Date.now() - t0} ms`);
     const s = await state(page);
@@ -356,6 +373,9 @@ test('every line of the goat thicker, then thinner: the stamp still builds', asy
     for (const k of [0, 1, 2]) expect(s.bounds!.max[k]).toBeCloseTo(a.bounds!.max[k]!, 2);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/goat-${way}-${undo}.png` });
   }
+  // Back at the thickness it started with: the lines as they were, to the last point.
+  await expect(width).toHaveValue(from);
+  expect(await lines()).toBe(was);
 });
 
 test('rulers: numbers at the right places, the chosen piece marked, inches, and off', async ({ page }) => {

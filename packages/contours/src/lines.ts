@@ -154,13 +154,14 @@ export function linePlan(body: Region[], o: PlanOptions): LinePlan {
     all[s]!++;
     if (!closed[k]) moved[s]!++;
   }
-  // The cells are about as wide as a step, so three steps are taken together.
-  const mean = (v: Float64Array, s: number) => { const w = [s - 1, s, s + 1].filter((i) => i >= 0 && i < steps); return w.reduce((t, i) => t + v[i]!, 0) / w.length; };
-  const first = Math.max(1, mean(all, 1));
+  // The cells are about as wide as a step, so a few steps are taken together: how much of the space at
+  // that distance is free, and how much space there still is where two edges have not met.
+  const mean = (v: Float64Array, s: number, r: number) => { const w = Array.from({ length: 2 * r + 1 }, (_, i) => s - r + i).filter((i) => i >= 0 && i < steps); return w.reduce((t, i) => t + v[i]!, 0) / w.length; };
+  const first = Math.max(1, mean(all, 3, 3));
   return {
     body, lines, rim, areas, widthMm, varied: at(0.9) - at(0.1) > 0.4 * widthMm,
     thinner: Array.from({ length: steps }, (_, s) => widths.filter((w) => w - 2 * (s + 0.5) * PLAN_STEP_MM > o.minWidthMm).length / widths.length),
-    thicker: Array.from({ length: steps }, (_, s) => Math.min(1, mean(moved, s) / first)),
+    thicker: Array.from({ length: steps }, (_, s) => (mean(moved, s, 1) / Math.max(1, mean(all, s, 1))) * Math.min(1, mean(all, s, 3) / first)),
     keep, open,
   };
 }

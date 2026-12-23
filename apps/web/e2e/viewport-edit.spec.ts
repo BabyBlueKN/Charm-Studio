@@ -1,15 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+interface Contour { segments: { start: number[] }[] }
 interface Hook {
   docStore: { project: { nodes: Record<string, {
     transform: { position: number[] };
     settings: { backingMm: number; mirror: boolean };
-    artwork: { design: { entities: { treatmentId: string }[]; treatments: { id: string; heightMm: number }[] } };
+    artwork: { design: { entities: { treatmentId: string; outer: Contour; holes: Contour[] }[]; treatments: { id: string; heightMm: number }[] } };
   }> } };
   commands: { addCookieSet(store: unknown, options: unknown): { stampId: string } };
   actions: { fitAll(): void };
   kernel: { whenIdle(): Promise<void> };
-  viewport: { hoverObj: { name: string } | null; screenPoint(point: number[]): number[] };
+  viewport: { scene: { getObjectByName(n: string): unknown }; hoverObj: { name: string } | null; screenPoint(point: number[]): number[] };
 }
 
 async function setup(page: Page) {
@@ -18,9 +19,12 @@ async function setup(page: Page) {
   const id = await page.evaluate(async () => {
     const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
     const box = (x: number, r: number) => ({ outer: [[x-r,-r],[x+r,-r],[x+r,r],[x-r,r]], holes: [] });
+    // Two lines 1 mm thick with a wavy upper edge, and a filled dot.
+    const wavy = (x: number) => ({ outer: [[x-6,-0.5],[x+6,-0.5],...Array.from({ length: 61 }, (_, i) => [x+6-i/5, 0.5+0.07*Math.sin(i*1.1)])], holes: [] });
+    const dot = { outer: Array.from({ length: 48 }, (_, i) => [3*Math.cos(i*Math.PI/24), 14+3*Math.sin(i*Math.PI/24)]), holes: [] };
     const { stampId } = cs.commands.addCookieSet(cs.docStore, {
       name: 'Squares', mode: 'deboss', cutter: false, handle: false,
-      artwork: { detail: [box(-12,5), box(12,5)], silhouette: [box(0,25)], source: null },
+      artwork: { detail: [wavy(-12), wavy(12), dot], silhouette: [box(0,25)], source: null },
     });
     await cs.kernel.whenIdle();
     cs.actions.fitAll();
@@ -32,30 +36,53 @@ async function setup(page: Page) {
   return id;
 }
 
+type Shot = { design: string; shapes: string; heights: number[] };
+const shot = (page: Page, id: string): Promise<Shot> => page.evaluate(key => {
+  const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+  const d = cs.docStore.project.nodes[key]!.artwork.design;
+  return {
+    design: JSON.stringify(d),
+    // Only the points: their names are new each time.
+    shapes: JSON.stringify(d.entities.map(e => [e.outer, ...e.holes].map(c => c.segments.map(q => q.start)))),
+    heights: d.entities.map(e => d.treatments.find(t => t.id === e.treatmentId)!.heightMm),
+  };
+}, id);
+
+/** Drag a slider to a place between its ends (0 to 1), looking at the drawing on the way. */
+async function drag(page: Page, slider: Locator, to: number, onTheWay?: () => Promise<void>) {
+  const b = (await slider.boundingBox())!;
+  const now = await slider.evaluate((e: HTMLInputElement) => (e.valueAsNumber - +e.min) / (+e.max - +e.min));
+  const x = (share: number) => b.x + 8 + (b.width - 16) * share;
+  await page.mouse.move(x(now), b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x(to), b.y + b.height / 2, { steps: 6 });
+  await onTheWay?.();
+  await page.mouse.up();
+}
+
+/** Each slider: the change shows while it moves, stays where it is put, is one undo step, and undo gives the old lines. */
 async function sliders(page: Page, view: Locator, id: string) {
-  const snapshot = () => page.evaluate(key => {
-    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
-    const d = cs.docStore.project.nodes[key]!.artwork.design;
-    return { design: JSON.stringify(d), heights: d.entities.map(e => d.treatments.find(t => t.id === e.treatmentId)!.heightMm) };
-  }, id);
   const bar = view.getByTestId('piece-sliders');
-  for (const name of [/Raised height/, /Line thickness/]) {
-    const before = await snapshot();
-    const slider = bar.getByRole('slider', { name });
+  await expect(bar).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  for (const name of [/Raised height/, /Line thickness/, /Smooth lines/]) {
+    const before = await shot(page, id), slider = bar.getByRole('slider', { name }), was = await slider.inputValue();
     await expect(slider).toBeEnabled();
-    await expect(slider).toHaveAttribute('step', '0.1');
-    const b = (await slider.boundingBox())!;
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width * 0.7, b.y + b.height / 2, { steps: 6 });
-    await page.mouse.up();
-    await expect.poll(async () => (await snapshot()).design !== before.design).toBe(true);
-    const after = await snapshot();
-    if (name.test('Raised height')) {
-      expect(after.heights.filter((h,i) => h !== before.heights[i])).toHaveLength(Number(await bar.getAttribute('data-count')));
-    } else expect(after.heights).toEqual(before.heights);
+    const height = name.test('Raised height');
+    await drag(page, slider, 0.7, async () => {
+      if (height) return;
+      await expect.poll(() => page.evaluate(() => !!document.querySelector('[data-testid="line-ghost"]') || !!(window as unknown as { __charmStudio: Hook }).__charmStudio.viewport.scene.getObjectByName('line-ghost'))).toBe(true);
+      expect((await shot(page, id)).design).toBe(before.design);
+    });
+    const put = await slider.inputValue();
+    expect(put).not.toBe(was);
+    await expect.poll(async () => (await shot(page, id)).design !== before.design).toBe(true);
+    const after = await shot(page, id);
+    if (height) expect(after.heights.filter((h,i) => h !== before.heights[i])).toHaveLength(Number(await bar.getAttribute('data-count')));
+    else expect(after.heights).toEqual(before.heights);
+    await expect(slider).toHaveValue(put);
     await page.getByTestId('undo').click();
-    await expect.poll(snapshot).toEqual(before);
+    await expect.poll(async () => (await shot(page, id)).design).toBe(before.design);
+    await expect(slider).toHaveValue(was);
   }
 }
 
@@ -106,4 +133,50 @@ test('3D highlights and edits two pieces together, one undo per drag', async ({ 
   await page.keyboard.up('Shift');
   await expect(view.getByTestId('piece-sliders')).toHaveAttribute('data-count', '2');
   await sliders(page, view, id);
+});
+
+test('back to the old thickness gives the old lines, the arrow keys count as one change, and a dot can be hollow', async ({ page }) => {
+  const id = await setup(page);
+  const view = page.getByTestId('artwork-view'), bar = view.getByTestId('piece-sliders');
+  await page.getByTestId('artwork-piece-0').click();
+  await expect(bar).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
+  const start = await shot(page, id), thick = bar.getByRole('slider', { name: /Line thickness/ }), smooth = bar.getByRole('slider', { name: /Smooth lines/ });
+  await expect(thick).toHaveValue('1');
+  await expect(thick).toHaveAttribute('aria-valuetext', /^(about )?1 mm$/);
+  // Three presses one after the other are one step to undo.
+  await thick.focus();
+  for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await shot(page, id)).design !== start.design).toBe(true);
+  await expect(thick).toHaveValue('1.3');
+  await expect(thick).toBeFocused();
+  const thicker = await shot(page, id);
+  await smooth.focus();
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await shot(page, id)).design !== thicker.design).toBe(true);
+  await smooth.focus();
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await shot(page, id)).shapes).toBe(thicker.shapes);
+  await thick.focus();
+  for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await shot(page, id)).shapes).toBe(start.shapes);
+  for (let k = 0; k < 4; k++) await page.getByTestId('undo').click();
+  await expect.poll(async () => (await shot(page, id)).design).toBe(start.design);
+
+  // A line is too thin to be hollow; a dot is not a line until it is.
+  await expect(bar.getByTestId('box-inside-hollow')).toBeDisabled();
+  await expect(bar).toContainText('Too small to be hollow');
+  await page.getByTestId('artwork-piece-2').click();
+  await expect(bar.getByTestId('box-inside-hollow')).toBeEnabled({ timeout: 30_000 });
+  await expect(thick).toBeDisabled();
+  const holes = async () => (JSON.parse((await shot(page, id)).shapes) as unknown[][])[2]!.length - 1;
+  await bar.getByTestId('box-inside-hollow').click();
+  await expect.poll(holes).toBe(1);
+  await expect(bar.getByTestId('box-inside-hollow')).toHaveAttribute('aria-pressed', 'true');
+  await expect(thick).toBeEnabled();
+  const ring = (await shot(page, id)).design;
+  await drag(page, thick, 0.5);
+  await expect.poll(async () => (await shot(page, id)).design !== ring).toBe(true);
+  expect(await holes()).toBe(1);
+  await bar.getByTestId('box-inside-filled').click();
+  await expect.poll(async () => (await shot(page, id)).shapes).toBe(start.shapes);
 });

@@ -616,6 +616,8 @@ export interface LineFacts {
   /** Thickness of the usual line (mm); null when the pieces are filled areas only. */
   widthMm: number | null;
   varied: boolean;
+  /** These are drawn lines of one width, so it is not a measurement. */
+  exact: boolean;
   /** Share of the lines that can follow, for each step thinner or thicker on each side (contours `PLAN_STEP_MM`). */
   thinner: number[];
   thicker: number[];
@@ -637,7 +639,7 @@ export function lineFacts(design: CookieDesign, marks: Readonly<Record<string, L
   const drawn = new Set(n.chosen.map((e) => (e.kind === 'stroke' ? e.widthMm : null))), one = drawn.size === 1 ? [...drawn][0]! : null;
   if (p?.lines.length) endsOf(shapeKey(n.body), () => lineEnds(n.body)); // so that the first step of Smooth lines is as quick as the rest
   return {
-    areas: !!p?.areas.length, widthMm: one ?? p?.widthMm ?? null, varied: one === null && (p?.varied ?? false), thinner: p?.thinner ?? [], thicker: p?.thicker ?? [],
+    areas: !!p?.areas.length, exact: one !== null, widthMm: one ?? p?.widthMm ?? null, varied: one === null && (p?.varied ?? false), thinner: p?.thinner ?? [], thicker: p?.thicker ?? [],
     rings: Object.fromEntries(shapes.map((e) => [e.id, thickestRing(pieceRegion(e)!, contourDefaults.minGapMm)])),
     pictureMm: p?.widthMm ?? (shapes.length ? usualLineWidth(joinTouching(d.entities.filter((e) => !e.excluded).flatMap(asRegions))) : null),
   };
@@ -648,7 +650,7 @@ export interface LineChange { widthMm?: number; smooth?: number; inside?: Inside
 
 const tenth = (mm: number) => Math.round(mm * 10) / 10;
 /** Thickness of the pieces' lines as they were, as the slider shows it: a drawn line exactly, others to a tenth. */
-export const startWidth = (f: LineFacts): number | null => (f.widthMm === null ? null : f.varied || Math.abs(f.widthMm - tenth(f.widthMm)) > 1e-9 ? tenth(f.widthMm) : f.widthMm);
+export const startWidth = (f: LineFacts): number | null => (f.widthMm === null || f.exact ? f.widthMm : tenth(f.widthMm));
 /** Whether a piece has the room for a ring and an open middle. */
 export const canBeHollow = (f: LineFacts, id: string): boolean => (f.rings[id] ?? 0) >= minWidth();
 
@@ -707,7 +709,7 @@ export function lineView(marks: Readonly<Record<string, LineMark>>, f: LineFacts
     inside: shapes.length && same(insides) ? insides[0]! : null,
     choices: shapes.length ? (holes ? ['drawn', 'filled', 'hollow'] : ['filled', 'hollow']) : [],
     tooSmall: shapes.length > 0 && !shapes.some(([id]) => canBeHollow(f, id)),
-    note: widthMm === null ? 'filled' : share < 0.95 ? (by < 0 ? 'thinnest' : 'room') : hollow.length ? 'island' : isLine && by !== 0 && f.areas ? 'areas' : null,
+    note: widthMm === null ? 'filled' : share < (by < 0 ? 0.95 : 0.85) ? (by < 0 ? 'thinnest' : 'room') : hollow.length ? 'island' : isLine && by !== 0 && f.areas ? 'areas' : null,
   };
 }
 
