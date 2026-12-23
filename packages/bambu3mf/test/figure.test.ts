@@ -27,6 +27,13 @@ describe('a figure as a Bambu Studio project', () => {
     expect([...body.matchAll(/paint_color="([^"]+)"/g)].map((m) => m[1])).toEqual(['8', '8']);
     expect(strFromU8(z['3D/Objects/object_1.model']!)).not.toContain('paint_color');
   });
+  it('turns supports off only for the part that brings its own', () => {
+    const r = make([{ ...block('Shell', 20, 1), support: false }, block('Body', 20, 1)]);
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    const z = unzipSync(r.bytes), objects = strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1);
+    expect((JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, unknown>)['enable_support']).toBe('1');
+    expect(objects.map((o) => [/key="name" value="([^"]+)"/.exec(o)![1], /key="enable_support" value="([^"]+)"/.exec(o)?.[1]])).toEqual([['Shell', '0'], ['Body', undefined]]);
+  });
   it('says what does not fit, instead of making it smaller', () => {
     const r = make([block('Giant', 300, 1)]);
     expect(r.ok).toBe(false);

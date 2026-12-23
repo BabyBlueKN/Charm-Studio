@@ -63,7 +63,8 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   });
   const planned = planPrint(catalog, setup, features, D.strategy);
   if (!planned.ok) return fail(planned.error);
-  const plan = { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...D.settings } };
+  const own = new Map(boxes.map((b, i) => [b.id, parts[i]!.support === false ? { enable_support: '0' } : {}]));
+  const plan = { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...D.settings }, objects: planned.plan.objects.map((o) => ({ ...o, settings: { ...o.settings, ...own.get(o.id) } })) };
 
   /** One height where all layers have it, else the top of each. */
   const layersOf = (i: number): number | number[] => {

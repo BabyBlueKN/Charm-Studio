@@ -14,6 +14,8 @@ export interface OrderPart extends PartMesh {
   name: string;
   /** Its filament, counted from 1. `paint` has those of single triangles. */
   filament: number;
+  /** `false`: Bambu Studio makes no support for this one, as it brings its own. */
+  support?: false;
 }
 /** How parts with several filaments are printed. */
 export interface PrintOrder {
