@@ -916,11 +916,11 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           {cut ? (
             <>
               <span className="art-cut-hint" data-testid="artwork-cut-hint">{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</span>
-              <button type="button" className="btn btn-small btn-primary" disabled={locked || !span} title="Delete the highlighted part (Enter)" data-testid="artwork-cut-apply" onClick={() => void applyLineCut(stamp, cut)}>
+              <button type="button" className="btn btn-small btn-primary" disabled={locked || !span} title={tip('Delete the highlighted part', 'cutApply')} data-testid="artwork-cut-apply" onClick={() => void applyLineCut(stamp, cut)}>
                 <Scissors size={14} /> Delete part
               </button>
               {cutLine?.kind === 'stroke' && cutLine.path.closed && (
-                <button type="button" className="icon-btn" disabled={!span} title="Remove the other part of the loop (O)" aria-label="Other part" data-testid="artwork-cut-side" onClick={() => flipCutSide(cut)}><Repeat2 size={15} /></button>
+                <button type="button" className="icon-btn" disabled={!span} title={tip('Remove the other part of the loop', 'cutSide')} aria-label="Other part" data-testid="artwork-cut-side" onClick={() => flipCutSide(cut)}><Repeat2 size={15} /></button>
               )}
               <button type="button" className="icon-btn" title="Stop cutting (Esc)" aria-label="Stop cutting" data-testid="artwork-cut-cancel" onClick={cancelLineCut}><X size={15} /></button>
             </>

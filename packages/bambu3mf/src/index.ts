@@ -7,3 +7,4 @@ export * from './fineStamps';
 export { fineStampProblem, stampsOf } from './fineStampRules';
 export * from './handles';
 export * from './figure';
+export * from './purge';
