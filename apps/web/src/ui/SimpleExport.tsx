@@ -20,6 +20,7 @@ import { QualityPicker } from './save/QualityPicker';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
 import { SaveExtras } from './save/SaveExtras';
+import { CutterNote, HandleNozzle, HandlesTogether } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { PrinterPicture } from './PrinterPicture';
@@ -158,13 +159,13 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </div>
             {!done && (parts.length ? (
               <p className="finish-lead">
-                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {handlesOnly ? 'one file, with the print settings' : apart ? `${has('stamps') && has('cutters') ? 'two files: the stamps in one and the cutters in the other' : 'one file'}${shapesOnly ? ', as shapes only' : ''}${settled.size ? '. The handles get a file with their print settings' : ''}` : shapesOnly ? `one ZIP file, as shapes only${settled.size ? ', with print settings for the handle' : ''}` : 'one file'}{failed.length ? ' when everything is ready' : ''}.
+                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {handlesOnly ? 'one file, with the print settings' : apart ? `${has('stamps') && has('cutters') ? 'two files: the stamps in one and the cutters in the other' : 'one file'}${shapesOnly ? ', as shapes only' : ''}${shapesOnly && settled.size ? '. The handles get a file with their print settings' : ''}` : shapesOnly ? `one ZIP file, as shapes only${settled.size ? ', with print settings for the handle' : ''}` : 'one file'}{failed.length ? ' when everything is ready' : ''}.
                 {hidden > 0 && ` ${plural(hidden, 'hidden part')} ${hidden === 1 ? 'is' : 'are'} left out.`}
               </p>
             ) : (
               <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
             ))}
-            {picksQuality && !done && parts.length > 0 && <QualityPicker disabled={exporting} />}
+            {picksQuality && !done && parts.length > 0 && <><QualityPicker disabled={exporting} />{!shapesOnly && <CutterNote plan={rep.plan} />}</>}
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (
@@ -179,6 +180,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 </>
               )}
               {parts.length > 0 && other.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} />)}
+              {!done && <><HandleNozzle /><HandlesTogether /></>}
             </div>
             {done ? (
               <ol className="finish-steps" data-testid="export-next-steps">

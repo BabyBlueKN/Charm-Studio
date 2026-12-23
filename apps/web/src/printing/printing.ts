@@ -14,8 +14,11 @@ import {
   checkFilament,
   checkPlacement,
   checkSetup,
+  filamentById,
+  PLATE_TYPES,
   plateGeometry,
   plateIndexOf,
+  presetFor,
   printerById,
   type BambuCatalog,
   type CatalogIssue,
@@ -23,10 +26,10 @@ import {
   type PlacementIssue,
   type PlateGeometry,
 } from '@charm-studio/catalog';
-import { handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
-import { commands, hasFitRings, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
+import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults, printOptDefaults } from '@charm-studio/defaults';
+import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
-import { fileHeldBack, fileInUse, planFromFile, planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
+import { fileHeldBack, fileInUse, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
@@ -38,7 +41,7 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { handPlaced } from '../state/placement';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
-import { qualitySuffix, savedQuality, saveQuality, strategyFor, withFileParts, withPartSupports, withStandardSettings, type ExportQuality } from './exportQuality';
+import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withStandardSettings, type ExportQuality } from './exportQuality';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -264,21 +267,18 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const mp = checkSetup(cat, p.printing.printer).preset;
   // Fine detail is the project's own plan (Intelligent unless changed on the Optimise page).
   const st = q === 'fine' || !mp ? { kind: o.strategy, custom: o.custom } : strategyFor(q, mp.nozzleMm, mp.layerHeightMm);
-  const plan = withPartSupports(withStandardSettings(planPrint(cat, p.printing.printer, features, st.kind, st.custom, shared)), p);
-  // Quality may vary on the rings. Keep the upright test handle on its released schedule.
-  if (plan.ok && mp?.nozzleMm === handlePrintDefaults.nozzleMm && hasFitRings(p)) {
-    const recipe = planPrint(cat, p.printing.printer, features, 'custom', {
-      structuralLayerMm: handlePrintDefaults.normalLayerMm, precisionLayerMm: handlePrintDefaults.fineLayerMm,
-    });
-    if (!recipe.ok) return recipe;
-    for (const obj of plan.plan.objects) {
-      if (obj.role !== 'handle') continue;
-      const handle = recipe.plan.objects.find(h => h.id === obj.id);
-      if (handle) Object.assign(obj, handle, { settings: { ...obj.settings, ...handle.settings,
-        ...handlePrintDefaults.settings, layer_height: String(handle.layerHeightMm) } });
-    }
+  let plan = withStandardSettings(planPrint(cat, p.printing.printer, features, st.kind, st.custom, shared));
+  // R23.5 section 4.1, for Fine detail as it comes: a choice on the Optimise page goes before it.
+  if (q === 'fine' && o.strategy === printOptDefaults.strategy && p.printing.printer.modelId === cutterPrintDefaults.modelId && mp?.nozzleMm === cutterPrintDefaults.nozzleMm) {
+    const process = processesFor(cat, mp.name).find((x) => x.name.startsWith(cutterPrintDefaults.process));
+    const cutters = p.rootIds.filter((id) => { const n = p.nodes[id]!; return n.kind === 'cutter' && n.settings.standard !== 'legacy'; });
+    if (process) plan = withCutterRecipe(plan, process.settings, new Set(cutters), shared.map((s) => s.ids));
   }
-  return plan;
+  plan = withPartSupports(plan, p);
+  const handles = new Set(plateHandlesOf(p));
+  if (!handles.size || mp?.nozzleMm !== handlePrintDefaults.nozzleMm) return plan;
+  const recipe = planPrint(cat, p.printing.printer, features, 'custom', { structuralLayerMm: handlePrintDefaults.normalLayerMm, precisionLayerMm: handlePrintDefaults.fineLayerMm });
+  return withHandleRecipe(plan, recipe, handles, new Set(shared.flatMap((s) => s.ids)));
 }
 
 /** The layer heights every part would be printed with now, for the picture; the normal height where there is no plan. */
@@ -287,6 +287,25 @@ export function layersFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bam
   const plan = planFor(p, results, cat);
   if (plan?.ok) for (const o of plan.plan.objects) out.set(o.id, { heightMm: o.layerHeightMm, ranges: o.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, heightMm: r.layerHeightMm })) });
   return out;
+}
+
+/** Plates with filaments that ask for another plate temperature: the printer can hold only one. */
+function plateHeats(p: Project, plateOf: ReadonlyMap<NodeId, number>, cat: BambuCatalog): string[] {
+  const { printer } = p.printing, type = PLATE_TYPES.find((t) => t.name === printer?.bedType), machine = printer && checkSetup(cat, printer).preset;
+  if (!type || !machine) return [];
+  const heat = (s: FilamentSlot): number | null => {
+    if (s.custom) return s.custom.bedTempC;
+    const product = filamentById(cat, s.productId ?? '');
+    return (product && presetFor(product, machine.name)?.bedTempC[type.temp]) ?? null;
+  };
+  // Stamps and cutters apart use the same places, and are two prints.
+  return sidesOf(p).flatMap((side) => p.printing.plates.flatMap((plate, k) => {
+    const on = onSide(p, side), names = new Map<string, number>();
+    for (const [id, at] of plateOf) if (at === k && on.nodes[id]?.visible && on.rootIds.includes(id)) for (const s of slotsOf(p, id)) { const t = s && heat(s); if (s && t) names.set(s.name, t); }
+    if (new Set(names.values()).size < 2) return [];
+    const each = [...names].map(([name, t]) => `${name} (${t} °C)`);
+    return [`${plate.name} has filaments that need different plate temperatures: ${each.slice(0, -1).join(', ')} and ${each.at(-1)}. The printer can hold only one, so a part may come loose or stick too hard. Print them on separate plates.`];
+  }));
 }
 
 /**
@@ -311,6 +330,7 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   if (!p.printing.printer) issues[issues.length - 1]!.severity = 'error';
   for (const s of p.printing.filaments) for (const i of check.filaments.get(s.id) ?? []) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: `${s.name} ${s.colourName}: ${i.message}` });
   for (const i of check.placement) issues.push({ severity: 'error', message: i.message });
+  for (const message of plateHeats(p, check.plateOf, cat)) issues.push({ severity: 'warning', message });
   const failed = p.rootIds.filter((id) => { const n = p.nodes[id]; return n && n.visible && n.role === 'solid' && results.get(id)?.error; });
   for (const id of failed) issues.push({ severity: 'error', message: `"${p.nodes[id]!.name}" has a geometry problem: ${results.get(id)!.error}` });
   const parts = printedParts(p, results).length;
@@ -328,6 +348,7 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   return { ready: current && !issues.some((i) => i.severity === 'error'), waiting: !current, issues, plan, parts };
 }
 
+/** The design has cookie parts of the current standard. Whether its file holds only shapes is `savesShapesOnly`, never this. */
 export function requiresGeometryOnly(p: Project) {
   return Object.values(p.nodes).some((n) => (n.kind === 'primitive' && n.fitStep !== undefined) || n.kind === 'lockPart' || (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
 }
@@ -601,9 +622,70 @@ export async function removePlate(index: number): Promise<void> {
   });
 }
 
+const addPlates = (plates: Plate[], count: number): void => { for (let k = plates.length; k < count; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` }); };
+
 export interface Arrangement { plates: Plate[]; moves: { id: NodeId; transform: Transform }[]; /** Plates with a moved part on them, both sides counted. */ used: number; noRoom: NodeId[]; tooLarge: NodeId[] }
 
-/** Where every unlocked printed part goes, with plates added as needed; stamps and cutters that are apart each start on the first plate. Null when nothing can move. */
+type Printed = ReturnType<typeof printedParts>[number];
+/**
+ * Places for handles on plates of their own, after those of the other parts: one plate, or more, for each filament, so that no
+ * plate of handles has two (then they could not have the layers made for them). `others`: the last plate with another part on it.
+ * `staying`: handles that keep their place; the new ones join those of the same filament.
+ */
+function placeHandles(p: Project, g: PlateGeometry, handles: readonly Printed[], others: number, staying: readonly Printed[] = []): Pick<Arrangement, 'moves' | 'noRoom' | 'tooLarge'> & { plateCount: number; /** Plates that got a handle. */ on: Set<number> } {
+  const out = { on: new Set<number>(), moves: [] as Arrangement['moves'], noRoom: [] as NodeId[], tooLarge: [] as NodeId[], plateCount: others + 1 };
+  const inkOf = (q: Printed) => slotOf(p, q.id)?.id ?? null, plateOf = (q: Printed) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length);
+  const there = staying.map((q) => ({ q, k: plateOf(q) })).filter((s) => s.k > others);
+  for (const s of there) out.plateCount = Math.max(out.plateCount, s.k + 1);
+  const kinds = new Map<string | null, Printed[]>();
+  for (const q of handles) kinds.set(inkOf(q), [...(kinds.get(inkOf(q)) ?? []), q]);
+  for (const [ink, all] of kinds) {
+    let same = all;
+    // First on the plates that hold only handles of this filament already.
+    const extrude = extrudersFor(p, g, all.map((q) => slotOf(p, q.id)));
+    const open = [...new Set(there.map((s) => s.k))].filter((k) => there.every((s) => s.k !== k || inkOf(s.q) === ink));
+    for (const k of open) {
+      // As near the middle of the plate as there is room.
+      const at = (q: Printed, dx: number, dy: number): PartFootprint => ({ id: q.id, min: [q.bounds.min[0]! + dx, q.bounds.min[1]! + dy, q.bounds.min[2]!], max: [q.bounds.max[0]! + dx, q.bounds.max[1]! + dy, q.bounds.max[2]!], extruders: extrude });
+      const to = new Map(same.map((q) => [q.id, { dx: k * g.pitchMm - (q.bounds.min[0]! + q.bounds.max[0]!) / 2, dy: -(q.bounds.min[1]! + q.bounds.max[1]!) / 2 }]));
+      const r = placeParts(g, [...there.filter((s) => s.k === k).map((s) => at(s.q, 0, 0)), ...same.map((q) => at(q, to.get(q.id)!.dx, to.get(q.id)!.dy))], new Set(to.keys()), new Set(), { spacingMm: handlePlateDefaults.gapMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: k + 1 });
+      for (const m of r.moves) { if (m.plate === k) { to.get(m.id)!.dx += m.dx; to.get(m.id)!.dy += m.dy; } else to.delete(m.id); }
+      for (const id of r.noRoom) to.delete(id);
+      out.moves.push(...[...to].map(([id, d]) => ({ id, transform: shifted(p.nodes[id]!.transform, d.dx, d.dy) })));
+      same = same.filter((q) => !to.has(q.id));
+      if (to.size) out.on.add(k);
+    }
+    if (!same.length) continue;
+    const from = out.plateCount, extruders = extrudersFor(p, g, same.map((q) => slotOf(p, q.id)));
+    const r = arrange(g, same.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders })), [], {
+      spacingMm: handlePlateDefaults.gapMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, maxPlates: printingDefaults.maxPlates - from, plateCount: 1,
+    });
+    out.moves.push(...r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx + from * g.pitchMm, m.dy) })));
+    out.noRoom.push(...r.noRoom);
+    out.tooLarge.push(...r.tooLarge);
+    for (const m of r.moves) out.on.add(from + m.plate);
+    if (r.moves.length) out.plateCount = from + Math.max(...r.moves.map((m) => m.plate)) + 1;
+  }
+  return out;
+}
+
+/** Handles on a plate with several filaments, where they cannot have the layers made for them. Empty with another nozzle, which has no such layers. */
+export function handlesSharing(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): NodeId[] {
+  if (!cat || !p.printing.printer || checkSetup(cat, p.printing.printer).preset?.nozzleMm !== handlePrintDefaults.nozzleMm) return [];
+  const sharing = new Set(sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf)).flatMap((s) => s.ids));
+  return plateHandlesOf(p).filter((id) => sharing.has(id));
+}
+
+/** A set with these handles needs the 0.4 mm nozzle, another one is chosen, and the printer takes 0.4 mm: the setup with it. Null when there is nothing to say. */
+export function handleNozzle(p: Project, cat: BambuCatalog | null): PrinterSetup | null {
+  const { printer } = p.printing, want = handlePrintDefaults.nozzleMm;
+  // Handles alone are always saved for 0.4 mm.
+  if (!cat || !printer || savesHandles(p) || !plateHandlesOf(p).length || printer.nozzles.every((n) => n.diameterMm === want)) return null;
+  const setup = { ...printer, nozzles: printer.nozzles.map((n) => ({ ...n, diameterMm: want })) };
+  return checkSetup(cat, setup).issues.some((i) => i.severity === 'error') ? null : setup;
+}
+
+/** Where every unlocked printed part goes, with plates added as needed; stamps and cutters that are apart each start on the first plate, and handles get a plate of their own beside other filaments. Null when nothing can move. */
 export function planArrange(p: Project, results: Map<NodeId, NodeResult>): Arrangement | null {
   const g = geometryFor(p, usePrinting.getState().catalog);
   const out: Arrangement = { plates: [...p.printing.plates], moves: [], used: 0, noRoom: [], tooLarge: [] };
@@ -617,15 +699,22 @@ export function planArrange(p: Project, results: Map<NodeId, NodeResult>): Arran
     const movable = parts.filter((q) => !p.nodes[q.id]!.locked);
     if (movable.length === 0) continue;
     any = true;
-    const r = arrange(g, movable.map(fp), parts.filter((q) => p.nodes[q.id]!.locked).map(fp), {
+    const fixed = parts.filter((q) => p.nodes[q.id]!.locked);
+    const several = new Set(parts.flatMap((q) => slotsOf(p, q.id)).map((s) => s?.id ?? null)).size > 1, own = new Set(several ? plateHandlesOf(v) : []);
+    const handles = movable.filter((q) => own.has(q.id));
+    const r = arrange(g, movable.filter((q) => !own.has(q.id)).map(fp), fixed.map(fp), {
       spacingMm: gapFor(v),
       edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
       maxPlates: printingDefaults.maxPlates,
       plateCount: p.printing.plates.length,
     });
-    for (let k = out.plates.length; k < r.plateCount; k++) out.plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
-    out.moves.push(...r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) })));
-    out.used += new Set(r.moves.map((m) => m.plate)).size;
+    const others = Math.max(-1, ...r.moves.map((m) => m.plate), ...fixed.filter((q) => !own.has(q.id)).map((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length)));
+    const h = placeHandles(p, g, handles, others, fixed.filter((q) => own.has(q.id)));
+    addPlates(out.plates, Math.max(r.plateCount, handles.length ? h.plateCount : 0));
+    out.moves.push(...r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) })), ...h.moves);
+    out.used += new Set([...r.moves.map((m) => m.plate), ...h.on]).size;
+    out.noRoom.push(...h.noRoom);
+    out.tooLarge.push(...h.tooLarge);
     out.noRoom.push(...r.noRoom);
     out.tooLarge.push(...r.tooLarge);
   }
@@ -652,6 +741,37 @@ export async function arrangeAll(): Promise<void> {
     toast(`Arranged ${plural(r.moves.length, 'part')} on ${plural(r.used, 'plate')}.`, 'success');
     tellUnplaced(p, r);
     return true;
+  });
+  if (!done) return;
+  await kernel.whenIdle();
+  fitShown();
+}
+
+/** The handles that share a plate with other filaments go to a plate of their own; every other part stays where it is. One undo step. */
+export async function handlesOnOwnPlate(): Promise<void> {
+  const label = 'Handles on their own plate';
+  const done = await withSnapshot(label, ({ project: p, results }) => {
+    const cat = usePrinting.getState().catalog, g = geometryFor(p, cat), ids = new Set(handlesSharing(p, results, cat));
+    const locked = [...ids].find((id) => p.nodes[id]!.locked);
+    if (locked) {
+      toast(`“${p.nodes[locked]!.name}” is locked, so it stays on its plate. Unlock it first.`, 'warning', 6000);
+      return false;
+    }
+    const plates = [...p.printing.plates], r: Arrangement = { plates, moves: [], used: 0, noRoom: [], tooLarge: [] };
+    for (const side of sidesOf(p)) {
+      const parts = printedParts(onSide(p, side), results), handles = parts.filter((q) => ids.has(q.id));
+      if (!handles.length) continue;
+      const all = new Set(plateHandlesOf(p)), staying = parts.filter((q) => all.has(q.id) && !ids.has(q.id));
+      const h = placeHandles(p, g, handles, Math.max(-1, ...parts.filter((q) => !all.has(q.id)).map((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length))), staying);
+      addPlates(plates, h.plateCount);
+      r.moves.push(...h.moves);
+      r.noRoom.push(...h.noRoom);
+      r.tooLarge.push(...h.tooLarge);
+    }
+    if (r.moves.length && !run(label, () => commands.setPlates(docStore, plates, r.moves, label))) return false;
+    if (r.moves.length) toast(`Moved ${plural(r.moves.length, 'handle')} to a plate of ${r.moves.length === 1 ? 'its' : 'their'} own.`, 'success');
+    tellUnplaced(p, r);
+    return r.moves.length > 0;
   });
   if (!done) return;
   await kernel.whenIdle();
@@ -831,7 +951,9 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   }
   // No free spot nearby for some part: re-pack every unlocked part (the grown one included),
   // adding plates if needed, still folded into the same undo step.
-  const free = groups.filter((q) => !q.some((f) => locked.has(f.id)));
+  // Handles beside several filaments keep the plate of their own.
+  const keep = new Set(new Set(parts.flatMap((q) => slotsOf(p, q.id)).map((s) => s?.id ?? null)).size > 1 ? plateHandlesOf(p) : []);
+  const free = groups.filter((q) => !q.some((f) => locked.has(f.id) || keep.has(f.id)));
   const a = arrange(g, free.map(around), groups.filter((q) => !free.includes(q)).flat(), {
     spacingMm: gapFor(p),
     edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
@@ -859,6 +981,11 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   const g = geometryFor(p, usePrinting.getState().catalog);
   const parts = printedParts(p, results);
   if (!parts.some((q) => added.has(q.id))) return;
+  const inks = new Set(parts.flatMap((q) => slotsOf(p, q.id)).map((s) => s?.id ?? null)), handles = inks.size > 1 ? plateHandlesOf(p) : [];
+  if (handles.some((id) => added.has(id) && !p.nodes[id]!.locked)) {
+    placeWithHandles(p, results, g, parts, added, new Set(handles), own);
+    return;
+  }
   const ex = extrudersFor(p, g, parts.flatMap(q => slotsOf(p,q.id)));
   const fps: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex }));
   const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
@@ -878,6 +1005,34 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Place on the plate' })) && plates.length > had)
     toast(`The parts no longer fit on one plate, so they are now on ${a.plateCount} plates.`, 'info', 5000);
+}
+
+/** New parts with handles among them, in a design with more than one filament: the handles go to a plate of their own. */
+function placeWithHandles(p: Project, results: Map<NodeId, NodeResult>, g: PlateGeometry, parts: readonly Printed[], added: ReadonlySet<NodeId>, handles: ReadonlySet<NodeId>, own?: true): void {
+  const plates = [...docStore.project.printing.plates], had = plates.length;
+  const v = { ...p, printing: { ...p.printing, plates } }, others = parts.filter((q) => !handles.has(q.id));
+  const ex = extrudersFor(v, g, parts.flatMap((q) => slotsOf(v, q.id)));
+  const locked = new Set(parts.filter((q) => v.nodes[q.id]!.locked).map((q) => q.id));
+  const r = placeParts(g, others.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex })), added, locked, { spacingMm: gapFor(v), edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: had });
+  const isNew = (q: Printed) => handles.has(q.id) && added.has(q.id) && !locked.has(q.id);
+  let moves: Arrangement['moves'];
+  if (r.noRoom.length) {
+    // No room for the new parts as they are: everything is laid out again.
+    const a = planArrange(v, results);
+    if (!a) return;
+    tellUnplaced(v, a);
+    moves = a.moves;
+    addPlates(plates, a.plates.length);
+  } else {
+    const at = new Map(r.moves.map((m) => [m.id, m.plate]));
+    const last = Math.max(-1, ...others.map((q) => at.get(q.id) ?? plateIndexOf(g, footprintRect(q.bounds), had)));
+    const h = placeHandles(v, g, parts.filter(isNew), last, parts.filter((q) => handles.has(q.id) && !isNew(q)));
+    tellUnplaced(v, { plates, moves: [], used: 0, noRoom: h.noRoom, tooLarge: h.tooLarge });
+    moves = [...r.moves.map((m) => ({ id: m.id, transform: shifted(v.nodes[m.id]!.transform, m.dx, m.dy) })), ...h.moves];
+    addPlates(plates, h.plateCount);
+  }
+  if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Place on the plate' })) && plates.length > had)
+    toast('The handles are on a plate of their own, because this design has more than one filament.', 'info', 5000);
 }
 
 /** Frame one plate in the viewport. */

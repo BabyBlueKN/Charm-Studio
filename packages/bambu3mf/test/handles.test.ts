@@ -25,6 +25,9 @@ describe('handles with print settings', () => {
     const z = unzipSync(r.bytes);
     const cfg = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, unknown>;
     expect(cfg).toMatchObject({ printer_settings_id: 'Bambu Lab A1 0.4 nozzle', print_settings_id: '0.20mm Standard @BBL A1', filament_settings_id: ['Bambu PLA Tough+ @BBL A1'], sparse_infill_density: '100%', wall_loops: '3', enable_support: '0' });
+    // R23.5 section 4 on every handle, the flat one too.
+    const model = strFromU8(z['Metadata/model_settings.config']!);
+    for (const setting of ['key="resolution" value="0.004"', 'key="slice_closing_radius" value="0.010"', 'key="sparse_infill_density" value="100%"']) expect(model.split(setting)).toHaveLength(4);
     const at = ranges(strFromU8(z['Metadata/layer_config_ranges.xml']!));
     const top = (o: number) => at.find((x) => x.object === o)?.at ?? [];
     for (const [o, h] of [[1, 17.22], [2, 22.22]] as const) {

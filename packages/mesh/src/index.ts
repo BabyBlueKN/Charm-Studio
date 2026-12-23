@@ -43,5 +43,6 @@ export { enhance, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { checkParts, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
+export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';

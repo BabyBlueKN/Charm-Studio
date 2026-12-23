@@ -9,11 +9,12 @@ import type { PrinterSetup } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import { openPage } from '../state/pages';
 import { showAllTools } from '../state/tabs';
-import { requiresGeometryOnly, arrangeAll, checkProject, setPrinter, usePrinting } from '../printing/printing';
+import { arrangeAll, checkProject, savesHandles, savesShapesOnly, setPrinter, usePrinting } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 import { PrinterPicture } from './PrinterPicture';
 import { COMMON_PRINTERS, plateSize, printerShape, setupForModel } from './printerChoice';
 import { Problem } from './Problem';
+import { HandleNozzle } from './save/HandleNotes';
 
 const shortName = (name: string) => name.replace('Bambu Lab ', '');
 
@@ -92,6 +93,7 @@ function Choices({ cat }: { cat: BambuCatalog }) {
       )}
 
       <div className="finish-problems" data-testid="printer-issues">
+        <HandleNozzle />
         {setupIssues.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} />)}
         {check.placement.map((i, k) => <Problem key={`p${k}`} severity="warning" message={i.message} />)}
         {check.placement.length > 0 && <button type="button" className="btn" onClick={() => void arrangeAll()} data-testid="printer-arrange">Arrange for me</button>}
@@ -121,7 +123,9 @@ export function SimplePrinting({ close }: { close: () => void }) {
   const err = usePrinting((s) => s.catalogError);
   const printer = useApp((s) => s.project.printing.printer);
   const empty = useApp((s) => s.project.rootIds.length === 0);
-  const shapesOnly = useApp((s) => requiresGeometryOnly(s.project));
+  const quality = usePrinting((s) => s.exportQuality);
+  // Before a printer is chosen nothing is said about the file: what it holds depends on that choice.
+  const shapesOnly = useApp((s) => !!s.project.printing.printer && savesShapesOnly(s.project, quality) && !savesHandles(s.project));
   return (
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal finish-page" role="dialog" aria-label="Your printer" data-testid="printing-dialog" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>

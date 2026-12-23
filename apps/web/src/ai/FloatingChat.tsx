@@ -38,6 +38,9 @@ function useChatArea() {
         } else if (cube.top < (top + bottom) / 2) top = cube.bottom + 6;
         else bottom = cube.top - 6;
       }
+      // The bar over a chosen stamp is in the middle: in a narrow window it reaches to where the button is.
+      const tools = target.querySelector('.picture-bar')?.getBoundingClientRect(), button = el.querySelector<HTMLElement>('.chat-bubble')?.offsetWidth ?? 0;
+      if (tools?.width && tools.right + 6 > right - 8 - button) top = Math.max(top, tools.bottom);
       Object.assign(el.style, { left: left + 8 + 'px', top: top + 8 + 'px',
         width: Math.max(0, right - left - 16) + 'px', height: Math.max(0, bottom - top - 16) + 'px' });
     };

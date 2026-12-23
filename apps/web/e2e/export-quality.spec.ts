@@ -29,6 +29,9 @@ test('a cookie set is saved with Fast, Fine detail or Ultra fine detail settings
   // Fine detail is the first choice.
   await expect(page.getByTestId('export-quality-fine')).toHaveAttribute('aria-checked', 'true');
 
+  // No filament chosen: the page names the one the file gets, PLA Tough+ for cookie parts.
+  await expect(page.getByTestId('export-summary')).toContainText('none (Bambu PLA Tough+ is used)');
+
   const seen: Record<string, number[]> = {};
   for (const [id, name] of [['fast', 'Fast'], ['fine', 'FineDetail'], ['ultra', 'UltraFineDetail']] as const) {
     await page.getByTestId(`export-quality-${id}`).click();
@@ -42,6 +45,7 @@ test('a cookie set is saved with Fast, Fine detail or Ultra fine detail settings
     copyFileSync((await file.path())!, `${out}quality-${id}.3mf`);
     const z = unzipSync(readFileSync((await file.path())!));
     const model = strFromU8(z['Metadata/model_settings.config']!);
+    expect((JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { filament_ids: string[] }).filament_ids).toEqual(['GFA10']);
     // R23.5 section 4 on every part, whatever the quality.
     for (const key of ['sparse_infill_density" value="100%', 'wall_loops" value="3', 'enable_support" value="0', 'resolution" value="0.004']) expect(model).toContain(key);
     seen[id] = [...layers(model), ...layers(strFromU8(z['Metadata/layer_config_ranges.xml'] ?? new Uint8Array()))];

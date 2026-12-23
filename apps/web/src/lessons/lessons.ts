@@ -90,7 +90,7 @@ export const LESSONS: readonly Lesson[] = [
       { text: 'Type a name.', hint: 'Any name will do, such as Emma.', target: [id('text-content')], done: (w) => !!w.typed || !!w.stampWords, rest: true },
       { text: 'Press “Make my cookie cutter”.', hint: READY, target: [id('text-apply')], done: (w) => !!w.stampWords },
     ],
-    end: 'The name is on the stamp. To change it later, click the stamp and press “Change the words”.',
+    end: 'The name is on the stamp. To change it later, click the stamp and type in the Words box on the right.',
   },
   {
     id: 'size', space: 'cookie', start: 'cookie',

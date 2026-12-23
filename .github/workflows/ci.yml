@@ -33,6 +33,18 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  # The finished build, beside the unit tests: one after the other they took 37 minutes (16 and 19 of them).
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
       - run: npm run build
       - name: Install Google Chrome for the browser tests (the owner's browser)
         run: npx playwright install --with-deps chrome
@@ -42,23 +54,48 @@ jobs:
         working-directory: apps/web
         env:
           PW_CHANNEL: chrome
-      - name: Keep the production build
+      - name: Hand the production build on
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
-          name: charm-studio-${{ github.ref_name }}
+          name: unchecked-build
           path: apps/web/dist
+          retention-days: 1
+
+  # A tag keeps the build, once everything has passed.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unchecked-build
+          path: dist
+      - name: Keep the production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: charm-studio-${{ github.ref_name }}
+          path: dist
           retention-days: 90
 
-  # The browser tests take over an hour and a half on one machine, so six share them. A slow machine can take half as long again,
-  # and with four of them one ran into the limit of 45 minutes.
+  # The browser tests take an hour and three quarters on one machine, so seven share them. A file goes to one machine as a whole, and the
+  # splitter's alone takes 24 minutes, so its tests are shared out one by one (`--fully-parallel`; still one at a time on each machine).
+  # A slow machine can take half as long again, and the limit is 45 minutes. The two patterns together match every test file.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        include:
+          - { tests: splitter, part: 1/2 }
+          - { tests: splitter, part: 2/2 }
+          - { tests: app, part: 1/5 }
+          - { tests: app, part: 2/5 }
+          - { tests: app, part: 3/5 }
+          - { tests: app, part: 4/5 }
+          - { tests: app, part: 5/5 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,7 +107,7 @@ jobs:
         run: npx playwright install --with-deps chrome
         working-directory: apps/web
       - name: Browser tests (development server)
-        run: npx playwright test --trace off --shard=${{ matrix.part }}/6
+        run: npx playwright test ${{ matrix.tests == 'splitter' && '"e2e/(model|clean)-split" --fully-parallel' || '"e2e/(?!(model|clean)-split)"' }} --trace off --shard=${{ matrix.part }}
         working-directory: apps/web
         env:
           PW_CHANNEL: chrome
@@ -78,6 +115,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-failures-${{ matrix.part }}
+          name: browser-failures-${{ matrix.tests }}-${{ strategy.job-index }}
           path: apps/web/test-results
           retention-days: 7

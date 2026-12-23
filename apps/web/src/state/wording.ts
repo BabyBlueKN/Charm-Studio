@@ -219,6 +219,7 @@ export function nextSteps(file: string, o: { /** Stamps and cutters apart: every
       { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens.` },
       { title: 'Check printer and filament', body: 'Make sure they match your printer and the filament you have loaded.' },
       { title: 'Press “Slice plate”', body: 'Look through the layers and read any warning before you print.' },
+      ...glue,
     ];
   const inside = (o.files ?? []).map((f) => `${f.file} has ${f.parts}`).join(', and ');
   return [

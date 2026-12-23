@@ -24,12 +24,12 @@ import type { CookieShape, CutLine } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHeight, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
+import { editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
 import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type WaitingCuts } from '../state/design';
 import { pushedPieces } from '../state/designOps';
 import { entityFeatures } from '../state/artSnap';
 import { dragEnd, dragTo, dropAt } from '../state/carry';
-import { NO_GUIDES, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
+import { NO_GUIDES, NOTHING_HELD, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
 import { activeStamp, clearPieces, livePieces, selectPieces, setPrefs, useWorkspace } from '../state/workspace';
 import { toast } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
@@ -43,7 +43,6 @@ import { ART_LIBRARY_MIME } from '../state/cookieLibrary';
 import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCutPoint, startLineCut } from '../state/lineCut';
 
 const rightClick = rightClickTracker();
-import { NumberField } from './NumberField';
 import { SnapSettings } from './SnapSettings';
 import { rulerScale } from './rulerScale';
 import { Rulers, RULER_BOTTOM_PX, RULER_LEFT_PX, rulersFit } from './Rulers';
@@ -320,7 +319,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       own: pieces.filter((p) => ids.includes(p.e.id)).flatMap((p) => entityFeatures(p.e)),
     };
   };
-  const snapOptions = (ev: { altKey: boolean }): SnapOptions => ({
+  const snapOptions = (ev: { altKey: boolean }, last: SnapGuides): SnapOptions => ({
+    held: last.held ?? NOTHING_HELD,
     kinds: snapPrefs, insetMm: snapPrefs.insetMm, gridMm: settings.snapEnabled ? settings.snapMm : null, toleranceMm: workspaceDefaults.guideSnapPx / view!.s, off: ev.altKey,
   });
 
@@ -519,12 +519,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     }
     if (g.kind === 'scale') {
       const raw = g.from > 0 ? Math.max(0.01, Math.hypot(at[0] - g.anchor[0], at[1] - g.anchor[1]) / g.from) : 1;
-      const { k, ...guides } = snapScale(g.box, g.anchor, raw, snapTo.current!.scene, snapOptions(ev));
+      const { k, ...guides } = snapScale(g.box, g.anchor, raw, snapTo.current!.scene, snapOptions(ev, g.guides));
       return setDragBoth({ ...g, k, guides });
     }
     if (g.kind === 'point') {
       // Snaps like a piece with no size; spacing and the outline margin are about whole pieces.
-      const o = snapOptions(ev);
+      const o = snapOptions(ev, g.guides);
       const { dx, dy, ...guides } = snapMove({ min: at, max: at }, [], 0, 0, snapTo.current!.scene, { ...o, kinds: { ...o.kinds, spacing: false, inset: false } });
       const q: XY = [at[0] + dx, at[1] + dy];
       const e = d?.entities.find((x) => x.id === g.id);
@@ -536,7 +536,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const rawX = at[0] - g.start[0], rawY = at[1] - g.start[1];
     const moved = g.moved || Math.hypot(rawX, rawY) * view.s > workspaceDefaults.dragStartPx;
     if (!moved) return;
-    const { dx, dy, ...guides } = snapMove(g.box, snapTo.current!.own, rawX, rawY, snapTo.current!.scene, snapOptions(ev));
+    const { dx, dy, ...guides } = snapMove(g.box, snapTo.current!.own, rawX, rawY, snapTo.current!.scene, snapOptions(ev, g.guides));
     setDragBoth({ ...g, dx, dy, guides, moved });
   };
 
@@ -729,7 +729,6 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           ? null
           : selBox;
   const frame = v && liveBox ? { a: toPx([liveBox.min[0], liveBox.max[1]]), b: toPx([liveBox.max[0], liveBox.min[1]]) } : null;
-  const heightOf = d ? new Map(d.treatments.map((t) => [t.id, t.heightMm])) : null;
   const first = d && picked.length ? d.entities.find((e) => e.id === picked[0]) : undefined;
   const anyHoles = !!d && picked.some((id) => {
     const e = d.entities.find((x) => x.id === id);
@@ -932,7 +931,6 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             </>
           ) : (
             <>
-            <NumberField label="Raised height" value={heightOf!.get(first.treatmentId) ?? 0} min={0.1} step={0.1} disabled={locked} testId="artwork-height" onCommit={(h) => void setPiecesHeight(stamp.id, picked, h)} />
             <button type="button" className="icon-btn" disabled={locked} title={tip('Copy', 'duplicate')} aria-label="Copy" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
             {anyHoles && <button type="button" className="icon-btn" disabled={locked} title="Fill its holes (make it solid)" aria-label="Make solid" data-testid="artwork-solid" onClick={() => solidPieces(stamp.id, picked)}><CircleDot size={15} /></button>}
             <button type="button" className="icon-btn" disabled={locked} title={allHidden ? 'Build these pieces again' : 'Leave these pieces out of the stamp (kept in the design)'} aria-label={allHidden ? 'Build pieces' : 'Leave pieces out'} data-testid="artwork-hide" onClick={() => setPiecesHidden(stamp.id, picked, !allHidden)}>

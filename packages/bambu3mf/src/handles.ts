@@ -73,6 +73,7 @@ export function buildHandlesProject({ project, catalog, presets, meshes, plateOf
   const plan = planned.plan;
   if (!plan.process.name.startsWith(H.normalProcess) || !plan.precision.name.startsWith(H.fineProcess)) return fail(`${model.name} has no “${H.normalProcess}” and “${H.fineProcess}” settings for a ${H.nozzleMm} mm nozzle.`);
   plan.globalSettings = { ...plan.globalSettings, ...H.settings };
+  for (const o of plan.objects) o.settings = { ...o.settings, ...H.settings };
 
   const nodes = { ...project.nodes };
   for (const id of ids) nodes[id] = { ...nodes[id]!, filamentId: filament.id };

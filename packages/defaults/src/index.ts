@@ -21,7 +21,7 @@ export const workspaceDefaults = {
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,
-  /** Snapping in the 2D view: nothing is pulled further than this many screen pixels. */
+  /** Snapping in the 2D view, with the 3D handles and in a sketch: nothing is pulled further than this many screen pixels. */
   guideSnapPx: 6,
   /** What pieces snap to at first, besides the grid (a project setting). */
   snapKinds: { edges: true, points: true, spacing: true, inset: true } as const,
@@ -30,6 +30,8 @@ export const workspaceDefaults = {
   snapInsetRangeMm: [0, 50] as const,
   /** A path turning by at least this angle has a corner to snap to; drawn curves turn less. */
   snapCornerDeg: 25,
+  /** A part dragged in the 3D view lines up with this many of the others, the nearest: on a full plate far ones would hold it everywhere. */
+  snapNearestParts: 16,
   /** A press becomes a drag after the pointer moves this many pixels. */
   dragStartPx: 3,
   /** 2D view zoom limits, screen pixels per millimetre. */
@@ -649,9 +651,18 @@ export const charmProcessTargets = {
 } as const;
 
 /**
+ * The same for the 2.50 mm hole of V7.1 (V7.1/STANDARD.md, "Layers of a stamp for two nozzles"): a layer ends at the floor of the hole
+ * and one of 0.20 mm closes it. Only the backing up to 3.60 mm differs. Not sliced with the two-nozzle utility and not printed.
+ */
+const v71StampRanges = [
+  ...([[0, 1.2, 0.24], [1.2, 2.5, 0.26], [2.5, 2.7, 0.2], [2.7, 3.6, 0.225]] as const).map(([minZ, maxZ, layer]) => ({ minZ, maxZ, settings: { ...stampRanges[0]!.settings, layer_height: String(layer) } })),
+  ...stampRanges.filter((r) => r.minZ >= 3.6),
+];
+
+/**
  * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details)
- * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `ranges` is Stamp_source_ranges.xml, kept equal
- * by a test. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
+ * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `rangesFor2mmHole` is Stamp_source_ranges.xml, kept
+ * equal by a test; it was made for the 2.00 mm hole of older handles. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
  * half of them, so the project itself stays on the X2D 0.4 profile. Array settings are written once
  * per process variant of that profile.
  */
@@ -676,7 +687,7 @@ export const fineStampDefaults = {
     filament_nozzle_map: ['2', '1'], filament_map_mode: 'Manual' },
   /** One value for every process variant. */
   variantSettings: { initial_layer_speed: '25', initial_layer_infill_speed: '55', bridge_speed: '18' },
-  ranges: stampRanges,
+  rangesFor2mmHole: stampRanges, ranges: v71StampRanges,
 } as const;
 
 export const charm = {
@@ -787,7 +798,25 @@ export const handlePrintDefaults = {
   modelId: 'N2S', nozzleMm: 0.4, bedType: 'Textured PEI Plate',
   filament: { productId: 'GFA10', colourCode: '12107' },
   fineLayerMm: 0.08, normalLayerMm: 0.2, fineTopMm: handleSeatMm, normalProcess: '0.20mm Standard', fineProcess: '0.08mm High Quality',
-  settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim' },
+  settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim', resolution: '0.004', slice_closing_radius: '0.010' },
+} as const;
+/**
+ * R23.5 section 4.1, the A1 recipe for cutters of 17 mm: `ranges` is Cutter_A1_ranges.xml, kept equal by a test. Speeds in mm/s,
+ * acceleration in mm/s². `inner`: inner walls and the solid fill. `wide`: the lines that fill the solid parts are `fillLineMm` wide there. It was written for PETG; for
+ * PLA Tough+ it was accepted because it only prints slower (lead, 2026-12-22). No cutter has been printed with it.
+ */
+export const cutterPrintDefaults = {
+  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56,
+  settings: { bottom_shell_layers: '4', top_shell_layers: '6', top_shell_thickness: '1' },
+  ranges: [
+    { minZ: 0, maxZ: 0.2, layerMm: 0.2, outer: 35, inner: 80, acceleration: 2500, wide: false },
+    { minZ: 0.2, maxZ: 0.5, layerMm: 0.15, outer: 35, inner: 60, acceleration: 2500, wide: false },
+    { minZ: 0.5, maxZ: 3, layerMm: 0.25, outer: 60, inner: 70, acceleration: 2500, wide: true },
+    { minZ: 3, maxZ: 10, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: true },
+    { minZ: 10, maxZ: 12, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: false },
+    { minZ: 12, maxZ: 16.8, layerMm: 0.12, outer: 30, inner: 45, acceleration: 1000, wide: false },
+    { minZ: 16.8, maxZ: 17, layerMm: 0.1, outer: 22, inner: 30, acceleration: 1000, wide: false },
+  ],
 } as const;
 export type HandleTypeId = (typeof handleTypes)[number]['id'];
 export const handleType = (id: HandleTypeId): (typeof handleTypes)[number] => handleTypes.find((t) => t.id === id)!;
@@ -967,6 +996,8 @@ export const printingDefaults = {
   printer: { modelId: 'N2S', modelName: 'Bambu Lab A1', nozzleMm: 0.2, nozzleMaterial: 'stainless_steel', flow: 'Standard', bedType: 'Textured PEI Plate' },
   /** First filament of new projects: Bambu PLA Basic, Jade White. */
   filament: { productId: 'GFA00', colourCode: '10100' },
+  /** Filament of a cookie set when none is chosen: Bambu PLA Tough+, white (owner, 2026-12-16: every cookie part prints in it for now). */
+  cookieFilament: handlePrintDefaults.filament,
   /** Space kept between parts by automatic arrangement (mm). */
   arrangeSpacingMm: 5,
   /** Space kept between parts and the edge of the printable area (mm). */
@@ -1028,6 +1059,48 @@ export const featureDefaults = {
 export const fitTestSteps: readonly number[] = [-0.10, -0.05, 0, 0.05, 0.10];
 export const fitTestLabel = (step: number) => step === 0 ? '0' : (step > 0 ? '+' : '') + step.toFixed(2);
 export const fitCoupon = { width: 20, depth: 26, height: 3.5, pitch: 30, seatY: 3, engraving: 0.6, stroke: 0.8 };
+
+/**
+ * Whether a part stands by itself while it prints (CX-51, packages/mesh/src/stand.ts, where each number is explained). Values from
+ * sources, chosen on the careful side; NOTHING HERE HAS BEEN TESTED IN PRINT:
+ * - `pushN`, `knockN`: 10 and 65 grams of force, what the stability check of PrusaSlicer 2.8 counts for an extruder that touches the
+ *   part now and then, and for one that runs into curled edges (its published constants).
+ * - `gripMPa`: that check takes 0.02 for PLA (it calls this careful) and 0.3 for PETG. Measured (Spitaels et al., ESAFORM 2024): a
+ *   20 mm cube of PLA on glass at 60 °C came off at 20.8 N pushed at its top, which is 0.156 at the far side of its foot. Taken here:
+ *   a third of that for PLA, and as for PLA times two for PETG, far less than PrusaSlicer takes.
+ * - `stiffMPa`: Prusament data sheets, printed pieces: PLA 2300, PETG 1500.
+ * - `shakeMmS2`: the usual acceleration for travel of a Bambu Lab A1, whose plate moves. 0 for a printer whose plate only goes down.
+ * - `curlDeg`, `curlMm`, `sure`, `margin`, `alone`, `bendMm` (half a line of a 0.4 mm nozzle), `filled` (walls and 15 % infill): lead defaults.
+ */
+export const standDefaults = {
+  sizes: { firstLayerMm: 0.2, cellMm: 0.4, cells: 300, curlDeg: 50, curlMm2: 1, curlMm: 2, pushN: 0.1, knockN: 0.64, shakeMmS2: 10000, filled: 0.4, sure: 2, margin: 0.1, alone: 4, bendMm: 0.2 },
+  filaments: {
+    PLA: { gripMPa: 0.05, stiffMPa: 2300, gramsPerCm3: 1.24 },
+    PETG: { gripMPa: 0.1, stiffMPa: 1500, gramsPerCm3: 1.27 },
+  },
+} as const;
+
+/**
+ * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting
+ * values, NOTHING HERE HAS BEEN PRINTED:
+ * - Fins 1.2 mm thick, the gap (one layer for PLA, two for PETG) and the room beside (0.4 to 0.8 mm) are those collected in
+ *   docs/research/SUPPORT_FREE_PRINTING.md, section 2, from guides and forums.
+ * - Necks: no source found. One to two lines of a 0.4 mm nozzle, so that the slicer still prints them; smaller on the finished skin, and
+ *   for PETG, which holds on harder. Bambu Studio prints them wider than drawn (tools/bambu/prop-check.ts): 0.5 as about 0.7, 0.8 as
+ *   about 0.9 mm. The test piece has to find the right one. `neckMPa`: half of the strength between layers that the Prusament data sheets give (PLA 17).
+ * - `brimCountsMm`: of a brim 5 mm wide only the inner 2 mm are counted, since one layer bends up; and in the test of Spitaels et al. a cube with a
+ *   brim of 8 mm came off sooner than one without. So a brim is something to try, not something to rely on.
+ * - The rest are lead defaults, chosen on two real figures. `test`: what the test piece tries.
+ */
+export const propDefaults = {
+  way: { tries: 10, flatDeg: 3, nearMm: 0.15, leastMm2: 4, moreMm3: 600, moreSkinMm2: 40 },
+  sizes: { layerMm: 0.2, rootMm: 1.2, intoMm: 0.4, clearMm: 0.5, keepMm: 1, thickMm: 1.2, topMm: 2.4, padMm: 0.6, widthsMm: [8, 10, 13, 17, 22, 30] as readonly number[], leastMm: 2, most: 3, points: 240, neckMPa: 8, brimMm: 5, brimCountsMm: 2 },
+  filaments: {
+    PLA: { neckMm: 0.8, skinNeckMm: 0.6, gapLayers: 1, sideGapMm: 0.4 },
+    PETG: { neckMm: 0.7, skinNeckMm: 0.5, gapLayers: 2, sideGapMm: 0.6 },
+  },
+  test: { necksMm: [0.5, 0.6, 0.8, 1, 1.2] as readonly number[], gapLayers: [1, 2, 3] as readonly number[] },
+} as const;
 
 /**
  * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet

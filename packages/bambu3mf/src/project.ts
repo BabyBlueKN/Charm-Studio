@@ -3,7 +3,8 @@
  * and filament presets resolved from Bambu Studio's own preset files, every printed part as an
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
-import { genericFilamentFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
+import { colourByCode, filamentById, genericFilamentFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
+import { printingDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project } from '@charm-studio/document';
 import type { FilePlatePlan, PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
@@ -86,6 +87,15 @@ export interface BambuExportSummary {
 export type BambuExportResult =
   | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[] }
   | { ok: false; issues: ExportIssue[] };
+
+const COOKIE_ROLES: ReadonlySet<string> = new Set(['stamp', 'cutter', 'handle']);
+
+/** The filament a file is made for when the project has none: PLA Tough+ for cookie parts (CURRENT_STANDARD, 16 December 2026), PLA Basic for anything else. */
+export function filamentWhenNone(catalog: BambuCatalog, plan: Pick<PrintPlan, 'objects'>): FilamentSlot {
+  const d = plan.objects.some((o) => COOKIE_ROLES.has(o.role)) ? printingDefaults.cookieFilament : printingDefaults.filament;
+  const product = filamentById(catalog, d.productId)!;
+  return { ...slotFor(product, colourByCode(product, d.colourCode) ?? null), id: '' };
+}
 
 /** Bambu Studio's plate grid: columns ≈ √n, plates 1.2 × their size apart, rows towards −Y. */
 export function bambuPlateOrigin(index: number, count: number, widthMm: number, depthMm: number): [number, number] {
@@ -185,11 +195,11 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const machineName = plan.machinePreset.name;
 
   // Filaments: every slot of the project, in order (Bambu filament n = slot n). Without any, the
-  // printer's Bambu PLA Basic preset is used and reported.
+  // one filament of `filamentWhenNone` is used and reported.
   const slots: FilamentSlot[] = project.printing.filaments.length
     ? project.printing.filaments
-    : [{ id: '', vendor: 'Bambu Lab', name: 'Bambu PLA Basic', type: 'PLA', productId: 'GFA00', colourName: 'Jade White', colourCode: '10100', hex: '#FFFFFF', custom: null, extruder: 'auto' }];
-  if (!project.printing.filaments.length) issues.push({ severity: 'warning', message: 'The project has no filaments; exported with Bambu PLA Basic (Jade White). Add filaments in the Printer dialog to choose.' });
+    : [filamentWhenNone(catalog, plan)];
+  if (!project.printing.filaments.length) issues.push({ severity: 'warning', message: `The project has no filaments; exported with ${slots[0]!.name} (${slots[0]!.colourName}). Add filaments in the Printer dialog to choose.` });
   const fil: FilamentInput[] = [];
   const uses: FilamentUse[] = [];
   for (const s of slots) {
