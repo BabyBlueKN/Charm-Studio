@@ -504,16 +504,16 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
   };
   let next = r.map((g, k) => pass(g, k));
   let held: { b: B; share: number }[] = [];
-  const seek = (x: Region[]) => [w > 0 ? thinParts(x, w, FIND_TOL) : [], gap > 0 ? narrowGaps(x, gap, FIND_TOL) : []] as const;
+  const seek = (x: Region[], spaces: boolean) => [w > 0 ? thinParts(x, w, FIND_TOL) : [], spaces && gap > 0 ? narrowGaps(x, gap, FIND_TOL) : []] as const;
   // Only around the places that were changed: what grew, later what is held.
   const added = difference(r, a).filter((x) => regionArea(x) > 1e-5).map((x) => pad(bb(x), Math.max(w, gap)));
-  const seen = (x: Region[]) => {
+  const seen = (x: Region[], spaces = true) => {
     const spots = held.length ? held.map((q) => q.b) : added;
     const reach = 2 * Math.max(w, gap) + 1, inner = union(spots.map((q) => box(q)), []), wide = union(spots.map((q) => box(pad(q, reach))), []);
-    return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide)).map((q) => touching(q, inner, 1e-9));
+    return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide), spaces).map((q) => touching(q, inner, 1e-9));
   };
   const all = [box(bounds(r)!)];
-  const before = [offset(seen(r)[0]!, 3 * FIND_TOL), gaps];
+  const before = [offset(seen(r, false)[0]!, 3 * FIND_TOL), gaps];
   for (const share of [0.3, 0.05]) {
     const worse = seen(next).flatMap((x, i) => difference(x, before[i]!)).filter((x) => regionArea(x) > 1e-3).map((x) => pad(bb(x), Math.max(w, gap)));
     if (!worse.length) break;

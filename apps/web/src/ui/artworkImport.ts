@@ -185,14 +185,16 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
   const trial = async (mm: number) => {
     const pending = predicted;
     predicted = undefined;
-    if (pending && pending.mm !== mm) stop();
-    const hit = pending?.mm === mm ? await pending.result : null;
+    const near = (t: { mm: number } | undefined) => !!t && Math.abs(mm / t.mm - 1) < SAME_TRACE;
+    if (pending && !near(pending)) stop();
+    const hit = near(pending) ? await pending!.result : null;
     if (!live()) return null;
-    const near = last && Math.abs(mm / last.mm - 1) < SAME_TRACE ? rescaled(last.result, mm / last.mm) : null;
-    const r = hit ?? near ?? await trace(mm, false, client, firstPending ? channel?.port2 : undefined);
+    // What the second worker made, or the last trial, may be a hair off the size that is wanted now.
+    const made = hit ? { mm: pending!.mm, result: hit } : near(last) ? last : undefined;
+    const r = made ? (made.mm === mm ? made.result : rescaled(made.result, mm / made.mm)) : await trace(mm, false, client, firstPending ? channel?.port2 : undefined);
     firstPending = false;
     if (!live() || !r) return null;
-    if (!near) last = { mm, result: r };
+    last = made ?? { mm, result: r };
     onTrial?.(r);
     const silhouette = r.artwork.silhouette;
     const detail = s.use === 'detail' ? r.detail : silhouette;
