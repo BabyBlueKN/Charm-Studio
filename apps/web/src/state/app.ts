@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { createProject, DocumentStore, sideOf, type NodeId, type PrintSide, type Project } from '@charm-studio/document';
+import { DocumentStore, sideOf, type NodeId, type PrintSide, type Project } from '@charm-studio/document';
 import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@charm-studio/kernel/browser';
 import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { keepDesign } from './designs';
+import { emptyDesign } from './lastPrinter';
 
 /** What `openImport` hands the picture page. */
 export interface ImportPreset {
@@ -106,7 +107,7 @@ function storedDetail(): DetailFlags {
 export const tessellationFor = (mode: RenderMode): 'performance' | 'quality' => (mode === 'performance' ? 'performance' : 'quality');
 
 /** Singletons that live outside React. */
-export const docStore = new DocumentStore(createProject());
+export const docStore = new DocumentStore(emptyDesign());
 /** Revision of the empty document this page starts with; startup loads never replace later edits. */
 export const initialRevision = docStore.revision;
 export const kernel = new KernelClient();

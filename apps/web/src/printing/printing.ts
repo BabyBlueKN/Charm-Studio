@@ -38,6 +38,7 @@ import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, sideInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
+import { rememberPrinter } from '../state/lastPrinter';
 import { handPlaced } from '../state/placement';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
@@ -580,7 +581,9 @@ export async function setPrinter(setup: PrinterSetup | null): Promise<void> {
         if (k > 0) moves.push({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, k * (after.pitchMm - before.pitchMm), 0) });
       }
     }
-    if (run('Printer', () => commands.setPrinter(docStore, setup, moves))) toast(setup ? `Printer: ${setup.modelName}, ${[...new Set(setup.nozzles.map((n) => n.diameterMm))].join(' and ')} mm nozzle` : 'No printer', 'success');
+    if (!run('Printer', () => commands.setPrinter(docStore, setup, moves))) return;
+    rememberPrinter(setup);
+    toast(setup ? `Printer: ${setup.modelName}, ${[...new Set(setup.nozzles.map((n) => n.diameterMm))].join(' and ')} mm nozzle` : 'No printer', 'success');
   });
 }
 

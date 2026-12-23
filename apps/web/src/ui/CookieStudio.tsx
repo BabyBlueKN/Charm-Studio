@@ -165,6 +165,7 @@ export function CookieStudio() {
     if (pick.kind === 'shape' ? !trial : !ready) return;
     setBusy(true);
     try {
+      A.roomForSet();
       const ids = commands.addCookieSet(docStore, {
         name: label,
         ...(pick.kind === 'shape'
