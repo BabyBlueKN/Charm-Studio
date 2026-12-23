@@ -32,7 +32,7 @@ export interface ObjectStep {
   smoothSeam?: boolean;
 }
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
-export const CLEANUP = 6;
+export const CLEANUP = 8;
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
 export const FOOT_CLEANUP = 5;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */

@@ -58,6 +58,8 @@ describe('the order of assembly', () => {
     const with_ = (clean: PartClean) => assemble(parts, meetings, cuts, new Map(then.map((t) => [t.key, t.key === eyeL ? { ...t, clean } : t])), middle).steps.flat().find((j) => j.part === eyeL)!.holds;
     expect(with_(got())).toEqual([{ kind: 'none' }]);
     expect(with_(got('bars', 'bars'))).toEqual([{ kind: 'bars', on: eyeL, count: 2 }]);
+    // Pegs put where the body has room are told of as one connector, with how many they are.
+    expect(with_({ ...got(), connectors: [{ ...got('peg').connectors[0]!, placed: 2 }], why: null })).toEqual([{ kind: 'peg', on: eyeL, count: 2 }]);
   });
   it('a part that touches nothing in place is put on what it was cut from last, and that is marked as not sure', () => {
     const a = make(meetings.slice(0, 3)), j = a.steps.flat().find((x) => x.part === eyeR)!;
