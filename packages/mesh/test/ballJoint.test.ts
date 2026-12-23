@@ -111,7 +111,7 @@ describe('a ball joint between an arm and a body', () => {
     expect(j.turns).toHaveLength(8);
     for (const t of j.turns) expect(t.deg).toBe(j.turnDeg);
     expect(j.twistDeg).toEqual([180, 180]);
-    expect(j.text).toBe(`It tips ${j.turnDeg}° to the side, and turns all the way round.`);
+    expect(j.text).toBe(`It tips ${j.turnDeg}° to the side, and turns all the way round. The seam is open by up to 0.4 mm.`);
     for (let side = 0; side < 4; side++) for (let deg = 2.5; deg <= j.turnDeg; deg += 2.5) expect(tipped(parts, j, deg, side), `${deg}° to side ${side}`).toBeLessThan(0.05);
     for (const deg of [30, 60, 90, 135, 180, -90]) expect(spun(parts, j, deg), `${deg}° on the spot`).toBeLessThan(0.05);
     // And it is the socket that stops it: much further, the neck lies on the lips.
