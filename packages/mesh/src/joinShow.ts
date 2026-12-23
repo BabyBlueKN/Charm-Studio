@@ -41,7 +41,7 @@ function meeting({ positions: p, indices: x, source }: Local, other: Local, near
   source.forEach((from, t) => {
     if (from >= 0) return;
     const c = [0, 1, 2].map((k) => { const v = x[3 * t + k]!; return [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] as Vec3; }) as [Vec3, Vec3, Vec3], mid = [0, 1, 2].map((k) => (c[0][k]! + c[1][k]! + c[2][k]!) / 3) as Vec3;
-    if ([mid, ...c].every((q) => !(tree.nearest(q[0], q[1], q[2], nearMm) < nearMm))) return;
+    if ([mid, ...c].every((q) => !(tree.nearest(q[0], q[1], q[2], nearMm, 0.99 * nearMm) < nearMm))) return;
     positions.push(...c[0], ...c[1], ...c[2]);
   });
   return { positions: Float32Array.from(positions), indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i) };
@@ -107,16 +107,22 @@ const gapOf = (ask: JoinAsk): number => (ask.kind === 'none' ? 0 : ask.kind === 
 /** What stays free round it: the gap, the wider mouth of its hole, and a wall. */
 const roomOf = (ask: JoinAsk, s: PegSizes): number => gapOf(ask) + (ask.kind === 'taper' ? (s.taper?.wallMm ?? s.wallMm) - 0.05 : s.mouthMm + (ask.kind === 'pin' ? (s.pin?.wallMm ?? s.wallMm) : s.wallMm));
 
+/** Whether it lies in the outline with this much room round it. Round pins are simply drawn wider by it. */
+function free(ask: JoinAsk, room: number, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): boolean {
+  const plain = ask.kind === 'pin' && !ask.tiltDeg, f = foot(plain ? { ...ask, widthMm: ask.widthMm + 2 * room } : ask, all, see, sizes, engine, keep);
+  return !!f && keep((plain ? f : keep(f.offset(room, 'Round'))).subtract(all)).area() < 0.02;
+}
+
 /**
  * The numbers as near to those asked for as the outline of the cut allows: first narrower, then nearer to the middle. `known`: numbers it
  * was made with already; they fit, also where the cut is a little too small for the full room round it.
  */
 function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): { got: JoinAsk; stopped: boolean } {
   if (ask.kind === 'none') return { got: ask, stopped: false };
-  const free = (q: JoinAsk, room: number): boolean => { const f = foot(q, all, see, sizes, engine, keep); return !!f && keep(keep(f.offset(room, 'Round')).subtract(all)).area() < 0.02; };
+  const lies = (q: JoinAsk, room: number): boolean => free(q, room, all, see, sizes, engine, keep);
   let less = 0;
-  if (known && known.kind === ask.kind) while (less < 1 && !free(known, (1 - less) * roomOf(known, sizes))) less += 0.25;
-  const fits = (q: JoinAsk): boolean => free(q, (1 - less) * roomOf(q, sizes)), homes: [number, number][] = [...(known ? [known.at] : []), [0, 0]];
+  if (known && known.kind === ask.kind) while (less < 1 && !lies(known, (1 - less) * roomOf(known, sizes))) less += 0.25;
+  const fits = (q: JoinAsk): boolean => lies(q, (1 - less) * roomOf(q, sizes)), homes: [number, number][] = [...(known ? [known.at] : []), [0, 0]];
   const smaller = function* (): Generator<JoinAsk> {
     yield ask;
     if (ask.kind === 'taper') for (let s = ask.shape.coverShare - 0.02; s > 0.05; s -= 0.02) yield { ...ask, shape: { ...ask.shape, coverShare: s } };
@@ -185,9 +191,11 @@ export function joinStart(engine: Engine, face: JoinFace, kind: 'peg' | 'pin' | 
     }
     if (kind === 'pin' && sizes.pin) {
       const { widthsMm, longMm, apart } = sizes.pin, lineDeg = long, one = (widthMm: number): JoinAsk => ({ kind, widthMm, lengthMm: Math.min(widthMm, longMm[0]!), gapMm: sizes.gapMm, count: 1, betweenMm: 0, lineDeg, at });
-      for (const w of widthsMm) for (const betweenMm of Array.from({ length: 60 }, (_, i) => ((60 - i) / 60) * wide(long)).filter((d) => d >= apart * w)) {
-        const ask: JoinAsk = { ...(one(w) as JoinAsk & { kind: 'pin' }), count: 2, betweenMm }, got = fit(ask);
-        if (got.kind === 'pin' && got.widthMm === w && got.betweenMm === betweenMm && got.at[0] === 0 && got.at[1] === 0) return ask;
+      // Half way across the cut too: through a ring it lies in two pieces, and `at` is in one of them.
+      const mean = (k: 0 | 1): number => (Math.min(...points.map((p) => p[k])) + Math.max(...points.map((p) => p[k]))) / 2, homes: [number, number][] = [at, [mean(0), mean(1)]];
+      for (const w of widthsMm) for (const betweenMm of Array.from({ length: 60 }, (_, i) => ((60 - i) / 60) * wide(long)).filter((d) => d >= apart * w)) for (const home of homes) {
+        const ask: JoinAsk = { ...(one(w) as JoinAsk & { kind: 'pin' }), count: 2, betweenMm, at: home };
+        if (free(ask, roomOf(ask, sizes), all, see, sizes, engine, keep)) return ask;
       }
       return fit(one(widthsMm[0]!));
     }

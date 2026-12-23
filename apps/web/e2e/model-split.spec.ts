@@ -871,9 +871,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('joint-peg-widthMm').press('Enter');
     await expect(first).toContainText(/square peg.*5(\.0)? mm wide.*set for this joint/);
     // Too wide for the place: the widest that fits, and it says so.
-    await page.getByTestId('joint-peg-widthMm').fill('40');
+    await page.getByTestId('joint-peg-widthMm').fill('20');
     await page.getByTestId('joint-peg-widthMm').press('Enter');
-    await expect(page.getByTestId('peg-smaller')).toContainText(/40(\.0)? mm wide does not fit here/);
+    await expect(page.getByTestId('peg-smaller')).toContainText(/20(\.0)? mm wide does not fit here/);
     // Round pins, part of one of the two; undone and made again.
     await page.getByTestId('join-one-pin').click();
     await expect(first).toContainText(/round pins?, .* wide · set for this joint/);

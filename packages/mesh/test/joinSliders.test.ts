@@ -129,6 +129,16 @@ describe('the quick picture of a connector', () => {
     const wide = joinShow(engine, f, peg({ widthMm: 40 }), sizes, 0).got;
     expect(wide.kind === 'peg' && wide.widthMm).toBeLessThan(28);
   });
+  it('starts a cut through a ring with a pin in each leg, soon', () => {
+    const ring = meshOf(engine.CrossSection.circle(12, 48).translate([38, 0]).revolve(96)), [a, b] = cutAtPlane(engine, ring, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local), f = joinFace(engine, a!, b!, 0.5).face!, from = Date.now(), pins = joinStart(engine, f, 'pin', sizes);
+    expect(pins).toMatchObject({ kind: 'pin', count: 2 });
+    expect(pins.kind === 'pin' && pins.betweenMm).toBeGreaterThan(60);
+    // Its joint counts from the middle of one leg.
+    const leg = joinStart(engine, joinFace(engine, a!, b!, 0.5, { middle: [0, 38, 0] }).face!, 'pin', sizes);
+    expect(leg.kind === 'pin' && leg.count === 2 && leg.betweenMm).toBeGreaterThan(60);
+    // It took 22 s once, and all else waited for it.
+    expect(Date.now() - from).toBeLessThan(5000);
+  });
   it('starts a cut that is not made yet about as it will be made', () => {
     const f = face(60, 40).face!, real = made(60, 40, { mode: 'pin' }), pins = joinStart(engine, f, 'pin', sizes), peg = joinStart(engine, f, 'peg', sizes);
     expect(pins).toMatchObject({ kind: 'pin', count: 2, widthMm: real.pins![0]!.widthMm });
