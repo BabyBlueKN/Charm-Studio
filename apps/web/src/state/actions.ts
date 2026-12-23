@@ -31,6 +31,7 @@ import {
   type ImportedPart,
   type FaceInfo,
 } from '@charm-studio/document';
+import { looseParts } from './flow';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
@@ -601,6 +602,18 @@ export function newProject(): void {
   leaveModel();
   roomForDesign();
   loadEmpty();
+}
+
+/**
+ * Room for a cookie set. A design of only handles or locks is a print of its own, so the set gets a new
+ * design and the two are not printed together. Call it right before adding the set.
+ */
+export function roomForSet(): void {
+  const loose = looseParts(project());
+  if (!loose) return;
+  roomForDesign();
+  loadEmpty();
+  toast(`This is a new design. Your ${loose} are still in their own tab.`, 'info', 7000);
 }
 
 /** Show the whole design once it is built, if it is still the one on screen. */

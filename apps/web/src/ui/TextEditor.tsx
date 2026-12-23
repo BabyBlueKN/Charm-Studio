@@ -222,6 +222,7 @@ function TextEditor({ id }: { id: string | null }) {
         A.setSelection([nid]);
       } else {
         const name = t.content.split('\n')[0]!.trim().slice(0, 40) || 'Text';
+        A.roomForSet();
         const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, handleSizeMm: handleSize, backing: { shape } });
         A.setSelection([ids.stampId]);
       }
