@@ -1,6 +1,6 @@
 # Drawing a shape: the sketch workspace
 
-Design only, 2026-12-23 (W-63). Nothing here is built. The lead decides on section 2 before work starts.
+Design of 2026-12-23 (W-63), accepted by the lead the same day: one drawing place, no fourth workspace. Section 1 is the window as it was before slice 1. What is built stands in section 4.
 
 **Recommendation: no fourth workspace.** Make one full-window drawing place, opened from the Cookie Cutter ("Draw a shape", next to "Use a picture") and from the 3D Editor. It ends in a cookie cutter or a solid. Start with a small repair of today's window: a drawing can no longer be lost, and the words are plain.
 
@@ -122,7 +122,7 @@ Sizes are rough, in changed lines with tests. After each slice the app is better
 
 | | What the person gets | Files | Tests | Size |
 |---|---|---|---|---|
-| **1** | **Nothing gets lost, and plain words**, in today's window. A click beside it does nothing; Escape never closes a page with a drawing on it; Cancel and × ask when something would be lost. Undo and redo. "Not closed yet" with **Close the shape**. The fifteen rules and their list under a closed More | `sketch/SketchDialog.tsx`, `sketch/SketchCanvas.tsx`, new `sketch/drawingHistory.ts`, `visual.css`; new `closeChain` in `packages/sketch/src/edit.ts` | Unit: history, closing one and several open lines. Browser, as a first-time user: draw, Escape, undo, close, solid. `advanced`, `snapping` and `tabs` specs open More first | 350 |
+| **1** (built) | **Nothing gets lost, and plain words**, in today's window. A click beside it does nothing; Escape never closes a page with a drawing on it; Cancel and × ask when something would be lost. Undo and redo. "Not closed yet" with **Close the shape**. The fifteen rules and their list under a closed More | `sketch/SketchDialog.tsx`, `sketch/SketchCanvas.tsx`, new `sketch/drawingHistory.ts`, `visual.css`; new `closeChain` in `packages/sketch/src/edit.ts` | Unit: history, closing one and several open lines. Browser, as a first-time user: draw, Escape, undo, close, solid. `advanced`, `snapping` and `tabs` specs open More first | 350 |
 | **2** | **Draw a cookie**: "Draw a shape" on the start page of the Cookie Cutter and in Create, "Make my cookie cutter" at the end | `sketch/SketchDialog.tsx`, `ui/Welcome.tsx`, `ui/CookieStudio.tsx`, `state/app.ts`; `packages/kernel/src/occt/sizing.ts`, `client.ts`, `worker.ts` (the shape page's sizing, for any outline) | Unit: a drawn heart and a drawn circle give the same set as the ready ones; a shape too narrow for its handle is refused in plain words. Browser: drawing to finished set | 450 |
 | **3** | **Sizes on the drawing**: click a line and type; type while drawing; Wide and High; one end stays | `SketchCanvas.tsx`, new `sketch/SizeOnLine.tsx`; new `scaleSketch` in `packages/sketch`; which end stays in `solver.ts` | Unit: scaling keeps rules and typed sizes; the end that stays, stays. Browser: 30 to 45 in one click and one number | 400 |
 | **4** | **The whole window**: the screen of section 3, with shapes on the right, dragging lines and shapes, sliding the picture, an unfinished drawing kept with its tab | new `sketch/DrawPage.tsx`, `SketchCanvas.tsx`, `ui/SketchStart.tsx`, `state/tabs.ts`, `App.tsx`, `ui/pageKeys.ts` | Browser: both themes, 1024 × 640 and 900 px wide, leave and come back, accessibility | 700 |

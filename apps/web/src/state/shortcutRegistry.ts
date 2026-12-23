@@ -109,8 +109,8 @@ export const SHORTCUTS = def([
   { id: 'listFit', label: 'Zoom to the object', group: 'Object list', context: 'list', keys: ['Enter'], fixed: true },
   { id: 'listMenu', label: 'Open the menu', group: 'Object list', context: 'list', keys: ['Shift+F10', 'ContextMenu'], fixed: true },
 
-  { id: 'sketchCancel', label: 'End the line being drawn, or close', group: 'Pages and fields', context: 'sketch', keys: ['Escape'], fixed: true },
-  { id: 'sketchDelete', label: 'Delete the selected sketch items', group: 'Pages and fields', context: 'sketch', keys: ['Delete', 'Backspace'], fixed: true },
+  { id: 'sketchCancel', label: 'End the line being drawn, then let go of what is chosen', group: 'Pages and fields', context: 'sketch', keys: ['Escape'], fixed: true },
+  { id: 'sketchDelete', label: 'Delete what is chosen in the drawing', group: 'Pages and fields', context: 'sketch', keys: ['Delete', 'Backspace'], fixed: true },
   { id: 'importUndo', label: 'Undo the last area edit', group: 'Pages and fields', context: 'import', keys: ['Ctrl+Z'], fixed: true },
   { id: 'fieldUp', label: 'Increase the value (Shift: 10 steps)', group: 'Pages and fields', context: 'field', keys: ['ArrowUp'], fixed: true },
   { id: 'fieldDown', label: 'Decrease the value (Shift: 10 steps)', group: 'Pages and fields', context: 'field', keys: ['ArrowDown'], fixed: true },
