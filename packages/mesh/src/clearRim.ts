@@ -1,10 +1,10 @@
 /**
- * Where the seam of a shell can lie so that hardly any of its finished surface rests on support.
+ * Where the seam of a shell can lie so that less of its finished surface rests on support.
  *
  * A shell comes off as a dome that is open at the bottom, and lying more or less on that opening is the way that keeps its back clean. But
  * a rim that is a round bead curls under: between the groove where it meets the body and the line where the bead is widest its surface
  * looks down, at the plate, and is held by support there. As in a mould, where the two halves meet on the line round the thing where it is widest,
- * the seam goes to that line: what curls under stays on the body, where it looks up when the body stands on its own flat face.
+ * the seam can go to that line: what curls under then stays on the body, where it looks up when the body stands on its own flat face.
  *
  * Only worked out on the skin, before anything is cut; estimates, like all of `wayUp`.
  */

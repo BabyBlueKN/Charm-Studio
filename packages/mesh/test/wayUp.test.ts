@@ -118,4 +118,20 @@ describe('the best way up for a part of a split, whose cut faces are hidden once
     expect(cost(6)).toBeLessThanOrEqual(cost());
     expect(cost(1)).toBe(cost());
   });
+  it('stays with least support unless another way clearly marks less of what shows: a small win can be the error of the look', () => {
+    // Two balls on a stick. Lying it needs least support; stood on the small one, over a quarter less of it is marked, for three times the support.
+    const M = engine.Manifold, bell = meshOf(M.union([M.sphere(10, 32), M.sphere(14, 32).translate([0, 0, 40]), M.cylinder(40, 4, 4, 24)])), marks = { ...layWay, perMm: 30 };
+    const least = bestWayUp(bell, sizes).best, fewest = bestWayUp(bell, marks).best, lying = wayOf(bell, least.down, marks);
+    expect(fewest.supportMm3).toBeGreaterThan(2 * lying.supportMm3);
+    expect(1 - fewest.skinTouchedMm2 / lying.skinTouchedMm2).toBeGreaterThan(0.26);
+    expect(1 - fewest.skinTouchedMm2 / lying.skinTouchedMm2).toBeLessThan(0.32);
+    const ways = (fewerShare?: number, fewerMm2?: number): ReturnType<typeof bestWayUp> => bestWayUp(bell, { ...marks, stays: sizes, ...(fewerShare !== undefined && { fewerShare }), ...(fewerMm2 !== undefined && { fewerMm2 }) });
+    expect(ways(1 / 3).best).toEqual(lying);
+    expect(ways(1 / 4).best).toEqual(fewest);
+    expect(ways().best).toEqual(fewest);
+    // Nor for less than so many mm2, whatever share they are; and what is told about the way it stands is counted the same each time.
+    expect(ways(0, 200).best).toEqual(lying);
+    expect(ways(0, 1000).best).toEqual(lying);
+    for (const w of [ways(1 / 3), ways(1 / 4), ways(0, 1000)]) expect(w.now).toEqual(wayOf(bell, DOWN, marks));
+  });
 });

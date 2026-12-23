@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { bestWayUp, loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { ModelWorkerApi, PlanItemData } from './worker';
 
 let api!: ModelWorkerApi;
@@ -91,4 +91,18 @@ it('makes a split kept with its line in the groove again exactly as it was', () 
   const { loop, way } = shell().edge!, h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify([loop, way])).digest('hex').slice(0, 16);
   for (const p of cuts.groove.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
   expect([line, cuts.groove.parts.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
+});
+
+// Last, since it opens another model.
+it('leaves a part the way that needs least support when another only marks a little less of it', async () => {
+  // Two balls on a stick. As it stands, on the small one, a fifth less of it is marked than lying, for twice the support.
+  const engine = await loadEngine(), M = engine.Manifold, g = M.union([M.sphere(11, 32), M.sphere(12, 32).translate([0, 0, 30]), M.cylinder(30, 3, 3, 24)]).getMesh(), rows = (a: ArrayLike<number>, tell: (i: number) => string): string[] => Array.from({ length: a.length / 3 }, (_, i) => tell(3 * i));
+  await api.open('bell.obj', new TextEncoder().encode([...rows(g.vertProperties, (i) => `v ${[0, 1, 2].map((k) => g.vertProperties[i + k]).join(' ')}`), ...rows(g.triVerts, (i) => `f ${[0, 1, 2].map((k) => g.triVerts[i + k]! + 1).join(' ')}`)].join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  const { now, best } = api.ways(['0'], false)[0]!, { wayUp, layWay } = splitterDefaults;
+  expect([now.heightMm > 50, best.heightMm < 26]).toEqual([true, true]);
+  expect(now.supportMm3).toBeGreaterThan(1.5 * best.supportMm3);
+  expect(now.skinTouchedMm2).toBeLessThan(0.95 * best.skinTouchedMm2);
+  // Were fewest marks all that counts, it would be left standing.
+  expect(bestWayUp({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }, { ...wayUp, ...layWay }).best.heightMm).toBeGreaterThan(50);
 });

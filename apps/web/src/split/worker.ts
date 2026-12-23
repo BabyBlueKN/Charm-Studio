@@ -310,6 +310,8 @@ export type Lay = ReturnType<typeof layDown>;
 export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay }
 /** Worked out once for each shape. */
 const waysOf = new WeakMap<TriMesh, PartWay>();
+/** How a part of a split is laid: the way that needs least support, unless another clearly leaves fewer marks where it shows (CX-42). */
+const LAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
 function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -366,7 +368,7 @@ export interface PlanItemData {
    */
   edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true; /** Of a limb whose root goes on beyond the line (a tail under the rim of a shell): points round the root; what lies inside them comes off with the limb. `footStop`: where its pocket ends. */ foot?: Vec3[]; footStop?: Plane };
   /**
-   * Of a shell cut along its rim: the other line its seam can follow, where the rim is widest, when that keeps support off what shows
+   * Of a shell cut along its rim: the other line its seam can follow, where the rim is widest, when much less of what shows then rests on support
    * (`clearRim`). `object`: the shell with its seam there. With the seam in the groove, and there: finished surface of the shell that rests
    * on support, mm2, and how many main colours what is left of the body has, 0 when that is not known.
    */
@@ -1258,13 +1260,13 @@ const api = {
     dropCutter(); // its memory is needed
     return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
   },
-  /** The way each part prints with fewest marks where it shows, then with little support, beside the way it stands. `finished`: with its holes and rooms. */
+  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. */
   ways(keys: string[], finished: boolean): PartWay[] {
     return keys.map((key) => {
       const mesh = (finished && pegged?.parts.get(key)) || part(key), known = waysOf.get(mesh);
       if (known) return known;
       // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
-      const { now, best } = bestWayUp(mesh, { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
+      const { now, best } = bestWayUp(mesh, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
       waysOf.set(mesh, w);
       return w;
     });

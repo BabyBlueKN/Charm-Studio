@@ -1,6 +1,6 @@
 /**
  * Where the seam of a shell lies, a choice in the plan of Split it for me (CX-42): in the groove where its rim meets the body, or on the
- * line where the rim is widest, so that what curls under stays on the body and support hardly touches what shows. In the groove unless
+ * line where the rim is widest, so that what curls under stays on the body and support touches less of what shows. In the groove unless
  * chosen otherwise (owner: a ring lies in a groove or hem that is already there). A cut keeps the line it was made along, so a split
  * saved before opens with its seam as it was.
  */

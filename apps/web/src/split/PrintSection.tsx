@@ -143,7 +143,7 @@ export function PrintSection() {
   return (
     <Section kind="shape" icon={Layers} title="On the plate" id="model-print">
       <label className="check"><input type="checkbox" checked={lay.on} disabled={!!busy || !health} data-testid="lay-on" onChange={(e) => setLay(e.target.checked)} /> Turn {now.parts.length > 1 ? 'each part' : 'the model'} the best way up</label>
-      {!lay.on ? <p className="hint">Looks at every way {now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate, and takes the one where support leaves fewest marks that show, with as little of it as can be. Files are then saved already turned.</p> : (
+      {!lay.on ? <p className="hint">Looks at every way {now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. It takes the one that needs least support, unless another leaves clearly fewer marks where they show. Files are then saved already turned.</p> : (
         <>
           <PrinterField testId="lay-printer" />
           <p className="lay-verdict" role="status" data-testid="lay-verdict">{wayProblem ?? (!ways ? 'Looking for the best way up…' : layVerdict(all('before'), all('used')))}</p>
@@ -167,7 +167,7 @@ export function PrintSection() {
               </ul>
             </>
           )}
-          <p className="hint">An estimate: it counts the space under surfaces that lean over more than {splitterDefaults.wayUp.overhangDeg}°. Your printing program makes the supports and may need more or less.</p>
+          <p className="hint">An estimate: it counts the space under surfaces that lean over more than {splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.</p>
         </>
       )}
     </Section>
