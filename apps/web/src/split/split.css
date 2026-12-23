@@ -99,6 +99,11 @@
 .check-list small { color: var(--text-2); font-size: var(--fs-sm); }
 .check-ok { width: 16px; height: 16px; vertical-align: -3px; color: var(--ok); }
 .plan-list li { gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.2)); }
+.plan-list li:has(> .seam-choice) { flex-wrap: wrap; }
+.plan-list .seam-choice { flex: 1 0 100%; display: grid; gap: 4px; margin: 2px 0 6px; }
+.plan-list .seam-choice .strategy { margin: 0; border: 1px solid var(--border); }
+.plan-list .seam-choice .strategy.on { border-color: var(--accent); }
+.plan-list .seam-choice .hint { margin: 0; }
 .plan-list .plan-take { display: inline-flex; align-items: center; gap: 6px; }
 .plan-list .plan-what { flex: 1; min-width: 0; }
 .plan-list .plan-name { width: 100%; min-width: 0; font: inherit; font-size: 15px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; }

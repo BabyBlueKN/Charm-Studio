@@ -171,6 +171,18 @@ export const splitterDefaults = {
    */
   wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
   /**
+   * The best way up for a part of a split (CX-42), whose cut faces are hidden once it is glued: what shows comes first. A slicer
+   * supports what leans over more than 60 degrees (its limit of 30 from flat), so this counts from `overhangDeg`, a degree less for
+   * what lies right on that; and it leaves alone what has the part itself nearer than `roomMm` below, as in a groove. In mm3 of
+   * support: each mm2 of finished surface that rests on support counts `visibleTimes`, of a hidden face 1; the space under overhangs
+   * counts `supportShare`, since tree support fills little of it; each mm of height `perMm`. Set by 33 slices of parts of two 150 mm
+   * figures in Bambu Studio 2 (docs/changes, 2026-12-22), where a mm of height took 0.15 minutes and a cm3 under overhangs 0.27. With
+   * these the estimate put 53 of 56 pairs of ways in the order of the slicer. But it can be wrong about a small win: a shell with its
+   * peg hole had 272 mm2 of marks where it had 223 lying by `wayUp`. So a part lies by `wayUp` unless another way takes `fewerShare`
+   * and `fewerMm2` of the marks off. It is looked closer around the `closer` best ways. NOT TESTED in print.
+   */
+  layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
+  /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
   autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 16, mostRange: [2, 20] as const },
@@ -272,8 +284,14 @@ export const splitterDefaults = {
    * `curveCut.nearMm` from the rim (4% on that turtle, 20 mm at most, round the root of its tail). A shell that does not come off
    * so is cut flat as before. A tail cut along its own edge comes off before the shell, and the rim goes straight across where
    * it sat, so nothing of it stays on the shell; only what is left of a limb cut flat goes with the rim. NOT TESTED in print.
+   * `clear` (CX-42): a rim that is a bead curls under between the groove and its widest line, and rests on support there when the shell
+   * lies on its opening. The seam can go to that widest line instead (`clearRim`); the plan offers it beside the groove, which stays the
+   * usual one. What leans out over more than `leanDeg` goes to the body, at most `reachMm` from the groove and `mostShare` of the
+   * shell's skin, and only when `leastMm2` and `leastShare` less of what shows rests on support than any way it could lie with the seam
+   * in the groove; judged as a skin `skinMm` thick, the other ways looked for with `care`. The body counts as having a colour when that
+   * covers `colourShare` of its skin. NOT TESTED in print.
    */
-  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 } },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
