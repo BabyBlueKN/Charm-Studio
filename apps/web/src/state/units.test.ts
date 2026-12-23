@@ -29,6 +29,11 @@ describe('sizes in millimetres or inches (W-16c)', () => {
     expect(inch.fixed(25.4, 1)).toBe('1.00');
   });
 
+  it('writes sizes in a view with one decimal, two below a millimetre', () => {
+    expect(lengthsFor('mm').seen(6.8198, 0.4512)).toBe('6.8 × 0.45 mm');
+    expect(lengthsFor('mm').seen(34)).toBe('34 mm');
+    expect(lengthsFor('in').seen(6.8198)).toBe('0.27 in');
+  });
   it('steps by round inches', () => {
     expect(shownStep(1, 'in')).toBe(0.05);
     expect(shownStep(0.5, 'in')).toBe(0.02);
