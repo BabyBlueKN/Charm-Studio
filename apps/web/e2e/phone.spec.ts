@@ -161,6 +161,8 @@ for (const theme of ['light', 'dark'] as const) {
     }
     await made(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    // The bar of the phone itself has the colour of the page.
+    expect(await page.locator('meta[name="theme-color"]').first().getAttribute('content')).toBe(theme === 'light' ? '#ffffff' : '#1b1f26');
     for (const t of ['Size', 'Style', 'Parts', 'Words']) {
       await tab(page, t).tap();
       await expect(tab(page, t)).toHaveAttribute('aria-selected', 'true');
@@ -739,4 +741,31 @@ test('trying shapes keeps only what was changed in My designs', async ({ page })
   }
   await menu(page, 'My designs');
   await expect(page.getByTestId('phone-designs').getByRole('button')).toHaveText([/^Snowman/, /^Pumpkin/]);
+});
+
+test('on the Home Screen: a manifest with icons that load, and the steps in the menu until it is there', async ({ page }) => {
+  await page.goto('/');
+  const icons = await page.evaluate(async () => {
+    const link = (rel: string) => document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)!.href, said = await (await fetch(link('manifest'))).json() as { display: string; icons: { src: string; sizes: string }[] };
+    if (said.display !== 'standalone') throw new Error(said.display);
+    return Promise.all([...said.icons, { src: link('apple-touch-icon'), sizes: '180x180' }].map(async ({ src, sizes }) => {
+      const i = Object.assign(new Image(), { src });
+      await i.decode();
+      return `${i.naturalWidth}x${i.naturalHeight}` === sizes;
+    }));
+  });
+  expect(icons).toEqual([true, true, true, true]);
+  await menu(page, 'Put on Home Screen');
+  const steps = page.getByRole('dialog', { name: 'Put on Home Screen' });
+  await expect(steps).toContainText('designs you made in Safari before do not move along by themselves');
+  expect(await unusable(page)).toEqual([]);
+  await scan(page);
+  await button(page, 'Done').tap();
+  await expect(steps).toHaveCount(0);
+  await expect(page.getByTestId('phone-menu')).toBeFocused();
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await page.reload();
+  await page.getByTestId('phone-menu').tap();
+  await expect(page.getByRole('menu')).toContainText('New cookie');
+  await expect(page.getByRole('menu')).not.toContainText('Home Screen');
 });

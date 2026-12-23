@@ -5,7 +5,7 @@
  * that is opened again, it goes on where it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Pencil, Redo2, Smartphone, Undo2 } from 'lucide-react';
+import { ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Pencil, Redo2, Smartphone, SquarePlus, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
@@ -19,6 +19,7 @@ import { useShownTheme } from '../ui/theme';
 import { Choose, type Way } from './Choose';
 import { canUndo } from './cookie';
 import { Notes } from './Fold';
+import { HomeScreen, onHomeScreen } from './HomeScreen';
 import { PartsTab, PictureTab, SizeTab, StyleTab, Tabs, WordsTab, type Tab } from './Make';
 import { FileReady, SaveFor, useSaving } from './Save';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
@@ -68,7 +69,7 @@ export function Phone({ computer }: { computer: () => void }) {
   const project = useApp((s) => s.project), results = useApp((s) => s.results), current = useApp((s) => s.resultsProject === s.project), redo = useApp((s) => s.canRedo);
   const there = project.rootIds.length > 0;
   const [step, setStep] = useState<Step>(there ? 'make' : 'cookie'), [way, setWay] = useState<Way>('shape'), [tab, setTab] = useState<Tab>('size');
-  const [tool, setTool] = useState<EditTool | null>(null), [hint, setHint] = useState<string | null>(null), [word, setWord] = useState<string | null>(null);
+  const [tool, setTool] = useState<EditTool | null>(null), [hint, setHint] = useState<string | null>(null), [word, setWord] = useState<string | null>(null), [home, setHome] = useState(false);
   const [bar, setBar] = useState<HTMLElement | null>(null);
 
   const title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
@@ -116,6 +117,7 @@ export function Phone({ computer }: { computer: () => void }) {
         { label: 'My designs', icon: Images, run: () => { setWay('mine'); go('cookie'); } },
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
+        !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
         { label: 'Computer layout', hint: 'With the 3D Editor and the Splitter', icon: Monitor, run: computer },
       ]} />
     </header>
@@ -149,6 +151,7 @@ export function Phone({ computer }: { computer: () => void }) {
       {make && <MainButton ready={!fresh && !work.busy && there} waiting={work.busy} onPress={() => go('save')} testId="phone-next">Next: save</MainButton>}
       {step === 'save' && !saving.file && <MainButton ready={ready && !saving.busy} waiting={(work.busy || !current) && !saving.busy} onPress={() => saving.run('print')} testId="phone-save">{saving.busy ? 'Making your file…' : 'Save for printing'}</MainButton>}
     </div>
+    {home && <HomeScreen onClose={() => setHome(false)} />}
     <ContextMenu /><Toasts /><RecoveryDialog device="phone" />
   </div></div>;
 }
