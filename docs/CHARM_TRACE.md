@@ -21,7 +21,7 @@
 - **Sizes.** `handleSizes` (12 to 30, 15 standard), `twistLockSpec(standard, sizeMm)`, `fixedHandleSpec`. `packages/kernel/src/occt/sizes/v71-<mm>.json` is compiled by `research/v7/sizes.py` and loaded when a design uses the size. `handleSizes.test.ts` checks each against `sizes-audit.json`.
 - **Choosing.** `HandleChoice.tsx`: the hole, the design with a picture, and the size, on the start pages and in the stamp's properties.
 - **Handles page.** `HandlesStart.tsx`, `handlePlate.ts`, `commands.addHandles`: rows of a design, a size and a number or as many as fit, up to 256 handles.
-- **Print settings.** `handlePrintDefaults`, `packages/bambu3mf/src/handles.ts`: PLA Tough+, 0.4 nozzle, 0.08 layers to 2.12 mm and 0.20 above. Handles alone save as one 3MF; a set's handles get `A1-Handles.3mf`.
+- **Print settings.** `handlePrintDefaults`, `packages/bambu3mf/src/handles.ts`: PLA Tough+, 0.4 nozzle, 0.08 layers to 2.12 mm and 0.20 above. Handles alone save as one 3MF. In a set saved as shapes only they get `A1-Handles.3mf`; in a set saved with a quality they are in the file of the set (or of the stamps) with the same layers, when the nozzle is 0.4 mm and their plate has one filament (`withHandleRecipe`, 2026-12-22). `tools/bambu/check-cookie-set.ts` slices sets and compares them with the standard.
 - **Words.** The start pages, the part's properties, the check and the save page say how the handle is glued and where to make handles.
 - **Open.** Sizes other than 15, PLA Tough+ and the fine-layer recipe have not been printed. First full set, an X2D stamp, glue type, washing and wear. For V7.1F: a print, the joint and the thinnest backing.
 
