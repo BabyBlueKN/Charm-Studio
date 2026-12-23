@@ -3,7 +3,7 @@
  * piece, the prime tower, support or the part itself. Without files it makes a figure of plain shapes in three colours and saves it both ways.
  * It reads the G-code only: how clean the colours come out needs a print.
  *
- *   node --import tsx tools/bambu/purge-check.ts [file.3mf ...] [--printer N2S] [--studio "C:/Program Files/Bambu Studio"] [--again [--flat 35]]
+ *   node --import tsx tools/bambu/purge-check.ts [file.3mf ...] [--printer N2S] [--studio "C:/Program Files/Bambu Studio"] [--strategy max-speed] [--again [--flat 35]]
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,11 +19,13 @@ import { loadEngine } from '@charm-studio/mesh';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), out = resolve(arg('--out', 'tools/bambu/out/purge-check'));
-let files = args.filter((a, i) => a.endsWith('.3mf') && !['--printer', '--studio', '--out', '--flat'].includes(args[i - 1] ?? '')).map((f) => resolve(f));
+let files = args.filter((a, i) => a.endsWith('.3mf') && !['--printer', '--studio', '--out', '--flat', '--strategy'].includes(args[i - 1] ?? '')).map((f) => resolve(f));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
 if (args.includes('--flat')) (splitterDefaults.purge as { flatDeg: number }).flatDeg = Number(arg('--flat', ''));
+// The splitter always prints in its own strategy; another one is for checking other layer heights.
+if (args.includes('--strategy')) (splitterDefaults.project as { strategy: string }).strategy = arg('--strategy', '');
 /** The parts of a saved figure, without its purge pieces, laid out again by the code as it is now. */
 if (args.includes('--again')) {
   const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, marks = new Map(Array.from({ length: 16 }, (_, i) => [paintMark(i + 1), i + 1]));

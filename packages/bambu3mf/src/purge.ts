@@ -150,11 +150,13 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
   let last = -1, changes = 0;
   uses.forEach((s, k) => { if (s.size > 1) { last = k; changes += s.size - 1; } });
   if (last < 0) return null;
+  // The last of those layers may end in another filament than the layer above is printed with: that is one more change, so the piece goes on for a layer.
+  const beyond = uses[last + 1]?.size === 1 ? ++last : -1, takes = (k: number): boolean => uses[k]!.size > 1 || k === beyond;
 
   // How far it must stand behind the part, or beside it, for every layer with a change.
   let back = y1 + r.roomMm, left = x0 - r.roomMm, right = x1 + r.roomMm, front = -Infinity;
   for (let k = 0; k <= last; k++) {
-    if (uses[k]!.size < 2) continue;
+    if (!takes(k)) continue;
     const areas = areasAt(L.middle(k), p, t, crossing[k]!);
     if (areas.length === 1) front = Math.max(front, areas[0]![2]![1]);
     if (areas.length < 2 || areas.length > MOST_AREAS) continue;
@@ -176,13 +178,13 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
     }
     held.push([...place]);
   }
-  const count = place.length, tops = Array.from({ length: count }, (_, c) => held.reduce((m, h, k) => (h[c] != null && uses[k]!.size > 1 ? k : m), -1));
+  const count = place.length, tops = Array.from({ length: count }, (_, c) => held.reduce((m, h, k) => (h[c] != null && takes(k) ? k : m), -1));
   // The highest side by side: a gap above a lower one would make two areas of the piece, and the part would be joined last.
   const across = tops.map((_, c) => c).sort((a, b) => tops[b]! - tops[a]! || a - b);
   for (let k = 0; k <= last; k++) for (let c = 0; c < count; c++) {
     if (k > tops[c]!) continue;
     // Without a change on this layer, and in a place nobody uses, it only carries what comes above.
-    const f = held[k]![c] ?? null, full = f !== null && uses[k]!.size > 1, filament = f ?? [...uses[k]!].find((v) => v === open.get(c)?.filament) ?? [...uses[k]!][0] ?? part.filament, was = open.get(c);
+    const f = held[k]![c] ?? null, full = f !== null && takes(k), filament = f ?? [...uses[k]!].find((v) => v === open.get(c)?.filament) ?? [...uses[k]!][0] ?? part.filament, was = open.get(c);
     if (was && was.to === k && was.filament === filament && was.full === full) was.to = k + 1;
     else {
       const cell = { c, from: k, to: k + 1, filament, full };

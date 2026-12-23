@@ -66,6 +66,20 @@ describe('a purge piece for layers that are not all the same', () => {
       if (e.settings === R.full) expect((Math.max(...p.filter((_, i) => i % 3 === 0)) - Math.min(...p.filter((_, i) => i % 3 === 0))) * R.deepMm * 0.08).toBeGreaterThanOrEqual(R.volumeMm3 - 1e-6);
     }
   });
+  it('takes the change after the last layer with several filaments, at every layer height', () => {
+    for (let h = 8; h <= 28; h++) for (const end of [0.3, 1, 3.1]) {
+      const layer = h / 100, height = 20, tops = [0.2];
+      while (tops.at(-1)! + layer / 2 <= height) tops.push(tops.at(-1)! + layer);
+      // Filament 3 ends `end` mm below the top.
+      const low = block(0, 20, height - end, true), high = block(0, 20, height, false), n = low.positions.length / 3;
+      const m = { positions: [...Array.from(low.positions).slice(24), ...Array.from(high.positions).map((v, i) => (i % 3 === 0 ? v / 2 : v))], indices: [...T, ...T.map((v) => v + n / 2)], paint: [...Array<number>(12).fill(3), ...Array<number>(12).fill(0)], filament: 1 }, q = purgePiece(m, tops, R)!;
+      const at = (z: number) => new Set(q.parts.filter((e) => { const p = Array.from(e.mesh.positions).filter((_, i) => i % 3 === 2); return e.settings === R.full && Math.min(...p) < z && Math.max(...p) > z; }).map((e) => e.filament));
+      const middle = tops.map((z, k) => (z + (tops[k - 1] ?? 0)) / 2), last = middle.map((z) => at(z).has(3)).lastIndexOf(true);
+      expect(middle[last]).toBeGreaterThan(height - end - layer);
+      if (last + 1 < tops.length) expect([...at(middle[last + 1]!)], `${layer} mm layers, ${end} mm`).toEqual([1]);
+      else expect([...at(middle[last]!)].sort()).toEqual([1, 3]);
+    }
+  });
   it('is the same for equal layers given as one height or one by one', () => {
     const m = { ...block(0, 20, 8, true), filament: 1 }, one = purgePiece(m, 0.2, R)!, list = purgePiece(m, Array.from({ length: 40 }, (_, k) => (k + 1) * 0.2), R)!;
     expect(list.parts.map((p) => p.filament)).toEqual(one.parts.map((p) => p.filament));

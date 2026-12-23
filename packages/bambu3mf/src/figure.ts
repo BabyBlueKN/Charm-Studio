@@ -6,7 +6,7 @@ import { makeSetup, plateGeometry, printerById, type BambuCatalog, type PresetDa
 import { modelingDefaults, printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot } from '@charm-studio/document';
 import { planPrint, type ObjectFeatures } from '@charm-studio/printopt';
-import { headRoom, layOut, platesNamed, type Ordered, type OrderPart } from './order';
+import { headRoom, layersOfPart, layOut, platesNamed, type Ordered, type OrderPart } from './order';
 import { buildBambuProject, type BambuExportResult } from './project';
 import { MOST_PAINTED } from './writer';
 
@@ -65,12 +65,13 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   if (!planned.ok) return fail(planned.error);
   const plan = { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...D.settings } };
 
-  const layerOf = (i: number): number => {
-    const o = plan.objects.find((q) => q.id === boxes[i]!.id);
-    return Math.min(...[o?.settings.layer_height, plan.globalSettings.layer_height, ...(o?.ranges.map((r) => r.settings.layer_height) ?? [])].flatMap((v) => (v === undefined ? [] : [Number.parseFloat(String(v))])).filter((v) => v > 0), splitterDefaults.project.nozzleMm / 2);
+  /** One height where all layers have it, else the top of each. */
+  const layersOf = (i: number): number | number[] => {
+    const tops = layersOfPart(presets, plan, boxes[i]!), first = tops[0]!;
+    return tops.every((z, k) => Math.abs(z - (k + 1) * first) < 1e-6) ? first : tops;
   };
   const build = (alone: boolean): FigureResult => {
-    const laid = layOut({ parts, boxes, usedBy, geometry, numberOf, room: headRoom(presets, plan.machinePreset.name), rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf: layerOf, inTurn: !!inTurn, alone });
+    const laid = layOut({ parts, boxes, usedBy, geometry, numberOf, room: headRoom(presets, plan.machinePreset.name), rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf, inTurn: !!inTurn, alone });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${model.name} needs between parts. Save it layer by layer instead.`);

@@ -5,6 +5,7 @@
 import { arrange, printerById, resolvePreset, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
 import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot } from '@charm-studio/document';
+import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PurgePiece, type PurgeRules } from './purge';
 import type { PartInput } from './writer';
@@ -180,6 +181,13 @@ function layerTops(first: number, normal: number, ranges: readonly { minZ: numbe
   return tops;
 }
 
+const number = (v: unknown, or: number): number => { const n = Number.parseFloat(String(v)); return Number.isFinite(n) ? n : or; };
+/** The top of every layer of a part, from the plan and the print profile. */
+export function layersOfPart(presets: PresetData, plan: PrintPlan, b: PartFootprint): number[] {
+  const process = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.globalSettings }, q = plan.objects.find((o) => o.id === b.id), normal = number(q?.settings.layer_height ?? process.layer_height, plan.structuralLayerMm);
+  return layerTops(number(process.initial_layer_print_height, normal), normal, (q?.ranges ?? []).map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, height: number(r.settings.layer_height, normal) })), b.max[2] - b.min[2]);
+}
+
 /**
  * The parts of a design as `buildBambuProject` saves them, but laid on plates anew for this print order. Parts of one colour lie on plates of
  * their own colour. The plan is made without shared layers: no plate has a prime tower for several parts.
@@ -194,11 +202,7 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
   const reach = (used: readonly number[]): number[] => { const own = slots[used[0]! - 1]?.extruder ?? 'auto'; return used.length > 1 ? all : [own === 'auto' ? [...all].sort((a, b) => sizeOf(b) - sizeOf(a))[0]! : own]; };
   const boxes = parts.map((p, i) => boxOf(ids[i]!, p.positions, reach(usedBy[i]!)));
   const process = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.globalSettings }, D = splitterDefaults.purge, planOf = new Map(plan.objects.map((o) => [o.id, o]));
-  const number = (v: unknown, or: number): number => { const n = Number.parseFloat(String(v)); return Number.isFinite(n) ? n : or; };
-  const layers = boxes.map((b) => {
-    const q = planOf.get(b.id), normal = number(q?.settings.layer_height ?? process.layer_height, plan.structuralLayerMm);
-    return layerTops(number(process.initial_layer_print_height, normal), normal, (q?.ranges ?? []).map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, height: number(r.settings.layer_height, normal) })), b.max[2] - b.min[2]);
-  });
+  const layers = boxes.map((b) => layersOfPart(presets, plan, b));
   /** Thinner layers have more solid ones below a flat face. */
   const shells = (i: number): PurgeRules['shells'] => {
     const own = { ...process, ...planOf.get(ids[i]!)?.settings }, thin = Math.min(...layers[i]!.map((z, k, t) => z - (t[k - 1] ?? 0)));
