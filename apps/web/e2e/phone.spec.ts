@@ -38,6 +38,15 @@ async function scan(page: Page) {
   expect(violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
 }
 
+/** Difference between the lightest and the darkest dot of a picture on the screen (0 to 255). */
+const shades = async (page: Page, of: import('@playwright/test').Locator) => page.evaluate(async (png) => {
+  const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+  const at = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d')!;
+  at.drawImage(image, 0, 0);
+  const green = at.getImageData(0, 0, image.width, image.height).data.filter((_, i) => i % 4 === 1);
+  return green.reduce((a, b) => Math.max(a, b)) - green.reduce((a, b) => Math.min(a, b));
+}, (await of.screenshot()).toString('base64'));
+
 /** What a finger or an eye cannot use: too small, or outside the page. */
 const unusable = (page: Page) => page.getByTestId('phone').evaluate((phone) => [
   ...(phone.scrollWidth > phone.clientWidth ? ['the page is too wide'] : []),
@@ -100,6 +109,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/');
     expect(await unusable(page)).toEqual([]);
     await scan(page);
+    // The black lines of the shapes can be seen in both themes.
+    await expect.poll(() => shades(page, page.getByTestId('phone-shapes').locator('img').first())).toBeGreaterThan(150);
     if (theme === 'light') {
       await chosen(page, 'Bunny');
       await page.getByRole('slider').press('ArrowRight');

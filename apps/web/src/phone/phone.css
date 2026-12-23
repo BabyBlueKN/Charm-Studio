@@ -50,6 +50,8 @@
 /* The line under the picture keeps its place when it is empty: nothing moves away under a finger. */
 .phone-picture { display: grid; grid-template-rows: minmax(0, 1fr) 24px; place-items: center; height: clamp(150px, 28svh, 216px); padding: 8px; border-radius: 12px; background: var(--panel-2); color: var(--text-2); font-size: 15px; text-align: center; }
 .phone-picture[aria-busy='true'] :is(.cookie-picture, img) { opacity: 0.55; }
+/* The library is drawn in black. A picture of one's own (blob:) keeps its colours. */
+[data-theme='dark'] :is(.phone-shapes img, .phone-picture img:not([src^='blob:'])) { background: none; filter: invert(0.9); }
 .phone-picture :is(.cookie-picture, img) { width: 100%; height: 100%; object-fit: contain; }
 .phone-picture > [role='status'] { grid-row: 2; }
 .phone-thin { fill: none; stroke: var(--ink-thin); stroke-width: 0.6; }
