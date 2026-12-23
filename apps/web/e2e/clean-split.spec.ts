@@ -363,6 +363,8 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
     await idle();
     await expect(parts).toHaveCount(2);
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    // The parts alone, as they stand: laid on the plate, a shell is saved with a support of its own (CX-58, `own-support.spec.ts`).
+    await page.getByTestId('lay-on').uncheck();
     const files = await saved(page);
     expect(files).toHaveLength(2);
     for (const f of files) expect(closed(f)).toBe(true);
