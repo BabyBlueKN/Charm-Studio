@@ -7,6 +7,7 @@ import * as Comlink from 'comlink';
 import type { ContourOptions, Region } from '@charm-studio/contours';
 import type { CookieDesign } from '@charm-studio/document';
 import { contourDefaults } from '@charm-studio/defaults';
+import type { LineChange, LineMark } from '../state/designOps';
 import type { ContourWorkerApi, LoadedFile, ProcessResult, WidthOptions } from './worker';
 
 export type { LoadedFile, ProcessResult, WidthOptions };
@@ -107,8 +108,16 @@ export class ContourClient {
     return this.api.fixThin(design, ids, mode);
   }
 
-  lineWidth(design: CookieDesign, ids: string[], deltaMm: number) {
-    return this.api.lineWidth(design, ids, deltaMm);
+  openLines(design: CookieDesign, marks: Record<string, LineMark>) {
+    return this.api.openLines(design, marks);
+  }
+
+  previewLines(change: LineChange) {
+    return this.api.previewLines(change);
+  }
+
+  applyLines(design: CookieDesign, marks: Record<string, LineMark>) {
+    return this.api.applyLines(design, marks);
   }
 
   dispose(): void {

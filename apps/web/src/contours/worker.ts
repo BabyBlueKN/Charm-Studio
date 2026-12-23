@@ -5,7 +5,7 @@
  */
 import * as Comlink from 'comlink';
 import type { CookieDesign } from '@charm-studio/document';
-import { changeLineWidth, removeThinFromPieces, thickenThinPieces, thinPieceIds } from '../state/designOps';
+import { applyLineMarks, changeMarks, lineFacts, previewLineMarks, removeThinFromPieces, thickenThinPieces, thinPieceIds, type LineChange, type LineFacts, type LineMark } from '../state/designOps';
 import {
   analyzeWidths,
   crowdedGaps,
@@ -68,6 +68,8 @@ let file: { kind: 'png' | 'svg'; raster?: Raster; text?: string } | null = null;
 let quick: { key: string; artwork: Artwork } | undefined;
 let pixels: { key: string; rings: ReturnType<typeof tracePixels> } | undefined;
 
+let lines: { design: CookieDesign; marks: Record<string, LineMark>; facts: LineFacts } | null = null;
+
 const MAX_PIXELS = 16_000_000;
 const tooLarge = (w: number, h: number) => new Error(`The image is ${(w * h / 1e6).toFixed(1)} megapixels; the limit is 16. Reduce its resolution first.`);
 
@@ -91,10 +93,22 @@ const api = {
     return { design: d, changed: r.changed, stillThin: [], removedMm2: r.removedMm2 };
   },
 
-  /** Every line of the chosen pieces wider or thinner (state/designOps.ts). */
-  lineWidth(design: CookieDesign, ids: string[], deltaMm: number): { design: CookieDesign; changed: string[]; blocked: string[] } {
+  /** Measure the chosen pieces' lines, and keep them here so that each step of a slider sends one number only. */
+  openLines(design: CookieDesign, marks: Record<string, LineMark>): LineFacts {
+    lines = { design, marks, facts: lineFacts(design, marks) };
+    return lines.facts;
+  },
+
+  /** The outlines after a change, drawn while a slider moves. */
+  previewLines(change: LineChange): Region[] {
+    return lines ? previewLineMarks(lines.design, changeMarks(lines.marks, lines.facts, change)) : [];
+  },
+
+  /** The design with every marked piece as its mark asks (state/designOps.ts). */
+  applyLines(design: CookieDesign, marks: Record<string, LineMark>): CookieDesign {
     const d = structuredClone(design);
-    return { design: d, ...changeLineWidth(d, ids, deltaMm) };
+    applyLineMarks(d, marks);
+    return d;
   },
 
   /** Lines closer together than the standard's minimum gap. */
