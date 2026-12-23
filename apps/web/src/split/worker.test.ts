@@ -1,6 +1,7 @@
 /** The model worker's own code, run here (CX-35g): a split that would need more memory than a browser has is refused in words. */
 import { describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { loadEngine } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import type { ModelWorkerApi } from './worker';
 
@@ -134,5 +135,53 @@ describe('room in the browser for a split', () => {
     held.bytes = 3.6 * GiB;
     await expect(api.enhance('0', splitterDefaults.enhance, [])).rejects.toThrow(FULL);
     held.bytes = null;
+  });
+});
+
+describe('check before printing (CX-49)', () => {
+  /** A block 20 mm wide with a fin 0.3 mm thin on its top, in one piece. */
+  const finned = async (): Promise<string> => {
+    const { Manifold } = await loadEngine(), m = Manifold.cube(20).add(Manifold.cube([0.3, 14, 9]).translate([10, 3, 19])).getMesh();
+    return [...Array.from({ length: m.numVert }, (_, i) => `v ${[...m.vertProperties.subarray(m.numProp * i, m.numProp * i + 3)].join(' ')}`), ...Array.from({ length: m.numTri }, (_, t) => `f ${[...m.triVerts.subarray(3 * t, 3 * t + 3)].map((v) => v + 1).join(' ')}`)].join('\n');
+  };
+  const opened = async () => {
+    await api.open('fin.obj', new TextEncoder().encode(await finned()).buffer as ArrayBuffer);
+    api.settle(1, 0);
+    await api.check();
+    const { parts } = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 8] }, null);
+    expect(parts).toHaveLength(2);
+    // The upper one, with the fin, is the larger one.
+    expect(parts![0]).toMatchObject({ key: '0.1', min: [expect.any(Number), expect.any(Number), 8] });
+    return parts!.map((p) => ({ key: p.key, ways: [] }));
+  };
+
+  it('names the parts, marks the place in the coordinates of the model, and changes nothing', async () => {
+    const list = await opened(), found = await api.checkParts(list, false);
+    expect(found).toHaveLength(1);
+    expect(found![0]).toMatchObject({ kind: 'thin', part: '0.1', on: '0.1', place: { id: 0 } });
+    expect(found![0]!.mm).toBeCloseTo(0.3, 2);
+    expect(found![0]!.place.centre[2]).toBeGreaterThan(20);
+    expect(found![0]!.place.positions.length).toBeGreaterThan(0);
+    // The same again: nothing was changed by looking.
+    expect(await api.checkParts(list, false)).toEqual(found);
+    // By the other order of the parts, the names are still right.
+    expect((await api.checkParts([...list].reverse(), false))![0]!.part).toBe('0.1');
+  });
+  it('says how far it is, and stops when it is told to or asked again', async () => {
+    const list = await opened();
+    // Every turn is long enough for it to look up, as on a large figure.
+    const now = vi.spyOn(performance, 'now');
+    let at = 0;
+    now.mockImplementation(() => (at += 100));
+    try {
+      let turns = 0;
+      expect(await api.checkParts(list, false, () => { if (++turns === 3) api.noCheck(); })).toBeNull();
+      expect(turns).toBe(3);
+      const first = api.checkParts(list, false), second = api.checkParts(list, false);
+      expect(await first).toBeNull();
+      expect(await second).toHaveLength(1);
+    } finally {
+      now.mockRestore();
+    }
   });
 });
