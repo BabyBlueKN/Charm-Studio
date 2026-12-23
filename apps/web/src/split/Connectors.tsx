@@ -1,11 +1,13 @@
-/** The connector between two parts (CX-57): three small pictures and None, the same wherever one is chosen, and the four sliders of a taper. */
-import { useEffect } from 'react';
+/** The connector between two parts (CX-57): three small pictures and None, the same wherever one is chosen, and the sliders of the one chosen. */
+import { useEffect, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { TaperShape } from '@charm-studio/mesh';
+import type { JoinAsk, Smaller } from '@charm-studio/mesh';
+import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
-import { showTaper, useModel } from './model';
-import { TAPER_RANGE, type JoinKind } from './recipe';
+import { hideJoin, joinStartOf, keepTune, round2, showJoin, withTune } from './joinView';
+import { useModel } from './model';
+import { TAPER_RANGE, type JoinKind, type Tune } from './recipe';
 
 export const JOIN_NAMES: Record<JoinKind, string> = { peg: 'Peg', pin: 'Round pin', taper: 'Taper', none: 'None' };
 const ABOUT: Record<JoinKind, string> = {
@@ -40,31 +42,102 @@ export function ConnectorPictures({ value, disabled, label, testId, onChoose }: 
   );
 }
 
-const percent = 100;
-/** The four numbers of a taper. The cut face and the plug on it are shown through the model and follow them; letting go keeps the numbers. `of`: the joint, or the number in the plan. */
-export function TaperSliders({ of, shape, start, disabled, testId, onKeep }: { of: string | number; shape: TaperShape; start: TaperShape; disabled: boolean; testId: string; onKeep: (shape: TaperShape) => void }) {
-  const known = JSON.stringify(shape), made = useModel((s) => s.joined);
-  // Shown as long as the sliders are: from the first look, and again when the parts were worked out anew.
-  useEffect(() => { void showTaper(of, shape); }, [of, known, made]); // eslint-disable-line react-hooks/exhaustive-deps -- by its numbers
-  useEffect(() => () => void showTaper(null), []);
-  const rows = [
+const D = splitterDefaults.pegs, percent = 100;
+type Change = { [K in keyof Tune]: Tune[K] | undefined };
+/** One slider. `put`: what choosing a number changes; `back`: what gives it back to the app; null when it has it already. */
+interface Row { key: string; label: string; about: string; value: number; unit: 'mm' | 'deg' | '%'; step: number; ends: readonly [number, number]; put: (v: number) => Tune; back: Change | null }
+
+function rowsOf(ask: JoinAsk, hand: Tune): Row[] {
+  const own = (key: 'widthMm' | 'depthMm' | 'gapMm' | 'turnDeg' | 'betweenMm', row: Omit<Row, 'key' | 'put' | 'back'>): Row => ({ ...row, key, put: (v) => ({ [key]: v }), back: hand[key] === undefined ? null : { [key]: undefined } });
+  const gap = (value: number): Row => own('gapMm', { label: 'Gap', about: 'Room around it, on each side.', value, unit: 'mm', step: 0.05, ends: D.gapRangeMm });
+  if (ask.kind === 'peg') return [
+    own('widthMm', { label: 'Width', about: 'How thick the peg is.', value: ask.widthMm, unit: 'mm', step: 0.5, ends: D.hand.widthMm }),
+    own('depthMm', { label: 'Length', about: 'How far it goes into the other part.', value: ask.lengthMm, unit: 'mm', step: 0.5, ends: D.hand.depthMm }),
+    gap(ask.gapMm),
+    ...(ask.round ? [] : [own('turnDeg', { label: 'Turn', about: 'Turned round its own axis.', value: ask.turnDeg, unit: 'deg', step: 1, ends: D.hand.turnDeg })]),
+  ];
+  if (ask.kind === 'pin') return [
+    own('widthMm', { label: 'Thickness', about: 'How thick each pin is.', value: ask.widthMm, unit: 'mm', step: 0.5, ends: D.hand.pinWidthMm }),
+    own('depthMm', { label: 'Length', about: 'How far it goes into the other part.', value: ask.lengthMm, unit: 'mm', step: 0.5, ends: D.hand.pinLongMm }),
+    gap(ask.gapMm),
+    ...(ask.count === 2 ? [own('betweenMm', { label: 'Distance apart', about: 'From the middle of one pin to the middle of the other.', value: ask.betweenMm, unit: 'mm', step: 0.5, ends: D.hand.betweenMm })] : []),
+  ];
+  if (ask.kind !== 'taper') return [];
+  return ([
     { key: 'heightMm', label: 'Height', unit: 'mm', step: 0.5, by: 1, about: 'How far it goes into the other part.' },
     { key: 'taperDeg', label: 'Taper', unit: 'deg', step: 1, by: 1, about: 'How much its sides lean in.' },
     { key: 'coverShare', label: 'Size', unit: '%', step: 1, by: percent, about: 'How much of the cut face it covers.' },
     { key: 'gapMm', label: 'Gap', unit: 'mm', step: 0.05, by: 1, about: 'Room around it, on each side.' },
-  ] as const;
-  return (
-    <div className="taper-sliders" data-testid={testId}>
-      {rows.map(({ key, label, unit, step, by, about }) => {
-        const ends = [TAPER_RANGE[key][0] * by, TAPER_RANGE[key][1] * by] as const, put = (v: number): TaperShape => ({ ...shape, [key]: v / by }), round = (v: number): number => Math.round(v * 100) / 100;
-        return (
-          <div className="taper-row" key={key}>
-            <NumberField label={label} description={about} value={round(shape[key] * by)} unit={unit} min={ends[0]} max={ends[1]} step={step} slider={ends} disabled={disabled} testId={`${testId}-${key}`} onSlide={(v) => void showTaper(of, put(v))} onCommit={(v) => onKeep(put(v))} />
-            <button type="button" className="icon-btn" title={`${label} as it started`} aria-label={`Set ${label} back to how it started`} disabled={disabled || Math.abs(shape[key] - start[key]) < 1e-6} data-testid={`${testId}-${key}-reset`} onClick={() => onKeep({ ...shape, [key]: start[key] })}><RotateCcw size={16} /></button>
-          </div>
-        );
-      })}
-      <p className="hint">The cut face and the taper are shown through the model. The fit has not been print-tested yet: {splitterDefaults.pegs.gapMm} mm is a start.</p>
+  ] as const).map(({ by, key, ...row }): Row => {
+    const { [key]: had, ...rest } = hand.taper ?? {};
+    return { ...row, key, value: ask.shape[key] * by, ends: [TAPER_RANGE[key][0] * by, TAPER_RANGE[key][1] * by], put: (v) => ({ taper: { ...hand.taper, [key]: v / by } }), back: had === undefined ? null : { taper: Object.keys(rest).length ? rest : undefined } };
+  });
+}
+
+/**
+ * The numbers of a connector, each with a slider and a way back. The cut face, the connector and its hole are shown through the model and
+ * follow them; letting go keeps the number. `of`: the joint, or the number in the plan. `made`: as it was made, null while it is not.
+ * `hand`: what was chosen. A number that did not fit shows the one that did.
+ */
+export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }: { of: string | number; kind: Exclude<JoinKind, 'none'>; made: JoinAsk | null; hand: Tune; smaller?: Smaller | undefined; disabled: boolean; testId: string }) {
+  const [start, setStart] = useState<JoinAsk | null>(null), last = useRef<JoinAsk | null>(null), view = useModel((s) => (s.joinShown?.of === of && s.joinShown.live ? s.joinShown : null)), on = useModel((s) => (s.joinShown?.of === of ? s.joinShown.on : null)), plan = typeof of === 'number', gapMm = useModel((s) => s.pegs.gapMm);
+  if (made?.kind === kind) last.current = made;
+  const wants = !last.current || (last.current.kind === 'pin' && last.current.count === 1);
+  // What it would get by itself, until it is made.
+  useEffect(() => {
+    if (!wants) return;
+    let gone = false;
+    void joinStartOf(of, kind).then((a) => { if (!gone) setStart(a); });
+    return () => { gone = true; };
+  }, [of, kind, wants, gapMm]);
+  const base = last.current ?? start, two = start?.kind === 'pin' && base?.kind === 'pin' && hand.count === 2 && base.count === 1 ? { lineDeg: start.lineDeg, betweenMm: start.betweenMm || 3 * base.widthMm } : null;
+  const ask = made?.kind === kind ? made : base && withTune(two ? { ...base, ...two } as JoinAsk : base, hand), known = JSON.stringify(ask);
+  useEffect(() => { if (ask && !(made?.kind === kind)) void showJoin(of, ask, base); }, [of, known, !made]); // eslint-disable-line react-hooks/exhaustive-deps -- by its numbers
+  useEffect(() => () => { if (plan) hideJoin(of); }, [of, plan]);
+  if (!ask) return null;
+  const at = view?.ask.at ?? ask.at, slide = (t: Tune): void => void showJoin(of, withTune(ask, t), ask), keep = (t: Change): void => keepTune(of, kind, t), level = !!on && Math.abs(on.up[2]) < 0.5;
+  const [least, most] = D.hand.placeMm, ends = (k: 0 | 1): readonly [number, number] => (on ? [Math.max(least, Math.floor(on.reach[k][0])), Math.min(most, Math.ceil(on.reach[k][1]))] : [least, most]);
+  const place = ([0, 1] as const).map((k): Row => ({
+    key: k ? 'up' : 'right', label: k ? (level ? 'Front and back' : 'Up and down') : 'Left and right', about: k ? (level ? 'More than 0 is toward the back.' : 'More than 0 is higher.') : 'More than 0 is to the right, seen from the front.',
+    value: at[k], unit: 'mm', step: 0.5, ends: ends(k), put: (v) => ({ at: k ? [round2(ask.at[0]), v] : [v, round2(ask.at[1])] }), back: Math.abs(ask.at[k]) < 0.05 ? null : { at: k ? [round2(ask.at[0]), 0] : [0, round2(ask.at[1])] },
+  }));
+  // Several pegs in one joint stay where they are.
+  const several = ask.kind === 'peg' && !!ask.also;
+  const row = (r: Row) => (
+    <div className="taper-row" key={r.key}>
+      <NumberField label={r.label} description={r.about} value={round2(r.value)} unit={r.unit} min={r.ends[0]} max={r.ends[1]} step={r.step} slider={r.ends} disabled={disabled} testId={`${testId}-${r.key}`} onSlide={(v) => slide(r.put(v))} onCommit={(v) => keep(r.put(v))} />
+      <button type="button" className="icon-btn" title={`${r.label} as it started`} aria-label={`Set ${r.label} back to how it started`} disabled={disabled || !r.back} data-testid={`${testId}-${r.key}-reset`} onClick={() => { if (r.back) keep(r.back); }}><RotateCcw size={16} /></button>
     </div>
   );
+  return (
+    <div className="taper-sliders" data-testid={testId}>
+      {ask.kind === 'pin' && (
+        <div className="taper-row">
+          <div className="pin-count" role="radiogroup" aria-label="How many pins" data-testid={`${testId}-count`}>
+            {([1, 2] as const).map((n) => <button key={n} type="button" role="radio" aria-checked={ask.count === n} className={`btn${ask.count === n ? ' on' : ''}`} disabled={disabled} data-testid={`${testId}-count-${n}`} onClick={() => { if (ask.count !== n) keep({ count: n, ...(n === 1 && { betweenMm: undefined }) }); }}>{n === 1 ? 'One' : 'Two'}</button>)}
+          </div>
+          <button type="button" className="icon-btn" title="As many as it started with" aria-label="Set how many pins back to how it started" disabled={disabled || hand.count === undefined} data-testid={`${testId}-count-reset`} onClick={() => keep({ count: undefined })}><RotateCcw size={16} /></button>
+        </div>
+      )}
+      {rowsOf(ask, hand).map(row)}
+      {!several && <><span className="field-label">Place</span><p className="hint">Drag it on the model, or use the sliders.</p>{place.map(row)}</>}
+      {(view?.stopped || (!view && smaller?.at)) && <p className="hint" role="status" data-testid={`${testId}-edge`}>It stops here, so that a wall stays around it.</p>}
+      {!several && <button type="button" className="btn" disabled={disabled || place.every((r) => !r.back)} data-testid={`${testId}-middle`} onClick={() => keep({ at: [0, 0] })}>Back to the middle</button>}
+      <p className="hint">The fit has not been print-tested yet: {D.gapMm} mm is a start.</p>
+    </div>
+  );
+}
+/** What was asked for and did not fit, in words. */
+export function SmallerNote({ smaller, ask }: { smaller: Smaller; ask: JoinAsk }) {
+  const L = useLengths();
+  if (ask.kind === 'none') return null;
+  const wide = ask.kind === 'taper' ? 0 : ask.widthMm, long = ask.kind === 'taper' ? ask.shape.heightMm : ask.lengthMm, lines = [
+    smaller.count !== undefined && 'Two do not fit here, so there is one.',
+    smaller.widthMm !== undefined && `${L.len(smaller.widthMm, 1)} wide does not fit here, so it is ${L.len(wide, 1)}: the widest that fits.`,
+    smaller.coverShare !== undefined && ask.kind === 'taper' && `A size of ${Math.round(100 * smaller.coverShare)} % does not fit here, so it is ${Math.round(100 * ask.shape.coverShare)} %.`,
+    smaller.depthMm !== undefined && `It cannot go ${L.len(smaller.depthMm, 1)} deep, so it goes ${L.len(long, 1)}: the deepest that fits.`,
+    smaller.betweenMm !== undefined && ask.kind === 'pin' && `${L.len(smaller.betweenMm, 1)} apart does not fit here, so they are ${L.len(ask.betweenMm, 1)} apart.`,
+    smaller.turnDeg !== undefined && ask.kind === 'peg' && `It cannot turn to ${Math.round(smaller.turnDeg)}° here, so it is at ${Math.round(ask.turnDeg)}°.`,
+  ].filter(Boolean);
+  return lines.length ? <p className="hint" role="status" data-testid="peg-smaller">{lines.join(' ')}</p> : null;
 }

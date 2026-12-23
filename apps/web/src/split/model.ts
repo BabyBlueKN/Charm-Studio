@@ -16,12 +16,14 @@ import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
 import { cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
-import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperFace, TaperShape, TriMesh } from '@charm-studio/mesh';
+import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, Smaller, TaperShape, TriMesh } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { BuiltIn, LoosePeg } from './assembly';
+import type { JoinView, MadeJoin } from './joinView';
+import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
@@ -51,8 +53,10 @@ export interface Joined {
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
   /** Pegs, pins and tapers that are part of `on`, for See inside only. */
   inner: { id: string; shape: PartShape; between: [string, string]; on: string }[];
+  /** The holes for pegs, pins and tapers, in the part `into`. */
+  holes: { shape: PartShape; between: [string, string]; into: string }[];
   /** `peg`: the first of its pegs, as it was made. `smaller`: what was asked for by hand and did not fit. */
-  joints: { between: [string, string]; pegs: number; why: NoPeg | null; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: { widthMm?: number; depthMm?: number; coverShare?: number }; /** Pins or a taper that are part of one of the two, and of a taper its numbers and the face it stands on. */ built?: BuiltIn & { shape?: TaperShape; face?: TaperFace; apartMm?: number }; /** Where the parts meet, and each of its pegs as it is printed. */ at: Vec3; loose: LoosePeg[] }[];
+  joints: { between: [string, string]; pegs: number; why: NoPeg | null; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: Smaller; /** Pins or a taper that are part of one of the two, and of a taper its numbers. */ built?: BuiltIn & { shape?: TaperShape }; /** It in the numbers of its sliders. */ made?: MadeJoin; /** Where the parts meet, and each of its pegs as it is printed. */ at: Vec3; loose: LoosePeg[] }[];
   /** The joints that magnets were chosen for, and each magnet as it sits in its part, with the pen marks: only shown, never saved. */
   magnets: JointMagnets[];
   discs: ShownMagnet[];
@@ -155,8 +159,8 @@ export interface ModelState {
   pegProblem: string | null;
   /** The joint whose pegs are being chosen by hand, by `jointKey`. */
   pegPick: string | null;
-  /** A taper as its sliders stand, before anything is made: the face it is on and the plug, drawn through the faded model. `of`: the joint, or the number in the plan. */
-  taperShown: { of: string | number; part: string; face: PartShape; plug: PartShape } | null;
+  /** The chosen joint, or a planned cut whose connector is being chosen, drawn through the faded model (`joinView.ts`). */
+  joinShown: JoinView | null;
   /** What is being worked out about the choice, in words for the screen. Clicks and buttons stay free. */
   finding: string | null;
   apart: number;
@@ -172,8 +176,8 @@ export interface Tried { now: Shown; joined: Joined | null; faults: PartsFault[]
 export interface PlanLine { state: PlanState; index: number; now: Shown; start: { points: Vec3[]; groove: boolean } }
 export interface PlanItem extends PlanItemData {
   on: boolean; connector: ConnectorChoice | 'seat' | 'pin' | 'taper';
-  /** The four numbers of its taper, as chosen. */
-  taper?: TaperShape;
+  /** The numbers of its connector that were chosen. */
+  tune?: Tune;
   /** Its line was changed by hand: the dots it goes through now. */
   drawn?: { points: Vec3[]; groove: boolean };
   /** Of a shell that can have its seam in two places: which. Missing: in the groove. */
@@ -199,7 +203,7 @@ export interface PlanState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, dotEdit: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, dividing: null, taperShown: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, dotEdit: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, dividing: null, joinShown: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
@@ -1744,7 +1748,7 @@ export function setPegs(change: Partial<PegChoice>): void {
   keep();
 }
 /** What is kept for a joint that gets this connector. `on`: the part with the pins or the taper. */
-export const choiceFor = (kind: JoinKind, on?: string, taper?: TaperShape): HandChoice => (kind === 'peg' ? { mode: 'on' } : kind === 'none' ? { mode: 'off' } : { mode: kind, ...(on !== undefined && { on }), ...(taper && kind === 'taper' && { taper }) });
+export const choiceFor = (kind: JoinKind, on?: string, tune?: Tune): HandChoice => (kind === 'none' ? { mode: 'off' } : { mode: kind === 'peg' ? 'on' : kind, ...(on !== undefined && kind !== 'peg' && { on }), ...tune });
 /** The connector a joint is chosen to have; null where none was. */
 export const kindOf = (o: JointChoice | undefined): JoinKind | null => (!o || isMagnet(o) ? null : o.mode === 'off' ? 'none' : o.mode === 'pin' || o.mode === 'taper' ? o.mode : 'peg');
 /** One connector for all joints, in place of what was chosen for each but magnets: one step to undo. */
@@ -1775,15 +1779,14 @@ export function setPegJoint(key: string, change: HandChoice | null): void {
   chooseJoints({ [key]: now && Object.keys(now).length ? now : null });
 }
 /**
- * Sets what is chosen for these joints, whole (null: automatic). Where the kind of connector was or is chosen it is a step that Undo takes
- * back. The size of a peg alone is none, as before.
+ * Sets what is chosen for these joints, whole (null: automatic): one step that Undo takes back, also when it is only a number.
  */
 export function chooseJoints(change: Record<string, JointChoice | null>): void {
-  const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }), asStep = Object.entries(change).some(([key, to]) => [to, was[key]].some((o) => isMagnet(o ?? undefined) || o?.mode));
+  const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
   // The same again is no step: Undo would seem to do nothing.
-  if (asStep && Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key]))) return;
-  if (asStep) dropFuture();
-  set({ pegs, ...(asStep && { past: [...s.past, { ...s.now, choices: was, pegs: { there: s.pegs, here: pegs } }], future: [] }) });
+  if (Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key]))) return;
+  dropFuture();
+  set({ pegs, past: [...s.past, { ...s.now, choices: was, pegs: { there: s.pegs, here: pegs } }], future: [] });
   keep();
 }
 /** Shows the pegs of one joint to be chosen by hand, or none. */
@@ -1835,7 +1838,7 @@ const asks = (s: ModelState): boolean => (s.pegs.on && s.now.parts.length > 1) |
 function builtOf({ posts, pins, taper: t }: PegJoint, keys: readonly string[]): Pick<Joined['joints'][number], 'built'> {
   const all = posts ?? pins ?? [], [pin] = all;
   if (pin) return { built: { kind: posts ? 'peg' : 'pin', on: keys[pin.on]!, count: all.length, widthMm: pin.widthMm, lengthMm: pin.lengthMm } };
-  return t ? { built: { kind: 'taper', on: keys[t.on]!, count: 1, widthMm: 2 * Math.sqrt(t.areaMm2 / Math.PI), lengthMm: t.shape.heightMm, shape: t.shape, face: t.face, apartMm: t.apartMm } } : {};
+  return t ? { built: { kind: 'taper', on: keys[t.on]!, count: 1, widthMm: 2 * Math.sqrt(t.areaMm2 / Math.PI), lengthMm: t.shape.heightMm, shape: t.shape } } : {};
 }
 const wanted = (s: ModelState): boolean => asks(s) && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session;
 function place(): Promise<void> {
@@ -1853,10 +1856,11 @@ function place(): Promise<void> {
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: loose(s) })),
         inner: r.built.map((b, i) => ({ id: `built ${i}`, between: between[b.joint]!, on: keys[b.on]!, shape: loose(b.shape) })),
+        holes: r.holes.map((h) => ({ between: between[h.joint]!, into: keys[h.into]!, shape: loose(h.shape) })),
         // Two parts that do not meet have no joint, so there is nothing to tell of the magnets kept for them (`goOn`).
         magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) }])),
         discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
-        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm }) => ({ shape, widthMm, lengthMm })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys) })),
+        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm }) => ({ shape, widthMm, lengthMm })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }), ...builtOf(j, keys), made: { ...r.made[i]!, on: keys[r.made[i]!.on]!, into: keys[r.made[i]!.into]! } })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
       } });
     } catch (e) {
@@ -1936,10 +1940,10 @@ const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
 /** The few colours of the model in view. */
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most));
 /** The test piece for pegs, or with `magnet` the one for its pockets. */
-export async function saveTestPiece(magnet?: Magnet): Promise<void> {
+export async function saveTestPiece(magnet?: Magnet, like?: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<void> {
   const me = session;
   try {
-    const f = await ask((a) => (magnet ? a.magnetTest(magnet) : a.testPiece()));
+    const f = await ask((a) => (magnet ? a.magnetTest(magnet) : a.testPiece(like)));
     if (me !== session) return;
     downloadBytes(f.bytes, f.name);
     toast(`Saved ${f.name}. Print it as it lies, without supports.`, 'success');
@@ -2005,7 +2009,7 @@ export const viewOfModel: { picture: (() => string) | null; /** Pictures to poin
 // For measuring memory in the browser (CX-35h, `e2e/split-memory.spec.ts`), on the dev server only: what the model worker's library
 // holds, in bytes (0 with no model open), and what the 3D view holds.
 if (import.meta.env.DEV && typeof window !== 'undefined') {
-  (window.__charmStudio ??= {}).splitter = { memory: (): Promise<number> => (desk ? ask((a) => a.memory()) : Promise.resolve(0)), held: () => viewOfModel.view?.held() ?? null, seeing: () => viewOfModel.view?.seeing() ?? null,
+  (window.__charmStudio ??= {}).splitter = { memory: (): Promise<number> => (desk ? ask((a) => a.memory()) : Promise.resolve(0)), held: () => viewOfModel.view?.held() ?? null, seeing: () => viewOfModel.view?.seeing() ?? null, joint: () => { const j = get().joinShown; return j && { live: j.live, stopped: j.stopped, ask: j.ask }; },
     // Draw dots, for tests: the dots and the line through them, where they are on the screen, and the chosen dot.
     dots: () => { const d = get().dots; return d && { part: d.part, points: d.points, closed: d.closed, line: d.seam ? [...d.seam.line] : null, lineClosed: d.seam?.closed ?? null, chosen: editNow().chosen, ...dotSteps(get()) }; },
     dotsShown: () => viewOfModel.view?.dotsShown() ?? null };
@@ -2205,41 +2209,8 @@ export function planJoin(i: PlanItem, all?: PegChoice['all']): JoinKind {
   if (c === 'auto') return !flatCut(i) ? 'taper' : isShell(i) ? 'pin' : (all ?? 'peg');
   return c === 'plug' || c === 'bars' || c === 'seat' ? 'taper' : c;
 }
-/** A taper whose four numbers can be chosen: on a flat face. */
-export const taperedCut = (i: PlanItem, all?: PegChoice['all']): boolean => i.on && flatCut(i) && planJoin(i, all) === 'taper';
 /** The part that gets the pins or the taper of a planned cut: a shell its own, else the body, so that the smaller part lies flat to print. */
-const ownPins = isShell;
-/** The numbers a taper starts with. */
-export const taperStart = (s: Pick<ModelState, 'pegs'>): TaperShape => { const { heightMm, taperDeg, coverShare } = splitterDefaults.pegs.taper; return { heightMm, taperDeg, coverShare, gapMm: s.pegs.gapMm }; };
-
-/* The face and the plug, shown through the model while the sliders move. */
-let faceOf: { of: string | number; plan: string | null; face: Promise<TaperFace> } | null = null, looksAt = 0;
-/** The taper shown last of a joint, so that it stays in view while the parts are worked out again. */
-let lastBuilt: { of: string; built: NonNullable<Joined['joints'][number]['built']> } | null = null;
-/** Shows the taper of a joint (by its key) or of a part of the plan (by its number) with these numbers. Null: shows none. */
-export async function showTaper(of: string | number | null, shape?: TaperShape): Promise<void> {
-  const s = get(), me = session, mine = ++looksAt, none = (): void => { if (get().taperShown) set({ taperShown: null }); };
-  if (of === null || !shape) return none();
-  const item = typeof of === 'number' ? s.plan?.items[of] : undefined, joint = typeof of === 'string' ? s.joined?.joints.find((j) => jointKey(...j.between) === of)?.built ?? (!s.joined && lastBuilt?.of === of ? lastBuilt.built : undefined) : undefined;
-  if (typeof of === 'string' && joint) lastBuilt = { of, built: joint };
-  const part = item ? (s.plan?.part ?? null) : (joint?.on ?? null), plane = item?.plane;
-  if (part === null || (item ? !plane : !joint?.face)) return none();
-  try {
-    let face = joint?.face;
-    if (item && plane) {
-      const plan = `${s.plan!.part} ${item.object.length} ${plane.point.join()}`;
-      if (faceOf?.of !== of || faceOf.plan !== plan) faceOf = { of, plan, face: ask((a) => a.planTaper(part, { plane, ...(item.edge && { edge: { loop: seamLines(item)[0]!.loop } }) }, !ownPins(item))) };
-      face = await faceOf.face;
-    }
-    const r = await ask((a) => a.taperShown(face!, shape, joint?.apartMm ?? 0)), bare = (m: TriMesh): PartShape => ({ ...m, normals: new Float32Array(m.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } });
-    if (me !== session || mine !== looksAt) return;
-    set({ taperShown: r && { of, part, face: bare(r.face), plug: bare(r.plug) } });
-  } catch (e) {
-    faceOf = null;
-    console.warn('The taper could not be shown:', e);
-    if (me === session && mine === looksAt) none();
-  }
-}
+export const ownPins = isShell;
 /** The cut of a part of the plan has a line that can be changed by dots: a limb or a shell that is in the plan. */
 export const lineCan = (i: PlanItem): boolean => i.on && i.kind !== 'plane' && !!i.plane;
 /** A part of the plan can be changed by clicks: an area of colour that is in the plan. A flat cut goes where its plane is. */
@@ -2328,7 +2299,7 @@ function queueEdit(change: (e: NonNullable<PlanState['edit']>) => Parameters<typ
   return clicks;
 }
 /** Takes a part in or out of the plan, names it, or chooses its connector or where the seam of a shell lies. */
-export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' | 'name' | 'connector' | 'shellSeam' | 'taper'>>): void {
+export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' | 'name' | 'connector' | 'shellSeam' | 'tune'>>): void {
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || plan.edit) return;
   if (change.shellSeam && !seamOf(item)) throw new Error('The seam of this part has one place only.');
@@ -2420,7 +2391,7 @@ export async function cutPlan(most?: number): Promise<void> {
   const hold = (item: PlanItem, piece: string, was: ReadonlySet<string>): void => {
     const kind = planJoin(item, all);
     if (kind !== 'none') pegged = true;
-    if (item.connector !== 'auto' || kind === 'pin') holdWith(piece, was, choiceFor(kind, ownPins(item) ? piece : undefined, item.taper));
+    if (item.connector !== 'auto' || kind === 'pin') holdWith(piece, was, choiceFor(kind, ownPins(item) ? piece : undefined, item.tune));
   };
   const goesOn = (): boolean => me === session && get().splitting === 'on';
   // The planned part and what comes of it, and not what is already cut off from it.

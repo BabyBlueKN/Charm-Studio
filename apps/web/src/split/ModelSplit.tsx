@@ -13,6 +13,7 @@ import {
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, selectedPart, selectPart, setBase, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
+import { dragJoin, otherTool } from './joinView';
 import { LINE_MOST, dot, hollowOf, reach, sizeFromFile, type JoinKind } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
@@ -57,7 +58,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside, taperShown } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -70,6 +71,7 @@ function View() {
           if (peg) return pickPegJoint(jointKey(...peg.between));
           if (id || useModel.getState().now.parts.length > 1) selectPart(id);
         },
+        onConnectorDrag: dragJoin,
         onPlace: togglePlace,
         onSpot: (id, from, way) => chooseAt(id, from, way),
         onDot: (i, act) => (act === 'remove' ? deleteDot(i) : chooseDot(i)),
@@ -114,10 +116,10 @@ function View() {
       ...(seeInside ? mine?.inner ?? [] : []).map(({ id, shape, between: [a, b], on }) => ({ id, shape, way: part(on).way, visible: !hidden.includes(on), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, connector: true })),
       // A magnet goes with the part it is glued into. The pen mark on it shows which way round it is.
       ...(mine?.discs ?? []).map(({ id, shape, between, part: k, mark }) => ({ id, shape, way: part(k).way, visible: !hidden.includes(k), tint: mark ? magnetDefaults.mark.colour : jointKey(...between) === pegPick ? magnetDefaults.pickedColour : magnetDefaults.colour, loose: true, clickable: true, connector: !mark })),
-      // A taper being set by its sliders: the cut face and the plug, through the faded model.
-      ...(taperShown && now.parts.some((p) => p.key === taperShown.part) ? (['face', 'plug'] as const).map((k) => ({ id: `taper ${k}`, shape: taperShown[k], way: part(taperShown.part).way, visible: !hidden.includes(taperShown.part), tint: splitterDefaults.choiceColour, loose: true, connector: true })) : []),
+      // The plug or the bars that a part got with its cut are its own faces of that cut.
+      ...(seeInside ? now.parts.filter((p) => p.clean?.connectors.length && p.shape.cut.indices.length) : []).map((p) => ({ id: `own ${p.key}`, shape: { positions: p.shape.cut.positions, indices: p.shape.cut.indices, normals: new Float32Array(p.shape.cut.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } }, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.pegs.colour, loose: true, connector: true })),
     ];
-  }, [now, hidden, joined, pegPick, taperShown, seeInside]);
+  }, [now, hidden, joined, pegPick, seeInside]);
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), stay = useModel((s) => s.lay.stay), printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
@@ -140,7 +142,9 @@ function View() {
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
   // See inside: not on the plates, where the parts lie apart and there is nothing to plan.
-  useEffect(() => view.current?.setSeeInside((seeInside || !!taperShown) && !laid), [seeInside, taperShown, laid]);
+  useEffect(() => view.current?.setSeeInside(seeInside && !laid), [seeInside, laid]);
+  // A chosen joint is seen through its parts as long as it is chosen.
+  useEffect(() => view.current?.setFocus(laid ? null : focus), [focus, laid]);
   // The cuts of Split it for me that are in the plan: flat ones by their plane, at the one place near its point; those along an edge by the line they follow.
   const planned = useMemo((): PlannedCut[] => (plan ? plan.items.filter((i) => i.on).flatMap((i): PlannedCut[] => (i.plane && i.seam !== 'edge' ? [{ part: plan.part, plane: { normal: i.plane.normal, offset: dot(i.plane.point, i.plane.normal), point: i.plane.point } }] : i.edge ? [{ part: plan.part, loop: seamLines(i)[0]!.loop }] : [])) : []), [plan?.part, plan?.items]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setPlanned(planned), [planned]);
@@ -223,7 +227,7 @@ function ViewBar() {
         <input type="range" min={0} max={100} step={1} value={Math.round(apart * 100)} aria-label="Move the parts apart" aria-valuetext={apart === 0 ? 'Together' : apart === 1 ? 'Fully apart' : `${Math.round(apart * 100)} percent apart`} data-testid="apart" onChange={(e) => useModel.setState({ apart: Number(e.target.value) / 100 })} />
         <span>Apart</span>
       </label>}
-      {!onPlate && <button type="button" className={`btn${seeInside ? ' on' : ''}`} aria-pressed={seeInside} title="Fade the model, to see the planned cuts (orange) and the pegs (blue-green) inside it. Plugs and bars inside the parts are not shown yet." data-testid="see-inside" onClick={() => useModel.setState({ seeInside: !seeInside })}><ScanEye aria-hidden /> See inside</button>}
+      {!onPlate && <button type="button" className={`btn${seeInside ? ' on' : ''}`} aria-pressed={seeInside} title="Fade the model, to see the planned cuts (orange) and all that joins the parts (blue-green) inside it" data-testid="see-inside" onClick={() => useModel.setState({ seeInside: !seeInside })}><ScanEye aria-hidden /> See inside</button>}
       {several && coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a colour of its own" data-testid="by-part" onClick={() => useModel.setState({ byPart: !byPart })}><Palette aria-hidden /> Colour by part</button>}
     </div>
   );

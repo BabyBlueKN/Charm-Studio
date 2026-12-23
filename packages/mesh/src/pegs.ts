@@ -547,18 +547,18 @@ export function pegsToPrint(engine: Engine, pegs: readonly Peg[], sizes: PegSize
 
 /**
  * A small block with a hole for each gap, marked with one dot more each time, to find out by printing which gap fits. It comes with two pegs
- * that lie beside it.
+ * that lie beside it. `like`: for pegs or round pins of this thickness, as a joint has them.
  */
-export function pegTestPiece(engine: Engine, gapsMm: readonly number[], sizes: PegSizes): TriMesh {
-  const widthMm = 5, high = 12, apartMm = 14, deepMm = 18, long = apartMm * gapsMm.length;
+export function pegTestPiece(engine: Engine, gapsMm: readonly number[], sizes: PegSizes, like: { kind: 'peg' | 'pin'; widthMm: number } = { kind: 'peg', widthMm: 5 }): TriMesh {
+  const { widthMm } = like, more = widthMm - 5, high = 12, apartMm = 14 + more, deepMm = 18 + more, long = apartMm * gapsMm.length, round = like.kind === 'pin' && { shape: 'round' as const };
   return withSolids((own) => {
     const tools = gapsMm.flatMap((gap, i) => {
-      const x = (i + 0.5) * apartMm, hole: Peg = { at: [x, 7, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm, lengthMm: 2 * high };
+      const x = (i + 0.5) * apartMm, hole: Peg = { at: [x, 7 + more / 2, 0], way: [0, 0, 1], side: [1, 0, 0], widthMm, lengthMm: 2 * high, ...round };
       const dots = Array.from({ length: i + 1 }, (_, d) => own(own(engine.Manifold.cylinder(2, 0.6, 0.6, 24)).translate([x + (d - i / 2) * 2, deepMm - 3, high - 0.6])));
       return [own(prism(engine, hole, gap, 1, sizes.mouthMm, sizes.edge)), ...dots];
     });
     const block = meshOf(own(own(engine.Manifold.cube([long, deepMm, high])).subtract(own(engine.Manifold.union(tools)))));
-    const pegs = pegsToPrint(engine, [0, 1].map((): Peg => ({ at: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0], widthMm, lengthMm: 20 })), sizes);
+    const pegs = pegsToPrint(engine, [0, 1].map((): Peg => ({ at: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0], widthMm, lengthMm: 20, ...round })), sizes);
     const back = boxOf(pegs, pegs.indices)[4]! + 5, aside = { positions: pegs.positions.map((v, i) => (i % 3 === 1 ? v - back : v)), indices: pegs.indices };
     return concat([block, aside].map((m) => ({ ...m, source: new Int32Array(m.indices.length / 3).fill(-1) })));
   });

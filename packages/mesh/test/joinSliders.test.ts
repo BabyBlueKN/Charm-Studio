@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, checkMesh, connect, cutAtPlane, holeMeshes, joinFace, joinShow, joinStart, loadEngine, pegParts, type Engine, type JoinAsk, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
+import { acrossOf, checkMesh, connect, cutAtPlane, holeMeshes, joinFace, joinShow, joinStart, loadEngine, pegParts, pegTestPiece, type Engine, type JoinAsk, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
 /** The numbers of the connector sliders (CX-57): gap, turn, one or two, distance apart and place, and the quick picture of them. */
@@ -85,6 +85,19 @@ describe('the numbers of a connector', () => {
     expect(acrossOf([0, -1, 0]).up[2]).toBe(1);
     expect(acrossOf([0, 0, -1]).up[1]).toBe(1);
   });
+});
+
+it('the test piece of a joint has its thickness, and is as before without one', () => {
+  const gaps = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3], plain = pegTestPiece(engine, gaps, sizes), volume = (m: TriMesh): number => solidOf(connect(m)).volume();
+  expect(pegTestPiece(engine, gaps, sizes, { kind: 'peg', widthMm: 5 })).toEqual(plain);
+  for (const kind of ['peg', 'pin'] as const) {
+    const piece = pegTestPiece(engine, gaps, sizes, { kind, widthMm: 8 });
+    expect(checkMesh(engine, connect(piece))).toMatchObject({ ready: true, shells: 3 });
+    // Two pegs of 8 mm and 20 mm long, about.
+    const [, ...pegs] = solidOf(connect(piece)).decompose().map((s) => s.volume()).sort((a, b) => b - a);
+    for (const v of pegs) expect(v).toBeLessThan(kind === 'pin' ? Math.PI * 16 * 20 : 64 * 20);
+    expect(volume(piece)).toBeGreaterThan(volume(plain));
+  }
 });
 
 describe('the quick picture of a connector', () => {
