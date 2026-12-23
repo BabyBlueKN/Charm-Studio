@@ -776,6 +776,24 @@ export const handlePrintDefaults = {
   fineLayerMm: 0.08, normalLayerMm: 0.2, fineTopMm: handleSeatMm, normalProcess: '0.20mm Standard', fineProcess: '0.08mm High Quality',
   settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim', resolution: '0.004', slice_closing_radius: '0.010' },
 } as const;
+/**
+ * R23.5 section 4.1, the A1 recipe for cutters of 17 mm: `ranges` is Cutter_A1_ranges.xml, kept equal by a test. Speeds in mm/s,
+ * acceleration in mm/s². `inner`: inner walls and the solid fill. `wide`: the lines that fill the solid parts are `fillLineMm` wide there. It was written for PETG; for
+ * PLA Tough+ it was accepted because it only prints slower (lead, 2026-12-22). No cutter has been printed with it.
+ */
+export const cutterPrintDefaults = {
+  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56,
+  settings: { bottom_shell_layers: '4', top_shell_layers: '6', top_shell_thickness: '1' },
+  ranges: [
+    { minZ: 0, maxZ: 0.2, layerMm: 0.2, outer: 35, inner: 80, acceleration: 2500, wide: false },
+    { minZ: 0.2, maxZ: 0.5, layerMm: 0.15, outer: 35, inner: 60, acceleration: 2500, wide: false },
+    { minZ: 0.5, maxZ: 3, layerMm: 0.25, outer: 60, inner: 70, acceleration: 2500, wide: true },
+    { minZ: 3, maxZ: 10, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: true },
+    { minZ: 10, maxZ: 12, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: false },
+    { minZ: 12, maxZ: 16.8, layerMm: 0.12, outer: 30, inner: 45, acceleration: 1000, wide: false },
+    { minZ: 16.8, maxZ: 17, layerMm: 0.1, outer: 22, inner: 30, acceleration: 1000, wide: false },
+  ],
+} as const;
 export type HandleTypeId = (typeof handleTypes)[number]['id'];
 export const handleType = (id: HandleTypeId): (typeof handleTypes)[number] => handleTypes.find((t) => t.id === id)!;
 /** Handles that are glued to their stamp: each stamp has its own, so none is shared between stamps. */

@@ -41,6 +41,7 @@ import { OptimiseTab } from './OptimiseTab';
 import { useSimple } from '../state/uiMode';
 import { dialogFocus } from './dialogFocus';
 import { setupForModel } from './printerChoice';
+import { HandleNozzle } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { SimplePrinting } from './SimplePrinting';
 
@@ -150,6 +151,7 @@ function PrinterTab({ cat }: { cat: BambuCatalog }) {
           )}
         </fieldset>
         <Issues list={check.issues} testId="printer-issues" />
+        <HandleNozzle onSet={setDraft} />
         {check.alternatives.length > 0 && (
           <div className="alternatives" data-testid="printer-alternatives">
             {check.alternatives.map((a) => (
