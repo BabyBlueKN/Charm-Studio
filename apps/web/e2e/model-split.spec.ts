@@ -799,14 +799,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Saved right away: it waits for the pegs.
     await page.getByTestId('join-all-peg').click();
     const joined = await save();
-    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs, saved/);
-    const pegFile = Object.keys(joined).find((n) => n.startsWith('Pegs'))!;
-    expect(Object.keys(joined)).toHaveLength(3);
-    expect(pegFile).toMatch(/^Pegs \([2-4]\)\.stl$/);
-    const holes = total(plain, false) - total(joined, false), pegs = total(joined, true);
+    await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
+    // The pegs are part of one of the two, and the other has the holes: no file of loose ones.
+    expect(Object.keys(joined)).toHaveLength(2);
+    const change = Object.keys(joined).map((n) => stlVolume(joined[n]!) - stlVolume(plain[n]!)).sort((a, b) => a - b), [holes, pegs] = [-change[0]!, change[1]!];
     expect(pegs).toBeGreaterThan(100);
     expect(holes).toBeGreaterThan(pegs);
-    expect(holes).toBeLessThan(1.5 * pegs);
+    expect(holes).toBeLessThan(1.8 * pegs);
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('join-all').scrollIntoViewIfNeeded();
     await shot(page, `pegs-${theme}`);
@@ -821,7 +820,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('pegs-gap').fill('0.3');
     await page.getByTestId('pegs-gap').press('Enter');
     const wide = await save();
-    expect(total(plain, false) - total(wide, false)).toBeGreaterThan(holes);
+    expect(total(wide, false)).toBeLessThan(total(joined, false));
 
     // Undone, first the pegs and then the cut, there is nothing to join; made again they are back, also another day.
     await page.keyboard.press('Control+z');
@@ -831,12 +830,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.keyboard.press('Control+y');
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await page.keyboard.press('Control+y');
-    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
+    await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
     await page.waitForTimeout(500);
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
-    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
+    await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
     await expect(page.getByTestId('pegs-gap')).toHaveValue('0.3');
     // Off: the parts as they were.
     await page.getByTestId('join-all-none').click();
@@ -859,9 +858,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
       return unzipSync(readFileSync(await file.path()));
     };
-    const pegVolume = (files: Record<string, Uint8Array>) => Object.entries(files).filter(([n]) => n.startsWith('Pegs')).reduce((s, [, f]) => s + stlVolume(f), 0);
+    const pegVolume = (files: Record<string, Uint8Array>) => Object.entries(files).reduce((s, [, f]) => s + stlVolume(f), 0);
     await page.getByTestId('join-all-peg').click();
-    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
+    await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
     const square = pegVolume(await save()), first = page.getByTestId('peg-joint').first(), on = (id: string) => expect(page.getByTestId(id)).toHaveAttribute('aria-checked', 'true');
     // One joint by hand: a narrower peg, its size under More options.
     await first.click();
@@ -883,14 +882,14 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(first).toContainText(/round pins?/);
     // A taper: four sliders at once, shown through the model, and a reset for each.
     await page.getByTestId('join-one-taper').click();
-    await expect(first).toContainText(/Taper, .* high/);
+    await expect(first).toContainText(/taper, .* high/);
     await page.getByTestId('joint-taper').scrollIntoViewIfNeeded();
     for (const n of ['heightMm', 'taperDeg', 'coverShare', 'gapMm']) await expect(page.getByTestId(`joint-taper-${n}`)).toBeInViewport();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter: { seeing(): { connectors: number } } } }).__charmStudio?.splitter.seeing().connectors ?? 2)).toBeGreaterThanOrEqual(2);
     const height0 = await page.getByTestId('joint-taper-heightMm').inputValue();
     await page.getByTestId('joint-taper-heightMm').fill('3');
     await page.getByTestId('joint-taper-heightMm').press('Enter');
-    await expect(first).toContainText(/Taper, 3(\.0)? mm high/);
+    await expect(first).toContainText(/taper, 3(\.0)? mm high/);
     await page.getByTestId('joint-taper-heightMm-reset').click();
     await expect(page.getByTestId('joint-taper-heightMm')).toHaveValue(height0);
     await page.getByTestId('apart').fill('100');
@@ -902,7 +901,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
-    await expect(first).toContainText(/Taper, .*chosen by you/, { timeout: 60_000 });
+    await expect(first).toContainText(/taper, .*chosen by you/, { timeout: 60_000 });
     // None here, then back to what the Splitter chooses.
     await first.click();
     await page.getByTestId('join-one-none').click();
@@ -1862,7 +1861,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await page.getByTestId('join-all-peg').click();
-    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
+    await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
     if (dev) await expect.poll(async () => (await seeing())?.connectors ?? 0).toBeGreaterThanOrEqual(2);
     await page.getByTestId('model-part').first().click();
     await page.getByTestId('model-cut-flat').click();

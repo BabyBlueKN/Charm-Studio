@@ -4,7 +4,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutAtPlane, joinsOf, loadEngine, PEG_LAYOUT, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
-const sizes = splitterDefaults.pegs;
+/** Loose pegs, as before one of the parts carried them; that is in builtIn.test.ts. */
+const sizes = { ...splitterDefaults.pegs, post: undefined };
 /** As where the faces are not flat: small pegs, several where there is room. */
 const { big: _big, ...small } = sizes;
 let engine: Engine;

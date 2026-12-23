@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, taperShow, wayOf, type Engine, type PegOptions, type PegOverride, type TriMesh } from '../src';
+import { checkMesh, connect, cutAtPlane, loadEngine, pegParts, taperShow, wayOf, type Engine, type PegOptions, type PegOverride, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
 /** The simple connectors (CX-57): a plain square peg, round pins that are part of one of the two, and a taper. */
@@ -9,6 +9,7 @@ const sizes = splitterDefaults.pegs;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 const meshOf = (s: Manifold): TriMesh => { const m = s.getMesh(); return connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts }); };
+const solidMesh = (s: Manifold): TriMesh => { const m = s.getMesh(); return { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }; };
 const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
 /** The lower part first. */
 const halves = (s: Manifold, z = 0): Local[] => cutAtPlane(engine, meshOf(s), { normal: [0, 0, 1], point: [0, 0, z] }).parts.map((p) => p.mesh as Local).sort((a, b) => Math.min(...zs(a)) - Math.min(...zs(b)));
@@ -21,33 +22,62 @@ const overlap = (a: TriMesh, b: TriMesh): number => solidOf(a).intersect(solidOf
 /** What is left of the outside: nothing may come through the skin. */
 const skin = (x: number, y: number, z: number): Manifold => engine.Manifold.cube([x + 0.02, y + 0.02, z + 0.02], true).subtract(engine.Manifold.cube([x, y, z], true));
 
-describe('plain pegs', () => {
-  it('are square, end flat, and are no wider than a third of the joint', () => {
+describe('a square peg', () => {
+  const down = (...d: [number, number, number][]): PegOptions => ({ down: (i) => d[i]! }), post = (parts: Local[], o: PegOptions) => { const r = make(parts, o); return { ...r, post: r.joint.posts![0]! }; };
+  it('is part of one piece, with a hole all round it in the other, no wider than a third of the joint', () => {
     for (const [x, y] of [[40, 30], [25, 25], [60, 45], [90, 24]] as const) {
-      const { joint, parts } = make(box(x, y), {}), [peg, ...more] = joint.pegs;
-      expect(more).toHaveLength(0);
-      expect(peg!.shape ?? 'square').toBe('square');
-      expect(peg!.roofMm).toBeUndefined();
-      expect(peg!.widthMm).toBeLessThanOrEqual(Math.min(sizes.plain.mostMm, Math.min(x, y) * sizes.plain.share + 0.5));
-      expect(peg!.widthMm).toBeGreaterThan(Math.min(sizes.plain.mostMm, Math.min(x, y) * sizes.plain.share) - 1.5);
-      const solid = pegMesh(engine, peg!, sizes);
-      // A block but for its small bevels.
-      expect(solidOf(solid).volume()).toBeGreaterThan(0.93 * peg!.widthMm ** 2 * peg!.lengthMm);
-      for (const p of parts) {
-        expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
-        const gap = solidOf(solid).minGap(solidOf(p), 2);
-        expect(gap).toBeGreaterThan(sizes.gapMm - 0.01);
-        expect(gap).toBeLessThan(sizes.gapMm + 0.05);
-      }
-      // Each part stands on its cut face with no support in the hole.
-      expect(wayOf(parts[1]!, [0, 0, -1], splitterDefaults.wayUp).supportMm3).toBeLessThan(1);
-      expect(wayOf(parts[0]!, [0, 0, 1], splitterDefaults.wayUp).supportMm3).toBeLessThan(1);
+      const parts = box(x, y), { joint, parts: out, post: p } = post(parts, down([0, 0, -1], [0, 0, -1]));
+      expect(joint).toMatchObject({ pegs: [], why: null });
+      expect(joint.posts).toHaveLength(1);
+      // The lower part looks up at the joint, the upper one lies on it.
+      expect(p).toMatchObject({ on: 0, into: 1 });
+      expect(p.at[2]).toBeCloseTo(2, 3);
+      expect(p.widthMm).toBeLessThanOrEqual(Math.min(sizes.plain.mostMm, Math.min(x, y) * sizes.plain.share + 0.5));
+      expect(p.widthMm).toBeGreaterThan(Math.min(sizes.plain.mostMm, Math.min(x, y) * sizes.plain.share) - 1.5);
+      out.forEach((q) => expect(checkMesh(engine, q)).toMatchObject({ ready: true, shells: 1 }));
+      expect(Math.max(...zs(out[0]!))).toBeCloseTo(2 + p.lengthMm, 3);
+      expect(solidOf(parts[0]!).subtract(solidOf(out[0]!)).volume()).toBeLessThan(1e-3);
+      expect(solidOf(out[1]!).subtract(solidOf(parts[1]!)).volume()).toBeLessThan(1e-3);
+      expect(solidOf(out[0]!).subtract(solidOf(parts[0]!)).volume()).toBeGreaterThan(0.9 * p.widthMm ** 2 * p.lengthMm);
+      const room = solidOf(out[0]!).trimByPlane([0, 0, 1], 2 + 1).minGap(solidOf(out[1]!), 2);
+      expect(room).toBeGreaterThan(sizes.gapMm - 0.01);
+      expect(room).toBeLessThan(sizes.gapMm + 0.05);
+      // It goes straight on, and both print without support.
+      expect(overlap(out[0]!, solidMesh(solidOf(out[1]!).translate([0, 0, 3])))).toBeLessThan(1e-3);
+      for (const q of out) expect(wayOf(q, [0, 0, -1], splitterDefaults.wayUp).supportMm3).toBeLessThan(1);
     }
   });
-  it('keep a width chosen by hand, and leave the wall also then', () => {
-    expect(one(box(40, 30), { widthMm: 6, depthMm: 5 }).joint.pegs[0]).toMatchObject({ widthMm: 6, lengthMm: 10 });
+  it('is on the part whose face looks up, else to the side, never on a face its part lies on', () => {
+    const up: [number, number, number] = [0, 0, -1], over: [number, number, number] = [0, 0, 1], side: [number, number, number] = [0, 1, 0], parts = box(40, 30);
+    // The upper part upside down looks up at the joint, and the lower one upside down lies on it.
+    expect(post(parts, down(over, over)).post.on).toBe(1);
+    expect(post(parts, down(side, up)).post.on).toBe(0);
+    expect(post(parts, down(side, over)).post.on).toBe(1);
+    expect(post(parts, { ...down(over, over), joints: () => ({ mode: 'on', on: 0 }) }).post.on).toBe(0);
+    // Both lie on it: a loose piece is left.
+    const loose = make(parts, down(over, up)).joint;
+    expect(loose.posts).toBeUndefined();
+    expect(loose.pegs).toHaveLength(1);
+    // Beside a magnet, and in splits kept before, as well.
+    expect(make(parts, { ...down(up, up), held: [[0, 1]], joints: () => ({ mode: 'on' }) }).joint.pegs).toHaveLength(1);
+    expect(make(parts, { ...down(up, up), layout: 4 }).joint.pegs).toHaveLength(1);
+  });
+  it('stands on an edge where it sticks out to the side, so that no side of it hangs level', () => {
+    const { post: p } = post(box(40, 30), down([0, 1, 0], [0, 0, -1]));
+    expect(p.on).toBe(0);
+    expect(Math.abs(p.side[1])).toBeCloseTo(Math.SQRT1_2, 3);
+  });
+  it('is smaller at the end of a thin tail, where one with a wall round it in both parts has no room', () => {
+    const { joint, parts } = make(box(8, 8), down([0, 0, -1], [0, 0, -1]));
+    expect(joint.posts).toHaveLength(1);
+    expect(joint.posts![0]!.widthMm).toBeGreaterThanOrEqual(3);
+    parts.forEach((q) => expect(checkMesh(engine, q)).toMatchObject({ ready: true, shells: 1 }));
+    expect(solidOf(box(8, 8)[1]!).subtract(solidOf(parts[1]!)).minGap(skin(8, 8, 40), 3)).toBeGreaterThan(sizes.post.small.wallMm - 0.45);
+  });
+  it('keeps a width and length chosen by hand, and leaves the wall also then', () => {
+    expect(one(box(40, 30), { widthMm: 6, depthMm: 5 }).joint.posts![0]).toMatchObject({ widthMm: 6, lengthMm: 5 });
     const wide = one(box(40, 30), { widthMm: 40 }).joint;
-    expect(wide.pegs[0]!.widthMm).toBeLessThanOrEqual(30 - 2 * sizes.wallMm - 2 * sizes.gapMm);
+    expect(wide.posts![0]!.widthMm).toBeLessThanOrEqual(30 - 2 * sizes.wallMm - 2 * sizes.gapMm);
     expect(wide.smaller).toEqual({ widthMm: 40 });
   });
 });
@@ -102,7 +132,7 @@ describe('round pins', () => {
   it('take the width and length chosen by hand, and any choice for all joints', () => {
     expect(one(box(60, 24), { mode: 'pin', widthMm: 4, depthMm: 3 }).joint.pins![0]).toMatchObject({ widthMm: 4, lengthMm: 3 });
     expect(make(box(60, 24), { kind: 'pin' }).joint.pins).toHaveLength(2);
-    expect(make(box(60, 24), { kind: 'pin', joints: () => ({ mode: 'on' }) }).joint.pegs).toHaveLength(1);
+    expect(make(box(60, 24), { kind: 'pin', joints: () => ({ mode: 'on' }) }).joint.posts).toHaveLength(1);
   });
 });
 

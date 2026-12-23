@@ -49,6 +49,8 @@ export interface Joined {
   /** Parts as they look with their holes. */
   shapes: Record<string, PartShape>;
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
+  /** Pegs, pins and tapers that are part of `on`, for See inside only. */
+  inner: { id: string; shape: PartShape; between: [string, string]; on: string }[];
   /** `peg`: the first of its pegs, as it was made. `smaller`: what was asked for by hand and did not fit. */
   joints: { between: [string, string]; pegs: number; why: NoPeg | null; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: { widthMm?: number; depthMm?: number; coverShare?: number }; /** Pins or a taper that are part of one of the two, and of a taper its numbers and the face it stands on. */ built?: BuiltIn & { shape?: TaperShape; face?: TaperFace; apartMm?: number }; /** Where the parts meet, and each of its pegs as it is printed. */ at: Vec3; loose: LoosePeg[] }[];
   /** The joints that magnets were chosen for, and each magnet as it sits in its part, with the pen marks: only shown, never saved. */
@@ -1765,11 +1767,11 @@ export function setPegJoint(key: string, change: HandChoice | null): void {
   chooseJoints({ [key]: now && Object.keys(now).length ? now : null });
 }
 /**
- * Sets what is chosen for these joints, whole (null: automatic). Where magnets, pins or a taper come or go it is a step that Undo takes
- * back: they hold a figure otherwise. Loose pegs alone are no step, as before.
+ * Sets what is chosen for these joints, whole (null: automatic). Where the kind of connector was or is chosen it is a step that Undo takes
+ * back. The size of a peg alone is none, as before.
  */
 export function chooseJoints(change: Record<string, JointChoice | null>): void {
-  const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }), asStep = [...Object.values(change), ...Object.values(was)].some((o) => isMagnet(o) || o?.mode === 'pin' || o?.mode === 'taper');
+  const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }), asStep = Object.entries(change).some(([key, to]) => [to, was[key]].some((o) => isMagnet(o ?? undefined) || o?.mode));
   // The same again is no step: Undo would seem to do nothing.
   if (asStep && Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key]))) return;
   if (asStep) dropFuture();
@@ -1820,9 +1822,9 @@ function placeSoon(): void {
 export const hollowed = (s: ModelState): boolean => s.now.parts.some((p) => hollowOf(s.hollow, p.key).on);
 const asks = (s: ModelState): boolean => (s.pegs.on && s.now.parts.length > 1) || hollowed(s);
 /** The pins or the taper of a joint, for the screen and the sheet. */
-function builtOf({ pins, taper: t }: PegJoint, keys: readonly string[]): Pick<Joined['joints'][number], 'built'> {
-  const [pin] = pins ?? [];
-  if (pin) return { built: { kind: 'pin', on: keys[pin.on]!, count: pins!.length, widthMm: pin.widthMm, lengthMm: pin.lengthMm } };
+function builtOf({ posts, pins, taper: t }: PegJoint, keys: readonly string[]): Pick<Joined['joints'][number], 'built'> {
+  const all = posts ?? pins ?? [], [pin] = all;
+  if (pin) return { built: { kind: posts ? 'peg' : 'pin', on: keys[pin.on]!, count: all.length, widthMm: pin.widthMm, lengthMm: pin.lengthMm } };
   return t ? { built: { kind: 'taper', on: keys[t.on]!, count: 1, widthMm: 2 * Math.sqrt(t.areaMm2 / Math.PI), lengthMm: t.shape.heightMm, shape: t.shape, face: t.face, apartMm: t.apartMm } } : {};
 }
 const wanted = (s: ModelState): boolean => asks(s) && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session;
@@ -1840,6 +1842,7 @@ function place(): Promise<void> {
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: loose(s) })),
+        inner: r.built.map((b, i) => ({ id: `built ${i}`, between: between[b.joint]!, on: keys[b.on]!, shape: loose(b.shape) })),
         // Two parts that do not meet have no joint, so there is nothing to tell of the magnets kept for them (`goOn`).
         magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) }])),
         discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
@@ -2188,7 +2191,7 @@ const isShell = (i: PlanItem): boolean => i.kind === 'colour' && !!i.plane;
 /** The connector a part of the plan gets, one of the three or none: the one chosen, or the one that Automatic picks. */
 export function planJoin(i: PlanItem, all?: PegChoice['all']): JoinKind {
   const c = i.connector;
-  if (c === 'auto') return !flatCut(i) ? (i.suggested === 'peg' ? 'peg' : 'taper') : isShell(i) ? 'pin' : (all ?? 'peg');
+  if (c === 'auto') return !flatCut(i) ? 'taper' : isShell(i) ? 'pin' : (all ?? 'peg');
   return c === 'plug' || c === 'bars' || c === 'seat' ? 'taper' : c;
 }
 /** A taper whose four numbers can be chosen: on a flat face. */

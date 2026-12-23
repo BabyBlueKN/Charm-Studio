@@ -102,7 +102,7 @@ export function saidNow(s: ModelState, said: MagnetState['said']): string[] | nu
   // Told of single joints: those whose parts can turn on one magnet, and those that have none.
   const told = [...made.filter((m) => !m.hold || (m.hold === 'one' && !m.seat)), ...said.refused.map((r) => ({ ...r, hold: null }))].map(({ key, text, hold }) => {
     const j = hold ? undefined : joints.find((q) => jointKey(...q.between) === key);
-    return { name: jointName(s, key), text, ...(j && { instead: insteadOf(j.pegs, j.why) }) };
+    return { name: jointName(s, key), text, ...(j && { instead: insteadOf(j.pegs || (j.built?.count ?? 0), j.why) }) };
   });
   return allWords(made.filter((m) => m.hold), told, said.rest);
 }

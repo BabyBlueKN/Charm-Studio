@@ -30,9 +30,9 @@ function kindOfAll(s: ModelState, joints: readonly Joint[]): JoinKind | null {
   const kinds = new Set(joints.filter((j) => j.why !== 'held' && j.why !== 'seated').map((j) => kindNow(s, j)));
   return kinds.size > 1 ? null : kinds.size ? [...kinds][0]! : s.pegs.joints ? null : (s.pegs.all ?? 'peg');
 }
-function lineOf(j: Joint, len: (v: number, d?: number) => string): string {
-  if (j.built) return j.built.kind === 'taper' ? `Taper, ${len(j.built.lengthMm, 1)} high` : `${j.built.count === 1 ? 'One round pin' : `${j.built.count} round pins`}, ${len(j.built.widthMm, 1)} wide`;
-  if (j.peg) return `${j.pegs === 1 ? 'One' : j.pegs} ${SHAPES[j.peg.shape]}${j.pegs === 1 ? '' : 's'}, ${len(j.peg.widthMm, 1)} wide`;
+function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string): string {
+  if (j.built) return `On ${name(j.built.on)}: ` + (j.built.kind === 'taper' ? `taper, ${len(j.built.lengthMm, 1)} high` : `${j.built.count === 1 ? 'one' : j.built.count} ${j.built.kind === 'pin' ? 'round pin' : 'square peg'}${j.built.count === 1 ? '' : 's'}, ${len(j.built.widthMm, 1)} wide`);
+  if (j.peg) return `${j.pegs === 1 ? 'One' : j.pegs} loose ${SHAPES[j.peg.shape]}${j.pegs === 1 ? '' : 's'}, ${len(j.peg.widthMm, 1)} wide`;
   return j.why === 'seated' ? 'Its own taper, made with the cut' : `None: ${NONE_HERE[j.why ?? 'no-room']}`;
 }
 
@@ -42,7 +42,7 @@ export function JointsSection() {
   const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0;
   // While they are worked out again the joints stay in the list as they were, and what is open stays open.
   const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0;
-  const found = [count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file.`, built > 0 && `Pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`].filter(Boolean).join(' ');
+  const found = [count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`].filter(Boolean).join(' ');
   return (
     <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs">
       <span className="field-label">For all joints</span>
@@ -82,7 +82,7 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
             <li key={key} className={open ? 'on' : ''}>
               <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
                 <span>{name(j.between[0])} and {name(j.between[1])}</span>
-                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs, j.why) : lineOf(j, L.len)}{hand ? ' · chosen by you' : ''}</small>
+                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name)}{hand ? ' · chosen by you' : ''}</small>
               </button>
               {open && <JointPanel joint={j} jointKey={key} magnet={magnet} ready={ready} name={name} />}
             </li>
@@ -96,7 +96,7 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
 function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: Joint; jointKey: string; magnet: JointMagnets | undefined; ready: boolean; name: (key: string) => string }) {
   const L = useLengths(), s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
   // While it is worked out again the choice shows at once.
-  const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), pin = j.built?.kind === 'pin' ? j.built : undefined, own = kind === 'taper' && !j.built && j.why === 'seated';
+  const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), pin = j.built?.kind === 'pin' ? j.built : undefined, peg = j.built?.kind === 'peg' ? { widthMm: j.built.widthMm, depthMm: j.built.lengthMm } : j.peg, own = kind === 'taper' && !j.built && j.why === 'seated';
   const choose = (k: JoinKind): void => {
     // An eye goes back to the taper that its cut gave it.
     if (k === 'taper' && (j.why === 'seated' || hasSeat(s, key))) return chooseJoints({ [key]: null });
@@ -106,10 +106,11 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   return (
     <div className="peg-panel" data-testid="peg-panel">
       <ConnectorPictures value={kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onChoose={choose} />
-      {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={j} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
+      {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
           {own ? <p className="hint">Its own taper was made with the cut, and it needs no other connector.</p>
             : kind === 'taper' ? <TaperSliders of={key} shape={{ ...start, ...j.built?.shape, ...hand?.taper }} start={start} disabled={blocked} testId="joint-taper" onKeep={(taper) => setPegJoint(key, { mode: 'taper', taper })} /> : null}
+          {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
           {ready && !own && !j.built && !j.peg && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
           {smaller && (j.peg || j.built) && (
             <p className="hint" role="status" data-testid="peg-smaller">
@@ -122,10 +123,10 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
       )}
       <details className="more-options">
         <summary data-testid="joint-more">More options</summary>
-        {kind === 'peg' && j.peg && (
+        {kind === 'peg' && peg && (
           <>
-            <NumberField label="Width" value={two(j.peg.widthMm)} min={1} max={60} step={0.5} slider={D.hand.widthMm} disabled={blocked} testId="peg-width" onCommit={(widthMm) => setPegJoint(key, { widthMm })} />
-            <NumberField label="Depth into each part" value={two(j.peg.depthMm)} min={1} max={60} step={0.5} slider={D.hand.depthMm} disabled={blocked} testId="peg-depth" onCommit={(depthMm) => setPegJoint(key, { depthMm })} />
+            <NumberField label="Width" value={two(peg.widthMm)} min={1} max={60} step={0.5} slider={D.hand.widthMm} disabled={blocked} testId="peg-width" onCommit={(widthMm) => setPegJoint(key, { widthMm })} />
+            <NumberField label="Length" value={two(peg.depthMm)} min={1} max={60} step={0.5} slider={D.hand.depthMm} disabled={blocked} testId="peg-depth" onCommit={(depthMm) => setPegJoint(key, { depthMm })} />
           </>
         )}
         {kind === 'pin' && pin && (
@@ -135,8 +136,8 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           </>
         )}
         {j.built && (
-          <label className="field long-choice"><span>{j.built.kind === 'pin' ? 'The pins are on' : 'The taper is on'}</span>
-            <select value={j.built.on} disabled={blocked} data-testid="joint-on" onChange={(e) => setPegJoint(key, { mode: j.built!.kind, on: e.target.value })}>
+          <label className="field long-choice"><span>{{ peg: 'The peg is on', pin: 'The pins are on', taper: 'The taper is on' }[j.built.kind]}</span>
+            <select value={j.built.on} disabled={blocked} data-testid="joint-on" onChange={(e) => setPegJoint(key, { mode: j.built!.kind === 'peg' ? 'on' : j.built!.kind, on: e.target.value })}>
               {j.between.map((k) => <option key={k} value={k}>{name(k)}</option>)}
             </select>
           </label>

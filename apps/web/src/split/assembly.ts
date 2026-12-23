@@ -12,8 +12,8 @@ import type { PartClean } from './worker';
 export interface PartThen { key: string; way: Vec3; clean?: PartClean }
 export interface AssemblyPart extends PartThen { volumeMm3: number; size: Vec3 }
 export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number }
-/** Pins or a taper that are part of `on`, with holes in the other part. `lengthMm`: how far they go in. */
-export interface BuiltIn { kind: 'pin' | 'taper'; on: string; count: number; widthMm: number; lengthMm: number }
+/** Pegs, pins or a taper that are part of `on`, with holes in the other part. `lengthMm`: how far they go in. */
+export interface BuiltIn { kind: 'peg' | 'pin' | 'taper'; on: string; count: number; widthMm: number; lengthMm: number }
 /** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. `magnets`: where there are some. */
 export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: readonly LoosePeg[]; built?: BuiltIn; why?: NoPeg | null; magnets?: JointMagnets }
 
@@ -23,8 +23,8 @@ export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: 
  */
 export type Hold =
   | { kind: 'pegs'; pegs: readonly LoosePeg[] }
-  /** Round pins, part of `on`. */
-  | { kind: 'pins'; on: string; count: number; widthMm: number; lengthMm: number }
+  /** Round pins, or square pegs, part of `on`. */
+  | { kind: 'pins'; square?: true; on: string; count: number; widthMm: number; lengthMm: number }
   /** `count`: in each part. `turns`: nothing keeps the parts from turning on each other. */
   | { kind: 'magnets'; magnet: Magnet; count: number; turns: boolean }
   | { kind: 'plug' | 'bars' | 'peg' | 'seat'; on: string; count: number }
@@ -85,7 +85,7 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
     const m = meet(part, onto), by = partedBy(part, onto, cuts), step = by && cuts[by.step], holds: Hold[] = [];
     if (m?.magnets?.hold) holds.push({ kind: 'magnets', magnet: m.magnets.magnet, count: m.magnets.pairs.length, turns: m.magnets.hold === 'one' && !m.magnets.seat });
     if (m?.pegs?.length) holds.push({ kind: 'pegs', pegs: m.pegs });
-    if (m?.built) holds.push(m.built.kind === 'pin' ? { kind: 'pins', on: m.built.on, count: m.built.count, widthMm: m.built.widthMm, lengthMm: m.built.lengthMm } : { kind: 'plug', on: m.built.on, count: 1 });
+    if (m?.built) holds.push(m.built.kind !== 'taper' ? { kind: 'pins', ...(m.built.kind === 'peg' && { square: true as const }), on: m.built.on, count: m.built.count, widthMm: m.built.widthMm, lengthMm: m.built.lengthMm } : { kind: 'plug', on: m.built.on, count: 1 });
     if (by && step) {
       const mine = then.get(by.a)?.clean, theirs = then.get(by.b)?.clean, on = mine?.connectors.length ? part : theirs?.connectors.length ? onto : null, made = on === part ? mine : theirs;
       if (on && made) for (const kind of new Set(made.connectors.map((c) => c.kind))) holds.push({ kind, on, count: made.connectors.filter((c) => c.kind === kind).reduce((n, c) => n + (c.placed ?? 1), 0) });

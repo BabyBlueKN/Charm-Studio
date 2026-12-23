@@ -67,7 +67,7 @@ export function holdWords(h: Hold, part: string, onto: string, name: Named): str
       return `${start(list(said))}.`;
     }
     case 'magnets': return `${start(many(h.count))} ${h.count > 1 ? 'magnets' : 'magnet'} in each part, ${magnetName(h.magnet)}.${h.turns ? ' The parts can turn on each other: turn the part until its edges meet.' : ''}`;
-    case 'pins': return `The ${h.count > 1 ? `${many(h.count)} round pins` : 'round pin'} on ${name(h.on)}, ${mm(h.widthMm)} mm wide and ${mm(h.lengthMm)} mm long, ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.${h.count > 1 ? '' : ' One pin can turn: turn the part until its edges meet.'}`;
+    case 'pins': return `The ${h.count > 1 ? `${many(h.count)} ${h.square ? 'square pegs' : 'round pins'}` : h.square ? 'square peg' : 'round pin'} on ${name(h.on)}, ${mm(h.widthMm)} mm wide and ${mm(h.lengthMm)} mm long, ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.${h.count > 1 || h.square ? '' : ' One pin can turn: turn the part until its edges meet.'}`;
     case 'plug': return `The ${h.count > 1 ? `${many(h.count)} tapers` : 'taper'} on ${name(h.on)} ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.`;
     case 'peg': return `The ${h.count > 1 ? `${many(h.count)} pegs` : 'peg'} on ${name(h.on)} ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.`;
     case 'bars': return `The ${h.count > 1 ? `${many(h.count)} raised rectangles` : 'raised rectangle'} on ${name(h.on)} ${h.count > 1 ? 'go into the slots' : 'goes into the slot'} in ${name(other(h.on))}.`;

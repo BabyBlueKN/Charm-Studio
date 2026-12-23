@@ -3,7 +3,7 @@
  * cuts made them, so pegs can be switched on and off at any time without touching the cuts.
  */
 import type { Manifold } from 'manifold-3d';
-import { pinsIn, pinSolids, taperIn, type Pin, type PinSizes, type Taper, type TaperShape, type TaperSizes } from './builtIn';
+import { pinsIn, pinSolids, taperIn, taperShow, type Pin, type PinSizes, type Taper, type TaperShape, type TaperSizes } from './builtIn';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
@@ -36,6 +36,12 @@ export interface PegSizes {
    * the numbers of `big`, whose pegs came to a point at both ends and filled most of a joint. A width chosen by hand is not held to it.
    */
   plain?: { share: number; mostMm: number; deep: readonly number[]; mostDeepMm: number };
+  /**
+   * The plain peg made onto one of the two parts (layout 5), see `Post`. It starts `rootMm` inside its own part. A face that looks up by at least
+   * `up` (the cosine) on the plate takes it first, one that looks down by more than `down` never. On a face that looks to the side it is turned
+   * onto an edge, so that its undersides slope, where one down to `turned` times as wide fits so. `small`: where there is no room for it with a wall round it in both parts.
+   */
+  post?: { rootMm: number; up: number; down: number; turned: number; small: { widthsMm: readonly number[]; longMm: readonly number[]; wallMm: number } };
   /** Connectors that are part of one of the two parts (layout 5). */
   pin?: PinSizes;
   taper?: TaperSizes;
@@ -86,7 +92,7 @@ export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: Pe
  * pegs one way counts as coming apart. 3 (2026-12-22, CX-41): where two parts lie apart in a flat
  * floor (cut along a loop), pegs stand square to it (`FLOORED`), seen from the smaller of the two, whatever their order. 4 (2026-12-22):
  * a part on its own plug or in its own seat is held by it, so it gets no loose peg to a third part that is joined to the same one: that
- * peg would go in another way than the plug, and lock both. 5 (2026-12-23, CX-57): plain pegs (`PegSizes.plain`), round pins and tapers. 1: none
+ * peg would go in another way than the plug, and lock both. 5 (2026-12-23, CX-57): plain pegs (`PegSizes.plain`) that are part of one of the two parts (`Post`), round pins and tapers. 1: none
  * of these, the pegs of before.
  */
 export const PEG_LAYOUT = 5;
@@ -95,14 +101,21 @@ export const PEG_LAYOUT = 5;
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[] }
+export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[] }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
  */
 export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off';
 /** `smaller`: the width or depth asked for by hand that did not fit, so the pegs are smaller. */
-export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ pins?: Pin[]; taper?: Taper; why: NoPeg | null; smaller?: { widthMm?: number; depthMm?: number; coverShare?: number } }
+export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ posts?: Post[]; pins?: Pin[]; taper?: Taper; why: NoPeg | null; smaller?: { widthMm?: number; depthMm?: number; coverShare?: number } }
+
+/**
+ * A square peg that is part of part `on`, with its hole in `into` (owner, 2026-12-23: "there could easily be a peg from the tail's end and a
+ * recessed on the fire instead of printing a separate piece of connector"). `at`: on the face of its own part; `way`: out of it;
+ * `lengthMm`: how far it goes into the other part. `Peg`, loose, is what is left where neither part can carry one.
+ */
+export interface Post { on: number; into: number; at: Vec3; way: Vec3; side: Vec3; widthMm: number; lengthMm: number; apartMm: number }
 
 /** Faces of two parts this close together were one face of the cut. */
 const TOUCH_MM = 0.01;
@@ -151,6 +164,7 @@ interface Face { spots: Spot[]; area: number; way: Vec3; /** The way its flat fl
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const back = (a: Vec3): Vec3 => [-a[0], -a[1], -a[2]];
 const apart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const unit = (a: Vec3): Vec3 => {
   const l = Math.hypot(...a) || 1;
@@ -252,6 +266,31 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       put(add, hole, main.centre, out(main.way), 2 * Math.sqrt(t.areaMm2 / Math.PI), t.shape.heightMm);
       return { way: main.way, taper: made };
     };
+    const downs = new Map<number, Vec3 | undefined>(), downOf = (i: number): Vec3 | undefined => { if (!downs.has(i)) downs.set(i, options.down?.(i)); return downs.get(i); };
+    /** The part that a peg or pin on it prints best on: `way` leads out of `a` into `b`. Null when it would be in the way of the plate on both. */
+    const carrier = (a: number, b: number, way: Vec3): number | null => {
+      const { up, down } = sizes.post!, big = volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b;
+      const rate = (i: number): number => { const d = downOf(i), c = d ? -dot(i === a ? way : back(way), d) : 0; return c < -down ? -1 : c > up ? 1 : 0; };
+      const [p, q] = [big, big === a ? b : a], [x, y] = [rate(p), rate(q)];
+      return Math.max(x, y) < 0 ? null : y > x ? q : p;
+    };
+    /** Makes the loose pegs of a joint part of one of its two parts. */
+    const fuse = (pegs: readonly Peg[], a: number, b: number, on: number, fits: (p: Peg) => boolean, drop: (p: Peg) => void): Post[] => pegs.map((peg) => {
+      const into = on === a ? b : a, way = on === a ? peg.way : back(peg.way), d = downOf(on), { rootMm, turned } = sizes.post!, apartMm = peg.apartMm ?? 0;
+      // On a face that looks to the side: an edge down, not a side.
+      const rise = d ? along(d, way, -dot(d, way)) : way;
+      if (d && Math.hypot(...rise) > 0.6 && Math.abs(dot(d, way)) < sizes.post!.up) {
+        const side = unit(along(unit(rise), unit(cross(way, rise)), 1));
+        drop(peg);
+        const all = down(peg.widthMm, turned * peg.widthMm).map((widthMm): Peg => ({ ...peg, side, widthMm })), found = all.find(fits);
+        if (found) peg = found;
+        else fits(peg);
+      }
+      const post: Post = { on, into, at: along(peg.at, way, -apartMm / 2), way, side: peg.side, widthMm: peg.widthMm, lengthMm: (peg.lengthMm - apartMm) / 2, apartMm };
+      holes[on] = holes[on]!.filter((h) => h.peg !== peg);
+      holes[on]!.push({ peg, solid: own(postSolid(engine, post, rootMm, sizes.edge)), add: true });
+      return post;
+    });
     const done = new Map(order.map((contact): [Contact, PegJoint] => [contact, ((): PegJoint => {
       const { parts: [a, b], faces, area } = contact, top = faces[0]!, joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
@@ -271,7 +310,7 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
       if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
       if (kind !== 'peg') {
-        const made = builtIn(contact, main, kind, over?.on ?? (volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b), over ?? {});
+        const made = builtIn(contact, main, kind, over?.on ?? (kind === 'pin' && carrier(a, b, main.way) ? carrier(a, b, main.way)! : volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b), over ?? {});
         if (made) {
           placed.push({ contact, way: made.way, pegs: [] });
           join(a, b);
@@ -313,13 +352,26 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       // parts that meet in several faces, the halves of a ring, get one for each.
       const big = sizes.big;
       for (const f of faces.slice(0, 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want, touchMm, layout >= 5 ? sizes.plain : undefined));
+      // From layout 5 on a peg is part of one of the two, but beside a magnet, where the parts come apart again.
+      const merge = layout >= 5 && !!sizes.post && want.shape === 'square' && !(options.held ?? []).some((h) => h.includes(a) && h.includes(b)), on = merge ? over?.on ?? carrier(a, b, main.way) : null;
+      if (!joint.pegs.length && merge && sizes.pin && !want.widthMm) {
+        // A small face: only the hole needs a wall round it, and what carries the peg does not.
+        const { small } = sizes.post!, onto = on ?? a, room = { parts, pair: [a, b] as const, trees: tree, taken: parts.map((_, i) => (i === a || i === b ? holes[i]!.map((h) => meshOf(h.solid)) : [])), inside, gapMm: sizes.gapMm, endGapMm: sizes.endGapMm, mouthMm: sizes.mouthMm };
+        const [pin] = on === null ? [] : pinsIn(engine, own, room, onto, { ...sizes.pin, widthsMm: small.widthsMm.map((w) => 2 * cornerOf(w, 0, sizes.edge)), longMm: small.longMm, wallMm: small.wallMm, spareMm: 0, apart: Infinity });
+        if (pin) {
+          const widthMm = small.widthsMm.find((w) => Math.abs(2 * cornerOf(w, 0, sizes.edge) - pin.widthMm) < 1e-6)!, way = onto === a ? pin.way : back(pin.way);
+          const peg: Peg = { at: along(pin.at, pin.way, pin.apartMm / 2), way, side: unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), widthMm, lengthMm: 2 * pin.lengthMm + pin.apartMm, ...(pin.apartMm && { apartMm: pin.apartMm }) };
+          for (const i of [a, b]) holes[i]!.push({ peg, solid: own(prism(engine, peg, sizes.gapMm, sizes.endGapMm, sizes.mouthMm, sizes.edge)) });
+          joint.pegs.push(peg);
+        }
+      }
       if (!joint.pegs.length) return { ...joint, why: 'no-room' };
       // What was asked for by hand and could not be had.
       const first = joint.pegs[0]!, smaller = { ...(want.widthMm !== undefined && first.widthMm < want.widthMm - 1e-6 && { widthMm: want.widthMm }), ...(want.depthMm !== undefined && (first.lengthMm - (first.apartMm ?? 0)) / 2 < want.depthMm - 1e-6 && { depthMm: want.depthMm }) };
       if (Object.keys(smaller).length) joint.smaller = smaller;
       placed.push({ contact, way: main.way, pegs: joint.pegs });
       join(a, b);
-      return joint;
+      return on === null ? joint : { ...joint, posts: fuse(joint.pegs, a, b, on, (p) => fits(p, p.apartMm ? main.way : undefined), drop), pegs: [] };
     })()])), joints = contacts.map((c) => done.get(c)!);
     const out = parts.map((p, i): Local => {
       if (!holes[i]!.length) return p;
@@ -385,6 +437,14 @@ function comesApart(parts: readonly number[], placed: readonly Placed[], contact
 export function pegMesh(engine: Engine, peg: Peg, sizes: PegSizes): TriMesh {
   return withSolids((own) => meshOf(own(prism(engine, peg, 0, 0, 0, sizes.edge))));
 }
+/** The pegs, pins or taper of a joint that are part of one of its parts, each by itself, to be drawn through that part. */
+export function builtMeshes(engine: Engine, { posts = [], pins = [], taper }: PegJoint, sizes: PegSizes): { on: number; shape: TriMesh }[] {
+  return withSolids((own) => [
+    ...posts.map((p) => ({ on: p.on, shape: meshOf(own(postSolid(engine, p, sizes.post?.rootMm ?? 0, sizes.edge))) })),
+    ...(sizes.pin ? pins.map((p) => ({ on: p.on, shape: meshOf(pinSolids(engine, own, p, sizes.pin!, sizes).add) })) : []),
+    ...(taper && sizes.taper ? [taperShow(engine, taper.face, taper.shape, sizes.taper, taper.apartMm, sizes.endGapMm)?.plug].flatMap((shape) => (shape ? [{ on: taper.on, shape }] : [])) : []),
+  ]);
+}
 /** Pegs side by side, lying on one of their flat sides, ready to print. */
 export function pegsToPrint(engine: Engine, pegs: readonly Peg[], sizes: PegSizes): TriMesh {
   const space = 4, wide = Math.max(1, Math.ceil(Math.sqrt(pegs.length / 2)));
@@ -427,6 +487,10 @@ function meshOf(s: Manifold): TriMesh {
   const m = s.getMesh();
   return { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) };
 }
+
+/** A square peg with its foot in its own part. */
+const postSolid = (engine: Engine, { at, way, side, widthMm, lengthMm, apartMm }: Post, rootMm: number, edge: number): Manifold =>
+  prism(engine, { at: along(at, way, (apartMm + lengthMm - rootMm) / 2), way, side, widthMm, lengthMm: apartMm + lengthMm + rootMm }, 0, 0, 0, edge);
 
 /** The shape of a peg, wider on every side and longer at both ends. `mouth`: wider still around the cut face. A bare peg has slanted ends. */
 function prism(engine: Engine, peg: Peg, wider: number, longer: number, mouth: number, edge: number, wall = 0): Manifold {

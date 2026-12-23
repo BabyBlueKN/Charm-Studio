@@ -100,7 +100,7 @@ export interface Ink { hex: string; share: number; parts: Record<string, number>
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 /** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
 /** `magnets`, `discs` and `pulls`: as `Finished` in pegs.worker.ts has them. */
-export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
 export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
 type Mesh = TriMesh & { source: Int32Array };
@@ -129,7 +129,7 @@ const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all }: Ch
   })),
 });
 /** What a part has to pass along to go in, by its pegs, pins or taper, each as a peg as long as what goes in on both sides. */
-const heldAlong = (j: PegJoint): { way: Vec3; lengthMm: number; apartMm?: number }[] => [...j.pegs, ...(j.pins ?? []).map((p) => ({ way: p.way, lengthMm: p.apartMm + 2 * p.lengthMm, apartMm: p.apartMm })), ...(j.taper ? [{ way: j.taper.way, lengthMm: j.taper.apartMm + 2 * j.taper.shape.heightMm, apartMm: j.taper.apartMm }] : [])];
+const heldAlong = (j: PegJoint): { way: Vec3; lengthMm: number; apartMm?: number }[] => [...j.pegs, ...[...(j.posts ?? []), ...(j.pins ?? [])].map((p) => ({ way: p.way, lengthMm: p.apartMm + 2 * p.lengthMm, apartMm: p.apartMm })), ...(j.taper ? [{ way: j.taper.way, lengthMm: j.taper.apartMm + 2 * j.taper.shape.heightMm, apartMm: j.taper.apartMm }] : [])];
 /** Work for a worker of its own beside this one, ended when it is done: measuring which magnets fit. */
 async function aside<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>): Promise<T> {
   const worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'magnets' });
@@ -983,8 +983,8 @@ const api = {
         .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
       pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets };
-      const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
-      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
+      const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
+      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...r.built.map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
       worker.terminate();
       if (pegging === mine) pegging = null;

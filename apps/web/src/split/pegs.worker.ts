@@ -1,8 +1,8 @@
 /** Finishes the parts beside the model's own worker, so that the next cut does not have to wait: first pockets for magnets, then pegs, then rooms inside. Ended when the parts change. */
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { magnetDefaults } from '@charm-studio/defaults';
-import { connectParts, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh } from '@charm-studio/mesh';
+import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { bestWayUp, builtMeshes, connectParts, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh } from '@charm-studio/mesh';
 import type { MagnetChoice } from './recipe';
 
 const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice => o?.mode === 'magnet';
@@ -16,17 +16,19 @@ export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMe
  * `holed`: the parts with holes for pegs and pockets, as they look. `parts`: these with the rooms inside. `roomsMm3`: for each part, 0 without a room, null when it failed and the part is still solid.
  * `magnets`: every joint that magnets were chosen for, also where none fit. `pulls`: how hard the magnets of each pull, about, in newton: worked out, not measured.
  */
-export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
+export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; /** Pegs, pins and tapers that are part of `on`, by joint: only to be seen through it. */ built: { joint: number; on: number; shape: TriMesh }[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
 
 /** Faces across the room a cut left count as meeting, as they do for pegs (`pegParts`). */
 const NEARER_MM = 0.05;
 export const magnetSizesFor = ({ gapMm, endGapMm }: PegSizes, roomMm: number = magnetDefaults.roomMm): MagnetSizes => ({ ...magnetDefaults, roomMm, nearMm: Math.max(magnetDefaults.nearMm, gapMm + NEARER_MM, endGapMm + NEARER_MM) });
 const chosenIn = <T>(list: readonly (readonly [number, number, T])[]) => (a: number, b: number): T | undefined => list.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2];
 
+/** The way down of a part as it is laid to print, so that no peg stands on the face it lies on: as `ways` in worker.ts finds it. */
+const WAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
   async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
-    const byHand = chosenIn(hand.joints), options = { ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
+    const byHand = chosenIn(hand.joints), options = { down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? { magnet: o.magnet, ...(o.hold && { hold: o.hold }) } : undefined; };
     const engine = await loadEngine(wasmUrl);
     // Without magnets just as before there were any.
@@ -44,6 +46,7 @@ const api = {
     return {
       holed, joints, parts: holed.map((p, i) => made[i]!.room?.mesh ?? p), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
       shapes: pegs ? joints.flatMap((j) => j.pegs.map((p) => pegMesh(engine, p, pegs))) : [],
+      built: pegs ? joints.flatMap((j, joint) => builtMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [],
       magnets, pulls: magnets.map((m) => m.pairs.reduce((sum, { magnet, gapMm }) => sum + magnetHold(magnet, gapMm, magnetDefaults.remanenceT), 0)),
       discs: magnets.flatMap((m, joint) => { const marks = magnetMarks(engine, m, magnetDefaults.mark.share), parts = m.pairs.flatMap((p) => p.pockets.map((q) => q.part)); return magnetMeshes(engine, m).map((shape, i) => ({ joint, part: parts[i]!, shape, mark: marks[i]! })); }),
     };

@@ -187,7 +187,7 @@ async function join(a: Step): Promise<void> {
   const named = (k: string): string => partNamed(get(), get().now.parts.find((p) => p.key === k)!);
   // What came of it, not what was asked: a magnet or a peg may have no room.
   const made = get().joined?.magnets.find((m) => jointKey(...m.between) === key), now = joint();
-  say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs ?? 0, now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.built ? (now.built.kind === 'taper' ? 'a taper' : `${now.built.count === 1 ? 'one round pin' : `${now.built.count} round pins`} on ${named(now.built.on)}`) : now?.pegs ? 'a glued peg' : 'there is no room for one'}.`);
+  say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs || (now?.built?.count ?? 0), now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.built ? (now.built.kind === 'taper' ? 'a taper' : `${now.built.count === 1 ? 'one' : now.built.count} ${now.built.kind === 'pin' ? 'round pin' : 'square peg'}${now.built.count === 1 ? '' : 's'} on ${named(now.built.on)}`) : now?.pegs ? 'a glued peg' : 'there is no room for one'}.`);
 }
 async function step(a: Step): Promise<Answer> {
   const s = get(), before = s.now, named = (key: string): string => partNamed(get(), get().now.parts.find((p) => p.key === key)!);

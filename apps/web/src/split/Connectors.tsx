@@ -9,14 +9,14 @@ import { TAPER_RANGE, type JoinKind } from './recipe';
 
 export const JOIN_NAMES: Record<JoinKind, string> = { peg: 'Peg', pin: 'Round pin', taper: 'Taper', none: 'None' };
 const ABOUT: Record<JoinKind, string> = {
-  peg: 'A loose square peg, glued into a hole in both parts.',
+  peg: 'A square peg that is part of one piece, with a hole in the other.',
   pin: 'Round pins that are part of one piece, with holes in the other. Two, where there is room, so that the parts cannot turn.',
   taper: 'The shape of the cut itself, a little smaller and narrower toward its end, slides into the other part.',
   none: 'Two flat faces, held by glue alone.',
 };
 /** Two parts, one above the other a little apart, cut through, with what goes between them. */
 const PICTURES: Record<JoinKind, { above: string; below: string; peg?: string }> = {
-  peg: { above: 'M4 2h40v13H29V9H19v6H4z', below: 'M4 27h15v6h10v-6h15v11H4z', peg: 'M20 12h8v18h-8z' },
+  peg: { above: 'M4 2h40v10H4z', below: 'M4 25h14v8h12v-8h14v13H4z', peg: 'M19 12h10v10H19z' },
   pin: { above: 'M4 2h40v11h-7v6l-2 2h-3l-2-2v-6H18v6l-2 2h-3l-2-2v-6H4z', below: 'M4 25h6v7h9v-7h10v7h9v-7h6v13H4z' },
   taper: { above: 'M4 2h40v10h-5l-3 9H12l-3-9H4z', below: 'M4 25h4l3 8h26l3-8h4v13H4z' },
   none: { above: 'M4 4h40v13H4z', below: 'M4 23h40v13H4z' },

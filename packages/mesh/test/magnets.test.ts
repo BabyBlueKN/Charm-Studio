@@ -4,7 +4,7 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, connectParts, cutAtPlane, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, magnetsToBuy, magnetTestPiece, pegMesh, pegParts, volume, type Engine, type Magnet, type MagnetAsk, type MagnetJoint, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
-const sizes = magnetDefaults, pegs = splitterDefaults.pegs, five: Magnet = { diameterMm: 5, thickMm: 2 };
+const sizes = magnetDefaults, pegs = { ...splitterDefaults.pegs, post: undefined }, five: Magnet = { diameterMm: 5, thickMm: 2 };
 const deep = (m: Magnet): number => sizes.belowMm + m.thickMm + sizes.glueMm;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });

@@ -131,6 +131,14 @@ export const splitterDefaults = {
      */
     plain: { share: 1 / 3, mostMm: 10, deep: [1, 0.75, 0.5] as readonly number[], mostDeepMm: 10 },
     /**
+     * The plain peg is part of one of the two parts, with a hole in the other (owner, 2026-12-23: "there could easily be a peg from the tail's end
+     * and a recessed on the fire instead of printing a separate piece of connector"). It goes where it prints best: a face that looks up on the plate
+     * (within 45 degrees), then one that looks to the side, never one that looks down by more than about 20 degrees, which the part may lie on.
+     * On a face to the side it stands on an edge, so that its undersides slope, if one at least 0.7 times as wide fits so. `small`: for a face with
+     * no room for more, as the end of a thin tail. NOT TESTED in print, nor how strong it is.
+     */
+    post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], wallMm: 1.2 } },
+    /**
      * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
      * protrude on the top shell"). Short, with a tip that slopes at 45 degrees, so that they also print on a part that lies tilted. The
      * room round them is that of the pegs (`gapMm`). `wallMm`: more than round a peg, so that no pin comes near the skin. NOT TESTED in print.

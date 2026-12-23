@@ -64,7 +64,7 @@ async function threeParts(page: Page, theme: 'light' | 'dark' = 'light') {
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
   }
   await page.getByTestId('join-all-peg').click();
-  await expect(page.getByTestId('pegs-found')).toContainText(/\d loose pegs?, saved/, { timeout: 60_000 });
+  await expect(page.getByTestId('pegs-found')).toContainText(/Pegs, pins or a taper in \d joints?\./, { timeout: 60_000 });
 }
 const joint = (page: Page, n: number) => page.getByTestId('peg-joint').nth(n);
 /** The pegs and pockets are made for what is chosen now. */
