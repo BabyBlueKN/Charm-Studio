@@ -384,7 +384,8 @@ export const splitterDefaults = {
   /**
    * Seams along an edge of colour (packages/mesh/src/smoothSeam.ts; cleanup 12; owner, 2026-12-23: seams made smooth and the colour beside
    * them fixed by the app itself). `evenSeam`: one line with a point every `stepMm` is laid through the teeth of the triangles, so stiff
-   * that waves shorter than about three times `evenMm` fade, and nowhere further than `mostMm` from the edge of the colour. A turn
+   * that waves shorter than about three times `evenMm` fade, and nowhere further than `mostMm` from the edge of the colour, or
+   * `foldMm` where the surface folds inward by more than `foldDeg` along it: the corner of a mouth lies in a fold that hides the seam. A turn
    * sharper than `cornerDeg` within `cornerMm` to both sides is a corner of the shape and stays. Specks under `speckMm2` go with what is
    * around them. `seamColour`: a sliver of the other side's colour within `sliverMm` of the seam, three printed lines, takes the colour of
    * its own side, read up to `lookMm` further off; one that goes on beyond is a detail, a stripe or a spot, and stays;
@@ -392,7 +393,7 @@ export const splitterDefaults = {
    * by less than `leastDiffers` (of 441) have no slivers; one belongs to the other side from `share` of the way there on, when it lies
    * within `offLine` of the way between the two. Chosen on two figures.
    */
-  evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
+  evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60 },
   /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first

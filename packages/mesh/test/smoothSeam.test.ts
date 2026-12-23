@@ -57,6 +57,15 @@ describe('an edge of colour made even', () => {
     expect(checkMesh(engine, even.mesh).ready).toBe(true);
   });
 
+  it('reads the wall across a narrow fold as the side it was on', () => {
+    // A block with a slot 0.3 mm wide: the colour goes from one half through the slot and ends on the far wall of it, in teeth.
+    const M = engine.Manifold, block = M.cube([20, 20, 8], true).subtract(M.cube([0.3, 30, 3]).translate([0, -15, 1.5])).refineToLength(0.6).getMesh(), mesh = connect({ positions: block.vertProperties, indices: block.triVerts });
+    const on = pick(mesh, (c) => c[0] < 0.29 || (c[0] < 0.31 && c[2] > 1.5 && c[2] < 2.7)), even = evenSeam(mesh, on, D.evenSeam)!;
+    const wrong = pick(even.mesh, (c) => c[0] < 0.2 && c[2] > 1.45);
+    expect(area(even.mesh, wrong)).toBeGreaterThan(200);
+    expect(area(even.mesh, wrong.map((v, t) => Number(v && !even.on[t])))).toBe(0);
+  });
+
   it('gives nothing to even where nothing ends on the skin', () => {
     const mesh = ball();
     expect(evenSeam(mesh, new Uint8Array(mesh.source.length).fill(1), D.evenSeam)).toBeNull();
@@ -82,6 +91,13 @@ describe('the colour beside a seam', () => {
     // The piece was all cream, and nothing but colours changed.
     expect(sources[0]).toEqual(piece.source);
     expect(sources[1]!.every((s, t) => (s === -1) === (body.source[t] === -1))).toBe(true);
+  });
+
+  it('leaves two colours that meet across the seam as they are', () => {
+    const half = (c: Vec3): Vec3 => (c[2] - 0.4 * c[0] > 6 ? CREAM : RED), { body, piece, rgb } = cutOf(half);
+    expect(shown(piece, piece.source, rgb, RED)).toBeGreaterThan(50);
+    expect(shown(piece, piece.source, rgb, CREAM)).toBeGreaterThan(50);
+    expect(ownColours([piece, body], rgb, null, D.seamColour).recolouredMm2).toBeLessThan(0.1);
   });
 
   it('leaves a stripe that the seam runs through, and a colour that is of neither side', () => {

@@ -24,6 +24,9 @@ export interface EvenSeamSizes {
   evenMm: number;
   /** The line lies nowhere further from the edge than this, mm. */
   mostMm: number;
+  /** Where the surface folds inward by more than `foldDeg` along the edge, the corner of a mouth, the line stays this near to it. */
+  foldMm: number;
+  foldDeg: number;
   /** A turn sharper than this, degrees, over `cornerMm` to both sides is a corner of the shape and stays one. */
   cornerDeg: number;
   cornerMm: number;
@@ -69,6 +72,10 @@ const ON_MM = 0.004;
 const BAND_MM = 1;
 /** Before corners are looked for, the teeth are taken out with a line this stiff, mm. */
 const FIRST_MM = 1;
+/** Skin is looked up by where it is in cells this large, mm. */
+const CELL_MM = 2;
+/** Whether the surface folds along the edge is read from the skin this near to it, mm. */
+const FOLD_MM = 1.5;
 /** Where the line strays too far, it is drawn this many times as strongly to the edge, up to so many times over. */
 const PULL = 4, PULLS = 8;
 /** An edge shorter than this many times `evenMm` goes round too little to be made even: it stays as it is. */
@@ -169,7 +176,8 @@ function offLine(q: Vec3, line: readonly Vec3[], closed: boolean, i: number, rea
 }
 
 /** One even line through one edge. */
-function evenLine(edge: readonly Vec3[], closed: boolean, sizes: EvenSeamSizes): EvenLine {
+/** `folds`: for each point of the edge, whether the surface folds along it there. */
+function evenLine(edge: readonly Vec3[], closed: boolean, sizes: EvenSeamSizes, folds: readonly boolean[]): EvenLine {
   const long = edge.reduce((s, q, i) => s + (closed || i ? far(q, edge[(i + edge.length - 1) % edge.length]!) : 0), 0);
   if (long < SHORT * Math.PI * sizes.evenMm && closed) return { points: [...edge], closed, corners: [], offMm: 0 };
   const raw = inSteps(edge, closed, sizes.stepMm), n = raw.length, ones = new Float64Array(n).fill(1), none = new Set<number>(), stiffness = (mm: number): number => (mm / (2 * sizes.stepMm)) ** 4;
@@ -191,12 +199,19 @@ function evenLine(edge: readonly Vec3[], closed: boolean, sizes: EvenSeamSizes):
       if (dot(before, after) < Math.cos((sizes.cornerDeg * Math.PI) / 180)) corners.add(i);
     }
   }
+  // How far it may go at each point: what the nearest point of the edge allows, going along both.
+  const most = new Float64Array(n);
+  for (let i = 0, e = 0, gone = 0, long = 0; i < n; i++) {
+    if (i) gone += far(raw[i - 1]!, raw[i]!);
+    while (e + 1 < edge.length && long + far(edge[e]!, edge[e + 1]!) / 2 < gone) { long += far(edge[e]!, edge[e + 1]!); e++; }
+    most[i] = folds[e] ? sizes.foldMm : sizes.mostMm;
+  }
   const pull = ones.slice(), reach = Math.max(2, Math.ceil((3 * sizes.mostMm) / sizes.stepMm));
   let points = stiff(raw, closed, stiffness(sizes.evenMm), pull, corners), offMm = 0;
   for (let round = 0; ; round++) {
     offMm = 0;
     const strays: number[] = [];
-    points.forEach((q, i) => { const d = offLine(q, raw, closed, i, reach); offMm = Math.max(offMm, d); if (d > sizes.mostMm) strays.push(i); });
+    points.forEach((q, i) => { const d = offLine(q, raw, closed, i, reach); offMm = Math.max(offMm, d); if (d > most[i]!) strays.push(i); });
     if (!strays.length || round === PULLS) break;
     // A stretch around it, so that the line is not drawn to a point.
     const more = new Set<number>();
@@ -369,15 +384,27 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
   const { positions: p, indices: x, source } = mesh, n = x.length / 3, points = p.length / 3, corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const edges = edgesOf(mesh, chosen, near);
   if (!edges.length) return null;
-  const lines = edges.map(({ corners, closed }) => evenLine(corners.map(corner), closed, sizes)), reach = sizes.mostMm + BAND_MM, stretches = new Stretches(lines, reach + sizes.mostMm);
-  // The skin around the edge: what lies within reach of it over the surface.
-  const band = new Uint8Array(n), at = new Float64Array(points).fill(Infinity), todo: number[] = [];
-  for (const { corners } of edges) for (const v of corners) if (at[v] !== 0) { at[v] = 0; todo.push(v); }
   const first = new Int32Array(points + 1);
   for (const v of x) first[v + 1]!++;
   for (let v = 0; v < points; v++) first[v + 1]! += first[v]!;
   const around = new Int32Array(x.length), fill = first.slice();
   x.forEach((v, i) => { around[fill[v]!++] = Math.floor(i / 3); });
+  // Whether the surface folds inward at a point of the edge: the skin of both sides around it, and the angle between them. A thin round
+  // tail bends outward as much, and hides nothing.
+  const folds = (v: number): boolean => {
+    const here = corner(v), met = new Set<number>(), list: number[] = [], sides: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]], middles: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
+    for (let j = first[v]!; j < first[v + 1]!; j++) { met.add(around[j]!); list.push(around[j]!); }
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i]!, [a, b, c] = [corner(x[3 * t]!), corner(x[3 * t + 1]!), corner(x[3 * t + 2]!)] as [Vec3, Vec3, Vec3], q = cross(sub(b, a), sub(c, a)), side = sides[chosen[t] ? 1 : 0]!, middle: Vec3 = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3], big = Math.hypot(...q);
+      if (source[t] === -1 || far(here, middle) > FOLD_MM) continue;
+      for (let k = 0; k < 3; k++) { side[k]! += q[k]!; middles[chosen[t] ? 1 : 0]![k]! += big * (middle[k]! - here[k]!); const o = near[3 * t + k]!; if (o >= 0 && !met.has(o)) { met.add(o); list.push(o); } }
+    }
+    return dot(unit(sides[0]), unit(middles[1])) + dot(unit(sides[1]), unit(middles[0])) > 0 && dot(unit(sides[0]), unit(sides[1])) < Math.cos((sizes.foldDeg * Math.PI) / 180) && Math.hypot(...sides[0]) > 0 && Math.hypot(...sides[1]) > 0;
+  };
+  const lines = edges.map(({ corners, closed }) => evenLine(corners.map(corner), closed, sizes, corners.map(folds))), reach = sizes.mostMm + BAND_MM, stretches = new Stretches(lines, reach + sizes.mostMm);
+  // The skin around the edge: what lies within reach of it over the surface.
+  const band = new Uint8Array(n), at = new Float64Array(points).fill(Infinity), todo: number[] = [];
+  for (const { corners } of edges) for (const v of corners) if (at[v] !== 0) { at[v] = 0; todo.push(v); }
   for (let i = 0; i < todo.length; i++) {
     const v = todo[i]!;
     for (let j = first[v]!; j < first[v + 1]!; j++) {
@@ -409,8 +436,24 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
   // The ends of a line lie on the edge of a cut face, and stay there.
   edges.forEach(({ corners, closed }) => { if (!closed) f[corners[0]!] = f[corners.at(-1)!] = 0; });
   const { mesh: out, on: now } = divided(mesh, f, (t) => chosen[t]!, (t) => band[t] === 1), from = out.source;
+  // In a tight fold, the side of a point on the wall across from the line can be read the wrong way round. What so became an island on the
+  // other side, though it was not on it before, goes back.
+  const beside = neighboursOf(out.indices, out.positions.length / 3), seen = new Uint8Array(now.length);
+  for (let s = 0; s < now.length; s++) {
+    if (seen[s] || source[from[s]!] === -1) continue;
+    const group = [s], is = now[s]!;
+    let stayed = 0, moved = 0;
+    seen[s] = 1;
+    for (let i = 0; i < group.length; i++) {
+      const t = group[i]!, a = triangleArea(out.positions, out.indices, t);
+      if (chosen[from[t]!] === is) stayed += a;
+      else moved += a;
+      for (let k = 0; k < 3; k++) { const o = beside[3 * t + k]!; if (o >= 0 && !seen[o] && now[o] === is && source[from[o]!] !== -1) { seen[o] = 1; group.push(o); } }
+    }
+    if (moved > stayed) for (const t of group) now[t] = is ? 0 : 1;
+  }
   // The choice may end only on the lines, or where it met a cut face before; and it keeps all but what lies between the edge and the line.
-  const beside = neighboursOf(out.indices, out.positions.length / 3), zero = (v: number): boolean => v >= points || f[v] === 0;
+  const zero = (v: number): boolean => v >= points || f[v] === 0;
   for (let t = 0; t < now.length; t++) for (let k = 0; k < 3; k++) {
     const o = beside[3 * t + k]!;
     if (o < 0 || now[o] === now[t] || source[from[t]!] === -1 || source[from[o]!] === -1) continue;
@@ -435,7 +478,7 @@ const middleOf = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0,
  */
 export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec3 | null, mixed: ((source: number) => boolean) | null, sizes: SeamColourSizes): SeamColours {
   const reach = sizes.sliverMm + sizes.lookMm, model = (s: number): number => Math.max(s, likeOf(s));
-  interface Side { mesh: Local; near: Int32Array; /** How far from the seam the middle of a triangle lies, mm; missing beyond `reach`. */ off: Map<number, number>; tree: TriTree | null; deep: number[] }
+  interface Side { mesh: Local; near: Int32Array; /** How far from the seam the middle of a triangle lies, mm; missing beyond `reach`. */ off: Map<number, number>; tree: TriTree | null; deep: number[]; /** The middles of those, by the 2 mm they lie in. */ cells: Map<string, { at: Vec3; rgb: Vec3 }[]> }
   const sides = parts.map((mesh): Side => {
     const { indices: x, source, positions: p } = mesh, near = neighboursOf(x, p.length / 3), off = new Map<number, number>(), wall: number[] = [], todo: number[] = [], met = new Uint8Array(source.length);
     for (let t = 0; t < source.length; t++) if (source[t] !== -1) for (let k = 0; k < 3; k++) {
@@ -454,7 +497,9 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
     }
     // What the colour of this side is read from: what lies beyond a sliver, of one colour.
     const all = [...off].filter(([t, d]) => d > sizes.sliverMm && rgb(model(source[t]!))).map(([t]) => t), plain = mixed ? all.filter((t) => !mixed(model(source[t]!))) : all, deep = plain.length ? plain : all;
-    return { mesh, near, off, deep, tree: deep.length ? new TriTree(p, Uint32Array.from(deep.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]))) : null };
+    const cells = new Map<string, { at: Vec3; rgb: Vec3 }[]>();
+    for (const t of deep) { const at = middleOf(mesh, t), key = at.map((v) => Math.floor(v / CELL_MM)).join(), list = cells.get(key), one = { at, rgb: rgb(model(source[t]!))! }; if (list) list.push(one); else cells.set(key, [one]); }
+    return { mesh, near, off, deep, cells, tree: deep.length ? new TriTree(p, Uint32Array.from(deep.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]))) : null };
   });
   /** The colour of a side beside a place, and the triangle it is from. */
   const colourOf = (side: Side, q: Vec3): { t: number; rgb: Vec3; far: number } | null => {
@@ -463,6 +508,12 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
     if (i < 0 || d === Infinity) return null;
     const t = side.deep[i]!;
     return { t, rgb: rgb(model(side.mesh.source[t]!))!, far: d };
+  };
+  /** Whether a side has skin nearer to `is` than to `own` in colour, within so many mm of `q`: two of its colours meet there, and the seam runs through both. */
+  const meets = (side: Side, q: Vec3, is: Vec3, own: Vec3, within: number): boolean => {
+    const lo = q.map((v) => Math.floor((v - within) / CELL_MM)) as Vec3, hi = q.map((v) => Math.floor((v + within) / CELL_MM)) as Vec3;
+    for (let u = lo[0]; u <= hi[0]; u++) for (let v = lo[1]; v <= hi[1]; v++) for (let w = lo[2]; w <= hi[2]; w++) for (const o of side.cells.get(`${u},${v},${w}`) ?? []) if (far(o.at, q) <= within && 2 * far(o.rgb, is) < far(own, is)) return true;
+    return false;
   };
   let recolouredMm2 = 0;
   const sources = sides.map((side, me) => {
@@ -477,7 +528,7 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
       const way = sub(other.rgb, own.rgb), long = Math.hypot(...way);
       if (long < sizes.leastDiffers) continue;
       const v = sub(is, own.rgb), s = dot(v, way) / (long * long), aside = Math.hypot(v[0] - s * way[0], v[1] - s * way[1], v[2] - s * way[2]);
-      if (s > (mixed?.(model(source[t]!)) ? sizes.share / 2 : sizes.share) && aside < sizes.offLine) wrong.set(t, { to: source[own.t]!, own: own.rgb, is });
+      if (s > (mixed?.(model(source[t]!)) ? sizes.share / 2 : sizes.share) && aside < sizes.offLine) { if (!meets(side, q, is, own.rgb, own.far + sizes.sliverMm / 2)) wrong.set(t, { to: source[own.t]!, own: own.rgb, is }); }
       else if (Math.hypot(...v) > sizes.leastDiffers) odd.set(t, { to: source[own.t]!, is });
     }
     // A detail that goes on beyond the sliver keeps its colour, up to where it meets the seam.
