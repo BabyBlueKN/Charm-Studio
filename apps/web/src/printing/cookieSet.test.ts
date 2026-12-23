@@ -166,6 +166,19 @@ describe('handles and other filaments', () => {
     expect(app.handlesSharing(fine.p, fine.results, cat)).toEqual([]);
   });
 
+  it('knows when a stamp and a cutter share a plate with a filament each, and apart ends it', () => {
+    app.usePrinting.setState({ catalog: cat });
+    const one = set(), two = set({ colours: 2 });
+    expect(app.sidesSharing(one.p, one.results, cat)).toBe(false);
+    expect(app.sidesSharing(two.p, two.results, cat)).toBe(true);
+    commands.setApart(two.store, true, two.p.printing.plates, []);
+    expect(app.sidesSharing(two.store.project, two.results, cat)).toBe(false);
+    // Only the handle in another filament: moving the handle is enough.
+    const handle = set(), tough = filamentById(cat, 'GFA10')!, black = commands.addFilament(handle.store, slotFor(tough, tough.colours[1]!));
+    commands.assignFilament(handle.store, handle.store.project.rootIds.filter((id) => handle.store.project.nodes[id]!.kind === 'handle'), black);
+    expect(app.sidesSharing(handle.store.project, handle.results, cat)).toBe(false);
+  });
+
   it('asks for the 0.4 mm nozzle only when there are handles and another one is chosen', () => {
     expect(app.handleNozzle(set().p, cat)).toBeNull();
     const small = set({ nozzle: 0.2 }).p;

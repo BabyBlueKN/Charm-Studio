@@ -141,6 +141,9 @@ test('a full plate is built and saved as one file with its print settings', asyn
   await page.getByTestId('export-menu').click();
   await expect(page.getByTestId('export-dialog')).toContainText('one file, with the print settings');
   await expect(page.getByTestId('export-dialog')).toContainText('PLA Tough+');
+  // The file has its own settings, so it is not on hold; it is not called tested either.
+  await expect(page.getByTestId('export-untested')).toContainText('Nobody has printed handles with these settings yet');
+  await expect(page.getByTestId('export-gates')).toHaveCount(0);
   await shot(page, 'handles-save');
   const t1 = Date.now();
   const [file] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.getByTestId('export-3mf').click()]);

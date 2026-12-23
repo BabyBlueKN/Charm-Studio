@@ -17,7 +17,7 @@ export type ExportQuality = 'shapes' | 'fast' | 'fine' | 'ultra';
 
 export const EXPORT_QUALITIES: readonly { id: ExportQuality; name: string; description: string }[] = [
   { id: 'fast', name: 'Fast', description: 'Thicker layers. Quickest to print; fine lines show their layers more.' },
-  { id: 'fine', name: 'Fine detail', description: 'Fast for the backing and walls, fine layers for the picture and the cutting edge. Follows the Optimise page when you change it there.' },
+  { id: 'fine', name: 'Fine detail', description: 'Thicker layers for the base and the walls, fine layers for the picture and the cutting edge.' },
   { id: 'ultra', name: 'Ultra fine detail', description: 'Thin layers everywhere, the finest picture. Takes much longer.' },
   { id: 'shapes', name: 'Shapes only', description: 'No print settings: you choose them in Bambu Studio.' },
 ];

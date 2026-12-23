@@ -67,6 +67,8 @@ const CASES: Case[] = [
   { ...base, name: 'ultra-x2d', quality: 'ultra', printer: 'N6' },
   { ...base, name: 'shape-a1-02', nozzle: 0.2 },
   { ...base, name: 'apart-a1', apart: true },
+  { ...base, name: 'apart-a1-two-materials', apart: true, filaments: [TOUGH, PETG] },
+  { ...base, name: 'apart-a1-two-colours', apart: true, filaments: [TOUGH, TOUGH2] },
   { ...base, name: 'apart-x2d-two-colours', apart: true, printer: 'N6', filaments: [TOUGH, TOUGH2] },
   { ...base, name: 'smooth-plate-x2d', printer: 'N6', plate: 'Smooth PEI Plate / High Temp Plate' },
   { ...base, name: 'own-filament-a1', custom: true, filaments: [] },

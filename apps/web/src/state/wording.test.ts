@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GATES, NOT_SLICED, NOT_TESTED, SHAPES_ONLY, checkSummary, didNotWork, nextSteps, partsNotReady, plainMessage, withDetails } from './wording';
+import { GATES, HANDLES_NOT_TESTED, NOT_SLICED, NOT_TESTED, SHAPES_ONLY, checkSummary, didNotWork, filamentWords, madeFor, nextSteps, partsNotReady, plainMessage, withDetails } from './wording';
+import { handleNote } from '../ui/handleWords';
 
 /** Words of the left column of the list in docs/design/FRIENDLY_UI.md, and engine words. */
 const BANNED = /\b(kernel|geometry|backing|recess|engraving|deboss\w*|emboss\w*|workplane|transform|contours?|silhouette|tessellat\w*|B-rep|IndexedDB|schema|JSON|topology|preset|3MF)\b/i;
@@ -70,6 +71,27 @@ describe('honest wording (manufacturing claims)', () => {
     expect(NOT_TESTED.title).toMatch(/not tested/i);
     expect(NOT_TESTED.hold).toMatch(/on hold/i);
     expect(NOT_SLICED.title).toMatch(/not checked/i);
+  });
+
+  it('names the printer, nozzle, plate and filament a file is made for, so that they can be compared', () => {
+    const one = filamentWords([{ part: 'stamp', filament: 'Bambu PLA Tough+' }, { part: 'cookie cutter', filament: 'Bambu PLA Tough+' }]);
+    expect(one).toBe('Bambu PLA Tough+');
+    const two = filamentWords([{ part: 'stamp', filament: 'Bambu PLA Tough+ White' }, { part: 'handle', filament: 'Bambu PLA Tough+ White' }, { part: 'cookie cutter', filament: 'Bambu PETG HF Black' }]);
+    expect(two).toBe('Bambu PLA Tough+ White for the stamp and handle, and Bambu PETG HF Black for the cookie cutter');
+    expect(filamentWords(['Red', 'Green', 'Blue', 'White'].map((filament) => ({ part: 'shape', filament })))).toBe('4 filaments');
+    const made = madeFor({ printer: 'Bambu Lab A1', nozzle: '0.4', plate: 'Textured PEI Plate', filament: one });
+    for (const steps of [nextSteps('Cat.3mf', { shapesOnly: false, made }), nextSteps('Cat', { shapesOnly: false, apart: ['a.3mf', 'b.3mf'], made })])
+      expect(steps[1]!.body).toMatch(/made for Bambu Lab A1 with a 0\.4 mm nozzle and the Textured PEI Plate\. Filament: Bambu PLA Tough\+\. If your printer has something else in it/);
+  });
+
+  it('never tells anyone to try a handle without glue, and says why', () => {
+    const handles = nextSteps('10 handles.3mf', { shapesOnly: true, handlesOnly: true, glue: 'in', handles: true }).map((s) => s.body).join(' ');
+    expect(handles).toMatch(/Print one handle and glue it in its stamp before you print many/);
+    expect(handles).toMatch(/Do not try it without glue first/);
+    expect(handles).not.toMatch(/try one handle/);
+    expect(handleNote('V7.1')).toMatch(/Do not try it without glue first/);
+    expect(`${HANDLES_NOT_TESTED.title} ${HANDLES_NOT_TESTED.body}`).toMatch(/Not tested in print yet.*print one handle and glue it/);
+    expect(HANDLES_NOT_TESTED.body).not.toMatch(/on hold/);
   });
 
   it('gives the steps after saving, with the filling for a cookie set, and asks to wait with printing while the parts are untested', () => {

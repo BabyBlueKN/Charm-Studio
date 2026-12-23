@@ -12,7 +12,7 @@ import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
 import { QualityPicker } from './save/QualityPicker';
-import { CutterNote, HandleNozzle, HandlesTogether } from './save/HandleNotes';
+import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
 import { useSimple } from '../state/uiMode';
 import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
@@ -140,6 +140,7 @@ export function ExportDialog() {
               {rep.issues.map((i, k) => (
                 <Problem key={k} severity={i.severity} message={i.message} />
               ))}
+              <SidesTogether />
               <HandleNozzle />
               <HandlesTogether />
             </div>
