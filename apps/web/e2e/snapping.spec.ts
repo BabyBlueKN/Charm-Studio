@@ -275,8 +275,7 @@ test('sketch: a dragged point snaps to the origin and other points, keeps its co
   await page.getByTestId('snap-menu-sketch').click();
   await page.getByTestId('snap-edges').check();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.getByTestId('sketch-throw').click();
+  await page.getByTestId('sketch-close').click();
   await page.getByTestId('tab-editor').click();
   await page.getByTestId('snap-menu-3d').click();
   await expect(page.getByTestId('snap-edges')).toBeChecked();
