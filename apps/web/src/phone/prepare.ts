@@ -1,4 +1,4 @@
-import { mapRegions, type Region } from '@charm-studio/contours';
+import { mapRegions, type AreaEdit, type Region } from '@charm-studio/contours';
 import { setPartDefaults, stampDefaults } from '@charm-studio/defaults';
 import { defaultTextSpec, designFromOutlines, stampSettingsForMount, type StampSettings, type TextSpec } from '@charm-studio/document';
 import { designChecks } from '../state/artworkSources';
@@ -8,7 +8,7 @@ import { libraryFile, type LibraryShape } from '../state/cookieLibrary';
 import { solveSize } from '@charm-studio/kernel/browser';
 import { scaleText } from '../state/setScale';
 import { fonts } from '../text/fonts';
-import { initialSettings, mountOf, processArtwork } from '../ui/artworkImport';
+import { initialSettings, mountOf, processArtwork, type ArtworkSettings } from '../ui/artworkImport';
 import { plainNotes, type PlainNote } from '../ui/plainIssues';
 import { boundsOfRegions } from '../ui/StartParts';
 
@@ -18,14 +18,18 @@ export interface Choice {
   mm: number;
   /** A drawing of the person's own, instead of a ready-made shape or a name. */
   picture?: () => Promise<File>;
-  /** Leave out what stays too thin to print. */
-  removeThin?: boolean;
+  /** How the picture is read, where that is not the usual way. */
+  reading?: Partial<Pick<ArtworkSettings, 'removeThin' | 'smoothing' | 'extraOutlineMm'>>;
+  /** Areas taken out of the picture or filled in. */
+  edits?: AreaEdit[];
+  /** The settings of the stamp that gets the drawing, when there is one: the size is the size it will have. */
+  stamp?: StampSettings;
 }
 
 /** `onQuick` gets the drawing as it is, before thin lines are made thicker and the size is worked out. */
-export async function prepare({ shape, name, mm, picture, removeThin = false }: Choice, signal: AbortSignal, onQuick?: (q: { detail: Region[]; silhouette: Region[]; settings: StampSettings }) => void) {
+export async function prepare({ shape, name, mm, picture, reading, edits = [], stamp }: Choice, signal: AbortSignal, onQuick?: (q: { detail: Region[]; silhouette: Region[]; settings: StampSettings }) => void) {
   const live = () => !signal.aborted;
-  const defaults = stampSettingsForMount('deboss', mountOf(setPartDefaults.hole, setPartDefaults.lock));
+  const defaults = stamp ?? stampSettingsForMount('deboss', mountOf(setPartDefaults.hole, setPartDefaults.lock));
   if (picture || shape) {
     const file = await (picture ? picture() : libraryFile(shape!.id));
     if (!live()) return;
@@ -35,11 +39,11 @@ export async function prepare({ shape, name, mm, picture, removeThin = false }: 
     try {
       const { kind } = await client.load(file);
       if (!live()) return;
-      const trial = await processArtwork({ client, signal, settings: { ...initialSettings(), longestMm: mm, removeThin }, live, onQuick: (r) => onQuick?.({ detail: r.detail, silhouette: r.artwork.silhouette, settings: defaults }) });
+      const trial = await processArtwork({ client, signal, settings: { ...initialSettings(), longestMm: mm, ...reading }, edits, stampSettings: defaults, live, onQuick: (r) => onQuick?.({ detail: r.detail, silhouette: r.artwork.silhouette, settings: defaults }) });
       if (!trial?.size || !live()) return;
       const { detail, artwork, added, thin, issues, alternatives } = trial.result;
       const notes = plainNotes(issues, { of: 'picture', thickened: added.length > 0, stillThin: thin.length > 0, canRemoveThin: alternatives.some((a) => a.code === 'remove-thin') });
-      return { settings: defaults, artwork: { detail, silhouette: artwork.silhouette, source: { kind, fileName: file.name } }, notes, thin };
+      return { settings: defaults, artwork: { detail, silhouette: artwork.silhouette, source: { kind, fileName: file.name } }, notes, thin, traced: { result: trial.result, file, kind } };
     } finally {
       signal.removeEventListener('abort', dispose);
       if (live()) dispose();
@@ -47,7 +51,7 @@ export async function prepare({ shape, name, mm, picture, removeThin = false }: 
   }
 
   // Regenerate the letters at each trial. The backing and the handle seat don't scale.
-  const settings = { ...defaults, backing: { ...defaults.backing, shape: 'pill' as const } };
+  const settings = stamp ?? { ...defaults, backing: { ...defaults.backing, shape: 'pill' as const } };
   const base = defaultTextSpec(name);
   const sample = await fonts().outlines(base.fontId, base);
   const bounds = boundsOfRegions(sample.regions);

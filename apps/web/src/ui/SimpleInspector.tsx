@@ -7,7 +7,7 @@ import { LockChoices } from './LockChoices';
 import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
 import { StampTypePicker } from './StampTypePicker';
-import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type CutterNode, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { Copy, Image, PenLine, Ruler, Trash2 } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -221,7 +221,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
         <Section kind="size" title="Size" id="simple-size">
           {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
           {stamp && n.kind !== 'stamp' && <button type="button" className="btn" data-testid="set-more-sizes" title="Make this cookie small, medium or large as well. This one stays as it is." onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> Make more sizes</button>}
-          {n.kind === 'cutter' && <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />}
+          {n.kind === 'cutter' && <CutterHeight n={n} locked={locked} />}
         </Section>
       )}
       {/* Under the sliders that cause them: these come and go after a change and must not push a slider away from the pointer. */}
@@ -283,7 +283,7 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
 }
 
 /** How deep the picture goes into the dough. Pieces with different depths are never evened out by accident. */
-function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
+export function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const L = useLengths();
   const { min, max } = pictureDepth(stamp);
   const label = stamp.settings.mode === 'emboss' ? 'Height' : 'Depth';
@@ -306,19 +306,20 @@ function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   return <NumberField label={label} description={description} value={max} min={0.1} step={0.5} slider={[0.5, 6]} disabled={locked} testId="picture-depth" onCommit={set} />;
 }
 
-function StampMore({ n, locked }: { n: StampNode; locked: boolean }) {
-  const s = n.settings;
-  const set = (patch: Parameters<typeof commands.setStampSettings>[2]) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
-  return (
-    <>
-      <StampTypePicker value={s.mode} disabled={locked} testId="stamp-mode" onChange={(mode) => warn(set({ mode }))} />
-      <NumberField label="Stamp thickness" value={s.backingMm} min={0} step={0.5} slider={[2, 12]} disabled={locked} testId="stamp-backingMm" onCommit={(v) => set({ backingMm: v })} />
-      <label className="check" title="Flip the picture on the stamp, so the cookie reads the right way round">
-        <input type="checkbox" aria-description="Flip the picture on the stamp, so the cookie reads the right way round" checked={s.mirror} disabled={locked} data-testid="stamp-mirror" onChange={(e) => warn(set({ mirror: e.target.checked }))} /> Flip picture
-      </label>
-    </>
-  );
-}
+type OfStamp = { n: StampNode; locked: boolean };
+const setStamp = (n: StampNode, patch: Parameters<typeof commands.setStampSettings>[2]) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
+
+/** The choices for a stamp, one by one: the phone page (W-27) shows the same ones in another order. */
+export const StampType = ({ n, locked }: OfStamp) => <StampTypePicker value={n.settings.mode} disabled={locked} testId="stamp-mode" onChange={(mode) => warn(setStamp(n, { mode }))} />;
+export const StampThickness = ({ n, locked }: OfStamp) => <NumberField label="Stamp thickness" value={n.settings.backingMm} min={0} step={0.5} slider={[2, 12]} disabled={locked} testId="stamp-backingMm" onCommit={(v) => setStamp(n, { backingMm: v })} />;
+export const FlipPicture = ({ n, locked }: OfStamp) => (
+  <label className="check" title="Flip the picture on the stamp, so the cookie reads the right way round">
+    <input type="checkbox" aria-description="Flip the picture on the stamp, so the cookie reads the right way round" checked={n.settings.mirror} disabled={locked} data-testid="stamp-mirror" onChange={(e) => warn(setStamp(n, { mirror: e.target.checked }))} /> Flip picture
+  </label>
+);
+export const CutterHeight = ({ n, locked }: { n: CutterNode; locked: boolean }) => <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />;
+
+const StampMore = (p: OfStamp) => <><StampType {...p} /><StampThickness {...p} /><FlipPicture {...p} /></>;
 
 function HandleNote({ standard }: { standard: string }) {
   return <p className="hint" data-testid="handle-note">{handleNote(standard)}</p>;
