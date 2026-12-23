@@ -45,7 +45,7 @@ export interface PaintedPart { name: string; filament: number; paint?: Uint8Arra
 /** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. */
 export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false; brimMm?: number }
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
-export type Held = 'tilt' | 'turned' | 'stays';
+export type Held = 'tilt' | 'brace' | 'turned' | 'stays';
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
@@ -1442,6 +1442,12 @@ const api = {
   async tilt(key: string, finished: boolean, usual: Vec3): Promise<Tilted | null> {
     const mesh = shapeOf(key, finished), plain = part(key), { api, stopped } = holderNow(), r = await Promise.race([api.tilt(mesh, plain === mesh ? null : plain, usual), stopped]);
     if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), tilt: r.mesh });
+    return r && r.data;
+  },
+  /** The same dome standing on its edge, held by a brace. As `tilt`. */
+  async brace(key: string, finished: boolean, usual: Vec3): Promise<Tilted | null> {
+    const mesh = shapeOf(key, finished), plain = part(key), { api, stopped } = holderNow(), r = await Promise.race([api.brace(mesh, plain === mesh ? null : plain, usual), stopped]);
+    if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), brace: r.mesh });
     return r && r.data;
   },
   /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). As `tilt`. */

@@ -1,7 +1,8 @@
 import { newId } from '@charm-studio/core';
 import { nearestOnPath } from '@charm-studio/contours';
 import { changePoints, handles, pointPaths, type PointAction } from '../state/points';
-import { PictureActions, PieceSliders, SLIDERS_ABOVE, SLIDERS_WIDE } from './PieceSliders';
+import { PictureActions, PieceSliders } from './PieceSliders';
+import { SLIDERS_ABOVE, SLIDERS_WIDE } from './besidePicture';
 import { useLines } from '../state/lineMarks';
 /**
  * 2D artwork view: an orthographic editor aligned to the stamp's artwork face. It edits the same
@@ -842,7 +843,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             {/* A gap below the piece is labelled in the same place; a move does not change the size. */}
             {!(preview?.kind === 'move' && guides?.gaps.some((g) => g.axis === 1)) && (
               <text className="art-size" x={(frame.a[0] + frame.b[0]) / 2} y={frame.b[1] + 16} textAnchor="middle" data-testid="artwork-size">
-                {L.size([liveBox.max[0] - liveBox.min[0], liveBox.max[1] - liveBox.min[1]], simple ? 1 : undefined)}
+                {L.seen(liveBox.max[0] - liveBox.min[0], liveBox.max[1] - liveBox.min[1])}
               </text>
             )}
           </g>
@@ -864,7 +865,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           return (
             <g key={i} className="art-gap" data-testid="snap-gap">
               <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}M${a[0] - tx} ${a[1] - ty}l${2 * tx} ${2 * ty}M${b[0] - tx} ${b[1] - ty}l${2 * tx} ${2 * ty}`} />
-              <text x={(a[0] + b[0]) / 2 + (g.axis === 0 ? 0 : 7)} y={(a[1] + b[1]) / 2 + (g.axis === 0 ? -6 : 4)} textAnchor={g.axis === 0 ? 'middle' : 'start'}>{L.num(g.to - g.from)}</text>
+              <text x={(a[0] + b[0]) / 2 + (g.axis === 0 ? 0 : 7)} y={(a[1] + b[1]) / 2 + (g.axis === 0 ? -6 : 4)} textAnchor={g.axis === 0 ? 'middle' : 'start'}>{L.num(g.to - g.from, g.to - g.from < 1 ? 2 : 1)}</text>
             </g>
           );
         })}

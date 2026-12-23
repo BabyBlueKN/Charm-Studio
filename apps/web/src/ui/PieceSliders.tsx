@@ -1,4 +1,5 @@
 import { useSimple } from '../state/uiMode';
+import { SLIDERS_TALL, SLIDERS_WIDE } from './besidePicture';
 import { useRef, useState } from 'react';
 import { isEffectivelyLocked, type StampNode } from '@charm-studio/document';
 import { Image, PenLine, Ruler } from 'lucide-react';
@@ -81,10 +82,7 @@ function Slider({ label, value, min, max, step = 0.1, words, disabled, draw, com
   </label>;
 }
 
-/** The box, px: three sliders and the row for the inside. */
-const BOX = 310, TALL = 144, NOTE = 20;
-/** How far above something the box starts to end just over it. */
-export const SLIDERS_ABOVE = TALL + NOTE + 12, SLIDERS_WIDE = BOX;
+const BOX = SLIDERS_WIDE, TALL = SLIDERS_TALL;
 
 export function PieceSliders({ stamp, ids, x, y }: { stamp: StampNode; ids: readonly string[]; x: number; y: number }) {
   const simple = useSimple(), L = useLengths();
@@ -99,7 +97,7 @@ export function PieceSliders({ stamp, ids, x, y }: { stamp: StampNode; ids: read
   const disabled = locked || pieces.some(e => e.locked), still = disabled || !view || pieces.every(e => e.excluded);
   const note = view && lineNote(view, emboss);
   // Where it would lie on other controls it stays away: the properties of the piece have the same settings.
-  const at = room && placeIn(room, x - BOX / 2, Math.min(Math.max(44, y), room.bottom - TALL - NOTE - 10), BOX, TALL + NOTE);
+  const at = room && placeIn(room, x - BOX / 2, Math.min(Math.max(44, y), room.bottom - TALL - 10), BOX, TALL);
   if (!at) return <div ref={host} hidden />;
   return <div ref={host} role="group" aria-label="Change selected pieces" data-testid="piece-sliders" data-count={pieces.length} data-ready={!!view}
     style={{ position: 'absolute', zIndex: 3, width: BOX, boxSizing: 'border-box', padding: '4px 10px 6px', borderRadius: 'var(--radius)', background: 'var(--panel)', boxShadow: 'var(--shadow-float)',
