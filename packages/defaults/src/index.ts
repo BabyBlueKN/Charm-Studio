@@ -1015,3 +1015,59 @@ export const featureDefaults = {
 export const fitTestSteps: readonly number[] = [-0.10, -0.05, 0, 0.05, 0.10];
 export const fitTestLabel = (step: number) => step === 0 ? '0' : (step > 0 ? '+' : '') + step.toFixed(2);
 export const fitCoupon = { width: 20, depth: 26, height: 3.5, pitch: 30, seatY: 3, engraving: 0.6, stroke: 0.8 };
+
+/**
+ * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet
+ * connector as well"). Both parts get a round pocket with straight walls, on one line. NOT TESTED: nothing has been printed with these
+ * numbers, and the room has to be found for each filament with the test piece.
+ */
+export const magnetDefaults = {
+  /** Sizes that are sold everywhere, across and thick. The user can also type a size. */
+  common: [
+    { diameterMm: 3, thickMm: 1 }, { diameterMm: 4, thickMm: 2 }, { diameterMm: 5, thickMm: 2 }, { diameterMm: 6, thickMm: 2 },
+    { diameterMm: 6, thickMm: 3 }, { diameterMm: 8, thickMm: 3 }, { diameterMm: 10, thickMm: 2 }, { diameterMm: 10, thickMm: 3 },
+  ],
+  usual: { diameterMm: 5, thickMm: 2 },
+  customMm: { diameter: [2, 30], thick: [0.5, 20] },
+  /**
+   * Room round the magnet on each side. Sellers of small magnets give their size to 0.1 mm more or less (supermagnete.de, product
+   * pages), makers advise a pocket 0.2 to 0.3 mm wider than the magnet (MakerWorld guides): this is 0.2 mm wider.
+   */
+  roomMm: 0.1,
+  /** The rooms of the test piece, on each side. */
+  testRoomsMm: [0, 0.05, 0.1, 0.15, 0.2],
+  /** Depth for the glue under the magnet. */
+  glueMm: 0.1,
+  /**
+   * The magnet sits this much below the cut face, not level with it. One that stands out holds the seam open for all to see: it may be
+   * 0.1 mm thicker than sold, and a pocket printed in 0.2 mm layers up to 0.1 mm shallower than drawn. This takes up both. It costs
+   * some hold, as two magnets then lie 0.4 mm apart (see `magnetHold`).
+   */
+  belowMm: 0.2,
+  /** Material that stays round and behind a pocket, as round the hole of a peg. */
+  wallMm: 1.2,
+  /** The face may rise and fall this much over the mouth of a pocket and still count as flat. */
+  flatMm: 0.2,
+  /** Cut faces this near each other still meet: the room a cut leaves under a part (`splitterDefaults.pegs.endGapMm`) and a little more. */
+  nearMm: 0.45,
+  /** The peg beside a single magnet that keeps the parts from turning: the widest that fits, and how deep it goes into each part. */
+  peg: { widthsMm: [5, 4, 3], depthMm: 4 },
+  /**
+   * For the estimate of the hold: the least remanence of N35, the weakest grade usually sold (1.17 T: Goudsmit, table of neodymium
+   * grades, 2023). `sideways`: how much of a straight pull is left against sliding (15 to 20 %: supermagnete, "What factors affect the
+   * adhesive force"); the lower one.
+   */
+  remanenceT: 1.17,
+  sideways: 0.15,
+  colour: '#8d99a6',
+  /**
+   * Shown wherever magnets are, always. The first three sentences and the last say in short what the US Consumer Product Safety
+   * Commission says on the page named here (read 2026-12-22); that they are not for things for young children is our own rule.
+   */
+  warning: {
+    title: 'Magnets are dangerous if swallowed',
+    text: 'Keep small magnets away from children. If two or more are swallowed, they pull together inside the body and can badly hurt the stomach and intestines. Do not use them in anything for a baby or a young child: glue can let go. If a magnet may have been swallowed, get medical help at once.',
+    source: 'US Consumer Product Safety Commission, Magnets',
+    url: 'https://www.cpsc.gov/Safety-Education/Safety-Education-Centers/Magnets',
+  },
+} as const;
