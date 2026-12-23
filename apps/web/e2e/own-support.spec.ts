@@ -1,4 +1,4 @@
-/** Supports of our own in the 3D Splitter: a shell printed tilted (CX-58), and parts that would fall over (CX-51). The models are made here. SHOTS=<folder> saves pictures. */
+/** Supports of our own in the 3D Splitter: a shell printed standing up with a brace, or tilted (CX-58), and parts that would fall over (CX-51). The models are made here. SHOTS=<folder> saves pictures. */
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -68,7 +68,7 @@ const saved = async (page: Page, button: string): Promise<Record<string, Uint8Ar
 const settingOf = (z: Record<string, Uint8Array>, key: string): Record<string, string | undefined> => Object.fromEntries(strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => [/key="name" value="([^"]+)"/.exec(o)![1]!, new RegExp(`key="${key}" value="([^"]+)"`).exec(o)?.[1]]));
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`a dome is printed tilted with its own support, or the usual way (${theme})`, async ({ page }) => {
+  test(`a shell stands up with a brace, or is printed the usual way (${theme})`, async ({ page }) => {
     await open(page, theme, 'turtle.obj', await turtle());
     await page.getByTestId('auto-plan').click();
     await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 200_000 });
@@ -79,17 +79,19 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
     await idle(page);
     const part = (name: string) => page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText(name, { exact: true }) });
-    const dome = part('Body'), own = dome.getByTestId('tilt-own'), usual = dome.getByTestId('tilt-usual');
-    // The shell of a plan is tilted unless that is not worth it, as here: its pins leave no place for a support on a shell this small.
-    // It is worked out while everything else goes on, and says so.
-    await expect(part('Shell').getByTestId('tilt-wait')).toContainText('you can go on meanwhile');
+    const dome = part('Shell'), own = dome.getByTestId('tilt-brace'), usual = dome.getByTestId('tilt-usual');
+    // The shell of a plan gets the better of its two ways. It is worked out while everything else goes on, and says so.
+    await expect(dome.getByTestId('tilt-wait')).toContainText('Looking for the best way up for it…');
+    await expect(dome.getByTestId('tilt-wait')).toContainText('you can go on meanwhile');
     await expect(page.getByTestId('before-print-go')).toBeEnabled();
-    await expect(part('Shell').getByTestId('tilt-not')).toContainText('It lies the usual way up.', { timeout: 200_000 });
-    // The body without its shell is a dome too. It was not asked for, so it lies the usual way until it is chosen.
-    await expect(usual).toBeChecked({ timeout: 200_000 });
-    await own.check();
-    await expect(dome).toContainText('Tilted 45°, with its own support');
+    await expect(own).toBeChecked({ timeout: 200_000 });
+    await expect(dome).toContainText(/Standing up, with a brace: (about \d+|less than 1) g of filament to break off/);
+    await expect(dome.getByRole('radio')).toHaveCount(2);
+    await expect(dome.getByTestId('tilt-notes')).toContainText('Keep the supports of your printing program off for this part');
+    await expect(dome.getByTestId('tilt-notes')).toContainText('The lowest edge, beside where it stands, may come out a little rougher.');
     await expect(dome.getByTestId('tilt-notes')).toContainText('No print has tested this yet');
+    // The body without its shell is a dome too. It was not asked for, so it lies the usual way until something else is chosen.
+    await expect(part('Body').getByTestId('tilt-usual')).toBeChecked({ timeout: 200_000 });
     await dome.scrollIntoViewIfNeeded();
     await shot(page, `choice-${theme}`);
     await fits(page);
@@ -101,25 +103,25 @@ for (const theme of ['light', 'dark'] as const) {
     // The check does not take our support for a fault of the part.
     await page.getByTestId('before-print-go').click();
     await expect(page.getByTestId('before-print-verdict')).toContainText('Nothing found', { timeout: 120_000 });
-    expect(Object.keys(await saved(page, 'save-parts'))).toContain('Body (own support).stl');
+    expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');
     // The other way, and back with Undo.
     await usual.check();
-    await expect(dome).not.toContainText('with its own support:');
-    expect(Object.keys(await saved(page, 'save-parts'))).toContain('Body.stl');
+    await expect(dome.getByTestId('tilt-notes')).toHaveCount(0);
+    expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell.stl');
     await page.getByTestId('undo').click();
     await expect(own).toBeChecked();
-    // In the project the slicer's supports are off for the tilted part only.
+    // In the project the slicer's supports are off for the part with the brace only.
     await page.getByTestId('inks-start').click();
     await page.getByTestId('project-printer').selectOption('N2S');
     const project = await saved(page, 'project-save'), support = settingOf(project, 'enable_support');
-    expect(support['Body']).toBe('0');
-    expect(support['Shell']).toBeUndefined();
+    expect(support['Shell']).toBe('0');
+    expect(support['Body']).toBeUndefined();
     // Kept with the split.
     await page.waitForTimeout(600);
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /turtle/ }).first().click();
-    await expect(page.getByTestId('tilt-own')).toBeChecked({ timeout: 300_000 });
+    await expect(dome.getByTestId('tilt-brace')).toBeChecked({ timeout: 300_000 });
   });
 }
 

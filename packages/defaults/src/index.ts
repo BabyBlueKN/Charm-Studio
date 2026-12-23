@@ -1249,6 +1249,19 @@ export const shellWayDefaults = {
 } as const;
 
 /**
+ * A dome that stands on its edge with a brace (CX-58), see `packages/mesh/src/brace.ts`. `roughDeg`, `failDeg`: with layers of 0.2 mm and lines of 0.42 mm a line lies less than
+ * a fifth on the one below at 60° from upright, and at 65° no more at all; places so steep hold on by their neighbours only while they are narrow. No value has been printed.
+ */
+export const braceDefaults = {
+  leanDeg: [-25, 20] as readonly [number, number], ways: 24, roughDeg: 60, failDeg: 70, wideMm: 1.2, lowMm: 10, failCosts: 10, hiddenCosts: 0.5, aheadCosts: 10, leftMm2: 10,
+  wallMm: 0.84, stripMm: 8, stripUpMm: 12, tipMm: 4,
+  steps: [
+    { outMm: 24, acrossMm: 30, neckEveryMm: 20 }, { outMm: 30, acrossMm: 38, neckEveryMm: 18 }, { outMm: 38, acrossMm: 48, neckEveryMm: 16 }, { outMm: 48, acrossMm: 60, neckEveryMm: 14 },
+  ] as readonly { outMm: number; acrossMm: number; neckEveryMm: number }[],
+  acrossHigh: 1.2, barMm: 6, toeMm: 4, gramsShare: 0.35,
+} as const;
+
+/**
  * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet
  * connector as well"). Both parts get a round pocket with straight walls, on one line. NOT TESTED: nothing has been printed with these
  * numbers, and the room has to be found for each filament with the test piece.
