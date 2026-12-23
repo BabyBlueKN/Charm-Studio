@@ -113,7 +113,8 @@ function read(code: string, pieces: Rect[], objects: Rect[]): string {
     if (l.startsWith('; FEATURE:')) { feature = l.slice(10).trim(); prints = !/custom|flush/i.test(feature); continue; }
     // The tower's own purge follows the change without naming the feature again.
     if (l.startsWith('; CP_TOOLCHANGE_WIPE')) { feature = 'Prime tower'; prints = true; continue; }
-    const t = /^T(\d+)\s*(;|$)/.exec(l);
+    // The X2D names the nozzle too: T0 H-1.
+    const t = /^T(\d+)(?: H-?\d+)?\s*(;|$)/.exec(l);
     if (t && Number(t[1]) < 16) {
       if (tool >= 0 && Number(t[1]) !== tool) { changes++; waiting = true; lead = 0; from = ''; }
       tool = Number(t[1]);
