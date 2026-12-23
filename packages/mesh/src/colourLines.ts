@@ -18,7 +18,7 @@ import { labOf, neighboursOf } from './regions';
 import { edgesOf, evenSeam, type EvenSeamSizes } from './smoothSeam';
 import { withoutSplinters } from './splinters';
 import { triangleArea } from './topology';
-import { likeOf, madeLike, type Vec3 } from './types';
+import { likeOf, madeLike, type TriMesh, type Vec3 } from './types';
 
 export interface ColourLineSizes extends EvenSeamSizes {
   /** Colours whose hues lie within `shadeDeg` degrees, and whose lightness (CIE Lab, 0 to 100) within `shadeLight`, half of that for greys, are light and shade of one: the line between them is not touched. */
@@ -31,6 +31,8 @@ export interface ColourLineSizes extends EvenSeamSizes {
   blendMm: number;
   /** So far from the way between two colours (red, green, blue, of 441) a colour is one of its own. */
   offLine: number;
+  /** Skin takes another shade of its filament than the nearest one when it is more like it by this (red, green, blue, of 441). */
+  shadeMost: number;
   /** A triangle has the clean colour of its side up to this share of the way to the other, looked at within `blurMm` of a line. */
   clean: number;
   blurMm: number;
@@ -168,6 +170,16 @@ function along(c: ArrayLike<number>, a: Vec3, b: Vec3): { s: number; aside: numb
   return { s, aside: Math.hypot(...v.map((q, k) => q - s * w[k]!)) };
 }
 
+/** Whether the edge between two triangles is sharper than this. */
+function sharpIn({ positions: p, indices: x }: TriMesh, deg: number): (t: number, o: number) => boolean {
+  const least = Math.cos((deg * Math.PI) / 180), flat = (t: number): Vec3 => {
+    const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!);
+    const m: Vec3 = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...m) || 1;
+    return [m[0] / l, m[1] / l, m[2] / l];
+  };
+  return (t, o) => { const [a, b] = [flat(t), flat(o)]; return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < least; };
+}
+
 /** Step 2: thin bands that are a blend of what is on their two sides. Changes `paint`. */
 function shareBlends(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes): void {
   const n = paint.length, { indices: x } = mesh, touches = new Uint8Array(mesh.positions.length / 3), thin = new Uint8Array(n).fill(NONE);
@@ -176,7 +188,7 @@ function shareBlends(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint
   const wide = new Uint8Array(mesh.positions.length / 3);
   for (let t = 0; t < n; t++) if ([0, 1, 2].some((k) => !touches[x[3 * t + k]!])) for (let k = 0; k < 3; k++) wide[x[3 * t + k]!] = 1;
   for (let t = 0; t < n; t++) if (paint[t] !== NONE && ![0, 1, 2].some((k) => wide[x[3 * t + k]!] && touches[x[3 * t + k]!] === 0) && ![0, 1, 2].every((k) => wide[x[3 * t + k]!])) thin[t] = paint[t]!;
-  const to = new Map<number, number>();
+  const to = new Map<number, number>(), sharp = sharpIn(mesh, sizes.foldDeg), face = new Int32Array(n).fill(-1);
   // Whole patches first: a rim that is a blend all along. Then the thin bits that hang on larger skin of the same colour.
   for (const list of [...groupsOf(paint, near, (c) => c !== NONE), ...groupsOf(thin, near, (c) => c !== NONE)]) {
     const is = paint[list[0]!]!, border = new Map<number, number>();
@@ -196,6 +208,21 @@ function shareBlends(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint
     const sides = [...border].filter(([, l]) => l > 0.12 * long).map(([c]) => c), side = Math.sqrt((4 / Math.sqrt(3)) * (area / list.length));
     // Skin of a colour of its own has triangles of one colour, however thin it is; a blend has several colours on nearly each.
     if (sides.length < 2 || (2 * area > Math.max(sizes.blendMm, side) * long && several < 0.6 * area)) continue;
+    // A blend that lies in one face with only one of its sides, and meets the other round a sharp edge, belongs to the one in its face: the
+    // blurred rim of a sole is sole, not the skin of the foot above it.
+    const mine = new Map<number, number>();
+    for (const t of list) face[t] = -2;
+    for (const start of list) {
+      if (face[start] !== -2) continue;
+      const here = [start], meets = new Set<number>();
+      face[start] = start;
+      for (const t of here) for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0 || paint[o] === NONE || sharp(t, o)) continue;
+        if (face[o] === -2) { face[o] = start; here.push(o); } else if (paint[o] !== is && sides.includes(paint[o]!)) meets.add(paint[o]!);
+      }
+      if (meets.size === 1) mine.set(start, [...meets][0]!);
+    }
     for (const t of list) {
       if (to.has(t)) continue;
       const c = own.subarray(3 * t, 3 * t + 3);
@@ -205,7 +232,7 @@ function shareBlends(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint
         const { s, aside } = along(c, colours[a]!, colours[b]!);
         if (s >= -0.1 && s <= 0.5 && aside < off) [best, off] = [a, aside];
       }
-      if (best >= 0) to.set(t, best);
+      if (best >= 0) to.set(t, mine.get(face[t]!) ?? best);
     }
   }
   for (const [t, c] of to) paint[t] = c;
@@ -397,14 +424,34 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
       return way > sizes.clean && aside <= sizes.offLine;
     });
   };
-  // The nearest clean skin of the same patch lends its colour, going outward from all of it at once.
+  // The nearest clean skin of the same patch lends its colour, going outward from all of it at once. First without going over a sharp edge:
+  // a claw and the sole under it are one filament, but the sole has its own shade, and the claw's would run down onto it.
+  const sharp = sharpIn(now, sizes.foldDeg);
   const lends = new Int32Array(n).fill(-1), dirty: number[] = [];
-  let ring: number[] = [];
-  for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; ring.push(t); } else dirty.push(t); }
-  while (ring.length) {
+  const lenders: number[] = [];
+  for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; lenders.push(t); } else dirty.push(t); }
+  for (const over of [false, true]) for (let ring = lenders.slice(); ring.length;) {
     const next: number[] = [];
-    for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && lends[o]! < 0 && paint[o] === paint[t]) { lends[o] = lends[t]!; next.push(o); } }
+    for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && lends[o]! < 0 && paint[o] === paint[t] && (over || !sharp(t, o))) { lends[o] = lends[t]!; next.push(o); lenders.push(o); } }
     ring = next;
+  }
+  // Where one filament has two shades beside each other, a pale claw flush with a darker sole, the nearest may be the wrong one: skin
+  // that is clearly more like another shade its patch touches takes that. One triangle stands for all of nearly the same colour.
+  const isDirty = new Uint8Array(n), unlikeOwn = (a: number, b: number): number => far(own.subarray(3 * a, 3 * a + 3), own.subarray(3 * b, 3 * b + 3));
+  for (const t of dirty) isDirty[t] = 1;
+  for (const list of groupsOf(Uint8Array.from(paint, (c, t) => (isDirty[t] ? c : NONE)), near, (c) => c !== NONE)) {
+    const shades = new Map<number, number>();
+    for (const t of list) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0 || isDirty[o] || paint[o] !== paint[t]) continue;
+      const q = now.source[o]!, key = (own[3 * q]! >> 4) * 256 + (own[3 * q + 1]! >> 4) * 16 + (own[3 * q + 2]! >> 4);
+      if (!shades.has(key)) shades.set(key, q);
+    }
+    if (shades.size > 1) for (const t of list) {
+      if (lends[t]! < 0) continue;
+      let off = unlikeOwn(now.source[t]!, lends[t]!) - sizes.shadeMost;
+      for (const q of shades.values()) { const d = unlikeOwn(now.source[t]!, q); if (d < off) [off, lends[t]] = [d, q]; }
+    }
   }
   // A patch without any, such as a highlight of a few triangles: what looks most like its colour, on the patch itself or anywhere.
   const best = new Map<number, number>();

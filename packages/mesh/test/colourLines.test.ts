@@ -97,6 +97,23 @@ describe('lines where two colours meet inside a part', () => {
     expect(now / was).toBeLessThan(1.15);
   });
 
+  it.each(['does not let the shade of a claw run over the sharp edge onto the sole under it', 'keeps the shade of the sole beside a claw that lies flush with it'])('%s', (name) => {
+    const flush = name.startsWith('keeps');
+    // The front (y = 0) and the bottom (z = 0) of a block, each half claw or sole and half skin. Both are one grey, the sole darker; beside the skin its triangles are blurred.
+    const N = 40, S = 20, at = new Map<string, number>(), pos: number[] = [], idx: number[] = [], id = (q: number[]): number => { const k = q.join(); if (!at.has(k)) { at.set(k, pos.length / 3); pos.push(...q.map((v) => (v * S) / N)); } return at.get(k)!; };
+    for (const axis of [0, 1, 2]) for (const side of [0, N]) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const on = (a: number, b: number): number => { const q = [0, 0, 0]; q[axis] = side; q[(axis + 1) % 3] = a; q[(axis + 2) % 3] = b; return id(q); }, [a, b, c, d] = [on(i, j), on(i + 1, j), on(i + 1, j + 1), on(i, j + 1)];
+      idx.push(...(side ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
+    }
+    const block = connect({ positions: Float32Array.from(pos), indices: Uint32Array.from(idx) }), CLAW: Rgb = [174, 170, 165], SOLE: Rgb = [138, 134, 129], sole = (c: Vec3): boolean => c[2] < 0.01 && c[0] < S / 2;
+    const rgb = painted(block, (c) => (sole(c) && !(flush && c[1] < 4) ? SOLE : c[0] < S / 2 ? CLAW : ORANGE)), mixed = Uint8Array.from({ length: block.source.length }, (_, t) => { const c = middle(block, t); return Number(sole(c) && c[0] > S / 2 - 1); });
+    const made = lines(block, rgb, mixed)!;
+    expect(checkMesh(engine, made.mesh).ready).toBe(true);
+    for (let t = 0; t < made.mesh.source.length; t++) if (middle(made.mesh, t)[2] < 0.01 && (!flush || middle(made.mesh, t)[1] > 4)) expect(shown(made.mesh, rgb, t)).not.toBe(CLAW.join());
+    const beside = made.mesh.source.filter((s) => s < -1).length;
+    expect(beside).toBeGreaterThan(0);
+  });
+
   it('shares a rim that is a blend of its two sides between them, and gives a speck what is around it', () => {
     // Triangles on the line have the mean of black and white, and several colours each.
     const blend = (c: Vec3): boolean => Math.abs(R * turnOf(c) - 8) < 0.45, speck = turnOf(middle(ball, 9000));
