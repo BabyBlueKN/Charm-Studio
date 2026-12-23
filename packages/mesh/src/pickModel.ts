@@ -498,12 +498,12 @@ export function evened({ tree: { neighbours: near, sideCost, across, triangleMm2
   return out;
 }
 
-/** An area with its edge lines and the way it comes off. */
-export function pickedOf(m: PickInner, triangles: Uint32Array): PickedArea {
+/** An area with its edge lines and the way it comes off, or without both when they are not wanted. */
+export function pickedOf(m: PickInner, triangles: Uint32Array, lines = true): PickedArea {
   const { mesh, tree: { neighbours: near }, sizes, unit } = m, on = marked(m.at.length, triangles), { areaMm2, long, cost, arrow } = factsOf(m, triangles, on), l = Math.hypot(...arrow);
   // Skin that lies flush is cut along its own edge; what stands up from it a little outside. In smooth skin no one sees where the edge was, but every wave in it.
   const smooth = Math.min(2 * sizes.evenMm, long / 10) * (cost / (long || 1) - CREASED) / unit;
-  const edges = edgeLoops(mesh, on, { ...sizes.loop, outMm: areaMm2 < sizes.stands * l ? 0 : sizes.loop.outMm, evenMm: Math.max(sizes.loop.evenMm, smooth) }, near), toward: Vec3 = l ? [arrow[0] / l, arrow[1] / l, arrow[2] / l] : [0, 0, 1];
+  const edges = !lines ? [] : edgeLoops(mesh, on, { ...sizes.loop, outMm: areaMm2 < sizes.stands * l ? 0 : sizes.loop.outMm, evenMm: Math.max(sizes.loop.evenMm, smooth) }, near), toward: Vec3 = l ? [arrow[0] / l, arrow[1] / l, arrow[2] / l] : [0, 0, 1];
   let off = { way: toward, awayShare: 0 };
   if (edges.length) {
     // Only its skin near the edge counts, and that is looked through in no time.

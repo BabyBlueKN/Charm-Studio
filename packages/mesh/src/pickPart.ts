@@ -49,18 +49,19 @@ interface Piece { list: Uint32Array; thing: number }
 
 /**
  * What the points mean. `add`: points on what is to be chosen, each of which brings the whole thing it lies on; `out`: points that must
- * not be chosen. The same points on the same model always give the same. The areas can be those of `model.things`: not to be written to.
+ * not be chosen. `light`: only to light it up under the pointer, sooner; areas that had to be made then come without edges and way. The same
+ * points on the same model always give the same. The areas can be those of `model.things`: not to be written to.
  */
-export function pickPart({ inner: m }: PickModel, { add, out = [] }: { add: readonly PickPoint[]; out?: readonly PickPoint[] }): Picked {
+export function pickPart({ inner: m }: PickModel, { add, out = [], light = false }: { add: readonly PickPoint[]; out?: readonly PickPoint[]; light?: boolean }): Picked {
   if (!m || !add.length) return { on: new Uint8Array(m?.at.length ?? 0), areas: [], reason: m ? 'no-point' : 'bad-mesh', missed: [] };
   const adds = add.map((q) => placeOf(m, q)), good = adds.filter((t) => t >= 0), outs = [...new Set(out.map((q) => placeOf(m, q)))].filter((t) => t >= 0 && !m.made?.[t]).sort((a, b) => a - b);
   const pieces = adds.map((t): Piece | PickReason => (t < 0 ? 'off-model' : m.made?.[t] ? 'cut-face' : pieceAt(m, t, outs, good)));
   // A point on the body beside what is chosen makes it reach out to there.
   const known = pieces.filter((q) => typeof q !== 'string');
   if (known.length) pieces.forEach((q, i) => { if (q === 'body') pieces[i] = stretched(m, known, adds[i]!, outs) ?? q; });
-  const areas = areasOf(m, pieces, adds, outs), on = new Uint8Array(m.at.length), missed = pieces.flatMap((reason, point) => (typeof reason === 'string' ? [{ point, reason }] : []));
+  const areas = areasOf(m, pieces, adds, outs, light), on = new Uint8Array(m.at.length), missed = pieces.flatMap((reason, point) => (typeof reason === 'string' ? [{ point, reason }] : []));
   for (const a of areas) for (const t of a.triangles) on[t] = 1;
-  const loose = areas.find((a) => !a.edges.length), closed = loose && !factsOf(m, loose.triangles, marked(on.length, loose.triangles)).long;
+  const loose = light ? undefined : areas.find((a) => !a.edges.length), closed = loose && !factsOf(m, loose.triangles, marked(on.length, loose.triangles)).long;
   return { on, areas, reason: missed[0]?.reason ?? (loose ? (closed ? 'loose' : 'no-line') : null), missed };
 }
 
@@ -136,8 +137,8 @@ function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Arra
   const mine = ways(net, [from], inside), theirs = ways(net, to, inside), away = theirs[from]!, side = new Uint8Array(net.count);
   const order = Uint32Array.from(mine.keys()).filter((r) => mine[r]! < Infinity), all = order.reduce((s, r) => s + net.areaMm2[r]!, 0);
   if (away < Infinity) {
-    // From one border to the next patches change sides one by one; neither side ever falls apart.
-    const lead = mine.map((d, r) => (d - theirs[r]!) / away), last = Math.min(...to.map((r) => lead[r]!)), steps = order.sort((a, b) => lead[a]! - lead[b]! || a - b).filter((r) => lead[r]! < last);
+    // From one border to the next patches change sides one by one, those behind the point from the nearest on; neither side ever falls apart.
+    const lead = mine.map((d, r) => Math.round((1e9 * (d - theirs[r]!)) / away) / 1e9), last = Math.min(...to.map((r) => lead[r]!)), steps = order.sort((a, b) => lead[a]! - lead[b]! || mine[a]! - mine[b]! || a - b).filter((r) => lead[r]! < last);
     const area = new Float64Array(steps.length), score = new Float64Array(steps.length);
     let size = 0, cost = 0;
     steps.forEach((r, i) => {
@@ -153,7 +154,9 @@ function grown(m: PickInner, t: number, outs: readonly number[], base: Uint8Arra
     for (const r of steps.subarray(0, end)) side[r] = 1;
     settle(net, side, inside, [from], to);
   } else for (const r of order) side[r] = 1;
-  const on = evened(m, Uint8Array.from(base, (v, i) => (v && side[patch[i]!] ? 1 : 0)), sizes.evenMm, base), list = listed(on), { areaMm2, cost } = factsOf(m, list, on);
+  const rough = new Uint8Array(base.length);
+  for (let i = 0; i < rough.length; i++) if (base[i] && side[patch[i]!]) rough[i] = 1;
+  const smooth = evened(m, rough, sizes.evenMm, base), on = smooth[t] ? smooth : rough, list = listed(on), { areaMm2, cost } = factsOf(m, list, on);
   return { on, areaMm2, clear: clearness(areaMm2, cost, unit) };
 }
 
@@ -219,12 +222,14 @@ function stretched(m: PickInner, chosen: readonly Piece[], t: number, outs: read
   if (outs.some((o) => side[patch[o]!])) return null;
   for (let r = 0; r < net.count; r++) if (!mine.has(r) && from[r]! <= 1.5 * reach && !taken(r)) free.add(r);
   settle(net, side, new Uint8Array(net.count).fill(1), [...mine, ...way], outs.map((o) => patch[o]!), free);
-  const wide = evened(m, Uint8Array.from(on, (v, i) => (v || side[patch[i]!] ? 1 : 0)), sizes.evenMm, on);
+  const rough = on.slice();
+  for (let i = 0; i < rough.length; i++) if (side[patch[i]!]) rough[i] = 1;
+  const wide = evened(m, rough, sizes.evenMm, on);
   return { list: listed(wide), thing: piece.thing };
 }
 
 /** The pieces as areas. Those that touch are one, without a gap between them; what no point to add lies on goes, and what lies in it comes along. */
-function areasOf(m: PickInner, pieces: readonly (Piece | PickReason)[], adds: readonly number[], outs: readonly number[]): PickedArea[] {
+function areasOf(m: PickInner, pieces: readonly (Piece | PickReason)[], adds: readonly number[], outs: readonly number[], light: boolean): PickedArea[] {
   const { things, raw, tree: { neighbours: near }, sizes } = m, n = m.at.length, owner = new Int32Array(n).fill(-1), all: { piece: Piece; points: number[] }[] = [];
   // Each piece once, however many points brought it.
   pieces.forEach((piece, i) => {
@@ -254,7 +259,7 @@ function areasOf(m: PickInner, pieces: readonly (Piece | PickReason)[], adds: re
     const seen = new Uint8Array(n);
     return mine.flatMap(({ points }) => points).flatMap((t) => {
       if (seen[t] || !on[t]) return [];
-      const one = pieceOf(m, on, t, outs), list = listed(one), area = pickedOf(m, list);
+      const one = pieceOf(m, on, t, outs), list = listed(one), area = pickedOf(m, list, !light);
       for (const q of list) seen[q] = 1;
       // It is still the thing that nearly all of it is.
       const as = mine.map(({ piece }) => things[piece.thing]).find((q) => q && Math.abs(q.areaMm2 - area.areaMm2) < 0.1 * area.areaMm2);
