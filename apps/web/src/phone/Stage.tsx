@@ -166,7 +166,12 @@ export function WordsStage({ n, words, chosen, choose }: { n: StampNode; words: 
         setDrag({ key: w.key, from: p, by: [0, 0] });
       }}
       onPointerMove={(e) => { const p = drag && at(e); if (p) setDrag({ ...drag, by: [p[0] - drag.from[0], p[1] - drag.from[1]] }); }}
-      onPointerUp={() => { const w = words.find((x) => x.key === drag?.key); if (w && drag && Math.hypot(...drag.by) > 0.3) movePieces(n.id, w.ids, ...drag.by); setDrag(null); }}
+      onPointerUp={(e) => {
+        // Where the finger was lifted, not where it was last drawn: a quick one is ahead of the page.
+        const w = words.find((x) => x.key === drag?.key), p = drag && at(e), by: [number, number] | null = drag && (p ? [p[0] - drag.from[0], p[1] - drag.from[1]] : drag.by);
+        if (w && by && Math.hypot(...by) > 0.3) movePieces(n.id, w.ids, ...by);
+        setDrag(null);
+      }}
       onPointerCancel={() => setDrag(null)}>
       <CookiePicture art={n.artwork.detail} outline={outline ?? []} label={`${n.name} from above`} testId="phone-cookie">
         {words.map((w) => { const by = drag?.key === w.key ? drag.by : [0, 0]; return <rect key={w.key} className={`phone-word${w.key === chosen ? ' on' : ''}`} rx={1.5} x={w.box.min[0] - 1.5 + by[0]!} y={-w.box.max[1] - 1.5 - by[1]!} width={w.box.max[0] - w.box.min[0] + 3} height={w.box.max[1] - w.box.min[1] + 3} strokeWidth={all ? (all.x1 - all.x0) / 140 : 0.5} />; })}

@@ -151,7 +151,11 @@ export function Phone({ computer }: { computer: () => void }) {
       {make && <MainButton ready={!fresh && !work.busy && there} waiting={work.busy} onPress={() => go('save')} testId="phone-next">Next: save</MainButton>}
       {step === 'save' && !saving.file && <MainButton ready={ready && !saving.busy} waiting={(work.busy || !current) && !saving.busy} onPress={() => saving.run('print')} testId="phone-save">{saving.busy ? 'Making your file…' : 'Save for printing'}</MainButton>}
     </div>
-    {home && <HomeScreen onClose={() => setHome(false)} />}
+    {home && <HomeScreen onClose={() => {
+      setHome(false);
+      // Safari does not focus a button that is tapped, so the dialog has nothing to go back to.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.phone-menu')?.focus());
+    }} />}
     <ContextMenu /><Toasts /><RecoveryDialog device="phone" />
   </div></div>;
 }
