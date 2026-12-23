@@ -27,4 +27,4 @@ The shell of a private figure, sliced alone by Bambu Studio on the command line 
 
 - Read in its layers: every neck and the first layer print, nothing of the brace starts in the air, and both pins lie over their shelves along their whole length. Counted on 60° from upright as rough and 70° as failing. On finished skin above the lowest 10 mm the longest piece of outer line with nothing below it is 2.5 mm with a loose end and 3.7 mm held at both ends.
 - What is left: the lowest 5 mm of the rim hang at every lean, as the rim is round; two low walls carry only a narrow line there.
-- Two parts of a second figure that could fall over get no brace: their hidden faces have no four flat places above one another for its necks.
+- Two parts of a second figure that could fall over were tried with a brace outside the app, lying in four ways and from every side that has a hidden face: none was found. In most directions their hidden faces have too few places for its necks; in the others that got further, too few necks were left or they would not hold the part. The app goes on saying to leave the slicer's supports on for them.
