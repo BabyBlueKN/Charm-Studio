@@ -87,15 +87,14 @@ export class SeeInside {
   /** The handle: a white ball a little past the end of the connector, as large on the screen however near the view is. */
   private makeKnob(): THREE.Group {
     const H = SEE_INSIDE.focus.handle, g = new THREE.Group(), ball = new THREE.SphereGeometry(1, 24, 16), basic = (colour: string) => new THREE.MeshBasicMaterial({ color: colour, transparent: true, depthTest: false, depthWrite: false });
-    const stem = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), overlayLine(H.outline)), dark = new THREE.Mesh(ball, basic(H.outline)), light = new THREE.Mesh(ball, basic(H.colour));
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8), basic(H.outline)), dark = new THREE.Mesh(ball, basic(H.outline)), light = new THREE.Mesh(ball, basic(H.colour));
     [stem, dark, light].forEach((o, i) => { o.renderOrder = SEE_INSIDE.focus.order + 8 + i; o.frustumCulled = false; });
-    dark.onBeforeRender = light.onBeforeRender = (renderer, _, camera) => {
+    stem.onBeforeRender = dark.onBeforeRender = light.onBeforeRender = (renderer, _, camera) => {
       const at = this.handleAt(camera, renderer.domElement.clientHeight);
       if (!at) return;
       for (const [o, px] of [[dark, H.px + 2], [light, H.px]] as const) { o.matrixWorld.makeScale(1, 1, 1).scale(new THREE.Vector3().setScalar(px * at.perPx)).setPosition(at.at); }
-      const line = stem.geometry.getAttribute('position') as THREE.BufferAttribute;
-      line.setXYZ(0, ...this.knobFrom.toArray()); line.setXYZ(1, ...at.at.toArray());
-      line.needsUpdate = true;
+      const long = at.at.clone().sub(this.knobFrom), length = long.length();
+      stem.matrixWorld.compose(this.knobFrom.clone().addScaledVector(long, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), long.normalize()), new THREE.Vector3(at.perPx, length, at.perPx));
     };
     g.add(stem, dark, light);
     g.visible = false;

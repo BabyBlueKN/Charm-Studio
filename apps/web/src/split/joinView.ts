@@ -74,8 +74,16 @@ let asked = 0;
 async function showMade(of: string): Promise<void> {
   const s = get(), joint = jointOf(s, of), joined = s.joined, mine = ++asked;
   if (!joint?.made || !joined) return;
-  const cut = await cutOf(of).catch(() => null), here = <T extends { between: [string, string] }>(list: readonly T[]): T[] => list.filter((x) => jointKey(...x.between) === of);
-  if (mine !== asked || get().joined !== joined || get().pegPick !== of) return;
+  const soon = cutOf(of).catch(() => null), first = await Promise.race([soon, new Promise<undefined>((r) => setTimeout(r, 100))]), still = (): boolean => mine === asked && get().joined === joined && get().pegPick === of;
+  // The connector at once; its cut face, which takes longer on a large figure, when it is there.
+  if (still()) drawMade(of, joint, joined, first ?? null);
+  if (first !== undefined) return;
+  const cut = await soon;
+  if (still()) drawMade(of, joint, joined, cut);
+}
+function drawMade(of: string, joint: Joined['joints'][number], joined: Joined, cut: Cut | null): void {
+  if (!joint.made) return;
+  const s = get(), here = <T extends { between: [string, string] }>(list: readonly T[]): T[] => list.filter((x) => jointKey(...x.between) === of);
   const { between, made: { ask, way, reach }, why } = joint, near = [...between], magnets = here(joined.magnets), seat = why === 'seated' ? near.find((k) => joined.now.parts.find((p) => p.key === k)?.clean?.connectors.length) ?? near[0]! : null, plain = seat === null || magnets.some((m) => m.hold);
   const shapes = [
     ...(plain ? facesOf(cut) : (cut?.faces ?? []).map((f, i) => { const k = i ? cut!.into! : cut!.on; return shapeOf(k === seat ? 'plug' : 'hole', [k], f); })),
