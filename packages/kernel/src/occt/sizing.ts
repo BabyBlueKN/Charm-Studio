@@ -69,7 +69,7 @@ function trialOf(outline: Region[], handle: boolean | HandleMount, profile?: { h
   const flare = draftProfile(settings.detailMm, settings.draftDeg, settings.filletMm, 0.02).at(-1)!.s;
   // The heart's points crowd at its notch, a few ten-thousandths of a millimetre apart. Moving an edge
   // like that inwards leaves steps of hundredths beside the notch, seen as a small tangle at the rim's foot.
-  const edge = simplify(outline, 0.002);
+  const edge = simplify(outline, 0.005);
   const rim = offset(edge, -studioDefaults.borderInsetMm, 0.01);
   const detail = difference(rim, offset(rim, -studioDefaults.borderWidthMm, 0.01));
   const artwork = { detail, silhouette: offset(edge, -flare, 0.01) };
