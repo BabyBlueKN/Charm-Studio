@@ -12,7 +12,8 @@ export const SHAPES_FILE_FORMAT = 'charm-studio-shapes';
 export const SHAPES_FILE_VERSION = 1;
 export const SHAPES_FILE_MAX_BYTES = 128 * 1024 * 1024;
 
-export const shapesFileName = (now: Date): string => `my-cookie-shapes-${now.toISOString().slice(0, 10)}.json`;
+/** With the day it is where the person is. */
+export const shapesFileName = (now: Date): string => `my-cookie-shapes-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
 
 /** A name as it is kept: one line, no more than fits; empty when nothing is left. */
 export const cleanName = (name: string): string => name.replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, SHAPE_NAME_MAX).replace(/[\uD800-\uDBFF]$/, '').trim();
