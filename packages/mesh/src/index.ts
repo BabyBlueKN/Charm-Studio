@@ -58,3 +58,4 @@ export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING,
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { shellLook, shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
+export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
