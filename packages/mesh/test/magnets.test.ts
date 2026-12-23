@@ -313,6 +313,19 @@ describe('magnet pockets', () => {
     expect(magnetHold(five, 100, 1.17) / ((3 * 4e-7 * Math.PI * m * m) / (2 * Math.PI * d ** 4))).toBeCloseTo(1, 1);
   });
 
+  it('adds no peg to a small joint because the parts beside it are held by magnets and not by pegs', () => {
+    // A block cut level, its top cut in two: each half stands on the low part, and they meet in 200 mm² above it.
+    const [low, top] = block(44, 20), upper = cutAtPlane(engine, top!, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p) => { const m = p.mesh as Local; return { ...m, source: m.source.map((s) => (s < 0 ? -1 : top!.source[s]!)) }; });
+    const given = [low!, ...upper], whys = (joints: { parts: [number, number]; why: string | null; pegs: unknown[] }[]): string => joints.map((j) => `${[...j.parts].sort().join('')} ${j.pegs.length || j.why}`).sort().join(', ');
+    expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }).joints)).toBe('01 1, 02 1, 12 held');
+    const { joints, magnets } = connectParts(engine, given, { ...pegs, heldMm2: 500 }, sizes, (a) => (a === 0 ? { magnet: five } : undefined));
+    expect(magnets.map((m) => m.hold)).toEqual(['two', 'two']);
+    expect(whys(joints)).toBe('01 off, 02 off, 12 held');
+    // Held by something else than a peg, said by hand; and nothing said is as before.
+    expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }, [], { joints: (a, b) => (a + b < 3 ? { mode: 'off' } : undefined) }).joints)).toBe('01 off, 02 off, 12 1');
+    expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }, [], { joints: (a, b) => (a + b < 3 ? { mode: 'off' } : undefined), held: [[0, 1], [2, 0]] }).joints)).toBe('01 off, 02 off, 12 held');
+  });
+
   it('makes a test piece with a pocket for each room, marked with dots', () => {
     for (const magnet of [five, { diameterMm: 10, thickMm: 3 }, { diameterMm: 3, thickMm: 1 }]) {
       const piece = magnetTestPiece(engine, magnet, sizes.testRoomsMm, sizes), solid = solidOf(piece), box = solid.boundingBox();

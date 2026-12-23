@@ -1047,6 +1047,8 @@ export const magnetDefaults = {
    * pages), makers advise a pocket 0.2 to 0.3 mm wider than the magnet (MakerWorld guides): this is 0.2 mm wider.
    */
   roomMm: 0.1,
+  /** What it can be set to in the Splitter. */
+  roomRangeMm: [0, 0.4],
   /** The rooms of the test piece, on each side. */
   testRoomsMm: [0, 0.05, 0.1, 0.15, 0.2],
   /** Depth for the glue under the magnet. */
@@ -1063,6 +1065,13 @@ export const magnetDefaults = {
   flatMm: 0.2,
   /** Cut faces this near each other still meet: the room a cut leaves under a part (`splitterDefaults.pegs.endGapMm`) and a little more. */
   nearMm: 0.45,
+  /**
+   * For the check before printing. A pocket that opens downward, as in a part that stands on its cut face, has a level roof, printed in
+   * the air from edge to edge: wider than `mostMm` it may sag. `levelDeg`: a roof within this of level counts. (Bambu Studio 2 with
+   * tree supports on, sliced here 2026-12-22: it fills such a pocket with a little support from 5 mm magnets on, none for 3 mm, and none
+   * in pockets that open sideways. So the steps on the assembly sheet say to take it out.)
+   */
+  roof: { mostMm: printCheckDefaults.bridgeWarnMm, levelDeg: 30 },
   /** The peg beside a single magnet that keeps the parts from turning: the widest that fits, and how deep it goes into each part. */
   peg: { widthsMm: [5, 4, 3], depthMm: 4 },
   /**
@@ -1073,13 +1082,17 @@ export const magnetDefaults = {
   remanenceT: 1.17,
   sideways: 0.15,
   colour: '#8d99a6',
+  /** The pen mark on a magnet in the pictures, and how much of the magnet it covers. */
+  mark: { colour: '#d3202a', share: 0.35 },
   /**
-   * Shown wherever magnets are, always. The first three sentences and the last say in short what the US Consumer Product Safety
-   * Commission says on the page named here (read 2026-12-22); that they are not for things for young children is our own rule.
+   * Shown wherever magnets are, always: `short` where they are chosen or saved, all of it with the list of what to buy and on the assembly
+   * sheet. That swallowed magnets can kill, what they do inside, and to get help at once is what the US Consumer Product Safety Commission
+   * says on the page named here (read 2026-12-22). That they are not for children's things at all is our own rule.
    */
   warning: {
     title: 'Magnets are dangerous if swallowed',
-    text: 'Keep small magnets away from children. If two or more are swallowed, they pull together inside the body and can badly hurt the stomach and intestines. Do not use them in anything for a baby or a young child: glue can let go. If a magnet may have been swallowed, get medical help at once.',
+    short: 'Not for children: swallowed magnets can kill.',
+    text: 'Magnets, and small parts with magnets in them, are not for children: glue can let go. Swallowed magnets can kill. Two or more pull together inside the body and can badly hurt the stomach and intestines. If a magnet may have been swallowed, get medical help at once.',
     source: 'US Consumer Product Safety Commission, Magnets',
     url: 'https://www.cpsc.gov/Safety-Education/Safety-Education-Centers/Magnets',
   },

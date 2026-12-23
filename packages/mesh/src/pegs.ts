@@ -76,8 +76,11 @@ export interface PegOverride { mode?: 'off' | 'on'; shape?: PegShape; widthMm?: 
  * peg would go in another way than the plug, and lock both. 1: none of these, the pegs of before.
  */
 export const PEG_LAYOUT = 4;
-/** `layout`: as `PEG_LAYOUT`, the newest when missing. */
-export interface PegOptions { shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number }
+/**
+ * `layout`: as `PEG_LAYOUT`, the newest when missing. `held`: pairs of parts that something else than a peg holds, as magnets do. A small
+ * joint beside them needs no peg for that, as if they were pegged; they lock nothing.
+ */
+export interface PegOptions { shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[] }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
@@ -201,8 +204,11 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       m.delete();
       return v;
     };
-    const holes = parts.map((): { peg: Peg; solid: Manifold }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i);
-    const join = (a: number, b: number): void => { const from = group[b]!, to = group[a]!; group.forEach((g, i) => { if (g === from) group[i] = to; }); };
+    const holes = parts.map((): { peg: Peg; solid: Manifold }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i), tied = [...group];
+    const unite = (all: number[], a: number, b: number): void => { const from = all[b]!, to = all[a]!; all.forEach((g, i) => { if (g === from) all[i] = to; }); };
+    // `group`: joined by pegs. `tied`: that, and what else holds parts together.
+    const join = (a: number, b: number): void => { unite(group, a, b); unite(tied, a, b); };
+    for (const [a, b] of options.held ?? []) unite(tied, a, b);
     const done = new Map(order.map((contact): [Contact, PegJoint] => [contact, ((): PegJoint => {
       const { parts: [a, b], faces, area } = contact, top = faces[0]!, joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
@@ -214,9 +220,9 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
         return { ...joint, why: 'seated' };
       }
       // A part on its own plug, and a third part joined to the same one: they are held already, however large the face between them.
-      if (!forced && group[a] === group[b] && (sits.has(a) || sits.has(b))) return { ...joint, why: 'held' };
+      if (!forced && tied[a] === tied[b] && (sits.has(a) || sits.has(b))) return { ...joint, why: 'held' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
-      if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
+      if (!forced && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
       if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };

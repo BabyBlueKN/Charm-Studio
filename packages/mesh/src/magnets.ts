@@ -12,6 +12,8 @@ import { volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
+/** How pockets are laid out, by number, kept with a model so that its pockets are made again the same. 1 (2026-12-22): the first. */
+export const MAGNET_LAYOUT = 1;
 export interface Magnet { diameterMm: number; thickMm: number }
 export interface MagnetSizes {
   common: readonly Magnet[];
@@ -537,7 +539,7 @@ export function connectParts(engine: Engine, parts: readonly Local[], pegs: PegS
     const j = of(made.joints, a, b);
     return j?.pairs.length ? j.peg ?? { mode: 'off' } : options.joints?.(a, b);
   };
-  const done = pegParts(engine, made.parts, pegs, seated, { ...options, joints: over });
+  const done = pegParts(engine, made.parts, pegs, seated, { ...options, joints: over, held: [...(options.held ?? []), ...made.joints.filter((j) => j.pairs.length).map((j) => j.parts)] });
   return {
     ...done,
     // The peg has its own checks: one that would lock the parts, or finds no room after all, is not made.
@@ -562,6 +564,7 @@ export function magnetsToBuy(joints: readonly MagnetJoint[]): { magnet: Magnet; 
 }
 /** How to know which way round each magnet goes, without a compass. `Pocket.mark` says for each pocket whether the mark is seen. */
 export const MAGNET_MARKING: readonly string[] = [
+  'Look into every pocket first and take out what the printer may have put there for support: the magnet has to go all the way in.',
   'Let all magnets of one size snap together into one stack.',
   'Mark the top of the stack with a pen, take that magnet off, and mark the next one, always on the same side.',
   'Put each magnet in dry first, with its mark as the picture says: seen, or hidden in the pocket. Hold the parts together: they must pull, not push.',
