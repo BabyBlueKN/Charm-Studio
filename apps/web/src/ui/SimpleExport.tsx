@@ -28,7 +28,7 @@ import { printerShape } from './printerChoice';
 const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', lockPart: 'Lock part', text: 'Text', group: 'Group' };
 
 /** How a handle goes on the stamps in this file, and whether the file has handles. */
-function glueStep(p: Project): { glue?: 'in' | 'on' | 'both'; handles: boolean } {
+export function glueStep(p: Project): { glue?: 'in' | 'on' | 'both'; handles: boolean } {
   const nodes = Object.values(p.nodes).filter((n) => n.visible);
   const kinds = nodes.flatMap((n) => (n.kind === 'handle' ? [n.settings.standard] : n.kind === 'stamp' ? [handleRevision(n.settings.recess.enabled, n.settings.standard)] : [])).filter(isGluedMount);
   return { handles: nodes.some((n) => n.kind === 'handle'), ...(kinds.length ? { glue: kinds.every((k) => k === flatHandle.revision) ? 'on' as const : kinds.includes(flatHandle.revision) ? 'both' as const : 'in' as const } : {}) };

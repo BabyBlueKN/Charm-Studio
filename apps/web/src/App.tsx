@@ -44,7 +44,7 @@ import { CookieStudio } from './ui/CookieStudio';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
-import { Phone, usePhone } from './phone/Phone';
+import { Phone, ToPhone, usePhone } from './phone/Phone';
 
 // Button-based radio groups need the same arrow keys as native radio inputs.
 // Handle these before a dialog or a modelling shortcut can consume the key.
@@ -161,8 +161,8 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  const computer = usePhone();
-  if (computer) return <Phone computer={computer} />;
+  const layout = usePhone();
+  if (layout.phone) return <Phone computer={() => layout.choose('computer')} />;
 
   return (
     <div
@@ -204,6 +204,7 @@ export function App() {
       {handles && !page && <HandlesStart />}
       <FloatingChat hidden={page || sketch || handles} />
       <StatusBar />
+      {layout.small && <ToPhone onPress={() => layout.choose('phone')} />}
       <Toasts />
       <ContextMenu />
       <ShortcutsPanel />

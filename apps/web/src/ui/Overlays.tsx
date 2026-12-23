@@ -46,7 +46,7 @@ export function Toasts() {
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
-export function RecoveryDialog() {
+export function RecoveryDialog({ device = 'computer' }: { device?: 'computer' | 'phone' }) {
   const r = useApp((s) => s.recovery);
   if (!r) return null;
   return (
@@ -56,7 +56,7 @@ export function RecoveryDialog() {
           <h2 id="rec-title"><History size={18} /> Bring back your design?</h2>
         </div>
         <div className="recover-text" id="rec-text">
-          <p>Charm Studio closed before you saved <strong>{r.name}</strong>. We kept a copy on this computer from {when(r.savedAt)}.</p>
+          <p>Charm Studio closed before you saved <strong>{r.name}</strong>. We kept a copy on this {device} from {when(r.savedAt)}.</p>
           <p className="hint">If you delete the copy, it cannot be brought back.</p>
         </div>
         <div className="modal-actions finish-actions">
