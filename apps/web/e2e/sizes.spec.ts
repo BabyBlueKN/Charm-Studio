@@ -151,3 +151,22 @@ test('a ready shape from all tools, in inches', async ({ page }) => {
   expect(all.filter((p) => p.kind === 'stamp').map((p) => Math.round(p.longest)).sort()).toEqual([50, 65, 80]);
   await settled(page);
 });
+
+test('the AI button steps aside for the bar over a chosen stamp, at every width', async ({ page }) => {
+  await open(page);
+  await go(page, 'studio');
+  await page.getByTestId('studio-shape-heart').click();
+  await page.getByTestId('studio-create').click({ timeout: 30_000 });
+  await expect.poll(async () => (await parts(page)).length).toBe(2);
+  const stamp = (await parts(page)).find((p) => p.kind === 'stamp')!;
+  await page.evaluate((id) => (window as unknown as { __charmStudio: Cs }).__charmStudio.actions.setSelection([id]), stamp.id);
+  await expect(page.getByTestId('set-more-sizes')).toBeVisible();
+  for (const width of [1440, 1100, 1024, 960, 900]) {
+    await page.setViewportSize({ width, height: 768 });
+    // Both are where they are drawn, not under each other.
+    await expect.poll(() => page.evaluate(() => {
+      const [a, b] = ['.picture-bar', '.chat-bubble'].map((s) => document.querySelector(s)!.getBoundingClientRect());
+      return a!.width > 0 && b!.width > 0 && !(a!.left < b!.right && b!.left < a!.right && a!.top < b!.bottom && b!.top < a!.bottom);
+    }), { message: `apart at ${width} px`, timeout: 10_000 }).toBe(true);
+  }
+});

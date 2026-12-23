@@ -14,7 +14,7 @@ import { decoratePhoto, type PrintLayers } from './photoSurface';
 import { buildCookie } from './cookieMesh';
 import { defaultDetail, type DetailFlags, type DetailKey } from './detail';
 import { dimensionLines } from './dimensions';
-import { meshFace, vertexFaces, type MeshFace } from './meshFace';
+import { faceIndices, meshFace, vertexFaces, type MeshFace } from './meshFace';
 
 // BVH-accelerated picking for large meshes.
 (THREE.BufferGeometry.prototype as unknown as { computeBoundsTree: typeof computeBoundsTree }).computeBoundsTree = computeBoundsTree;
@@ -902,9 +902,10 @@ export class Viewport {
 
   /**
    * Outlines of the artwork pieces selected in the 2D view, drawn over the model (world-space
-   * closed loops; null or empty clears them). A view aid only.
+   * closed loops; null or empty clears them), or of the chosen side of a part, which `fill` (world
+   * triangles, see `faceTriangles`) also tints. A view aid only.
    */
-  setHighlight(loops: readonly (readonly Vec3[])[] | null, hover = false): void {
+  setHighlight(loops: readonly (readonly Vec3[])[] | null, hover = false, fill?: Float32Array | null): void {
     const key = hover ? 'hoverObj' : 'highlightObj';
     if (this[key]) {
       this.overlays.remove(this[key]);
@@ -923,8 +924,17 @@ export class Viewport {
       const line = new THREE.LineSegments(g, overlayMaterial(new THREE.LineBasicMaterial({ color: hover ? '#009eca' : '#ff8a00' })));
       line.renderOrder = 12;
       line.name = hover ? 'piece-hover' : 'piece-highlight';
-      this[key] = line;
-      this.overlays.add(line);
+      let shown: THREE.Object3D = line;
+      if (fill?.length) {
+        const tint = new THREE.BufferGeometry();
+        tint.setAttribute('position', new THREE.BufferAttribute(fill, 3));
+        // Hidden behind other parts like the side itself, and drawn just in front of it.
+        const mesh = new THREE.Mesh(tint, new THREE.MeshBasicMaterial({ color: '#ff8a00', transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        mesh.name = 'face-highlight';
+        shown = new THREE.Group().add(mesh, line);
+      }
+      this[key] = shown;
+      this.overlays.add(shown);
     }
     this.requestRender();
   }
@@ -1639,6 +1649,16 @@ export class Viewport {
     const out: PickedFace = { key, planar: f.planar, normal: [n.x, n.y, n.z], middle: w(f.middle), loops: f.loops.map((l) => l.map(w)) };
     if (this.faceCache.size > 64) this.faceCache.clear();
     this.faceCache.set(key, out);
+    return out;
+  }
+
+  /** The triangles (flat world xyz list) of the face under a pick, for `setHighlight`. Display mesh only. */
+  faceTriangles(hit: PickHit): Float32Array | null {
+    const e = this.entries.get(hit.id);
+    if (!e || hit.vertex === undefined) return null;
+    const v = new THREE.Vector3();
+    const own = faceIndices(e.item.mesh, hit.vertex), out = new Float32Array(own.length * 3);
+    own.forEach((k, i) => v.fromArray(e.item.mesh.positions, k * 3).applyMatrix4(e.group.matrix).toArray(out, i * 3));
     return out;
   }
 

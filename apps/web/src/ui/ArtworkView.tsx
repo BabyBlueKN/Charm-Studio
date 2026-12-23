@@ -24,7 +24,7 @@ import type { CookieShape, CutLine } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHeight, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
+import { editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
 import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type WaitingCuts } from '../state/design';
 import { pushedPieces } from '../state/designOps';
 import { entityFeatures } from '../state/artSnap';
@@ -43,7 +43,6 @@ import { ART_LIBRARY_MIME } from '../state/cookieLibrary';
 import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCutPoint, startLineCut } from '../state/lineCut';
 
 const rightClick = rightClickTracker();
-import { NumberField } from './NumberField';
 import { SnapSettings } from './SnapSettings';
 import { rulerScale } from './rulerScale';
 import { Rulers, RULER_BOTTOM_PX, RULER_LEFT_PX, rulersFit } from './Rulers';
@@ -730,7 +729,6 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           ? null
           : selBox;
   const frame = v && liveBox ? { a: toPx([liveBox.min[0], liveBox.max[1]]), b: toPx([liveBox.max[0], liveBox.min[1]]) } : null;
-  const heightOf = d ? new Map(d.treatments.map((t) => [t.id, t.heightMm])) : null;
   const first = d && picked.length ? d.entities.find((e) => e.id === picked[0]) : undefined;
   const anyHoles = !!d && picked.some((id) => {
     const e = d.entities.find((x) => x.id === id);
@@ -933,7 +931,6 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             </>
           ) : (
             <>
-            <NumberField label="Raised height" value={heightOf!.get(first.treatmentId) ?? 0} min={0.1} step={0.1} disabled={locked} testId="artwork-height" onCommit={(h) => void setPiecesHeight(stamp.id, picked, h)} />
             <button type="button" className="icon-btn" disabled={locked} title={tip('Copy', 'duplicate')} aria-label="Copy" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
             {anyHoles && <button type="button" className="icon-btn" disabled={locked} title="Fill its holes (make it solid)" aria-label="Make solid" data-testid="artwork-solid" onClick={() => solidPieces(stamp.id, picked)}><CircleDot size={15} /></button>}
             <button type="button" className="icon-btn" disabled={locked} title={allHidden ? 'Build these pieces again' : 'Leave these pieces out of the stamp (kept in the design)'} aria-label={allHidden ? 'Build pieces' : 'Leave pieces out'} data-testid="artwork-hide" onClick={() => setPiecesHidden(stamp.id, picked, !allHidden)}>

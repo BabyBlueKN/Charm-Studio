@@ -15,6 +15,7 @@ import { keyOverrides } from '../state/keyBindings';
 import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
 import { chooseGizmo } from '../state/split';
+import { clearFace } from '../state/face';
 import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
 import { useUiMode } from '../state/uiMode';
 
@@ -119,7 +120,8 @@ function run({ id, shift }: Resolved): boolean {
     selectAll: () => A.selectAll(),
     cancel: () => {
       if (useApp.getState().tool !== 'select') useApp.setState({ tool: 'select' });
-      else A.setSelection([]);
+      // First the side, then the part it is on.
+      else if (!clearFace()) A.setSelection([]);
       useApp.setState({ detailOpen: false });
     },
     move: () => chooseGizmo('translate'),
