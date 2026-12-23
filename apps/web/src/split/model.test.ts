@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { joinColours, leaveColour, plannedWays, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, workerForTest, type ModelPart } from './model';
+import { cutPlan, joinColours, leaveColour, plannedWays, planWhy, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, workerForTest, type ModelPart, type PlanItem } from './model';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
 const data = (key: string): PartData => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], picture: {} as PartData['picture'] });
@@ -62,6 +62,52 @@ describe('a split by colour, as reviewed, when a colour cannot be cut out', () =
     expect(said).toContain('The green part could not be cut out');
     expect(said).toContain('The part of small things of several colours could not be cut out');
     expect(said).not.toContain('One colour');
+  });
+});
+
+describe('a shell whose seam lies where its rim is widest (CX-42)', () => {
+  const flat = { normal: [0, 0, -1] as [number, number, number], point: [0, 0, 0] as [number, number, number] }, widest: [number, number, number][] = [[1, 0, 0]], groove: [number, number, number][] = [[2, 0, 0]];
+  const item = { name: 'Shell', kind: 'colour', chosen: true, on: true, connector: 'auto', object: 'shell', plane: flat, seam: 'edge', edge: { loop: widest, way: [0, 0, 1], offMm: 0, flat, rim: true, marks: { beforeMm2: 692, afterMm2: 45 }, groove: { loop: groove, way: [0, 0, 1], offMm: 1 } }, why: 'natural', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, rgb: [0, 0, 0], suggested: 'peg' } as unknown as PlanItem;
+  /** Cuts the plan of that shell alone, with a worker that refuses these lines: what was tried, and what was said and kept. */
+  async function cut(refused: [number, number, number][][]) {
+    const tried: string[] = [], two = (key: string) => [data(`${key}.1`), data(`${key}.2`)].map((p, i) => ({ ...p, side: i ? 1 : -1 }));
+    workerForTest({
+      locate: async (_: string, keys: string[]) => keys.at(-1)!,
+      loopCut: async (key: string, points: [number, number, number][]) => {
+        tried.push(points === widest ? 'widest' : 'groove');
+        if (refused.includes(points)) throw new Error('The cut cannot follow this loop.');
+        return { parts: two(key), places: [], at: null, movedMm: 0, piece: `${key}.2`, plane: flat, down: [0, 0, -1], floorMm2: 100, depthMm: 5, seamOffMm: 0 };
+      },
+      limbPlace: async () => ({ at: { centre: [0, 0, 0], areaMm2: 1, reachMm: 1 }, of: 1 }),
+      cut: async (key: string) => { tried.push('flat'); return { parts: two(key), places: [], at: null, movedMm: 0 }; },
+      rough: async () => ({ places: [], triangles: [], roughMm: [] }),
+      forget: async () => undefined,
+      prepare: async () => undefined,
+    } as never);
+    const whole: ModelPart = { key: '0', shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: 1 };
+    useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, choice: null, names: {}, hidden: [], now: { parts: [whole], cuts: [] }, past: [], future: [], selected: '0', plan: { part: '0', items: [item], shown: {}, edit: null, straight: false, smoothed: 0, after: null, most: 8, plate: { widthMm: 256, depthMm: 256, heightMm: 256 }, pegs: false } as never });
+    await cutPlan();
+    const steps = useModel.getState().now.cuts as unknown as { loop?: { points: unknown } }[];
+    return { tried, points: steps[0]?.loop?.points, said: toast.mock.calls.at(-1)![0] as string };
+  }
+  beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); toast.mockClear(); });
+  afterEach(() => { useModel.setState({ plan: null }); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('says in the plan what that saves on the surface that shows', () => {
+    expect(planWhy(item)).toMatch(/the seam on the line where the rim is widest.*support touches about 0\.5 cm² that shows; with the seam in the groove it would be 6\.9 cm²/);
+    const { marks: _, groove: __, ...edge } = item.edge!;
+    expect(planWhy({ ...item, edge })).toContain('the seam in the groove where it meets the body');
+  });
+  it('is cut there, or else in the groove, or else flat, and the kept cut has the line it was made along', async () => {
+    const first = await cut([]);
+    expect([first.tried, first.points]).toEqual([['widest'], widest]);
+    expect(first.said).not.toContain('groove');
+    const second = await cut([widest]);
+    expect([second.tried, second.points]).toEqual([['widest', 'groove'], groove]);
+    expect(second.said).toContain('Cut in the groove, as it does not come free on its widest line: Shell.');
+    const third = await cut([widest, groove]);
+    expect([third.tried, third.points]).toEqual([['widest', 'groove', 'flat'], undefined]);
+    expect(third.said).toContain('Cut flat, as it does not come free along its own edge: Shell.');
   });
 });
 

@@ -315,5 +315,11 @@ describe('The line of a planned cut, changed by dots (CX-45b)', () => {
     await keepPlanLine();
     // Also when it happens to lie flat: the cut goes on along the edge.
     expect(now().plan!.items[1]).toMatchObject({ seam: 'edge', edge: { rim: true, foot: edge.foot, way: edge.way, loop: [[1, 0, 0], [9, 0, 0], [3, 0, 0], [4, 0, 0]] } });
+    // A line on the widest part of a rim that was changed is the one the user drew: the line in the groove is no longer tried for it, and what it saved is not known.
+    await open(plan({ seam: 'edge', edge: { ...edge, marks: { beforeMm2: 690, afterMm2: 40 }, groove: { loop: [[7, 7, 7]], way: [0, 0, -1], offMm: 1 } } }));
+    dragTo(1, 9, true);
+    await keepPlanLine();
+    expect(now().plan!.items[1]!.edge!.loop).toHaveLength(4);
+    expect([now().plan!.items[1]!.edge!.marks, now().plan!.items[1]!.edge!.groove]).toEqual([undefined, undefined]);
   });
 });

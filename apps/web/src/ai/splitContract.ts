@@ -46,7 +46,7 @@ export const splitTools = [
       'cut (part, direction: side = left from right, front = front from back, flat = top from bottom; share: where, 0 to 1 from the left, the front or the bottom).',
       'smooth (at: points on ONE part, radiusMm, keepColours): levels bumps and scars left by a generator. Not for shape that should be there.',
       'mend (part, aroundMm, makeRoom): makes a part whole where something was cut off it. base (part, atMm, upToMm): a flat solid bottom, for feet under a dress; heights are suggested if left out.',
-      'hollow (part, on, wallMm, solidMm). pegs (on, gapMm). turn_for_printing (on): each part the way up that needs least support. leave_standing (part, on). name (part, name). show (part, on). undo, redo (one step; split_by_itself makes one for every cut).',
+      'hollow (part, on, wallMm, solidMm). pegs (on, gapMm). turn_for_printing (on): each part the way up where support leaves fewest marks that show, then with least support. leave_standing (part, on). name (part, name). show (part, on). undo, redo (one step; split_by_itself makes one for every cut).',
     ].join('\n'),
     inputSchema: object({
       step: { type: 'string', enum: STEPS }, part: text, at: { type: 'array', minItems: 1, maxItems: LIMITS.points, items: object({ picture: { type: 'integer' }, x: share, y: share }, ['picture', 'x', 'y']) }, object: { type: 'integer', minimum: 1 }, size: { type: 'integer', minimum: 1 },
