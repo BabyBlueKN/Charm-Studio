@@ -45,6 +45,8 @@ export interface PlanObject {
   settings: Settings;
   ranges: PlanRange[];
   note: string | null;
+  /** The part prints by the standard's own recipe for it, not by the plan's. */
+  recipe?: 'cutter' | 'handle';
   /** For this part alone, where several parts are one object (settings from a file). */
   partSettings?: Settings;
 }
@@ -179,14 +181,15 @@ function pickPresets(kind: StrategyKind, procs: ProcessPreset[], mp: MachinePres
 }
 
 /**
- * Layers for a Z range that start and end exactly on its boundaries, no thicker than `target`.
+ * Layers for a Z range that start and end exactly on its boundaries, no thicker than `target`, or a hair thicker where
+ * that would be thinner than the printer prints (`least`): 5 mm in 0.08 mm layers is 62 layers of 0.0806, not 63 of 0.0794.
  * The first range starts above the first layer.
  */
-function layersFor(minZ: number, maxZ: number, target: number, first: number): { h: number; n: number } {
+function layersFor(minZ: number, maxZ: number, target: number, first: number, least: number): { h: number; n: number } {
   const start = minZ < EPS ? first : minZ;
   const len = maxZ - start;
   if (len <= EPS) return { h: target, n: 0 };
-  const n = Math.max(1, Math.ceil(len / target - 1e-9));
+  const n = Math.max(1, Math.min(Math.ceil(len / target - 1e-9), Math.floor(len / least + 1e-9)));
   return { h: round9(len / n), n };
 }
 
@@ -316,12 +319,12 @@ export function planPrint(
     const ranges: PlanRange[] = [];
     for (const r of regions) {
       const target = r.cls === 'precision' ? precisionLayer : structuralLayer;
-      const { h, n } = layersFor(r.minZ, r.maxZ, target, first);
+      const { h, n } = layersFor(r.minZ, r.maxZ, target, first, mp.layerHeightMm.min);
       if (n === 0) continue;
       if (h < mp.layerHeightMm.min - EPS && ranges.length) {
         // Too thin for its own layers: join the range below.
         const prev = ranges[ranges.length - 1]!;
-        const j = layersFor(prev.minZ, r.maxZ, prev.layerHeightMm, first);
+        const j = layersFor(prev.minZ, r.maxZ, prev.layerHeightMm, first, mp.layerHeightMm.min);
         Object.assign(prev, { maxZ: round6(r.maxZ), layerHeightMm: j.h, layers: j.n });
         prev.settings.layer_height = String(j.h);
         continue;

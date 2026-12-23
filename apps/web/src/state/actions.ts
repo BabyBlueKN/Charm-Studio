@@ -488,14 +488,8 @@ export function commitGizmo(r: GizmoResult): void {
     }
     if (n.kind !== 'primitive') return toast('Change the size of this part in its drawing or its properties. The handles here only move and turn it.', 'warning');
     const def = primitiveDefs[n.primitive];
-    const size = def.size(n.params);
-    // Only the axes the user dragged are snapped; untouched dimensions are kept exactly.
-    const factors = r.scale.map((f, i) => {
-      if (Math.abs(Math.abs(f) - 1) < 1e-9) return 1;
-      const target = Math.abs(size[i]! * f);
-      const snapped = snapEnabled ? Math.max(snapMm, Math.round(target / snapMm) * snapMm) : target;
-      return snapped / size[i]!;
-    }) as Vec3;
+    // The drag has snapped the size already (state/partSnap); untouched dimensions are kept exactly.
+    const factors = r.scale.map((f) => (Math.abs(Math.abs(f) - 1) < 1e-9 ? 1 : Math.abs(f))) as Vec3;
     if (factors.every((f) => f === 1)) return;
     run('Resize', () => {
       commands.resize(docStore, id, factors);
@@ -506,6 +500,15 @@ export function commitGizmo(r: GizmoResult): void {
       }
     });
     return;
+  }
+  if (r.mode === 'translate') {
+    if (r.move.every((d) => d === 0)) return;
+    // A direction that was not dragged keeps its value as it was typed, and so does the turn.
+    const moves = ids.map((id) => {
+      const t = project().nodes[id]!.transform;
+      return { id, transform: { ...t, position: t.position.map((v, a) => (r.move[a] ? v + r.move[a]! : v)) as Vec3 } };
+    });
+    return run('Move', () => commands.setTransforms(docStore, moves, 'Move'));
   }
   const updates = ids.map((id) => {
     const world = worldMatrix(project(), id);
@@ -521,7 +524,7 @@ export function commitGizmo(r: GizmoResult): void {
     }
     return { id, transform: t };
   });
-  run(r.mode === 'rotate' ? 'Rotate' : 'Move', () => commands.setTransforms(docStore, updates, r.mode === 'rotate' ? 'Rotate' : 'Move'));
+  run('Rotate', () => commands.setTransforms(docStore, updates, 'Rotate'));
 }
 
 // ---------------------------------------------------------------- files

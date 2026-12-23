@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { featurePoints, gridPoint, outlineClearance, snapMove, snapScale, sortPoints, type Box, type SnapKinds, type SnapOptions, type SnapScene, type XY } from './snapping';
+import { featurePoints, gridPoint, NOTHING_HELD, outlineClearance, snapMove, snapPart, snapScale, snapSize, snapTurn, sortPoints, type Box, type Held, type PartBox, type PartOptions, type PartScene, type SnapKinds, type SnapOptions, type SnapScene, type XY, type XYZ } from './snapping';
 
 const box = (x0: number, y0: number, x1: number, y1: number): Box => ({ min: [x0, y0], max: [x1, y1] });
 const scene = (s: Partial<SnapScene> = {}): SnapScene => ({ boxes: [], frame: null, points: [], outline: [], ...s });
@@ -227,5 +227,224 @@ describe('snapScale', () => {
   it('lines the moving corner up with a path corner close to it', () => {
     const r = snapScale(b, [0, 0], 2.45, scene({ points: [[9.9, 5.02]] }), opts({ points: true }));
     expect([4 * r.k, 2 * r.k].some((v, i) => Math.abs(v - [9.9, 5.02][i]!) < 1e-12)).toBe(true);
+  });
+});
+
+describe('holding on', () => {
+  // Two left edges 0.6 apart, both in reach of the pointer between them (reach 0.5).
+  const s = scene({ boxes: [box(10, 50, 30, 52), box(10.6, 60, 40, 62)] });
+  const run = (xs: number[], held: Held = NOTHING_HELD) => xs.map((x) => {
+    const r = snapMove(box(0, 0, 4, 2), [], x, 0, s, opts({ edges: true }, { held }));
+    held = r.held ?? NOTHING_HELD;
+    return r.dx;
+  });
+
+  it('a hand shaking in the middle of two targets stays on the first', () => {
+    // The middle is 10.3. Without holding on, every other step would jump.
+    expect(run([10.1, 10.28, 10.32, 10.28, 10.33, 10.29])).toEqual([10, 10, 10, 10, 10, 10]);
+    expect([10.28, 10.32].map((x) => snapMove(box(0, 0, 4, 2), [], x, 0, s, opts({ edges: true })).dx)).toEqual([10, 10.6]);
+    // Clearly past the middle it goes over, and then stays there.
+    expect(run([10.1, 10.4, 10.28])).toEqual([10, 10.6, 10.6]);
+  });
+
+  it('at the end of the reach it does not come and go, and nothing is pulled further than the reach', () => {
+    // Caught within 0.375, kept up to 0.5.
+    expect(run([9.55, 9.64, 9.55, 9.51, 9.49, 9.51, 9.6])).toEqual([9.55, 10, 10, 10, 9.49, 9.51, 9.6]);
+  });
+
+  it('holds a point on a point and a resize too', () => {
+    const p = scene({ points: sortPoints([[10, 0], [10.6, 0]]) });
+    let held: Held = NOTHING_HELD;
+    const xs = [10.1, 10.32, 10.28].map((x) => {
+      const r = snapMove({ min: [x, 0], max: [x, 0] }, [], 0, 0, p, opts({ points: true }, { held }));
+      held = r.held ?? NOTHING_HELD;
+      return x + r.dx;
+    });
+    xs.forEach((x) => expect(x).toBeCloseTo(10, 12));
+    const first = snapScale(box(0, 0, 4, 2), [0, 0], 2.51, s, opts({ edges: true }, { held: NOTHING_HELD }));
+    expect(first.k).toBe(2.5);
+    expect(snapScale(box(0, 0, 4, 2), [0, 0], 2.58, s, opts({ edges: true }, { held: first.held })).k).toBe(2.5);
+    expect(snapScale(box(0, 0, 4, 2), [0, 0], 2.58, s, opts({ edges: true })).k).toBeCloseTo(2.65, 12);
+  });
+});
+
+// ---- the 3D view
+
+const part = (min: XYZ, max: XYZ): PartBox => ({ min, max });
+const PLATE = part([-128, -128, 0], [128, 128, 0]);
+const parts = (boxes: PartBox[], plates: PartBox[] = []): PartScene => ({ boxes, plates });
+const partOpts = (kinds: Partial<SnapKinds>, o: Partial<PartOptions> = {}): PartOptions => ({ kinds: { ...NONE, ...kinds }, gridMm: null, gridFrom: [0, 0, 0], axes: [true, true, false], toleranceMm: [0.5, 0.5, 0.5], gapMm: null, nearest: 16, ...o });
+/** 4 wide, 2 deep, 6 high, standing on the plate at the origin. */
+const BLOCK = part([0, 0, 0], [4, 2, 6]);
+
+describe('snapPart: edges and middles', () => {
+  const o = partOpts({ edges: true });
+  const other = part([20.3, 30.7, 0], [30.3, 40.7, 25]);
+
+  it('lines up edge with edge, middle with middle, and side against side', () => {
+    expect(snapPart(BLOCK, [20.1, 0, 0], parts([other]), o)).toMatchObject({ d: [20.3, 0, 0], guides: [20.3, null, null] });
+    // Middle of the other: 25.3; of the block: 2.
+    const m = snapPart(BLOCK, [23.6, 0, 0], parts([other]), o);
+    expect(m.d[0]).toBeCloseTo(23.3, 12);
+    expect(m.guides[0]).toBeCloseTo(25.3, 12);
+    // Its right side (4) against the left side of the other (20.3).
+    expect(snapPart(BLOCK, [16.1, 0, 0], parts([other]), o).d[0]).toBeCloseTo(16.3, 12);
+  });
+
+  it('lines up with the middle and the edges of the plate, the one it is over', () => {
+    expect(snapPart(BLOCK, [-2.3, -1.2, 0], parts([], [PLATE]), o).d).toEqual([-2, -1, 0]);
+    const second = part([172, -128, 0], [428, 128, 0]);
+    // Middle of the second plate: x = 300.
+    expect(snapPart(BLOCK, [298.3, 50, 0], parts([], [PLATE, second]), o)).toMatchObject({ d: [298, 50, 0], guides: [300, null, null] });
+    expect(snapPart(BLOCK, [123.8, 50, 0], parts([], [PLATE, second]), o).d[0]).toBe(124);
+  });
+
+  it('stands on top of a part, level with its top, or on the plate; never half sunk in it', () => {
+    const z = partOpts({ edges: true }, { axes: [false, false, true] });
+    expect(snapPart(BLOCK, [0, 0, 24.7], parts([other], [PLATE]), z)).toMatchObject({ d: [0, 0, 25], guides: [null, null, 25] });
+    expect(snapPart(BLOCK, [0, 0, 19.2], parts([other], [PLATE]), z).d[2]).toBe(19);
+    expect(snapPart(BLOCK, [0, 0, 0.3], parts([], [PLATE]), z).d[2]).toBe(0);
+    // Its middle (3) on the plate, or on the top of the other, is no place to be.
+    expect(snapPart(BLOCK, [0, 0, -2.9], parts([], [PLATE]), z).d[2]).toBe(-2.9);
+    expect(snapPart(BLOCK, [0, 0, 21.9], parts([other], [PLATE]), z).d[2]).toBe(21.9);
+  });
+
+  it('never moves in a direction that is not dragged, however near a target is', () => {
+    const near = part([10.1, 0.2, 0.1], [14.1, 2.2, 6.1]);
+    const all = { edges: true, points: true, spacing: true };
+    expect(snapPart(BLOCK, [9.9, 0, 0], parts([near], [PLATE]), partOpts(all, { axes: [true, false, false], gridMm: 1, gridFrom: [0, 0.4, 0.4] })).d).toEqual([10.1, 0, 0]);
+    expect(snapPart(BLOCK, [0, 0, 0.15], parts([near], [PLATE]), partOpts(all, { axes: [false, false, true] })).d.slice(0, 2)).toEqual([0, 0]);
+  });
+
+  it('has a reach of its own in each direction: as far as the screen shows it', () => {
+    // Zoomed out 0.5 mm per px and 6 px: 3 mm. Seen at a slant the same 6 px cover more.
+    const far = partOpts({ edges: true }, { toleranceMm: [3, 6, 0.1] });
+    // Right side 18.1 to 20.3 is 2.2, back 25.2 to 30.7 is 5.5: both in reach.
+    expect(snapPart(BLOCK, [14.1, 23.2, 0], parts([other]), far).d).toEqual([16.3, 28.7, 0].map((v) => expect.closeTo(v, 12)));
+    // Zoomed in to 0.02 mm per px the reach is 0.12 mm and the same drag stays free.
+    expect(snapPart(BLOCK, [20.1, 30.5, 0], parts([other]), partOpts({ edges: true }, { toleranceMm: [0.12, 0.12, 0.12] })).d).toEqual([20.1, 30.5, 0]);
+  });
+
+  it('looks only at the nearest parts', () => {
+    const far = part([20.3, 100, 0], [30.3, 110, 5]), near = part([-20, 5, 0], [-10, 9, 5]);
+    expect(snapPart(BLOCK, [20.1, 0, 0], parts([far, near]), partOpts({ edges: true }, { nearest: 1 })).d[0]).toBe(20.1);
+    expect(snapPart(BLOCK, [20.1, 0, 0], parts([far, near]), partOpts({ edges: true }, { nearest: 2 })).d[0]).toBe(20.3);
+  });
+});
+
+describe('snapPart: grid, corners, Alt and holding on', () => {
+  it('puts the point it is measured from on the grid, not its edge, and only in reach', () => {
+    const o = partOpts({}, { gridMm: 1, gridFrom: [2.4, 1, 0] });
+    const r = snapPart(BLOCK, [7.3, 0.2, 0], parts([]), o);
+    expect(2.4 + r.d[0]).toBeCloseTo(10, 12);
+    expect(r.d[1]).toBe(0);
+    expect(snapPart(BLOCK, [3.3, 0, 0], parts([]), partOpts({}, { gridMm: 10 })).d[0]).toBe(3.3);
+  });
+
+  it('a line wins over the grid, and the grid serves the other direction', () => {
+    expect(snapPart(BLOCK, [20.1, 5.2, 0], parts([part([20.3, 30, 0], [30, 40, 5])]), partOpts({ edges: true }, { gridMm: 1 })).d).toEqual([20.3, 5, 0]);
+  });
+
+  it('corner on corner needs all directions, also the ones that are not dragged', () => {
+    const o = partOpts({ points: true }), b = part([20.3, 30.7, 0], [30.3, 40.7, 25]);
+    expect(snapPart(BLOCK, [20.1, 30.6, 0], parts([b]), o)).toMatchObject({ d: [20.3, 30.7, 0], point: [20.3, 30.7, 0] });
+    // Only x fits: not a corner.
+    expect(snapPart(BLOCK, [20.1, 5, 0], parts([b]), o)).toMatchObject({ d: [20.1, 5, 0], point: null });
+    // Same place on the plate, but the other part floats 1 mm above it.
+    expect(snapPart(BLOCK, [20.1, 30.6, 0], parts([part([20.3, 30.7, 1], [30.3, 40.7, 30])]), o).point).toBeNull();
+  });
+
+  it('Alt leaves the move alone', () => {
+    const o = partOpts({ edges: true, points: true, spacing: true }, { gridMm: 1, gapMm: 5, off: true });
+    expect(snapPart(BLOCK, [20.1, 30.6, 0], parts([part([20.3, 30.7, 0], [30.3, 40.7, 25])], [PLATE]), o)).toEqual({ d: [20.1, 30.6, 0], guides: [null, null, null], point: null, gaps: [] });
+  });
+
+  it('does not jump between two parts whose edges are close together', () => {
+    const s = parts([part([10, 50, 0], [30, 52, 5]), part([10.6, 60, 0], [40, 62, 5])]);
+    let held: Held = NOTHING_HELD;
+    const xs = [10.1, 10.28, 10.32, 10.28, 10.4, 10.28].map((x) => {
+      const r = snapPart(BLOCK, [x, 0, 0], s, partOpts({ edges: true }, { held }));
+      held = r.held ?? NOTHING_HELD;
+      return r.d[0];
+    });
+    expect(xs).toEqual([10, 10, 10, 10, 10.6, 10.6]);
+  });
+});
+
+describe('snapPart: gaps', () => {
+  const left = part([0, 0, 0], [5, 5, 10]), right = part([20.5, 0, 0], [25, 5, 3]);
+  it('stands in the middle between two parts, with both gaps the same', () => {
+    // Room 5 to 20.5, block 4: gaps of 5.75.
+    const r = snapPart(BLOCK, [10.6, 1, 0], parts([left, right]), partOpts({ spacing: true }));
+    expect(r.d[0]).toBeCloseTo(10.75, 12);
+    expect(r.gaps.map((g) => [g.axis, g.from, g.to])).toEqual([[0, 5, 10.75], [0, 14.75, 20.5]]);
+  });
+
+  it('goes on with a row in the same step', () => {
+    const r = snapPart(BLOCK, [40.2, 1, 0], parts([left, right]), partOpts({ spacing: true }));
+    // The gap 5 to 20.5 is 15.5: the next part begins at 25 + 15.5.
+    expect(r.d[0]).toBeCloseTo(40.5, 12);
+    expect(r.gaps).toHaveLength(2);
+  });
+
+  it('keeps a clean gap beside one part, on either side, and shows it', () => {
+    const o = partOpts({ spacing: true }, { gapMm: 5 });
+    const r = snapPart(BLOCK, [9.8, 1, 0], parts([left]), o);
+    expect(r).toMatchObject({ d: [10, 1, 0], gaps: [{ axis: 0, from: 5, to: 10 }] });
+    expect(snapPart(BLOCK, [-9.2, 1, 0], parts([left]), o)).toMatchObject({ d: [-9, 1, 0], gaps: [{ axis: 0, from: -5, to: 0 }] });
+    // Not beside it (y 20), not above it, and not where another part stands.
+    expect(snapPart(BLOCK, [9.8, 20, 0], parts([left]), o).d[0]).toBe(9.8);
+    expect(snapPart(BLOCK, [0, 0, 14.8], parts([left]), { ...o, axes: [false, false, true] }).d[2]).toBe(14.8);
+    expect(snapPart(BLOCK, [9.8, 1, 0], parts([left, part([12, 0, 0], [18, 5, 5])]), o).d[0]).toBe(9.8);
+  });
+
+  it('parts above one another make no row along the plate', () => {
+    const above = [left, right].map((b) => part([b.min[0], b.min[1], 20], [b.max[0], b.max[1], 30]));
+    expect(snapPart(BLOCK, [10.6, 1, 0], parts(above), partOpts({ spacing: true }, { gapMm: 5 }))).toMatchObject({ d: [10.6, 1, 0], gaps: [] });
+  });
+});
+
+describe('snapTurn', () => {
+  const o = { stepDeg: 15, parallel: [], toleranceDeg: 4 };
+  it('turns in even steps from where it began', () => {
+    expect([7.4, 7.6, -22, 97].map((d) => snapTurn(d, o).deg)).toEqual([0, 15, -15, 90]);
+    expect(snapTurn(7.4, { ...o, stepDeg: 1 }).deg).toBe(7);
+  });
+
+  it('stops parallel to a neighbour, a quarter turn further too, and every step stays in reach', () => {
+    // The neighbour stands at 20 degrees.
+    const p = { ...o, parallel: [20] };
+    expect(snapTurn(19, p)).toMatchObject({ deg: 20, parallel: 0 });
+    expect(snapTurn(111.5, p)).toMatchObject({ deg: 110, parallel: 0 });
+    expect(snapTurn(-69, p)).toMatchObject({ deg: -70, parallel: 0 });
+    expect(snapTurn(16, p)).toMatchObject({ deg: 15, parallel: null });
+    expect(snapTurn(29, p)).toMatchObject({ deg: 30, parallel: null });
+  });
+
+  it('without steps only a parallel turn in reach holds, and Alt frees everything', () => {
+    expect(snapTurn(17, { ...o, stepDeg: null, parallel: [20] }).deg).toBe(20);
+    expect(snapTurn(15, { ...o, stepDeg: null, parallel: [20] }).deg).toBe(15);
+    expect(snapTurn(19, { ...o, parallel: [20], off: true })).toEqual({ deg: 19, parallel: null });
+  });
+
+  it('does not flicker half way between two steps', () => {
+    let held: Held = NOTHING_HELD;
+    const at = [7, 7.7, 7.3, 8.4, 9, 7.3].map((d) => {
+      const r = snapTurn(d, { ...o, held });
+      held = r.held ?? NOTHING_HELD;
+      return r.deg;
+    });
+    expect(at).toEqual([0, 0, 0, 15, 15, 15]);
+  });
+});
+
+describe('snapSize', () => {
+  const o = { gridMm: 1, toleranceMm: 0.6 };
+  it('takes the size of a neighbour, else a round one, else what the pointer says', () => {
+    expect(snapSize(30.1, [30.25, 12], o)).toMatchObject({ size: 30.25, same: 0 });
+    expect(snapSize(33.2, [30.25, 12], o)).toMatchObject({ size: 33, same: null });
+    expect(snapSize(33.2, [], { gridMm: 10, toleranceMm: 0.6 })).toMatchObject({ size: 33.2, same: null });
+    expect(snapSize(0.3, [], { gridMm: 1, toleranceMm: 5 }).size).toBe(1);
+    expect(snapSize(30.1, [30.25], { ...o, off: true })).toEqual({ size: 30.1, same: null });
   });
 });

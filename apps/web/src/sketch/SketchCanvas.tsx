@@ -4,7 +4,7 @@
  * constraint. Conflicting constraints are refused with a message instead of distorting the sketch.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { featureDefaults } from '@charm-studio/defaults';
+import { featureDefaults, workspaceDefaults } from '@charm-studio/defaults';
 import {
   addConstraint,
   addEntity,
@@ -28,6 +28,10 @@ import { useApp } from '../state/app';
 import type { SolveReply, SolveRequest } from './solve.worker';
 import { NumberField } from '../ui/NumberField';
 import { useLengths } from '../state/units';
+import { snapSketchPoint } from '../state/sketchSnap';
+import { NO_GUIDES, NOTHING_HELD, type SnapGuides } from '../state/snapping';
+import { useWorkspace } from '../state/workspace';
+import { SnapSettings } from '../ui/SnapSettings';
 
 type Tool = 'select' | 'line' | 'rect' | 'circle' | 'arc';
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
@@ -40,6 +44,9 @@ const TOOLS: Array<{ id: Tool; label: string; hint: string }> = [
   { id: 'circle', label: 'Circle', hint: 'Click the centre, then a point on the circle.' },
   { id: 'arc', label: 'Arc', hint: 'Click the centre, the start, then the end (counter-clockwise).' },
 ];
+
+/** A snapped place is exactly on a point or not on it at all, mm. */
+const ON_POINT = 1e-6;
 
 export interface SketchCanvasProps {
   value: SketchData;
@@ -168,6 +175,10 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   const svgRef = useRef<SVGSVGElement>(null);
   const snapEnabled = useApp((s) => s.project.settings.snapEnabled);
   const snapMm = useApp((s) => s.project.settings.snapMm);
+  const snapKinds = useWorkspace((s) => s.snap);
+  // What the pointer lines up with now; the handlers read the ref, as with the drag below.
+  const guidesRef = useRef<SnapGuides>(NO_GUIDES);
+  const [guides, setGuides] = useState<SnapGuides>(NO_GUIDES);
   const [tool, setTool] = useState<Tool>('line');
   const [selected, setSelected] = useState<string[]>([]);
   const [pending, setPending] = useState<string[]>([]);
@@ -212,17 +223,16 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     const q = pt.matrixTransform(svg.getScreenCTM()!.inverse());
     return [q.x, -q.y];
   };
-  const snapGrid = (v: number) => (snapEnabled ? Math.round(v / snapMm) * snapMm : v);
   const snapRadius = () => featureDefaults.sketchSnapPx * pxMm();
-  /** Nearest existing point within the snap radius, else the grid point. */
-  const snapped = (m: [number, number]): [number, number] => {
-    let best: [number, number] | null = null;
-    let bd = snapRadius();
-    for (const p of s.points) {
-      const d = Math.hypot(p.x - m[0], p.y - m[1]);
-      if (d <= bd) { bd = d; best = [p.x, p.y]; }
-    }
-    return best ?? [snapGrid(m[0]), snapGrid(m[1])];
+  /** Where the pointer puts a point, with the snapping of the 2D view (state/sketchSnap); Alt turns it off. */
+  const snapped = (e: { clientX: number; clientY: number; altKey: boolean }): [number, number] => {
+    const { at, guides } = snapSketchPoint(value, dragRef.current?.point ?? null, toMm(e), {
+      kinds: snapKinds, gridMm: snapEnabled ? snapMm : null, insetMm: 0, off: e.altKey, held: guidesRef.current.held ?? NOTHING_HELD,
+      toleranceMm: workspaceDefaults.guideSnapPx / svgRef.current!.getScreenCTM()!.a,
+    });
+    guidesRef.current = guides;
+    setGuides(guides);
+    return at;
   };
 
   /** Commit a change: solve, refuse conflicts, keep the solved positions. */
@@ -262,7 +272,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   const onClick = (e: React.MouseEvent) => {
     if (drag) return;
     const raw = toMm(e);
-    const m = snapped(raw);
+    const m = snapped(e);
     if (tool === 'select') {
       const hit = hitTest(raw);
       if (!hit) return setSelected([]);
@@ -282,7 +292,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       return;
     }
     // Line, circle and arc tools work with real points.
-    const r = pointAt(value, m[0], m[1], snapRadius());
+    const r = pointAt(value, m[0], m[1], ON_POINT);
     let next = r.sketch;
     const id = r.id;
     if (tool === 'line') {
@@ -296,9 +306,13 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       const a = next.points.find((p) => p.id === prev)!, b = next.points.find((p) => p.id === id)!;
       const l = addEntity(next, { kind: 'line', a: prev, b: id });
       next = l.sketch;
-      // Exactly horizontal or vertical lines (grid snapping) keep that as a constraint.
-      if (Math.abs(a.y - b.y) < 1e-9) next = addConstraint(next, { kind: 'horizontal', line: l.id }).sketch;
-      else if (Math.abs(a.x - b.x) < 1e-9) next = addConstraint(next, { kind: 'vertical', line: l.id }).sketch;
+      // Exactly horizontal or vertical lines (snapping) keep that as a constraint, unless the
+      // constraints there already make it so.
+      const kind = Math.abs(a.y - b.y) < 1e-9 ? 'horizontal' : Math.abs(a.x - b.x) < 1e-9 ? 'vertical' : null;
+      if (kind) {
+        const c = addConstraint(next, { kind, line: l.id });
+        if (!solveSketch(c.sketch).redundant.includes(c.id)) next = c.sketch;
+      }
       if (!commit(next, 'Line')) return;
       // Clicking the first point closes the shape and ends the line.
       setPending(id === pending[0] ? [] : [...pending, id]);
@@ -328,7 +342,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       const rr = Math.hypot(a.x - c.x, a.y - c.y);
       // The end lies on the arc's circle, in the direction clicked.
       const ang = Math.atan2(m[1] - c.y, m[0] - c.x);
-      const end = pointAt(value, c.x + rr * Math.cos(ang), c.y + rr * Math.sin(ang), snapRadius());
+      const end = pointAt(value, c.x + rr * Math.cos(ang), c.y + rr * Math.sin(ang), e.altKey ? ON_POINT : snapRadius());
       setPending([]);
       if (end.id === a.id || end.id === c.id) return;
       commit(addEntity(end.sketch, { kind: 'arc', c: c.id, a: a.id, b: end.id }).sketch, 'Arc');
@@ -341,23 +355,23 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     if (hit && P.has(hit)) {
       (e.target as Element).setPointerCapture?.(e.pointerId);
       preview.begin(value);
+      guidesRef.current = NO_GUIDES;
       setDrag({ point: hit, base: value });
       setSelected([hit]);
     }
   };
   const onPointerMove = (e: React.PointerEvent) => {
-    const m = toMm(e);
-    setHover(snapped(m));
+    const g = snapped(e);
+    setHover(g);
     const d = dragRef.current;
     if (!d) return;
-    const g = snapped(m);
     preview.move({ point: d.point, x: g[0], y: g[1] });
   };
   const onPointerUp = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d || preview.finishing) return;
     // The release position is solved in full in the worker and committed when it answers.
-    const g = snapped(toMm(e));
+    const g = snapped(e);
     preview.end({ point: d.point, x: g[0], y: g[1] });
   };
   const onPointerCancel = () => {
@@ -434,6 +448,10 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   for (let x = gx0; x <= view.cx + view.span / 2; x += grid) gridLines.push(<line key={`gx${x}`} x1={x} x2={x} y1={-(view.cy + h / 2)} y2={-(view.cy - h / 2)} className={Math.abs(x) < grid / 2 ? 'sk-axis' : 'sk-grid'} />);
   for (let y = gy0; y <= view.cy + h / 2; y += grid) gridLines.push(<line key={`gy${y}`} y1={-y} y2={-y} x1={view.cx - view.span / 2} x2={view.cx + view.span / 2} className={Math.abs(y) < grid / 2 ? 'sk-axis' : 'sk-grid'} />);
   const failing = new Set(solved.failing);
+  // A dragged point that its constraints keep elsewhere does not line up, whatever the pointer does.
+  const held = drag ? P.get(drag.point) : null;
+  const linesUp = (axis: 'x' | 'y', at: number | null | undefined) => at !== null && at !== undefined && (!drag || (!!held && Math.abs(held[axis] - at) < 1e-3));
+  const show = hover && (drag || tool !== 'select') ? guides : NO_GUIDES;
   const pendingPreview = (() => {
     if (!hover) return null;
     if (tool === 'line' && pending.length) {
@@ -465,6 +483,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
         <button type="button" className="btn" disabled={!selEnts.length} onClick={toggleConstruction} title="Construction geometry guides constraints but is not part of the solid" data-testid="sk-construction">Construction</button>
         <button type="button" className="btn" disabled={!selected.length} onClick={deleteSelected} data-testid="sk-delete">Delete</button>
         <button type="button" className="btn" onClick={() => setView(fitView(value))} data-testid="sk-fit">Fit</button>
+        <SnapSettings where="sketch" />
       </div>
       <p className="hint">{TOOLS.find((t) => t.id === tool)!.hint}</p>
       <svg
@@ -504,10 +523,13 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
             const pts = [...sampleSegment({ kind: 'arc', centre: [c.x, c.y], from: [a.x, a.y], to: [b.x, b.y], ccw: true }), [b.x, b.y] as [number, number]];
             return <polyline key={e.id} points={pts.map(([x, y]) => `${x},${-y}`).join(' ')} className={cls} data-id={e.id} />;
           })}
+          {linesUp('x', show.guideX) && <path className="art-guide" data-testid="sk-guide-x" d={`M${show.guideX} ${-view.cy - view.span}V${-view.cy + view.span}`} />}
+          {linesUp('y', show.guideY) && <path className="art-guide" data-testid="sk-guide-y" d={`M${view.cx - view.span} ${-show.guideY!}H${view.cx + view.span}`} />}
           {pendingPreview}
           {s.points.map((p) => (
             <circle key={p.id} cx={p.x} cy={-p.y} r={unit * (selected.includes(p.id) ? 5 : 3.5)} className={`sk-pt ${selected.includes(p.id) ? 'sel' : ''} ${pending.includes(p.id) ? 'pending' : ''}`} data-id={p.id} />
           ))}
+          {show.point && linesUp('x', show.point[0]) && linesUp('y', show.point[1]) && <circle className="art-snap-point" data-testid="sk-snap-point" cx={show.point[0]} cy={-show.point[1]} r={unit * 7} />}
           {hover && tool !== 'select' && <circle cx={hover[0]} cy={-hover[1]} r={unit * 2.5} className="sk-cursor" />}
         </g>
       </svg>

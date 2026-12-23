@@ -11,6 +11,17 @@ export const stampsOf = (project: Project): string[] =>
     return !!n && n.visible && n.kind === 'stamp';
   });
 
+/** The hole of older handles, 2.00 mm deep, for which R23.5 made its height table. */
+const shallow = (project: Project, id: string): boolean | null => {
+  const n = project.nodes[id];
+  return n?.kind === 'stamp' && n.settings.recess.enabled ? Math.abs(n.settings.recess.depthMm - 2) < TOL : null;
+};
+/** The height table for these stamps: a layer has to end at the floor of the hole. Null when they need different ones, which one plate cannot have. */
+export function fineStampRanges(project: Project, ids: readonly string[]) {
+  const kinds = new Set(ids.map((id) => shallow(project, id)).filter((k) => k !== null));
+  return kinds.size > 1 ? null : kinds.has(true) ? F.rangesFor2mmHole : F.ranges;
+}
+
 /** Why a stamp cannot use this recipe, or null. It is proven for one shape only: 4 mm backing with 3 mm raised details. */
 export function fineStampProblem(project: Project, id: string): string | null {
   const n = project.nodes[id];

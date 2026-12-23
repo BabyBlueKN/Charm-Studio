@@ -155,7 +155,36 @@ export interface GizmoResult {
   delta: number[];
   /** Scale factors along the pivot's local axes (scale mode only). */
   scale: Vec3;
+  /** How far it was moved, mm (translate mode only): exactly 0 in a direction that was not dragged. */
+  move: Vec3;
   mode: GizmoMode;
+}
+
+/** A drag of the handles in progress, as the pointer has it. */
+export interface GizmoDrag {
+  mode: GizmoMode;
+  /** The directions of the grabbed handle: along world axes for a move, along the part's own for a resize. */
+  axes: [boolean, boolean, boolean];
+  move: Vec3;
+  /** Turn about `turnAxis` (world), degrees, and the degrees one screen pixel turns. */
+  turnDeg: number;
+  turnAxis: Vec3;
+  degPerPx: number;
+  scale: Vec3;
+  /** Alt is held: no snapping. */
+  free: boolean;
+  /** The furthest the pointer has been from where it was pressed, px. */
+  travelPx: number;
+}
+/** Where the drag goes instead, and what to draw to show why. */
+export interface GizmoSnap {
+  move?: Vec3;
+  turnDeg?: number;
+  scale?: Vec3;
+  /** Lines (world, pairs of points). */
+  guides: readonly Vec3[];
+  /** Measured lines, each with its label. */
+  gaps: readonly { from: Vec3; to: Vec3; text: string }[];
 }
 
 /**
@@ -186,6 +215,8 @@ const SELECT_COLOR = new THREE.Color('#ffb020');
 const OVERLAY_COLOR = '#33415c';
 const AXIS_COLORS = ['#e5484d', '#30a46c', '#2f6fed'] as const;
 const AXIS_NAMES = ['x', 'y', 'z'] as const;
+/** Guide lines of a snap, as `--guide` in the light and the dark theme. */
+const GUIDE_COLORS = { light: '#e0457b', dark: '#ff7aa8' };
 /** Model length of the origin axis arrows before scaling, mm. */
 const AXIS_ARROW_MM = 30;
 /** The arrows keep a constant size on screen: their length is this fraction of the camera distance. */
@@ -198,8 +229,8 @@ const FLAT_DISTANCE_MM = 5000;
 /** Default label text for overlay lengths: mm with up to two decimals. */
 const formatMm = (mm: number): string => `${Number(mm.toFixed(2))} mm`;
 
-/** Labels of a detail switch, or of the placement preview (always shown). */
-type LabelKey = DetailKey | 'placing';
+/** Labels of a detail switch, or of the placement preview and a snap (always shown). */
+type LabelKey = DetailKey | 'placing' | 'snapping';
 
 /** An HTML label pinned to a world point; shown while its detail switch is on. */
 interface OverlayLabel {
@@ -266,7 +297,12 @@ export class Viewport {
   private resizeObserver: ResizeObserver;
   private dark = false;
   private plateLayout: PlateLayout | null = null;
-  private gizmoStart: { pivot: THREE.Matrix4; objects: Map<string, THREE.Matrix4> } | null = null;
+  private gizmoStart: { pivot: THREE.Matrix4; at: THREE.Vector3; turned: THREE.Quaternion; objects: Map<string, THREE.Matrix4> } | null = null;
+  /** The drag of the handles as the pointer has it, before snapping. */
+  private gizmoRaw: GizmoDrag | null = null;
+  private gizmoPointer = { x: 0, y: 0, travelPx: 0, alt: false };
+  private snapObj: THREE.Object3D | null = null;
+  private drawnBoxes = new Map<string, THREE.Box3>();
   private frameTimes: number[] = [];
   private lastFrame = 0;
   private renderMode: RenderMode = 'quality';
@@ -305,7 +341,10 @@ export class Viewport {
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
   onBoxSelect: (ids: string[], additive: boolean) => void = () => {};
-  onGizmoStart: () => void = () => {};
+  /** The handles are about to be dragged; the parts they move. */
+  onGizmoStart: (ids: string[]) => void = () => {};
+  /** Says where a drag of the handles goes instead, or null to follow the pointer. */
+  snapGizmo: (drag: GizmoDrag) => GizmoSnap | null = () => null;
   onGizmoEnd: (r: GizmoResult) => void = () => {};
   onHover: (hit: PickHit | null) => void = () => {};
   /** Photorealistic progress: samples accumulated of the total. */
@@ -386,7 +425,17 @@ export class Viewport {
       if (dragging) this.beginGizmo();
       else this.endGizmo();
     });
-    this.gizmo.addEventListener('objectChange', () => this.previewGizmo());
+    this.gizmo.addEventListener('objectChange', () => {
+      this.gizmoRaw = this.readGizmo();
+      this.previewGizmo();
+    });
+    // Before the handles see the event.
+    container.addEventListener('pointerdown', (ev) => { this.gizmoPointer = { x: ev.clientX, y: ev.clientY, travelPx: 0, alt: ev.altKey }; }, true);
+    container.addEventListener('pointermove', (ev) => {
+      const p = this.gizmoPointer;
+      p.alt = ev.altKey;
+      p.travelPx = Math.max(p.travelPx, Math.hypot(ev.clientX - p.x, ev.clientY - p.y));
+    }, true);
 
     this.installPointerHandlers();
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -660,7 +709,7 @@ export class Viewport {
   }
 
   private shown(key: LabelKey): boolean {
-    if (key === 'placing') return true;
+    if (key === 'placing' || key === 'snapping') return true;
     // Dimensions describe committed geometry: hide them while a drag moves the objects.
     return this.detail[key] && !(key === 'dimensions' && (this.gizmoStart || this.placing));
   }
@@ -1377,17 +1426,15 @@ export class Viewport {
 
   /**
    * Attach the gizmo to selected items. `pivotMatrix` places the gizmo (translation + rotation
-   * of the pivot frame); scale mode uses the pivot's local axes.
+   * of the pivot frame); scale mode uses the pivot's local axes. The handles follow the pointer;
+   * `snapGizmo` decides where that goes.
    */
-  setGizmo(ids: readonly string[], mode: GizmoMode, pivotMatrix: readonly number[] | null, snap: { move: number | null; rotateDeg: number | null }): void {
+  setGizmo(ids: readonly string[], mode: GizmoMode, pivotMatrix: readonly number[] | null): void {
     this.gizmoTargets = [...ids];
     this.gizmoMode = mode;
     this.gizmoPivotMatrix = pivotMatrix ? [...pivotMatrix] : null;
     this.gizmo.setMode(mode);
     this.gizmo.setSpace(mode === 'translate' ? 'world' : 'local');
-    this.gizmo.setTranslationSnap(snap.move);
-    this.gizmo.setRotationSnap(snap.rotateDeg ? THREE.MathUtils.degToRad(snap.rotateDeg) : null);
-    this.gizmo.setScaleSnap(null);
     this.syncGizmo();
   }
 
@@ -1413,9 +1460,42 @@ export class Viewport {
       const e = this.entries.get(id);
       if (e) objects.set(id, e.group.matrix.clone());
     }
-    this.gizmoStart = { pivot: this.pivot.matrixWorld.clone(), objects };
+    this.gizmoStart = { pivot: this.pivot.matrixWorld.clone(), at: this.pivot.position.clone(), turned: this.pivot.quaternion.clone(), objects };
+    this.gizmoRaw = null;
+    window.addEventListener('keydown', this.onGizmoKey, true);
+    window.addEventListener('keyup', this.onGizmoKey, true);
     this.refreshOverlays();
-    this.onGizmoStart();
+    this.onGizmoStart([...objects.keys()]);
+  }
+
+  /** Alt pressed or released without moving the pointer: snapping goes off or on at once. */
+  private readonly onGizmoKey = (ev: KeyboardEvent): void => {
+    if (ev.key !== 'Alt') return;
+    // Alt alone would move the focus to the browser's menu.
+    ev.preventDefault();
+    this.gizmoPointer.alt = ev.type === 'keydown';
+    this.previewGizmo();
+  };
+
+  /** What the handles made of the pointer. */
+  private readGizmo(): GizmoDrag | null {
+    const start = this.gizmoStart, axis = this.gizmo.axis;
+    if (!start || !axis) return null;
+    const own = axis === 'X' || axis === 'Y' || axis === 'Z', at = start.at.toArray();
+    const move = this.pivot.position.clone().sub(start.at), turning = this.gizmo as unknown as { rotationAxis: THREE.Vector3; rotationAngle: number }, turnAxis = turning.rotationAxis.clone();
+    if (own) turnAxis.applyQuaternion(start.turned);
+    let turnDeg = THREE.MathUtils.radToDeg(turning.rotationAngle);
+    // The handles turn by 20 / distance per mm of the pointer. The flat camera stands far away
+    // whatever it shows, so there the distance is the one a view with perspective would have.
+    const real = this.camera.position.distanceTo(start.at), seen = this.flat ? distanceFor(this.halfHeight(), FOV_DEG) : real;
+    if (axis !== 'E') turnDeg *= real / seen;
+    return {
+      mode: this.gizmoMode,
+      axes: [axis.includes('X'), axis.includes('Y'), axis.includes('Z')],
+      move: move.toArray(), turnDeg, turnAxis: turnAxis.normalize().toArray(),
+      degPerPx: THREE.MathUtils.radToDeg((20 / seen) * this.mmPerPixel(at)),
+      scale: this.pivot.scale.toArray(), free: false, travelPx: 0,
+    };
   }
 
   private currentDelta(): THREE.Matrix4 {
@@ -1424,11 +1504,19 @@ export class Viewport {
   }
 
   private previewGizmo(): void {
-    if (!this.gizmoStart) return;
+    const start = this.gizmoStart, raw = this.gizmoRaw;
+    if (!start || !raw) return;
+    raw.free = this.gizmoPointer.alt;
+    raw.travelPx = this.gizmoPointer.travelPx;
+    const to = this.snapGizmo(raw), move = to?.move ?? raw.move;
+    if (raw.mode === 'translate') this.pivot.position.set(start.at.x + move[0], start.at.y + move[1], start.at.z + move[2]);
+    else if (raw.mode === 'rotate') this.pivot.quaternion.setFromAxisAngle(new THREE.Vector3(...raw.turnAxis), THREE.MathUtils.degToRad(to?.turnDeg ?? raw.turnDeg)).multiply(start.turned);
+    else this.pivot.scale.set(...(to?.scale ?? raw.scale));
+    this.drawSnap(to);
     const delta = this.currentDelta();
-    for (const [id, start] of this.gizmoStart.objects) {
+    for (const [id, was] of start.objects) {
       const e = this.entries.get(id);
-      if (e) e.group.matrix.copy(delta.clone().multiply(start));
+      if (e) e.group.matrix.copy(delta.clone().multiply(was));
     }
     this.requestRender();
   }
@@ -1437,8 +1525,13 @@ export class Viewport {
     if (!this.gizmoStart) return;
     const delta = this.currentDelta();
     const s = this.pivot.scale;
-    const result: GizmoResult = { delta: delta.toArray(), scale: [s.x, s.y, s.z], mode: this.gizmoMode };
+    const p = this.pivot.position, from = this.gizmoStart.at;
+    const result: GizmoResult = { delta: delta.toArray(), scale: [s.x, s.y, s.z], move: [p.x - from.x, p.y - from.y, p.z - from.z], mode: this.gizmoMode };
     this.gizmoStart = null;
+    this.gizmoRaw = null;
+    window.removeEventListener('keydown', this.onGizmoKey, true);
+    window.removeEventListener('keyup', this.onGizmoKey, true);
+    this.drawSnap(null);
     this.pivot.scale.set(1, 1, 1);
     // Not applyDetail: re-syncing the gizmo here would jump it back before the edit commits.
     this.refreshOverlays();
@@ -1447,6 +1540,49 @@ export class Viewport {
 
   get isDragging(): boolean {
     return this.gizmoStart !== null;
+  }
+
+  /** Show what a drag of the handles lines up with; null clears it. */
+  private drawSnap(s: GizmoSnap | null): void {
+    if (this.snapObj) {
+      this.overlays.remove(this.snapObj);
+      disposeObject(this.snapObj);
+      this.snapObj = null;
+    }
+    this.removeLabels('snapping');
+    const pts = [...(s?.guides ?? []), ...(s?.gaps ?? []).flatMap((g) => [g.from, g.to])];
+    if (pts.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flat()), 3));
+      const line = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: GUIDE_COLORS[this.dark ? 'dark' : 'light'] })));
+      line.name = 'snap-guides';
+      line.renderOrder = 12;
+      this.snapObj = line;
+      this.overlays.add(line);
+    }
+    for (const g of s?.gaps ?? []) this.addLabel('snapping', g.text, [(g.from[0] + g.to[0]) / 2, (g.from[1] + g.to[1]) / 2, (g.from[2] + g.to[2]) / 2], 'vp-label-gap', 'snap-label-3d');
+    this.requestRender();
+  }
+
+  /** The snap lines now drawn (for tests): world points in pairs. */
+  snapDrawn(): number[][] {
+    const p = (this.snapObj as THREE.LineSegments | null)?.geometry.getAttribute('position');
+    return p ? Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getY(i), p.getZ(i)]) : [];
+  }
+
+  /** World box of a part as it is drawn, for when its exact one is not known yet. */
+  drawnBox(id: string): { min: Vec3; max: Vec3 } | null {
+    const e = this.entries.get(id);
+    if (!e) return null;
+    const turn = e.group.matrix.clone().setPosition(0, 0, 0), key = `${e.meshKey}|${turn.elements.join()}`;
+    let box = this.drawnBoxes.get(key);
+    if (!box) {
+      box = new THREE.Box3().setFromBufferAttribute((e.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).clone().applyMatrix4(turn));
+      if (this.drawnBoxes.size > 256) this.drawnBoxes.clear();
+      this.drawnBoxes.set(key, box);
+    }
+    const at = new THREE.Vector3().setFromMatrixPosition(e.group.matrix), min = box.min.clone().add(at), max = box.max.clone().add(at);
+    return { min: min.toArray(), max: max.toArray() };
   }
 
   // ---------------------------------------------------------------- picking
@@ -1531,6 +1667,16 @@ export class Viewport {
     const depth = new THREE.Vector3(...at).sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3()));
     const half = this.flat ? this.halfHeight() : halfHeightAt(Math.max(depth, this.camera.near), FOV_DEG);
     return (2 * half) / Math.max(1, this.container.clientHeight);
+  }
+
+  /**
+   * Millimetres along a direction that one screen pixel covers at a world point. A direction that
+   * points at the viewer covers any number of them; it counts as a fifth of its length at least.
+   */
+  mmPerPixelAlong(at: Vec3, direction: Vec3): number {
+    const step = 10 * this.mmPerPixel(at), a = this.screenPoint(at);
+    const b = this.screenPoint([at[0] + direction[0] * step, at[1] + direction[1] * step, at[2] + direction[2] * step]);
+    return step / Math.max(2, Math.hypot(b[0] - a[0], b[1] - a[1]));
   }
 
   /** Point on the build plate (Z=0) under the cursor, or null if looking away from it. */
@@ -1794,6 +1940,8 @@ export class Viewport {
     this.resizeObserver.disconnect();
     for (const id of [...this.entries.keys()]) this.removeEntry(id);
     this.setClassMap(null);
+    window.removeEventListener('keydown', this.onGizmoKey, true);
+    window.removeEventListener('keyup', this.onGizmoKey, true);
     this.gizmo.dispose();
     this.controls.dispose();
     disposeObject(this.plate);

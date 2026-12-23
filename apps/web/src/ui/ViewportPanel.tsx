@@ -22,6 +22,7 @@ import { piecesBounds, piecesRegions } from '../state/design';
 import { chooseFace, clickMeansFace, useFace } from '../state/face';
 import { livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
+import { beginPartSnap, snapPartDrag } from '../state/partSnap';
 import { useAppTab, useSimple, useUiMode } from '../state/uiMode';
 import { BoxSelect, Compass, Maximize, Plus } from 'lucide-react';
 import { openAddPanel } from './Library';
@@ -205,6 +206,8 @@ export function ViewportPanel() {
       const unlocked = ids.filter((id) => !docStore.project.nodes[id]?.locked);
       setSelection(additive ? [...useApp.getState().selection, ...unlocked] : unlocked);
     };
+    vp.onGizmoStart = beginPartSnap;
+    vp.snapGizmo = snapPartDrag;
     vp.onGizmoEnd = (r) => commitGizmo(r);
     vp.onProgress = (samples, total) => {
       // Throttled: the panel shows progress in steps, and always the final count.
@@ -383,17 +386,13 @@ export function ViewportPanel() {
     });
     // While a line is being cut the clicks on the stamp pick points, so the move handles are hidden.
     if (tool !== 'select' || roots.length === 0 || cutting || selectedPieces.length) {
-      vp.setGizmo([], gizmoMode, null, { move: null, rotateDeg: null });
+      vp.setGizmo([], gizmoMode, null);
       return;
     }
     const first = project.nodes[roots[0]!]!;
     const pivot = mat4.compose(first.transform.position, roots.length === 1 ? quatFromEulerDeg(first.transform.rotation) : [0, 0, 0, 1]);
     const mode = gizmoMode === 'scale' && (roots.length !== 1 || first.kind !== 'primitive') ? 'translate' : gizmoMode;
-    const s = project.settings;
-    vp.setGizmo(roots, mode, pivot, {
-      move: s.snapEnabled ? s.snapMm : null,
-      rotateDeg: s.snapEnabled ? s.rotationSnapDeg : null,
-    });
+    vp.setGizmo(roots, mode, pivot);
   }, [project, selection, gizmoMode, tool, cutting, side, selectedPieces]);
 
   // Dropped from the Add panel or from outside: the same plan as the preview (state/carry).

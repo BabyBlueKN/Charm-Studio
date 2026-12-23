@@ -29,7 +29,7 @@ import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type Wait
 import { pushedPieces } from '../state/designOps';
 import { entityFeatures } from '../state/artSnap';
 import { dragEnd, dragTo, dropAt } from '../state/carry';
-import { NO_GUIDES, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
+import { NO_GUIDES, NOTHING_HELD, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
 import { activeStamp, clearPieces, livePieces, selectPieces, setPrefs, useWorkspace } from '../state/workspace';
 import { toast } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
@@ -321,7 +321,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       own: pieces.filter((p) => ids.includes(p.e.id)).flatMap((p) => entityFeatures(p.e)),
     };
   };
-  const snapOptions = (ev: { altKey: boolean }): SnapOptions => ({
+  const snapOptions = (ev: { altKey: boolean }, last: SnapGuides): SnapOptions => ({
+    held: last.held ?? NOTHING_HELD,
     kinds: snapPrefs, insetMm: snapPrefs.insetMm, gridMm: settings.snapEnabled ? settings.snapMm : null, toleranceMm: workspaceDefaults.guideSnapPx / view!.s, off: ev.altKey,
   });
 
@@ -520,12 +521,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     }
     if (g.kind === 'scale') {
       const raw = g.from > 0 ? Math.max(0.01, Math.hypot(at[0] - g.anchor[0], at[1] - g.anchor[1]) / g.from) : 1;
-      const { k, ...guides } = snapScale(g.box, g.anchor, raw, snapTo.current!.scene, snapOptions(ev));
+      const { k, ...guides } = snapScale(g.box, g.anchor, raw, snapTo.current!.scene, snapOptions(ev, g.guides));
       return setDragBoth({ ...g, k, guides });
     }
     if (g.kind === 'point') {
       // Snaps like a piece with no size; spacing and the outline margin are about whole pieces.
-      const o = snapOptions(ev);
+      const o = snapOptions(ev, g.guides);
       const { dx, dy, ...guides } = snapMove({ min: at, max: at }, [], 0, 0, snapTo.current!.scene, { ...o, kinds: { ...o.kinds, spacing: false, inset: false } });
       const q: XY = [at[0] + dx, at[1] + dy];
       const e = d?.entities.find((x) => x.id === g.id);
@@ -537,7 +538,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const rawX = at[0] - g.start[0], rawY = at[1] - g.start[1];
     const moved = g.moved || Math.hypot(rawX, rawY) * view.s > workspaceDefaults.dragStartPx;
     if (!moved) return;
-    const { dx, dy, ...guides } = snapMove(g.box, snapTo.current!.own, rawX, rawY, snapTo.current!.scene, snapOptions(ev));
+    const { dx, dy, ...guides } = snapMove(g.box, snapTo.current!.own, rawX, rawY, snapTo.current!.scene, snapOptions(ev, g.guides));
     setDragBoth({ ...g, dx, dy, guides, moved });
   };
 

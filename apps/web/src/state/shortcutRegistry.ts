@@ -136,7 +136,7 @@ export const GESTURES: readonly { keys: string; label: string }[] = [
   { keys: 'H / B while carrying', label: 'Keep the present surface / go to the surface behind it' },
   { keys: 'Drag on empty space', label: 'Box select' },
   { keys: '2D view: drag', label: 'Move pieces; corner handles resize, the round handle rotates (Shift: 15° steps)' },
-  { keys: '2D view: Alt while dragging', label: 'No snapping' },
+  { keys: 'Alt while dragging', label: 'No snapping (2D, 3D and sketches)' },
   { keys: '2D view: right-drag', label: 'Pan' },
   { keys: 'Number fields', label: 'Type arithmetic such as 65/2 or 20+0.5' },
 ];
