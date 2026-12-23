@@ -12,12 +12,14 @@ import type { PegWorkerApi } from './pegs.worker';
 import type { LightenWorkerApi } from './lighten.worker';
 import { jointKey, type DivideSizes, type DrawnArea, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
+import { piecesOf } from './pieces';
 import { frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { cutInlay, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
+import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { type CleanSplit, inlaysIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
@@ -39,6 +41,8 @@ export interface Opened {
 export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array }
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
+/** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
+export interface PartsFault { kind: PartsFinding['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; mm: number; look: Vec3; place: PlaceData }
 /** `shown`: how many points of each fault can be shown on the model (at most 200). */
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
@@ -102,6 +106,10 @@ let engine: Promise<Engine> | null = null;
 let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
 let pegging: { end(): void } | null = null;
 let lightening: { end(): void } | null = null;
+/** The check before printing that is at work: it stops as soon as this is something else. */
+let checking: object | null = null;
+/** So long it goes on before it says how far it is, and hears that it is to stop, ms. */
+const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
 const byIndex = (keys: string[], { shape, joints = {}, layout }: { shape?: PegShape; joints?: Record<string, PegOverride>; layout?: number }): { shape?: PegShape; joints: [number, number, PegOverride][]; layout?: number } => ({
@@ -733,6 +741,33 @@ const api = {
     lightening = null;
   },
 
+  /**
+   * Check before printing (CX-49): what would go wrong with the parts as they are printed, with the holes for their pegs and their rooms
+   * when `pegs`. `ways`: the ways out their cuts were planned with. Changes nothing. Null when it was stopped by `noCheck`.
+   */
+  async checkParts(list: { key: string; ways: Vec3[] }[], pegs: boolean, onStage?: (stage: PartsCheckStage) => void): Promise<PartsFault[] | null> {
+    const mine = (checking = {}), made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [], { nozzleMm } = splitterDefaults.project, { thinReachNozzles, ...sizes } = splitterDefaults.partsCheck;
+    const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
+    const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: j.pegs })).filter((j) => !j.parts.includes(-1));
+    const work = checkParts(list.map(({ key, ways }) => ({ mesh: made?.parts.get(key) ?? part(key), ways })), joints, { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm });
+    for (let r = work.next(), since = performance.now(); ; r = work.next()) {
+      if (r.done) {
+        return r.value.map(({ kind, part: p, on, other, blocker, pegs: held, mm, look, areaMm2, centre, face }, id) => ({
+          kind, part: list[p]!.key, on: list[on]!.key, ...(other !== undefined && { other: list[other]!.key }), ...(blocker !== undefined && { blocker: list[blocker]!.key }), ...(held && { pegs: held }), mm, look, place: placeOf({ id, areaMm2, centre, face }),
+        }));
+      }
+      if (performance.now() - since < CHECK_TURN_MS) continue;
+      onStage?.(r.value);
+      await new Promise((go) => setTimeout(go));
+      if (checking !== mine) return null;
+      since = performance.now();
+    }
+  },
+  /** Stops `checkParts`. */
+  noCheck(): void {
+    checking = null;
+  },
+
   /** The few colours of the model, and how much of each part has them. Null when the file has no colours. */
   async inks(keys: string[], most: number): Promise<Ink[] | null> {
     const rgb = await (triangleColours ??= coloursByTriangle());
@@ -746,6 +781,9 @@ const api = {
     const P = splitterDefaults.pegs;
     return joinsOf(keys.map(part), Math.max(P.gapMm, P.endGapMm) + 0.05).map((j) => ({ between: j.parts.map((i) => keys[i]!) as [string, string], at: j.centre }));
   },
+
+  /** In how many loose pieces each part is. */
+  pieces: (keys: string[]): number[] => keys.map((k) => piecesOf(part(k))),
 
   /** Where a flat base probably goes: above the feet, at the edge of the dress. */
   baseOf(key: string): BaseHeights {

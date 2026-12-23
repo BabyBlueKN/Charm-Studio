@@ -32,7 +32,7 @@ export interface PartItem {
   /** A connector (a peg): drawn in cyan over the model with See inside. */
   connector?: boolean;
 }
-export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string }
+export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string; /** The part it goes with; missing: the one being cut, or selected. */ part?: string }
 export interface CutPlane { normal: Vec3; offset: number }
 
 export interface PartsViewEvents {
@@ -75,9 +75,11 @@ export interface ChosenShape { tint?: Float32Array; positions: Float32Array; ind
 export interface Sight { way: Vec3; apart: number; only?: string; box?: readonly [number, number, number, number] | undefined }
 
 const FRONT: Vec3 = [0.28, -1, 0.22];
+/** A marked place is shown with at least this share of the model around it. */
+const PLACE_SHARE = 0.6;
 const CUT = '#e02424', LEFT = '#8a94a6';
 /** Fewer triangles than this: a technical shape, shown with hard edges. */
-const FLAT_BELOW = 20000;
+export const FLAT_BELOW = 20000;
 /** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
 const PICKS = 25;
 
@@ -286,7 +288,7 @@ export class PartsView {
       // Seen through the model: the place is inside it.
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthTest: false }));
       m.renderOrder = 3;
-      m.userData = { place: p.id, chosen: p.chosen, colour: p.colour };
+      m.userData = { place: p.id, chosen: p.chosen, colour: p.colour, part: p.part };
       this.places.add(m);
     }
     this.tintPlaces(this.see.isOn);
@@ -679,6 +681,11 @@ export class PartsView {
     // Without a plane they are where something was cut off the part that is selected.
     const on = s ?? (this.selected ? this.shown.get(this.selected) : undefined);
     if (on) this.places.position.copy(on.group.position);
+    for (const m of this.places.children) {
+      const own = this.shown.get(m.userData['part'] as string);
+      if (own) m.position.copy(own.group.position).sub(this.places.position);
+      m.visible = own?.group.visible ?? true;
+    }
     this.see.update([...this.shown].map(([id, s]) => ({ id, group: s.group, skin: s.skin, cut: s.cut, connector: !!s.item.connector })));
     this.draw();
   }
@@ -1113,14 +1120,27 @@ export class PartsView {
     if (side.length() < 0.3) side.set(0, -1, 0);
     this.turnTo(side.normalize().multiplyScalar(0.7).addScaledVector(w, 0.7));
   }
-  /** Moves the eye round the middle to where `to` points, over a moment. */
-  private turnTo(to: THREE.Vector3): void {
-    const { target } = this.controls, from = this.camera.position.clone().sub(target), far = from.length();
-    to.setLength(far);
+  /** Goes to a marked place: looks at it from `way`, near enough to see it well, and far enough to see where on the model it is. */
+  showPlace(id: number, way: Vec3): void {
+    const mark = this.places.children.find((m) => m.userData['place'] === id) as THREE.Mesh | undefined, all = this.box();
+    if (!mark || all.isEmpty()) return;
+    mark.geometry.computeBoundingSphere();
+    const { center, radius } = mark.geometry.boundingSphere!, whole = all.getBoundingSphere(new THREE.Sphere()).radius, to = new THREE.Vector3(...way).normalize();
+    // Not right from above or below, where the model has no upright.
+    if (Math.abs(to.z) > 0.85) to.set(to.x, to.y - 0.6, to.z);
+    const far = Math.min(whole, Math.max(PLACE_SHARE * whole, 2.5 * radius)) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
+    this.turnTo(to.setLength(far), center.clone().add(mark.position).add(this.places.position));
+  }
+  /** Moves the eye round the middle to where `to` points, over a moment. With `middle` also that, and as near as `to` is long. */
+  private turnTo(to: THREE.Vector3, middle?: THREE.Vector3): void {
+    const { target } = this.controls, was = target.clone(), from = this.camera.position.clone().sub(target), far = from.length(), near = middle ? to.length() : far;
+    const turn = new THREE.Quaternion().setFromUnitVectors(from.clone().normalize(), to.clone().normalize()), none = new THREE.Quaternion();
     const time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350, start = performance.now();
     const step = (now: number): void => {
       const t = time ? Math.min(1, (now - start) / time) : 1;
-      this.camera.position.copy(target).add(from.clone().lerp(to, t * (2 - t)).setLength(far));
+      const s = t * (2 - t);
+      if (middle) target.lerpVectors(was, middle, s);
+      this.camera.position.copy(target).add(from.clone().applyQuaternion(none.clone().slerp(turn, s)).setLength(far + (near - far) * s));
       this.controls.update();
       this.draw();
       if (t < 1) this.tipping = requestAnimationFrame(step);
@@ -1196,6 +1216,6 @@ const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
 
 /** Screen colours to the linear light the shader works with, still one byte each. */
 const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
-function linear(c: Uint8Array): Uint8Array {
+export function linear(c: Uint8Array): Uint8Array {
   return c.map((v) => LINEAR[v]!);
 }
