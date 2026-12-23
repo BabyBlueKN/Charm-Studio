@@ -726,7 +726,8 @@ export class Evaluator {
       if (entry.error) result.error = this.childNames(req.nodes, id, memo, entry.error);
       if (entry.issues?.length) result.issues = entry.issues;
       if (entry.info) result.info = entry.info;
-      if (isRoot && hasShape(entry) && result.meshKey) {
+      // A mesh the client still holds (undo, redo) is not made again.
+      if (isRoot && hasShape(entry) && result.meshKey && !known.has(result.meshKey)) {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
           const tess = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces);
@@ -734,7 +735,7 @@ export class Evaluator {
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }
-        if (!known.has(result.meshKey)) result.mesh = mesh;
+        result.mesh = mesh;
       }
       results.push(result);
       await cp();
