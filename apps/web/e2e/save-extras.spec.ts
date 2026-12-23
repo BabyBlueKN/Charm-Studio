@@ -20,6 +20,9 @@ for (const theme of ['light', 'dark'] as const) {
     // Bambu PLA Tough+ until the user picks another, as the export does.
     await expect(filament).toHaveValue('GFA10');
     await expect(extras).toContainText(/Whole set.*about [\d.]+ g/);
+    // The choice is for the estimate; the page says what the file is made for.
+    await expect(extras.getByTestId('estimate-only')).toContainText('changes the weight only. The file is made for Bambu PLA Tough+.');
+    await expect(page.getByTestId('export-dialog')).toContainText('The file is made for this printer with the Textured PEI Plate. Filament: Bambu PLA Tough+.');
     await filament.selectOption('');
     await expect(extras).toContainText('Filament density unknown');
     await expect(extras).toContainText('Total unavailable');

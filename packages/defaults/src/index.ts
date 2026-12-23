@@ -791,9 +791,10 @@ export const handlePrintDefaults = {
  * R23.5 section 4.1, the A1 recipe for cutters of 17 mm: `ranges` is Cutter_A1_ranges.xml, kept equal by a test. Speeds in mm/s,
  * acceleration in mm/s². `inner`: inner walls and the solid fill. `wide`: the lines that fill the solid parts are `fillLineMm` wide there. It was written for PETG; for
  * PLA Tough+ it was accepted because it only prints slower (lead, 2026-12-22). No cutter has been printed with it.
+ * `petgFlowMm3S`: the most PETG pushed out in a second ("Keep the PETG ceiling at 8 mm³/s"), whatever more the filament itself allows.
  */
 export const cutterPrintDefaults = {
-  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56,
+  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56, petgFlowMm3S: 8,
   settings: { bottom_shell_layers: '4', top_shell_layers: '6', top_shell_thickness: '1' },
   ranges: [
     { minZ: 0, maxZ: 0.2, layerMm: 0.2, outer: 35, inner: 80, acceleration: 2500, wide: false },

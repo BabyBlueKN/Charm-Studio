@@ -6,6 +6,7 @@ import { commands } from '@charm-studio/document';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { docStore, useApp } from '../state/app';
 import { flowIssues } from '../state/flow';
+import { useThinLines } from '../state/thinLines';
 import { modelInView, useModel } from '../split/model';
 import { useAppTab } from '../state/uiMode';
 import { shownStep, toStored, useLengths } from '../state/units';
@@ -40,7 +41,8 @@ function SimpleStatus() {
   const current = useApp((s) => s.resultsProject === s.project);
   const artBusy = useWorkspace((w) => w.artBusy);
   const empty = project.rootIds.length === 0;
-  const issues = useMemo(() => (current ? flowIssues(project, results, Object.keys(project.nodes)) : []), [current, project, results]);
+  const thin = useThinLines();
+  const issues = useMemo(() => (current ? flowIssues(project, results, Object.keys(project.nodes), thin) : []), [current, project, results, thin]);
   const errors = issues.filter((i) => i.severity === 'error').length;
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;

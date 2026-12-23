@@ -74,6 +74,8 @@ export interface PrintPlan {
   objects: PlanObject[];
   nozzle: NozzlePlan | null;
   notes: string[];
+  /** The most plastic a filament may push out in a second, mm³, by slot id. A lower limit of the filament itself stays. */
+  maxFlow?: Readonly<Record<string, number>>;
   /** Set when the settings come from an opened file (fromFile.ts). */
   fromFile?: FilePlan;
 }

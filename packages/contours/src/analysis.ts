@@ -39,7 +39,13 @@ export function cornerTips(rs: Region[], thin: Region[], w: number, arcTolerance
   const open = opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm);
   if (!open.length) return [];
   const beyond = difference(thin, offset(open, w, arcToleranceMm));
-  const oneSided = (piece: Region) => intersection(offset([piece], 4 * EPS, arcToleranceMm), open).filter((c) => totalArea([c]) > 1e-6).length === 1;
+  // Only what is near a piece is compared with it: the rest cannot touch it, and there can be a lot of it.
+  const boxes = open.map((r) => bounds([r])!);
+  const oneSided = (piece: Region) => {
+    const wide = offset([piece], 4 * EPS, arcToleranceMm), b = bounds(wide);
+    const near = open.filter((_, i) => b && [0, 1].every((k) => boxes[i]!.min[k]! <= b.max[k]! && boxes[i]!.max[k]! >= b.min[k]!));
+    return intersection(wide, near).filter((c) => totalArea([c]) > 1e-6).length === 1;
+  };
   return thin.filter((g) => {
     if (beyond.length && touching([g], beyond, 1e-5).length) return false;
     const pieces = opening([g], 2 * EPS, arcToleranceMm);
@@ -55,12 +61,13 @@ export function thinLines(rs: Region[], w: number, arcToleranceMm?: number): Reg
 }
 
 /** Gaps narrower than `g` between lines: `narrowGaps` without the ends of sharp notches, such as the top of a heart. */
-export function crowdedGaps(rs: Region[], g: number, arcToleranceMm?: number): Region[] {
-  const gaps = narrowGaps(rs, g, arcToleranceMm);
+export const crowdedGaps = (rs: Region[], g: number, arcToleranceMm?: number): Region[] => betweenLines(rs, narrowGaps(rs, g, arcToleranceMm), g, arcToleranceMm);
+
+function betweenLines(rs: Region[], gaps: Region[], g: number, arcToleranceMm?: number): Region[] {
   if (!gaps.length) return [];
-  const b = bounds(rs)!, pad = g * 2 + 1;
-  const empty = difference([rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad)], rs);
-  const notches = new Set(cornerTips(empty, gaps, g, arcToleranceMm));
+  // Only the space around a gap decides what it is; the whole picture takes several times as long.
+  const pad = 2.5 * g, around = gaps.map((x) => { const b = bounds([x])!; return rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad); });
+  const notches = new Set(cornerTips(difference(around, rs), gaps, g, arcToleranceMm));
   return gaps.filter((x) => !notches.has(x));
 }
 
@@ -140,6 +147,8 @@ export function analyzeWidths(rs: Region[], o: WidthAnalysisOptions): WidthAnaly
   const gapWidths = gaps.map(typicalWidth);
   const minWidth = thinWidths.length ? Math.min(...thinWidths) : null;
   const minGap = gapWidths.length ? Math.min(...gapWidths) : null;
+  // A sharp notch closes at its end because that is its shape: nothing there can merge that should not.
+  const crowded = betweenLines(rs, gaps, o.minGapMm);
   if (thin.length && minWidth !== null) {
     issues.push({
       severity: 'warning',
@@ -147,11 +156,11 @@ export function analyzeWidths(rs: Region[], o: WidthAnalysisOptions): WidthAnaly
       message: `${thin.length} part${thin.length === 1 ? ' is' : 's are'} thinner than the ${fmt(o.minFeatureWidthMm)} mm minimum (thinnest strokes about ${fmt(minWidth)} mm wide).`,
     });
   }
-  if (gaps.length && minGap !== null) {
+  if (crowded.length) {
     issues.push({
       severity: 'warning',
       code: 'narrow-gap',
-      message: `${gaps.length} gap${gaps.length === 1 ? ' is' : 's are'} narrower than ${fmt(o.minGapMm)} mm (narrowest about ${fmt(minGap)} mm); neighbouring details may merge when printed or pressed.`,
+      message: `${crowded.length} gap${crowded.length === 1 ? ' is' : 's are'} narrower than ${fmt(o.minGapMm)} mm (narrowest about ${fmt(Math.min(...crowded.map(typicalWidth)))} mm); neighbouring details may merge when printed or pressed.`,
     });
   }
   if (o.nozzleMm && o.nozzleMm > 0) {
