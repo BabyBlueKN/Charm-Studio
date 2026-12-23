@@ -19,7 +19,7 @@ import { taperFace, taperShow, type PegShape, type TaperFace, type TaperShape } 
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
-import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -541,11 +541,11 @@ function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c
 
 /** What was done to the seams of a cut by itself: `even`, laid along one even line; `fixedMm2`, how much skin beside them took the colour of its own side. */
 export interface Seams { even: boolean; fixedMm2: number }
-/** The parts of a cut with the colour beside their seams put right: slivers of the other side's colour take that of their own (`ownColours`). */
-async function ownSides(list: readonly Mesh[]): Promise<{ list: Mesh[]; fixedMm2: number }> {
+/** The parts of a cut with the colour beside their seams put right: slivers of the other side's colour take that of their own (`ownColours`). `choice`: what was chosen, for a cut that follows a choice. */
+async function ownSides(list: readonly Mesh[], choice: CutChoice | null = null): Promise<{ list: Mesh[]; fixedMm2: number }> {
   const rgb = await (triangleColours ??= coloursByTriangle()), mixed = mixedTriangles;
   if (!rgb) return { list: [...list], fixedMm2: 0 };
-  const { sources, recolouredMm2 } = ownColours(list, (s) => (s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]), mixed && ((s) => mixed[s] === 1), splitterDefaults.seamColour);
+  const { sources, recolouredMm2 } = ownColours(list, (s) => (s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]), mixed && ((s) => mixed[s] === 1), splitterDefaults.seamColour, choice);
   return { list: list.map((mesh, i) => ({ ...mesh, source: sources[i]! })), fixedMm2: recolouredMm2 };
 }
 /** The parts of a straight cut or a cut along a line, largest first or as they come. `fix`: with the colour beside the seam put right; the line stays where it is. */
@@ -585,7 +585,7 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
   const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
   const c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
-  const done = c?.parts ?? r.parts, own = fix ? await ownSides(done.map((p) => p.mesh)) : null;
+  const done = c?.parts ?? r.parts, from = straight ? line! : Array.isArray(object) ? null : { mesh: whole, on: unpackChoice(whole, object) }, own = fix ? await ownSides(done.map((p) => p.mesh), from && { ...from, rest: done.map((p) => !p.chosen) }) : null;
   const made = handOn(key, own ? done.map((p, i) => ({ ...p, mesh: own.list[i]! })) : done, c);
   // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
   return Comlink.transfer({ parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }), ...(own && { seams: { even: even || (Array.isArray(object) && smoothSeam), fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
@@ -762,7 +762,7 @@ const api = {
     const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? unpackChoice(mesh, object), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
     if (inlay) {
       onStage?.('checking', 1);
-      const own = fix ? await ownSides(inlay.parts.map((p) => p.mesh as Mesh)) : null, made = inlay.parts.map((p, i) => {
+      const from = even ?? { mesh, on: unpackChoice(mesh, object as string) }, own = fix ? await ownSides(inlay.parts.map((p) => p.mesh as Mesh), { mesh: from.mesh, on: from.on, rest: inlay.parts.map((p) => !p.chosen) }) : null, made = inlay.parts.map((p, i) => {
         const name = `${key}.${i + 1}`;
         parts.set(name, own?.list[i] ?? p.mesh);
         return { ...dataOf(name), chosen: p.chosen, out: p.chosen ? inlay.way : wayOut(p.mesh), ...(p.chosen && { clean: inlay.clean }) };

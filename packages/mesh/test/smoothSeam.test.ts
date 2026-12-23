@@ -93,6 +93,38 @@ describe('the colour beside a seam', () => {
     expect(sources[1]!.every((s, t) => (s === -1) === (body.source[t] === -1))).toBe(true);
   });
 
+  it('leaves chosen skin its colour where the cut left it behind and runs through that one colour', () => {
+    // Cream was chosen up to its edge, but the piece came off a little inside it: the ring that stayed was chosen, and is no sliver.
+    const { mesh, body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.7 ? CREAM : RED)), on = pick(mesh, (c) => turnOf(c) < 0.7), was = shown(body, body.source, rgb, CREAM);
+    const kept = ownColours([piece, body], rgb, null, D.seamColour, { mesh, on, rest: [false, true] });
+    expect(kept.recolouredMm2).toBe(0);
+    expect(shown(body, kept.sources[1]!, rgb, CREAM)).toBeCloseTo(was, 5);
+    // What was not chosen there is a sliver as before.
+    const less = ownColours([piece, body], rgb, null, D.seamColour, { mesh, on: pick(mesh, (c) => turnOf(c) < 0.66), rest: [false, true] });
+    expect(shown(body, less.sources[1]!, rgb, CREAM)).toBeLessThan(0.05 * was);
+  });
+
+  it('leaves the inside of a lip its colour, behind the fold, when the piece in the mouth is cut out short of it', () => {
+    // A block with a hollow, red inside and up to its rim, cream outside. The whole hollow was chosen; the cut leaves a strip 1 mm wide along the rim.
+    const M = engine.Manifold, block = M.cube([24, 24, 12], true).subtract(M.cube([12, 12, 8], true).translate([0, 0, 6])).refineToLength(0.5).getMesh(), mesh = connect({ positions: block.vertProperties, indices: block.triVerts });
+    const inside = (c: Vec3): boolean => Math.abs(c[0]) < 6.01 && Math.abs(c[1]) < 6.01 && c[2] < 5.999 && c[2] > 1.99, rgb = (t: number): Vec3 => (inside(middle(mesh, t)) ? RED : CREAM), on = pick(mesh, inside);
+    const cut = cutObject(engine, mesh, pick(mesh, (c) => inside(c) && c[2] < 5)), piece = cut.parts.find((p) => p.chosen)!.mesh as Local, body = cut.parts.find((p) => !p.chosen)!.mesh as Local, strip = shown(body, body.source, rgb, RED);
+    expect(strip).toBeGreaterThan(40);
+    expect(ownColours([piece, body], rgb, null, D.seamColour).recolouredMm2).toBeGreaterThan(0.8 * strip);
+    expect(shown(body, ownColours([piece, body], rgb, null, D.seamColour, { mesh, on, rest: [false, true] }).sources[1]!, rgb, RED)).toBeCloseTo(strip, 5);
+  });
+
+  it('leaves a band that goes on across a straight cut, up to a fold close behind it', () => {
+    // A bar with a cream band along it, cut across 1 mm before it widens into a red head: cream meets cream there, and red meets red beside it.
+    const M = engine.Manifold, bar = M.cube([20, 10, 10], true).translate([-10, 0, 0]).add(M.cube([12, 20, 20], true).translate([6, 0, 0])), paint = (c: Vec3): Vec3 => (c[0] < 0.001 && c[2] > 4.99 && c[2] < 5.01 && Math.abs(c[1]) < 2.5 ? CREAM : RED);
+    const colours: Vec3[] = [], half = (m: ReturnType<typeof M.cube>): Local => { const g = m.refineToLength(0.5).getMesh(), out = connect({ positions: g.vertProperties, indices: g.triVerts }); return { ...out, source: Int32Array.from(out.source, (_, t) => { const c = middle(out, t); if (Math.abs(c[0] + 1) < 1e-4) return -1; colours.push(paint(c)); return colours.length - 1; }) }; };
+    const [head, tail] = bar.splitByPlane([1, 0, 0], -1).map(half) as [Local, Local], rgb = (t: number): Vec3 => colours[t]!, was = shown(head, head.source, rgb, CREAM);
+    expect(was).toBeGreaterThan(4);
+    const { sources, recolouredMm2 } = ownColours([head, tail], rgb, null, D.seamColour);
+    expect(shown(head, sources[0]!, rgb, CREAM)).toBeCloseTo(was, 5);
+    expect(recolouredMm2).toBe(0);
+  });
+
   it('leaves two colours that meet across the seam as they are', () => {
     const half = (c: Vec3): Vec3 => (c[2] - 0.4 * c[0] > 6 ? CREAM : RED), { body, piece, rgb } = cutOf(half);
     expect(shown(piece, piece.source, rgb, RED)).toBeGreaterThan(50);
