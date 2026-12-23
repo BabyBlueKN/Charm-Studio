@@ -491,7 +491,8 @@
 .cookie-library { display: flex; flex-direction: column; gap: 6px; }
 .library-search { display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text-3); }
 .library-search .text-input { border: 0; background: transparent; padding: 5px 0; flex: 1; min-width: 0; outline: none; }
-.library-search:focus-within { border-color: var(--accent); }
+.library-search:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+.app .library-search .text-input:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .library-groups { display: flex; flex-wrap: wrap; gap: 4px; }
 .library-groups .chip { font-size: var(--fs-xs); padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text-2); cursor: pointer; }
 .library-groups .chip:hover { border-color: var(--accent); color: var(--accent); }
