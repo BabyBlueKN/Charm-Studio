@@ -104,4 +104,18 @@ describe('the best way up for a part of a split, whose cut faces are hidden once
     expect(high(0)).toBeCloseTo(100, 1);
     expect(high(100)).toBeLessThan(20);
   });
+  it('leaves out what has the part itself close below, as in a groove, where support does not fit', () => {
+    // A block of 20 with a slot 0.8 mm high and 6 deep in one side: 6 x 20 of its roof hang over the slot.
+    const M = engine.Manifold, slot = meshOf(M.cube([20, 20, 20]).subtract(M.cube([12, 22, 0.8]).translate([14, -1, 10])));
+    const touched = (roomMm?: number): number => wayOf(slot, DOWN, { ...layWay, ...(roomMm !== undefined && { roomMm }) }).touchedMm2;
+    expect(touched()).toBeGreaterThan(100);
+    expect(touched(1)).toBe(0);
+    expect(touched(0.5)).toBe(touched());
+  });
+  it('looks closer around more ways than the best, and never ends with a worse one', () => {
+    const M = engine.Manifold, odd = meshOf(M.union([M.cube([30, 12, 8]), M.cylinder(26, 5, 3, 24).rotate([35, 20, 0]).translate([8, 6, 4]), M.sphere(7, 24).translate([26, 8, 12])]));
+    const cost = (closer?: number): number => bestWayUp(odd, { ...layWay, leastMm3: 0, leastShare: 0, ...(closer && { closer }) }).best.costMm3;
+    expect(cost(6)).toBeLessThanOrEqual(cost());
+    expect(cost(1)).toBe(cost());
+  });
 });

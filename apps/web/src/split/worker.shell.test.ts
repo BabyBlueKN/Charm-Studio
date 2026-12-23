@@ -1,8 +1,8 @@
 /**
  * Split it for me on a figure with a shell on its back whose rim is a round bead (CX-42), by the model worker's own code, run here. The
- * figure is made here. Lying on its opening the bead would curl under: the seam goes to the line where the bead is widest. A split kept
- * before has its line in the groove: it is made again exactly as it was, told by a number made of every point and triangle of its parts,
- * which is what the code before (8ff069ba) gave.
+ * figure is made here. The seam lies in the groove; the bead curls under there, so the line where it is widest is offered beside it. A
+ * split kept before has its line in the groove: it is made again exactly as it was, told by a number made of every point and triangle of
+ * its parts, which is what the code before (8ff069ba) gave.
  */
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
@@ -39,26 +39,38 @@ beforeAll(async () => {
 
 const shell = (): PlanItemData => items.find((i) => i.name === 'Shell')!;
 
-it('puts the seam of the shell where its rim is widest and keeps the line in the groove', () => {
-  const { edge, seam } = shell(), marks = edge!.marks!;
+/** Which piece of a cut along a line is the shell, and how it is best laid. */
+async function laid(loop: Vec3[], way: Vec3) {
+  const cut = await api.loopCut('0', loop, way, true);
+  return api.ways([cut.parts!.find((p) => p.key !== cut.piece)!.key], false)[0]!.best;
+}
+
+it('puts the seam of the shell in the groove, and offers the line where its rim is widest with what differs', () => {
+  const { edge, seam, widest, object } = shell();
   expect([seam, edge!.rim]).toEqual(['edge', true]);
-  expect(marks.beforeMm2).toBeGreaterThan(splitterDefaults.edgeCut.clear.leastMm2);
-  expect(marks.afterMm2).toBeLessThan(25);
-  // The body comes off toward the front, and the seam lies on the bead: further back than the groove, and nowhere on the dome.
+  const [groove, rim] = widest!.marksMm2;
+  expect(groove - rim).toBeGreaterThan(splitterDefaults.edgeCut.clear.leastMm2);
+  expect(rim).toBeLessThan(splitterDefaults.edgeCut.clear.leastShare * groove);
+  // In the groove the whole bead comes off, and the body is blue; on the rim a strip of cream stays on it.
+  expect(widest!.bodyColours).toEqual([1, 2]);
+  expect(widest!.object).not.toBe(object);
+  // The body comes off toward the front, and the other seam lies on the bead: further back than the groove.
   expect(edge!.way[2]).toBeGreaterThan(0.99);
   const back = (line: Vec3[]): number => line.reduce((n, p) => n - p[2] / line.length, 0);
-  expect(back(edge!.loop) - back(edge!.groove!.loop)).toBeGreaterThan(1);
+  expect(back(widest!.loop) - back(edge!.loop)).toBeGreaterThan(1);
+  // Nothing else of the plan has a second seam.
+  expect(items.filter((i) => i.widest)).toHaveLength(1);
 });
 
-it('lies the shell on its opening then, with support only where it is hidden', async () => {
-  const { edge } = shell(), cut = await api.loopCut('0', edge!.loop, edge!.way, true), { best } = api.ways([cut.parts!.find((p) => p.key !== cut.piece)!.key], false)[0]!;
-  expect(best.down.reduce((s, v, k) => s + v * edge!.way[k]!, 0)).toBeGreaterThan(0.98);
-  expect(best.skinTouchedMm2).toBeLessThan(40);
-  expect(best.touchedMm2).toBeGreaterThan(500);
+it('lies the shell so that support touches less of what shows with the seam on the rim', async () => {
+  const { edge, widest } = shell(), groove = await laid(edge!.loop, edge!.way), rim = await laid(widest!.loop, widest!.way);
+  expect(rim.skinTouchedMm2).toBeLessThan(0.5 * groove.skinTouchedMm2);
+  // What it rests on instead is hidden once it is glued.
+  expect(rim.touchedMm2 - rim.skinTouchedMm2).toBeGreaterThan(rim.skinTouchedMm2);
 });
 
 it('makes a split kept with its line in the groove again exactly as it was', async () => {
-  const { edge } = shell(), { loop, way } = edge!.groove ?? edge!, h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify([loop, way])).digest('hex').slice(0, 16);
+  const { loop, way } = shell().edge!, h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify([loop, way])).digest('hex').slice(0, 16);
   const cut = await api.loopCut('0', loop, way, true);
   for (const p of cut.parts!) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
   expect([line, cut.parts!.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);

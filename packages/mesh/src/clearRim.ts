@@ -1,9 +1,9 @@
 /**
- * Where the seam of a shell lies so that nothing of its finished surface rests on support when it lies on its opening.
+ * Where the seam of a shell can lie so that hardly any of its finished surface rests on support.
  *
- * A shell comes off as a dome that is open at the bottom, and lying on that opening is the way that keeps its back clean. But a rim that
- * is a round bead curls under: between the groove where it meets the body and the line where the bead is widest its surface looks down,
- * at the plate, and is held by support there. As in a mould, where the two halves meet on the line round the thing where it is widest,
+ * A shell comes off as a dome that is open at the bottom, and lying more or less on that opening is the way that keeps its back clean. But
+ * a rim that is a round bead curls under: between the groove where it meets the body and the line where the bead is widest its surface
+ * looks down, at the plate, and is held by support there. As in a mould, where the two halves meet on the line round the thing where it is widest,
  * the seam goes to that line: what curls under stays on the body, where it looks up when the body stands on its own flat face.
  *
  * Only worked out on the skin, before anything is cut; estimates, like all of `wayUp`.
@@ -13,9 +13,11 @@ import { skinOf, smoothOutline } from './partPlan';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
-import { bestWayUp, wayOf, type WaySizes } from './wayUp';
+import { bestWayUp, wayOf, type WaySizes, type WayUp } from './wayUp';
 
 export interface ClearRimSizes {
+  /** Skin of the piece that leans over more than this, from upright, when it lies on its opening goes to the other side of the seam: a little before a slicer would hold it. */
+  leanDeg: number;
   /** The seam moves at most this far along the skin from the edge of the piece, mm. */
   reachMm: number;
   /** At most this share of the skin of the piece goes to the other side of the seam. */
@@ -36,7 +38,7 @@ export interface ClearRim {
   on: Uint8Array;
   /** Skin that goes to the other side of the seam, mm2. */
   givenMm2: number;
-  /** Finished surface of the piece that rests on support: with its seam as it was, lying as it would then lie best, and now, lying on its opening, mm2. */
+  /** Finished surface of the piece that rests on support, lying as it lies best: with its seam as it was, and there, mm2. */
   beforeMm2: number;
   afterMm2: number;
 }
@@ -47,7 +49,7 @@ export interface ClearRim {
  * far for a rim, or too little is won.
  */
 export function clearRim(mesh: TriMesh, piece: Uint8Array, down: Vec3, ways: WaySizes, sizes: ClearRimSizes, gone: Uint8Array | null = null, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): ClearRim | null {
-  const { positions: p, indices: x } = mesh, n = x.length / 3, long = Math.hypot(...down), steep = Math.sin((ways.overhangDeg * Math.PI) / 180);
+  const { positions: p, indices: x } = mesh, n = x.length / 3, long = Math.hypot(...down), steep = Math.sin((sizes.leanDeg * Math.PI) / 180);
   const mine = (t: number): boolean => !!piece[t] && !gone?.[t], area = new Float32Array(n), clear = new Uint8Array(n);
   let all = 0;
   for (let t = 0; t < n; t++) {
@@ -92,8 +94,8 @@ export function clearRim(mesh: TriMesh, piece: Uint8Array, down: Vec3, ways: Way
   if (!(givenMm2 > 0) || givenMm2 > sizes.mostShare * all || deepMm2 > 0.01 * all) return null;
   const was = skinOf(mesh, Uint8Array.from(piece, (_, t) => Number(mine(t))), sizes.skinMm), now = skinOf(mesh, on, sizes.skinMm);
   if (!was || !now) return null;
-  const { best } = bestWayUp(was.mesh, { ...ways, leastMm3: 0, leastShare: 0 }, sizes.care, was.hidden), opened = wayOf(was.mesh, down, ways, sizes.care, was.hidden), before = opened.costMm3 < best.costMm3 ? opened : best;
-  const after = wayOf(now.mesh, down, ways, sizes.care, now.hidden), wonMm2 = before.skinTouchedMm2 - after.skinTouchedMm2;
+  const lies = (s: NonNullable<typeof was>): WayUp => { const { best } = bestWayUp(s.mesh, { ...ways, leastMm3: 0, leastShare: 0 }, sizes.care, s.hidden), opened = wayOf(s.mesh, down, ways, sizes.care, s.hidden); return opened.costMm3 < best.costMm3 ? opened : best; };
+  const before = lies(was), after = lies(now), wonMm2 = before.skinTouchedMm2 - after.skinTouchedMm2;
   if (wonMm2 < sizes.leastMm2 || wonMm2 < sizes.leastShare * before.skinTouchedMm2 || after.costMm3 >= before.costMm3) return null;
   return { on, givenMm2, beforeMm2: before.skinTouchedMm2, afterMm2: after.skinTouchedMm2 };
 }

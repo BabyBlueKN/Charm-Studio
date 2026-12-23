@@ -169,14 +169,16 @@ export const splitterDefaults = {
    */
   wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
   /**
-   * The best way up for a part of a split (CX-42), whose cut faces are hidden once it is glued: what shows comes first. In mm3 of support:
-   * each mm2 of finished surface that rests on support counts `visibleTimes`, of a hidden face 1; the space under overhangs counts
-   * `supportShare`, since tree support fills little of it; each mm of height `perMm`, for the time it takes and so that a thin part is not
-   * stood on end to save a small mark; and standing on support alone counts `standTimes` as much as in `wayUp`, so that a heavy body
-   * stands on its own feet unless that costs much. Compared on two 150 mm figures with what Bambu Studio 2 makes of them (docs/changes, 2026-12-22):
-   * a head's marks went from 426 to 28 mm2 and it printed 6 minutes sooner. NOT TESTED in print.
+   * The best way up for a part of a split (CX-42), whose cut faces are hidden once it is glued: what shows comes first. A slicer
+   * supports what leans over more than 60 degrees (its limit of 30 from flat), so this counts from `overhangDeg`, a degree less for
+   * what lies right on that; and it leaves alone what has the part itself nearer than `roomMm` below, as in a groove. In mm3 of
+   * support: each mm2 of finished surface that rests on support counts `visibleTimes`, of a hidden face 1; the space under overhangs
+   * counts `supportShare`, since tree support fills little of it; each mm of height `perMm`. Set by 33 slices of parts of two 150 mm
+   * figures in Bambu Studio 2 (docs/changes, 2026-12-22), where a mm of height took 0.15 minutes and a cm3 under overhangs 0.27. With
+   * these the estimate put 53 of 56 pairs of ways in the order of the slicer. A part is turned for less than by `wayUp`, as the file
+   * is saved turned and it costs nothing. It is looked closer around the `closer` best ways. NOT TESTED in print.
    */
-  layWay: { visibleTimes: 20, supportShare: 0.05, perMm: 100, standTimes: 3 },
+  layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
@@ -284,7 +286,7 @@ export const splitterDefaults = {
    * the shell's skin, and only when `leastMm2` and `leastShare` less of what shows rests on support than any way it could lie with the seam
    * in the groove; judged as a skin `skinMm` thick, the other ways looked for with `care`. NOT TESTED in print.
    */
-  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clear: { reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5 } },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;

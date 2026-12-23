@@ -6,7 +6,7 @@ export type StepName = (typeof STEPS)[number];
 export interface PointAt { picture: number; x: number; y: number }
 export interface Step {
   step: StepName; part?: string; at?: PointAt[]; object?: number; size?: number; deeperMm?: number; name?: string; most?: number; direction?: 'side' | 'front' | 'flat'; share?: number;
-  radiusMm?: number; keepColours?: boolean; connector?: 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none'; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number;
+  radiusMm?: number; keepColours?: boolean; connector?: 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none'; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number; shellSeam?: 'groove' | 'rim';
 }
 export interface Views { sides?: Side[]; part?: string; closer?: { picture: number; box: [number, number, number, number] } }
 export interface Advice { filaments: { colour: string; name: string; have: boolean; shop?: string; price?: string; note?: string }[]; notes?: string[] }
@@ -42,7 +42,7 @@ export const splitTools = [
       'split_off (name; deeperMm: how far a block behind the object reaches into the rest, so that it plugs in without pegs, 0 for none).',
       'split_by_itself (most: how many parts this split may make, not counting the parts there are already): straight cuts until every part fits the printer; nothing is cut when it fits already. Takes minutes on a large model.',
       'plan_parts (most: how many parts the plan may make, not counting the parts there are already): plans the parts that print better on their own (faster, less support on the finished surface): eyes and other areas of colour, arms and legs at their joints. Shows them coloured on the model and lists them in splitter_state as "plan", each with a number, its connector and why. Nothing is cut yet.',
-      'plan_change (object: its number in the plan; on: take it or leave it; name; connector: auto, plug, bars, peg, seat (a tapered seat, for a part that lies in the surface) or none). plan_adjust (object, at: points): each point adds the thing under it to that part of the plan, or takes it away when it is in already, such as the silver edge of an eye; answers with pictures. plan_cut: cuts the parts of the plan, but only once the user has looked at the plan and said to cut. plan_cancel.',
+      'plan_change (object: its number in the plan; on: take it or leave it; name; connector: auto, plug, bars, peg, seat (a tapered seat, for a part that lies in the surface) or none; shellSeam: groove or rim, for a shell whose "shellSeam" is listed in the plan: tell the user what each means and let them choose). plan_adjust (object, at: points): each point adds the thing under it to that part of the plan, or takes it away when it is in already, such as the silver edge of an eye; answers with pictures. plan_cut: cuts the parts of the plan, but only once the user has looked at the plan and said to cut. plan_cancel.',
       'cut (part, direction: side = left from right, front = front from back, flat = top from bottom; share: where, 0 to 1 from the left, the front or the bottom).',
       'smooth (at: points on ONE part, radiusMm, keepColours): levels bumps and scars left by a generator. Not for shape that should be there.',
       'mend (part, aroundMm, makeRoom): makes a part whole where something was cut off it. base (part, atMm, upToMm): a flat solid bottom, for feet under a dress; heights are suggested if left out.',
@@ -50,7 +50,7 @@ export const splitTools = [
     ].join('\n'),
     inputSchema: object({
       step: { type: 'string', enum: STEPS }, part: text, at: { type: 'array', minItems: 1, maxItems: LIMITS.points, items: object({ picture: { type: 'integer' }, x: share, y: share }, ['picture', 'x', 'y']) }, object: { type: 'integer', minimum: 1 }, size: { type: 'integer', minimum: 1 },
-      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, connector: { type: 'string', enum: ['auto', 'plug', 'bars', 'peg', 'seat', 'none'] }, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number,
+      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, connector: { type: 'string', enum: ['auto', 'plug', 'bars', 'peg', 'seat', 'none'] }, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number, shellSeam: { type: 'string', enum: ['groove', 'rim'] },
     }, ['step']),
   },
   {

@@ -10,6 +10,7 @@ import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLi
 import { PLUG_DEEP_MM, PLUG_SHARE, type ConnectorChoice } from './recipe';
 import { DotsPanel } from './DotsPanel';
 import { layVerdict, layWords, touchWords } from './layWords';
+import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 
 /** Less than this inside a closed room is the rounding of a roof. */
@@ -103,6 +104,14 @@ function PlanList({ plan, pegsOn, blocked, onCut }: { plan: PlanState; pegsOn: b
               {(Object.keys(CONNECTOR_WORDS) as (keyof typeof CONNECTOR_WORDS)[]).filter((k) => !flatCut(item) || k === 'peg' || k === 'none').map((k) => <option key={k} value={k}>{CONNECTOR_WORDS[k]}</option>)}
             </select>
             <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
+            {item.on && seamOf(item) && (
+              <div role="radiogroup" aria-label={`Where the seam of ${item.name || `part ${i + 1}`} lies`} className="seam-choice" data-testid="plan-seam">
+                {seamOptions(item).map((o) => (
+                  <label key={o.seam} className={`strategy ${seamOf(item) === o.seam ? 'on' : ''}`}><input type="radio" name={`plan-seam-${i}`} checked={seamOf(item) === o.seam} disabled={blocked} data-testid={`plan-seam-${o.seam}`} onChange={() => setPlanItem(i, { shellSeam: o.seam })} />
+                    <span><strong>{o.name}</strong><span className="hint block">{seamHint(o)}</span></span></label>
+                ))}
+              </div>
+            )}
           </li>
         ))}
       </ul>

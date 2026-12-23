@@ -11,6 +11,7 @@ import { checkArgs, LIMITS, shopLink, type Advice, type Answer, type Side, type 
 import { loadCatalog, loadVendorCatalog } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
 import { atHand, nearness, planInks, spoolName } from '../printing/spools';
+import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
   aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, flatCut, cutPlan, dropPlan, planWhy,
@@ -106,7 +107,7 @@ async function state(): Promise<object> {
     printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.pegProblem && { problem: s.pegProblem }) },
     ...(s.choice && { choice: await choiceNow() }),
     ...(s.dots?.plan && { planWaits: 'The user is changing the cut line of a planned part by its dots. The plan is there again when they choose Use this line or Back to the plan: do not plan or cut until then.' }),
-    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: flatCut(i) ? (s.plan!.pegs || s.pegs.on ? 'peg' : 'none') : i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
+    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: flatCut(i) ? (s.plan!.pegs || s.pegs.on ? 'peg' : 'none') : i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, ...(seamOf(i) && { shellSeam: { now: seamOf(i), choices: seamOptions(i).map((o) => ({ shellSeam: o.seam, means: `${o.name}. ${seamHint(o)}` })) } }), canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. shellSeam: the seam of a shell can lie in two places; plan_change sets it, and it is for the user to choose. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
     stepsToUndo: s.past.length, stepsToRedo: s.future.length,
     notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
   };
@@ -199,7 +200,7 @@ async function step(a: Step): Promise<Answer> {
     case 'plan_change': {
       const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1;
       if (a.connector && flatCut(plan.items[i]!) && a.connector !== 'peg' && a.connector !== 'none' && a.connector !== 'auto') stop('A flat cut (a limb, a shell or the straight cut) is joined by pegs or by nothing: use "peg" or "none". It is one setting for all flat cuts.');
-      setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector }) });
+      setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector }), ...(a.shellSeam && { shellSeam: a.shellSeam }) });
       await quiet();
       missed();
       break;
