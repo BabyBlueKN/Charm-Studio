@@ -119,6 +119,17 @@ describe('the recipe for 17 mm cutters (R23.5 section 4.1)', () => {
     expect(p.globalSettings.outer_wall_acceleration).toBeUndefined();
   });
 
+  it('keeps a PETG cutter at the flow the standard allows, and leaves other filaments and recipes alone', () => {
+    const standard = readFileSync(new URL('../../../../reference/charm-cookie-cutter/R23.5/STANDARD.md', import.meta.url), 'utf8');
+    expect(cutterPrintDefaults.petgFlowMm3S).toBe(Number(/PETG ceiling at ([\d.]+) mm³\/s/.exec(standard)![1]));
+    const { p, results } = set({ second: 'GFG02' }), petg = p.printing.filaments.find((f) => f.type === 'PETG')!.id;
+    app.usePrinting.setState({ exportQuality: 'fine' });
+    const r = app.planFor(p, results, cat);
+    expect(r?.ok && r.plan.maxFlow).toEqual({ [petg]: cutterPrintDefaults.petgFlowMm3S });
+    expect(plan('fine', { colours: 2 }).plan.maxFlow).toEqual({});
+    expect(plan('fast', { second: 'GFG02' }).plan.maxFlow).toBeUndefined();
+  });
+
   it('a file of cutters alone has the slow outer walls all the way', () => {
     const { p, results } = set(), nodes = Object.fromEntries(Object.entries(p.nodes).map(([id, n]) => [id, p.rootIds.includes(id) && n.kind !== 'cutter' ? { ...n, visible: false } : n]));
     app.usePrinting.setState({ exportQuality: 'fine' });
@@ -153,6 +164,19 @@ describe('handles and other filaments', () => {
     expect(app.handlesSharing(two.p, two.results, cat)).toEqual(two.p.rootIds.filter((id) => two.p.nodes[id]!.kind === 'handle'));
     const fine = set({ colours: 2, nozzle: 0.2 });
     expect(app.handlesSharing(fine.p, fine.results, cat)).toEqual([]);
+  });
+
+  it('knows when a stamp and a cutter share a plate with a filament each, and apart ends it', () => {
+    app.usePrinting.setState({ catalog: cat });
+    const one = set(), two = set({ colours: 2 });
+    expect(app.sidesSharing(one.p, one.results, cat)).toBe(false);
+    expect(app.sidesSharing(two.p, two.results, cat)).toBe(true);
+    commands.setApart(two.store, true, two.p.printing.plates, []);
+    expect(app.sidesSharing(two.store.project, two.results, cat)).toBe(false);
+    // Only the handle in another filament: moving the handle is enough.
+    const handle = set(), tough = filamentById(cat, 'GFA10')!, black = commands.addFilament(handle.store, slotFor(tough, tough.colours[1]!));
+    commands.assignFilament(handle.store, handle.store.project.rootIds.filter((id) => handle.store.project.nodes[id]!.kind === 'handle'), black);
+    expect(app.sidesSharing(handle.store.project, handle.results, cat)).toBe(false);
   });
 
   it('asks for the 0.4 mm nozzle only when there are handles and another one is chosen', () => {

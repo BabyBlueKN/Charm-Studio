@@ -98,7 +98,7 @@ test('the pages say what the saved file holds, for the quality that is chosen', 
   const lead = page.locator('.finish-lead'), printerPage = page.getByTestId('printing-dialog');
   // With print settings (the first choice) nothing says "shapes only".
   await page.getByTestId('export-change-printer').click();
-  await expect(printerPage).toContainText('We use it to check that your parts fit');
+  await expect(printerPage).toContainText('Your file is made for this printer and this nozzle');
   await expect(printerPage).not.toContainText('shapes only');
   await page.getByTestId('printing-next').click();
   // Stamps and cutters apart: the handles are in the file of the stamps, unless only shapes are saved.

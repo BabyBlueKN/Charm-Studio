@@ -14,10 +14,19 @@ export interface WaySizes {
   supportShare?: number;
   /** What each mm of height counts, in mm3 of support: a tall part takes longer to print and stands less firmly. Missing: 0. */
   perMm?: number;
-  /** How much more it counts that hardly anything holds the part on the plate. Missing: 1. */
-  standTimes?: number;
+  /** Support does not fit where the part's own surface lies nearer than this below an overhang, as in a groove: a slicer leaves that alone, mm. Missing: only the least gap counts. */
+  roomMm?: number;
+  /** Around how many of the best ways it is looked closer, so that a better way beside the second best is found too. Missing: 1. */
+  closer?: number;
+  /**
+   * The way that needs least support by these sizes stays, unless another takes at least `fewerShare` and `fewerMm2` of the marks off
+   * what shows: the look does not come near enough to a slicer to tell less apart. Missing: the way that counts least is taken.
+   */
+  stays?: WaySizes;
+  fewerShare?: number;
+  fewerMm2?: number;
 }
-type Counts = Pick<WaySizes, 'visibleTimes' | 'supportShare' | 'perMm' | 'standTimes'>;
+type Counts = Pick<WaySizes, 'visibleTimes' | 'supportShare' | 'perMm'>;
 export interface WayUp {
   /** What points down to the plate, in the part as it is. */
   down: Vec3;
@@ -77,7 +86,10 @@ function across(up: Vec3): [Vec3, Vec3] {
   return [a, [up[1] * a[2] - up[2] * a[1], up[2] * a[0] - up[0] * a[2], up[0] * a[1] - up[1] * a[0]]];
 }
 
-function look({ p, x, n, inner, hidden, cell }: Ready, down: Vec3, overhangDeg: number): Seen {
+/** The surfaces above each cell of the plate when a part stands with `down` to it: the same however they are counted. */
+interface View { down: Vec3; first: Int32Array; next: number[]; height: number[]; lean: number[]; kind: number[]; heightMm: number; cell: number }
+
+function view({ p, x, n, inner, hidden, cell }: Ready, down: Vec3): View {
   const up = down.map((v) => -v) as Vec3, [u, v] = across(up), points = p.length / 3, a = new Float32Array(points), b = new Float32Array(points), h = new Float32Array(points);
   let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity, h0 = Infinity, h1 = -Infinity;
   for (let i = 0; i < points; i++) {
@@ -92,13 +104,14 @@ function look({ p, x, n, inner, hidden, cell }: Ready, down: Vec3, overhangDeg: 
   }
   // Cell middles, a hair off so that no edge of a technical part runs through them.
   const wide = Math.ceil((a1 - a0) / cell) + 1, deep = Math.ceil((b1 - b0) / cell) + 1, ox = a0 + 0.5037 * cell, oy = b0 + 0.4981 * cell;
-  const first = new Int32Array(wide * deep).fill(-1), next: number[] = [], height: number[] = [], kind: number[] = [], steep = Math.sin((overhangDeg * Math.PI) / 180);
+  const first = new Int32Array(wide * deep).fill(-1), next: number[] = [], height: number[] = [], lean: number[] = [], kind: number[] = [];
   for (let t = 0; t < x.length / 3; t++) {
     const i = x[3 * t]!, j = x[3 * t + 1]!, k = x[3 * t + 2]!, A = a[i]!, B = b[i]!, C = a[j]!, D = b[j]!, E = a[k]!, F = b[k]!, det = (C - A) * (F - B) - (E - A) * (D - B);
     if (!det) continue;
     const x0 = Math.ceil((Math.min(A, C, E) - ox) / cell), x1 = Math.floor((Math.max(A, C, E) - ox) / cell), y0 = Math.ceil((Math.min(B, D, F) - oy) / cell), y1 = Math.floor((Math.max(B, D, F) - oy) / cell);
     if (x0 > x1 || y0 > y1) continue;
-    const lean = -(n[3 * t]! * up[0] + n[3 * t + 1]! * up[1] + n[3 * t + 2]! * up[2]);
+    // How far it leans over, as a sine: under 0 it looks up.
+    const over = -(n[3 * t]! * up[0] + n[3 * t + 1]! * up[1] + n[3 * t + 2]! * up[2]);
     for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
       const X = ox + gx * cell - A, Y = oy + gy * cell - B, s = (X * (F - B) - Y * (E - A)) / det, q = (Y * (C - A) - X * (D - B)) / det;
       if (s < 0 || q < 0 || s + q > 1) continue;
@@ -106,10 +119,16 @@ function look({ p, x, n, inner, hidden, cell }: Ready, down: Vec3, overhangDeg: 
       next.push(first[c]!);
       first[c] = height.length;
       height.push(h[i]! + s * (h[j]! - h[i]!) + q * (h[k]! - h[i]!) - h0);
-      // 0: looks up, 1: looks down but holds itself, 2: needs support, +4: flat, +8: of a room inside, +16: hidden.
-      kind.push((lean <= 0 ? 0 : lean > steep ? 2 : 1) + (lean > 0.99 ? 4 : 0) + 8 * inner[t]! + (hidden?.[t] ? 16 : 0));
+      lean.push(over);
+      // 4: flat, 8: of a room inside, 16: hidden.
+      kind.push((over > 0.99 ? 4 : 0) + 8 * inner[t]! + (hidden?.[t] ? 16 : 0));
     }
   }
+  return { down, first, next, height, lean, kind, heightMm: h1 - h0, cell };
+}
+
+function count({ down, first, next, height, lean, kind, heightMm, cell }: View, overhangDeg: number, roomMm = LOW_MM): Seen {
+  const steep = Math.sin((overhangDeg * Math.PI) / 180);
   let support = 0, touched = 0, skin = 0, contact = 0, shutIn = 0, shade = 0;
   const list: number[] = [];
   for (let c = 0; c < first.length; c++) {
@@ -121,15 +140,16 @@ function look({ p, x, n, inner, hidden, cell }: Ready, down: Vec3, overhangDeg: 
     let floor = 0, solid = 0;
     for (const i of list) {
       const k = kind[i]!, z = height[i]!;
-      if (!(k & 3)) {
+      if (lean[i]! <= 0) {
         if (--solid <= 0) floor = z;
         continue;
       }
       if (solid++ > 0) continue; // inside another piece
       if (z <= ON_PLATE_MM && k & 4) contact++;
       const gap = z - floor;
-      if (!(k & 2) || gap <= LOW_MM) continue;
+      if (lean[i]! <= steep || gap <= LOW_MM) continue;
       if (k & 8) shutIn += gap;
+      else if (floor > 0 && gap <= roomMm) continue;
       else {
         support += gap;
         touched++;
@@ -138,15 +158,16 @@ function look({ p, x, n, inner, hidden, cell }: Ready, down: Vec3, overhangDeg: 
     }
   }
   const one = cell * cell;
-  return { down, supportMm3: support * one, touchedMm2: touched * one, skinTouchedMm2: skin * one, contactMm2: contact * one, shutInMm3: shutIn * one, shadeMm2: shade * one, heightMm: h1 - h0 };
+  return { down, supportMm3: support * one, touchedMm2: touched * one, skinTouchedMm2: skin * one, contactMm2: contact * one, shutInMm3: shutIn * one, shadeMm2: shade * one, heightMm };
 }
+const look = (ready: Ready, down: Vec3, overhangDeg: number, roomMm?: number): Seen => count(view(ready, down), overhangDeg, roomMm);
 
 /** Support, a rough surface, support that stays inside, and hardly anything that holds the part on the plate, worse the taller it is: in mm3 of support. */
-const cost = (w: Seen, { visibleTimes = 1, supportShare = 1, perMm = 0, standTimes = 1 }: Counts = {}): number => supportShare * w.supportMm3 + perMm * w.heightMm + w.touchedMm2 + (visibleTimes - 1) * w.skinTouchedMm2 + 20 * w.shutInMm3 + standTimes * (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
+const cost = (w: Seen, { visibleTimes = 1, supportShare = 1, perMm = 0 }: Counts = {}): number => supportShare * w.supportMm3 + perMm * w.heightMm + w.touchedMm2 + (visibleTimes - 1) * w.skinTouchedMm2 + 20 * w.shutInMm3 + (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
 
 /** What a part needs when a side of it points down. `care` and `hidden` as for `bestWayUp`. */
-export function wayOf(mesh: TriMesh, down: Vec3, sizes: Pick<WaySizes, 'overhangDeg'> & Counts, care = 1, hidden: Uint8Array | null = null): WayUp {
-  return plain(look(readyFor(mesh, care, hidden), down, sizes.overhangDeg), sizes);
+export function wayOf(mesh: TriMesh, down: Vec3, sizes: Pick<WaySizes, 'overhangDeg' | 'roomMm'> & Counts, care = 1, hidden: Uint8Array | null = null): WayUp {
+  return plain(look(readyFor(mesh, care, hidden), down, sizes.overhangDeg, sizes.roomMm), sizes);
 }
 /**
  * What a piece of skin needs when it stands with `down` to the plate, the plate at its lowest point: for judging a part before it is cut,
@@ -157,9 +178,18 @@ export function supportOf(skin: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySi
 }
 const plain = (w: Seen, counts?: Counts): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, skinTouchedMm2: w.skinTouchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w, counts) });
 
-/** The part as it stands, and the way that needs least support; the same one when turning it would save little. `care`: less than 1 looks less closely, 0 only at its six sides. `hidden`: 1 for each triangle that will not be seen, such as a cut face. */
-export function bestWayUp(mesh: TriMesh, sizes: WaySizes, care = 1, hidden: Uint8Array | null = null) {
-  return search(mesh, sizes, care, undefined, hidden);
+/**
+ * The part as it stands, and the way that needs least support; the same one when turning it would save little. `care`: less than 1 looks less closely, 0 only at its six sides.
+ * `hidden`: 1 for each triangle that will not be seen, such as a cut face.
+ */
+export function bestWayUp(mesh: TriMesh, sizes: WaySizes, care = 1, hidden: Uint8Array | null = null): { now: WayUp; best: WayUp } {
+  const ready = readyFor(mesh, care, hidden), { stays, fewerShare = 0, fewerMm2 = 0 } = sizes;
+  if (!stays) return closest(ready, around(ready, [sizes], care)[0]!, care);
+  const [bySupport, byMarks] = around(ready, [stays, sizes], care) as [Found, Found], least = plain(look(ready, closest(ready, bySupport, care).best.down, sizes.overhangDeg, sizes.roomMm), sizes);
+  // Hardly a mark to win: it needs no closer look.
+  if (least.skinTouchedMm2 < fewerMm2) return { now: plain(byMarks.now, sizes), best: least };
+  const { now, best } = closest(ready, byMarks, care), fewer = least.skinTouchedMm2 - best.skinTouchedMm2;
+  return { now, best: fewer >= Math.max(fewerMm2, fewerShare * least.skinTouchedMm2) && best.costMm3 < least.costMm3 ? best : least };
 }
 
 export type WayGoal = 'least' | 'none' | { force: Vec3 };
@@ -173,7 +203,7 @@ export function layerAngle(down: Vec3, force: Vec3): number {
 
 export function wayChoices(mesh: TriMesh, sizes: WaySizes, goal: WayGoal) {
   const all: WayUp[] = [];
-  const { now, best } = search(mesh, sizes, 1, all);
+  const ready = readyFor(mesh), { now, best } = closest(ready, around(ready, [sizes], 1, all)[0]!, 1, all);
   const angle = (w: WayUp) => typeof goal === 'object' ? layerAngle(w.down, goal.force) : 0;
   all.sort((a, b) => angle(a) - angle(b) || a.costMm3 - b.costMm3 || a.heightMm - b.heightMm);
   // Keep the Splitter's minimum saving rule for Least support, including ties.
@@ -187,13 +217,27 @@ export function wayChoices(mesh: TriMesh, sizes: WaySizes, goal: WayGoal) {
   return { now, best, unavailable: !eligible.length, picks: picks.map(w => ({ ...w, angle: angle(w) })) };
 }
 
-function search(mesh: TriMesh, sizes: WaySizes, care: number, candidates?: WayUp[], hidden: Uint8Array | null = null) {
-  const { overhangDeg, leastMm3, leastShare } = sizes, ready = readyFor(mesh, care, hidden), now = look(ready, [0, 0, -1], overhangDeg), same = (a: Vec3, b: Vec3, cos: number): boolean => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > cos;
+/** The ways looked at so far, counted by one kind of sizes. */
+interface Found { sizes: WaySizes; now: Seen; best: Seen; seen: Seen[] }
+
+function attempt(ready: Ready, down: Vec3, by: Found[], candidates?: WayUp[]): void {
+  const v = view(ready, down);
+  for (const f of by) {
+    const w = count(v, f.sizes.overhangDeg, f.sizes.roomMm);
+    if ((f.sizes.closer ?? 1) > 1) f.seen.push(w);
+    candidates?.push(plain(w, f.sizes));
+    if (cost(w, f.sizes) < cost(f.best, f.sizes)) f.best = w;
+  }
+}
+
+/** The part as it stands, on its flat sides and all around: each way is looked at once, and counted by every kind of sizes. */
+function around(ready: Ready, kinds: WaySizes[], care: number, candidates?: WayUp[]): Found[] {
+  const stands = view(ready, [0, 0, -1]), found = kinds.map((sizes): Found => { const now = count(stands, sizes.overhangDeg, sizes.roomMm); return { sizes, now, best: now, seen: [now] }; }), same = (a: Vec3, b: Vec3, cos: number): boolean => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > cos;
   // The flat sides, such as cut faces: the normals that most of the surface shares.
   const bins = new Map<number, { area: number; sum: Vec3 }>();
   let all = 0;
-  for (let t = 0; t < mesh.indices.length / 3; t++) {
-    const area = triangleArea(mesh.positions, mesh.indices, t), m = [0, 1, 2].map((k) => ready.n[3 * t + k]!) as Vec3, name = m.reduce((s, q) => 100 * s + Math.round(20 * q) + 20, 0), b = bins.get(name) ?? { area: 0, sum: [0, 0, 0] as Vec3 };
+  for (let t = 0; t < ready.x.length / 3; t++) {
+    const area = triangleArea(ready.p, ready.x, t), m = [0, 1, 2].map((k) => ready.n[3 * t + k]!) as Vec3, name = m.reduce((s, q) => 100 * s + Math.round(20 * q) + 20, 0), b = bins.get(name) ?? { area: 0, sum: [0, 0, 0] as Vec3 };
     b.area += area;
     all += area;
     m.forEach((q, k) => { b.sum[k] = b.sum[k]! + q * area; });
@@ -211,24 +255,23 @@ function search(mesh: TriMesh, sizes: WaySizes, care: number, candidates?: WayUp
     const z = 1 - (2 * i + 1) / N, r = Math.sqrt(1 - z * z), f = i * Math.PI * (3 - Math.sqrt(5));
     add([r * Math.cos(f), r * Math.sin(f), z], 0.995);
   }
-  candidates?.push(plain(now, sizes));
-  let best = now;
-  const attempt = (d: Vec3): void => {
-    const w = look(ready, d, overhangDeg);
-    candidates?.push(plain(w, sizes));
-    if (cost(w, sizes) < cost(best, sizes)) best = w;
-  };
-  ways.forEach(attempt);
-  // A little to every side of the best, unless it lies on a flat side.
-  if (care) for (const lean of [0.16, 0.07]) if (best.contactMm2 < 0.2 * best.shadeMm2) {
-    const at = best.down, [u, v] = across(at);
+  for (const f of found) candidates?.push(plain(f.now, f.sizes));
+  for (const d of ways) attempt(ready, d, found, candidates);
+  return found;
+}
+
+/** Also a little to every side of the best, unless it lies on a flat side. The part stays as it stands when turning it would save little. */
+function closest(ready: Ready, f: Found, care: number, candidates?: WayUp[]): { now: WayUp; best: WayUp } {
+  const { sizes, now } = f, { leastMm3, leastShare, closer = 1 } = sizes;
+  if (care) for (const lean of [0.16, 0.07]) for (const from of closer > 1 ? f.seen.slice().sort((a, b) => cost(a, sizes) - cost(b, sizes)).slice(0, closer) : [f.best]) if (from.contactMm2 < 0.2 * from.shadeMm2) {
+    const at = from.down, [u, v] = across(at);
     for (let i = 0; i < 6; i++) {
       const d = at.map((q, k) => q + lean * (Math.cos((i * Math.PI) / 3) * u[k]! + Math.sin((i * Math.PI) / 3) * v[k]!)) as Vec3, l = Math.hypot(...d);
-      attempt(d.map((q) => q / l) as Vec3);
+      attempt(ready, d.map((q) => q / l) as Vec3, [f], candidates);
     }
   }
-  const saved = cost(now, sizes) - cost(best, sizes);
-  return { now: plain(now, sizes), best: plain(saved >= leastMm3 && saved >= leastShare * cost(now, sizes) ? best : now, sizes) };
+  const saved = cost(now, sizes) - cost(f.best, sizes);
+  return { now: plain(now, sizes), best: plain(saved >= leastMm3 && saved >= leastShare * cost(now, sizes) ? f.best : now, sizes) };
 }
 
 /** Puts a part on the plate: `down` points down, its lowest point is at 0, its footprint is as small as it can be turned, the longer side along x, the middle at 0. */

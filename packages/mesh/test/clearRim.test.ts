@@ -6,7 +6,7 @@ import { clearRim, connect, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, loadEngine,
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
-const R = 28, BEAD = 5, E = splitterDefaults.edgeCut, WAYS = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }, SIZES = { ...E.clear, smoothMm: E.smoothMm }, OPENING: Vec3 = [0, 0, -1];
+const R = 28, BEAD = 6, E = splitterDefaults.edgeCut, WAYS = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }, SIZES = { ...E.clear, smoothMm: E.smoothMm }, OPENING: Vec3 = [0, 0, -1];
 /** How far the rim is out of flat, as the rim of a shell that is a saddle. */
 const wave = (x: number, y: number): number => { const f = Math.atan2(y, x), r = Math.hypot(x, y) / R; return 3 * Math.cos(2 * f) * r * r; };
 const meshOf = (m: Manifold): TriMesh => { const g = m.getMesh(); return connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }); };
@@ -36,7 +36,7 @@ describe('the seam of a shell on the line where its rim is widest', () => {
   it('leaves what curls under on the body, so that support keeps off what shows', () => {
     const { mesh, piece } = turtle(), r = clearRim(mesh, piece, OPENING, WAYS, SIZES)!;
     expect(r).not.toBeNull();
-    expect(r.beforeMm2).toBeGreaterThan(150);
+    expect(r.beforeMm2).toBeGreaterThan(120);
     expect(r.afterMm2).toBeLessThan(0.1 * r.beforeMm2);
     // Only the underside of the bead, nothing is added.
     r.on.forEach((v, t) => { if (v) expect(piece[t]).toBe(1); });
@@ -62,7 +62,8 @@ describe('the seam of a shell on the line where its rim is widest', () => {
   it('leaves a wide underside, as of a hat, on its own part', () => {
     const M = engine.Manifold, { mesh, piece } = marked(M.union([M.sphere(34, 96).trimByPlane([0, 0, 1], 0).subtract(M.cylinder(8, 33, 10, 96)), M.cylinder(50, 10, 10, 64).translate([0, 0, -40])]), false, (x, y, z) => z > 0 && Math.hypot(x, y) > 10.05 || z > 20);
     expect(clearRim(mesh, piece, OPENING, WAYS, SIZES)).toBeNull();
-    // It is how far the underside goes in that holds it back.
-    expect(clearRim(mesh, piece, OPENING, WAYS, { ...SIZES, reachMm: 40, mostShare: 1, leastMm2: 50 })).not.toBeNull();
+    // It is how far the underside goes in that holds it back: laid low, as a tall part is not, it would win much.
+    expect(clearRim(mesh, piece, OPENING, { ...WAYS, perMm: 1000 }, SIZES)).toBeNull();
+    expect(clearRim(mesh, piece, OPENING, { ...WAYS, perMm: 1000 }, { ...SIZES, reachMm: 40, mostShare: 1, leastMm2: 50 })).not.toBeNull();
   });
 });

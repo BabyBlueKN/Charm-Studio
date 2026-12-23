@@ -41,7 +41,7 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { handPlaced } from '../state/placement';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
-import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withStandardSettings, type ExportQuality } from './exportQuality';
+import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, type ExportQuality } from './exportQuality';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -165,7 +165,7 @@ export function slotOf(p: Project, id: NodeId): FilamentSlot | null {
   return (f ? p.printing.filaments.find((s) => s.id === f) : undefined) ?? p.printing.filaments[0] ?? null;
 }
 
-function slotsOf(p: Project, id: NodeId) {
+export function slotsOf(p: Project, id: NodeId) {
   const n = p.nodes[id];
   return n?.kind === 'mesh' && n.paint
     ? n.paint.colours.map(c => p.printing.filaments.find(f => f.id === c.filamentId) ?? null)
@@ -272,7 +272,7 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   if (q === 'fine' && o.strategy === printOptDefaults.strategy && p.printing.printer.modelId === cutterPrintDefaults.modelId && mp?.nozzleMm === cutterPrintDefaults.nozzleMm) {
     const process = processesFor(cat, mp.name).find((x) => x.name.startsWith(cutterPrintDefaults.process));
     const cutters = p.rootIds.filter((id) => { const n = p.nodes[id]!; return n.kind === 'cutter' && n.settings.standard !== 'legacy'; });
-    if (process) plan = withCutterRecipe(plan, process.settings, new Set(cutters), shared.map((s) => s.ids));
+    if (process) plan = withPetgLimit(withCutterRecipe(plan, process.settings, new Set(cutters), shared.map((s) => s.ids)), p);
   }
   plan = withPartSupports(plan, p);
   const handles = new Set(plateHandlesOf(p));
@@ -576,7 +576,7 @@ export async function setPrinter(setup: PrinterSetup | null): Promise<void> {
         if (k > 0) moves.push({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, k * (after.pitchMm - before.pitchMm), 0) });
       }
     }
-    if (run('Printer', () => commands.setPrinter(docStore, setup, moves))) toast(setup ? `Printer: ${setup.modelName}` : 'No printer', 'success');
+    if (run('Printer', () => commands.setPrinter(docStore, setup, moves))) toast(setup ? `Printer: ${setup.modelName}, ${[...new Set(setup.nozzles.map((n) => n.diameterMm))].join(' and ')} mm nozzle` : 'No printer', 'success');
   });
 }
 
@@ -674,6 +674,15 @@ export function handlesSharing(p: Project, results: Map<NodeId, NodeResult>, cat
   if (!cat || !p.printing.printer || checkSetup(cat, p.printing.printer).preset?.nozzleMm !== handlePrintDefaults.nozzleMm) return [];
   const sharing = new Set(sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf)).flatMap((s) => s.ids));
   return plateHandlesOf(p).filter((id) => sharing.has(id));
+}
+
+/** Stamps and cutters with different filaments on one plate. Apart they take about half the time and filament, and the cutter gets the layers of its own recipe. */
+export function sidesSharing(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): boolean {
+  if (p.printing.apart || joinedSet(p)) return false;
+  return primeTowerGroups(p, checkPlates(p, results, cat).plateOf).some(({ ids }) => {
+    const [stamps, cutters] = (['stamp', 'cutter'] as const).map((kind) => ids.filter((id) => p.nodes[id]?.kind === kind));
+    return stamps!.length > 0 && cutters!.length > 0 && new Set([...stamps!, ...cutters!].flatMap((id) => slotsOf(p, id)).map((s) => s?.id)).size > 1;
+  });
 }
 
 /** A set with these handles needs the 0.4 mm nozzle, another one is chosen, and the printer takes 0.4 mm: the setup with it. Null when there is nothing to say. */

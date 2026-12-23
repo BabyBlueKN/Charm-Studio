@@ -9,6 +9,7 @@ describe('what an assistant may send', () => {
     expect(checkArgs('splitter_step', { step: 'choose', at: [{ picture: 1, x: 0.5, y: 0.25 }] })).toMatchObject({ step: 'choose' });
     expect(checkArgs('splitter_step', { step: 'join', part: '0.1', to: '0.2', connector: 'magnet', acrossMm: 5, thickMm: 2, magnets: 'two' })).toMatchObject({ connector: 'magnet' });
     expect(checkArgs('splitter_state', undefined)).toEqual({});
+    expect(checkArgs('splitter_step', { step: 'plan_change', object: 1, shellSeam: 'rim' })).toMatchObject({ shellSeam: 'rim' });
   });
   it.each([
     ['splitter_save', {}, 'no such tool'],
@@ -17,6 +18,7 @@ describe('what an assistant may send', () => {
     ['splitter_step', { step: 'undo', path: 'C:/x' }, 'has no "path"'],
     ['splitter_step', { step: 'choose', at: [{ picture: 1, x: 1.5, y: 0 }] }, 'from 0 to 1'],
     ['splitter_step', { step: 'choose', at: [] }, 'list of 1 to 12'],
+    ['splitter_step', { step: 'plan_change', object: 1, shellSeam: 'top' }, 'must be one of'],
     ['splitter_step', { step: 'smooth', radiusMm: NaN }, 'must be a number'],
     ['splitter_step', { step: 'constructor' }, 'must be one of'],
     ['splitter_step', { step: 'join', connector: 'glue' }, 'must be one of'],

@@ -26,6 +26,7 @@ import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
 import { cm2, HARDLY_MM2 } from './layWords';
+import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
 
 export interface ModelPart {
@@ -168,6 +169,8 @@ export interface PlanItem extends PlanItemData {
   on: boolean; connector: ConnectorChoice | 'seat';
   /** Its line was changed by hand: the dots it goes through now. */
   drawn?: { points: Vec3[]; groove: boolean };
+  /** Of a shell that can have its seam in two places: which. Missing: in the groove. */
+  shellSeam?: ShellSeam;
 }
 export interface PlanState {
   part: string;
@@ -841,7 +844,7 @@ export async function editPlanLine(index: number): Promise<void> {
   if (!lineCan(item)) throw new Error('Only a limb or a shell that is in the plan has a line to change.');
   set({ finding: 'Putting dots on its line…', problem: null });
   try {
-    const start = item.drawn ?? { points: (await ask((a) => a.planDots(plan.part, { ...(item.plane && { plane: item.plane }), ...(item.edge && { edge: { loop: item.edge.loop } }) }))).dots, groove: false };
+    const start = item.drawn ?? { points: (await ask((a) => a.planDots(plan.part, { ...(item.plane && { plane: item.plane }), ...(item.edge && { edge: { loop: seamLines(item)[0]!.loop } }) }))).dots, groove: false };
     // Told apart by their arrays: each time new ones, so that no edit made before belongs to them.
     if (me !== session || mine !== asked || get().plan !== plan) return void (me === session && get().plan && set({ finding: null }));
     const points = start.points.map((p) => [...p] as Vec3);
@@ -867,13 +870,12 @@ export async function keepPlanLine(): Promise<void> {
   for (let i = 0; i < seam.line.length; i += 3) line.push([seam.line[i]!, seam.line[i + 1]!, seam.line[i + 2]!]);
   // The part comes off to the same side as before.
   const plane = { normal: (dot(seam.plane.normal, was) < 0 ? seam.plane.normal.map((v) => -v) : seam.plane.normal) as Vec3, point: seam.plane.point };
-  const { edge, line: _, shell: _s, standsMm3: _m, touchesMm2: _u, turned: _t, lies: _l, notFlat: _n, ...rest } = item;
+  const { edge, line: _, shell: _s, standsMm3: _m, touchesMm2: _u, turned: _t, lies: _l, notFlat: _n, widest: _w, shellSeam: _c, ...rest } = item;
   // A cut that followed an edge goes on doing so. One that was flat stays flat while the line does.
-  const { marks: _k, groove: _g, ...follows } = edge ?? {};
-  const cut = edge ? { seam: 'edge' as const, plane, edge: { ...follows, offMm: edge.offMm, way: edge.way, loop: line, flat: plane } } : seam.flat ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
+  const cut = edge ? { seam: 'edge' as const, plane, edge: { ...edge, loop: line, flat: plane } } : seam.flat ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
   asked++;
   drag = null;
-  set({ dots: null, dotEdit: null, problem: null, plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...rest, ...cut, drawn: { points: d.points, groove: d.groove } } : it)) } });
+  set({ dots: null, dotEdit: null, problem: null, plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...rest, object: seamObject(item), ...cut, drawn: { points: d.points, groove: d.groove } } : it)) } });
 }
 /**
  * Cuts along the closed loop: flat, along the plane it lies on, through the place the loop goes round. The cut is set up as one drawn
@@ -2095,7 +2097,7 @@ export async function saveProject(job: { catalog: BambuCatalog; printerId: strin
 /* ------------------------------------------------------------------ Split it for me: plan, look, change, then cut */
 
 /** The words for why a planned part pays. */
-export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
+export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>): string {
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
@@ -2109,11 +2111,11 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
   return flat ? `${bits.join(', ')}; ${flat}` : bits.join(', ');
 }
 /** How a part is cut along its own edge: where the seam lies, and what is behind it. */
-function edgeWords(i: PlanItemData & Pick<PlanItem, 'drawn'>): string | null {
+function edgeWords(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>): string | null {
   if (i.seam !== 'edge' || !i.edge) return null;
   if (i.drawn) return 'cut along the line you changed, with a flat face behind it that takes one large peg. Cut flat instead if it does not come free there';
   const behind = 'behind the seam the cut runs inward to a flat face that takes one large peg, so support for the joint is only needed where it is hidden';
-  if (i.edge.marks) return `cut along its rim, the seam on the line where the rim is widest. So it can print lying on its opening with the back up, and support touches about ${cm2(i.edge.marks.afterMm2)} that shows; with the seam in the groove it would be ${cm2(i.edge.marks.beforeMm2)}. Behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. If it does not come free there it is cut in the groove instead, or flat`;
+  if (seamOf(i) === 'rim') return 'cut along its rim, the seam where the rim is widest; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut in the groove instead if it does not come free there, or else flat';
   return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
@@ -2185,7 +2187,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
 }
 
 /** The objects of the plan, blank where a part is not in it. */
-const shownObjects = (plan: PlanState): string[] => plan.items.map((i) => (i.on ? i.object : ''));
+const shownObjects = (plan: PlanState): string[] => plan.items.map((i) => (i.on ? seamObject(i) : ''));
 let showing = 0, clicks: Promise<void> = Promise.resolve(), editNo = 0;
 /** The plan being drawn, so that what waits for the app to be quiet also waits for it. */
 export let planDrawn: Promise<void> = Promise.resolve();
@@ -2217,10 +2219,11 @@ function queueEdit(change: (e: NonNullable<PlanState['edit']>) => Parameters<typ
   });
   return clicks;
 }
-/** Takes a part in or out of the plan, names it, or chooses its connector. Flat cuts have one connector between them: pegs or none. */
-export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' | 'name' | 'connector'>>): void {
+/** Takes a part in or out of the plan, names it, or chooses its connector or where the seam of a shell lies. Flat cuts have one connector between them: pegs or none. */
+export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' | 'name' | 'connector' | 'shellSeam'>>): void {
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || plan.edit) return;
+  if (change.shellSeam && !seamOf(item)) throw new Error('The seam of this part has one place only.');
   if (change.connector && flatCut(item)) {
     if (change.connector !== 'auto' && change.connector !== 'peg' && change.connector !== 'none') throw new Error('A flat cut is joined by pegs or by nothing: choose peg or none.');
     if (change.connector === 'none' && get().pegs.on) throw new Error('Pegs are on for every flat joint of this model. Turn pegs off under Pegs and magnets first.');
@@ -2230,7 +2233,7 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   const { connector: _, ...rest } = change, now = get().plan!;
   const fixed = flatCut(item) ? rest : change;
   set({ plan: { ...now, items: now.items.map((it, i) => (i === index ? { ...it, ...fixed, ...(fixed.name !== undefined && { name: fixed.name.slice(0, 80) }) } : it)) } });
-  if (change.on !== undefined) void showPlan();
+  if (change.on !== undefined || change.shellSeam) void showPlan();
 }
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
 export const plugged = (i: PlanItem): boolean => i.on && !flatCut(i) && i.suggested === 'seat' && (i.connector === 'auto' || i.connector === 'seat');
@@ -2356,13 +2359,12 @@ export async function cutPlan(most?: number): Promise<void> {
           const was = new Set(get().now.parts.map((p) => p.key));
           // A limb where it goes into another colour, or a shell along its rim: along that edge, with a flat floor behind it.
           let along = false;
-          // A shell on the line where its rim is widest, or else in the groove beside it.
-          for (const line of item.edge ? [item.edge, ...(item.edge.groove ? [{ ...item.edge, ...item.edge.groove }] : [])] : []) {
+          for (const line of seamLines(item)) {
             try {
               await make(loopStep(at, line), 0);
               if (me !== session) return;
               along = true;
-              if (line !== item.edge) grooveInstead.push(name);
+              if (line === item.edge && seamOf(item) === 'rim') grooveInstead.push(name);
               break;
             } catch (e) {
               if (me !== session) return;

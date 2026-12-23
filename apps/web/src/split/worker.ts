@@ -324,6 +324,8 @@ export type Lay = ReturnType<typeof layDown>;
 export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay }
 /** Worked out once for each shape. */
 const waysOf = new WeakMap<TriMesh, PartWay>();
+/** How a part of a split is laid: the way that needs least support, unless another clearly leaves fewer marks where it shows (CX-42). */
+const LAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
 function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -378,7 +380,13 @@ export interface PlanItemData {
    * within `offMm`, and behind it the cut runs inward to a flat floor across `way`, which takes one large peg. `flat`: the plane it is
    * cut along instead when that cut cannot be made. `plane` is then only where the floor is expected, for judging the part.
    */
-  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true; /** Of a limb whose root goes on beyond the line (a tail under the rim of a shell): points round the root; what lies inside them comes off with the limb. `footStop`: where its pocket ends. */ foot?: Vec3[]; footStop?: Plane; /** The line lies where the rim of the shell is widest, not in the groove: finished surface that rests on support so, and with the seam in the groove, mm2. */ marks?: { beforeMm2: number; afterMm2: number }; /** Then the line in the groove, for when the cut cannot be made along the other. */ groove?: { loop: Vec3[]; way: Vec3; offMm: number } };
+  edge?: { loop: Vec3[]; way: Vec3; offMm: number; flat: Plane; /** The rim of a shell, or the edge of a limb that lies against what it comes out of: the cut goes on outward through the groove the line lies in. */ rim?: true; /** Of a limb whose root goes on beyond the line (a tail under the rim of a shell): points round the root; what lies inside them comes off with the limb. `footStop`: where its pocket ends. */ foot?: Vec3[]; footStop?: Plane };
+  /**
+   * Of a shell cut along its rim: the other line its seam can follow, where the rim is widest, when much less of what shows then rests on support
+   * (`clearRim`). `object`: the shell with its seam there. With the seam in the groove, and there: finished surface of the shell that rests
+   * on support, mm2, and how many main colours what is left of the body has, 0 when that is not known.
+   */
+  widest?: { loop: Vec3[]; way: Vec3; offMm: number; object: string; marksMm2: [number, number]; bodyColours: [number, number] };
   /** A claw in front of a foot: it comes off level, `way`, above a shelf of the foot at the height `at` (`offSole`). */
   stand?: Stand;
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
@@ -1071,7 +1079,7 @@ const api = {
     // A limb that goes into another colour, an arm into a shell, is cut along the edge of that colour (owner, 2026-12-21): the seam lies
     // where the figure has a line anyway, and behind it the cut runs inward to a flat floor for one large peg. The flat cut is kept
     // for when that cut cannot be made.
-    const E = D.edgeCut, edges = new Map<Uint8Array, NonNullable<PlanItemData['edge']>>();
+    const E = D.edgeCut, edges = new Map<Uint8Array, NonNullable<PlanItemData['edge']>>(), rims = new Map<Uint8Array, { on: Uint8Array; widest?: { loop: Vec3[]; way: Vec3; offMm: number; on: Uint8Array; marksMm2: [number, number] } }>();
     const hollow = new Uint8Array(n), flatLimbs: { triangles: Uint8Array; areaMm2: number }[] = [];
     const across = (points: Vec3[], way: Vec3): Plane => ({ normal: way, point: points.reduce((m, q) => m.map((v, k) => v + q[k]! / points.length) as Vec3, [0, 0, 0] as Vec3) });
     for (const l of joints) {
@@ -1106,7 +1114,7 @@ const api = {
     // A shell is found by one flat plane, after the limbs: fitted to its edge and moved in until the whole edge is on its side. An
     // area that no plane takes off, or only with too much of the body (a belly painted on a round body is no shell), stays an area
     // cut along its own edge, and says so. A shell is then cut along its rim (owner, 2026-12-21: "tapered inward then flat, then
-    // connect using pegs"); the plane is kept for when that cut cannot be made, and what it takes is what the plan shows.
+    // connect using pegs"); the plane is kept for when that cut cannot be made. The plan shows what comes off along the rim.
     const shells: Uint8Array[] = [];
     if (paint) for (const k of naturalParts(mesh, candidates, paint, D.partPlan)) {
       const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
@@ -1147,11 +1155,11 @@ const api = {
         if (loop) {
           // The body leans out over a part of the rim and the bead of the shell over the rest, so the cut goes on outward through the groove.
           const body = Uint8Array.from(rim, (v, t) => (v || gone[t] ? 0 : 1)), off = wayOffLoop(mesh, loop, body, cut.plane.normal.map((v) => -v) as Vec3, E);
-          const groove = { loop: loop.points, way: off.way, offMm: loop.offMm };
-          // What of the rim curls under would rest on support when the shell lies on its opening: then the seam goes to the line where the
-          // rim is widest, and that strip stays on the body. The groove is kept for when the cut cannot be made there.
+          edges.set(cut.triangles, { loop: loop.points, way: off.way, offMm: loop.offMm, flat: cut.plane, rim: true });
+          // What of the rim curls under rests on support: the seam can go to the line where the rim is widest instead, and that strip stays
+          // on the body. It is offered beside the groove (lead, 2026-12-22: a seam in a groove is harder to see).
           const clear = clearRim(mesh, rim, off.way, { ...D.wayUp, ...D.layWay }, { ...E.clear, smoothMm: E.smoothMm }, gone, near), widest = clear && edgeLoop(mesh, clear.on, { ...E, outMm: 0 }, gone, hollow, near);
-          edges.set(cut.triangles, { ...(clear && widest ? { loop: widest.points, way: off.way, offMm: widest.offMm, marks: { beforeMm2: clear.beforeMm2, afterMm2: clear.afterMm2 }, groove } : groove), flat: cut.plane, rim: true });
+          rims.set(cut.triangles, { on: rim, ...(clear && widest && { widest: { loop: widest.points, way: off.way, offMm: widest.offMm, on: clear.on, marksMm2: [clear.beforeMm2, clear.afterMm2] as [number, number] } }) });
         }
       }
       stands.set(cut.triangles, { standsMm3: cut.supportMm3, touchesMm2: cut.touchedMm2, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });
@@ -1184,6 +1192,19 @@ const api = {
     const taken = withinRoom(ideas, Math.max(0, most - 1), (i) => /(^| )eye$|^Mouth$/.test(i.name) || (!!one && one.body >= 0 && i.why === 'natural'));
     const order = new Map(ideas.map((i, k) => [i, k]));
     const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
+    // How many main colours the body has once the parts of the plan are off, with what else stays on it.
+    const colourful = (stays: (t: number) => boolean): number => {
+      const area = new Map<number, number>();
+      if (paint) for (let t = 0; t < n; t++) if (paint[t] !== 255 && stays(t)) area.set(paint[t]!, (area.get(paint[t]!) ?? 0) + skin.area[t]!);
+      const all = [...area.values()], sum = all.reduce((a, b) => a + b, 0);
+      return all.filter((a) => a >= E.clear.colourShare * sum).length;
+    };
+    const widestOf = (on: Uint8Array): PlanItemData['widest'] => {
+      const r = rims.get(on), w = r?.widest;
+      if (!r || !w) return undefined;
+      const off = list.filter((i) => i.triangles && i.triangles !== on && taken.has(i)).map((i) => i.triangles!), stays = (t: number): boolean => mesh.source[t] !== -1 && !off.some((o) => o[t]);
+      return { loop: w.loop, way: w.way, offMm: w.offMm, object: packChoice(mesh, w.on), marksMm2: w.marksMm2, bodyColours: [colourful((t) => stays(t) && !r.on[t]), colourful((t) => stays(t) && !w.on[t])] };
+    };
     const items = list.map((i): PlanItemData => {
       let best = -1, most = 0;
       if (paint && i.triangles) {
@@ -1194,8 +1215,8 @@ const api = {
       const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
       if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
       const cutFlat = !!i.plane && (i.kind === 'limb' || !!i.flat);
-      const edge = edges.get(i.triangles!);
-      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...stands.get(i.triangles!), ...(stand.has(i.triangles!) && { stand: stand.get(i.triangles!)! }), suggested: cutFlat ? 'peg' : i.kind === 'colour' && smallOn(mesh, i.triangles!) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+      const edge = edges.get(i.triangles!), widest = widestOf(i.triangles!);
+      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, rims.get(i.triangles!)?.on ?? i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...(widest && { widest }), ...stands.get(i.triangles!), ...(stand.has(i.triangles!) && { stand: stand.get(i.triangles!)! }), suggested: cutFlat ? 'peg' : i.kind === 'colour' && smallOn(mesh, i.triangles!) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
     });
     return { ...planShape(mesh, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
   },
@@ -1267,13 +1288,13 @@ const api = {
     dropCutter(); // its memory is needed
     return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
   },
-  /** The way each part prints with fewest marks where it shows, then with little support, beside the way it stands. `finished`: with its holes and rooms. */
+  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. */
   ways(keys: string[], finished: boolean): PartWay[] {
     return keys.map((key) => {
       const mesh = (finished && pegged?.parts.get(key)) || part(key), known = waysOf.get(mesh);
       if (known) return known;
       // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
-      const { now, best } = bestWayUp(mesh, { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
+      const { now, best } = bestWayUp(mesh, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
       waysOf.set(mesh, w);
       return w;
     });

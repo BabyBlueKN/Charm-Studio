@@ -136,7 +136,7 @@ export function SimplePrinting({ close }: { close: () => void }) {
         <div className="finish-body finish-single">
           <div className="finish-main">
             <h3 className="finish-title">Which printer do you have?</h3>
-            <p className="finish-lead">We use it to check that your parts fit. You can change it at any time.{shapesOnly && ' Your saved file holds the shapes only, so you choose your printer again in Bambu Studio.'}</p>
+            <p className="finish-lead">{shapesOnly ? 'We use it to check that your parts fit. Your saved file holds the shapes only, so you choose your printer again in Bambu Studio.' : 'Your file is made for this printer and this nozzle, so choose the ones you have.'} You can change it at any time.</p>
             {err && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${err}`} />}
             {!cat && !err && <p className="hint">Loading the printers…</p>}
             {cat && <Choices cat={cat} />}

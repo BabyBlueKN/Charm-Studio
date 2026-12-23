@@ -26,7 +26,7 @@ const custom: Omit<FilamentSlot, 'id'> = { vendor: 'Other', name: 'Test PETG', t
 const HEIGHTS = { stamp: 7, cutter: 20, handle: 26.5 } as Record<string, number>;
 
 /** A cookie set on the A1 0.2; `place` gives each part's plate (-1: none) and x, y offset from the plate centre. */
-function setup(opts: { filaments?: Omit<FilamentSlot, 'id'>[]; cutterFilament?: number; place?: Record<string, [number, number, number]>; shared?: boolean } = {}) {
+function setup(opts: { filaments?: Omit<FilamentSlot, 'id'>[]; cutterFilament?: number; place?: Record<string, [number, number, number]>; shared?: boolean; flow?: [filament: number, most: number] } = {}) {
   const s = new DocumentStore(createProject('Test set'));
   commands.setPrinter(s, makeSetup(a1, 0.2));
   commands.addCookieSet(s, { name: 'Box', artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
@@ -50,7 +50,8 @@ function setup(opts: { filaments?: Omit<FilamentSlot, 'id'>[]; cutterFilament?: 
   const feats = ids.map((id) => featuresOf(p, p.nodes[id]!, HEIGHTS[p.nodes[id]!.kind]!));
   const planned = planPrint(cat, p.printing.printer!, feats, 'intelligent', null, opts.shared === false ? [] : primeTowerGroups(p, plateOf));
   if (!planned.ok) throw new Error(planned.error);
-  return { s, ids, run: () => buildBambuProject({ project: s.project, catalog: cat, presets: bambuPresets, plan: planned.plan, geometry: g, plateOf, meshes }) };
+  const plan = { ...planned.plan, ...(opts.flow && { maxFlow: { [slots[opts.flow[0]]!]: opts.flow[1] } }) };
+  return { s, ids, run: () => buildBambuProject({ project: s.project, catalog: cat, presets: bambuPresets, plan, geometry: g, plateOf, meshes }) };
 }
 
 const unzip = (bytes: Uint8Array) => {
@@ -83,6 +84,19 @@ describe('Bambu Studio project export', () => {
     expect(items[0]![1]).toBeCloseTo(68, 3);
     expect(items[1]![0]).toBeCloseTo(128 + 307.2, 3);
     expect(items[1]![1]).toBeCloseTo(128, 3);
+  });
+
+  it('lowers the flow of a filament where the plan asks for it, says so in the file, and never raises it', () => {
+    const file = (flow?: [number, number]) => {
+      const r = setup({ filaments: [pla, custom], cutterFilament: 1, flow }).run();
+      if (!r.ok) throw new Error('export failed');
+      const { filament_max_volumetric_speed: most, different_settings_to_system: changed } = unzip(r.bytes).cfg;
+      return { most, plaChanged: changed![1]!.includes('filament_max_volumetric_speed') };
+    };
+    expect(file()).toEqual({ most: ['2', '10'], plaChanged: false });
+    expect(file([1, 8])).toEqual({ most: ['2', '8'], plaChanged: false });
+    expect(file([1, 12])).toEqual({ most: ['2', '10'], plaChanged: false });
+    expect(file([0, 1.5])).toEqual({ most: ['1.5', '10'], plaChanged: true });
   });
 
   it('exports cookie parts with Bambu PLA Tough+ when the project has no filaments, and says so', () => {
