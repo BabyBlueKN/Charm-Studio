@@ -98,6 +98,9 @@ it('knows how far a plane can go through a part', () => {
 it('replays all colour masks as one step and rejects incomplete lists', () => {
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: ['BQo=', 'BA=='] }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
+  // On a model made ready the triangles that were made come after a `~`.
+  for (const object of ['BQo=~BA==', '~BA==', 'BQo=~']) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).not.toBeNull();
+  for (const object of ['~', '', 'BQo=~BA==~BA==']) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
   for (const object of [[], ['BA==', null], ['BQo=', '']]) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
 });
 

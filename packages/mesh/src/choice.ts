@@ -1,7 +1,7 @@
 /** A choice of triangles on a part: finding the one under the pointer, showing the choice, and keeping it so that the same cut can be made again. */
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
-import { MeshError, type TriMesh, type Vec3 } from './types';
+import { likeOf, MeshError, type TriMesh, type Vec3 } from './types';
 
 type Part = TriMesh & { source: Int32Array };
 
@@ -45,14 +45,13 @@ export function choiceShape({ positions, indices }: TriMesh, neighbours: Int32Ar
   return { positions: Float32Array.from(points), indices: Uint32Array.from(list), edge: Float32Array.from(edge) };
 }
 
-/**
- * A choice as text: which triangles of the original model, as runs of "not" and "yes". These numbers belong to the file, so they mean the same
- * after it is opened again. Of a triangle that earlier cuts divided, the larger share decides. Use what `unpackChoice` gives for the cut itself,
- * or the cut made again later could be another one.
- */
-export function packChoice({ positions, indices, source }: Part, chosen: Uint8Array): string {
-  const share = new Float64Array(source.reduce((m, s) => Math.max(m, s), -1) + 1);
-  source.forEach((s, t) => { if (s >= 0) share[s]! += (chosen[t] ? 1 : -1) * Math.max(1e-12, triangleArea(positions, indices, t)); });
+/** Between the triangles of the file and those that were repainted, simplified or repaired. No sign of base64. */
+const MADE = '~';
+
+/** For each number, whether most of the skin that has it is chosen, as runs of "not" and "yes". */
+function packRuns({ positions, indices, source }: Part, chosen: Uint8Array, idOf: (source: number) => number): string {
+  const share = new Float64Array(source.reduce((m, s) => Math.max(m, idOf(s)), -1) + 1);
+  source.forEach((s, t) => { const i = idOf(s); if (i >= 0) share[i]! += (chosen[t] ? 1 : -1) * Math.max(1e-12, triangleArea(positions, indices, t)); });
   const bytes: number[] = [];
   let run = 0, yes = false;
   const put = (): void => {
@@ -72,16 +71,14 @@ export function packChoice({ positions, indices, source }: Part, chosen: Uint8Ar
   for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.slice(i, i + 8192));
   return btoa(text);
 }
-
-/** The triangles of a part that belong to a kept choice. Faces made by earlier cuts go with the skin nearest to them. */
-export function unpackChoice({ indices, positions, source }: Part, text: string, neighbours?: Int32Array): Uint8Array {
+function unpackRuns(text: string, most: number): Uint8Array {
   let raw: string;
   try {
     raw = atob(text);
   } catch {
     throw new MeshError('bad-pick', 'What was chosen for this cut cannot be read.');
   }
-  const most = source.reduce((m, s) => Math.max(m, s), -1) + 1, on = new Uint8Array(most);
+  const on = new Uint8Array(most);
   let at = 0, run = 0, by = 1, yes = false;
   for (let i = 0; i < raw.length; i++) {
     const b = raw.charCodeAt(i);
@@ -94,10 +91,30 @@ export function unpackChoice({ indices, positions, source }: Part, text: string,
     by = 1;
     yes = !yes;
   }
-  const out = Uint8Array.from(source, (s) => (s >= 0 ? on[s]! : 0));
-  if (!source.some((s) => s < 0)) return out;
+  return on;
+}
+
+/**
+ * A choice as text: which triangles of the original model, as runs of "not" and "yes". These numbers belong to the file, so they mean the same
+ * after it is opened again. Of a triangle that earlier cuts divided, the larger share decides. Use what `unpackChoice` gives for the cut itself,
+ * or the cut made again later could be another one.
+ */
+export function packChoice(part: Part, chosen: Uint8Array): string {
+  const file = packRuns(part, chosen, (s) => s);
+  // Triangles that were made have no number of their own, but look like one that has (`likeOf`). On a model made ready they are most of a
+  // claw, and guessed from their neighbours the cut would be given another claw than was chosen (CX-62).
+  const made = part.source.some((s) => s < -1) ? packRuns(part, chosen, likeOf) : '';
+  return made || (file && part.source.some((s) => s < -1)) ? `${file}${MADE}${made}` : file;
+}
+
+/** The triangles of a part that belong to a kept choice. Faces made by earlier cuts go with the skin nearest to them. */
+export function unpackChoice({ indices, positions, source }: Part, text: string, neighbours?: Int32Array): Uint8Array {
+  const most = source.reduce((m, s) => Math.max(m, s, likeOf(s)), -1) + 1, [file, made] = text.split(MADE) as [string, string?], on = unpackRuns(file, most), like = made === undefined ? null : unpackRuns(made, most);
+  // Of a choice kept without them, those that were made go with their neighbours too, as they did then.
+  const known = (s: number): boolean => s >= 0 || (!!like && s < -1), out = Uint8Array.from(source, (s) => (s >= 0 ? on[s]! : known(s) ? like![likeOf(s)]! : 0));
+  if (source.every(known)) return out;
   // From the rim of each cut face inwards, ring by ring.
-  const near = neighbours ?? neighboursOf(indices, positions.length / 3), done = Uint8Array.from(source, (s) => (s >= 0 ? 1 : 0));
+  const near = neighbours ?? neighboursOf(indices, positions.length / 3), done = Uint8Array.from(source, (s) => Number(known(s)));
   let ring: number[] = [];
   done.forEach((d, t) => { if (d) ring.push(t); });
   while (ring.length) {
