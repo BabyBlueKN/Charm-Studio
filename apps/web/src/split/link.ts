@@ -17,10 +17,10 @@ import {
   aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegJoint, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, flatCut, cutPlan, dropPlan, planWhy,
   splitOff, startBase, startChoosing, startMend, startSpots, undoModel, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
-import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, useMagnets } from './magnetActions';
-import { gluedWords, hasMagnets } from './magnets';
+import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
+import { gluedWords, hasMagnets, magnetLine } from './magnets';
 import { fitsHow, plateOf, useSplitPrinter } from './plates';
-import { hollowOf, isMagnet, jointKey } from './recipe';
+import { hollowOf, jointKey } from './recipe';
 
 export interface LinkState {
   /** `away`: turned on, but the companion does not answer. */
@@ -170,19 +170,22 @@ async function join(a: Step): Promise<void> {
     if (connector === 'magnet') await magnetsEverywhere(magnet, { smaller: true, seats: false });
     else if (connector === 'none') stop('For all joints choose magnet, or peg to take the magnets back. Give "part" and "to" for one joint, or turn pegs off for none anywhere.');
     else pegsEverywhere();
+    await quiet();
     const { problem } = get();
     if (problem) stop(problem);
-    say(connector === 'magnet' ? ['Chose magnets for all joints.', ...(useMagnets.getState().said?.lines ?? [])].join(' ') : 'Took the magnets out of all joints.');
+    say(connector === 'magnet' ? ['Chose magnets for all joints.', ...(saidNow(get(), useMagnets.getState().said) ?? [])].join(' ') : 'Took the magnets out of all joints.');
     return;
   }
   if (a.part === undefined || a.to === undefined) stop('A joint has two parts: give "part" and "to", or neither for all joints.');
-  const key = jointKey(partOf(a.part).key, partOf(a.to).key), joint = s.joined!.joints.find((j) => jointKey(...j.between) === key), had = s.pegs.joints?.[key];
-  if (!joint && !had) stop(`Those two parts do not meet. The joints are ${s.joined!.joints.map((j) => j.between.join(' and ')).join('; ')}.`);
+  const key = jointKey(partOf(a.part).key, partOf(a.to).key), joint = (): NonNullable<ModelState['joined']>['joints'][number] | undefined => get().joined?.joints.find((j) => jointKey(...j.between) === key);
+  if (!joint()) stop(`Those two parts do not meet. The joints are ${s.joined!.joints.map((j) => j.between.join(' and ')).join('; ')}.`);
   if (connector === 'magnet') chooseMagnet(key, magnet, a.magnets);
-  else if (connector === 'peg') setPegJoint(key, isMagnet(had) ? null : { mode: 'on' });
+  else if (connector === 'peg') setPegJoint(key, { mode: 'on' });
   else setPegJoint(key, connector === 'none' ? { mode: 'off' } : null);
   await quiet();
-  say(`${jointName(get(), key)}: ${connector === 'magnet' ? `magnets, ${get().joined?.magnets.find((m) => jointKey(...m.between) === key)?.text ?? 'chosen'}` : connector === 'auto' ? 'back to automatic.' : connector === 'none' ? 'no peg.' : 'a glued peg.'}`);
+  // What came of it, not what was asked: a magnet or a peg may have no room.
+  const made = get().joined?.magnets.find((m) => jointKey(...m.between) === key), now = joint();
+  say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs ?? 0, now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.pegs ? 'a glued peg' : 'there is no room for a peg'}.`);
 }
 async function step(a: Step): Promise<Answer> {
   const s = get(), before = s.now, named = (key: string): string => partNamed(get(), get().now.parts.find((p) => p.key === key)!);
@@ -342,7 +345,9 @@ async function step(a: Step): Promise<Answer> {
         break;
       }
       if (a.step === 'undo') undoModel(); else redoModel();
-      changed();
+      missed();
+      // Told by the steps, not by the parts: magnets chosen for a joint are a step that changes no part.
+      if (get().past.length === s.past.length) stop('Nothing was changed.');
       say(a.step === 'undo' ? 'Took the last step back.' : 'Made the step again.');
     }
   }

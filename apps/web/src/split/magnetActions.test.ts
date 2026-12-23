@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { chooseMagnet, fitsNow, magnetsEverywhere, measureFits, pegsEverywhere, useMagnets } from './magnetActions';
-import { jointKey, redoModel, setPegJoint, setPegs, undoModel, useModel, workerForTest, type ModelPart } from './model';
+import { chooseMagnet, fitsNow, magnetsEverywhere, measureFits, pegsEverywhere, saidNow, useMagnets } from './magnetActions';
+import type { JointMagnets } from './magnets';
+import { cutModel, jointKey, redoModel, setPegJoint, setPegs, smoothModel, undoModel, useModel, workerForTest, type ModelPart } from './model';
 
 const part = (key: string, more: Partial<ModelPart> = {}): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: +key.at(-1)!, ...more });
 const small = { diameterMm: 5, thickMm: 2 }, large = { diameterMm: 10, thickMm: 3 };
@@ -26,6 +27,9 @@ function figure(tries: Record<string, unknown> = {}) {
   return { asked, forgot, now };
 }
 const chosen = () => useModel.getState().pegs.joints;
+/** The pockets are made: these joints got magnets, or none with the reason. */
+const pocketsMade = (made: Record<string, string | null>) => useModel.setState((s) => ({ joined: { now: s.now, joints: [], discs: [], pegs: [], shapes: {}, roomsMm3: {}, magnets: Object.entries(made).map(([key, refused]) => ({ between: key.split('|'), magnet: (s.pegs.joints![key] as { magnet: JointMagnets['magnet'] }).magnet, hold: refused ? null : 'two', pairs: refused ? [] : [{}, {}], text: refused ?? '' })) } as never }));
+const saidLines = () => saidNow(useModel.getState(), useMagnets.getState().said);
 
 describe('magnets chosen for the joints of a model', () => {
   beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); useMagnets.setState({ size: small, fits: {}, said: null, last: null }); });
@@ -66,7 +70,10 @@ describe('magnets chosen for the joints of a model', () => {
     await magnetsEverywhere(small, { smaller: true, seats: false });
     expect(asked[0]!.slice(0, 2)).toEqual([['0.1', '0.2', '0.3', '0.4'], { [ab]: { magnet: small }, [bc]: { magnet: small } }]);
     expect(chosen()).toEqual({ [ab]: { mode: 'magnet', magnet: small }, [bc]: { mode: 'magnet', magnet: { diameterMm: 3, thickMm: 1 } } });
-    expect(useMagnets.getState().said!.lines).toEqual(['Magnets in 2 joints: 1 with 5 × 2 mm and 1 with 3 × 1 mm.', '1 joint keeps its own seat or plug.']);
+    // What it did is told from the pockets, once they are made.
+    expect(saidLines()).toBeNull();
+    pocketsMade({ [ab]: null, [bc]: null });
+    expect(saidLines()).toEqual(['Magnets in 2 joints: 1 with 5 × 2 mm and 1 with 3 × 1 mm.', '1 joint keeps its own seat or plug.']);
     expect(useModel.getState()).toMatchObject({ busy: null, past: { length: 1 } });
     // Back to pegs in one step, and that is taken back in one as well.
     pegsEverywhere();
@@ -78,7 +85,69 @@ describe('magnets chosen for the joints of a model', () => {
     figure({ [ab]: { hold: 'two', text: '' }, [bc]: { hold: null, text: 'The face is too small.', largest: { diameterMm: 3, thickMm: 1 } } });
     await magnetsEverywhere(small, { smaller: false, seats: false });
     expect(Object.keys(chosen()!)).toEqual([ab]);
-    expect(useMagnets.getState().said!.lines).toContain('Part 2 and Part 3: The face is too small.');
+    pocketsMade({ [ab]: null });
+    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: The face is too small.', '1 joint keeps its own seat or plug.']);
+  });
+  it('a joint that has no room after all, once the pockets are made, is told as that, and nothing is told any more after another choice', async () => {
+    figure({ [ab]: { hold: 'two', text: '' }, [bc]: { hold: 'two', text: '' } });
+    await magnetsEverywhere(small, { smaller: true, seats: false });
+    pocketsMade({ [ab]: null, [bc]: 'A hole is in the way.' });
+    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: A hole is in the way.', '1 joint keeps its own seat or plug.']);
+    setPegJoint(bc, { mode: 'off' });
+    pocketsMade({ [ab]: null });
+    expect(saidLines()).toBeNull();
+  });
+  it('the same magnets chosen again are no step', () => {
+    figure();
+    chooseMagnet(ab, small);
+    const { past } = useModel.getState();
+    chooseMagnet(ab, small);
+    expect(useModel.getState().past).toBe(past);
+    chooseMagnet(ab, small, 'one');
+    expect(useModel.getState().past).toHaveLength(2);
+  });
+  it('taken back, all pegs are laid out as they were kept, also by a version from before', () => {
+    figure();
+    const old = { on: true, gapMm: 0.15, layout: 1 };
+    useModel.setState({ pegs: old });
+    chooseMagnet(ab, small);
+    expect(useModel.getState().pegs.layout).toBe(4);
+    undoModel();
+    expect(useModel.getState().pegs).toBe(old);
+    redoModel();
+    expect(chosen()).toEqual({ [ab]: { mode: 'magnet', magnet: small } });
+    // Not when something else was chosen for the pegs since: that stays.
+    setPegs({ gapMm: 0.2 });
+    undoModel();
+    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.2, layout: 4 });
+    expect(chosen()).toBeUndefined();
+  });
+  it('stay in the joint when one of its parts is made smooth or cut again, there and back', async () => {
+    const { now } = figure(), part = (key: string) => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [9, 9, 9], picture: {} });
+    workerForTest({
+      smooth: async (key: string) => ({ part: part(`${key}.1`), addedMm3: 1 }), cut: async (key: string) => ({ parts: [part(`${key}.1`), part(`${key}.2`)].map((p, i) => ({ ...p, side: i ? 1 : -1 })), places: [], at: null, movedMm: 0 }),
+      forget: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined, noLighten: async () => undefined, noCheck: async () => undefined,
+    } as never);
+    const magnet = { mode: 'magnet', magnet: small };
+    chooseMagnet(bc, small);
+    const before = useModel.getState().pegs;
+    useModel.setState({ selected: '0.2', spots: [{ triangle: 1, radiusMm: 2 }] as never });
+    await smoothModel(true);
+    expect(useModel.getState().now.parts.map((p) => p.key)).toEqual(['0.1', '0.2.1', '0.3', '0.4']);
+    expect(chosen()).toEqual({ [bc]: magnet, [jointKey('0.2.1', '0.3')]: magnet });
+    useModel.setState({ selected: '0.2.1', plane: { normal: [0, 0, 1], point: [0, 0, 0] }, places: [{ id: 0, centre: [0, 0, 0], areaMm2: 9, reachMm: 3 }] as never, kept: [] });
+    await cutModel();
+    expect(chosen()).toMatchObject({ [jointKey('0.2.1.1', '0.3')]: magnet, [jointKey('0.2.1.2', '0.3')]: magnet });
+    const cut = useModel.getState();
+    for (let i = 0; i < 2; i++) undoModel();
+    // The parts and what is chosen for them are the very same again.
+    expect(useModel.getState().pegs).toBe(before);
+    expect(useModel.getState().now).toBe(now);
+    undoModel();
+    expect(chosen()).toBeUndefined();
+    for (let i = 0; i < 3; i++) redoModel();
+    expect(useModel.getState().pegs).toEqual(cut.pegs);
+    expect(useModel.getState().now).toBe(cut.now);
   });
   it('what fits is measured once for the parts as they are, and again for another room', async () => {
     const { asked } = figure();

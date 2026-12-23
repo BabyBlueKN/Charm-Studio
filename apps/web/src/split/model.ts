@@ -14,7 +14,7 @@ import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
 import { cleanAsk, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
-import { hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
+import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PegOverride, PartsCheckStage, PegShape, TriMesh } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
@@ -57,8 +57,13 @@ export interface Joined {
 }
 /** How the parts in view would stand on the plate. */
 export interface Ways { now: Shown; joined: Joined | null; parts: Record<string, PartWay> }
-/** `choices`, of a step back or forth that is no cut but magnets chosen or taken away: what these joints get when it is taken (null: automatic). */
-interface Shown { parts: ModelPart[]; cuts: CutStep[]; choices?: Record<string, JointChoice | null> }
+/**
+ * `choices`, of a step back or forth that is no cut but magnets chosen or taken away: what these joints get when it is taken (null: automatic).
+ * `pegs`, of a step that changed what is chosen for the joints: all of it on the other side of the step, and on this one. As long as nothing
+ * else has changed it, the step gives it back whole, with the pegs laid out as they were (`PegChoice.layout`). `of`: then the parts and cuts as
+ * they were in view, so that what was found for them is still known to be theirs.
+ */
+interface Shown { parts: ModelPart[]; cuts: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; of?: Shown }
 
 export interface ModelState {
   /** Nothing open, a file being read, or a model to work on. */
@@ -1687,6 +1692,7 @@ function done(part: string, busyStill = false): void {
   const same = 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
   const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !changed.some((c) => k.startsWith(`${c}.`))));
+  const pieces = new Map(changed.map((c) => [c, now.parts.map((p) => p.key).filter((k) => k.startsWith(`${c}.`))]));
   set((n) => {
     const names = others(n.names), hidden = n.hidden.filter((k) => !changed.some((c) => k.startsWith(`${c}.`)));
     for (const k of same) {
@@ -1694,7 +1700,9 @@ function done(part: string, busyStill = false): void {
       if (hidden.includes(k)) hidden.push(`${k}.1`);
     }
     const stay = n.lay.stay.flatMap((k) => (same.includes(k) ? [k, `${k}.1`] : changed.some((c) => k.startsWith(`${c}.`)) ? [] : [k]));
-    return { busy: busyStill ? n.busy : null, rest: [], names, hollow: others(n.hollow), hidden, lay: { ...n.lay, stay } };
+    // What holds a joint goes on with the parts that came of its two.
+    const pegs = goOn(n.pegs, pieces, new Set(was.map((p) => p.key)));
+    return { busy: busyStill ? n.busy : null, rest: [], names, hollow: others(n.hollow), hidden, lay: { ...n.lay, stay }, ...(pegs !== n.pegs && { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p, pegs: { there: n.pegs, here: pegs } } : p)) }) };
   });
   keep();
 }
@@ -1718,11 +1726,13 @@ export function setPegJoint(key: string, change: PegOverride | null): void {
  */
 export function chooseJoints(change: Record<string, JointChoice | null>): void {
   const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }), asStep = [...Object.values(change), ...Object.values(was)].some(isMagnet);
+  // The same magnets again are no step: Undo would seem to do nothing.
+  if (asStep && Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key]))) return;
   if (asStep) {
     const kept = new Set([s.now, ...s.past].flatMap((q) => q.parts.map((p) => p.key))), gone = s.future.flatMap((q) => q.parts.map((p) => p.key)).filter((k) => !kept.has(k));
     if (gone.length) ask((a) => a.forget(gone)).catch(() => undefined);
   }
-  set({ pegs, ...(asStep && { past: [...s.past, { ...s.now, choices: was }], future: [] }) });
+  set({ pegs, ...(asStep && { past: [...s.past, { ...s.now, choices: was, pegs: { there: s.pegs, here: pegs } }], future: [] }) });
   keep();
 }
 /** Shows the pegs of one joint to be chosen by hand, or none. */
@@ -1783,7 +1793,8 @@ function place(): Promise<void> {
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: loose(s) })),
-        magnets: r.magnets.map(({ parts, centre, peg: _, ...m }, i) => ({ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) })),
+        // Two parts that do not meet have no joint, so there is nothing to tell of the magnets kept for them (`goOn`).
+        magnets: r.magnets.flatMap(({ parts, centre, peg: _, ...m }, i) => (m.why === 'apart' ? [] : [{ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) }])),
         discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
         joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm }) => ({ shape, widthMm, lengthMm })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }) })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
@@ -1884,18 +1895,18 @@ function step(from: 'past' | 'future', anyway = false): void {
   if ((s.busy && !anyway) || !s[from].length) return;
   clearTimeout(looking);
   const past = [...s.past], future = [...s.future];
-  const to = from === 'past' ? past.pop()! : future.pop()!;
-  if (to.choices) {
+  const back = from === 'past' ? past.pop()! : future.pop()!, to = back.of ?? back, whole = back.pegs?.here === s.pegs ? back.pegs.there : null;
+  if (back.choices) {
     // Magnets chosen or taken away: the parts and their cuts stay as they are.
-    const { pegs, was } = withJoints(s.pegs, to.choices, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
-    (from === 'past' ? future : past).push({ ...s.now, choices: was });
+    const { pegs: changed, was } = withJoints(s.pegs, back.choices, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }), pegs = whole ?? changed;
+    (from === 'past' ? future : past).push({ ...s.now, choices: was, pegs: { there: s.pegs, here: pegs } });
     set({ pegs, past, future });
     keep();
     return;
   }
-  (from === 'past' ? future : past).push(s.now);
+  (from === 'past' ? future : past).push(whole ? { ...s.now, of: s.now, pegs: { there: s.pegs, here: whole } } : s.now);
   asked++;
-  set({ ...IDLE, choosing: s.choosing, now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
+  set({ ...IDLE, ...(whole && { pegs: whole }), choosing: s.choosing, now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();
 }
 /** While drawing dots, the steps are those of the dots. */
@@ -2005,7 +2016,7 @@ export async function saveParts(only?: string): Promise<void> {
     if (me !== session) return;
     set({ busy: null });
     downloadBytes(f.bytes, f.name);
-    toast(`Saved ${f.name}. Open it in your printing program.${pegs ? saveNote(get().joined?.magnets) : ''}${pegs && list.length === 1 && get().joined?.pegs.some((p) => p.between.includes(list[0]!.key)) ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
+    toast(`Saved ${f.name}. Open it in your printing program.${pegs ? saveNote(get().joined?.magnets, list.map((l) => l.key)) : ''}${pegs && list.length === 1 && get().joined?.pegs.some((p) => p.between.includes(list[0]!.key)) ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
   } catch (e) {
     if (me === session) fail(e);
   }
@@ -2068,7 +2079,7 @@ export async function saveProject(job: { catalog: BambuCatalog; printerId: strin
     set({ busy: null });
     const name = safeFileName(s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     downloadBytes(f.bytes, name);
-    toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${r.pegs ? saveNote(get().joined?.magnets) : ''}`, 'success');
+    toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : ''}`, 'success');
     return [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
       mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',

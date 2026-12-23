@@ -13,8 +13,8 @@ interface MagnetState {
   size: Magnet;
   /** What was measured, by joint, for the parts and the room it was measured with. `list` missing: at work; null: it failed. */
   fits: Record<string, { parts: [ModelPart, ModelPart]; gapMm: number; roomMm: number; list?: Fit[] | null }>;
-  /** What "Magnets in all joints" did, for the parts it was done for. */
-  said: { now: ModelState['now']; lines: string[] } | null;
+  /** "Magnets in all joints" as it was asked last, with the parts and the choices it left: `keys` got magnets, the rest did not. What came of it: `saidNow`. */
+  said: { now: ModelState['now']; pegs: ModelState['pegs']; keys: string[]; refused: { name: string; text: string }[]; rest: { seated: number; held: number; none: number } } | null;
   /** The joints as they were found last, so that they stay in the list while they are worked out again. */
   last: Pick<Joined, 'now' | 'joints' | 'magnets'> | null;
 }
@@ -59,7 +59,7 @@ export async function measureFits(key: string): Promise<void> {
 
 /**
  * Magnets of one size in all joints that can take them, as one step. `smaller`: where the size does not fit, the largest common one that
- * does. `seats`: also where a part has a seat or plug of its own. What did not get any, and why, is said (`useMagnets.said`).
+ * does. `seats`: also where a part has a seat or plug of its own. What did not get any, and why, is said (`saidNow`).
  */
 export async function magnetsEverywhere(magnet: Magnet, { smaller, seats }: { smaller: boolean; seats: boolean }): Promise<void> {
   const s = useModel.getState(), { now, joined } = s;
@@ -72,13 +72,11 @@ export async function magnetsEverywhere(magnet: Magnet, { smaller, seats }: { sm
   try {
     const tries = keys.length ? await askModel((a) => a.magnetTries(now.parts.map((p) => p.key), asks, s.pegs.gapMm, roomOf(s))) : {};
     if (!still()) return;
-    const change: Record<string, JointChoice | null> = {}, got: { magnet: Magnet }[] = [], refused: { name: string; text: string }[] = [];
+    const change: Record<string, JointChoice | null> = {}, refused: { name: string; text: string }[] = [];
     for (const k of keys) {
       const t = tries[k], size = t?.hold ? magnet : smaller ? t?.largest : undefined;
-      if (size) {
-        change[k] = magnetFor(size, hasSeat(s, k));
-        got.push({ magnet: size });
-      } else {
+      if (size) change[k] = magnetFor(size, hasSeat(s, k));
+      else {
         // Magnets chosen before would not fit either: the joint goes back to its peg.
         if (isMagnet(chosen?.[k])) change[k] = null;
         refused.push({ name: jointName(s, k), text: t?.text ?? 'These two parts do not meet in a cut face.' });
@@ -86,10 +84,19 @@ export async function magnetsEverywhere(magnet: Magnet, { smaller, seats }: { sm
     }
     useModel.setState({ busy: null });
     if (Object.keys(change).length) chooseJoints(change);
-    useMagnets.setState({ said: { now, lines: allWords(got, refused, rest) } });
+    useMagnets.setState({ said: { now, pegs: useModel.getState().pegs, keys: keys.filter((k) => change[k]), refused, rest } });
   } catch (e) {
     if (still()) failWith(e);
   }
+}
+/**
+ * What "Magnets in all joints" did, from the pockets as they were made, not from the trial before: a smaller magnet in one joint leaves other
+ * room in the next. Null while they are being made, and once anything else was chosen.
+ */
+export function saidNow(s: ModelState, said: MagnetState['said']): string[] | null {
+  if (!said || said.now !== s.now || said.pegs !== s.pegs || (said.keys.length && s.joined?.now !== s.now)) return null;
+  const made = said.keys.flatMap((k) => s.joined!.magnets.filter((m) => jointKey(...m.between) === k));
+  return allWords(made.filter((m) => m.hold), [...made.filter((m) => !m.hold).map((m) => ({ name: jointName(s, jointKey(...m.between)), text: m.text })), ...said.refused], said.rest);
 }
 /** Every joint with magnets back to what the Splitter chooses, as one step. */
 export function pegsEverywhere(): void {

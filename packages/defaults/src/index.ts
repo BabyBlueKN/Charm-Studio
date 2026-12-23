@@ -1082,6 +1082,8 @@ export const magnetDefaults = {
   remanenceT: 1.17,
   sideways: 0.15,
   colour: '#8d99a6',
+  /** Those of the joint that is being changed: light enough that the pen mark still shows on it. */
+  pickedColour: '#d9c4ff',
   /** The pen mark on a magnet in the pictures, and how much of the magnet it covers. */
   mark: { colour: '#d3202a', share: 0.35 },
   /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Magnet } from '@charm-studio/mesh';
 import type { PartThen } from './assembly';
-import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, hasMagnets, magnetFor, magnetHolds, magnetLine, pullWords, saveNote, withJoints, type JointMagnets, type PegsHere } from './magnets';
+import { allWords, buyLines, forAll, gluedJoints, gluedThrough, gluedWords, goOn, hasMagnets, insteadOf, magnetFor, magnetHolds, magnetLine, onlyTouch, pullWords, saveNote, withJoints, type JointMagnets, type PegsHere } from './magnets';
 import { jointKey, type CutStep } from './recipe';
 
 const small: Magnet = { diameterMm: 5, thickMm: 2 }, large: Magnet = { diameterMm: 8, thickMm: 3 };
@@ -15,12 +15,18 @@ const plane = (part: string): CutStep => ({ part, plane: { normal: [0, 0, 1], po
 
 describe('what a joint with magnets is said to have', () => {
   it('in the list, also where none fit', () => {
-    expect(magnetLine(magnets('a', 'b', 'two'), 0)).toBe('Two magnets in each part, 5 × 2 mm');
-    expect(magnetLine(magnets('a', 'b', 'peg'), 1)).toBe('One magnet in each part, 5 × 2 mm, and a peg');
-    expect(magnetLine(magnets('a', 'b', 'one'), 0)).toBe('One magnet in each part, 5 × 2 mm: the parts can turn');
-    expect(magnetLine(magnets('a', 'b', 'one', { seat: true }), 0)).toBe('One magnet in each part, 5 × 2 mm');
-    expect(magnetLine(magnets('a', 'b', null), 1)).toBe('No room for a 5 × 2 mm magnet: it has a glued peg instead');
-    expect(magnetLine(magnets('a', 'b', null), 0)).toBe('No room for a 5 × 2 mm magnet: nothing holds it');
+    expect(magnetLine(magnets('a', 'b', 'two'), 0, 'off')).toBe('Two magnets in each part, 5 × 2 mm');
+    expect(magnetLine(magnets('a', 'b', 'peg'), 1, null)).toBe('One magnet in each part, 5 × 2 mm, and a peg');
+    expect(magnetLine(magnets('a', 'b', 'one'), 0, 'off')).toBe('One magnet in each part, 5 × 2 mm: the parts can turn');
+    expect(magnetLine(magnets('a', 'b', 'one', { seat: true }), 0, 'off')).toBe('One magnet in each part, 5 × 2 mm');
+    expect(magnetLine(magnets('a', 'b', null), 1, null)).toBe('No room for a 5 × 2 mm magnet: it has a glued peg instead');
+  });
+  it('where there is no room for them, what holds the joint after all: an eye keeps its seat, and that is no fault', () => {
+    expect(magnetLine(magnets('a', 'b', null), 0, 'seated')).toBe('No room for a 5 × 2 mm magnet: it keeps its own seat or plug');
+    expect(magnetLine(magnets('a', 'b', null), 0, 'held')).toBe('No room for a 5 × 2 mm magnet: other parts hold it already');
+    expect(magnetLine(magnets('a', 'b', null), 0, 'no-room')).toBe('No room for a 5 × 2 mm magnet: only glue holds it');
+    expect(['seated', 'held', 'lock'].map((why) => insteadOf(0, why as PegsHere['why']).says)).toEqual(['It keeps its own seat or plug, which is glued.', 'Other parts hold these two already.', 'There is no peg here either, so only glue holds these two.']);
+    expect(insteadOf(2, null).says).toBe('So this joint has a glued peg instead.');
   });
   it('in its panel, with the hold as a weight that is worked out', () => {
     expect(magnetHolds(magnets('a', 'b', null))).toBe('The face is too small.');
@@ -33,8 +39,9 @@ describe('what a joint with magnets is said to have', () => {
     expect(buyLines(all)).toEqual(expect.arrayContaining(['6 round magnets of 5 × 2 mm (5 mm across, 2 mm thick)', '2 round magnets of 8 × 3 mm (8 mm across, 3 mm thick)']));
     expect(buyLines(all)).toHaveLength(2);
     expect([hasMagnets(all), hasMagnets([all[2]!]), hasMagnets(undefined)]).toEqual([true, false, false]);
-    expect(saveNote(all)).toMatch(/The magnets are not in it.*Not for children/);
-    expect(saveNote([all[2]!])).toBe('');
+    expect(saveNote(all, ['a', 'b', 'c', 'd', 'e'])).toMatch(/The magnets are not in it.*Not for children/);
+    expect(saveNote([all[2]!], ['c', 'd'])).toBe('');
+    expect([saveNote(all, ['c']) !== '', saveNote([all[0]!, all[2]!], ['c'])]).toEqual([true, '']); // one part saved alone
   });
 });
 
@@ -58,6 +65,45 @@ describe('parts that glue holds together although magnets join them', () => {
     const cuts = [plane('0'), { part: '0.2', object: 'x' } as CutStep], then = new Map<string, PartThen>([['0.2.1', { key: '0.2.1', way: [0, 0, 0], clean: { filled: true, connectors: [{ kind: 'plug', areaMm2: 9, depthMm: 2, holeMm: 2.4, share: 0.5 }], why: null, supportMm3: null } }]]);
     const joints = [joint('0.1', '0.2.2', 0), joint('0.2.1', '0.2.2', 0, 'seated'), joint('0.1', '0.2.1')];
     expect(gluedThrough(joints, [magnets('0.1', '0.2.2', 'two')], cuts, then)).toEqual([{ between: ['0.1', '0.2.2'], through: ['0.2.1'] }]);
+  });
+});
+
+describe('parts that only touch, where glue would keep magnets from coming apart', () => {
+  const none = new Map<string, PartThen>();
+  it('are those that hold together by way of magnets and in no other way', () => {
+    // The head comes off the body; the shell is pegged to the body and lies against the head.
+    const joints = [joint('head', 'body', 0, 'off'), joint('shell', 'body'), joint('shell', 'head', 0, 'held')], head = magnets('head', 'body', 'two');
+    expect(onlyTouch(joints, [head], [], none)).toEqual([['shell', 'head']]);
+    // An arm on shell and body: held by glue already, so glue where it touches does no harm.
+    expect(onlyTouch([...joints, joint('arm', 'body'), joint('arm', 'shell', 0, 'held')], [head], [], none)).toEqual([['shell', 'head']]);
+    // Without magnets, or with none that fitted, glue goes where parts touch, as before.
+    expect(onlyTouch(joints, [], [], none)).toEqual([]);
+    expect(onlyTouch([joint('head', 'body'), ...joints.slice(1)], [magnets('head', 'body', null)], [], none)).toEqual([]);
+  });
+  it('are not those that only glue can hold', () => {
+    // A bow that found no room for a peg and lies on the head alone: nothing else holds it.
+    expect(onlyTouch([joint('head', 'body', 0, 'off'), joint('bow', 'head', 0, 'no-room')], [magnets('head', 'body', 'two')], [], none)).toEqual([]);
+  });
+});
+
+describe('what holds the joints when a part is changed', () => {
+  const magnet = magnetFor(small, false), pegs = { on: true, gapMm: 0.15, layout: 4, joints: { '0.1|0.2': magnet, '0.2|0.3': { mode: 'off' as const }, '0.1|0.4': { widthMm: 6 } } }, parts = new Set(['0.1', '0.2', '0.3', '0.4']);
+  it('goes on with the parts that come of it, whichever of them meets the other', () => {
+    expect(goOn(pegs, new Map([['0.2', ['0.2.1', '0.2.2']]]), parts)).toEqual({ ...pegs, joints: { ...pegs.joints, '0.1|0.2.1': magnet, '0.1|0.2.2': magnet, '0.2.1|0.3': { mode: 'off' }, '0.2.2|0.3': { mode: 'off' } } });
+    // Both parts of a joint changed in one step.
+    expect(goOn(pegs, new Map([['0.1', ['0.1.1']], ['0.4', ['0.4.1']]]), parts).joints).toMatchObject({ '0.1.1|0.4.1': { widthMm: 6 }, '0.1.1|0.2': magnet });
+  });
+  it('and lets go of what was chosen for the parts of a cut that was taken back, and of nothing else', () => {
+    const cut = goOn(pegs, new Map([['0.2', ['0.2.1', '0.2.2']]]), parts), again = goOn({ ...cut, joints: { ...cut.joints, '0.1|0.2.1': { mode: 'off' } } }, new Map([['0.2', ['0.2.1']]]), parts);
+    expect(again.joints).toEqual({ ...pegs.joints, '0.1|0.2.1': magnet, '0.2.1|0.3': { mode: 'off' } });
+    // A joint of a part that is long gone is not given on again.
+    expect(goOn(pegs, new Map([['0.2', ['0.2.1']]]), new Set(['0.2', '0.3', '0.4'])).joints).not.toHaveProperty(['0.1|0.2.1']);
+  });
+  it('is the very same when nothing was chosen, so that a split without is kept as it always was', () => {
+    const plain = { on: true, gapMm: 0.15 };
+    expect(goOn(plain, new Map([['0', ['0.1', '0.2']]]), new Set(['0']))).toBe(plain);
+    // The layout an old split was kept with stays.
+    expect(goOn({ ...plain, layout: 1, joints: { '0.1.1|0.2': { mode: 'off' } } }, new Map([['0.1', ['0.1.1', '0.1.2']]]), new Set(['0.1', '0.2']))).toEqual({ ...plain, layout: 1 });
   });
 });
 

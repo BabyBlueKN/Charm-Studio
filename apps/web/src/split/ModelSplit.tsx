@@ -21,7 +21,7 @@ import { AutoSection, PrintSection } from './PrintSection';
 import { BeforePrintSection } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
 import { MagnetJoint, MagnetsForAll, MagnetsToBuy } from './MagnetPanel';
-import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
+import { chooseMagnet, gluedNow, useMagnets } from './magnetActions';
 import { magnetLine, type JointMagnets } from './magnets';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
@@ -110,7 +110,7 @@ function View() {
       // The pegs of the joint being chosen by hand stand out.
       ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
       // A magnet goes with the part it is glued into. The pen mark on it shows which way round it is.
-      ...(mine?.discs ?? []).map(({ id, shape, between, part: k, mark }) => ({ id, shape, way: part(k).way, visible: !hidden.includes(k), tint: mark ? magnetDefaults.mark.colour : jointKey(...between) === pegPick ? splitterDefaults.choiceColour : magnetDefaults.colour, loose: true, clickable: true, connector: !mark })),
+      ...(mine?.discs ?? []).map(({ id, shape, between, part: k, mark }) => ({ id, shape, way: part(k).way, visible: !hidden.includes(k), tint: mark ? magnetDefaults.mark.colour : jointKey(...between) === pegPick ? magnetDefaults.pickedColour : magnetDefaults.colour, loose: true, clickable: true, connector: !mark })),
     ];
   }, [now, hidden, joined, pegPick]);
   useEffect(() => view.current?.setParts(items), [items]);
@@ -752,7 +752,7 @@ function PegSection() {
             <span className="field-label">Shape of the pegs</span>
             <PegShapes value={pegs.shape ?? 'square'} disabled={!!busy} testId="pegs-shape" onChoose={(shape) => setPegs({ shape })} />
           </div>
-          <MagnetsForAll mine={mine} />
+          <MagnetsForAll mine={mine} chosen={magnets.length > 0} />
           {joints.length > 0 && <PegJoints joints={joints} magnets={magnets} ready={!!mine} name={name} />}
           <NumberField label="Room around a peg, each side" value={pegs.gapMm} min={splitterDefaults.pegs.gapRangeMm[0]} max={splitterDefaults.pegs.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
           <p className="hint">This fit has not been print-tested yet. The test piece has six holes, from {L.len(splitterDefaults.pegs.testGapsMm[0], 2)} (one dot) to {L.len(splitterDefaults.pegs.testGapsMm.at(-1)!, 2)} (six dots). Type the one that fits best above.</p>
@@ -777,7 +777,7 @@ function PegJoints({ joints, magnets, ready, name }: { joints: NonNullable<Retur
         {[...joints, ...lost.map((m) => ({ between: m.between, pegs: 0, why: 'no-room' as const, at: m.at, loose: [] }))].map((j: (typeof joints)[number]) => {
           const key = jointKey(...j.between), open = key === pegPick, hand = pegs.joints?.[key];
           const magnet = magnets.find((m) => jointKey(...m.between) === key), changed = isMagnet(hand) !== !!magnet && !ready;
-          const line = changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs) : j.peg ? `${j.pegs === 1 ? 'One' : j.pegs} ${shapeName(j.peg.shape)} ${j.pegs === 1 ? 'peg' : 'pegs'}, ${L.len(j.peg.widthMm, 1)} wide` : `No peg: ${NO_PEG[j.why ?? 'no-room']}`;
+          const line = changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs, j.why) : j.peg ? `${j.pegs === 1 ? 'One' : j.pegs} ${shapeName(j.peg.shape)} ${j.pegs === 1 ? 'peg' : 'pegs'}, ${L.len(j.peg.widthMm, 1)} wide` : `No peg: ${NO_PEG[j.why ?? 'no-room']}`;
           return (
             <li key={key} className={open ? 'on' : ''}>
               <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
@@ -799,7 +799,7 @@ function PegJointPanel({ joint: j, jointKey: key, magnet, ready }: { joint: NonN
   // A peg can be added where the parts would not need one; where there is no room, or it would keep them from going together, it cannot.
   const canAdd = isMagnet(chosen) || !!j.peg || j.why === 'held' || j.why === 'seated' || j.why === 'off', kind = isMagnet(chosen) ? 'magnet' : chosen?.mode === 'off' || !j.peg ? 'none' : 'peg';
   const kinds = [
-    { kind: 'peg', name: 'Glued peg', testId: 'peg-add', off: !canAdd, go: () => { if (kind !== 'peg') change(hasSeat(s, key) || j.why === 'held' || j.why === 'seated' ? { mode: 'on' } : isMagnet(chosen) ? null : { mode: 'on' }); } },
+    { kind: 'peg', name: 'Glued peg', testId: 'peg-add', off: !canAdd, go: () => { if (kind !== 'peg') change({ mode: 'on' }); } },
     { kind: 'magnet', name: 'Magnet', testId: 'joint-magnet', off: false, go: () => { if (kind !== 'magnet') chooseMagnet(key, size); } },
     { kind: 'none', name: 'None', testId: 'peg-off', off: false, go: () => change({ mode: 'off' }) },
   ];
@@ -808,7 +808,7 @@ function PegJointPanel({ joint: j, jointKey: key, magnet, ready }: { joint: NonN
       <div className="joint-kinds" role="radiogroup" aria-label="What holds these two parts">
         {kinds.map((k) => <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={kind === k.kind ? 'on' : ''} disabled={blocked || k.off} data-testid={k.testId} onClick={k.go}>{k.name}</button>)}
       </div>
-      {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} pegs={j.pegs} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : <>
+      {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={j} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : <>
       {j.smaller && j.peg && (
         <p className="hint" role="status" data-testid="peg-smaller">
           {j.smaller.widthMm !== undefined && `A peg ${L.len(j.smaller.widthMm, 1)} wide does not fit here, so it is ${L.len(j.peg.widthMm, 1)}: the widest that fits. `}

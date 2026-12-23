@@ -25,10 +25,17 @@ export interface ShownMagnet { id: string; between: [string, string]; part: stri
 export interface PegsHere { between: [string, string]; pegs: number; why: NoPeg | null }
 
 const magnetsOf = (m: Pick<JointMagnets, 'pairs'>): string => (m.pairs.length === 2 ? 'Two magnets' : 'One magnet');
-/** The line of a joint in the list. `pegs`: how many glued pegs it has. */
-export function magnetLine(m: JointMagnets, pegs: number): string {
+/** What holds a joint that found no room for its magnets: in its line of the list, and as a sentence in its panel. `why`: why it has no peg either. */
+export function insteadOf(pegs: number, why: NoPeg | null): { line: string; says: string } {
+  if (pegs) return { line: 'it has a glued peg instead', says: 'So this joint has a glued peg instead.' };
+  if (why === 'seated') return { line: 'it keeps its own seat or plug', says: 'It keeps its own seat or plug, which is glued.' };
+  if (why === 'held') return { line: 'other parts hold it already', says: 'Other parts hold these two already.' };
+  return { line: 'only glue holds it', says: 'There is no peg here either, so only glue holds these two.' };
+}
+/** The line of a joint in the list. `pegs`: how many glued pegs it has, and `why` it has none. */
+export function magnetLine(m: JointMagnets, pegs: number, why: NoPeg | null): string {
   const name = magnetName(m.magnet);
-  if (!m.hold) return `No room for a ${name} magnet: ${pegs ? 'it has a glued peg instead' : 'nothing holds it'}`;
+  if (!m.hold) return `No room for a ${name} magnet: ${insteadOf(pegs, why).line}`;
   return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}`;
 }
 /** What holds the two parts, for the panel of the joint. */
@@ -48,32 +55,45 @@ export const FIT_WORDS = { 0: 'no room', 1: 'one fits', 2: 'two fit' } as const;
 /** What to buy, one line for each size. */
 export const buyLines = (magnets: readonly JointMagnets[]): string[] => magnetsToBuy(magnets).map(({ magnet, count }) => `${count} round magnets of ${magnetName(magnet)} (${+magnet.diameterMm.toFixed(2)} mm across, ${+magnet.thickMm.toFixed(2)} mm thick)`);
 export const hasMagnets = (magnets: readonly JointMagnets[] | undefined): boolean => !!magnets?.some((m) => m.pairs.length);
-/** Said when a file is saved. Empty without magnets. */
-export const saveNote = (magnets: readonly JointMagnets[] | undefined): string => (hasMagnets(magnets) ? ` The magnets are not in it: “Magnets to buy” lists them. ${magnetDefaults.warning.short}` : '');
+/** Said when these parts are saved. Empty when no magnet goes into them. */
+export const saveNote = (magnets: readonly JointMagnets[] | undefined, parts: readonly string[]): string => (hasMagnets(magnets?.filter((m) => m.between.some((k) => parts.includes(k)))) ? ` The magnets are not in it: “Magnets to buy” lists them. ${magnetDefaults.warning.short}` : '');
 
 /** Two parts that magnets join, and the parts through which glue holds them all the same: one after the other from the first to the second. */
 export interface GluedThrough { between: [string, string]; through: string[] }
-/**
- * Joints with magnets whose two parts cannot come apart, because pegs that are glued, or the parts' own connectors, hold them through
- * other parts. A peg beside a magnet is glued into one part only, so it does not count. `joints`: the largest first.
- */
-export function gluedThrough(joints: readonly PegsHere[], magnets: readonly JointMagnets[], cuts: readonly CutStep[], then: ReadonlyMap<string, PartThen>): GluedThrough[] {
-  const loose = new Set(magnets.filter((m) => m.pairs.length).map((m) => jointKey(...m.between))), next = new Map<string, Set<string>>(), seen = new Set<number>();
-  const glue = (a: string, b: string): void => { for (const [x, y] of [[a, b], [b, a]] as const) next.set(x, (next.get(x) ?? new Set()).add(y)); };
-  for (const { between: [a, b], pegs } of joints) {
+type Pair = readonly [string, string];
+const magnetPairs = (magnets: readonly JointMagnets[]): Pair[] => magnets.filter((m) => m.pairs.length).map((m) => m.between);
+/** The joints that glue holds: with pegs, or with a connector of the parts' own. Not those with magnets: a peg beside one is glued into one part only. `joints`: the largest first. */
+function gluedPairs(joints: readonly PegsHere[], magnets: readonly JointMagnets[], cuts: readonly CutStep[], then: ReadonlyMap<string, PartThen>): Pair[] {
+  const loose = new Set(magnetPairs(magnets).map((two) => jointKey(...two))), seen = new Set<number>();
+  return joints.flatMap(({ between: [a, b], pegs }): Pair[] => {
     // A connector of its own is where the two sides of its cut meet in most.
     const by = partedBy(a, b, cuts), own = !!by && !seen.has(by.step) && [by.a, by.b].some((k) => then.get(k)?.clean?.connectors.length);
     if (own) seen.add(by.step);
-    if (!loose.has(jointKey(a, b)) && (pegs || own)) glue(a, b);
-  }
-  return magnets.filter((m) => m.pairs.length).flatMap(({ between: [a, b] }): GluedThrough[] => {
-    const from = new Map<string, string | null>([[a, null]]), open = [a];
-    for (let k = open.shift(); k !== undefined && !from.has(b); k = open.shift()) for (const o of next.get(k) ?? []) if (!from.has(o)) { from.set(o, k); open.push(o); }
-    if (!from.has(b)) return [];
-    const through: string[] = [];
-    for (let k = from.get(b)!; k !== a; k = from.get(k)!) through.unshift(k);
-    return [{ between: [a, b], through }];
+    return !loose.has(jointKey(a, b)) && (pegs || own) ? [[a, b]] : [];
   });
+}
+/** The parts between two along these joints, the fewest there can be; null when no way leads from the one to the other. */
+function between(a: string, b: string, pairs: readonly Pair[]): string[] | null {
+  const next = new Map<string, Set<string>>(), from = new Map<string, string | null>([[a, null]]), open = [a];
+  for (const [p, q] of pairs) for (const [x, y] of [[p, q], [q, p]] as const) next.set(x, (next.get(x) ?? new Set()).add(y));
+  for (let k = open.shift(); k !== undefined && !from.has(b); k = open.shift()) for (const o of next.get(k) ?? []) if (!from.has(o)) { from.set(o, k); open.push(o); }
+  if (!from.has(b)) return null;
+  const through: string[] = [];
+  for (let k = from.get(b)!; k !== a; k = from.get(k)!) through.unshift(k);
+  return through;
+}
+/** Joints with magnets whose two parts cannot come apart, because pegs that are glued, or the parts' own connectors, hold them through other parts. */
+export function gluedThrough(joints: readonly PegsHere[], magnets: readonly JointMagnets[], cuts: readonly CutStep[], then: ReadonlyMap<string, PartThen>): GluedThrough[] {
+  const glued = gluedPairs(joints, magnets, cuts, then);
+  return magnetPairs(magnets).flatMap(([a, b]): GluedThrough[] => { const through = between(a, b, glued); return through ? [{ between: [a, b], through }] : []; });
+}
+/**
+ * Two parts that only touch, with nothing of their own between them, while magnets hold them by way of other parts: a shell on a body
+ * whose head comes off lies against that head. Glue on that face would keep the head from coming off, so the assembly sheet says to put none.
+ */
+export function onlyTouch(joints: readonly PegsHere[], magnets: readonly JointMagnets[], cuts: readonly CutStep[], then: ReadonlyMap<string, PartThen>): [string, string][] {
+  const glued = gluedPairs(joints, magnets, cuts, then), held = [...glued, ...magnetPairs(magnets)], own = new Set(held.map((two) => jointKey(...two)));
+  return held.length === glued.length ? [] : joints.filter(({ between: two }) => !own.has(jointKey(...two)) && between(...two, held) && !between(...two, glued)).map((j) => j.between);
 }
 export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`);
 export const gluedWords = ({ between: [a, b], through }: GluedThrough, name: (key: string) => string): string => `${name(a)} and ${name(b)} will not come apart: ${listed(through.map(name))} ${through.length === 1 ? 'is' : 'are'} glued between them.`;
@@ -95,6 +115,22 @@ export function withJoints(pegs: PegChoice, change: Readonly<Record<string, Join
     pegs: { ...rest, ...(Object.keys(joints).length > 0 && { joints }), layout: layouts.peg, ...((some || magnets) && { magnets: { layout: layouts.magnet, roomMm: magnets?.roomMm ?? magnetDefaults.roomMm } }) },
     was,
   };
+}
+/**
+ * What was chosen for the joints, after a step that put new parts in the place of others (`pieces`: the new ones, by the part they came
+ * from): these go on with what was chosen for it, or magnets would turn into glued pegs unsaid when a part is cut again or made smooth.
+ * Two of them that do not meet have no joint, and what is kept for them does nothing. `before`: the parts there were. What was chosen for the
+ * parts of a step that was taken back is let go.
+ */
+export function goOn(pegs: PegChoice, pieces: ReadonlyMap<string, readonly string[]>, before: ReadonlySet<string>): PegChoice {
+  if (!pegs.joints) return pegs;
+  const two = (key: string): [string, string] => key.split('|') as [string, string], from = (k: string): readonly string[] => pieces.get(k) ?? [k];
+  const kept = Object.entries(pegs.joints).filter(([key]) => !two(key).some((k) => [...pieces.keys()].some((p) => k.startsWith(`${p}.`)))), joints = Object.fromEntries(kept), { joints: _, ...rest } = pegs;
+  for (const [key, choice] of kept) {
+    const [a, b] = two(key);
+    if (before.has(a) && before.has(b) && (pieces.has(a) || pieces.has(b))) for (const x of from(a)) for (const y of from(b)) joints[jointKey(x, y)] = choice;
+  }
+  return { ...rest, ...(Object.keys(joints).length > 0 && { joints }) };
 }
 /** A magnet for a joint, as it is kept. In a seat one is enough, unless more is asked for: the seat keeps the part from turning. */
 export const magnetFor = (magnet: Magnet, seat: boolean, hold?: MagnetChoice['hold']): MagnetChoice => ({ mode: 'magnet', magnet: { diameterMm: magnet.diameterMm, thickMm: magnet.thickMm }, ...((hold ?? (seat ? 'one' : undefined)) && { hold: hold ?? 'one' }) });

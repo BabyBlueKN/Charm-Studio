@@ -5,9 +5,9 @@ import { magnetDefaults } from '@charm-studio/defaults';
 import { MAGNET_MARKING, magnetName, type Magnet } from '@charm-studio/mesh';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { chooseMagnet, fitsNow, gluedNow, hasSeat, jointName, magnetsEverywhere, measureFits, pegsEverywhere, roomOf, setMagnetRoom, useMagnets, type Fit } from './magnetActions';
-import { buyLines, FIT_WORDS, forAll, gluedJoints, gluedWords, hasMagnets, magnetHolds, pullWords, sameMagnet, type GluedThrough, type JointMagnets } from './magnets';
-import { partNamed, pickPegJoint, saveTestPiece, setPegJoint, useModel, type Joined } from './model';
+import { chooseMagnet, fitsNow, gluedNow, hasSeat, jointName, magnetsEverywhere, measureFits, pegsEverywhere, roomOf, saidNow, setMagnetRoom, useMagnets, type Fit } from './magnetActions';
+import { buyLines, FIT_WORDS, forAll, gluedJoints, gluedWords, hasMagnets, insteadOf, magnetHolds, pullWords, sameMagnet, type GluedThrough, type JointMagnets } from './magnets';
+import { jointKey as keyOf, partNamed, pickPegJoint, saveTestPiece, setPegJoint, useModel, type Joined } from './model';
 import type { MagnetChoice } from './recipe';
 
 const { common, customMm, warning } = magnetDefaults;
@@ -41,8 +41,8 @@ function Sizes({ value, fits, disabled, testId, onChoose }: { value: Magnet; fit
 const Safety = () => <p className="magnet-safety" data-testid="magnet-safety"><TriangleAlert aria-hidden /> {warning.short}</p>;
 
 const HOLDS: { hold: NonNullable<MagnetChoice['hold']>; name: string }[] = [{ hold: 'two', name: 'Two in each part' }, { hold: 'peg', name: 'One, and a peg beside it' }, { hold: 'one', name: 'One, the parts can turn' }];
-/** The magnets of one joint: their size, how many, and what came of it. `found` missing: it is being worked out. `pegs`: how many glued pegs the joint has. */
-export function MagnetJoint({ jointKey: key, choice, found, pegs, glued }: { jointKey: string; choice: MagnetChoice; found: JointMagnets | undefined; pegs: number; glued: GluedThrough | undefined }) {
+/** The magnets of one joint: their size, how many, and what came of it. `found` missing: it is being worked out. `joint`: how many glued pegs it has, and why none. */
+export function MagnetJoint({ jointKey: key, choice, found, joint: { pegs, why }, glued }: { jointKey: string; choice: MagnetChoice; found: JointMagnets | undefined; joint: Pick<Joined['joints'][number], 'pegs' | 'why'>; glued: GluedThrough | undefined }) {
   const s = useModel(), m = useMagnets(), fits = fitsNow(s, m, key), blocked = !!s.busy, seat = hasSeat(s, key), ready = !!found;
   // Measured once the joint itself is worked out, so that the two do not slow each other down.
   useEffect(() => { if (ready) void measureFits(key); }, [ready, key, s.pegs.gapMm, s.pegs.magnets?.roomMm]);
@@ -53,7 +53,7 @@ export function MagnetJoint({ jointKey: key, choice, found, pegs, glued }: { joi
       <span className="field-label">Size of the magnets, across × thick, mm</span>
       <Sizes value={choice.magnet} fits={fits} disabled={blocked} testId="magnet-size" onChoose={(magnet) => chooseMagnet(key, magnet, choice.hold)} />
       {fits === undefined && ready && <p className="hint" data-testid="magnet-measuring">Measuring which sizes fit here…</p>}
-      <label className="field"><span className="field-label">How many</span>
+      <label className="field long-choice"><span className="field-label">How many</span>
         <select value={choice.hold ?? ''} disabled={blocked} data-testid="magnet-hold" onChange={(e) => chooseMagnet(key, choice.magnet, (e.target.value || undefined) as MagnetChoice['hold'])}>
           {!seat && <option value="">As many as fit</option>}
           {HOLDS.map((h) => <option key={h.hold} value={h.hold}>{seat && h.hold === 'one' ? 'One in each part' : h.name}</option>)}
@@ -62,11 +62,11 @@ export function MagnetJoint({ jointKey: key, choice, found, pegs, glued }: { joi
       {!found ? <p className="hint" role="status" data-testid="magnet-found">Working it out…</p> : found.hold ? (
         <>
           <p className="hint" role="status" data-testid="magnet-found">{magnetHolds(found)} {pullWords(found.pull)} Not print-tested yet.</p>
-          {largest && <button type="button" className="btn" disabled={blocked} data-testid="magnet-largest" onClick={() => chooseMagnet(key, largest)}><MagnetIcon aria-hidden /> Use two of {magnetName(largest)}</button>}
+          {largest && <button type="button" className="btn" disabled={blocked} data-testid="magnet-largest" onClick={() => chooseMagnet(key, largest, choice.hold)}><MagnetIcon aria-hidden /> Use two of {magnetName(largest)}</button>}
         </>
       ) : (
         <>
-          <p className="magnet-refused" role="status" data-testid="magnet-found">{found.text} {pegs ? 'So this joint has a glued peg instead.' : 'No peg fits here either, so nothing holds these two but glue.'}</p>
+          <p className="magnet-refused" role="status" data-testid="magnet-found">{found.text} {insteadOf(pegs, why).says}</p>
           <div className="magnet-ways">
             {largest && <button type="button" className="btn" disabled={blocked} data-testid="magnet-largest" onClick={() => chooseMagnet(key, largest, choice.hold)}><MagnetIcon aria-hidden /> Use {magnetName(largest)}</button>}
             {pegs > 0 && <button type="button" className="btn" disabled={blocked} data-testid="magnet-none" onClick={() => setPegJoint(key, { mode: 'off' })}>No peg either</button>}
@@ -81,29 +81,32 @@ export function MagnetJoint({ jointKey: key, choice, found, pegs, glued }: { joi
 /** Joints with magnets that do not come apart, as other parts are glued between them; with the way to the joint that is in the way. */
 function Glued({ glued }: { glued: readonly GluedThrough[] }) {
   return (
-    <ul className="magnet-glued" role="status" data-testid="magnet-glued">
-      {glued.map((g) => {
-        const last = gluedJoints(g).at(-1)!;
-        return (
-          <li key={g.between.join()}>
-            <TriangleAlert aria-hidden />
-            <span>{gluedWords(g, nameOf)} Choose magnets or none there too.
-              <button type="button" className="btn small" data-testid="magnet-glued-go" onClick={() => pickPegJoint(last)}>Show {jointName(useModel.getState(), last)}</button>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+    <div role="status" data-testid="magnet-glued">
+      <ul className="magnet-glued">
+        {glued.map((g) => {
+          const last = gluedJoints(g).at(-1)!;
+          return (
+            <li key={g.between.join()}>
+              <TriangleAlert aria-hidden />
+              <span>{gluedWords(g, nameOf)} Choose magnets or none there too.
+                <button type="button" className="btn small" data-testid="magnet-glued-go" onClick={() => pickPegJoint(last)}>Show {jointName(useModel.getState(), last)}</button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
-/** Magnets for all joints at once, the room round them, and the test piece. */
-export function MagnetsForAll({ mine }: { mine: Joined | null }) {
-  const s = useModel(), { size, said } = useMagnets(), [smaller, setSmaller] = useState(true), [seats, setSeats] = useState(false), blocked = !!s.busy || !mine, chosen = Object.values(s.pegs.joints ?? {}).some((o) => o.mode === 'magnet');
-  const seated = mine ? forAll(mine.joints, s.pegs.joints, false).seated : 0, glued = mine && hasMagnets(mine.magnets) ? gluedNow(s, mine.joints, mine.magnets) : [], [least, most] = magnetDefaults.roomRangeMm, tests = magnetDefaults.testRoomsMm;
+/** Magnets for all joints at once, the room round them, and the test piece. `chosen`: some joint has magnets chosen already. */
+export function MagnetsForAll({ mine, chosen }: { mine: Joined | null; chosen: boolean }) {
+  const s = useModel(), { size, said } = useMagnets(), [smaller, setSmaller] = useState(true), [seats, setSeats] = useState(false), blocked = !!s.busy || !mine, lines = saidNow(s, said);
+  // The joint whose panel is open says it there.
+  const seated = mine ? forAll(mine.joints, s.pegs.joints, false).seated : 0, glued = mine && hasMagnets(mine.magnets) ? gluedNow(s, mine.joints, mine.magnets).filter((g) => keyOf(...g.between) !== s.pegPick) : [], [least, most] = magnetDefaults.roomRangeMm, tests = magnetDefaults.testRoomsMm;
   return (
     <>
-      <details className="magnet-all" open={chosen || undefined}>
+      <details className="magnet-all">
         <summary data-testid="magnets-open"><MagnetIcon aria-hidden /> Magnets, so that parts come apart again</summary>
         <Safety />
         <span className="field-label">Size of the magnets, across × thick, mm</span>
@@ -112,7 +115,7 @@ export function MagnetsForAll({ mine }: { mine: Joined | null }) {
         {(seated > 0 || seats) && <label className="check"><input type="checkbox" checked={seats} disabled={!!s.busy} data-testid="magnets-seats" onChange={(e) => setSeats(e.target.checked)} /> Also behind eyes and other parts that sit in a seat</label>}
         <button type="button" className="btn btn-main" disabled={blocked} data-testid="magnets-all" onClick={() => void magnetsEverywhere(size, { smaller, seats })}><MagnetIcon aria-hidden /> Magnets in all joints</button>
         {chosen && <button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-none" onClick={pegsEverywhere}><Puzzle aria-hidden /> Glued pegs in all joints</button>}
-        {said?.now === s.now && <div role="status" data-testid="magnets-said">{said.lines.map((l) => <p className="hint" key={l}>{l}</p>)}</div>}
+        <div role="status">{lines && <div data-testid="magnets-said">{lines.map((l) => <p className="hint" key={l}>{l}</p>)}</div>}</div>
         <NumberField label="Room around a magnet, each side" value={roomOf(s)} min={least} max={most} step={0.05} alwaysMm disabled={!!s.busy} testId="magnets-room" onCommit={setMagnetRoom} />
         <p className="hint">Pockets for magnets have not been print-tested yet. The test piece has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Type the one that fits best above.</p>
         <button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece(size)}><Download aria-hidden /> Save the magnet test piece</button>
