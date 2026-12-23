@@ -22,7 +22,7 @@ import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
-import { liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint } from '@charm-studio/mesh';
+import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -250,6 +250,11 @@ async function paintOf(): Promise<{ paint: ReadyPaint | null; lost: boolean }> {
 }
 /** Models whose colours were fixed: a plan goes by the colours as they came (`liesUpon`). */
 const fixed = new WeakSet<Mesh>();
+/**
+ * What a model made ready was before its colours were fixed and it was made lighter. A plan of the parts is made on that and carried over: both
+ * leave the shape, but each line and limb is found by the triangles, and with others the same figure came apart otherwise (CX-62).
+ */
+const planned = new WeakMap<Mesh, Mesh>();
 /** Where the check found each kind of fault, as it was opened. */
 let found = new Map<MeshIssueKind, Vec3[]>();
 interface Objects { mesh: Mesh; tree: RegionTree; /** Regions with their edge made smooth, as they were asked for. */ tidy: Map<number, Uint8Array> }
@@ -889,6 +894,8 @@ const api = {
     const all = [...left, ...(r.done.left ?? [])], said = { ...r.done, ...(all.length && { left: all }) }, h = r.health, health = { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count, shown: 0 })) };
     if (!r.mesh) return { part: null, done: said, health };
     if (r.done.colours || fixed.has(mesh)) fixed.add(r.mesh as Mesh);
+    if (r.before && fixed.has(mesh)) fixed.add(r.before as Mesh);
+    if (r.done.colours || r.done.simplify) planned.set(r.mesh as Mesh, (r.before as Mesh | undefined) ?? planned.get(mesh) ?? mesh);
     parts.set(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, done: said, health }, buffersOf(d));
@@ -1036,6 +1043,18 @@ const api = {
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
     const r = chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours);
     if (fixed.has(mesh)) fixed.add(r.mesh);
+    // Rough places made smooth before a plan: on what it is planned on as well.
+    const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;
+    if (under) {
+      const rough = new Uint8Array(under.source.length);
+      for (const q of findRough(under)) for (const t of q.triangles) rough[t] = 1;
+      planned.set(r.mesh, under);
+      try {
+        if (rough.includes(1)) planned.set(r.mesh, smoothArea(engine, under, { chosen: rough, keepColours }, colours).mesh);
+      } catch (e) {
+        if (isFatal(e)) throw e;
+      }
+    }
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));
@@ -1114,8 +1133,10 @@ const api = {
    * large areas such as a shell, then limbs at their joints. Each with why, and all of them coloured on the part.
    */
   async plan(key: string, plate: PlateBox, most: number): Promise<PlanData> {
-    const engine = await ready(), mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle());
+    const engine = await ready(), shown = part(key), mesh = planned.get(shown) ?? shown, rgb = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
+    let on: Int32Array | null = null;
+    const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, Uint8Array.from((on ??= liesOn(shown, mesh)), (t) => chosen[t] ?? 0)));
     const D = splitterDefaults, n = mesh.indices.length / 3;
     let paint: Uint8Array | null = null, colours: [number, number, number][] = [];
     const lies = placed && fixed.has(mesh) ? liesUpon(mesh, placed) : mesh.source;
@@ -1349,7 +1370,7 @@ const api = {
       const r = rims.get(on), w = r?.widest;
       if (!r || !w) return undefined;
       const off = list.filter((i) => i.triangles && i.triangles !== on && taken.has(i)).map((i) => i.triangles!), stays = (t: number): boolean => mesh.source[t] !== -1 && !off.some((o) => o[t]);
-      return { loop: w.loop, way: w.way, offMm: w.offMm, object: packChoice(mesh, w.on), marksMm2: w.marksMm2, bodyColours: [colourful((t) => stays(t) && !r.on[t]), colourful((t) => stays(t) && !w.on[t])] };
+      return { loop: w.loop, way: w.way, offMm: w.offMm, object: pack(w.on), marksMm2: w.marksMm2, bodyColours: [colourful((t) => stays(t) && !r.on[t]), colourful((t) => stays(t) && !w.on[t])] };
     };
     const items = list.map((i): PlanItemData => {
       let best = -1, most = 0;
@@ -1362,9 +1383,9 @@ const api = {
       if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
       const cutFlat = !!i.plane && (i.kind === 'limb' || !!i.flat);
       const edge = edges.get(i.triangles!), widest = widestOf(i.triangles!);
-      return { ...base, name: i.name, kind: i.kind, object: packChoice(mesh, rims.get(i.triangles!)?.on ?? i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...(widest && { widest }), ...stands.get(i.triangles!), ...(stand.has(i.triangles!) && { stand: stand.get(i.triangles!)! }), ...(ends.has(i.triangles!) && { end: ends.get(i.triangles!)! }), suggested: cutFlat ? 'peg' : i.kind === 'colour' && (ends.has(i.triangles!) || smallOn(mesh, i.triangles!)) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+      return { ...base, name: i.name, kind: i.kind, object: pack(rims.get(i.triangles!)?.on ?? i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...(widest && { widest }), ...stands.get(i.triangles!), ...(stand.has(i.triangles!) && { stand: stand.get(i.triangles!)! }), ...(ends.has(i.triangles!) && { end: ends.get(i.triangles!)! }), suggested: cutFlat ? 'peg' : i.kind === 'colour' && (ends.has(i.triangles!) || smallOn(mesh, i.triangles!)) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
     });
-    return { ...planShape(mesh, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
+    return { ...planShape(shown, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
   },
   /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
   async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {

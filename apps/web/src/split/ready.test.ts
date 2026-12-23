@@ -128,6 +128,25 @@ it('gives the same parts when it is asked for at once and when all was found bef
   expect(atOnce.corners.every((c, i) => c === later.corners[i])).toBe(true);
 }, 120_000);
 
+it('plans the parts of a model with its colours fixed and made lighter as it plans those of the same model before', async () => {
+  const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 }, planned = () => useModel.getState().plan!.items.map(({ object: _, ...i }) => i);
+  await open(false);
+  await found();
+  // The crumb and the rough skin first: those change the shape, so they are the same for both.
+  for (const job of ['loose', 'smooth'] as const) await readyOne(job);
+  await planParts(8, plate);
+  const before = planned();
+  expect(before.some((i) => i.chosen)).toBe(true);
+  useModel.setState({ plan: null });
+  for (const job of ['colours', 'simplify'] as const) await readyOne(job);
+  expect(useModel.getState().now.cuts).toHaveLength(4);
+  await planParts(8, plate);
+  expect(planned()).toEqual(before);
+  await cutPlan();
+  expect(useModel.getState()).toMatchObject({ problem: null });
+  expect(useModel.getState().now.parts.length).toBeGreaterThan(1);
+}, 120_000);
+
 it('is stopped while it still looks, does nothing the second time, and each button is one step', async () => {
   await open(true);
   const running = readyAll();

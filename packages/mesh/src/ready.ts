@@ -136,13 +136,14 @@ const LEAST_STAND_MM2 = 4, LEAST_TIP_DEG = 10;
  * like, and that may be a triangle beside it. A plan of the parts is made with the colours as they came, so that a cleaned line, which can
  * join two claws or part a mouth in two, does not give other parts than without it.
  */
-export function liesUpon({ positions: p, indices: x, source }: Local, opened: TriMesh): Int32Array {
-  const tree = new TriTree(opened.positions, opened.indices);
-  return source.map((s, t) => {
-    if (s >= -1) return s;
-    const [a, b, c] = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3, on = tree.nearestTriangle(a, b, c);
-    return on < 0 ? likeOf(s) : on;
-  });
+export function liesUpon(mesh: Local, opened: TriMesh): Int32Array {
+  const on = liesOn(mesh, opened, (t) => mesh.source[t]! < -1);
+  return mesh.source.map((s, t) => (s >= -1 ? s : on[t]! < 0 ? likeOf(s) : on[t]!));
+}
+/** For each triangle the one of `other`, the same surface divided otherwise, that is nearest to its middle; -1 for those not looked at. */
+export function liesOn({ positions: p, indices: x }: TriMesh, other: TriMesh, look: (t: number) => boolean = () => true): Int32Array {
+  const tree = new TriTree(other.positions, other.indices), at = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
+  return Int32Array.from({ length: x.length / 3 }, (_, t) => (look(t) ? tree.nearestTriangle(at(t, 0), at(t, 1), at(t, 2)) : -1));
 }
 
 function mended(engine: Engine, mesh: Local, sizes: ReadySizes): ReturnType<typeof mend> {
@@ -160,7 +161,7 @@ export interface ReadyHooks {
   /** Of a step that was kept: made again exactly as it was then, or not at all. */
   again?: ReadyDone;
 }
-export interface MadeReady { /** Null when nothing had to be done. */ mesh: Local | null; done: ReadyDone; health: MeshHealth; /** A step made again came out otherwise. */ other?: boolean }
+export interface MadeReady { /** Null when nothing had to be done. */ mesh: Local | null; done: ReadyDone; health: MeshHealth; /** A step made again came out otherwise. */ other?: boolean; /** As it was before its colours were fixed and it was made lighter, when one of the other jobs changed it: a plan of the parts is made on this. */ before?: Local }
 
 /** Does these jobs, each only where the model needs it, and checks the model again. It gives a sound model, or the one that came in. */
 export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null, jobs: readonly ReadyJob[], sizes: ReadySizes, { onStage, again }: ReadyHooks = {}): MadeReady {
@@ -190,6 +191,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     } else left.push('repair');
   }
   // Nothing else can be done to a model that is not closed.
+  let before = now;
   if (health.ready) {
     if (wants('loose')) {
       onStage?.('loose');
@@ -217,6 +219,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
       }
       if (places || levels) done.smooth = { places, levels };
     }
+    before = now;
     if (wants('colours') && paint) {
       onStage?.('colours');
       const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines);
@@ -236,5 +239,5 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     }
   }
   if (left.length) done.left = left;
-  return { mesh: now === mesh ? null : now, done, health };
+  return { mesh: now === mesh ? null : now, done, health, ...(before !== mesh && before !== now && { before }) };
 }
