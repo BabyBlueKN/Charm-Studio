@@ -6,6 +6,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { nearness, type InkPlan } from '../printing/spools';
 import type { Ink } from '../split/worker';
 import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from '../split/inkChoice';
+import { ownWay } from '../split/holdWords';
 import { holdsNow, partNamed, setLay, setProps, setTilt, useModel } from '../split/model';
 import { chooseOrder, choosePrinter, useOrder, useSplitPrinter } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
@@ -58,8 +59,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     } else {
       if (!lay.on) setLay(true);
       setProps(true);
-      // A tilted way that is known to be worth it.
-      for (const [k, h] of Object.entries(holdsNow(useModel.getState()))) if (h.tilt?.worth) setTilt(k, true);
+      // A dome gets the better of its two ways, as in the 3D Splitter.
+      for (const [k, h] of Object.entries(holdsNow(useModel.getState()))) { const way = ownWay(h); if (way) setTilt(k, way); }
     }
     setInks({ noSupport: to === 'none' });
   };

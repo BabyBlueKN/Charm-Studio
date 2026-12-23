@@ -14,7 +14,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { laidAnew, cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { laidAnew, cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, type DomeWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperFace, TaperShape, TriMesh } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
@@ -2078,8 +2078,8 @@ const holdOf = ({ tilt, props }: LayChoice): LayHold => ({ ...(tilt && { tilt })
 export function setProps(on: boolean): void {
   if (!!get().lay.props !== on) chooseHold({ props: on });
 }
-/** Prints a dome tilted with its own support (true), standing with a brace, or the usual way. */
-export function setTilt(key: string, on: boolean | 'brace'): void {
+/** Prints a dome tilted with its own support (true), standing with a brace, the better of the two, or the usual way. */
+export function setTilt(key: string, on: DomeWay): void {
   const { tilt } = get().lay;
   if ((tilt?.[key] ?? false) !== on) chooseHold({ tilt: { ...tilt, [key]: on } });
 }
