@@ -2156,6 +2156,7 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>)
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
   if (i.why === 'same') return `Stays on: it has the colour of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
+  if (i.stand && i.stand.way[2] < 0 && i.chosen) return `One piece: the claws of this foot come off together, joined by a thin strip under the foot. It goes in from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.stand && i.chosen) return `A part of its own: only its front comes off, above a thin shelf of the foot that holds it from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
   if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;

@@ -82,7 +82,7 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
             <li key={key} className={open ? 'on' : ''}>
               <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
                 <span>{name(j.between[0])} and {name(j.between[1])}</span>
-                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name)}{hand ? ' · chosen by you' : ''}</small>
+                <small>{changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs || (j.built?.count ?? 0), j.why) : lineOf(j, L.len, name)}{hand ? ' · set for this joint' : ''}</small>
               </button>
               {open && <JointPanel joint={j} jointKey={key} magnet={magnet} ready={ready} name={name} />}
             </li>

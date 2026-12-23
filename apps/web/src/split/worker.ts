@@ -22,7 +22,7 @@ import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOf
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
-import { cutStanding, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
+import { cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -395,7 +395,7 @@ export interface PlanItemData {
    * on support, mm2, and how many main colours what is left of the body has, 0 when that is not known.
    */
   widest?: { loop: Vec3[]; way: Vec3; offMm: number; object: string; marksMm2: [number, number]; bodyColours: [number, number] };
-  /** A claw in front of a foot: it comes off level, `way`, above a shelf of the foot at the height `at` (`offSole`). */
+  /** A claw in front of a foot: it comes off level, `way`, above a shelf of the foot at the height `at` (`offSole`). Or all claws of a foot as one piece, straight down, joined by a strip that high (`cutRow`). */
   stand?: Stand;
   /** Of a flat cut: what the part is expected to need standing on its cut face, mm3 of space under overhangs; and whether the plane was turned or moved from the joint for that. */
   standsMm3?: number;
@@ -457,6 +457,11 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
     return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, D.wayUp).supportMm3, down } };
   };
   try {
+    // The claws of a foot as one piece come out downward, and lie on the plate as they stand.
+    if (stand && isRow(stand)) {
+      const cut = seated(cutRow(engine, mesh, on, { ...sizes, mostAstray }, D.clawRow, stand.at)), down: Vec3 = [0, 0, -1];
+      return { ...cut, clean: { ...cut.clean, supportMm3: wayOf(cut.parts[0]!.mesh, down, D.wayUp).supportMm3, down } };
+    }
     // A claw in front of a foot comes off level, above its shelf; from cleanup 9 with a flat underside.
     if (stand) return seated(cutStanding(engine, mesh, on, { ...sizes, ...(levelIn(cleanup) && { mostAstray, seat: D.clawSeat }) }, plug, stand));
     // From cleanup 8 an inlay is looked over for skin that is not its own; one kept before is cut again as it was.
@@ -1074,6 +1079,21 @@ const api = {
         if (over >= 0 && over < tips.length) candidates.splice(k, 1);
         else if (over >= 0 && !stand.has(c.triangles)) delete c.own;
       }
+      // The claws of one foot come off as one piece (owner, 2026-12-23), where that can be cut; else each by itself.
+      const rows: PartCandidate[] = [], loose = candidates.filter((c) => stand.has(c.triangles)).map((c) => ({ c, triangles: c.triangles, stand: stand.get(c.triangles)!, mid: areaFacts(mesh, [c])[0]!.mid }));
+      for (const row of inRows(mesh, loose, D.clawRow).filter((r) => r.length > 1).map((r) => r.map((i) => loose[i]!))) {
+        const all = Uint8Array.from(mesh.source, (_, t) => (row.some((q) => q.triangles[t]) ? 1 : 0)), at = rowStand(row[0]!.stand.at);
+        try {
+          cutRow(engine, mesh, all, { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm, mostAstray: D.inlayAstray }, D.clawRow, at.at);
+        } catch (e) {
+          if (isFatal(e)) throw e;
+          continue;
+        }
+        const mid = row[0]!.mid.map((_, k) => row.reduce((s, q) => s + q.mid[k]! / row.length, 0)) as Vec3;
+        stand.set(all, at);
+        rows.push({ kind: 'colour', name: `Claws, ${sideOf(mid, frame.centre, frame.front).toLowerCase()} foot`, triangles: all, own: true, pair: 'claws' });
+        for (const q of row) candidates.splice(candidates.indexOf(q.c), 1);
+      }
       // Counted from the figure's right to its left.
       const left: Vec3 = [-frame.front[1], frame.front[0], 0], across = new Map(candidates.filter((c) => stand.has(c.triangles)).map((c) => [c, areaFacts(mesh, [c])[0]!.mid]));
       const count = new Map<string, number>();
@@ -1082,6 +1102,9 @@ const api = {
         count.set(c.name, i);
         c.name = `${c.name} ${i}`;
       }
+      const named = rows.map((c) => c.name);
+      rows.forEach((c, i) => { if (named.filter((n) => n === c.name).length > 1) c.name = `${c.name} ${named.slice(0, i + 1).filter((n) => n === named[i]).length}`; });
+      candidates.push(...rows);
     }
     const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += skin.area[t]!; }); return a; };
     const small = (c: { kind: string; triangles?: Uint8Array; flat?: boolean }): boolean => c.kind === 'colour' && !c.flat && areaOf(c.triangles) < D.partPlan.smallShare * total;

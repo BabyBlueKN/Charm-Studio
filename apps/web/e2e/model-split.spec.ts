@@ -870,14 +870,14 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('joint-more').click();
     await page.getByTestId('peg-width').fill('5');
     await page.getByTestId('peg-width').press('Enter');
-    await expect(first).toContainText(/square peg.*5(\.0)? mm wide.*chosen by you/);
+    await expect(first).toContainText(/square peg.*5(\.0)? mm wide.*set for this joint/);
     // Too wide for the place: the widest that fits, and it says so.
     await page.getByTestId('peg-width').fill('40');
     await page.getByTestId('peg-width').press('Enter');
     await expect(page.getByTestId('peg-smaller')).toContainText(/40(\.0)? mm wide does not fit here/);
     // Round pins, part of one of the two; undone and made again.
     await page.getByTestId('join-one-pin').click();
-    await expect(first).toContainText(/round pins?, .* wide · chosen by you/);
+    await expect(first).toContainText(/round pins?, .* wide · set for this joint/);
     await page.getByTestId('undo').click();
     await expect(first).toContainText(/square peg/);
     await page.getByTestId('redo').click();
@@ -903,7 +903,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
-    await expect(first).toContainText(/taper, .*chosen by you/, { timeout: 60_000 });
+    await expect(first).toContainText(/taper, .*set for this joint/, { timeout: 60_000 });
     // None here, then back to what the Splitter chooses.
     await first.click();
     await page.getByTestId('join-one-none').click();
@@ -911,7 +911,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('joint-more').click();
     await page.getByTestId('peg-auto').click();
     await expect(first).toContainText(/square peg/);
-    await expect(first).not.toContainText(/chosen by you/);
+    await expect(first).not.toContainText(/set for this joint/);
     expect(pegVolume(await save())).toBeCloseTo(square, 0);
   });
 }

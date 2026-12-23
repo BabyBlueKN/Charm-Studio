@@ -55,7 +55,8 @@ describe('a purge piece', () => {
     for (let z = 0.1; z < q.topMm; z += LAYER) {
       const here = q.parts.filter((e) => { const [a, b] = zOf(e.mesh); return z > a && z < b; }), full = here.filter((e) => e.settings === R.full);
       expect(new Set(here.map((e) => e.filament)).has(3)).toBe(z > 12 - 2 * LAYER && z < 14 + LAYER);
-      for (const f of [1, 2]) expect(full.filter((e) => e.filament === f).reduce((n, e) => n + areaOf(e.mesh), 0) * LAYER).toBeGreaterThanOrEqual(R.volumeMm3 - 1e-6);
+      // Above the last layer with two filaments only the first goes on.
+      for (const f of z < q.topMm - LAYER ? [1, 2] : [1]) expect(full.filter((e) => e.filament === f).reduce((n, e) => n + areaOf(e.mesh), 0) * LAYER).toBeGreaterThanOrEqual(R.volumeMm3 - 1e-6);
       expect(here.length).toBeGreaterThan(0);
     }
   });

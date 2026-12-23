@@ -398,6 +398,16 @@ export const splitterDefaults = {
    */
   clawSeat: { rimMm: 0.8, floorMm: 0.4, wallMm: 0.42 },
   /**
+   * From cleanup 11 the claws of one foot come off as one piece (packages/mesh/src/clawRow.ts; owner, 2026-12-23: tiny ones that sit
+   * together are cut out as one). They go together when each has at most `mostMm2` of skin (those of a real figure have about 42; one
+   * as large as 150, some 10 mm long, is easy to hold by itself), when there is at most `apartMm` between one and the next (1.3 there; the strip that
+   * joins them is seen between them, and further apart it would be seen as a thing of its own), and when they point the same way to within
+   * `turnDeg` (24 there). The strip is as high as the shelf of a claw by itself (`oneBody.shelfMm`, four layers) and goes in `backMm` behind
+   * the middle of the claws; the sole keeps an edge of `wallMm` beside it, two printed lines and the gap. Nothing narrower than
+   * `leastMm`, two printed lines, stays on the foot between two claws. NOT TESTED in print.
+   */
+  clawRow: { mostMm2: 150, apartMm: 4, turnDeg: 60, backMm: 3, wallMm: 1.2, leastMm: 0.84 },
+  /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
    * straight back by the first of `deepsMm` that the body has room for. The finer waves of the outline fade (`waves`), the plug is
@@ -1172,6 +1182,18 @@ export const propDefaults = {
     PETG: { neckMm: 0.7, skinNeckMm: 0.5, gapLayers: 2, sideGapMm: 0.6 },
   },
   test: { necksMm: [0.5, 0.6, 0.8, 1, 1.2] as readonly number[], gapLayers: [1, 2, 3] as readonly number[] },
+} as const;
+
+/**
+ * A dome such as a shell printed tilted, with its own support (CX-58, packages/mesh/src/shellWay.ts, where each number is explained; necks, gaps
+ * and pads come from `propDefaults`). Lead defaults, chosen on one real shell that was sliced in Bambu Studio: NOTHING HERE HAS BEEN PRINTED.
+ * - `tiltDeg`: 45 (owner, 2026-12-23). `flatDeg`: a layer of 0.2 mm then ends 0.43 mm from the next, one line of a 0.4 mm nozzle.
+ * - `holdDeg`: a slicer supports what leans over more than 60 degrees; a degree less, as in `layWay`.
+ */
+export const shellWayDefaults = {
+  tiltDeg: 45, ways: 24, flatDeg: 25, leastShare: 0.3, leastMm2: 100, marksShare: 0.1, nearShare: 1.25, openShare: 0.35, mostHigh: 0.75,
+  holdDeg: 59, patchMm2: 3, everyMm: 8, skinEveryMm: 5, crestMm: 0.6, crestHighMm: 1, neckEveryMm: 8, anchors: 6,
+  ribEveryMm: 16, ribShare: 0.15, ribMm: [3, 10] as readonly [number, number], wallMm: 0.84, legMm: 3, padWideMm: 6, barMm: 5, toeMm: 4,
 } as const;
 
 /**
