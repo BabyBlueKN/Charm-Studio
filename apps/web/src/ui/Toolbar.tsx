@@ -12,7 +12,7 @@ import { openPage, usePage } from '../state/pages';
 import { dotSteps, hollowed, modelInView, redoModel, saveParts, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
-import { useAppTab, useSimple } from '../state/uiMode';
+import { useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
 import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
@@ -50,7 +50,8 @@ function ViewSwitch() {
 const Gear = () => <Btn title="Settings" onClick={() => openSettings()} testId="open-settings"><Settings /></Btn>;
 
 export function Toolbar() {
-  return useSimple() ? <SimpleToolbar /> : <FullToolbar />;
+  const print = useAppTab() === 'print', simple = useSimple();
+  return print ? <PrintToolbar /> : simple ? <SimpleToolbar /> : <FullToolbar />;
 }
 
 /**
@@ -69,7 +70,7 @@ function SimpleToolbar() {
   const redoLabel = useApp((s) => s.redoLabel);
   const empty = useApp((s) => s.project.rootIds.length === 0);
   const welcome = useWelcome(), drawing = usePage() === 'draw';
-  const shows = useAppTab() === 'cookie', splitter = useAppTab() === 'splitter';
+  const shows = place === 'cookie', splitter = place === 'splitter';
   const [input] = useOpenProject('open-input');
   const [ref, step] = useFit<HTMLElement>(4, `${empty} ${welcome} ${drawing} ${shows} ${model} ${several} ${changed}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
@@ -117,6 +118,27 @@ function SimpleToolbar() {
           <Download aria-hidden /> Save for printing
         </button>
       )}
+      <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
+      <Gear />
+    </header>
+  );
+}
+
+/** The bar over the Print page: its one main button is on the page. Undo and Redo are of what is being printed. */
+function PrintToolbar() {
+  const { tip } = useKeyLabels();
+  const inView = useModel(modelInView), model = useWorkspaceId() === 'splitter' && inView, idle = useModel((s) => !s.busy);
+  const back = useModel((s) => s.past.length > 0), forth = useModel((s) => s.future.length > 0), canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
+  const [ref, step] = useFit<HTMLElement>(4, 'print');
+  return (
+    <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
+      <span className="brand-mark" aria-hidden="true" />
+      <AppTabs />
+      <div className="tb-group">
+        <Btn title={tip('Undo the last change', 'undo')} onClick={model ? undoModel : A.undo} disabled={model ? !back || !idle : !canUndo} testId="undo"><Undo2 /></Btn>
+        <Btn title={tip('Redo it', 'redo')} onClick={model ? redoModel : A.redo} disabled={model ? !forth || !idle : !canRedo} testId="redo"><Redo2 /></Btn>
+      </div>
+      <div className="tb-spacer" />
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
       <Gear />
     </header>
@@ -185,6 +207,7 @@ function FullToolbar() {
         const why = !has && 'Click a part first';
         return [
           { heading: 'For printing' },
+          { label: 'Print page', hint: 'Colours, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
           { label: 'Bambu Studio project…', hint: 'Parts placed on plates, ready to slice there', icon: Printer, testId: 'export-bambu', run: () => openPage('export') },
           'separator',
           { heading: 'Shapes only' },

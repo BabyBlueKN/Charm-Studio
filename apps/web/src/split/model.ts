@@ -25,7 +25,7 @@ import type { BuiltIn, LoosePeg } from './assembly';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
-import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PlaceData, SeamData, ToSave } from './worker';
+import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, ToSave } from './worker';
 import { cm2, HARDLY_MM2 } from './layWords';
 import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
@@ -2274,20 +2274,31 @@ export async function saveSheet(): Promise<void> {
   }
 }
 
+/** What a project is made from beside the parts: see `saveProject`. */
+export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean }
+/** The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. */
+export async function partsToPrint(job: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; parts: PaintedPart[] } | null> {
+  const r = await readyToSave();
+  if (!r) return null;
+  const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted));
+  return { ...r, parts: job.noSupport ? parts.map((p) => ({ ...p, support: false as const })) : parts };
+}
+/** How a job lays the parts on plates. */
+export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; alone?: true } => ({ ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
+
 /**
  * Saves all parts as one Bambu Studio project. `filaments`: what to print with, and `to`: which of them each colour of `inksOfModel(most)` gets,
  * counted from 1. `painted`: with the colours on the surface, else every part in the one it has most of. `purgeMm3`: painted parts are printed one
  * after another, each with a purge piece that takes this much after a change. `alone`: each painted part gets a plate. Returns what to know about the file.
  */
-export async function saveProject(job: { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean }): Promise<string | null> {
+export async function saveProject(job: PrintJob): Promise<string | null> {
   const s = get(), me = session;
   if (s.busy) return null;
   set({ busy: 'Making the project…', ...(s.rest.length ? {} : { problem: null }) });
   try {
-    const r = await readyToSave();
+    const r = await partsToPrint(job);
     if (!r) return null;
-    const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted)), { catalog, printerId, filaments } = job;
-    const f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts, ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
+    const { catalog, printerId, filaments } = job, f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts: r.parts, ...orderOf(job) });
     if (me !== session) return null;
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });

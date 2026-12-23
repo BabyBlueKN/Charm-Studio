@@ -6,6 +6,7 @@ import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
+import { ToPrint } from '../ui/ToPrint';
 import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, taperedCut, taperStart, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, TaperSliders } from './Connectors';
@@ -209,6 +210,7 @@ export function PrintSection() {
             </>
           )}
           {list.some((p) => p.own) && <p className="hint" data-testid="own-support-key"><span className="own-support" style={{ background: splitterDefaults.plates.supportColour }} aria-hidden /> On the plate, support that is broken off after printing has this colour. In the file it has the filament of its part.</p>}
+          <ToPrint />
           <p className="hint">An estimate: it counts the space under surfaces that lean over more than {splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.</p>
         </>
       )}

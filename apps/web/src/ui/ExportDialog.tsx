@@ -21,6 +21,7 @@ import { PrintOrder } from './PrintOrder';
 import { Problem } from './Problem';
 import { FineStampRow, SimpleExport } from './SimpleExport';
 import { SaveExtras } from './save/SaveExtras';
+import { ToPrint } from './ToPrint';
 
 export function ExportDialog() {
   const simple = useSimple();
@@ -62,6 +63,7 @@ export function ExportDialog() {
         </div>
         <div className="page-narrow">
         {picksQuality && <QualityPicker disabled={exporting} />}
+        <ToPrint />
         {current && !failed && <SaveExtras />}
         {apart ? <p>Download two 3MF files: one with the stamps, one with the cutters. Lock parts and other solids go with the stamps.</p> : <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>}
         <p>V7 and V7.1 handles get a project file of their own with print settings: 0.4 mm nozzle, Bambu PLA Tough+, 0.08 mm layers up to the stamp’s back and 0.20 mm above. A design of handles only is saved as that one file.</p>
@@ -134,6 +136,7 @@ export function ExportDialog() {
             {picksQuality && <QualityPicker disabled={exporting} />}
             <CutterNote plan={rep.plan} />
             <PrintOrder />
+            <ToPrint />
             {current && !errors.length && <SaveExtras />}
             <p className="hint">Exact geometry, tessellated to 0.005 mm. Checked by loading and slicing exports in Bambu Studio {BAMBU_STUDIO_VERSION}.</p>
           </div>

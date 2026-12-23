@@ -13,40 +13,47 @@ export const APP_TABS = [
   { id: 'splitter', label: '3D Splitter', hint: 'Cut a part into pieces' },
 ] as const;
 export type WorkspaceId = (typeof APP_TABS)[number]['id'];
-/** What fills the window: a workspace, or a place inside one. */
-export type AppTab = WorkspaceId | 'handles' | 'sketch';
-const WORKSPACE_OF: Record<AppTab, WorkspaceId> = { cookie: 'cookie', handles: 'cookie', editor: 'editor', sketch: 'editor', splitter: 'splitter' };
-export const workspaceOf = (tab: AppTab): WorkspaceId => WORKSPACE_OF[tab];
+/** Beside the workspaces: where what is in one of them is made ready to print (W-65). It has no designs of its own. */
+export const PRINT_TAB = { id: 'print', label: 'Print', hint: 'Colours, print quality and the file for Bambu Studio' } as const;
+/** What fills the window: a workspace, a place inside one, or the print page for one. */
+export type AppTab = WorkspaceId | 'handles' | 'sketch' | 'print';
+const WORKSPACE_OF: Record<Exclude<AppTab, 'print'>, WorkspaceId> = { cookie: 'cookie', handles: 'cookie', editor: 'editor', sketch: 'editor', splitter: 'splitter' };
+/** The print page is about the workspace one came from. */
+export const workspaceOf = (tab: AppTab): WorkspaceId => (tab === 'print' ? useUiMode.getState().from : WORKSPACE_OF[tab]);
 export type UiMode = 'simple' | 'full';
 /** Kept apart from the workspace preferences, so a saved layout never changes the tab. */
 export const UI_MODE_STORAGE_KEY = 'charm-studio:mode';
+const FROM_KEY = 'charm-studio:print-from';
 
 /** Also reads the two values stored before there were tabs. */
 export function parseAppTab(raw: string | null | undefined): AppTab {
   if (raw === 'full') return 'editor';
-  return raw && Object.hasOwn(WORKSPACE_OF, raw) ? (raw as AppTab) : 'cookie';
+  return raw && (raw === 'print' || Object.hasOwn(WORKSPACE_OF, raw)) ? (raw as AppTab) : 'cookie';
 }
-export const modeOf = (tab: AppTab): UiMode => (workspaceOf(tab) === 'editor' ? 'full' : 'simple');
+export const modeOf = (tab: AppTab): UiMode => (tab !== 'print' && workspaceOf(tab) === 'editor' ? 'full' : 'simple');
 
-function stored(): AppTab {
+function stored(key: string): AppTab {
   try {
-    return parseAppTab(globalThis.localStorage?.getItem(UI_MODE_STORAGE_KEY));
+    return parseAppTab(globalThis.localStorage?.getItem(key));
   } catch {
     return 'cookie';
   }
 }
 
-const first = stored();
-export const useUiMode = create<{ tab: AppTab; mode: UiMode }>(() => ({ tab: first, mode: modeOf(first) }));
+const first = stored(UI_MODE_STORAGE_KEY), cameFrom = stored(FROM_KEY);
+/** `from`: the workspace whose work the print page shows. */
+export const useUiMode = create<{ tab: AppTab; mode: UiMode; from: WorkspaceId }>(() => ({ tab: first, mode: modeOf(first), from: cameFrom === 'print' ? 'cookie' : WORKSPACE_OF[cameFrom] }));
 export const useAppTab = (): AppTab => useUiMode((s) => s.tab);
 export const useWorkspaceId = (): WorkspaceId => useUiMode((s) => workspaceOf(s.tab));
 /** True when only the simple set of controls should show. */
 export const useSimple = (): boolean => useUiMode((s) => s.mode === 'simple');
 
 export function setAppTab(tab: AppTab): void {
-  useUiMode.setState({ tab, mode: modeOf(tab) });
+  const from = workspaceOf(tab === 'print' ? useUiMode.getState().tab : tab);
+  useUiMode.setState({ tab, mode: modeOf(tab), from });
   try {
     globalThis.localStorage?.setItem(UI_MODE_STORAGE_KEY, tab);
+    globalThis.localStorage?.setItem(FROM_KEY, from);
   } catch {
     /* private mode: the choice lasts until the page closes */
   }
