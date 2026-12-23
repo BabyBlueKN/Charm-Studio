@@ -67,6 +67,12 @@ describe('the order of assembly', () => {
     const both = make([...meetings.filter((m) => m.between[0] !== arm), { between: [arm, body], at: [1, 0, 0], pegs: [], magnets: held('two') }, { between: [arm, head], at: [1, 0, 1], pegs: [], magnets: held('one') }]).steps.flat();
     expect(both.find((j) => j.part === arm)!.also.map((o) => [o.onto, o.holds.map((h) => h.kind)])).toEqual([[head, ['magnets']]]);
   });
+  it('round pins and a taper hold parts too, on the part they are made on, and are no loose pieces (CX-57)', () => {
+    const built = (kind: 'pin' | 'taper'): Meeting[] => [{ between: [head, body], at: [0, 0, 1], built: { kind, on: head, count: kind === 'pin' ? 2 : 1, widthMm: 6, lengthMm: 5 } }, ...meetings.slice(1)], first = (m: Meeting[]) => make(m).steps[0]![0]!.holds;
+    expect(first(built('pin'))).toEqual([{ kind: 'pins', on: head, count: 2, widthMm: 6, lengthMm: 5 }]);
+    expect(first(built('taper'))).toEqual([{ kind: 'plug', on: head, count: 1 }]);
+    expect(places(first(built('pin')))).toBe(true);
+  });
   it('an object without a connector, and several connectors of one kind', () => {
     const with_ = (clean: PartClean) => assemble(parts, meetings, cuts, new Map(then.map((t) => [t.key, t.key === eyeL ? { ...t, clean } : t])), middle).steps.flat().find((j) => j.part === eyeL)!.holds;
     expect(with_(got())).toEqual([{ kind: 'none' }]);

@@ -10,12 +10,12 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
 import type { LightenWorkerApi } from './lighten.worker';
-import { jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep } from './recipe';
+import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
-import type { PegShape } from '@charm-studio/mesh';
+import { taperFace, taperShow, type PegShape, type TaperFace, type TaperShape } from '@charm-studio/mesh';
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
@@ -102,7 +102,7 @@ export interface BaseData { part: PartData; addedMm3: number; removedMm3: number
 /** `magnets`, `discs` and `pulls`: as `Finished` in pegs.worker.ts has them. */
 export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
-export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number }
+export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null;
@@ -116,12 +116,20 @@ let checking: object | null = null;
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
-const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm }: ChosenJoints): ByHand => ({
+const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all }: ChosenJoints): ByHand => ({
   ...(shape && { shape }),
+  ...(all && { all }),
   ...(layout !== undefined && { layout }),
   ...(roomMm !== undefined && { roomMm }),
-  joints: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): ByHand['joints'] => { const o = joints[jointKey(a, b)]; return o ? [[i, i + 1 + k, o]] : []; })),
+  joints: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): ByHand['joints'] => { const o = joints[jointKey(a, b)];
+    if (!o || isMagnet(o)) return o ? [[i, i + 1 + k, o]] : [];
+    // The part that was chosen for the pins, or what was cut from it later.
+    const { on, ...rest } = o, at = on === undefined ? -1 : [a, b].findIndex((q) => q === on || q.startsWith(`${on}.`));
+    return [[i, i + 1 + k, { ...rest, ...(at >= 0 && { on: at ? i + 1 + k : i }) }]];
+  })),
 });
+/** What a part has to pass along to go in, by its pegs, pins or taper, each as a peg as long as what goes in on both sides. */
+const heldAlong = (j: PegJoint): { way: Vec3; lengthMm: number; apartMm?: number }[] => [...j.pegs, ...(j.pins ?? []).map((p) => ({ way: p.way, lengthMm: p.apartMm + 2 * p.lengthMm, apartMm: p.apartMm })), ...(j.taper ? [{ way: j.taper.way, lengthMm: j.taper.apartMm + 2 * j.taper.shape.heightMm, apartMm: j.taper.apartMm }] : [])];
 /** Work for a worker of its own beside this one, ended when it is done: measuring which magnets fit. */
 async function aside<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>): Promise<T> {
   const worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'magnets' });
@@ -465,6 +473,13 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
     return null;
   }
 }
+/** The line of a planned cut: the edge it follows, or round the place its plane goes through. */
+function lineOf(key: string, cut: { plane?: Plane; edge?: { loop: Vec3[] } }): Vec3[] | undefined {
+  if (cut.edge || !cut.plane) return cut.edge?.loop;
+  const { normal, point } = cut.plane, long = Math.hypot(...normal), n = normal.map((v) => v / long) as Vec3, off = (o: { centre: Vec3 }): number => Math.hypot(...o.centre.map((v, k) => v - point[k]!));
+  const at = outlines(part(key), n, n[0] * point[0] + n[1] * point[1] + n[2] * point[2]).reduce<ReturnType<typeof outlines>[number] | null>((a, b) => (!a || off(b) < off(a) ? b : a), null);
+  return at ? Array.from({ length: at.rim }, (_, i) => [at.face.positions[3 * i]!, at.face.positions[3 * i + 1]!, at.face.positions[3 * i + 2]!] as Vec3) : undefined;
+}
 function connectorFor(mesh: Mesh, on: Uint8Array, toward?: Vec3): 'plug' | 'bars' | 'peg' | 'seat' {
   const p = mesh.positions, x = mesh.indices, n: Vec3 = [0, 0, 0], pts: Vec3[] = [];
   on.forEach((yes, t) => {
@@ -788,7 +803,7 @@ const api = {
   async checkParts(list: { key: string; ways: Vec3[]; down?: Vec3 }[], pegs: boolean, onStage?: (stage: PartsCheckStage) => void): Promise<PartsFault[] | null> {
     const mine = (checking = {}), made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [], { nozzleMm } = splitterDefaults.project, { thinReachNozzles, ...sizes } = splitterDefaults.partsCheck;
     const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
-    const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: j.pegs })).filter((j) => !j.parts.includes(-1));
+    const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: heldAlong(j) })).filter((j) => !j.parts.includes(-1));
     const work = checkParts(list.map(({ key, ways }) => ({ mesh: made?.parts.get(key) ?? part(key), ways })), joints, { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm });
     for (let r = work.next(), since = performance.now(); ; r = work.next()) {
       if (r.done) {
@@ -968,7 +983,7 @@ const api = {
         .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
       pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets };
-      const changed = new Set([...r.joints.filter((j) => j.pegs.length), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
+      const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
       return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
       worker.terminate();
@@ -1261,14 +1276,19 @@ const api = {
     const far = spots.map((q) => Math.hypot(...q.centre.map((v, k) => v - plane.point[k]!)));
     return { at: spots[far.indexOf(Math.min(...far))]!, of: spots.length };
   },
+  /** The face of a planned cut, for the taper on it: `body`: the taper is on the body, else on the part that comes off. */
+  planTaper(key: string, cut: { plane: Plane; edge?: { loop: Vec3[] } }, body: boolean): TaperFace {
+    const { normal, point } = cut.plane, line = lineOf(key, cut);
+    if (!line) throw new Error('This cut has no face to show.');
+    return taperFace(line, point, body ? normal : normal.map((v) => -v) as Vec3);
+  },
+  /** The face and the taper on it as they will be, for the numbers of its sliders. Null when it would be too small. */
+  async taperShown(face: TaperFace, shape: TaperShape, apartMm: number): Promise<{ face: TriMesh; plug: TriMesh } | null> {
+    return taperShow(await ready(), face, shape, splitterDefaults.pegs.taper, apartMm, splitterDefaults.pegs.endGapMm);
+  },
   /** Dots on the line of a planned cut, to change it by (CX-45b): along the edge it follows, or round the place its plane goes through. */
   planDots(key: string, cut: { plane?: Plane; edge?: { loop: Vec3[] } }): PlacedDots {
-    let loop = cut.edge?.loop;
-    if (!loop && cut.plane) {
-      const { normal, point } = cut.plane, long = Math.hypot(...normal), n = normal.map((v) => v / long) as Vec3, off = (o: { centre: Vec3 }): number => Math.hypot(...o.centre.map((v, k) => v - point[k]!));
-      const at = outlines(part(key), n, n[0] * point[0] + n[1] * point[1] + n[2] * point[2]).reduce<ReturnType<typeof outlines>[number] | null>((a, b) => (!a || off(b) < off(a) ? b : a), null);
-      if (at) loop = Array.from({ length: at.rim }, (_, i) => [at.face.positions[3 * i]!, at.face.positions[3 * i + 1]!, at.face.positions[3 * i + 2]!] as Vec3);
-    }
+    const loop = lineOf(key, cut);
     if (!loop) throw new Error('This cut has no line to put dots on.');
     return placeDots(seamSkinOf(key, false), loop, splitterDefaults.placeDots, { ...SEAM_SIZES, ...splitterDefaults.seam });
   },

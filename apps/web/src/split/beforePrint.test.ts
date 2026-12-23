@@ -19,7 +19,7 @@ describe('check before printing, in words', () => {
     for (const w of [thin, both, stuck]) expect(w.fix).toMatch(/^Try: /);
   });
   it('says so when only the pegs keep a part out', () => {
-    expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', pegs: true, mm: 0 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed into Head: its pegs do not all point the same way.');
+    expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', pegs: true, mm: 0 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed into Head: its pegs or pins do not all point the same way.');
   });
   it('names a third part that is in the way', () => {
     expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', blocker: '0.3', mm: 3 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed straight into Head: Left arm is in the way.');

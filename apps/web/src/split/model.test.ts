@@ -88,6 +88,8 @@ describe('where the seam of a shell lies (CX-42)', () => {
       rough: async () => ({ places: [], triangles: [], roughMm: [] }),
       forget: async () => undefined,
       prepare: async () => undefined,
+      pegs: () => new Promise(() => undefined),
+      noPegs: async () => undefined,
     } as never);
     const whole: ModelPart = { key: '0', shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: 1 };
     useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, choice: null, names: {}, hidden: [], now: { parts: [whole], cuts: [] }, past: [], future: [], selected: '0', plan: { part: '0', items: [item, { ...head, on: false }], shown: {}, edit: null, straight: false, smoothed: 0, after: null, most: 8, plate: { widthMm: 256, depthMm: 256, heightMm: 256 }, pegs: false } as never });

@@ -67,32 +67,39 @@ export interface SmoothStep { part: string; smooth: { spots: { triangle: number;
  */
 /** `layout`: how the pegs are laid out (`PEG_LAYOUT` in packages/mesh); missing in recipes from before 2026-12-21: 1. */
 /** `magnets`: how the pockets for magnets are laid out, and the room round a magnet on each side; there as soon as a joint has magnets. */
-export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; magnets?: { layout: number; roomMm: number } }
+export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; magnets?: { layout: number; roomMm: number }; /** What joints not chosen by hand get (CX-57); missing: a peg. */ all?: 'pin' | 'taper' }
 /**
  * Magnets for a joint, not a peg (CX-47). Kept as a `mode` that no build before knows: `readOverride` there gives null for it, so the
  * recipe is refused as one of a newer version, never read as a joint with a peg.
  */
 export interface MagnetChoice extends MagnetAsk { mode: 'magnet' }
-export type JointChoice = PegOverride | MagnetChoice;
+/** What holds two parts, chosen by hand. `on`: the part that has the pins or the taper, by its key; what is cut from it later goes on with it. */
+export interface HandChoice extends Omit<PegOverride, 'on'> { on?: string }
+export type JointChoice = HandChoice | MagnetChoice;
+/** The three connectors, the same everywhere (owner, 2026-12-23), and none. */
+export type JoinKind = 'peg' | 'pin' | 'taper' | 'none';
+/** The ends of the four sliders of a taper. A recipe with other numbers is refused. */
+export const TAPER_RANGE = splitterDefaults.pegs.hand.taper;
 export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice => o?.mode === 'magnet';
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 4;
+export const PEG_LAYOUT = 5;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. Else 1.
  */
-export const recipeVersion = (pegs: PegChoice | undefined): 1 | 2 => (pegs && (pegs.shape || pegs.joints || (pegs.on && (pegs.layout ?? 1) >= 2)) ? 2 : 1);
+export const recipeVersion = (pegs: PegChoice | undefined): 1 | 2 => (pegs && (pegs.shape || pegs.joints || pegs.all || (pegs.on && (pegs.layout ?? 1) >= 2)) ? 2 : 1);
 /** The same for both ways round. */
 export const jointKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 /** What was chosen by hand for a joint, if it can be understood. */
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
-  const r = o as PegOverride | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100);
-  if (!r || typeof r !== 'object' || !(r.mode === undefined || r.mode === 'on' || r.mode === 'off') || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm)) return null;
-  return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }) };
+  const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100);
+  if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm)) return null;
+  return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
+const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;
 const HOLDS = ['two', 'peg', 'one'] as const;
 /** A magnet of a size that can be made (`magnetDefaults.customMm`), and which hold. Nothing is guessed: one that cannot be understood is refused. */
 function readMagnet(o: unknown): MagnetChoice | null {
@@ -318,7 +325,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   // Only the whole model is made lighter, and once, as the surface would move further each time: after a step that takes it apart, or gives it faces of a cut, that was never made.
   const lightest = r.cuts.map((c) => 'lighten' in c).lastIndexOf(true);
   if (!uncutSteps(r.cuts.slice(0, Math.max(0, lightest)))) return null;
-  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
+  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'pin' || r.pegs.all === 'taper') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;
   if (r.checked !== undefined && r.checked !== 1) return null;
@@ -331,7 +338,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   });
   // A divide keeps only the sizes it names, so nothing else it carries can reach the connector.
   const cuts = plain.map((c) => ('divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } } : c));
-  return { version: r.version, ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  return { version: r.version, ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.all && { all: r.pegs.all }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 /** What was chosen for a part, or else for the part it was cut from. */

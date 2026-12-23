@@ -10,10 +10,10 @@ import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPegJoint, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, saveTestPiece, selectedPart, selectPart, setBase, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
-import { CONNECTORS, LINE_MOST, dot, hollowOf, isMagnet, reach, sizeFromFile, type ConnectorChoice } from './recipe';
+import { LINE_MOST, dot, hollowOf, reach, sizeFromFile, type JoinKind } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
 import { AssistantSection } from './AssistantSection';
@@ -21,13 +21,13 @@ import { AutoSection, PrintSection } from './PrintSection';
 import { seamLines } from './shellSeam';
 import { BeforePrintSection } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
-import { MagnetJoint, MagnetsForAll, MagnetsToBuy } from './MagnetPanel';
-import { chooseMagnet, gluedNow, useMagnets } from './magnetActions';
-import { magnetLine, type JointMagnets } from './magnets';
+import { MagnetsToBuy } from './MagnetPanel';
+import { ConnectorPictures } from './Connectors';
+import { JointsSection } from './JointsSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
-import type { MeshIssueKind, PegShape } from '@charm-studio/mesh';
-import { colourName, CONNECTOR_NAMES, connectorLine, groupWords, lighterWords } from './clean';
+import type { MeshIssueKind } from '@charm-studio/mesh';
+import { colourName, connectorLine, groupWords, lighterWords } from './clean';
 import './split.css';
 
 const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
@@ -45,7 +45,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><EnhanceSection /><LighterSection /><BaseSection /><HollowSection /><PegSection /><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><PartsSection /></>}
+        {!opening && <><Problem /><CheckSection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><SpotSection /><EnhanceSection /><LighterSection /><BaseSection /><HollowSection /><JointsSection /><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -57,7 +57,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside, taperShown } = useModel(), clicking = choosing || (!!spots && !around) || !!plan?.edit;
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -112,8 +112,10 @@ function View() {
       ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
       // A magnet goes with the part it is glued into. The pen mark on it shows which way round it is.
       ...(mine?.discs ?? []).map(({ id, shape, between, part: k, mark }) => ({ id, shape, way: part(k).way, visible: !hidden.includes(k), tint: mark ? magnetDefaults.mark.colour : jointKey(...between) === pegPick ? magnetDefaults.pickedColour : magnetDefaults.colour, loose: true, clickable: true, connector: !mark })),
+      // A taper being set by its sliders: the cut face and the plug, through the faded model.
+      ...(taperShown && now.parts.some((p) => p.key === taperShown.part) ? (['face', 'plug'] as const).map((k) => ({ id: `taper ${k}`, shape: taperShown[k], way: part(taperShown.part).way, visible: !hidden.includes(taperShown.part), tint: splitterDefaults.choiceColour, loose: true, connector: true })) : []),
     ];
-  }, [now, hidden, joined, pegPick]);
+  }, [now, hidden, joined, pegPick, taperShown]);
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), stay = useModel((s) => s.lay.stay), printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
@@ -136,7 +138,7 @@ function View() {
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
   // See inside: not on the plates, where the parts lie apart and there is nothing to plan.
-  useEffect(() => view.current?.setSeeInside(seeInside && !laid), [seeInside, laid]);
+  useEffect(() => view.current?.setSeeInside((seeInside || !!taperShown) && !laid), [seeInside, taperShown, laid]);
   // The cuts of Split it for me that are in the plan: flat ones by their plane, at the one place near its point; those along an edge by the line they follow.
   const planned = useMemo((): PlannedCut[] => (plan ? plan.items.filter((i) => i.on).flatMap((i): PlannedCut[] => (i.plane && i.seam !== 'edge' ? [{ part: plan.part, plane: { normal: i.plane.normal, offset: dot(i.plane.point, i.plane.normal), point: i.plane.point } }] : i.edge ? [{ part: plan.part, loop: seamLines(i)[0]!.loop }] : [])) : []), [plan?.part, plan?.items]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setPlanned(planned), [planned]);
@@ -342,20 +344,15 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
 ];
 
 /** The switch for filling and connecting after a split, and the connector to give. */
-function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; kind: ConnectorChoice; seat: boolean; blocked: boolean; onChange: (on: boolean, kind: ConnectorChoice, seat: boolean) => void }) {
+function CleanChoice({ on, kind, seat, blocked, onChange }: { on: boolean; kind: JoinKind; seat: boolean; blocked: boolean; onChange: (on: boolean, kind: JoinKind, seat: boolean) => void }) {
   const L = useLengths(), gap = useModel((s) => s.pegs.gapMm);
   return (
     <>
       <label className="check"><input type="checkbox" checked={on} disabled={blocked} data-testid="clean-on" onChange={(e) => onChange(e.target.checked, kind, seat)} /> Fill and connect after splitting</label>
       {on && (
         <>
-          <label className="field long-choice">
-            <span>Connector</span>
-            <select value={kind} disabled={blocked} data-testid="clean-connector" onChange={(e) => onChange(on, e.target.value as ConnectorChoice, seat)}>
-              {CONNECTORS.map((k) => <option key={k} value={k}>{CONNECTOR_NAMES[k]}</option>)}
-            </select>
-          </label>
-          <p className="hint">Both parts get their hidden sides filled, so the seam stays tight, and each object gets a connector it can stand on while it prints. The fit is loose, to be glued: it uses the room around a peg, {L.len(gap, 2)}, set under Pegs and magnets, and has not been print-tested yet.</p>
+          <ConnectorPictures value={kind} disabled={blocked} label="Connector" testId="clean-connector" onChoose={(k) => onChange(on, k, seat)} />
+          <p className="hint">Both parts get their hidden sides filled, so the seam stays tight, and each object gets a connector it can stand on while it prints. The fit is loose, to be glued: it uses the room around a peg, {L.len(gap, 2)}, set under Connectors, and has not been print-tested yet.</p>
           <label className="check"><input type="checkbox" checked={seat} disabled={blocked} data-testid="clean-seat" onChange={(e) => onChange(on, kind, e.target.checked)} /> Flat seat under thin parts</label>
           <p className="hint">Where possible, thin patches get a flat underside to help them lie flat for printing. Not print-tested yet.</p>
         </>
@@ -409,10 +406,12 @@ function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: numb
   );
 }
 
+/** What the cut itself makes for each connector: a taper where that prints best, else what the part has room for. Pins are made after it. */
+const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'auto', none: 'none' } as const;
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
-  const [clean, setClean] = useState<{ on: boolean; kind: ConnectorChoice; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: splitterDefaults.clean.connector, seat: splitterDefaults.clean.seat });
-  const cleanAsk = clean.on ? { fill: true, connector: clean.kind, seat: clean.seat } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
+  const [clean, setClean] = useState<{ on: boolean; kind: JoinKind; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: 'taper', seat: splitterDefaults.clean.seat });
+  const cleanAsk = clean.on ? { fill: true, connector: CUT_WITH[clean.kind], seat: clean.seat } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
   const [smoothSeams, setSmoothSeams] = useState<boolean>(splitterDefaults.clean.smoothSeam);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -448,7 +447,7 @@ function ObjectSection({ most }: { most: number }) {
             <label className="check" title="The parts meet along a smooth line where two colours touch, not along the small steps of the model's triangles"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours</label>
           </ColourReview>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams); }}>Make parts</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, clean.on ? clean.kind : undefined); }}>Make parts</button>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (
@@ -475,7 +474,7 @@ function ObjectSection({ most }: { most: number }) {
               <p className="hint">{deep > 0 ? `It gets a straight block behind it, ${L.len(deep, 1)} beyond its edge, that slides into a hole in the rest with ${L.len(s.pegs.gapMm, 2)} room around it. That gap can be changed under pegs.` : 'Move this up and the object gets a block behind it that slides into the rest, so that it needs no pegs.'}</p>
             </>
           )}
-          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(clean.on ? 0 : deep, cleanAsk); }}><Scissors aria-hidden /> Split off</button>}
+          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(clean.on ? 0 : deep, cleanAsk, undefined, clean.on ? clean.kind : undefined); }}><Scissors aria-hidden /> Split off</button>}
           <div className="choice-end">
             {picks.length > 0 && <button type="button" className="btn" disabled={blocked} data-testid="choice-clear" onClick={() => { gone.current = choice; clearChoice(); }}>Clear</button>}
             <button type="button" className="btn" disabled={blocked} ref={stop} data-testid="choose-stop" onClick={() => setPlane(null)}>Stop choosing</button>
@@ -503,19 +502,14 @@ function CutSection() {
             {WAY_LIST.map((w) => <button key={w.way} type="button" aria-pressed={way === w} className={way === w ? 'on' : ''} disabled={blocked} data-testid={`model-cut-${w.way}`} onClick={() => aim(WAYS[w.way])}>{w.label}</button>)}
             <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={blocked} data-testid="model-cut-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>
             <button type="button" aria-pressed={!!s.dots && !s.dots.plan} className={s.dots && !s.dots.plan ? 'on' : ''} disabled={blocked || !!s.dots?.plan} data-testid="model-cut-dots" onClick={s.dots ? stopDots : startDots}><Spline aria-hidden /> Draw dots</button>
-            <button type="button" aria-pressed={!!dividing} className={dividing ? 'on' : ''} disabled={blocked} data-testid="model-divide" onClick={() => startDivide(dividing ? null : splitterDefaults.clean.connector)}><SplitSquareHorizontal aria-hidden /> Divide in two</button>
+            <button type="button" aria-pressed={!!dividing} className={dividing ? 'on' : ''} disabled={blocked} data-testid="model-divide" onClick={() => startDivide(dividing ? null : 'peg')}><SplitSquareHorizontal aria-hidden /> Divide in two</button>
           </div>
           {s.dots && !s.dots.plan && <DotsPanel />}
           {dividing && (
             <>
-              <p className="hint" data-testid="divide-hint">Hold the mouse button and draw a line from outside the part, across it, to outside it again, where it should come apart. The cut goes straight in, the way you look at the model. {dividing.kind === 'none' ? 'Nothing joins the two pieces: they are glued as they are.' : `The smaller piece gets ${dividing.kind === 'auto' ? 'a connector' : CONNECTOR_NAMES[dividing.kind].toLowerCase()} across the new face, with ${L.len(s.pegs.gapMm, 2)} room around it, loose, to be glued. The fit has not been print-tested yet.`} Without a mouse: cut it straight with the buttons above, and join the parts with pegs.</p>
+              <p className="hint" data-testid="divide-hint">Hold the mouse button and draw a line from outside the part, across it, to outside it again, where it should come apart. The cut goes straight in, the way you look at the model. {dividing.kind !== 'none' && 'A round pin or a taper needs a straight line. The fit has not been print-tested yet. '}Without a mouse: cut it straight with the buttons above.</p>
               {dividing.missed && <p className="hint" role="status" data-testid="divide-missed">That line does not cross the part. Start outside it, draw across it and end outside it again.</p>}
-              <label className="field long-choice">
-                <span>Connector</span>
-                <select value={dividing.kind} disabled={blocked} data-testid="divide-connector" onChange={(e) => divideWith(e.target.value as ConnectorChoice)}>
-                  {CONNECTORS.map((k) => <option key={k} value={k}>{CONNECTOR_NAMES[k]}</option>)}
-                </select>
-              </label>
+              <ConnectorPictures value={dividing.kind} disabled={blocked} label="Connector" testId="divide-connector" onChoose={divideWith} />
               <button type="button" className="btn" disabled={blocked} data-testid="divide-stop" onClick={() => startDivide(null)}>Cancel</button>
             </>
           )}
@@ -688,32 +682,6 @@ function BaseSection() {
   );
 }
 
-const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together', seated: 'it has a connector of its own', off: 'you took its peg away' } as const;
-/** The shapes a peg can have, in plain words, with what each is good for. */
-const PEG_SHAPE_LIST: { shape: PegShape; name: string; about: string }[] = [
-  { shape: 'square', name: 'Square', about: 'Holds well and cannot turn. The usual one.' },
-  { shape: 'round', name: 'Round', about: 'Can turn in its hole, so you can still line the parts up by hand.' },
-  { shape: 'hex', name: 'Hexagon', about: 'Cannot turn, and lies on a flat side to print.' },
-  { shape: 'd', name: 'D shape', about: 'Round with one flat side: it goes in only one way and cannot turn.' },
-];
-function PegIcon({ shape }: { shape: PegShape }) {
-  // As the peg lies on the plate: its flat side down.
-  const path = { square: 'M4 4h12v12H4z', round: 'M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14z', hex: 'M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z', d: 'M3.5 14A7 7 0 1 1 16.5 14Z' }[shape];
-  return <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d={path} fill="currentColor" fillOpacity="0.25" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>;
-}
-function PegShapes({ value, onChoose, disabled, testId }: { value: PegShape; onChoose: (s: PegShape) => void; disabled: boolean; testId: string }) {
-  return (
-    <div className="peg-shapes" role="radiogroup" aria-label="Shape of the peg">
-      {PEG_SHAPE_LIST.map((s) => (
-        <button key={s.shape} type="button" role="radio" aria-checked={value === s.shape} className={value === s.shape ? 'on' : ''} title={s.about} disabled={disabled} data-testid={`${testId}-${s.shape}`} onClick={() => onChoose(s.shape)}>
-          <PegIcon shape={s.shape} />
-          <span>{s.name}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function HollowSection() {
   const L = useLengths(), s = useModel(), part = selectedPart(s), { now, joined, pegProblem, busy, health } = s;
   if (health && !health.ready) return null;
@@ -736,104 +704,6 @@ function HollowSection() {
     </Section>
   );
 }
-function PegSection() {
-  const L = useLengths(), s = useModel(), { now, pegs, joined, pegProblem, busy } = s, last = useMagnets((m) => m.last);
-  if (now.parts.length < 2) return null;
-  const name = (key: string): string => { const p = now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : ''; };
-  const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0;
-  // While they are worked out again the joints stay in the list as they were, and what is open stays open.
-  const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0;
-  return (
-    <Section kind="shape" icon={Puzzle} title="Pegs and magnets" id="model-pegs">
-      <label className="check"><input type="checkbox" checked={pegs.on} disabled={!!busy} data-testid="pegs-on" onChange={(e) => setPegs({ on: e.target.checked })} /> Join the parts with pegs or magnets</label>
-      {!pegs.on ? <p className="hint">Makes a hole in both parts and loose pegs that fit in them. The cut faces stay flat, so they can lie on the plate. Where you want parts to come apart again, choose magnets.</p> : (
-        <>
-          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where pegs fit…' : count ? `${count} ${count === 1 ? 'peg' : 'pegs'}. They are saved with the parts, as one file.` : held ? '' : 'No place has room for a peg.')}{held > 0 && ` Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`}</p>
-          <div className="peg-shape-all">
-            <span className="field-label">Shape of the pegs</span>
-            <PegShapes value={pegs.shape ?? 'square'} disabled={!!busy} testId="pegs-shape" onChoose={(shape) => setPegs({ shape })} />
-          </div>
-          <MagnetsForAll mine={mine} chosen={magnets.length > 0} />
-          {joints.length > 0 && <PegJoints joints={joints} magnets={magnets} ready={!!mine} name={name} />}
-          <NumberField label="Room around a peg, each side" value={pegs.gapMm} min={splitterDefaults.pegs.gapRangeMm[0]} max={splitterDefaults.pegs.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
-          <p className="hint">This fit has not been print-tested yet. The test piece has six holes, from {L.len(splitterDefaults.pegs.testGapsMm[0], 2)} (one dot) to {L.len(splitterDefaults.pegs.testGapsMm.at(-1)!, 2)} (six dots). Type the one that fits best above.</p>
-          <button type="button" className="btn" disabled={!!busy} data-testid="pegs-test" onClick={() => void saveTestPiece()}><Download aria-hidden /> Save the test piece</button>
-        </>
-      )}
-    </Section>
-  );
-}
-
-/** Where the parts meet, each with its pegs or why it has none. A click on one, or on a peg in the view, opens it to change its pegs by hand. */
-function PegJoints({ joints, magnets, ready, name }: { joints: NonNullable<ReturnType<typeof useModel.getState>['joined']>['joints']; magnets: readonly JointMagnets[]; /** False while they are worked out again. */ ready: boolean; name: (key: string) => string }) {
-  const L = useLengths(), { pegs, pegPick } = useModel();
-  // Magnets chosen for two parts that do not meet here any more are said too.
-  const lost = magnets.filter((m) => !joints.some((j) => jointKey(...j.between) === jointKey(...m.between)));
-  const shapeName = (s: PegShape): string => PEG_SHAPE_LIST.find((x) => x.shape === s)!.name.toLowerCase();
-  return (
-    <div className="peg-joints">
-      <span className="field-label">Where the parts meet</span>
-      <p className="hint">Click a place, or a peg or magnet in the view with the parts apart, to change what holds it.</p>
-      <ul data-testid="peg-joints" aria-busy={!ready}>
-        {[...joints, ...lost.map((m) => ({ between: m.between, pegs: 0, why: 'no-room' as const, at: m.at, loose: [] }))].map((j: (typeof joints)[number]) => {
-          const key = jointKey(...j.between), open = key === pegPick, hand = pegs.joints?.[key];
-          const magnet = magnets.find((m) => jointKey(...m.between) === key), changed = isMagnet(hand) !== !!magnet && !ready;
-          const line = changed ? 'Working it out…' : magnet ? magnetLine(magnet, j.pegs, j.why) : j.peg ? `${j.pegs === 1 ? 'One' : j.pegs} ${shapeName(j.peg.shape)} ${j.pegs === 1 ? 'peg' : 'pegs'}, ${L.len(j.peg.widthMm, 1)} wide` : `No peg: ${NO_PEG[j.why ?? 'no-room']}`;
-          return (
-            <li key={key} className={open ? 'on' : ''}>
-              <button type="button" className="peg-joint" aria-expanded={open} data-testid="peg-joint" onClick={() => pickPegJoint(open ? null : key)}>
-                <span>{name(j.between[0])} and {name(j.between[1])}</span>
-                <small>{line}{hand ? ' · chosen by you' : ''}</small>
-              </button>
-              {open && <PegJointPanel joint={j} jointKey={key} magnet={magnet} ready={ready} />}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-/** What holds one joint, by hand: a glued peg with its shape, width and depth, magnets, or nothing; and back to what the Splitter chooses. */
-function PegJointPanel({ joint: j, jointKey: key, magnet, ready }: { joint: NonNullable<ReturnType<typeof useModel.getState>['joined']>['joints'][number]; jointKey: string; magnet: JointMagnets | undefined; ready: boolean }) {
-  const L = useLengths(), s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, d = splitterDefaults.pegs.hand, blocked = !!busy;
-  const change = (o: Parameters<typeof setPegJoint>[1]): void => setPegJoint(key, o);
-  // A peg can be added where the parts would not need one; where there is no room, or it would keep them from going together, it cannot.
-  const canAdd = isMagnet(chosen) || !!j.peg || j.why === 'held' || j.why === 'seated' || j.why === 'off', kind = isMagnet(chosen) ? 'magnet' : chosen?.mode === 'off' || !j.peg ? 'none' : 'peg';
-  const kinds = [
-    { kind: 'peg', name: 'Glued peg', testId: 'peg-add', off: !canAdd, go: () => { if (kind !== 'peg') change({ mode: 'on' }); } },
-    { kind: 'magnet', name: 'Magnet', testId: 'joint-magnet', off: false, go: () => { if (kind !== 'magnet') chooseMagnet(key, size); } },
-    { kind: 'none', name: 'None', testId: 'peg-off', off: false, go: () => change({ mode: 'off' }) },
-  ];
-  return (
-    <div className="peg-panel" data-testid="peg-panel">
-      <div className="joint-kinds" role="radiogroup" aria-label="What holds these two parts">
-        {kinds.map((k) => <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={kind === k.kind ? 'on' : ''} disabled={blocked || k.off} data-testid={k.testId} onClick={k.go}>{k.name}</button>)}
-      </div>
-      {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={j} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : <>
-      {j.smaller && j.peg && (
-        <p className="hint" role="status" data-testid="peg-smaller">
-          {j.smaller.widthMm !== undefined && `A peg ${L.len(j.smaller.widthMm, 1)} wide does not fit here, so it is ${L.len(j.peg.widthMm, 1)}: the widest that fits. `}
-          {j.smaller.depthMm !== undefined && `It cannot go ${L.len(j.smaller.depthMm, 1)} deep, so it goes ${L.len(j.peg.depthMm, 1)} into each part: the deepest that fits.`}
-        </p>
-      )}
-      {!j.peg ? (
-        <>
-          <p className="hint">{j.why === 'seated' ? 'It has a connector of its own, as an eye has its tapered seat, and needs no loose peg.' : j.why === 'no-room' && hand?.widthMm ? 'No peg fits here, not even a small one.' : `No peg here: ${NO_PEG[j.why ?? 'no-room']}.`}</p>
-        </>
-      ) : (
-        <>
-          <PegShapes value={j.peg.shape} disabled={blocked} testId="peg-shape" onChoose={(shape) => change({ shape })} />
-          <p className="hint">{PEG_SHAPE_LIST.find((x) => x.shape === j.peg!.shape)!.about}</p>
-          <NumberField label="Width" value={two(j.peg.widthMm)} min={1} max={60} step={0.5} slider={d.widthMm} disabled={blocked} testId="peg-width" onCommit={(widthMm) => change({ widthMm })} />
-          <NumberField label="Depth into each part" value={two(j.peg.depthMm)} min={1} max={60} step={0.5} slider={d.depthMm} disabled={blocked} testId="peg-depth" onCommit={(depthMm) => change({ depthMm })} />
-        </>
-      )}
-      </>}
-      <button type="button" className="btn" disabled={blocked || !chosen} data-testid="peg-auto" onClick={() => setPegJoint(key, null)}><RotateCw aria-hidden /> Back to automatic</button>
-    </div>
-  );
-}
-
 function PartsSection() {
   const L = useLengths(), s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
   const { parts } = s.now;

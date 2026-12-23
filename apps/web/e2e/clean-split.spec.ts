@@ -152,7 +152,7 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   await expect(page.getByTestId('choice')).toHaveCount(1);
   // On by default, in place of "Cut deeper".
   await expect(page.getByTestId('clean-on')).toBeChecked();
-  await expect(page.getByTestId('clean-connector')).toHaveValue('auto');
+  await expect(page.getByTestId('clean-connector-taper')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('choice-deep')).toHaveCount(0);
   await shot(page, 'choice');
   await fits(page);
@@ -162,12 +162,12 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   console.log(`dome split off, filled and connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
-  await expect(toasts).toContainText(/Split off\. (The hidden sides are filled and the object|The object) got a plug to stand on\./);
+  await expect(toasts).toContainText(/Split off\. (The hidden sides are filled and the object|The object) got a taper to stand on\./);
   // Known (CX-35 review): the dome as clicked here is not filled, though the same figure chosen in a unit test is. Said, not hidden.
   const said = await toasts.innerText();
   if (!said.includes('The hidden sides are filled')) test.info().annotations.push({ type: 'known issue', description: `dome not filled: ${said}` });
   await expect(line).toHaveCount(1);
-  await expect(line).toHaveText(/^Plug · (stands on it with no support|needs )/);
+  await expect(line).toHaveText(/^Taper · (stands on it with no support|needs )/);
   const dome = await line.innerText();
   console.log(`dome: ${said} / ${dome}`);
   await shot(page, 'dome');
@@ -226,15 +226,15 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await page.getByTestId('model-choose').click();
   await clickOn(page, ([r, g, b]) => r < 70 && g < 70 && b < 70 && Math.abs(r - b) < 25);
   await expect(page.getByTestId('choice')).toHaveCount(1);
-  await expect(page.getByTestId('clean-connector')).toHaveValue('auto');
+  await expect(page.getByTestId('clean-connector-taper')).toHaveAttribute('aria-checked', 'true');
   const t0 = Date.now();
   await page.getByTestId('split-off').click();
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   console.log(`eye cut as an inlay in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
-  await expect(line).toHaveText('Tapered seat · stands on it with no support');
-  await expect(toasts).toContainText('The object got a tapered seat to stand on.');
+  await expect(line).toHaveText('Taper · stands on it with no support');
+  await expect(toasts).toContainText('The object got a taper to stand on.');
   const files = await saved(page), volumes = files.map(stlVolume).sort((a, b) => a - b);
   for (const f of files) expect(closed(f)).toBe(true);
   // It narrows to a plug about 70 % as wide (CX-43): less than straight back 3 mm with all of its outline, which was over 200 mm3, and
@@ -255,7 +255,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await page.getByTestId('kept-model').click();
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
-  await expect(line).toHaveText('Tapered seat · stands on it with no support');
+  await expect(line).toHaveText('Taper · stands on it with no support');
   expect((await saved(page)).map(stlVolume).sort((a, b) => a - b)).toEqual(volumes);
 });
 
@@ -275,7 +275,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   console.log(`eye split by colour, connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
-  await expect(line).toHaveText(/^Plug · /);
+  await expect(line).toHaveText(/^Taper · /);
   // Painted on, it lies in the surface: it gets a flat seat to lie on (or, where none can be made, stays as it was cut).
   await expect(toasts).toContainText(/lies in the surface, so it (got a flat seat to lie on|was left as cut)\./);
   const eye = (await saved(page)).map(stlVolume).sort((a, b) => a - b);
@@ -296,7 +296,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   console.log(`patch split by colour, filled and connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
-  await expect(line).toHaveText(/^Rectangles · /);
+  await expect(line).toHaveText(/^Raised bars · /);
   console.log(`patch: ${await line.innerText()}`);
   // Both parts are closed solids as they are saved: no edge where two sheets touch, no triangle without size.
   for (const f of await saved(page)) expect(bad(f).slice(0, 2)).toEqual([]);
@@ -374,7 +374,11 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   const tint = () => coloured(page, [230, 75, 60]), line = () => coloured(page, [180, 71, 10]);
 
   await plan();
-  // One part has the choice, with what differs, and the groove is the usual one.
+  // One part has the choice, under More options, with what differs, and the groove is the usual one.
+  const list = page.getByTestId('plan-item');
+  for (let n = 0; n < (await list.count()) && !(await page.getByTestId('plan-seam').count()); n++) if (await list.nth(n).getByTestId('plan-connector').isEnabled()) await list.nth(n).getByTestId('plan-connector').click();
+  await expect(page.getByTestId('plan-kind-pin')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('plan-more').click();
   await expect(page.getByTestId('plan-seam')).toHaveCount(1);
   await expect(groove).toBeChecked();
   await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main colour\./);

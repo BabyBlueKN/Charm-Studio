@@ -137,7 +137,7 @@ async function magnetsShown(input: SheetInput, pictures: PartPictures, then: Rea
     const disc = input.discs.find((d) => d.mark && made.some((m) => m.magnet.diameterMm === b.magnet.diameterMm && m.magnet.thickMm === b.magnet.thickMm && m.between.join() === d.between.join()))!, id = disc.id.replace(/ mark$/, ''), m = made.find((q) => q.between.join() === disc.between.join())!;
     return { ...b, src: jpeg(pictures.take({ show: [{ id }, { id: disc.id }], way: pocketWay(m.pairs.flatMap((p, i) => p.pockets.filter((_, k) => m.parts[i]![k] === disc.part))[0]!.way, 0.9), width: 224, height: 224, margin: [40, 40] }).canvas) };
   });
-  const met = input.meetings.map((q) => ({ between: [...q.between] as [string, string], pegs: q.pegs?.length ?? 0, why: q.why ?? null }));
+  const met = input.meetings.map((q) => ({ between: [...q.between] as [string, string], pegs: q.pegs?.length ?? 0, ...(q.built && { built: q.built }), why: q.why ?? null }));
   return { buy, joints, glued: gluedThrough(met, made, input.cuts, then).map((g) => ({ between: g.between, text: gluedWords(g, name) })), dry: onlyTouch(met, made, input.cuts, then) };
 }
 /** To the eye out of a pocket, turned to one side and up by a little, so that its depth shows. */
@@ -208,7 +208,7 @@ function split(steps: readonly Joining[][], pictures: PartPictures, of: Readonly
 function laidOut(joins: readonly Joining[], input: SheetInput | null, of: ReadonlyMap<string, SheetInput['parts'][number]>, whole: number): { shown: PicturePlace[]; news: PicturePlace[]; pegsShown: PicturePlace[]; waiting: string[] } {
   const news: PicturePlace[] = [], pegsShown: PicturePlace[] = [], discs: PicturePlace[] = [], waiting: string[] = [];
   for (const j of joins) {
-    const { size } = of.get(j.part)!, deep = Math.max(0, ...[j, ...j.also].flatMap((o) => o.holds).flatMap((h) => (h.kind === 'pegs' ? h.pegs.map((p) => p.lengthMm) : [])));
+    const { size } = of.get(j.part)!, deep = Math.max(0, ...[j, ...j.also].flatMap((o) => o.holds).flatMap((h) => (h.kind === 'pegs' ? h.pegs.map((p) => p.lengthMm) : h.kind === 'pins' ? [h.lengthMm] : [])));
     // Clear of the hole and of its peg, and far enough to see that it is on its way.
     const by = 1.15 * deep + Math.max(0.09 * whole, 0.22 * Math.abs(dot(size, j.out.map(Math.abs) as Vec3)));
     for (const id of [j.part, ...j.along]) news.push({ id, offset: j.out.map((v) => v * by) as Vec3, line: LINE });

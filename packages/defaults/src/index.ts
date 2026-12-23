@@ -143,7 +143,13 @@ export const splitterDefaults = {
      * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the
      * largest that does, in steps of 0.5 mm. NOT TESTED in print.
      */
-    hand: { widthMm: [3, 20] as const, depthMm: [2, 15] as const },
+    hand: {
+      widthMm: [3, 20] as const, depthMm: [2, 15] as const,
+      /** The same for round pins: thinner ones break off, longer ones do not print well on a part that lies tilted. */
+      pinWidthMm: [3, 10] as const, pinLongMm: [2, 10] as const,
+      /** The ends of the four sliders of a taper, which typing cannot go past. NOT TESTED in print. */
+      taper: { heightMm: [1.5, 15] as const, taperDeg: [0, 30] as const, coverShare: [0.1, 0.85] as const, gapMm: [0.05, 0.5] as const },
+    },
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },

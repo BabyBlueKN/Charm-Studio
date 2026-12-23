@@ -22,10 +22,10 @@ describe('what a joint with magnets is said to have', () => {
     expect(magnetLine(magnets('a', 'b', null), 1, null)).toBe('No room for a 5 × 2 mm magnet: it has a glued peg instead');
   });
   it('where there is no room for them, what holds the joint after all: an eye keeps its seat, and that is no fault', () => {
-    expect(magnetLine(magnets('a', 'b', null), 0, 'seated')).toBe('No room for a 5 × 2 mm magnet: it keeps its own seat or plug');
+    expect(magnetLine(magnets('a', 'b', null), 0, 'seated')).toBe('No room for a 5 × 2 mm magnet: it keeps its own taper');
     expect(magnetLine(magnets('a', 'b', null), 0, 'held')).toBe('No room for a 5 × 2 mm magnet: other parts hold it already');
     expect(magnetLine(magnets('a', 'b', null), 0, 'no-room')).toBe('No room for a 5 × 2 mm magnet: only glue holds it');
-    expect(['seated', 'held', 'lock'].map((why) => insteadOf(0, why as PegsHere['why']).says)).toEqual(['It keeps its own seat or plug, which is glued.', 'Other parts hold these two already.', 'There is no peg here either, so only glue holds these two.']);
+    expect(['seated', 'held', 'lock'].map((why) => insteadOf(0, why as PegsHere['why']).says)).toEqual(['It keeps its own taper, which is glued.', 'Other parts hold these two already.', 'There is no peg here either, so only glue holds these two.']);
     expect(insteadOf(2, null).says).toBe('So this joint has a glued peg instead.');
   });
   it('in its panel, with the hold as a weight that is worked out', () => {
@@ -65,6 +65,9 @@ describe('parts that glue holds together although magnets join them', () => {
     const cuts = [plane('0'), { part: '0.2', object: 'x' } as CutStep], then = new Map<string, PartThen>([['0.2.1', { key: '0.2.1', way: [0, 0, 0], clean: { filled: true, connectors: [{ kind: 'plug', areaMm2: 9, depthMm: 2, holeMm: 2.4, share: 0.5 }], why: null, supportMm3: null } }]]);
     const joints = [joint('0.1', '0.2.2', 0), joint('0.2.1', '0.2.2', 0, 'seated'), joint('0.1', '0.2.1')];
     expect(gluedThrough(joints, [magnets('0.1', '0.2.2', 'two')], cuts, then)).toEqual([{ between: ['0.1', '0.2.2'], through: ['0.2.1'] }]);
+    // Round pins are glued as well (CX-57).
+    const pins = { built: { kind: 'pin', on: '0.1', count: 2, widthMm: 6, lengthMm: 5 } } as const, bare = [joint('0.1', '0.2.2', 0), joint('0.2.1', '0.2.2', 0), joint('0.1', '0.2.1', 0)];
+    expect(gluedThrough(bare.map((j, i) => (i ? { ...j, ...pins } : j)), [magnets('0.1', '0.2.2', 'two')], [], new Map())).toEqual([{ between: ['0.1', '0.2.2'], through: ['0.2.1'] }]);
   });
 });
 
@@ -127,7 +130,7 @@ describe('choosing magnets', () => {
     expect(got).toMatchObject({ seated: 1, held: 1, none: 1 });
     expect(forAll(joints, chosen, true).ask.map((j) => j.between.join(''))).toEqual(['ab', 'bc', 'de', 'fg']);
     expect(allWords([{ magnet: small }, { magnet: small }, { magnet: large }], [{ name: 'Tail and Body', text: 'The face is too small.' }], got)).toEqual([
-      'Magnets in 3 joints: 2 with 5 × 2 mm and 1 with 8 × 3 mm.', 'Tail and Body: The face is too small.', '1 joint needs none: other parts hold there already.', '1 joint keeps its own seat or plug.', '1 joint you set to none stays so.',
+      'Magnets in 3 joints: 2 with 5 × 2 mm and 1 with 8 × 3 mm.', 'Tail and Body: The face is too small.', '1 joint needs none: other parts hold there already.', '1 joint keeps its own taper.', '1 joint you set to none stays so.',
     ]);
     expect(allWords([], [], { seated: 0, held: 0, none: 0 })).toEqual(['No joint took a magnet.']);
     // The same reason once.
@@ -137,7 +140,7 @@ describe('choosing magnets', () => {
     // And what holds them instead, for one and for several.
     const seated = insteadOf(0, 'seated'), text = 'The face is too small.';
     expect(allWords([], [{ name: 'Claw 1 and Body', text, instead: seated }, { name: 'Claw 2 and Body', text, instead: seated }, { name: 'Tail and Shell', text, instead: insteadOf(1, null) }], { seated: 0, held: 0, none: 0 })).toEqual([
-      'No joint took a magnet.', 'Claw 1 and Body; Claw 2 and Body: The face is too small. They keep their own seat or plug, which is glued.', 'Tail and Shell: The face is too small. So this joint has a glued peg instead.',
+      'No joint took a magnet.', 'Claw 1 and Body; Claw 2 and Body: The face is too small. They keep their own taper, which is glued.', 'Tail and Shell: The face is too small. So this joint has a glued peg instead.',
     ]);
   });
 });

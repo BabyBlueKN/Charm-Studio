@@ -67,7 +67,8 @@ export function holdWords(h: Hold, part: string, onto: string, name: Named): str
       return `${start(list(said))}.`;
     }
     case 'magnets': return `${start(many(h.count))} ${h.count > 1 ? 'magnets' : 'magnet'} in each part, ${magnetName(h.magnet)}.${h.turns ? ' The parts can turn on each other: turn the part until its edges meet.' : ''}`;
-    case 'plug': return `The ${h.count > 1 ? `${many(h.count)} plugs` : 'plug'} on ${name(h.on)} ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.`;
+    case 'pins': return `The ${h.count > 1 ? `${many(h.count)} round pins` : 'round pin'} on ${name(h.on)}, ${mm(h.widthMm)} mm wide and ${mm(h.lengthMm)} mm long, ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.${h.count > 1 ? '' : ' One pin can turn: turn the part until its edges meet.'}`;
+    case 'plug': return `The ${h.count > 1 ? `${many(h.count)} tapers` : 'taper'} on ${name(h.on)} ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.`;
     case 'peg': return `The ${h.count > 1 ? `${many(h.count)} pegs` : 'peg'} on ${name(h.on)} ${h.count > 1 ? 'go into the holes' : 'goes into the hole'} in ${name(other(h.on))}.`;
     case 'bars': return `The ${h.count > 1 ? `${many(h.count)} raised rectangles` : 'raised rectangle'} on ${name(h.on)} ${h.count > 1 ? 'go into the slots' : 'goes into the slot'} in ${name(other(h.on))}.`;
     case 'seat': return `The back of ${name(h.on)} gets narrower. It goes into the hollow of the same shape in ${name(other(h.on))}.`;
@@ -83,7 +84,7 @@ export function glueWords(joints: readonly (readonly Hold[])[], stuck = false): 
   if (loose.length) return `None on the faces: the magnets hold${stuck ? '' : ', and the parts come apart again'}. The magnets are glued into their pockets before.${peg ? ' Glue the peg into one part only.' : ''}`;
   if (!places(holds)) return 'On the faces that touch. Hold the parts together until the glue grips.';
   if (holds.some((h) => h.kind === 'pegs')) return 'In the holes for the pegs, and on the faces that touch.';
-  return holds.some((h) => h.kind === 'plug' || h.kind === 'bars' || h.kind === 'peg') ? 'In the holes, and on the faces that touch.' : 'In the hollow.';
+  return holds.some((h) => h.kind === 'pins' || h.kind === 'plug' || h.kind === 'bars' || h.kind === 'peg') ? 'In the holes, and on the faces that touch.' : 'In the hollow.';
 }
 
 const STYLE = `

@@ -42,7 +42,7 @@ export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'bloc
   if (f.kind === 'overlap') {
     return { tag: 'In each other', tone: 'error', title: `${part} and ${other}`, what: `They run into each other by about ${len(f.mm, 1)}, so they do not fit together.`, fix: 'Try: undo this cut and make it again, or choose another connector.' };
   }
-  if (f.pegs) return { tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`, what: `${part} cannot be pushed into ${other}: its pegs do not all point the same way.`, fix: 'Try: turn off one of its pegs under “Pegs and magnets”.' };
+  if (f.pegs) return { tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`, what: `${part} cannot be pushed into ${other}: its pegs or pins do not all point the same way.`, fix: 'Try: choose None for one of its joints under “Connectors”.' };
   return {
     tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`,
     what: `${part} cannot be pushed straight into ${other}: ${f.blocker === undefined ? `the shape of ${other}` : name(f.blocker)} is in the way.`,

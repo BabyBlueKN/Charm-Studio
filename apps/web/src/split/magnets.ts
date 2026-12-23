@@ -5,7 +5,7 @@
 import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetName, magnetsToBuy, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
-import { partedBy, type PartThen } from './assembly';
+import { partedBy, type BuiltIn, type PartThen } from './assembly';
 import { isMagnet, jointKey, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
 
 /** A joint that magnets were chosen for, by the names of its parts; also when none fit (`hold` null, with `why` and `text`). */
@@ -16,20 +16,20 @@ export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'pe
   at: MagnetJoint['centre'];
   /** How hard its magnets pull together, about, in newton: worked out, not measured. */
   pull: number;
-  /** One of the two sits in the other by its own seat or plug, and keeps it. */
+  /** One of the two sits in the other by its own taper, and keeps it. */
   seat: boolean;
 }
 /** A magnet in its part, or the pen mark on one: only shown, never saved. */
 export interface ShownMagnet { id: string; between: [string, string]; part: string; shape: PartShape; mark: boolean }
 /** What of a peg joint is told here. */
-export interface PegsHere { between: [string, string]; pegs: number; why: NoPeg | null }
+export interface PegsHere { between: [string, string]; pegs: number; /** Pins or a taper of one of the two. */ built?: BuiltIn; why: NoPeg | null }
 
 const magnetsOf = (m: Pick<JointMagnets, 'pairs'>): string => (m.pairs.length === 2 ? 'Two magnets' : 'One magnet');
 export interface Instead { line: string; says: string; many: string }
 /** What holds a joint that found no room for its magnets: in its line of the list, as a sentence in its panel, and for several joints at once. `why`: why it has no peg either. */
 export function insteadOf(pegs: number, why: NoPeg | null): Instead {
   if (pegs) return { line: 'it has a glued peg instead', says: 'So this joint has a glued peg instead.', many: 'So these joints have a glued peg instead.' };
-  if (why === 'seated') return { line: 'it keeps its own seat or plug', says: 'It keeps its own seat or plug, which is glued.', many: 'They keep their own seat or plug, which is glued.' };
+  if (why === 'seated') return { line: 'it keeps its own taper', says: 'It keeps its own taper, which is glued.', many: 'They keep their own taper, which is glued.' };
   if (why === 'held') return { line: 'other parts hold it already', says: 'Other parts hold these two already.', many: 'Other parts hold these already.' };
   return { line: 'only glue holds it', says: 'There is no peg here either, so only glue holds these two.', many: 'There is no peg there either, so only glue holds them.' };
 }
@@ -66,11 +66,11 @@ const magnetPairs = (magnets: readonly JointMagnets[]): Pair[] => magnets.filter
 /** The joints that glue holds: with pegs, or with a connector of the parts' own. Not those with magnets: a peg beside one is glued into one part only. `joints`: the largest first. */
 function gluedPairs(joints: readonly PegsHere[], magnets: readonly JointMagnets[], cuts: readonly CutStep[], then: ReadonlyMap<string, PartThen>): Pair[] {
   const loose = new Set(magnetPairs(magnets).map((two) => jointKey(...two))), seen = new Set<number>();
-  return joints.flatMap(({ between: [a, b], pegs }): Pair[] => {
+  return joints.flatMap(({ between: [a, b], pegs, built }): Pair[] => {
     // A connector of its own is where the two sides of its cut meet in most.
     const by = partedBy(a, b, cuts), own = !!by && !seen.has(by.step) && [by.a, by.b].some((k) => then.get(k)?.clean?.connectors.length);
     if (own) seen.add(by.step);
-    return !loose.has(jointKey(a, b)) && (pegs || own) ? [[a, b]] : [];
+    return !loose.has(jointKey(a, b)) && (pegs || built || own) ? [[a, b]] : [];
   });
 }
 /** The parts between two along these joints, the fewest there can be; null when no way leads from the one to the other. */
@@ -145,7 +145,7 @@ export function forAll(joints: readonly PegsHere[], chosen: Readonly<Record<stri
     const o = chosen?.[jointKey(...j.between)];
     if (isMagnet(o)) ask.push(j);
     else if (o?.mode === 'off') none++;
-    else if (j.pegs) ask.push(j);
+    else if (j.pegs || j.built) ask.push(j);
     else if (j.why === 'seated') { if (seats) ask.push(j); else seated++; }
     else if (j.why === 'held') held++;
     else ask.push(j);
@@ -166,7 +166,7 @@ export function allWords(got: readonly { magnet: Magnet }[], told: readonly { na
     got.length ? `Magnets in ${joints(got.length)}: ${listed([...sizes].map(([size, n]) => (sizes.size === 1 ? size : `${n} with ${size}`)))}.` : 'No joint took a magnet.',
     ...[...why.values()].map(({ names, text, instead }) => [`${names.join('; ')}: ${text}`, ...(instead ? [names.length > 1 ? instead.many : instead.says] : [])].join(' ')),
     ...(rest.held ? [`${joints(rest.held)} ${rest.held === 1 ? 'needs' : 'need'} none: other parts hold there already.`] : []),
-    ...(rest.seated ? [`${joints(rest.seated)} ${rest.seated === 1 ? 'keeps its' : 'keep their'} own seat or plug.`] : []),
+    ...(rest.seated ? [`${joints(rest.seated)} ${rest.seated === 1 ? 'keeps its' : 'keep their'} own taper.`] : []),
     ...(rest.none ? [`${joints(rest.none)} you set to none ${rest.none === 1 ? 'stays' : 'stay'} so.`] : []),
   ];
 }

@@ -519,3 +519,15 @@ it('keeps the way and the height at which a claw is cut, and reads back no other
   expect('stand' in cleanAsk(read(tries[1]!)!.cuts[0] as ObjectStep)!).toBe(false);
   for (const bad of [{ stand: null }, { stand: { way: [0, 0, 1], at: 0 } }, { stand: { way: [1, 1, 0], at: 0 } }, { stand: { way: [1, 0], at: 0 } }, { stand: { way: [1, 0, 0] } }, { stand: { way: [1, 0, 0], at: '1' } }, { cleanup: 5 }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
 });
+
+it('keeps the round pins and the taper of a joint, and what all joints get, and refuses numbers no slider can give (CX-57)', () => {
+  const taper = { heightMm: 5, taperDeg: 12, coverShare: 0.5, gapMm: 0.2 };
+  const pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, all: 'pin', joints: { 'a|b': { mode: 'pin', on: 'b', widthMm: 5, depthMm: 4 }, 'a|c': { mode: 'taper', on: 'a', taper }, 'b|c': { mode: 'taper', taper: { gapMm: 0.1 } } } };
+  const r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs }, read = (p: unknown) => readRecipe(structuredClone({ ...r, pegs: p }) as unknown);
+  expect(recipeVersion(pegs as never)).toBe(2);
+  expect(recipeVersion({ on: false, gapMm: 0.15, all: 'taper' })).toBe(2);
+  expect(read(pegs)).toEqual(r);
+  const joint = (o: unknown) => read({ ...pegs, joints: { 'a|b': o } });
+  for (const bad of [{ mode: 'pins' }, { mode: 'pin', on: 1 }, { mode: 'taper', taper: null }, { mode: 'taper', taper: { ...taper, taperDeg: 60 } }, { mode: 'taper', taper: { ...taper, coverShare: 2 } }, { mode: 'taper', taper: { ...taper, gapMm: '1' } }]) expect(joint(bad)).toBeNull();
+  expect(read({ ...pegs, all: 'bars' })).toBeNull();
+});

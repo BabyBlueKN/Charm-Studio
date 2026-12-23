@@ -12,8 +12,10 @@ import type { PartClean } from './worker';
 export interface PartThen { key: string; way: Vec3; clean?: PartClean }
 export interface AssemblyPart extends PartThen { volumeMm3: number; size: Vec3 }
 export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number }
+/** Pins or a taper that are part of `on`, with holes in the other part. `lengthMm`: how far they go in. */
+export interface BuiltIn { kind: 'pin' | 'taper'; on: string; count: number; widthMm: number; lengthMm: number }
 /** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. `magnets`: where there are some. */
-export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: readonly LoosePeg[]; why?: NoPeg | null; magnets?: JointMagnets }
+export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: readonly LoosePeg[]; built?: BuiltIn; why?: NoPeg | null; magnets?: JointMagnets }
 
 /**
  * What holds two parts. `on`: the part the connector is on; the other one has the hole for it. `recess`: a cut along a line, whose piece
@@ -21,13 +23,15 @@ export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: 
  */
 export type Hold =
   | { kind: 'pegs'; pegs: readonly LoosePeg[] }
+  /** Round pins, part of `on`. */
+  | { kind: 'pins'; on: string; count: number; widthMm: number; lengthMm: number }
   /** `count`: in each part. `turns`: nothing keeps the parts from turning on each other. */
   | { kind: 'magnets'; magnet: Magnet; count: number; turns: boolean }
   | { kind: 'plug' | 'bars' | 'peg' | 'seat'; on: string; count: number }
   | { kind: 'recess'; on: string }
   | { kind: 'flat' | 'none' };
-/** Whether loose pegs or magnets hold two parts. */
-const loosely = (m: Meeting): boolean => !!m.pegs?.length || !!m.magnets?.hold;
+/** Whether something that was put in after the cuts holds two parts: pegs, pins, a taper or magnets. */
+const loosely = (m: Meeting): boolean => !!m.pegs?.length || !!m.built || !!m.magnets?.hold;
 /** Whether a joint has something that puts the part in its place. */
 export const places = (holds: readonly Hold[]): boolean => holds.some((h) => h.kind !== 'flat' && h.kind !== 'none');
 
@@ -81,6 +85,7 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
     const m = meet(part, onto), by = partedBy(part, onto, cuts), step = by && cuts[by.step], holds: Hold[] = [];
     if (m?.magnets?.hold) holds.push({ kind: 'magnets', magnet: m.magnets.magnet, count: m.magnets.pairs.length, turns: m.magnets.hold === 'one' && !m.magnets.seat });
     if (m?.pegs?.length) holds.push({ kind: 'pegs', pegs: m.pegs });
+    if (m?.built) holds.push(m.built.kind === 'pin' ? { kind: 'pins', on: m.built.on, count: m.built.count, widthMm: m.built.widthMm, lengthMm: m.built.lengthMm } : { kind: 'plug', on: m.built.on, count: 1 });
     if (by && step) {
       const mine = then.get(by.a)?.clean, theirs = then.get(by.b)?.clean, on = mine?.connectors.length ? part : theirs?.connectors.length ? onto : null, made = on === part ? mine : theirs;
       if (on && made) for (const kind of new Set(made.connectors.map((c) => c.kind))) holds.push({ kind, on, count: made.connectors.filter((c) => c.kind === kind).reduce((n, c) => n + (c.placed ?? 1), 0) });
@@ -113,7 +118,7 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
       const part = top?.part ?? [...moving].sort((a, b) => volume.get(b)! - volume.get(a)!)[0]!, onto = top?.onto ?? [...base].sort((a, b) => far(a, part) - far(b, part))[0]!;
       order.push({
         part, onto, along: moving.filter((k) => k !== part), base, holds: top?.holds ?? holdsOf(part, onto), out: outOf(part, onto), at: top?.m.at ?? null, sure: !!top,
-        also: pairs.slice(1).flatMap((o) => (loosely(o.m) ? [{ part: o.part, onto: o.onto, holds: o.holds.filter((h) => h.kind === 'pegs' || h.kind === 'magnets'), at: o.m.at }] : [])),
+        also: pairs.slice(1).flatMap((o) => (loosely(o.m) ? [{ part: o.part, onto: o.onto, holds: o.holds.filter((h) => h.kind === 'pegs' || h.kind === 'pins' || h.kind === 'plug' || h.kind === 'magnets'), at: o.m.at }] : [])),
       });
       base = [...base, ...moving];
     }

@@ -152,6 +152,13 @@ export function taperIn(engine: Engine, own: Own, room: Room, on: number, sizes:
     return null;
   });
 }
+/** The face of a cut that is not made yet: its line, seen square to the plane it lies in or near. `way`: out of the part that gets the plug. */
+export function taperFace(line: readonly Vec3[], at: Vec3, normal: Vec3): TaperFace {
+  const l = Math.hypot(...normal) || 1, way: Vec3 = [normal[0] / l, normal[1] / l, normal[2] / l], side = sideOf(way), v = cross(way, side);
+  const seen = line.map((p): [number, number] => { const d = along(p, at, -1); return [dot(d, side), dot(d, v)]; }), turns = seen.reduce((s, a, i) => { const b = seen[(i + 1) % seen.length]!; return s + a[0] * b[1] - a[1] * b[0]; }, 0);
+  // The way round that the library counts as filled.
+  return { at, way, side, outline: [turns < 0 ? seen.reverse() : seen] };
+}
 /** The face of a joint and the plug on it, as triangles, without making the parts: quick enough to follow a slider. Null when the plug would be too small. */
 export function taperShow(engine: Engine, face: TaperFace, shape: TaperShape, sizes: TaperSizes, apartMm: number, endGapMm: number): { face: TriMesh; plug: TriMesh } | null {
   return withSolids((own) => withSections((keep) => {

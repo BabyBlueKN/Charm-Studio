@@ -4,8 +4,9 @@ vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
 import { chooseMagnet, fitsNow, magnetsEverywhere, measureFits, pegsEverywhere, saidNow, useMagnets } from './magnetActions';
+import { PEG_LAYOUT } from './recipe';
 import type { JointMagnets } from './magnets';
-import { cutModel, jointKey, redoModel, setPegJoint, setPegs, smoothModel, undoModel, useModel, workerForTest, type ModelPart } from './model';
+import { cutModel, jointKey, redoModel, setAllJoints, setPegJoint, setPegs, smoothModel, undoModel, useModel, workerForTest, type ModelPart } from './model';
 
 const part = (key: string, more: Partial<ModelPart> = {}): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: +key.at(-1)!, ...more });
 const small = { diameterMm: 5, thickMm: 2 }, large = { diameterMm: 10, thickMm: 3 };
@@ -73,7 +74,7 @@ describe('magnets chosen for the joints of a model', () => {
     // What it did is told from the pockets, once they are made.
     expect(saidLines()).toBeNull();
     pocketsMade({ [ab]: null, [bc]: null });
-    expect(saidLines()).toEqual(['Magnets in 2 joints: 1 with 5 × 2 mm and 1 with 3 × 1 mm.', '1 joint keeps its own seat or plug.']);
+    expect(saidLines()).toEqual(['Magnets in 2 joints: 1 with 5 × 2 mm and 1 with 3 × 1 mm.', '1 joint keeps its own taper.']);
     expect(useModel.getState()).toMatchObject({ busy: null, past: { length: 1 } });
     // Back to pegs in one step, and that is taken back in one as well.
     pegsEverywhere();
@@ -102,7 +103,7 @@ describe('magnets chosen for the joints of a model', () => {
     await magnetsEverywhere(small, { smaller: false, seats: false });
     expect(Object.keys(chosen()!)).toEqual([ab]);
     pocketsMade({ [ab]: null });
-    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: The face is too small.', '1 joint keeps its own seat or plug.']);
+    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: The face is too small.', '1 joint keeps its own taper.']);
     // And what it has instead, as soon as that is known.
     useModel.setState((s) => ({ joined: { ...s.joined!, joints: [{ between: ['0.2', '0.3'], pegs: 1, why: null, at: [0, 0, 0], loose: [] }] } }));
     expect(saidLines()![1]).toBe('Part 2 and Part 3: The face is too small. So this joint has a glued peg instead.');
@@ -111,7 +112,7 @@ describe('magnets chosen for the joints of a model', () => {
     figure({ [ab]: { hold: 'two', text: '' }, [bc]: { hold: 'two', text: '' } });
     await magnetsEverywhere(small, { smaller: true, seats: false });
     pocketsMade({ [ab]: null, [bc]: 'A hole is in the way.' });
-    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: A hole is in the way.', '1 joint keeps its own seat or plug.']);
+    expect(saidLines()).toEqual(['Magnets in 1 joint: 5 × 2 mm.', 'Part 2 and Part 3: A hole is in the way.', '1 joint keeps its own taper.']);
     setPegJoint(bc, { mode: 'off' });
     pocketsMade({ [ab]: null });
     expect(saidLines()).toBeNull();
@@ -130,7 +131,7 @@ describe('magnets chosen for the joints of a model', () => {
     const old = { on: true, gapMm: 0.15, layout: 1 };
     useModel.setState({ pegs: old });
     chooseMagnet(ab, small);
-    expect(useModel.getState().pegs.layout).toBe(4);
+    expect(useModel.getState().pegs.layout).toBe(PEG_LAYOUT);
     undoModel();
     expect(useModel.getState().pegs).toBe(old);
     redoModel();
@@ -138,8 +139,25 @@ describe('magnets chosen for the joints of a model', () => {
     // Not when something else was chosen for the pegs since: that stays.
     setPegs({ gapMm: 0.2 });
     undoModel();
-    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.2, layout: 4 });
+    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.2, layout: PEG_LAYOUT });
     expect(chosen()).toBeUndefined();
+  });
+  it('one connector for all joints is a step, also when the room was changed since, and leaves joints with magnets (CX-57)', () => {
+    figure();
+    useModel.setState({ pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints: { [ab]: { mode: 'off' }, 'a|z': { mode: 'magnet', magnet: small } } } });
+    setAllJoints('pin');
+    expect(useModel.getState().pegs).toMatchObject({ on: true, all: 'pin', joints: { 'a|z': { mode: 'magnet' } } });
+    expect(chosen()![ab]).toBeUndefined();
+    setPegs({ gapMm: 0.2 });
+    undoModel();
+    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.2, joints: { [ab]: { mode: 'off' } } });
+    expect(useModel.getState().pegs.all).toBeUndefined();
+    redoModel();
+    expect(useModel.getState().pegs).toMatchObject({ all: 'pin' });
+    setAllJoints('none');
+    expect(useModel.getState().pegs).toMatchObject({ on: false, all: 'pin' });
+    undoModel();
+    expect(useModel.getState().pegs).toMatchObject({ on: true, all: 'pin' });
   });
   it('stay in the joint when one of its parts is made smooth or cut again, there and back', async () => {
     const { now } = figure(), part = (key: string) => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [9, 9, 9], picture: {} });

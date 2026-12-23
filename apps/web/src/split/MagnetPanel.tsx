@@ -99,13 +99,16 @@ function Glued({ glued }: { glued: readonly GluedThrough[] }) {
   );
 }
 
+/** Joints that magnets join and that do not come apart all the same. The joint whose panel is open says it there. */
+export function GluedNow({ mine }: { mine: Joined | null }) {
+  const s = useModel(), glued = mine && hasMagnets(mine.magnets) ? gluedNow(s, mine.joints, mine.magnets).filter((g) => keyOf(...g.between) !== s.pegPick) : [];
+  return glued.length > 0 ? <Glued glued={glued} /> : null;
+}
 /** Magnets for all joints at once, the room round them, and the test piece. `chosen`: some joint has magnets chosen already. */
 export function MagnetsForAll({ mine, chosen }: { mine: Joined | null; chosen: boolean }) {
   const s = useModel(), { size, said } = useMagnets(), [smaller, setSmaller] = useState(true), [seats, setSeats] = useState(false), blocked = !!s.busy || !mine, lines = saidNow(s, said);
-  // The joint whose panel is open says it there.
-  const seated = mine ? forAll(mine.joints, s.pegs.joints, false).seated : 0, glued = mine && hasMagnets(mine.magnets) ? gluedNow(s, mine.joints, mine.magnets).filter((g) => keyOf(...g.between) !== s.pegPick) : [], [least, most] = magnetDefaults.roomRangeMm, tests = magnetDefaults.testRoomsMm;
+  const seated = mine ? forAll(mine.joints, s.pegs.joints, false).seated : 0, [least, most] = magnetDefaults.roomRangeMm, tests = magnetDefaults.testRoomsMm;
   return (
-    <>
       <details className="magnet-all">
         <summary data-testid="magnets-open"><MagnetIcon aria-hidden /> Magnets, so that parts come apart again</summary>
         <Safety />
@@ -120,8 +123,6 @@ export function MagnetsForAll({ mine, chosen }: { mine: Joined | null; chosen: b
         <p className="hint">Pockets for magnets have not been print-tested yet. The test piece has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Type the one that fits best above.</p>
         <button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece(size)}><Download aria-hidden /> Save the magnet test piece</button>
       </details>
-      {glued.length > 0 && <Glued glued={glued} />}
-    </>
   );
 }
 

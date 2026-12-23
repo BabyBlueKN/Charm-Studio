@@ -63,8 +63,8 @@ async function threeParts(page: Page, theme: 'light' | 'dark' = 'light') {
     await expect(page.getByTestId('model-part')).toHaveCount(parts);
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
   }
-  await page.getByTestId('pegs-on').check();
-  await expect(page.getByTestId('pegs-found')).toContainText(/\d pegs?\. They are saved/, { timeout: 60_000 });
+  await page.getByTestId('join-all-peg').click();
+  await expect(page.getByTestId('pegs-found')).toContainText(/\d loose pegs?, saved/, { timeout: 60_000 });
 }
 const joint = (page: Page, n: number) => page.getByTestId('peg-joint').nth(n);
 /** The pegs and pockets are made for what is chosen now. */
@@ -81,9 +81,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await threeParts(page, theme);
     const plain = await save(page);
     await joint(page, 0).click();
-    await expect(page.getByTestId('peg-add')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('join-one-peg')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('joint-more').click();
     await page.getByTestId('joint-magnet').click();
-    await expect(page.getByTestId('joint-magnet')).toHaveAttribute('aria-checked', 'true');
     // What it got, the danger, and that it is not tested, all in the panel; the list tells it too.
     await expect(page.getByTestId('magnet-found')).toContainText(/Two magnets in each part.*Worked out, not measured.*Not print-tested yet/, { timeout: 60_000 });
     await expect(page.getByTestId('peg-panel').getByTestId('magnet-safety')).toHaveText(/Not for children: swallowed magnets can kill/);
@@ -138,9 +138,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(volume(await save(page))).toBeCloseTo(volume(files), 0);
     // And back to a glued peg: the parts as they were.
     await joint(page, 0).click();
-    await page.getByTestId('peg-add').click();
+    await page.getByTestId('join-one-peg').click();
     await expect(joint(page, 0)).toContainText(/peg, .* wide · chosen by you$/, { timeout: 60_000 });
-    await expect(page.getByTestId('peg-add')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('join-one-peg')).toHaveAttribute('aria-checked', 'true');
     expect(volume(await save(page))).toBeCloseTo(volume(plain), 0);
     await expect(page.getByTestId('magnets-buy')).toHaveCount(0);
   });
@@ -151,6 +151,7 @@ test('magnets stay in a joint when one of its parts is cut again, and undo gives
   // The two halves of the top, and the magnets between them.
   const row = page.getByTestId('peg-joint').filter({ hasText: 'Part 1 and Part 3' }).or(page.getByTestId('peg-joint').filter({ hasText: 'Part 3 and Part 4' })).first();
   await row.click();
+  await page.getByTestId('joint-more').click();
   await page.getByTestId('joint-magnet').click();
   await expect(row).toContainText('5 × 2 mm · chosen by you', { timeout: 60_000 });
   const line = await row.innerText(), files = await save(page);
@@ -173,6 +174,7 @@ test('magnets stay in a joint when one of its parts is cut again, and undo gives
 
 test('magnets in all joints at once: what to buy, the danger, the test piece, and a warning where glue holds all the same', async ({ page }) => {
   await threeParts(page);
+  await page.getByTestId('joins-more').click();
   await page.getByTestId('magnets-open').click();
   await page.locator('[data-testid=magnets-size][data-size="4x2"]').click();
   await page.getByTestId('magnets-all').click();
@@ -202,7 +204,7 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   for (const n of [1, 2]) {
     await made(page);
     await joint(page, n).click();
-    await page.getByTestId('peg-add').click();
+    await page.getByTestId('join-one-peg').click();
     await expect(joint(page, n)).toContainText(/peg, .* wide/, { timeout: 60_000 });
     await joint(page, n).click();
   }
@@ -240,7 +242,7 @@ test('magnets on the assembly sheet, in the check before printing, and for an as
   await threeParts(page);
   await page.getByTestId('link-on').click();
   await expect(page.getByTestId('link-state')).toContainText('Connected');
-  expect(await step({ step: 'join', connector: 'plug' })).toMatchObject({ ok: false, text: expect.stringContaining('magnet, peg, none or auto') });
+  expect(await step({ step: 'join', connector: 'plug' })).toMatchObject({ ok: false, text: expect.stringContaining('peg, pin, taper, magnet, none or auto') });
   expect(await step({ step: 'join', part: '0.1', to: '7', connector: 'magnet' })).toMatchObject({ ok: false, text: expect.stringContaining('There is no such part') });
   expect(await step({ step: 'join', connector: 'magnet', acrossMm: 99 })).toMatchObject({ ok: false, text: expect.stringContaining('acrossMm must be from 2 to 30') });
   type State = { stepsToUndo: number; pegs: { magnets?: { joints: { between: string[]; got: string }[]; buy: { count: number }[]; warning: string } } };

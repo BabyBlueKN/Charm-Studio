@@ -15,7 +15,7 @@ import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
-  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegJoint, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, flatCut, cutPlan, dropPlan, planWhy,
+  aim, flatCut, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, chooseJoints, choiceFor, planJoin, setAllJoints, cutPlan, dropPlan, planWhy,
   splitOff, startBase, startChoosing, startMend, startSpots, undoModel, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
@@ -107,10 +107,10 @@ async function state(): Promise<object> {
         ...(w && { supportCm3: { asItStands: round(w.now.supportMm3 / 1000), bestWayUp: round(w.best.supportMm3 / 1000) }, supportOnWhatShowsCm2: { asItStands: round(w.now.skinTouchedMm2 / 100), bestWayUp: round(w.best.skinTouchedMm2 / 100) }, staysAsItStands: stays, onPlateMm: size!.map((v) => round(v)), fitsPrinter: fitsHow(size!, plate) !== null }),
       };
     }),
-    printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.joined?.magnets.length && { magnets: magnetsNow(s, s.joined) }), ...(s.pegProblem && { problem: s.pegProblem }) },
+    printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints.map(({ built, ...j }) => { const { face: _, ...holds } = built ?? {}; return { ...j, ...(built && { built: holds }) }; }) }), ...(s.joined?.magnets.length && { magnets: magnetsNow(s, s.joined) }), ...(s.pegProblem && { problem: s.pegProblem }) },
     ...(s.choice && { choice: await choiceNow() }),
     ...(s.dots?.plan && { planWaits: 'The user is changing the cut line of a planned part by its dots. The plan is there again when they choose Use this line or Back to the plan: do not plan or cut until then.' }),
-    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: flatCut(i) ? (s.plan!.pegs || s.pegs.on ? 'peg' : 'none') : i.connector === 'auto' ? `auto (${i.suggested})` : i.connector, ...(seamOf(i) && { shellSeam: { now: seamOf(i), choices: seamOptions(i).map((o) => ({ shellSeam: o.seam, means: `${o.name}. ${seamHint(o)}` })) } }), canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. shellSeam: the seam of a shell can lie in two places; plan_change sets it, and it is for the user to choose. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
+    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: i.connector === 'auto' ? `auto (${planJoin(i, s.pegs.all)})` : planJoin(i), ...(seamOf(i) && { shellSeam: { now: seamOf(i), choices: seamOptions(i).map((o) => ({ shellSeam: o.seam, means: `${o.name}. ${seamHint(o)}` })) } }), canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. shellSeam: the seam of a shell can lie in two places; plan_change sets it, and it is for the user to choose. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
     stepsToUndo: s.past.length, stepsToRedo: s.future.length,
     notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
   };
@@ -164,29 +164,30 @@ const wantPart = (key: string | undefined): ModelPart => {
 async function join(a: Step): Promise<void> {
   const s = get(), { connector } = a, [across, thick] = [magnetDefaults.customMm.diameter, magnetDefaults.customMm.thick], size = useMagnets.getState().size;
   const magnet = { diameterMm: within(a.acrossMm ?? size.diameterMm, across, 'acrossMm'), thickMm: within(a.thickMm ?? size.thickMm, thick, 'thickMm') };
-  if (!s.pegs.on) stop('Nothing joins the parts now. Turn pegs on first: magnets are made with them.');
+  if (!s.pegs.on) stop('Nothing joins the parts now. Turn pegs on first: pins, tapers and magnets are made with them.');
   if (!s.joined?.joints.length) stop('There is no joint between parts here.');
-  if (connector !== 'magnet' && connector !== 'peg' && connector !== 'none' && connector !== 'auto') return stop('A joint takes a "connector": magnet, peg, none or auto.');
+  if (connector !== 'magnet' && connector !== 'peg' && connector !== 'none' && connector !== 'auto' && connector !== 'pin' && connector !== 'taper') return stop('A joint takes a "connector": peg, pin, taper, magnet, none or auto.');
   if (a.part === undefined && a.to === undefined) {
     if (connector === 'magnet') await magnetsEverywhere(magnet, { smaller: true, seats: false });
     else if (connector === 'none') stop('For all joints choose magnet, or peg to take the magnets back. Give "part" and "to" for one joint, or turn pegs off for none anywhere.');
+    else if (connector === 'pin' || connector === 'taper') setAllJoints(connector);
     else pegsEverywhere();
     await quiet();
     const { problem } = get();
     if (problem) stop(problem);
-    say(connector === 'magnet' ? ['Chose magnets for all joints.', ...(saidNow(get(), useMagnets.getState().said) ?? [])].join(' ') : 'Took the magnets out of all joints.');
+    say(connector === 'magnet' ? ['Chose magnets for all joints.', ...(saidNow(get(), useMagnets.getState().said) ?? [])].join(' ') : connector === 'pin' ? 'Chose round pins for all joints.' : connector === 'taper' ? 'Chose a taper for all joints.' : 'Took the magnets out of all joints.');
     return;
   }
   if (a.part === undefined || a.to === undefined) stop('A joint has two parts: give "part" and "to", or neither for all joints.');
   const key = jointKey(partOf(a.part).key, partOf(a.to).key), joint = (): NonNullable<ModelState['joined']>['joints'][number] | undefined => get().joined?.joints.find((j) => jointKey(...j.between) === key);
   if (!joint()) stop(`Those two parts do not meet. The joints are ${s.joined!.joints.map((j) => j.between.join(' and ')).join('; ')}.`);
   if (connector === 'magnet') chooseMagnet(key, magnet, a.magnets);
-  else if (connector === 'peg') setPegJoint(key, { mode: 'on' });
-  else setPegJoint(key, connector === 'none' ? { mode: 'off' } : null);
+  else chooseJoints({ [key]: connector === 'auto' ? null : choiceFor(connector) });
   await quiet();
+  const named = (k: string): string => partNamed(get(), get().now.parts.find((p) => p.key === k)!);
   // What came of it, not what was asked: a magnet or a peg may have no room.
   const made = get().joined?.magnets.find((m) => jointKey(...m.between) === key), now = joint();
-  say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs ?? 0, now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.pegs ? 'a glued peg' : 'there is no room for a peg'}.`);
+  say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs ?? 0, now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.built ? (now.built.kind === 'taper' ? 'a taper' : `${now.built.count === 1 ? 'one round pin' : `${now.built.count} round pins`} on ${named(now.built.on)}`) : now?.pegs ? 'a glued peg' : 'there is no room for one'}.`);
 }
 async function step(a: Step): Promise<Answer> {
   const s = get(), before = s.now, named = (key: string): string => partNamed(get(), get().now.parts.find((p) => p.key === key)!);
@@ -240,7 +241,6 @@ async function step(a: Step): Promise<Answer> {
     case 'plan_change': {
       const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1;
       if (a.connector === 'magnet') stop('Magnets are chosen once the parts are cut, with "join".');
-      if (a.connector && flatCut(plan.items[i]!) && a.connector !== 'peg' && a.connector !== 'none' && a.connector !== 'auto') stop('A flat cut (a limb, a shell or the straight cut) is joined by pegs or by nothing: use "peg" or "none". It is one setting for all flat cuts.');
       setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector as Exclude<Step['connector'], 'magnet' | undefined> }), ...(a.shellSeam && { shellSeam: a.shellSeam }) });
       await quiet();
       missed();
