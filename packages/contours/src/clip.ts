@@ -100,6 +100,61 @@ export function offset(rs: Region[], delta: number, arcToleranceMm = 0.002): Reg
   return treeToRegions(tree);
 }
 
+/**
+ * `offset` for searching (thin parts, narrow gaps), several times as fast on smooth outlines. Clipper
+ * gives every point of a curve two or three points and, on the inner side, a tiny loop to clear away.
+ * Where the outline hardly turns, one point does: exact on the inner side, and within a quarter of
+ * the tolerance of the arc on the outer. Real corners get Clipper's own arcs and loops.
+ */
+export function searchOffset(rs: Region[], delta: number, arcToleranceMm: number): Region[] {
+  if (rs.length === 0) return [];
+  if (delta === 0) return normalize(rs);
+  const d = delta * SCALE, r = Math.abs(d), tol = Math.max(1, arcToleranceMm * SCALE);
+  const step = 2 * Math.acos(Math.max(0, 1 - tol / r)), slight = 1 / (1 + tol / (4 * r));
+  const out: Paths64 = [];
+  for (const path of regionsToPaths(rs)) {
+    const ps = path.filter((p, i) => { const q = path[(i + 1) % path.length]!; return p.x !== q.x || p.y !== q.y; }), n = ps.length;
+    if (n < 3) continue;
+    // Outward normal and length of the edge from each point; how sharply the outline turns there.
+    const nx = new Float64Array(n), ny = new Float64Array(n), len = new Float64Array(n), turn = new Float64Array(n), used = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = ps[i]!, q = ps[(i + 1) % n]!, l = Math.hypot(q.x - p.x, q.y - p.y);
+      nx[i] = (q.y - p.y) / l;
+      ny[i] = (p.x - q.x) / l;
+      len[i] = l;
+    }
+    for (let i = 0; i < n; i++) {
+      const h = (i + n - 1) % n;
+      turn[i] = Math.atan2(nx[h]! * ny[i]! - ny[h]! * nx[i]!, nx[h]! * nx[i]! + ny[h]! * ny[i]!);
+      // The part of both edges that an inner corner takes away.
+      if (turn[i]! * d < 0) used[i] = r * Math.tan(Math.min(1.5, Math.abs(turn[i]!) / 2));
+    }
+    const to: Path64 = [];
+    const add = (x: number, y: number) => to.push({ x: Math.round(x), y: Math.round(y) });
+    for (let i = 0; i < n; i++) {
+      const h = (i + n - 1) % n, p = ps[i]!, half = Math.cos(turn[i]! / 2), inner = turn[i]! * d < 0;
+      const one = inner ? Math.abs(turn[i]!) < 1 && len[h]! >= used[h]! + used[i]! && len[i]! >= used[i]! + used[(i + 1) % n]! : half >= slight;
+      if (one) {
+        const k = d / (2 * half * half);
+        add(p.x + (nx[h]! + nx[i]!) * k, p.y + (ny[h]! + ny[i]!) * k);
+        continue;
+      }
+      add(p.x + nx[h]! * d, p.y + ny[h]! * d);
+      if (inner) to.push(p);
+      else {
+        const m = Math.ceil(Math.abs(turn[i]!) / step);
+        for (let k = 1; k < m; k++) {
+          const a = (turn[i]! * k) / m, c = Math.cos(a), s = Math.sin(a);
+          add(p.x + (nx[h]! * c - ny[h]! * s) * d, p.y + (nx[h]! * s + ny[h]! * c) * d);
+        }
+      }
+      add(p.x + nx[i]! * d, p.y + ny[i]! * d);
+    }
+    out.push(to);
+  }
+  return run(ClipType.Union, out, null, FillRule.Positive);
+}
+
 /** Thicken open polylines into closed outlines (SVG strokes). */
 export function strokePolylines(lines: Ring[], width: number, closed: boolean[], cap: 'butt' | 'round' | 'square', join: 'miter' | 'round' | 'bevel', miterLimit = 4): Region[] {
   const jt = join === 'round' ? JoinType.Round : join === 'bevel' ? JoinType.Bevel : JoinType.Miter;
@@ -186,6 +241,30 @@ export function mayIntersect(g: Region, b: Bounds2): boolean {
     b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad) >= 0;
 }
 
+/** The paths cut to a box, a hair wider. Edges may run to and fro along its border: good for the area inside, not as an outline. */
+function inBox(paths: Paths64, b: Bounds2): Paths64 {
+  const out: Paths64 = [];
+  for (let path of paths) {
+    if (path.length > 8) for (const [axis, sign, lim] of [['x', 1, b.max[0]], ['x', -1, -b.min[0]], ['y', 1, b.max[1]], ['y', -1, -b.min[1]]] as const) {
+      const most = Math.ceil(lim * SCALE) + 2, next: Path64 = [];
+      let p = path[path.length - 1], pd = p ? sign * p[axis] - most : 0;
+      for (const q of path) {
+        const qd = sign * q[axis] - most;
+        if (pd > 0 !== qd > 0) {
+          const t = pd / (pd - qd);
+          next.push({ x: Math.round(p!.x + t * (q.x - p!.x)), y: Math.round(p!.y + t * (q.y - p!.y)) });
+        }
+        if (qd <= 0) next.push(q);
+        p = q;
+        pd = qd;
+      }
+      path = next;
+    }
+    if (path.length > 2) out.push(path);
+  }
+  return out;
+}
+
 // Try to certify an overlap with a small interior square before intersecting
 // a thin fragment with a many-thousand-point parent. Leave room for rounding.
 export function overlapsArea(part: Region, mask: Region[], minArea: number): boolean {
@@ -211,7 +290,8 @@ export function overlapsArea(part: Region, mask: Region[], minArea: number): boo
           classifyBox(near[0]!, x - r, y - r, x + r, y + r) > 0) return true;
     }
   }
-  return totalArea(intersection([part], near)) >= minArea;
+  // Only what lies in the part's own box counts: most of a large mask is cut away before the clipping.
+  return totalArea(run(ClipType.Intersection, regionsToPaths([part]), inBox(regionsToPaths(near), b), FillRule.NonZero)) >= minArea;
 }
 
 /** Regions of `parts` that overlap `mask` with at least `minArea` of area. */

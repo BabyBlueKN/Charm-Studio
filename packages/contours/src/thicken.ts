@@ -11,7 +11,7 @@
  * never eroded or destroyed to satisfy the constraint. Parts that cannot reach the minimum width
  * without breaking the spacing rule are reported with alternatives instead of being forced.
  */
-import { mayIntersect, normalize, overlapsArea, SCALE, bounds, closing, opening, regionBounds, countHoles, simplify, difference, intersection, offset, rect, regionArea, ringArea, totalArea, touching, union } from './clip';
+import { mayIntersect, normalize, overlapsArea, SCALE, bounds, opening, regionBounds, countHoles, simplify, difference, intersection, offset, rect, regionArea, ringArea, searchOffset, totalArea, touching, union } from './clip';
 import { analyzeWidths, fmt, narrowGaps, thinLines, thinParts } from './analysis';
 import { EdgeIndex, fairBetween, untilClear, wobble, type FairOptions } from './fair';
 import { medialEnvelope } from './medial';
@@ -108,7 +108,7 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
   const growth: Region[] = [];
   for (const [own, gs] of groups) {
     // Coarser arcs on added material (0.005 mm, the SVG flattening tolerance) keep the vertex count from growing every step.
-    let g = offset(gs, step, 0.005);
+    let g = searchOffset(gs, step, 0.005);
     if (g.length === 0) continue;
     // Window per seed: its growth (seed + step) plus room for the protected space.
     const zbs = gs.map((x) => pad(bb(x), step + gap + 2 * step + 0.01));
@@ -118,8 +118,8 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
     // The detail's own geometry around the windows (a margin wider than the gap, so the cut edges
     // of this local copy cannot create false narrow spaces inside the windows).
     const ownLocal = intersection([r[own]!], union(zbs.map((zb) => box(pad(zb, gap + 1))), []));
-    const selfNarrow = intersection(difference(closing(ownLocal, gap / 2 + step, FIND_TOL), offset(ownLocal, SEAM)), zone);
-    const keepOut = union(near.length ? offset(near, gap + step) : [], selfNarrow);
+    const selfNarrow = intersection(difference(searchOffset(searchOffset(ownLocal, gap / 2 + step, FIND_TOL), -gap / 2 - step, FIND_TOL), offset(ownLocal, SEAM)), zone);
+    const keepOut = union(near.length ? searchOffset(near, gap + step, 0.002) : [], selfNarrow);
     g = intersection(g, zone);
     if (keepOut.length) g = difference(g, keepOut);
     // Only growth still attached to its own detail counts; a piece cut off by the protected
@@ -221,7 +221,7 @@ function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], b
         continue;
       }
       const win = [box(pad(zb, gap + 0.1))];
-      const gi = difference(own[i]!, offset(intersection(others, win), gap, FIND_TOL));
+      const gi = difference(own[i]!, searchOffset(intersection(others, win), gap, FIND_TOL));
       pieces.push(...touching(gi, [r[i]!], 1e-9));
     }
     g = pieces;
@@ -267,7 +267,7 @@ function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], b
         const owners = cand.length <= 1 ? cand : touching(cand, offset([f], 0.01), 1e-9);
         (owners.length === 1 && !closesHole(next, f) ? fill : cut).push(f);
       }
-      if (cut.length) g = touching(difference(g, offset(cut, gap / 2 + 0.01, FIND_TOL)), r, 1e-9);
+      if (cut.length) g = touching(difference(g, searchOffset(cut, gap / 2 + 0.01, FIND_TOL)), r, 1e-9);
       // The fill reaches past the search tolerance into the walls, so it closes the space fully
       // (a fill only as wide as the space found leaves hairline cracks along the walls).
       if (fill.length) filled = union(filled, offset(fill, 2 * FIND_TOL));
@@ -400,6 +400,8 @@ function ontoDrawing(x: Ring, edges: EdgeIndex): Ring {
 const GROWTH_TOL = 0.1, GROWTH_WAVE = 3, GROWTH_GRAIN = 0.07;
 /** Edges shorter than this many line widths (a button's cross, a snap) are only trimmed: a curve would change their shape. */
 const SMALL = 16;
+/** Up to so many places are searched one by one; cutting out more takes longer than the whole. */
+const FEW = 40;
 
 /**
  * Growing step by step leaves fins and notches much smaller than any line. The fins go unless the
@@ -414,16 +416,20 @@ function trimGrowth(r: Region[], a: Region[], edges: EdgeIndex, w: number, gap: 
   const boxes = a.map(bb);
   const trimmed = r.map((g) => {
     const mine = touching(a.filter((_, i) => hit(boxes[i]!, bb(g))), [g], 1e-9);
-    let next = touching(union(opening([g], k, tol), mine), mine, 1e-9);
+    let next = touching(union(searchOffset(searchOffset([g], -k, tol), k, tol), mine), mine, 1e-9);
     const fins = difference([g], next).filter((x) => regionArea(x) > 1e-5);
     if (fins.length) {
-      const thin = difference(thinParts(next, w, FIND_TOL), offset(thinParts([g], w, FIND_TOL), 3 * FIND_TOL)).filter((x) => regionArea(x) > 1e-4);
+      // Only beside a fin that went can a part have become thin.
+      const spots = fins.map((x) => pad(bb(x), w));
+      const near = (x: Region[], at: B[]) => thinParts(at.length > FEW ? x : intersection(x, at.map((s) => box(pad(s, 2 * w)))), w, FIND_TOL);
+      const now = near(next, spots).filter((x) => { const b = bb(x); return regionArea(x) > 1e-4 && spots.some((s) => hit(s, b)); });
+      const thin = now.length ? difference(now, searchOffset(near([g], now.map((x) => pad(bb(x), w))), 3 * FIND_TOL, FIND_TOL)).filter((x) => regionArea(x) > 1e-4) : [];
       if (thin.length) next = union(next, touching(fins, offset(thin, w / 2), 1e-9));
     }
     if (!same(next, g)) next = [g];
     // A sharp inside corner of the drawing is no notch: only those beside added material are.
     const beside = offset(difference(next, mine).filter((x) => regionArea(x) > 1e-5), 0.005);
-    const notches = touching(difference(closing(next, k, tol), next).filter((x) => regionArea(x) > 1e-5 && !touching(gaps, [x], 1e-9).length), beside, 1e-7);
+    const notches = touching(difference(searchOffset(searchOffset(next, k, tol), -k, tol), next).filter((x) => regionArea(x) > 1e-5 && !touching(gaps, [x], 1e-9).length), beside, 1e-7);
     return { next, notches };
   });
   const fill = (bad: Region[]) => trimmed.map(({ next, notches }, k) => {
@@ -469,7 +475,7 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
   }));
   const mine = r.map((g) => a.filter((_, i) => hit(boxes[i]!, bb(g)) && touching([a[i]!], [g], 1e-9).length));
   // A mere rim around the drawing is as smooth as the drawing.
-  const rim = r.map((g, k) => totalArea(difference([g], offset(mine[k]!, 0.04))) < 1e-4);
+  const rim = r.map((g, k) => totalArea(difference([g], searchOffset(mine[k]!, 0.04, 0.002))) < 1e-4);
   const pass = (g: Region, k: number, shareAt?: (p: readonly [number, number]) => number): Region => {
     if (rim[k] || grown[k]!.every((x) => x.every(Boolean))) return g;
     const old = [g.outer, ...g.holes], curves = untilClear([g.outer, ...g.holes], shareAt ? { ...o, shareAt } : o, (x) => x,
@@ -504,18 +510,22 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
   };
   let next = r.map((g, k) => pass(g, k));
   let held: { b: B; share: number }[] = [];
-  const seek = (x: Region[], spaces: boolean) => [w > 0 ? thinParts(x, w, FIND_TOL) : [], spaces && gap > 0 ? narrowGaps(x, gap, FIND_TOL) : []] as const;
+  const seek = (x: Region[]) => [w > 0 ? thinParts(x, w, FIND_TOL) : [], gap > 0 ? narrowGaps(x, gap, FIND_TOL) : []] as const;
   // Only around the places that were changed: what grew, later what is held.
   const added = difference(r, a).filter((x) => regionArea(x) > 1e-5).map((x) => pad(bb(x), Math.max(w, gap)));
-  const seen = (x: Region[], spaces = true) => {
+  const seen = (x: Region[]) => {
     const spots = held.length ? held.map((q) => q.b) : added;
     const reach = 2 * Math.max(w, gap) + 1, inner = union(spots.map((q) => box(q)), []), wide = union(spots.map((q) => box(pad(q, reach))), []);
-    return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide), spaces).map((q) => touching(q, inner, 1e-9));
+    return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide)).map((q) => touching(q, inner, 1e-9));
   };
   const all = [box(bounds(r)!)];
-  const before = [offset(seen(r, false)[0]!, 3 * FIND_TOL), gaps];
+  // What was thin before is looked up only where something thin is found now.
+  const before = [
+    (x: Region[]) => searchOffset(thinParts(intersection(r, x.map((q) => box(pad(bb(q), 3 * w)))), w, FIND_TOL), 3 * FIND_TOL, FIND_TOL),
+    () => gaps,
+  ];
   for (const share of [0.3, 0.05]) {
-    const worse = seen(next).flatMap((x, i) => difference(x, before[i]!)).filter((x) => regionArea(x) > 1e-3).map((x) => pad(bb(x), Math.max(w, gap)));
+    const worse = seen(next).map((x) => x.filter((q) => regionArea(q) > 1e-3)).flatMap((x, i) => (x.length ? difference(x, before[i]!(x)) : [])).filter((x) => regionArea(x) > 1e-3).map((x) => pad(bb(x), Math.max(w, gap)));
     if (!worse.length) break;
     held = [...held, ...worse.map((b) => ({ b, share }))];
     const at = (p: readonly [number, number]) => held.reduce((m, x) => (p[0] >= x.b.min[0] && p[0] <= x.b.max[0] && p[1] >= x.b.min[1] && p[1] <= x.b.max[1] ? Math.min(m, x.share) : m), 1);
