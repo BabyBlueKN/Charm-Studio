@@ -1,6 +1,6 @@
 # Memory index
 
-Compact entry point to project memory. Last sync: **2026-12-22** at main `459d612e` (assembly sheet).
+Compact entry point to project memory. Last sync: **2026-12-22** at main `455d49b4` (a figure in one colour stays in one piece).
 Memory is a navigation layer: it records conclusions and points to the canonical source. When code or a newer owner decision contradicts memory, trust the source and fix the memory.
 
 ## Startup protocol (every session)

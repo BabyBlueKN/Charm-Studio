@@ -12,4 +12,6 @@
 
 - `packages/mesh/test/pegs.test.ts` (28 tests, one new): a body, a belly on a plug 10 mm deep and a strip under both, in both orders. With layout 3 the belly gets a peg to the strip; with layout 4 it gets none, the strip keeps its pegs to the body, and the belly pulled out 3 mm meets nothing.
 - A real figure in one colour, in Chrome: the check before printing found three parts that do not go in before, and two now (an open mouth, and a strip under the tail; both are being worked on). The belly is no longer one of them.
+- A turtle with 11 parts, in Chrome, with layout 3 and with layout 4: the same 15 joints with the same pegs, and the check finds nothing.
+- Chrome, `model-split` and `clean-split`: 56 of 56.
 - Not tested: slicing and printing.
