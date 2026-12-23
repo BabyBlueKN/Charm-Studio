@@ -128,6 +128,17 @@ export function withCutterRecipe(result: PlanResult, process: Settings, cutters:
   const slow = plan.objects.every((o) => recipe.has(o.id)) && { outer_wall_acceleration: each('outer_wall_acceleration', Math.min(...C.ranges.map((r) => r.acceleration))) };
   return { ...result, plan: { ...plan, objects, globalSettings: { ...plan.globalSettings, ...slow } } };
 }
+/**
+ * Section 4.1 again: "Keep the PETG ceiling at 8 mm³/s". Bambu Studio has this limit on the filament, not on a part, so
+ * everything that a file with such a cutter prints in the same PETG goes no faster either.
+ */
+export function withPetgLimit(result: PlanResult, project: Project): PlanResult {
+  if (!result.ok) return result;
+  const { filaments } = project.printing;
+  const used = result.plan.objects.filter((o) => o.recipe === 'cutter').map((o) => filaments.find((f) => f.id === project.nodes[o.id]?.filamentId) ?? filaments[0]);
+  const maxFlow = Object.fromEntries(used.flatMap((f) => (f?.type.startsWith('PETG') ? [[f.id, cutterPrintDefaults.petgFlowMm3S]] : [])));
+  return { ...result, plan: { ...result.plan, maxFlow } };
+}
 export const CUTTER_NOTE = 'It prints slowly, most of all in the last 5 mm, for a clean cutting edge. This has not been tested in print yet.';
 const CUTTER_SHARES = 'It prints slowly, for a clean cutting edge, but with the same layers as the other parts, because this plate has more than one filament. This has not been tested in print yet.';
 

@@ -41,7 +41,7 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { handPlaced } from '../state/placement';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
-import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withStandardSettings, type ExportQuality } from './exportQuality';
+import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, type ExportQuality } from './exportQuality';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -272,7 +272,7 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   if (q === 'fine' && o.strategy === printOptDefaults.strategy && p.printing.printer.modelId === cutterPrintDefaults.modelId && mp?.nozzleMm === cutterPrintDefaults.nozzleMm) {
     const process = processesFor(cat, mp.name).find((x) => x.name.startsWith(cutterPrintDefaults.process));
     const cutters = p.rootIds.filter((id) => { const n = p.nodes[id]!; return n.kind === 'cutter' && n.settings.standard !== 'legacy'; });
-    if (process) plan = withCutterRecipe(plan, process.settings, new Set(cutters), shared.map((s) => s.ids));
+    if (process) plan = withPetgLimit(withCutterRecipe(plan, process.settings, new Set(cutters), shared.map((s) => s.ids)), p);
   }
   plan = withPartSupports(plan, p);
   const handles = new Set(plateHandlesOf(p));
