@@ -10,7 +10,7 @@ import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, selectedPart, selectPart, setBase, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, selectedPart, selectPart, setBase, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, layOf, supportNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
@@ -32,6 +32,8 @@ import { colourName, connectorLine, groupWords, lighterWords } from './clean';
 import { partTints } from './apart';
 import './split.css';
 
+/** The support made with a part, as a thing of its own in the 3D view. */
+const supportId = (key: string): string => `support ${key}`;
 const two = (v: number): number => Math.round(v * 100) / 100;
 
 export function ModelSplit() {
@@ -106,6 +108,7 @@ function View() {
 
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
+  const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
   const items = useMemo(() => {
     const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), ways = waysApart(now, joined), parts = now.parts.map((p) => ({ ...p, way: ways.get(p.key)! })), part = (key: string): ModelPart => parts.find((p) => p.key === key)!;
     return [
@@ -119,23 +122,27 @@ function View() {
       ...(mine?.discs ?? []).map(({ id, shape, between, part: k, mark }) => ({ id, shape, way: part(k).way, visible: !hidden.includes(k), tint: mark ? magnetDefaults.mark.colour : jointKey(...between) === pegPick ? magnetDefaults.pickedColour : magnetDefaults.colour, loose: true, clickable: true, connector: !mark })),
       // The plug or the bars that a part got with its cut are its own faces of that cut.
       ...(seeInside ? parts.filter((p) => p.clean?.connectors.length && p.shape.cut.indices.length) : []).map((p) => ({ id: `own ${p.key}`, shape: { positions: p.shape.cut.positions, indices: p.shape.cut.indices, normals: new Float32Array(p.shape.cut.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } }, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.pegs.colour, loose: true, connector: true })),
+      // Support that is made with a part, only as it lies on the plate.
+      ...(shown ? now.parts.flatMap((p) => { const added = supportNow(useModel.getState(), p.key); return added ? [{ id: supportId(p.key), shape: added, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.plates.supportColour, loose: true }] : []; }) : []),
     ];
-  }, [now, hidden, joined, pegPick, seeInside]);
+  }, [now, hidden, joined, pegPick, seeInside, shown, lay, holds]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
-  const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), stay = useModel((s) => s.lay.stay), printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
+  const printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
   const laid = useMemo(() => {
     if (!shown) return null;
-    const plate = plateOf(catalog, printer), lays = shown.now.parts.filter((p) => !hidden.includes(p.key)).map(({ key }) => ({ id: key, ...shown.parts[key]![stay.includes(key) ? 'stands' : 'turned'] })), places = arrange(lays, plate), n = Math.max(0, ...places.map((p) => p.plate + 1)), pitch = plate.widthMm + splitterDefaults.plates.betweenMm, left = ((n - 1) * pitch) / -2;
+    const plate = plateOf(catalog, printer), lays = shown.now.parts.filter((p) => !hidden.includes(p.key)).map(({ key }) => ({ id: key, ...layOf(useModel.getState(), key)! })), places = arrange(lays, plate), n = Math.max(0, ...places.map((p) => p.plate + 1)), pitch = plate.widthMm + splitterDefaults.plates.betweenMm, left = ((n - 1) * pitch) / -2;
     return {
       plates: Array.from({ length: n }, (_, i) => ({ x: left + i * pitch, y: 0, widthMm: plate.widthMm, depthMm: plate.depthMm })),
-      parts: Object.fromEntries(places.map((o) => {
+      parts: Object.fromEntries(places.flatMap((o) => {
         const { turn: [a, b, up], move } = lays.find((l) => l.id === o.id)!, x = left + o.plate * pitch + o.x;
         // A quarter turn: what went along x goes along y.
-        return [o.id, o.quarter ? { turn: [b.map((v) => -v) as Vec3, a, up], at: [x - move[1], o.y + move[0], move[2]] } : { turn: [a, b, up], at: [x + move[0], o.y + move[1], move[2]] }] as [string, LaidOut['parts'][string]];
+        const lies: LaidOut['parts'][string] = o.quarter ? { turn: [b.map((v) => -v) as Vec3, a, up], at: [x - move[1], o.y + move[0], move[2]] } : { turn: [a, b, up], at: [x + move[0], o.y + move[1], move[2]] };
+        // Its own support lies as the part does.
+        return [[o.id, lies], [supportId(o.id), lies]];
       })),
     };
-  }, [shown, stay, printer, catalog, hidden]);
+  }, [shown, lay, holds, printer, catalog, hidden]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => view.current?.setLaid(laid), [laid]);
   const plates = laid?.plates.length ?? 0, seen = plates ? printer : null;
   useEffect(() => { if (useModel.getState().phase === 'open') view.current?.fit(true); }, [plates, seen]);

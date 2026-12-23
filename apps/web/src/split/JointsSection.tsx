@@ -9,7 +9,7 @@ import { ConnectorPictures, JoinSliders, SmallerNote } from './Connectors';
 import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
-import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, useModel, type Joined, type ModelState } from './model';
+import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, tiltNow, useModel, type Joined, type ModelState } from './model';
 import { isMagnet, type JoinKind } from './recipe';
 
 type Joint = Joined['joints'][number];
@@ -93,6 +93,8 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
   );
 }
 
+/** Whether that part lies tilted on its own support, which was made for it with its connectors. */
+const holdsItUp = (s: ReturnType<typeof useModel.getState>, key: string): boolean => { const t = s.lay.on ? tiltNow(s, key) : null; return !!t && !t.slicerToo; };
 function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: Joint; jointKey: string; magnet: JointMagnets | undefined; ready: boolean; name: (key: string) => string }) {
   const s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
   // While it is worked out again the choice shows at once.
@@ -114,7 +116,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
           {ready && !own && !j.built && !j.peg && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
           {j.smaller && made && <SmallerNote smaller={j.smaller} ask={made} />}
-          {ready && j.made?.props && <p className="hint" role="status" data-testid="joint-props">Leaning like this it needs support when it is printed.</p>}
+          {ready && j.made?.props && !holdsItUp(s, j.made.on) && <p className="hint" role="status" data-testid="joint-props">Leaning like this it needs support when it is printed.</p>}
         </>
       )}
       <details className="more-options">

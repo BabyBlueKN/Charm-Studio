@@ -472,6 +472,9 @@ function carries(necks: readonly { at: Vec3 }[], height: number, grams: number, 
   return true;
 }
 
+/** How a part looks with this side down, to set the tilted way beside another one. */
+export const shellLook = (part: Local, down: Vec3, sizes: ShellWaySizes, layerMm: number): ShellLook => look(part, facesOf(part), Uint8Array.from(part.source, (s) => Number(s === -1)), down, sizes, layerMm);
+
 /**
  * The way up of a dome with a hidden cut face, tilted by `sizes.tiltDeg` from lying on its opening, and its own support. `part.source`: -1
  * on the hidden face, as in the split worker. `keepOff`: 1 for each triangle of a pin, a hole, or anything else that no neck may touch.

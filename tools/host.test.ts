@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -24,6 +24,8 @@ beforeAll(async () => {
   writeFileSync(join(dist, 'index.html'), page);
   writeFileSync(join(dist, 'assets', 'k-1.wasm'), Buffer.alloc(4000, 1));
   writeFileSync(join(dist, 'assets', 'k-1.js.map'), '{}');
+  cpSync(new URL('../apps/web/public/icons', import.meta.url), join(dist, 'icons'), { recursive: true });
+  copyFileSync(new URL('../apps/web/public/manifest.webmanifest', import.meta.url), join(dist, 'manifest.webmanifest'));
   writeFileSync(join(dist, '.env'), 'secret');
   server = appServer(await readApp(dist)) as Server;
   await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done); });
@@ -48,6 +50,19 @@ describe('the server for the owner\'s own devices', () => {
     expect((await ask('/', { 'If-None-Match': p.headers.etag! })).code).toBe(304);
     const head = await ask('/', {}, 'HEAD');
     expect([head.code, head.body.length]).toEqual([200, 0]);
+  });
+
+  it('can be put on a Home Screen: a valid manifest, and its icons in the sizes it says', async () => {
+    const m = await ask('/manifest.webmanifest'), said = JSON.parse(m.body.toString()) as { name: string; display: string; start_url: string; scope: string; icons: { src: string; sizes: string; type: string; purpose: string }[] };
+    // The rules of the page allow it: they name no other place for a manifest than the page's own.
+    expect(m.headers).toMatchObject({ 'content-type': 'application/manifest+json', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+    expect(said).toMatchObject({ name: 'Charm Studio', display: 'standalone', start_url: '/', scope: '/' });
+    expect(said.icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(['192x192 any', '512x512 any', '512x512 maskable']);
+    for (const { src, sizes, type } of [...said.icons, { src: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }]) {
+      const icon = await ask(src);
+      expect([icon.code, icon.headers['content-type']], src).toEqual([200, type]);
+      expect(`${icon.body.readUInt32BE(16)}x${icon.body.readUInt32BE(20)}`, src).toBe(sizes);
+    }
   });
 
   it('gives nothing else: no path out of the folder, no hidden file or source map, no assistant, no writing', async () => {

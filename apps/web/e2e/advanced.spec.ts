@@ -140,7 +140,7 @@ test('draws a rectangle, dimensions it, and extrudes it with exact size', async 
   // A conflicting constraint is refused with a message, not applied.
   await clickMm(page, 21.25, 0);
   await page.getByTestId('sk-c-vertical').click();
-  await expect(page.getByTestId('sk-message')).toContainText('does not go with the sizes and rules');
+  await expect(page.getByTestId('sk-message')).toContainText('“Upright” does not go with the rules of this drawing. Nothing was changed.');
   await page.getByTestId('op-depth').fill('7.5');
   await page.getByTestId('op-depth').press('Enter');
   await page.getByTestId('sketch-save').click();

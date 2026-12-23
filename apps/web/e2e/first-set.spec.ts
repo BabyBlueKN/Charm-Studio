@@ -161,8 +161,9 @@ test.describe('on a phone', () => {
     await page.addInitScript(() => localStorage.setItem('charm-studio:last-printer', JSON.stringify({ modelId: 'N2S', modelName: 'Bambu Lab A1', bedType: 'Textured PEI Plate', nozzles: [{ diameterMm: 0.4, material: 'stainless_steel', flow: 'Standard' }] })));
     await start(page);
     await page.getByTestId('phone-shapes').getByRole('button').first().tap();
-    await page.getByTestId('phone-3d').tap();
-    await expect(page.getByTestId('phone')).toContainText('for a Bambu Lab A1 with a 0.4 mm nozzle', { timeout: 90_000 });
+    await expect(page.getByTestId('phone-next')).toBeEnabled({ timeout: 90_000 });
+    await page.getByTestId('phone-next').tap();
+    await expect(page.getByTestId('phone')).toContainText('for a Bambu Lab A1, 0.4 mm nozzle', { timeout: 90_000 });
     expect(await printer(page)).toBe('N2S 0.4 Textured PEI Plate');
     await expect(page.getByTestId('phone').locator('[data-testid^="printer"], [data-testid^="simple-nozzle"], [data-testid="export-change-printer"]')).toHaveCount(0);
   });

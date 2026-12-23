@@ -52,7 +52,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   // Opened again, what Back said is done with; it would lie over the buttons.
   useEffect(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.text !== KEPT && t.text !== KEPT_PART) })), []);
 
-  const edit = (patch: Partial<DrawWork>, pending?: Pending) => changeDrawing(slot, (h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending));
+  const edit = (patch: Partial<DrawWork>, pending?: Pending, goesOn?: boolean) => changeDrawing(slot, (h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, 0, goesOn));
   const onBusy = useCallback((busy: boolean) => useDrawings.setState({ busy }), []);
   const changed = !sameData(history.now.data, base);
 
@@ -127,7 +127,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
       <div ref={windowRef} tabIndex={-1} aria-modal="false" className="modal modal-wide simple draw" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') escape(); }}>
         <SketchCanvas
           value={sketch}
-          onChange={(s: SketchData, p) => edit({ sketch: s }, p)}
+          onChange={(s: SketchData, p, goesOn) => edit({ sketch: s }, p, goesOn)}
           pending={history.now.pending}
           onPending={(p) => (p.at.length ? changeDrawing(slot, (h) => hold(h, p)) : letGoOfLine(slot))}
           onBusy={onBusy}

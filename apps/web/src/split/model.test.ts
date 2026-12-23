@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutPlan, joinColours, leaveColour, planDrawn, plannedWays, planWhy, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutPlan, joinColours, leaveColour, planDrawn, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -234,5 +234,46 @@ describe('check before printing', () => {
     useModel.setState({ now: { parts: [part('0')], cuts: [] } });
     await tryParts();
     expect(asked).toHaveLength(1);
+  });
+});
+
+describe('a plan asked for before the rough places are found (CX-63)', () => {
+  const opened = data('0'), health = { ready: true, bodies: 1, issues: [] };
+  /** What the worker is asked for from the opening of a model to its plan. The rough places come `late`: after the plan was asked for. */
+  async function asks(late: boolean, found: () => Promise<number[][]>): Promise<string[]> {
+    const said: string[] = [];
+    let tell!: () => void;
+    const told = new Promise<void>((r) => { tell = r; });
+    useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, plan: null, problem: null, health: null, rough: null, tallMm: 10, turns: 0, info: { size: [10, 10, 10] } as never, now: { parts: [], cuts: [] }, past: [], future: [], rest: [], hidden: [], names: {}, selected: null });
+    workerForTest({
+      settle: async () => opened, check: async () => health,
+      rough: async () => { await told; return { places: [], triangles: await found(), roughMm: [] }; },
+      smooth: async (key: string, _s: unknown, _k: boolean, _a: unknown, triangles: number[]) => { said.push(`smooth ${key} ${triangles.join()}`); return { part: data(`${key}.1`), addedMm3: 0 }; },
+      plan: async (key: string) => { said.push(`plan ${key}`); return { items: [{ chosen: true, kind: 'colour', name: 'Eye', object: 'eye' }], straight: false }; },
+      forget: async () => undefined, prepare: async () => undefined,
+    } as never);
+    await resizeModel(10, 0);
+    const settled = async (): Promise<void> => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
+    if (!late) { tell(); await settled(); }
+    const planned = planParts(8, { widthMm: 200, depthMm: 200, heightMm: 200 } as never);
+    await settled();
+    if (late) { expect(said).toEqual([]); tell(); }
+    await planned;
+    expect(useModel.getState()).toMatchObject({ busy: null, problem: null });
+    return said;
+  }
+
+  beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('is the same plan as one asked for after: the rough places are made smooth first', async () => {
+    const found = async (): Promise<number[][]> => [[7, 8], [3]];
+    expect(await asks(false, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);
+    expect(await asks(true, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);
+  });
+
+  it('goes on without them when there are none, or when they could not be looked for', async () => {
+    expect(await asks(true, async () => [])).toEqual(['plan 0']);
+    expect(await asks(true, async () => { throw new Error('No room.'); })).toEqual(['plan 0']);
   });
 });

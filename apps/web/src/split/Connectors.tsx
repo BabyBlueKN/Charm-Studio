@@ -99,7 +99,8 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }:
   const [least, most] = D.hand.placeMm, ends = (k: 0 | 1): readonly [number, number] => (on ? [Math.max(least, Math.floor(on.reach[k][0])), Math.min(most, Math.ceil(on.reach[k][1]))] : [least, most]);
   const place = ([0, 1] as const).map((k): Row => ({
     key: k ? 'up' : 'right', label: k ? (level ? 'Front and back' : 'Up and down') : 'Left and right', about: k ? (level ? 'More than 0 is toward the back.' : 'More than 0 is higher.') : 'More than 0 is to the right, seen from the front.',
-    value: at[k], unit: 'mm', step: 0.5, ends: ends(k), put: (v) => ({ at: k ? [round2(ask.at[0]), v] : [v, round2(ask.at[1])] }), back: Math.abs(ask.at[k]) < 0.05 ? null : { at: k ? [round2(ask.at[0]), 0] : [0, round2(ask.at[1])] },
+    // To a tenth, and never "-0".
+    value: Math.round(10 * at[k]) / 10 || 0, unit: 'mm', step: 0.5, ends: ends(k), put: (v) => ({ at: k ? [round2(ask.at[0]), v] : [v, round2(ask.at[1])] }), back: Math.abs(ask.at[k]) < 0.05 ? null : { at: k ? [round2(ask.at[0]), 0] : [0, round2(ask.at[1])] },
   }));
   // How it leans out of the cut; which way only once it does.
   const tilt = view?.ask.tiltDeg ?? ask.tiltDeg ?? 0, slant: Row[] = [

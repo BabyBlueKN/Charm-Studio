@@ -9,6 +9,7 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
+import type { Steady, Tilted } from './holding';
 import type { LightenWorkerApi } from './lighten.worker';
 import { isMagnet, jointKey, testGapsFor, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
@@ -40,7 +41,11 @@ export interface Opened {
   unitMm: number;
 }
 /** A part as it is printed: its filament, and those of its triangles where they differ (0 for its own). Both count from 1. */
-export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array }
+export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** The brim it stands with, mm. */ brimMm?: number }
+/** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. */
+export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false; brimMm?: number }
+/** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
+export type Held = 'tilt' | 'turned' | 'stays';
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
@@ -145,6 +150,29 @@ async function aside<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>)
   } finally {
     worker.terminate();
   }
+}
+/** The worker that makes supports of our own, kept while there are parts to look at; and what it made, by the shape of the part. */
+let holder: { api: Comlink.Remote<PegWorkerApi>; stopped: Promise<null>; end(): void } | null = null;
+const heldOf = new WeakMap<TriMesh, Partial<Record<Held, Mesh>>>();
+function holderNow(): NonNullable<typeof holder> {
+  if (holder) return holder;
+  const worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'holding' });
+  let stop!: () => void, fails!: (e: Error) => void;
+  const stopped = new Promise<null>((resolve, reject) => { stop = () => resolve(null); fails = reject; }), mine = { api: Comlink.wrap<PegWorkerApi>(worker), stopped, end: (): void => { worker.terminate(); if (holder === mine) holder = null; stop(); } };
+  stopped.catch(() => undefined);
+  worker.onerror = () => { fails(new Error('A support could not be worked out, perhaps because that needs more memory than this browser gives.')); mine.end(); };
+  return (holder = mine);
+}
+const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
+/** A part as it is saved: as it lies, with what holds it. */
+function toSave({ key, lay, held }: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array } {
+  const mesh = finished ? pegged!.parts.get(key)! : part(key);
+  if (held) {
+    const made = heldOf.get(mesh)?.[held];
+    if (!made) throw new Error('The support of a part is not worked out yet. Try again.');
+    return { mesh: made, positions: made.positions };
+  }
+  return { mesh, positions: lay ? laid(mesh.positions, lay) : mesh.positions };
 }
 function dropPegs(): void {
   pegging?.end();
@@ -1414,7 +1442,7 @@ const api = {
   /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. */
   ways(keys: string[], finished: boolean): PartWay[] {
     return keys.map((key) => {
-      const mesh = (finished && pegged?.parts.get(key)) || part(key), known = waysOf.get(mesh);
+      const mesh = shapeOf(key, finished), known = waysOf.get(mesh);
       if (known) return known;
       // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
       const { now, best } = bestWayUp(mesh, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
@@ -1422,18 +1450,32 @@ const api = {
       return w;
     });
   },
+  /** A dome tilted, with its own support, or why that is not worth it (CX-58). Takes seconds, beside this worker. `usual`: what points down else. Null when it was stopped. */
+  async tilt(key: string, finished: boolean, usual: Vec3): Promise<Tilted | null> {
+    const mesh = shapeOf(key, finished), plain = part(key), { api, stopped } = holderNow(), r = await Promise.race([api.tilt(mesh, plain === mesh ? null : plain, usual), stopped]);
+    if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), tilt: r.mesh });
+    return r && r.data;
+  },
+  /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). As `tilt`. */
+  async steady(key: string, finished: boolean, stays: boolean): Promise<Steady | null> {
+    const mesh = shapeOf(key, finished), plain = part(key), [way] = api.ways([key], finished), { api: jobs, stopped } = holderNow(), r = await Promise.race([jobs.steady(mesh, plain === mesh ? null : plain, stays ? way!.stands : way!.turned, !stays), stopped]);
+    if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), [stays ? 'stays' : 'turned']: r.mesh });
+    return r && r.data;
+  },
+  /** Stops working out what holds the parts, and gives the memory back. */
+  noHolding(): void { holder?.end(); },
   /**
    * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each colour that `inks` gives for `most`,
    * counted from 1. Faces made by a cut get the part's own.
    */
-  async painted(list: { key: string; name: string; lay?: Lay }[], finished: boolean, most: number, to: number[], painted: boolean): Promise<PaintedPart[]> {
+  async painted(list: ToSave[], finished: boolean, most: number, to: number[], painted: boolean): Promise<PaintedPart[]> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) throw new Error('This file has no colours.');
     const { of } = paletteOf(placed, rgb, most), D = splitterDefaults.project;
     let largest = { area: -1, filament: 1 };
-    const out = list.map(({ key, name, lay }): PaintedPart => {
-      const mesh = finished ? pegged!.parts.get(key)! : part(key), n = mesh.indices.length / 3, paint = new Uint8Array(n), area = new Map<number, number>();
+    const out = list.map((one): PaintedPart => {
+      const { name, support, brimMm } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), area = new Map<number, number>();
       for (let t = 0; t < n; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) continue;
@@ -1449,7 +1491,7 @@ const api = {
         withoutSpecks(mesh, paint, D.leastPatchMm2);
         paint.forEach((f, t) => { if (f === filament) paint[t] = 0; });
       }
-      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), positions: lay ? laid(mesh.positions, lay) : mesh.positions.slice(), indices: mesh.indices.slice() };
+      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), positions: positions.slice(), indices: mesh.indices.slice() };
     });
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     if (pegs.length) {
@@ -1459,7 +1501,7 @@ const api = {
     return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
-  async save(list: { key: string; name: string; lay?: Lay }[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {
+  async save(list: ToSave[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     const used = new Set<string>(), freeName = (base: string): string => {
@@ -1468,9 +1510,9 @@ const api = {
       used.add(free.toLowerCase());
       return free;
     };
-    const files = list.map(({ key, name, lay }) => {
-      const mesh = finished ? pegged!.parts.get(key)! : part(key);
-      return { name: freeName(safeFileName(name, '')), bytes: writeBinaryStl([lay ? { ...mesh, positions: laid(mesh.positions, lay) } : mesh]) };
+    const files = list.map((one) => {
+      const { mesh, positions } = toSave(one, finished);
+      return { name: freeName(safeFileName(one.support === false ? `${one.name} (own support)` : one.name, '')), bytes: writeBinaryStl([{ ...mesh, positions }]) };
     });
     if (pegs.length) files.push({ name: freeName(`Pegs (${pegs.length})`), bytes: writeBinaryStl([pegsToPrint(await ready(), pegs, splitterDefaults.pegs)]) });
     const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };

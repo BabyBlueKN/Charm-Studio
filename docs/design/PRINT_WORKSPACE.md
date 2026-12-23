@@ -1,0 +1,141 @@
+# Print: from parts to a file that prints well
+
+Owner, 2026-12-23: "the prepare print feature [...] should be where I configure the print settings, custom support, select custom print settings, pick a profile (speed, accuracy, or balanced). I should be able to see how each layer is printed, inspect for any issues that might arise. And I should be able to select colors either based on my inventory or known brand colors. Basically almost like an orca slicer but custom tailored to my specs." Roadmap: W-65. Design; built are the reader of the layers (last section) and, switched off, slicing on the owner's computer (Security). No page uses either yet.
+
+**Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
+
+## What there is today
+
+| Wish | Today | Where | What it lacks |
+|---|---|---|---|
+| Speed, accuracy, balanced | Fast, Fine detail, Ultra fine detail, Shapes only for a design; one fixed profile (0.4 mm, balanced) for a split figure; five strategies under All tools | `printing/exportQuality.ts`, `splitterDefaults.project`, `printopt/strategy.ts`, `ui/OptimiseTab.tsx` | One set of names; a choice for split figures |
+| Own settings; those of an opened file | Brim, seam and smooth top by part; settings of a file, by name | `ui/PrintExtras.tsx`, `printing/fromFile.ts`, `ui/FileSettings.tsx` | A place for walls, filling and speeds |
+| Printer, nozzle, plate | Chosen in three places | `ui/SimplePrinting.tsx`, `ui/PrintingDialog.tsx`, `split/PrintSection.tsx` | One place |
+| My filaments or all brands | Both, with search and a switch | `printing/ownedFilaments.ts`, `ui/FilamentPicker.tsx`, `split/Filaments.tsx` | One list of colours for all parts of the print |
+| One after another, with a purge piece by itself | Built, checked by slicing | `printing/printOrder.ts`, `bambu3mf/src/order.ts`, `purge.ts` | Says only after saving what it costs; the piece is not seen before |
+| Tower | Placed by us, clear of the parts | `bambu3mf/src/tower.ts` | Not seen |
+| Lay for looks | Best way up counts marks on the finished skin more; a dome at 45° with its own support | `mesh/src/wayUp.ts`, `shellWay.ts` (in the app: being wired on `claude/shell-45-app`) | One button for all parts |
+| Lay for strength | "Strongest", for one part and a pull that is chosen | `ui/WayUpPanel.tsx` | Stronger filling and walls with it |
+| Custom support | None, normal or tree by part; props for a part that would fall; the support of the dome | `printing/exportQuality.ts`, `mesh/src/props.ts`, `stand.ts` | Areas that support must not touch |
+| Problems | Overhangs, bridges, starts in the air; falls over; does not fit | `printing/printCheck.ts`, `mesh/src/printability.ts`, `standing.ts`, `split/CheckPartsSection.tsx` | One list, for the whole plate, with what the slicer says |
+| Plates | Arranged by us, by colour | `catalog/src/plates.ts`, `split/plates.ts` | Moving a part from one plate to another in the splitter |
+| See each layer | **Nothing** | | All of it |
+
+So most of it exists, in five windows. The tab brings it into one place and adds the layers. Each row keeps its one piece of code: the tab shows it, the old windows become its short way, and nothing gets a second set of settings.
+
+## The page
+
+![Set up](w65/1-set-up.png)
+
+Plates on the left, the plate in the middle, choices on the right, one main button. The drawings are ours and not the app; the figures in them are made up, and were sliced and drawn from the G-code by the reader below. The support note in the second is an example.
+
+**How should it print?** Fast, Balanced, Fine. The same three for every kind of part; what they mean comes from the list above. For cookie parts Balanced is today's Fine detail, and every choice keeps the settings of [the standard](../../reference/charm-cookie-cutter/CURRENT_STANDARD.md): 100 % filling, three walls, no support.
+
+**How should the parts lie?** Each choice says for these parts what it costs: support in grams, hours, and marks on what shows.
+
+| | What it does | What it costs |
+|---|---|---|
+| **Best looking** | Marks and wide layer steps go where nobody looks; a dome is tilted and gets its own support | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
+| **Simple** | Least support, flat and firm on the plate | Layer steps where they fall |
+| **Strong** | Layers run along the pull; more walls and thinner layers where it is narrow | Asks where it is held and pulled. More filament. Never a number of kilograms |
+
+Cookie parts are left out: the standard says how they lie.
+
+**Colours.** My filaments or All brands, one row for each colour of the print. A colour that is not at home shows the nearest one that is.
+
+**Print the parts.** All together, One after another, One on each plate, each with its grams and hours before it is chosen. One after another adds the purge piece by itself, as now.
+
+![One after another](w65/3-one-after-another.png)
+
+*A bolt in place of the block?* Not at first. The piece must take a fixed amount of plastic in every layer with a change, in one closed area behind the part, or the wrong thing is printed first. A bolt is thin where the thread is, and a mix of colours, perhaps of materials, holds badly. What can work is a plain useful shape with a wide, even outline, such as a pen pot or a door wedge. That is slice 9, after a block has been printed.
+
+**Support.** Ours where we have one, Bambu Studio's, or none.
+
+**More** (closed): printer, nozzle, plate; walls, filling, brim, seam, smooth top; by part; settings of an opened file.
+
+**Show the layers** is the main button.
+
+![The layers](w65/2-layers.png)
+
+A slider goes through the print in the order it is printed. Colours show the kind of line or the filament. Above: time, filament, how much of it is thrown away, changes. Below: **Look at these**, each with what it means, "Show me", which goes to the layer and turns the view, and a button that puts it right when the app can. When a choice changes, the layers turn grey and the button says "Show the layers again". Then **Save for Bambu Studio**, the same file that was sliced.
+
+## What is known, and how well
+
+| | |
+|---|---|
+| **From the slicer** | Time and filament of a plate, number of changes, every line that is drawn, support and where it touches |
+| **Calculated by us** | Time of one layer (between the slicer's whole minutes), marks on the finished skin, falling over, overhangs before slicing, "stronger this way" |
+| **Needs a print** | Clean colours after a purge piece, and its small size; support of our own; strength; every fit. The page says "not tested" there |
+
+Sliced is not printed: nothing on this page is called ready or verified.
+
+## Security
+
+The page asks the program on the owner's computer (`tools/host.mjs`) to start another program. Built as slice 2 (2026-12-23) in `tools/slicer.ts`, `tools/slicerProject.ts` and `tools/ownerOnly.ts`; each line has its test in `tools/slicer.test.ts`. **Reviewed by an agent that did not write it and by the lead, 2026-12-23; what was found is fixed or named below. It is switched on with the page that uses it (slice 3).**
+
+- **Who:** off unless `CHARM_SLICER` and its two companions are set ([DEPLOYMENT](../DEPLOYMENT.md)); the settings of the folder for designs do not switch it on. Only the owner's sign-in, at the app's own address, from the app itself: one code for both, `ownerOnly.ts`. Never through Funnel.
+- **What:** `POST /__charm_slicer` with a project as its body, `GET …/<job>` for how far it is, `GET …/<job>/<plate>`, `POST …/<job>/stop`. Nothing in a request names a file, a program, a printer or an option. The number of a job is 128 random bits made by the host.
+- **The project is opened first,** in a thread of its own, for 60 s at most. At most 64 MB, and 400 MB of what is in it, counted while unpacking whatever size the file claims; of that, 4 MB of settings and 32 MB for each other file that is no mesh. Only the eleven names of files that our writer uses and `3D/Objects/object_<number>.model`; no paths, links, folders, doubled names or passwords. XML only with the elements and attributes that our writer writes: no declarations, comments or entities but the usual five and line breaks, at most 8 deep. Places, numbers of parts, plates and filaments must look like such, and no setting may be "nan", infinite or larger than the slicer can hold. **The slicer gets a new file made from what was read,** never the one that was sent.
+- **Settings:** only those that our own export can write (the profiles in the catalogue, `printSettings.ts`, and the names the writer adds). See the next table for those that lead out of the project.
+- **The program:** at its usual place, or a full path to `bambu-studio.exe` in the host's settings. No shell. Fixed words: `--datadir <own> --outputdir <own> --slice 0 <own>\in.3mf`. A new folder below the temporary one for each job, one for each port of the host. It gets none of the host's settings, and its search path holds Windows only.
+- **Limits:** one job and one waiting; 10 minutes; 600 MB for a plate, 3 GB in all; 4 GB of memory, looked at four times a second; then the program and all it started are stopped. The folder goes after a stop or a failure, when the page has fetched the result, when the next one starts, or after 10 minutes. What a crash left, the program too, goes at the next start; only a program that was started on that very folder is stopped, never the owner's window.
+- **Answers** are fixed words and numbers. G-code comes as `application/octet-stream` to be saved, with `nosniff`, rules that allow nothing, and `no-store`. The page reads it as numbers; texts from it (colours, names) are checked and shown as text.
+
+**Settings that make Bambu Studio start, load or send something.** Looked up among the names in version 02.09.02.65. One that is empty is left out; with anything in it, the project is refused.
+
+| | Settings |
+|---|---|
+| Starts programs | `post_process`, in any spelling, in the project, a part or a range of heights. The answer says so: `starts-programs`. Bambu Studio's command line refuses it too ("not supported under CLI", tried with a harmless script: it did not run); its window warns that such scripts run by themselves |
+| Loads files from a path | `bed_custom_texture`, `bed_custom_model`, `printhost_cafile`, `inherits`, `include` |
+| Network | `print_host`, `print_host_webui`, `host_type`, `printhost_apikey`, `_user`, `_password`, `_port`, `_path`, `_group`, `_authorization_type`, `_ssl_ignore_revoke` |
+| Pictures | `thumbnails`, `thumbnail_size`; pictures and G-code in the file, and `thumbnail_file`, `gcode_file` and the like at a plate |
+| Names used to find a file | `printer_model`, `printer_settings_id`, `default_print_profile`, `filename_format` and all others: no `\`, `..`, `:/` or `/` at the start |
+| In the parts | `source_file`, drawings (`BambuStudioShape`, `filepath`), text with fonts: elements we do not write. `p:path` only to a mesh in the file, which cannot hold further parts |
+| Profiles in the file | `process_settings_1.config` and the like: not on the list of names |
+
+Start-up code and other code for the printer goes on as it is: the slicer copies it and does not run it. It is run by the printer, if the owner prints the file.
+
+**With Bambu Studio open** (tried, with a window that had its own settings folder): slicing beside it worked, the window stayed as it was, and no file in its settings or in the owner's own was written. `--datadir` is followed; the command line wrote nothing there. That it never *reads* the owner's settings is not proven.
+
+**Not covered:** the limit on memory counts the slicer itself, not a program that it would start. The slicer is a large program that reads a file from elsewhere: wrong numbers are kept from it as far as we know them, but a mistake of its own cannot be ruled out. A program on the owner's computer can write the sign-in itself, as with the folder for designs; it could also start Bambu Studio itself.
+
+**On a phone:** the same page through the host, with the layers drawn from outside lines only. Not tried on a phone. **No Bambu Studio, or no host:** the button is not there; the page says "To see the layers, open Charm Studio on the computer that has Bambu Studio", and all else works, with our estimates marked as such.
+
+## Slices
+
+About a day each, each useful alone.
+
+| | What | Depends on |
+|---|---|---|
+| **1** | The tab: "Print" in the other three sends parts there; printer, quality, colours, order, support and Save in one place, with today's code. The old windows get a link to it | `claude/shell-45-app` merged |
+| **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, reviewed, off until slice 3** | nothing |
+| **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes | 1, 2 |
+| **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me | 3 |
+| **5** | Fast, Balanced, Fine for split figures too, and More with walls and filling | 1 |
+| **6** | Best looking, Simple, Strong for all parts at once, with what each costs | 1 |
+| **7** | The cost of each order before choosing, purge piece on the plate | 1, 3 |
+| **8** | Strong: walls and thinner layers at narrow places by height; areas that support must not touch | 5, 6 |
+| **9** | A purge piece of use | a printed block |
+
+**Done means:** a new user gets from parts to layers without help; at most about seven choices in view; the old ways give the same file as before, byte for byte; by keyboard, both themes, 1024 × 768; layers there within 15 s for a cookie set.
+
+## Proof of the layers (2026-12-23)
+
+`packages/bambu3mf/src/layers.ts` turns G-code into flat arrays; `tools/bambu/layers-check.ts` slices and measures, `tools/bambu/layers-draw.mjs` draws. A shared computer (i7-8700, Quadro P1000) that was about half busy, so times vary; few runs.
+
+| Project | Slicing, all plates | Largest plate: G-code | Lines | Layers | Reading (Node) | Our grams / slicer's |
+|---|---|---|---|---|---|---|
+| Cookie set, A1, one plate | 10.5 s | 5 MB | 147,000 | 229 | 0.2 to 0.4 s | 22.9 / 22.9 |
+| Three made-up figures, 3 colours, together | 18.5 s | 8 MB | 213,000 | 340 | 0.5 s | 123.1 / 125.6 |
+| The same, one after another | 27 s | 12 MB | 305,000 | 663 | 1.0 s | 241.2 / 245.7 |
+| A real split figure, one after another, 7 plates | 123 s | 22 MB | 636,000 | 829 | 0.9 s | 252.9 / 257.1 |
+| The same, together, 3 plates | 103 s | 49 MB | 1,431,000 | 579 | 2.2 s | 542.1 / 549.0 |
+
+- **Memory:** 24 bytes for each line, so 34 MB for the largest plate, and 32 more on the graphics card. The slicer took up to 1 GB.
+- **Drawing** in Chrome at 1400 × 900, solid lines with light and shade, turning: 636,000 in 5 ms a frame, 2,544,000 (the same plate four times) in 12 ms, the slowest tenth 18 ms. Outside lines alone are 40 % of them. So all lines of the largest plate can be drawn on this computer without a trick.
+- **Limits:** at most 12 million lines, 20,000 layers. Not measured: a computer without its own graphics card, a phone.
+- **Numbers:** the number of layers was the slicer's on all plates. Our grams are 0 to 2 % below its own, so the page shows its total and uses ours to divide it.
+- **Slicing is what takes time**: a figure on many plates needs about two minutes, and the 15 s hold for a cookie set only. So the page shows how far it is, and can be used meanwhile.
+- **Flushing is the surprise:** on the largest real plate 230 of 549 g go out of the nozzle at colour changes and into the bin.
+- **Through the host, in Chrome** (`tools/bambu/slicer-host-check.ts`): from sending to lines in the page 15.5 to 17.8 s for the cookie set, 19.7 s for the figures one after another, 15.9 s together, on a busy computer. The page was never held up for more than 0.12 s.
+- Only version 02.09.02.65 was read. A kind of line that a newer version adds is kept and named as unknown, not dropped.
