@@ -7,7 +7,7 @@ import { genericFilamentFor, presetFor, printerById, resolvePreset, settingOverr
 import type { FilamentSlot, Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
-import { writeBambu3mf, type Config, type ObjectInput, type PlateInput } from './writer';
+import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
 import { BAMBU_STUDIO_VERSION } from './version';
 import { excludedRects, placePrimeTower, sharedBed, type Rect } from './tower';
@@ -17,9 +17,9 @@ import { excludedRects, placePrimeTower, sharedBed, type Rect } from './tower';
  * (rib walls, purge volume, height); measured in its G-code for 20–26 mm tall cookie sets: 47 × 45
  * and 51 × 49 mm on the A1 (prime_tower_width 35), 44 × 43 mm on the X2D (width 60).
  */
-const TOWER_RESERVE_MM = 60;
+export const TOWER_RESERVE_MM = 60;
 const TOWER_AUTO_BRIM_MM = 8;
-const TOWER_CLEARANCE_MM = 3;
+export const TOWER_CLEARANCE_MM = 3;
 
 export { BAMBU_STUDIO_VERSION };
 
@@ -48,6 +48,10 @@ export interface BambuExportInput {
   plateOf: ReadonlyMap<string, number>;
   /** Exact-geometry export meshes of the printed parts. */
   meshes: ReadonlyMap<string, PartMesh>;
+  /** More parts of an object, in the coordinates of its mesh (purge pieces). */
+  extra?: ReadonlyMap<string, readonly PartInput[]>;
+  /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
+  inTurn?: ReadonlySet<number>;
   /** Project values that describe the fitted hotends; not print settings, so not listed as changes to a preset. */
   machineState?: Readonly<Record<string, string | readonly string[]>>;
 }
@@ -212,6 +216,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
     const slotIndex = node.filamentId ? project.printing.filaments.findIndex((f) => f.id === node.filamentId) : -1;
     const po = planById.get(id);
+    const extra = inp.extra?.get(id)?.map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } }));
     if (!po) issues.push({ severity: 'warning', message: `"${node.name}" has no print plan; it uses the project's process settings.` });
     objects.push({
       name: node.name,
@@ -220,6 +225,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       filament: slotIndex >= 0 ? slotIndex + 1 : 1,
       settings: po ? po.settings : {},
       ranges: po ? po.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, settings: r.settings })) : [],
+      ...(extra?.length && { extra }),
     });
     objectPlate.push(k);
     footprints.push({ x0: px - (x1 - x0) / 2, y0: py - (y1 - y0) / 2, x1: px + (x1 - x0) / 2, y1: py + (y1 - y0) / 2 });
@@ -229,7 +235,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
-    if (filamentsOf(on).length < 2) continue;
+    if (inp.inTurn?.has(k) || filamentsOf(on).length < 2) continue;
     const layering = (o: (typeof on)[number]) => JSON.stringify([o.settings.layer_height ?? null, o.ranges.map((r) => [r.minZ, r.settings.layer_height])]);
     const tallest = on.reduce((a, b) => (b.ranges.at(-1)?.maxZ ?? 0) > (a.ranges.at(-1)?.maxZ ?? 0) ? b : a);
     const ref = JSON.parse(layering(tallest)) as [unknown, [number, unknown][]];
@@ -249,6 +255,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     objects: objectPlate.flatMap((p, i) => (p === k ? [i] : [])),
     filamentMapMode: autoMap ? 'Auto For Flush' : 'Manual',
     filamentMaps: fil.map((f) => f.extruder),
+    ...(inp.inTurn && { printSequence: inp.inTurn.has(k) ? 'by object' as const : 'by layer' as const }),
   }));
 
   const projectSettings = projectConfig({
@@ -272,7 +279,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const towerX: string[] = [], towerY: string[] = [];
   for (let k = 0; k < plates.length; k++) {
     const pf = footprints.filter((_, i) => objectPlate[i] === k);
-    const multi = filamentsOf(objects.filter((_, i) => objectPlate[i] === k)).length > 1;
+    const multi = !inp.inTurn?.has(k) && filamentsOf(objects.filter((_, i) => objectPlate[i] === k)).length > 1;
     const def: [number, number] = bed ? [bed.x0 + (fx ?? 0.644) * (bed.x1 - bed.x0), bed.y0 + (fy ?? 0.977) * (bed.y1 - bed.y0)] : [15, 220];
     let pos: [number, number] | null = def;
     if (bed) {

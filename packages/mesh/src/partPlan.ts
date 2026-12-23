@@ -76,13 +76,17 @@ export interface PartCandidate {
   pair?: string;
   /** The pieces of one area cut in two where it turns (`wrapped`) share this. */
   whole?: number;
+  /** One of the parts the figure is made of, whatever else is: a thing of its own colour on a figure whose body stays in one piece (`oneBody`). */
+  own?: boolean;
+  /** A limb of the colour of the body: it is offered, but the plan leaves it on (`oneBody`). */
+  stays?: boolean;
 }
 
 export interface PartIdea {
   kind: 'plane' | 'limb' | 'colour';
   name: string;
-  /** `natural`: a part the figure is made of, taken whatever the estimates say (owner, 2026-12-21). */
-  why: 'size' | 'support' | 'colours' | 'natural';
+  /** `natural`: a part the figure is made of, taken whatever the estimates say (owner, 2026-12-21). `same`: it has the colour of the body and stays on it. */
+  why: 'size' | 'support' | 'colours' | 'natural' | 'same';
   plane?: Plane;
   triangles?: Uint8Array;
   /** Of an area of colour: cut flat along `plane`, as the candidate had it. */
@@ -281,8 +285,9 @@ export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[]
     for (let t = 0; t < n; t++) if (a[t] && b[t]) both += triangleArea(p, x, t);
     return of > 0 ? both / of : 0;
   };
-  candidates.forEach((c, i) => { if (c.kind === 'limb') out.add(i); });
+  candidates.forEach((c, i) => { if (c.kind === 'limb' && !c.stays) out.add(i); });
   const limbs = [...out];
+  candidates.forEach((c, i) => { if (c.own) out.add(i); });
   const order = candidates.map((_, i) => i).filter((i) => candidates[i]!.kind === 'colour').sort((a, b) => areas[b]! - areas[a]!);
   // A shell that is already given its flat cut is the shell.
   let shell: PartCandidate | null = candidates.find((c) => c.kind === 'colour' && c.flat) ?? null;
@@ -667,12 +672,13 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
       memo.set(name, out);
       return out;
     };
-    const none = total([]), all = [...pieces.map((_, k) => k), ...(across ? [ACROSS] : [])];
+    // What stays on is only judged at the end, for what taking it off would save.
+    const none = total([]), every = [...pieces.map((_, k) => k), ...(across ? [ACROSS] : [])], all = every.filter((k) => k === ACROSS || !pieces[k]!.c.stays);
     // The parts the figure is made of are in every plan; the search only adds or leaves out the others.
     const naturalOf = sizes.natural ? naturalParts(part, candidates, paint, sizes) : new Set<number>();
     const fixed = pieces.map((q, k) => (naturalOf.has(candidates.indexOf(q.c)) ? k : -1)).filter((k) => k >= 0);
     // The search leaves room for saying afterwards what each one adds: two plans each.
-    const budget = Math.max(2, sizes.mostTries - 2 * all.length - 2);
+    const budget = Math.max(2, sizes.mostTries - 2 * every.length - 2);
     // What goes in or out of the plan in one move: a candidate, or a mirrored pair of them.
     const moves: number[][] = [], paired = new Map<string, number[]>();
     for (const k of all) {
@@ -703,11 +709,11 @@ export function planCuts(engine: Engine, part: Local, plate: PlateBox, sizes: Pl
     const take = total(fromAll).cost <= total(fromNone).cost ? fromAll : fromNone, now = total(take);
     const least = Math.max(sizes.leastSavedMm3, sizes.leastSavedShare * none.cost);
     const pays = fixed.length > 0 || none.cost - now.cost > least, plan = pays ? take : [];
-    const ideas: PartIdea[] = all.map((k) => {
+    const ideas: PartIdea[] = every.map((k) => {
       // What this one adds to the rest of the plan, or would add to it.
       const m = moves.find((g) => g.includes(k)) ?? [k], chosen = plan.includes(k);
       const [a, b] = chosen ? [total(plan.filter((j) => !m.includes(j))), total(plan)] : [total(plan), total([...plan, ...m].sort((x, y) => x - y))], q = k === ACROSS ? null : pieces[k]!;
-      const why = fixed.includes(k) ? 'natural' as const : a.changes - b.changes > (sizes.supportShare * (a.support - b.support)) / sizes.changeMm3 ? 'colours' as const : 'support' as const;
+      const why = q?.c.stays ? 'same' as const : fixed.includes(k) ? 'natural' as const : a.changes - b.changes > (sizes.supportShare * (a.support - b.support)) / sizes.changeMm3 ? 'colours' as const : 'support' as const;
       const common = { chosen, why, beforeMm3: a.cost, afterMm3: b.cost, gainMm3: a.cost - b.cost, supportBeforeMm3: a.support, supportAfterMm3: b.support, changesBefore: a.changes, changesAfter: b.changes };
       return q ? { kind: q.c.kind, name: q.c.name, ...(q.c.plane && { plane: q.c.plane }), ...(q.c.flat && { flat: true }), ...(q.c.pair && { pair: q.c.pair }), triangles: q.c.triangles, ...common } : { kind: 'plane' as const, name: '', plane: across!.plane, ...common };
     });

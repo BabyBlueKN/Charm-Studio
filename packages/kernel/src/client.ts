@@ -17,6 +17,13 @@ export interface KernelSnapshot {
   timings: EvalResponse['timings'];
 }
 
+/** Solids opened from a file can hold thousands of faces: their time to be built and drawn grows with what is stored (a part of 1,174 faces, 146,000 characters, took 5 to 30 s). */
+function openedAllowanceMs(p: Project): number {
+  let chars = 0;
+  for (const n of Object.values(p.nodes)) if (n.kind === 'imported') chars += n.shape.length;
+  return Math.min(600_000, chars * 0.2);
+}
+
 interface Pending {
   project: Project;
   quality: RenderQuality;
@@ -203,7 +210,7 @@ export class KernelClient {
           const res = await this.call(
             'Geometry evaluation',
             (api) => api.evaluate({ generation, filamentColours: Object.fromEntries(project.printing.filaments.map(f => [f.id, f.hex])), nodes: project.nodes, rootIds: project.rootIds, quality, knownMeshKeys: [...this.meshes.keys()] }),
-            this.hangTimeoutMs,
+            this.hangTimeoutMs + openedAllowanceMs(project),
           );
           // A reply from a replaced worker, or after a fatal error, is never published.
           if (res.cancelled || epoch !== this.epoch || (this.status as KernelStatus) === 'error') continue;
@@ -237,7 +244,7 @@ export class KernelClient {
               // changes (undo, or any edit), which recovers without reloading the page.
               this.worker.terminate();
               this.recoverable = true;
-              this.fail(`Geometry evaluation keeps timing out for this design (over ${Math.round(this.hangTimeoutMs / 1000)} s). Undo the last change to continue.`);
+              this.fail(`Geometry evaluation keeps timing out for this design (over ${Math.round((this.hangTimeoutMs + openedAllowanceMs(project)) / 1000)} s). Undo the last change to continue.`);
               break;
             }
             this.timedOutGeneration = generation;
@@ -308,16 +315,16 @@ export class KernelClient {
   }
 
   exportMeshes(project: Project, only?: string[]): Promise<ExportMesh[]> {
-    return this.call('Mesh export', (api) => api.exportMeshes({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
+    return this.call('Mesh export', (api) => api.exportMeshes({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2 + openedAllowanceMs(project));
   }
 
   /** Binary STL, encoded in the worker. */
   exportStl(project: Project, only?: string[]): Promise<{ bytes: Uint8Array; objects: number; triangles: number }> {
-    return this.call('STL export', (api) => api.exportStl({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
+    return this.call('STL export', (api) => api.exportStl({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2 + openedAllowanceMs(project));
   }
 
   exportStep(project: Project, only?: string[]): Promise<Uint8Array> {
-    return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
+    return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2 + openedAllowanceMs(project));
   }
 
   measureSet(...args: Parameters<typeof measureSet>) {

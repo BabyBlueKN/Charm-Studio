@@ -21,6 +21,8 @@ export interface ObjectStep {
   seat?: { thickMm: number };
   /** The plug behind an eye or a mouth as chosen by hand: how wide, as a share of its outline, and how deep. Missing: as the app chooses. Came with cleanup 6. */
   plug?: PlugChoice;
+  /** Of a claw in front of a foot (2026-12-22): it comes off level, this way, and only what is above the height `at` (z in the part, mm); the foot keeps a shelf under it. Only with the automatic connector. Missing: as it faces, all of it. */
+  stand?: { way: Vec3; at: number };
   /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
    * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill`, `connector` or `seat`.
@@ -34,9 +36,9 @@ export const CLEANUP = 8;
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
 export const FOOT_CLEANUP = 5;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand'] } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -169,8 +171,8 @@ export function splitStep(part: string, object: string | string[], clean: { fill
  * The steps tried in turn for a part of a plan: filled and connected as chosen, then without a connector, then as it is cut. They are
  * steps like those of a split by hand, with the cleanup of now: without it an eye got no tapered back (found 2026-12-22).
  */
-export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number, plug?: PlugChoice): ObjectStep[] {
-  const filled = (kind: ConnectorChoice): ObjectStep => ({ ...splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false), ...(plug && kind === 'auto' && { plug }) });
+export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number, plug?: PlugChoice, stand?: ObjectStep['stand']): ObjectStep[] {
+  const filled = (kind: ConnectorChoice): ObjectStep => ({ ...splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false), ...(plug && kind === 'auto' && { plug }), ...(stand && kind === 'auto' && { stand }) });
   return [...(connector === 'none' ? [] : [filled(connector === 'seat' ? 'auto' : connector)]), filled('none'), { part, object }];
 }
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
@@ -224,6 +226,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.seat === undefined || (Number.isFinite(c.seat?.thickMm) && c.seat.thickMm >= SEAT_RANGE_MM[0] && c.seat.thickMm <= SEAT_RANGE_MM[1] && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 3))
     // A plug came with cleanup 6, and only the automatic connector makes one.
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && c.connector?.kind === 'auto' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
+    && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Math.abs(c.stand.way[2]) < 1e-6 && Number.isFinite(c.stand.at) && c.connector?.kind === 'auto' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
     && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined && c.seat === undefined)) // a deeper cut is its own way: never with these
     // A cleanup this version does not know was written by a newer one: it could not be made again the same.
     && (c.cleanup === undefined || (Number.isInteger(c.cleanup) && c.cleanup >= 1 && c.cleanup <= CLEANUP && (c.fill !== undefined || c.connector !== undefined || c.seat !== undefined)));
