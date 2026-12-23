@@ -1,6 +1,6 @@
 /** Bending lines and rounding corners (W-63, slice 6). */
 import { describe, expect, it } from 'vitest';
-import { addConstraint, addEntity, addPoint, addRectangle, bendThrough, cornerAt, dropUnused, emptySketch, entitySize, middleOf, moveLines, movePoint, removeItems, resizeShape, roundCorner, roundedCorners, setCorner, setEntitySize, sketchProfile, solveSketch, type ArcEntity, type SketchData } from '../src';
+import { addConstraint, addEntity, addPoint, addRectangle, bendThrough, cornerAt, distanceToEntity, dropUnused, emptySketch, entitySize, middleOf, moveLines, movePoint, removeItems, resizeShape, roundCorner, roundedCorners, setCorner, setEntitySize, sketchProfile, solveSketch, type ArcEntity, type SketchData } from '../src';
 
 const box = () => addRectangle(emptySketch(), 0, 0, 30, 20);
 const at = (s: SketchData, id: string) => { const p = s.points.find((q) => q.id === id)!; return [p.x, p.y] as const; };
@@ -62,6 +62,8 @@ describe('bending a line', () => {
     const sized = good(setEntitySize(bent, 'l3', 50)).sketch;
     expect(entitySize(sized, 'l3')!.mm).toBeCloseTo(50, 7);
     expect(bendThrough(sized, 'l3', [15, 29], 0.1)).toBeNull();
+    // Its corners stay: only the bend changes.
+    for (const p of ['p1', 'p2', 'p3', 'p4']) at(sized, p).forEach((v, i) => expect(v).toBeCloseTo(at(box(), p)[i]!, 7));
   });
 
   it('moving a corner next to a curve leaves the other corners and the look of the curve', () => {
@@ -167,4 +169,11 @@ it('a line or circle that was begun and left leaves no point behind', () => {
   const s = addPoint(box(), 9, 9);
   expect(dropUnused(s.sketch, [s.id])).toEqual(box());
   expect(dropUnused(box(), ['p1', 'p9'])).toEqual(box());
+});
+
+it('a curve is only where it is drawn, not on the rest of its circle', () => {
+  const s = bendThrough(box(), 'l3', [15, 26], 0.1)!.sketch, arc = s.entities.find((e) => e.id === 'l3') as ArcEntity, P = new Map(s.points.map((p) => [p.id, p])), c = P.get(arc.c)!, r = 26 - c.y;
+  expect(distanceToEntity(arc, [15, 27], P)).toBeCloseTo(1, 9);
+  expect(distanceToEntity(arc, [15, c.y - r], P)).toBeGreaterThan(20);
+  expect(distanceToEntity(arc, [31, 20], P)).toBeCloseTo(1, 9);
 });

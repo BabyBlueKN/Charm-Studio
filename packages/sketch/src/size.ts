@@ -91,6 +91,11 @@ function solveSize(s: SketchData, id: SketchId): ReturnType<typeof solveSketch> 
   const c = s.constraints.find((k) => k.id === id)!;
   const e = c.kind === 'radius' ? s.entities.find((x) => x.id === c.entity)! : null;
   const stay = c.kind === 'distance' || c.kind === 'distanceX' || c.kind === 'distanceY' ? stayingEnd(s, c.a, c.b) : e ? pointsOf(e)[0]! : null;
+  // A curve between two corners bends more or less; the corners stay when it is long enough.
+  if (e?.kind === 'arc') {
+    const r = solveSteady(s, [e.a, e.b]);
+    if (r.status === 'ok') return r;
+  }
   if (stay) {
     const r = solveSteady(s, [stay], [], 'a' in c ? joinedWith(s, c.a === stay ? c.b : c.a) : []);
     if (r.status === 'ok') return r;

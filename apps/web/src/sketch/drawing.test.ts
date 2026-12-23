@@ -123,7 +123,7 @@ describe('a drawing as the edge of a cookie', () => {
     expect(cookieShapes(emptySketch(), [])).toBeNull();
     expect(describeCookie(s, solveSketch(s), good(s))).toMatchObject({ tone: 'warn', open: false });
     const plain = box(emptySketch(), 0, 0, 40, 30);
-    expect(describeCookie(plain, solveSketch(plain), good(plain))).toEqual({ text: 'The edge is closed.', tone: 'ok', open: false });
+    expect(describeCookie(plain, solveSketch(plain), good(plain))).toEqual({ text: 'The shape is closed.', tone: 'ok', open: false });
   });
 
   it('a ready-made shape is as large as a cookie at first, and then goes to a free place inside', () => {

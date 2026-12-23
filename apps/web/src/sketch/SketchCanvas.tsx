@@ -17,6 +17,7 @@ import {
   cornerAt,
   cornerOfArc,
   DIMENSION_KINDS,
+  distanceToEntity,
   drawnShapes,
   entitySize,
   isRound,
@@ -696,6 +697,8 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       return;
     }
     if (tool !== 'select' || e.button !== 0 || dragRef.current || preview.finishing) return;
+    // The field with the size can lie in the way of the pull.
+    svgRef.current!.setPointerCapture(e.pointerId);
     const m = toMm(e), round = !e.shiftKey && corner && isAt(knob, m);
     if (round) {
       onKnob.current = true;
@@ -1172,18 +1175,6 @@ function ofCurve(s: SketchData, c: Constraint): boolean {
 
 const outlinePath = (p: readonly (readonly [number, number])[]) => p.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${-y}`).join('') + 'Z';
 
-function distanceToEntity(e: SketchEntity, m: [number, number], P: Map<string, { x: number; y: number }>): number {
-  if (e.kind === 'line') {
-    const a = P.get(e.a)!, b = P.get(e.b)!;
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((m[0] - a.x) * dx + (m[1] - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(a.x + t * dx - m[0], a.y + t * dy - m[1]);
-  }
-  const c = P.get(e.c)!;
-  const r = e.kind === 'circle' ? e.r : Math.hypot(P.get(e.a)!.x - c.x, P.get(e.a)!.y - c.y);
-  return Math.abs(Math.hypot(m[0] - c.x, m[1] - c.y) - r);
-}
-
 function gridStep(span: number): number {
   const target = span / 25;
   const steps = [0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500];
@@ -1191,13 +1182,9 @@ function gridStep(span: number): number {
 }
 
 export function fitView(s: SketchData): { cx: number; cy: number; span: number } {
-  const pts = s.points.map((p) => [p.x, p.y] as const);
-  for (const e of s.entities) {
-    if (e.kind === 'circle') {
-      const c = s.points.find((p) => p.id === e.c);
-      if (c) pts.push([c.x - e.r, c.y - e.r], [c.x + e.r, c.y + e.r]);
-    }
-  }
+  // The middle of a flat curve can lie far away from what is drawn.
+  const middles = new Set(s.entities.flatMap((e) => (e.kind === 'arc' ? [e.c] : []))), all = sketchExtent(s);
+  const pts = [...s.points.filter((p) => !middles.has(p.id)).map((p) => [p.x, p.y] as const), ...(all ? [all.min, all.max] : [])];
   if (!pts.length) return { cx: 20, cy: 10, span: 80 };
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);

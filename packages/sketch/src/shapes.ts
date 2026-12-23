@@ -87,3 +87,21 @@ export function wholeShape(s: SketchData, chosen: Iterable<SketchId>, shapes: re
   for (const d of shapes) if (d.outline.some((id) => ids.has(id))) for (const id of d.ids) ids.add(id);
   return ids;
 }
+
+/** How far a place is from what is drawn of a line, circle or curve, mm. */
+export function distanceToEntity(e: SketchEntity, m: Vec2, P: ReadonlyMap<SketchId, { x: number; y: number }>): number {
+  if (e.kind === 'line') {
+    const a = P.get(e.a)!, b = P.get(e.b)!;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((m[0] - a.x) * dx + (m[1] - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(a.x + t * dx - m[0], a.y + t * dy - m[1]);
+  }
+  const c = P.get(e.c)!;
+  if (e.kind === 'arc') {
+    // Beside the curve, on the rest of its circle, nothing is drawn.
+    const a = P.get(e.a)!, b = P.get(e.b)!, turn = (p: { x: number; y: number }) => { const t = Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(a.y - c.y, a.x - c.x); return t < 0 ? t + 2 * Math.PI : t; };
+    if (turn({ x: m[0], y: m[1] }) > (turn(b) || 2 * Math.PI)) return Math.min(Math.hypot(a.x - m[0], a.y - m[1]), Math.hypot(b.x - m[0], b.y - m[1]));
+  }
+  const r = e.kind === 'circle' ? e.r : Math.hypot(P.get(e.a)!.x - c.x, P.get(e.a)!.y - c.y);
+  return Math.abs(Math.hypot(m[0] - c.x, m[1] - c.y) - r);
+}

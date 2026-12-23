@@ -82,7 +82,7 @@ export function cookieShapes(s: SketchData, shapes: DrawnShape[]): CookieShapes 
 export function describeCookie(s: SketchData, r: SolveResult, o: CookieOutline | { problem: string }): SketchState {
   if ('problem' in o) return describeSketch(s, r);
   if (o.beside) return { text: 'The edge is closed. A line beside it is left out.', tone: 'warn', open: false };
-  return { text: o.inside.rings.length + o.inside.lines.length ? 'The edge is closed. The stamp presses what is inside.' : 'The edge is closed.', tone: 'ok', open: false };
+  return { text: o.inside.rings.length + o.inside.lines.length ? 'The edge is closed. The stamp presses what is inside.' : 'The shape is closed.', tone: 'ok', open: false };
 }
 
 /** Notes about what the stamp presses: nothing for a cutter alone. */
