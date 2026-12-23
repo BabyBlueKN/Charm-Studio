@@ -47,13 +47,12 @@ async function make(page: Page, shape: string) {
   await in3D(page);
 }
 async function in3D(page: Page) {
-  await page.getByTestId('phone-3d').tap();
-  await expect(page.getByTestId('phone-save')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+  await expect(page.getByTestId('phone-next')).toBeEnabled({ timeout: 90_000 });
 }
 /** My designs on the phone, read again. */
 async function mine(page: Page) {
-  const other = page.getByRole('button', { name: 'Choose another' });
-  if (await other.isVisible()) await other.tap();
+  await page.getByTestId('phone-menu').tap();
+  await page.getByRole('menuitem', { name: 'My designs' }).tap();
   await page.getByRole('button', { name: 'Pick a shape', exact: true }).tap();
   await page.getByRole('button', { name: 'My designs', exact: true }).tap();
   return page.getByTestId('phone-designs').getByRole('button');
@@ -87,7 +86,7 @@ test('made on the phone, opened on the computer, changed on both: nothing is los
   await expect.poll(inFolder, { timeout: 30_000 }).toEqual(['Bunny: 1 stamp, 1 cutter and 1 more']);
 
   // The phone still has the first one open, and makes it larger.
-  await phone.getByRole('button', { name: /^Back to/ }).tap();
+  await phone.getByRole('button', { name: /^Go on with/ }).tap();
   await phone.getByRole('button', { name: /Large/ }).tap();
   await in3D(phone);
   await expect.poll(inFolder, { timeout: 30_000 }).toEqual(['Bunny (from the phone): 1 stamp and 1 cutter', 'Bunny: 1 stamp, 1 cutter and 1 more']);
@@ -149,4 +148,14 @@ test('made on the phone, opened on the computer, changed on both: nothing is los
   await expect.poll(files).toHaveLength(1);
   expect(inFolder()).toEqual(['Bunny (from the phone): 1 stamp and 1 cutter']);
   expect(errors).toEqual([]);
+});
+
+test('a cookie that was only looked at on the phone stays in the folder when another shape is picked', async ({ browser }) => {
+  const phone = await device(browser, true);
+  await make(phone, 'Pumpkin');
+  await expect.poll(inFolder, { timeout: 30_000 }).toContain('Pumpkin: 1 stamp and 1 cutter');
+  await phone.getByRole('button', { name: 'Back', exact: true }).tap();
+  await make(phone, 'Snowman');
+  await expect.poll(inFolder, { timeout: 30_000 }).toContain('Snowman: 1 stamp and 1 cutter');
+  expect(inFolder()).toContain('Pumpkin: 1 stamp and 1 cutter');
 });

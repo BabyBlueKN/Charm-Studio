@@ -11,6 +11,7 @@ import { lstat, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promi
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isAbsolute, join, parse, resolve } from 'node:path';
 import { parseProject, serializeProject } from '@charm-studio/document';
+import { dataOnly, ownerOnly, ownerSettings, Refused as RefusedWith, type OwnerOnly } from './ownerOnly';
 
 export const DESIGNS_PATH = '/__charm_designs';
 const DAY = 86_400_000;
@@ -33,9 +34,7 @@ const HALF = /^n_[0-9a-z]{14}\.[0-9a-f]{16}\.tmp$/;
 export interface FolderCard { id: string; version: string; name: string; about: string; savedAt: string; picture: Record<string, unknown> | null }
 type Word = 'not-allowed' | 'not-here' | 'changed' | 'too-big' | 'full' | 'not-a-design' | 'busy' | 'failed';
 /** Said to the app: a number and one fixed word. */
-export class Refused extends Error {
-  constructor(readonly code: number, readonly word: Word) { super(word); }
-}
+export class Refused extends RefusedWith<Word> {}
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
@@ -233,31 +232,20 @@ export interface DesignSettings { folder: string; login: string; site: string }
 
 /** Null when it is off. Throws (without the values) when it is only half set, or set in a way that would not be safe. */
 export function designSettings(env: Record<string, string | undefined>): DesignSettings | null {
-  const names = ['CHARM_DESIGNS_FOLDER', 'CHARM_DESIGNS_LOGIN', 'CHARM_DESIGNS_SITE'] as const, [folder, login, site] = names.map((n) => env[n]?.trim() ?? '') as [string, string, string];
-  if (!folder && !login && !site) return null;
-  const missing = names.filter((n) => !env[n]?.trim());
-  if (missing.length) throw new Error(`${missing.join(' and ')} not set`);
-  let url: URL | null = null;
-  try { url = new URL(site); } catch { /* below */ }
-  if (!url || url.origin !== site || !(url.protocol === 'https:' || (url.protocol === 'http:' && url.hostname === '127.0.0.1'))) throw new Error('CHARM_DESIGNS_SITE must be the https address of the app, with nothing after the name');
-  if (!isAbsolute(folder)) throw new Error('CHARM_DESIGNS_FOLDER must be a full path');
-  return { folder, login: login.toLowerCase(), site };
+  const set = ownerSettings(env, 'CHARM_DESIGNS', 'CHARM_DESIGNS_FOLDER');
+  if (!set) return null;
+  if (!isAbsolute(set.main)) throw new Error('CHARM_DESIGNS_FOLDER must be a full path');
+  return { folder: set.main, login: set.login, site: set.site };
 }
 
 export interface DesignRequests {
-  /** This is the owner, at the app's own address. */
-  isOwner(req: IncomingMessage): boolean;
+  isOwner: OwnerOnly['isOwner'];
   answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<void>;
 }
 
 export async function designRequests({ folder, login, site }: DesignSettings, limits: Limits = LIMITS): Promise<DesignRequests> {
-  const store = await DesignFolder.open(folder, limits), host = new URL(site).host;
-  let minute = 0, asked = 0, uploads = 0;
-
-  const isOwner = (req: IncomingMessage) => req.headers['tailscale-funnel-request'] === undefined && String(req.headers['tailscale-user-login'] ?? '').toLowerCase() === login && req.headers.host?.toLowerCase() === host;
-
-  /** Another website can make the owner's browser ask, but not with these marks: the browser sets the first two, and the third needs a permission that is never given. */
-  const fromTheApp = ({ headers, method }: IncomingMessage) => headers['sec-fetch-site'] === 'same-origin' && headers['x-charm-designs'] === '1' && (headers.origin === site || (method === 'GET' && headers.origin === undefined));
+  const store = await DesignFolder.open(folder, limits), who = ownerOnly({ login, site }, 'x-charm-designs', limits.requestsPerMinute);
+  let uploads = 0;
 
   const body = async (req: IncomingMessage): Promise<Record<string, unknown>> => {
     if (!/^application\/json(; ?charset=utf-8)?$/i.test(req.headers['content-type'] ?? '') || req.headers['content-encoding']) throw new Refused(415, 'not-allowed');
@@ -283,10 +271,7 @@ export async function designRequests({ folder, login, site }: DesignSettings, li
   };
 
   const work = async (req: IncomingMessage, path: string): Promise<object> => {
-    if (!isOwner(req) || !fromTheApp(req)) throw new Refused(403, 'not-allowed');
-    const now = Math.floor(Date.now() / 60_000);
-    if (now !== minute) [minute, asked] = [now, 0];
-    if (++asked > limits.requestsPerMinute) throw new Refused(429, 'busy');
+    who.check(req);
     if (req.method === 'GET') return path === DESIGNS_PATH ? store.list() : store.get(path.slice(DESIGNS_PATH.length + 1));
     if (req.method !== 'POST') throw new Refused(405, 'not-allowed');
     if (path === `${DESIGNS_PATH}/save`) { const b = await body(req); return store.save(b.card, b.from, b.design); }
@@ -295,21 +280,17 @@ export async function designRequests({ folder, login, site }: DesignSettings, li
   };
 
   return {
-    isOwner,
+    isOwner: who.isOwner,
     async answer(req, res, path) {
       let code = 200, said: object;
       try {
         said = await work(req, path);
       } catch (e) {
-        code = e instanceof Refused ? e.code : 500;
-        said = { error: e instanceof Refused ? e.word : 'failed' };
+        code = e instanceof RefusedWith ? e.code : 500;
+        said = { error: e instanceof RefusedWith ? e.word : 'failed' };
       }
       if (res.destroyed) return;
-      // Data only: never shown as a page, never kept, never for another site.
-      res.writeHead(code, {
-        'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="designs.json"', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
-        'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cache-Control': 'no-store', ...(!req.complete && { Connection: 'close' }),
-      });
+      res.writeHead(code, dataOnly('application/json; charset=utf-8', 'designs.json', req));
       // A body that was refused is not read to its end.
       res.end(JSON.stringify(said), () => { if (!req.complete) req.destroy(); });
     },

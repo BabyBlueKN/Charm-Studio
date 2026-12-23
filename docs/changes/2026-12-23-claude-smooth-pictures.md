@@ -18,4 +18,5 @@
 - Pairs of upright edges closer than 0.3 mm: goat picture 131, now 0; traced SVG 108, now 4; jumpsuit 1280, now 9. Tiny pieces at the foot of the lines: 121, 117 and 1127, now 8, 14 and 9.
 - The edge moves by 0.01 mm on average and by 0.1 mm (goat) or 0.2 mm (jumpsuit) at most, where the ragged end of a line became round. The mean line width changes by less than 0.005 mm.
 - Still rough: at 40 mm, and where the small buttons of the jumpsuit leave a line no room, widened lines keep some lumps.
+- Widening lines takes longer than before: goat picture 2.1 s, now 4.0 s; jumpsuit 9.6 s, now 14.6 s; goat SVG with a minimum width of 1 mm 3.4 s, now 9.1 s. On a busy PC the jumpsuit preview came after 19 s (13 s before), over the 15 s target.
 - New tests hold made-up pictures (circle, star, slanted bar, lines 0.6 mm apart, small text, a corner cut off), the goat, the foot of single lines, and a saved design without the new foot. No print has been made.

@@ -56,7 +56,8 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   // each side, so the line art is 64.96 mm. At the default 0.5 mm minimum its outer size does not grow.
   await page.getByText('More options').click(); // "Use" and the printability fields are under More options since 1.1.1
   await expect(page.getByTestId('import-min-width')).toHaveValue('0.5');
-  await expect(page.getByTestId('import-summary')).toContainText('60.055 × 64.96 mm');
+  // Since W-64 the outer line and the footprint are one edge, so the lines reach the full 65 mm (they ended 0.02 mm inside it).
+  await expect(page.getByTestId('import-summary')).toContainText('60.0704 × 65 mm');
   // A 1 mm minimum (adjustable) makes the strokes thin, and thickening runs.
   const minW = page.getByTestId('import-min-width');
   await minW.click();
@@ -66,7 +67,7 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   await expect(page.getByTestId('import-issues')).toBeVisible();
   // The summary shows what will be added: thickening grew the outer edge past 65 mm, and says so.
   await expect(page.getByTestId('import-summary')).toContainText(/× 65\.\d*[1-9]\d* mm/);
-  await expect(page.getByTestId('import-issues')).toContainText('drawn at 60.05 × 64.96 mm');
+  await expect(page.getByTestId('import-issues')).toContainText('drawn at 60.07 × 65 mm');
   // The silhouette is not thickened: exactly 65 mm, and no line-width warnings.
   await page.getByTestId('import-use').selectOption('silhouette');
   await expect(page.getByTestId('import-summary')).toContainText('× 65 mm');

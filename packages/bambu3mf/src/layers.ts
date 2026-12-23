@@ -76,9 +76,17 @@ export const LAYER_LIMITS: LayerLimits = { lines: 12_000_000, layers: 20_000, cu
 /** One line of text in the file; Bambu Studio's longest are lists of settings and start code. */
 const LONGEST = 4 * 2 ** 20;
 const MOST_FILAMENTS = 64;
+/** No printer has a place, a length or a speed beyond this (mm). A larger number would become infinite further on, in the picture and the times. */
+const LARGEST = 1e9;
+/** Unknown kinds of line that are named; the time left that is believed, minutes. */
+const MOST_UNKNOWN = 50, LONGEST_PRINT = 1e6;
+/** What is kept of the settings and totals in the file. */
+const KEPT = new Set(['filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number']);
 
-const seconds = (t: string): number => ([['d', 86400], ['h', 3600], ['m', 60], ['s', 1]] as const).reduce((n, [u, f]) => n + Number(new RegExp(`(\\d+)${u}`).exec(t)?.[1] ?? 0) * f, 0);
-const numbers = (t: string): number[] => t.split(/[,;]/).map((v) => Number.parseFloat(v)).filter(Number.isFinite);
+const seconds = (t: string): number => ([['d', 86400], ['h', 3600], ['m', 60], ['s', 1]] as const).reduce((n, [u, f]) => n + Number(new RegExp(`(?<!\\d)(\\d{1,7})${u}`).exec(t)?.[1] ?? 0) * f, 0);
+const numbers = (t: string): number[] => t.split(/[,;]/).map((v) => Number.parseFloat(v)).filter((v) => Math.abs(v) <= LARGEST);
+/** A size of the filament that can be, or the usual one. */
+const within = (v: number | undefined, least: number, most: number, usual: number): number => (v !== undefined && v >= least && v <= most ? v : usual);
 
 /** Twice as long, with what is in it. */
 function longer<T extends Float32Array | Uint8Array | Uint16Array>(a: T): T {
@@ -162,16 +170,21 @@ export class LayerReader {
       if (t.startsWith('; EXECUTABLE_BLOCK_START')) { this.runs = true; return; }
       if (t.startsWith('; BambuStudio')) { this.head.set('made by', t.slice(2).trim()); return; }
       const m = /^; ([\w .[\]^]+?) ?[:=] (.*)$/.exec(t);
-      if (m && !this.head.has(m[1]!)) this.head.set(m[1]!, m[2]!.trim());
-      const whole = /; total estimated time: (.*)$/.exec(t);
+      if (m && KEPT.has(m[1]!) && !this.head.has(m[1]!)) this.head.set(m[1]!, m[2]!.trim());
+      const whole = t.length < 1000 && /; total estimated time: (.*)$/.exec(t);
       if (whole) this.head.set('total estimated time', whole[1]!.trim());
+      return;
+    }
+    if (this.ended) {
+      // Only the printer's own code for the end comes after this. More layers would be missing in the picture.
+      if (t.startsWith('; CHANGE_LAYER')) throw new LayersError('broken', 'The sliced file goes on after its end.');
       return;
     }
     if (t.startsWith('; LINE_WIDTH:')) this.width = this.small(t.slice(13));
     else if (t.startsWith('; FEATURE:')) {
       const name = t.slice(10).trim(), kind = KIND_OF[name];
       this.changing = name === 'Custom' || name === 'Flush';
-      if (!kind && !this.changing) this.unknown.add(name.slice(0, 60));
+      if (!kind && !this.changing && this.unknown.size < MOST_UNKNOWN) this.unknown.add(name.slice(0, 60));
       this.kind = LINE_KINDS.indexOf(kind ?? 'other');
     } else if (t.startsWith('; LAYER_HEIGHT:')) {
       this.height = this.small(t.slice(15));
@@ -179,7 +192,7 @@ export class LayerReader {
       if (l && !l.height) l.height = this.height / 1000;
     } else if (t.startsWith('; Z_HEIGHT:')) {
       const l = this.found.at(-1), z = Number(t.slice(11));
-      if (l && Number.isFinite(z)) l.z = z;
+      if (l && Math.abs(z) <= LARGEST) l.z = z;
     } else if (t.startsWith('; CHANGE_LAYER')) {
       if (this.found.length >= this.limits.layers) throw new LayersError('too-large', 'This print has too many layers to show.');
       this.found.push({ z: 0, height: 0, from: this.n, to: this.n, at: this.clock, e: new Float64Array(MOST_FILAMENTS), flushed: new Float64Array(MOST_FILAMENTS), changes: 0 });
@@ -222,7 +235,8 @@ export class LayerReader {
     if (b[from + 1] === 56 && (b[from + 2] === 50 || b[from + 2] === 51) && !(b[from + 3]! >= 48 && b[from + 3]! <= 57)) this.relativeE = b[from + 2] === 51;
     else if (b[from + 1] === 55 && b[from + 2] === 51 && b[from + 3] === 32) {
       const left = / R(\d+)/.exec(this.text.decode(b.subarray(from, to)))?.[1];
-      if (left !== undefined) this.said.push([this.clock, Number(left)]);
+      // Only when less is left than before: the others say nothing new.
+      if (left !== undefined && Number(left) < (this.said.at(-1)?.[1] ?? LONGEST_PRINT)) this.said.push([this.clock, Number(left)]);
     }
   }
 
@@ -240,6 +254,7 @@ export class LayerReader {
       for (; i < to && b[i]! >= 48 && b[i]! <= 57; i++, digits++) v = v * 10 + b[i]! - 48;
       if (b[i] === 46 && i < to) for (let f = 0.1, j = i + 1; ; j++, f /= 10, digits++) { if (j >= to || b[j]! < 48 || b[j]! > 57) { i = j; break; } v += (b[j]! - 48) * f; }
       if (!digits) continue;
+      if (v > LARGEST) throw new LayersError('broken', 'There is a number in the sliced file that cannot be.');
       this.word[k] = sign * v;
       this.has |= 1 << k;
     }
@@ -262,7 +277,7 @@ export class LayerReader {
       if (has & 8) this.e = w[3]!;
       return;
     }
-    if (has & 16) this.speed = w[4]! / 60;
+    if (has & 16) this.speed = w[4]! < 0.001 ? 0 : w[4]! / 60;
     const x = has & 1 ? w[0]! + (this.relative ? this.x : 0) : this.x, y = has & 2 ? w[1]! + (this.relative ? this.y : 0) : this.y, z = has & 4 ? w[2]! + (this.relative ? this.z : 0) : this.z;
     let e = 0;
     if (has & 8) {
@@ -333,14 +348,14 @@ export class LayerReader {
     const colours = has('filament_colour').split(';'), types = has('filament_type').split(';'), densities = numbers(has('filament_density')), wide = numbers(has('filament_diameter'));
     let count = Math.min(MOST_FILAMENTS, colours.length);
     for (let i = 0; i < n; i++) if (this.filamentOf[i]! >= count) count = this.filamentOf[i]! + 1;
-    const perMm = Array.from({ length: count }, (_, f) => ((Math.PI * ((wide[f] ?? wide[0] ?? 1.75) / 2) ** 2) / 1000) * (densities[f] ?? densities[0] ?? 1.24));
+    const heavy = (f: number) => within(densities[f] ?? densities[0], 0.01, 30, 1.24), perMm = Array.from({ length: count }, (_, f) => ((Math.PI * (within(wide[f] ?? wide[0], 0.5, 5, 1.75) / 2) ** 2) / 1000) * heavy(f));
     const gramsOf = (e: Float64Array): number[] => perMm.map((g, f) => Math.max(0, e[f]! * g));
     const layers = found.slice(0, last).map((l, k): SlicedLayer => ({ z: l.z, heightMm: l.height, from: l.from, to: l.to, seconds: Math.max(0, time(found[k + 1]?.at ?? this.clock) - time(l.at)), grams: gramsOf(l.e), flushedGrams: gramsOf(l.flushed).reduce((s, g) => s + g, 0), changes: l.changes }));
     const hex = (c: string | undefined): string => (/^#[0-9a-f]{6}/i.exec(c?.trim() ?? '')?.[0] ?? '#808080').toUpperCase();
     return {
       layers, count: n, xy: this.xy.slice(0, 4 * n), kind: this.kindOf.slice(0, n), filament: this.filamentOf.slice(0, n), part: this.partOf.slice(0, n), width: this.widthOf.slice(0, n), height: this.heightOf.slice(0, n),
-      parts: [...this.parts.keys()], filaments: perMm.map((_, f) => ({ type: (types[f] ?? '').trim().slice(0, 40), colour: hex(colours[f]), gramsPerCm3: densities[f] ?? densities[0] ?? 1.24, grams: layers.reduce((s, l) => s + l.grams[f]!, 0) })),
-      seconds: total, readySeconds: time(found[0]!.at), slicerGrams: numbers(has('total filament weight [g]')).reduce((s, v) => s + v, 0), slicerLayers: Number(has('total layer number')) || 0, unknown: [...this.unknown], madeBy: has('made by').slice(0, 60),
+      parts: [...this.parts.keys()], filaments: perMm.map((_, f) => ({ type: (types[f] ?? '').trim().slice(0, 40), colour: hex(colours[f]), gramsPerCm3: heavy(f), grams: layers.reduce((s, l) => s + l.grams[f]!, 0) })),
+      seconds: total, readySeconds: time(found[0]!.at), slicerGrams: numbers(has('total filament weight [g]')).reduce((s, v) => s + v, 0), slicerLayers: numbers(has('total layer number'))[0] ?? 0, unknown: [...this.unknown], madeBy: has('made by').slice(0, 60),
     };
   }
 

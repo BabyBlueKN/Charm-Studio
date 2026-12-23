@@ -7,7 +7,7 @@ import { PictureActions, PieceSliders, SLIDERS_ABOVE } from './PieceSliders';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
 import { cutPieceOfSet, worldMatrix, type StampNode, onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
-import { Viewport, everythingDetail, finishFromFilament, type ViewItem, type PickHit } from '@charm-studio/render';
+import { Viewport, everythingDetail, finishFromFilament, type DetailFlags, type ViewItem, type PickHit } from '@charm-studio/render';
 import { DetailPanel } from './DetailPanel';
 import { useLengths } from '../state/units';
 import { docStore, useApp, viewportRef } from '../state/app';
@@ -110,7 +110,10 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
   return anchor && <PieceSliders stamp={stamp} ids={ids} x={anchor[0]} y={anchor[1]} />;
 }
 
-export function ViewportPanel() {
+/** What a page shows of the design where the view is only for looking (the phone page, W-27). */
+export interface ViewOnly { parts: ReadonlySet<string>; cookies: boolean; detail: DetailFlags }
+
+export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const L = useLengths();
   /** The view exists: children connect to it only then, since their effects run before this one's. */
   const [ready, setReady] = useState(false);
@@ -154,7 +157,8 @@ export function ViewportPanel() {
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
   const side = useApp((s) => s.side);
   // The 3D Splitter is about cutting parts; a cookie on the plate would be in the way.
-  useCookiePreview(useCookieOnHover() || splitter);
+  const cookieOnHover = useCookieOnHover();
+  useCookiePreview(only ? !only.cookies : cookieOnHover || splitter, !!only);
 
   useEffect(() => {
     const vp = new Viewport(host.current!);
@@ -238,8 +242,8 @@ export function ViewportPanel() {
 
   // Detail level; holding V shows everything for a moment.
   useEffect(() => {
-    viewportRef.current?.setDetail(detailPeek ? everythingDetail() : detail);
-  }, [detail, detailPeek]);
+    viewportRef.current?.setDetail(detailPeek ? everythingDetail() : only?.detail ?? detail);
+  }, [detail, detailPeek, only]);
 
   // Dimensions of the selection from the exact kernel bounds, as the status bar measures them, and
   // only while those bounds describe the current document (never stale or display-mesh sizes).
@@ -320,7 +324,7 @@ export function ViewportPanel() {
     const shown = onSide(project, side).nodes;
     for (const id of project.rootIds) {
       const n = project.nodes[id];
-      if (!n || !shown[id]!.visible) continue;
+      if (!n || !shown[id]!.visible || (only && !only.parts.has(id))) continue;
       const r = results.get(id);
       let key = r?.meshKey ?? undefined;
       if (!key || !meshes.has(key)) key = shownMeshKey.get(id);
@@ -348,7 +352,7 @@ export function ViewportPanel() {
       });
     }
     vp.setItems(items);
-  }, [project, results, meshes, selection, side, preview, catalog]);
+  }, [project, results, meshes, selection, side, preview, catalog, only]);
 
   // Plates: size from the printer, one per project plate, with excluded zones.
   useEffect(() => {
