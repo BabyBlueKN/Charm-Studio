@@ -7,6 +7,7 @@
 import { studioDefaults } from '@charm-studio/defaults';
 import index from '../library/index.json';
 import type { XY } from './artworkFrame';
+import { shapeSvg } from './shapeLibrary';
 
 export interface LibraryShape { id: string; name: string; group: string; tags: string[]; widthMm: number; heightMm: number }
 export interface LibraryGroup { id: string; name: string }
@@ -21,6 +22,10 @@ export const featuredShapes: readonly LibraryShape[] = [
 ];
 /** Drag data for a library shape: its id. */
 export const ART_LIBRARY_MIME = 'application/x-charm-studio-library';
+
+/** The id under which one of My shapes is dragged, carried and put on a stamp, just like a ready-made one. */
+const MINE = 'my:';
+export const mineId = (id: string): string => MINE + id;
 
 export const libraryShape = (id: string): LibraryShape | undefined => libraryShapes.find((s) => s.id === id);
 export const libraryUrl = (id: string): string => `${import.meta.env.BASE_URL}library/${encodeURIComponent(id)}.svg`;
@@ -38,6 +43,10 @@ export function findShapes(query: string, group: string | null): LibraryShape[] 
 
 /** The shape as an SVG file, as if the user had picked it from disk. */
 export async function libraryFile(id: string): Promise<File> {
+  if (id.startsWith(MINE)) {
+    const { name, svg } = await shapeSvg(id.slice(MINE.length));
+    return new File([svg], `${name}.svg`, { type: 'image/svg+xml' });
+  }
   const s = libraryShape(id);
   if (!s) throw new Error('That shape is not in the library any more. Choose another one.');
   const r = await fetch(libraryUrl(id));
@@ -68,8 +77,9 @@ export async function loadLoops(id: string): Promise<XY[][]> {
   const have = loopCache.get(id);
   if (have) return have;
   try {
-    const r = await fetch(libraryUrl(id));
-    const loops = r.ok ? libraryLoops(await r.text()) : [];
+    const mine = id.startsWith(MINE);
+    const r = mine ? null : await fetch(libraryUrl(id));
+    const loops = mine ? libraryLoops((await shapeSvg(id.slice(MINE.length))).svg) : r?.ok ? libraryLoops(await r.text()) : [];
     if (loops.length) loopCache.set(id, loops);
     return loops;
   } catch {

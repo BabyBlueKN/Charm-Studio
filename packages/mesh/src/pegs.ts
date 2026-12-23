@@ -71,9 +71,11 @@ export interface PegOverride { mode?: 'off' | 'on'; shape?: PegShape; widthMm?: 
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
  * face (`PegSizes.big`), a joint in a ring pegged where the parts meet in a large face (`heldMm2`), and a part that slides off all its
  * pegs one way counts as coming apart. 3 (2026-12-22, CX-41): where two parts lie apart in a flat
- * floor (cut along a loop), pegs stand square to it (`FLOORED`), seen from the smaller of the two, whatever their order. 1: none of these, the pegs of before.
+ * floor (cut along a loop), pegs stand square to it (`FLOORED`), seen from the smaller of the two, whatever their order. 4 (2026-12-22):
+ * a part on its own plug or in its own seat is held by it, so it gets no loose peg to a third part that is joined to the same one: that
+ * peg would go in another way than the plug, and lock both. 1: none of these, the pegs of before.
  */
-export const PEG_LAYOUT = 3;
+export const PEG_LAYOUT = 4;
 /** `layout`: as `PEG_LAYOUT`, the newest when missing. */
 export interface PegOptions { shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number }
 /**
@@ -179,6 +181,13 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
   // Across the room a cut left between a piece and its recess, the faces still count as one joint.
   const touchMm = newer ? Math.max(sizes.gapMm, sizes.endGapMm) + ACROSS_MM : TOUCH_MM;
   const { contacts, tree } = contactsOf(parts, touchMm, layout >= 3);
+  // One that sits in the other by its own shape, as a plug does: see `WALLED`.
+  const walled = ({ faces, area }: Contact): boolean => faces.reduce((s, f) => s + f.walls, 0) > WALLED * area;
+  // Those that sit so are held first, and what they have in common with a third part is looked at last (layout 4).
+  const sits = new Set<number>();
+  if (layout >= 4) for (const c of contacts) if (walled(c)) sits.add(volumeOf(parts[c.parts[0]]!) < volumeOf(parts[c.parts[1]]!) ? c.parts[0] : c.parts[1]);
+  const rank = (c: Contact): number => (walled(c) ? 0 : c.parts.some((i) => sits.has(i)) ? 2 : 1);
+  const order = layout >= 4 ? contacts.map((c) => ({ c, r: rank(c) })).sort((a, b) => a.r - b.r).map(({ c }) => c) : contacts;
 
   return withSolids((own) => {
     const ready = new Map<number, ReturnType<typeof prepare>>();
@@ -193,13 +202,19 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       return v;
     };
     const holes = parts.map((): { peg: Peg; solid: Manifold }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i);
-    const joints = contacts.map((contact): PegJoint => {
+    const join = (a: number, b: number): void => { const from = group[b]!, to = group[a]!; group.forEach((g, i) => { if (g === from) group[i] = to; }); };
+    const done = new Map(order.map((contact): [Contact, PegJoint] => [contact, ((): PegJoint => {
       const { parts: [a, b], faces, area } = contact, top = faces[0]!, joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on';
       if (over?.mode === 'off') return { ...joint, why: 'off' };
       // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
       const main = layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top;
-      if (!forced && (seated.includes(a) || seated.includes(b) || faces.reduce((s, f) => s + f.walls, 0) > WALLED * area)) return { ...joint, why: 'seated' };
+      if (!forced && (seated.includes(a) || seated.includes(b) || walled(contact))) {
+        if (layout >= 4 && walled(contact)) join(a, b);
+        return { ...joint, why: 'seated' };
+      }
+      // A part on its own plug, and a third part joined to the same one: they are held already, however large the face between them.
+      if (!forced && group[a] === group[b] && (sits.has(a) || sits.has(b))) return { ...joint, why: 'held' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && group[a] === group[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
@@ -242,10 +257,9 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       const first = joint.pegs[0]!, smaller = { ...(want.widthMm !== undefined && first.widthMm < want.widthMm - 1e-6 && { widthMm: want.widthMm }), ...(want.depthMm !== undefined && (first.lengthMm - (first.apartMm ?? 0)) / 2 < want.depthMm - 1e-6 && { depthMm: want.depthMm }) };
       if (Object.keys(smaller).length) joint.smaller = smaller;
       placed.push({ contact, way: main.way, pegs: joint.pegs });
-      const from = group[b]!, to = group[a]!;
-      group.forEach((g, i) => { if (g === from) group[i] = to; });
+      join(a, b);
       return joint;
-    });
+    })()])), joints = contacts.map((c) => done.get(c)!);
     const out = parts.map((p, i): Local => {
       if (!holes[i]!.length) return p;
       const { bodies: list, originalId } = bodies(i), tool = own(engine.Manifold.union(holes[i]!.map((h) => h.solid)));
