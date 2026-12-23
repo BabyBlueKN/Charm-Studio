@@ -3,7 +3,7 @@
  * cuts made them, so pegs can be switched on and off at any time without touching the cuts.
  */
 import type { Manifold } from 'manifold-3d';
-import { pinsIn, pinSolids, taperIn, type Pin, type PinSizes, type Taper, type TaperSizes } from './builtIn';
+import { pinsIn, pinSolids, taperIn, type Pin, type PinSizes, type Taper, type TaperShape, type TaperSizes } from './builtIn';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
@@ -76,9 +76,9 @@ export const PEG_SHAPES: readonly PegShape[] = ['square', 'round', 'hex', 'd'];
  * What the user chose for one joint, by hand. `mode`: 'off' for no peg here, 'on' for a peg also where none is needed (the parts are held
  * by others already, or one sits in a tapered seat). `widthMm` and `depthMm` (into each part) are kept when they fit; else the largest that
  * fits, and the joint says what could not be had. 'pin': round pins that are part of part `on`, with holes in the other; 'taper': the outline
- * of the cut, narrower and leaning in, on part `on` (missing: the larger part, so that the smaller one lies flat on its cut face).
+ * of the cut, narrower and leaning in, on part `on` (missing: the larger part, so that the smaller one lies flat on its cut face), with the numbers in `taper`.
  */
-export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number }
+export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number; taper?: Partial<TaperShape> }
 /** `shape`: for every peg not chosen by hand. `joints`: the choices by hand, by the two parts of a joint. */
 /**
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
@@ -93,17 +93,16 @@ export const PEG_LAYOUT = 5;
 /**
  * `layout`: as `PEG_LAYOUT`, the newest when missing. `held`: pairs of parts that something else than a peg holds, as magnets do. A small
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
- * need something: missing is a peg. `pinned`: the part that pins stick out of where two parts are best joined by pins (a shell on its
- * body): they are looked for first there, and a peg when there is no room for any.
+ * need something: missing is a peg.
  */
-export interface PegOptions { kind?: 'peg' | 'pin' | 'taper'; pinned?: (a: number, b: number) => number | undefined;  shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[] }
+export interface PegOptions { kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[] }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
  */
 export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off';
 /** `smaller`: the width or depth asked for by hand that did not fit, so the pegs are smaller. */
-export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ pins?: Pin[]; taper?: Taper; why: NoPeg | null; smaller?: { widthMm?: number; depthMm?: number } }
+export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ pins?: Pin[]; taper?: Taper; why: NoPeg | null; smaller?: { widthMm?: number; depthMm?: number; coverShare?: number } }
 
 /** Faces of two parts this close together were one face of the cut. */
 const TOUCH_MM = 0.01;
@@ -244,10 +243,13 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
         for (const p of pins) { const { add, hole } = pinSolids(engine, own, p, pin, room); put(add, hole, p.at, p.way, p.widthMm, p.apartMm + p.lengthMm); }
         return { way: out(pins[0]!.way), pins };
       }
-      const t = kind === 'taper' && taper && main.flat > 0.98 ? taperIn(engine, own, room, on, taper, (i) => bodies(i).bodies.map((q) => q.solid()), { at: main.centre, way: main.way, areaMm2: main.area }, hand.depthMm !== undefined ? { lengthMm: hand.depthMm } : {}) : null;
+      // The level part of the face, as seen from the first part, and how far the other lies from it: the floor behind a cut along a line lies apart.
+      const level = main.spots.filter((q) => dot(q.normal, main.way) > 0.999), areaMm2 = level.reduce((s, q) => s + q.area, 0), first = level.reduce<Spot | undefined>((m, q) => (!m || q.area > m.area ? q : m), undefined);
+      const apartMm = first ? Math.max(0, across(tree(pair[1]), first.at, main.way, touchMm)) : 0;
+      const t = kind === 'taper' && taper && first && areaMm2 > 0.2 * main.area ? taperIn(engine, own, room, on, taper, (i) => bodies(i).bodies.map((q) => q.solid()), { at: first.at, way: main.way, areaMm2, apartMm }, hand.taper) : null;
       if (!t) return null;
       const { add, hole, ...made } = t;
-      put(add, hole, main.centre, out(main.way), 2 * Math.sqrt(main.area / Math.PI), t.lengthMm);
+      put(add, hole, main.centre, out(main.way), 2 * Math.sqrt(t.areaMm2 / Math.PI), t.shape.heightMm);
       return { way: main.way, taper: made };
     };
     const done = new Map(order.map((contact): [Contact, PegJoint] => [contact, ((): PegJoint => {
@@ -265,26 +267,19 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
       if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
-      const auto = layout >= 5 && !over ? options.pinned?.(a, b) : undefined, kind = layout < 5 ? 'peg' : over?.mode === 'pin' || over?.mode === 'taper' ? over.mode : over ? 'peg' : options.kind ?? (auto !== undefined ? 'pin' : 'peg');
-      // Cut along a line, one narrows to a flat floor in a hollow of the other: that is a taper already.
-      if (kind === 'taper' && floored(contact)) {
-        placed.push({ contact, way: main.way, pegs: [] });
-        join(a, b);
-        return { ...joint, why: 'seated' };
-      }
+      const kind = layout < 5 ? 'peg' : over?.mode === 'pin' || over?.mode === 'taper' ? over.mode : over ? 'peg' : options.kind ?? 'peg';
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
       if (!comesApart(mine, [...placed, { contact, way: main.way, pegs: [] }], contacts, newer)) return { ...joint, why: group[a] === group[b] && !forced ? 'held' : 'lock' };
       if (kind !== 'peg') {
-        const made = builtIn(contact, main, kind, over?.on ?? auto ?? (volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b), over ?? {});
+        const made = builtIn(contact, main, kind, over?.on ?? (volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b), over ?? {});
         if (made) {
           placed.push({ contact, way: made.way, pegs: [] });
           join(a, b);
-          const { widthMm, depthMm } = over ?? {}, got = made.pins?.[0], long = (got ?? made.taper!).lengthMm;
-          const smaller = { ...(widthMm !== undefined && got && got.widthMm < widthMm - 1e-6 && { widthMm }), ...(depthMm !== undefined && long < depthMm - 1e-6 && { depthMm }) };
+          const { widthMm, depthMm, taper: asked } = over ?? {}, got = made.pins?.[0], t = made.taper?.shape;
+          const smaller = { ...(widthMm !== undefined && got && got.widthMm < widthMm - 1e-6 && { widthMm }), ...(depthMm !== undefined && got && got.lengthMm < depthMm - 1e-6 && { depthMm }), ...(t && asked?.heightMm !== undefined && t.heightMm < asked.heightMm - 1e-6 && { depthMm: asked.heightMm }), ...(t && asked?.coverShare !== undefined && t.coverShare < asked.coverShare - 1e-6 && { coverShare: asked.coverShare }) };
           return { ...joint, ...(made.pins && { pins: made.pins }), ...(made.taper && { taper: made.taper }), ...(Object.keys(smaller).length && { smaller }) };
         }
-        // A pin nobody asked for gives way to a peg.
-        if (over || options.kind) return { ...joint, why: 'no-room' };
+        return { ...joint, why: 'no-room' };
       }
       const want: Want = { shape: over?.shape ?? options.shape ?? 'square', ...(over?.widthMm !== undefined && { widthMm: over.widthMm }), ...(over?.depthMm !== undefined && { depthMm: over.depthMm }) };
       const fits = (peg: Peg, floor?: Vec3): boolean => {

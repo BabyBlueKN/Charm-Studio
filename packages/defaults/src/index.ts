@@ -133,8 +133,11 @@ export const splitterDefaults = {
      * room round them is that of the pegs (`gapMm`). `wallMm`: more than round a peg, so that no pin comes near the skin. NOT TESTED in print.
      */
     pin: { widthsMm: [6, 5, 4, 3] as readonly number[], longMm: [6, 5, 4, 3] as readonly number[], tipMm: 1, rootMm: 1, wallMm: 2, spareMm: 4, apart: 2.5, offLine: 2, flatMm: 0.2, nearMm: 0.45 },
-    /** A taper on a flat cut: the outline of the cut, `insetsMm` narrower on every side, leaning in by `leanDeg`. NOT TESTED in print. */
-    taper: { insetsMm: [1.5, 2.5, 4, 6] as readonly number[], deepMm: [4, 3, 2] as readonly number[], leanDeg: 10, wallMm: 1.2, leastMm2: 12 },
+    /**
+     * A taper on a flat face of parts that are cut already: the outline of the cut, narrower and leaning in. The same numbers to begin with as
+     * `loopPlug`, which makes one together with the cut (a test keeps them equal). What does not fit is made `less` wide and high. NOT TESTED in print.
+     */
+    taper: { heightMm: 4, taperDeg: 8, coverShare: 0.45, less: [1, 0.75, 0.5] as readonly number[], wallMm: 1.2, roundMm: 1, leastMm: 3 },
     /**
      * Pegs chosen by hand, joint by joint (owner, 2026-12-21: "manual control similar to KitCut to resize the peg or choose different
      * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the

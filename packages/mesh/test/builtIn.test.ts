@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, wayOf, type Engine, type PegOptions, type PegOverride, type TriMesh } from '../src';
+import { checkMesh, connect, cutAtPlane, loadEngine, pegMesh, pegParts, taperShow, wayOf, type Engine, type PegOptions, type PegOverride, type TriMesh } from '../src';
 import type { Local } from '../src/cut';
 
 /** The simple connectors (CX-57): a plain square peg, round pins that are part of one of the two, and a taper. */
@@ -53,7 +53,7 @@ describe('plain pegs', () => {
 });
 
 describe('round pins', () => {
-  const shell = (): PegOptions => ({ pinned: () => 1 });
+  const shell = (): PegOptions => ({ joints: () => ({ mode: 'pin', on: 1 }) });
   it('stand on one part and go into holes in the other, with room all round and in one direction', () => {
     const parts = box(60, 24), { joint, parts: out } = make(parts, shell()), pins = joint.pins!;
     expect(joint.pegs).toHaveLength(0);
@@ -102,9 +102,7 @@ describe('round pins', () => {
   it('take the width and length chosen by hand, and any choice for all joints', () => {
     expect(one(box(60, 24), { mode: 'pin', widthMm: 4, depthMm: 3 }).joint.pins![0]).toMatchObject({ widthMm: 4, lengthMm: 3 });
     expect(make(box(60, 24), { kind: 'pin' }).joint.pins).toHaveLength(2);
-    // A choice by hand goes before what is done for a shell, and models kept before have no pins.
-    expect(make(box(60, 24), { ...shell(), joints: () => ({ mode: 'on' }) }).joint.pegs).toHaveLength(1);
-    expect(make(box(60, 24), { ...shell(), layout: 4 }).joint.pins).toBeUndefined();
+    expect(make(box(60, 24), { kind: 'pin', joints: () => ({ mode: 'on' }) }).joint.pegs).toHaveLength(1);
   });
 });
 
@@ -114,11 +112,36 @@ describe('a taper', () => {
     expect(t).toMatchObject({ on: 1, into: 0 });
     expect(t.way[2]).toBeCloseTo(-1, 5);
     out.forEach((p) => expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 }));
-    expect(Math.min(...zs(out[1]!))).toBeCloseTo(2 - t.lengthMm, 3);
+    expect(Math.min(...zs(out[1]!))).toBeCloseTo(2 - t.shape.heightMm, 3);
     const at = (z: number): number => solidOf(out[1]!).slice(z).area();
-    expect(at(1.8)).toBeGreaterThan(0.6 * 40 * 24);
-    expect(at(2.2 - t.lengthMm)).toBeLessThan(at(1.8));
+    expect(at(1.8)).toBeCloseTo(0.45 * 40 * 24, -1);
+    expect(at(2.2 - t.shape.heightMm)).toBeLessThan(at(1.8));
     expect(overlap(out[0]!, out[1]!)).toBeLessThan(1e-3);
     expect(solidOf(parts[0]!).subtract(solidOf(out[0]!)).minGap(skin(40, 24, 40), 3)).toBeGreaterThan(sizes.taper.wallMm - 0.1);
+  });
+  it('follows its four numbers, makes what does not fit smaller and says so, and is shown as it is made', () => {
+    const { loopPlug } = splitterDefaults, { taper } = sizes;
+    expect(taper).toMatchObject({ heightMm: loopPlug.heightMm, taperDeg: loopPlug.taperDeg, coverShare: loopPlug.coverShare });
+    expect(sizes.gapMm).toBe(loopPlug.gapMm);
+    const shape = { heightMm: 7, taperDeg: 3, coverShare: 0.6, gapMm: 0.3 }, { joint, parts: out } = one(box(40, 24), { mode: 'taper', on: 1, taper: shape }), t = joint.taper!;
+    expect(t.shape).toEqual(shape);
+    expect(joint.smaller).toBeUndefined();
+    const upper = solidOf(out[1]!), side = upper.trimByPlane([0, 0, -1], -1.5).minGap(solidOf(out[0]!), 2);
+    expect(side).toBeGreaterThan(0.27);
+    expect(side).toBeLessThan(0.32);
+    const show = taperShow(engine, t.face, t.shape, taper, t.apartMm, sizes.endGapMm)!;
+    // The plug that is shown is the one that was made.
+    expect(solidOf(show.plug).subtract(upper).volume()).toBeLessThan(1e-2);
+    expect(solidOf(show.face).volume() / 0.02).toBeCloseTo(40 * 24, 0);
+    const tall = one(box(40, 24), { mode: 'taper', on: 1, taper: { heightMm: 25 } }).joint;
+    expect(tall.taper!.shape.heightMm).toBeLessThan(22 - taper.wallMm);
+    expect(tall.smaller).toEqual({ depthMm: 25 });
+  });
+  it('is made on the floor of a cut along a line, across the room there', () => {
+    const [lower, upper] = box(40, 24), lifted = { ...upper!, positions: upper!.positions.map((v, i) => (i % 3 === 2 ? v + 0.3 : v)) } as Local;
+    const { joint, parts: out } = one([lower!, lifted], { mode: 'taper', on: 1 }), t = joint.taper!;
+    expect(t.apartMm).toBeCloseTo(0.3, 3);
+    expect(Math.min(...zs(out[1]!))).toBeCloseTo(2 - t.shape.heightMm, 2);
+    expect(overlap(out[0]!, out[1]!)).toBeLessThan(1e-3);
   });
 });
