@@ -46,5 +46,5 @@ it('gives the eyes and the mouth of a new plan their tapered back', async () => 
     if (connectors.length > 2) expect(piece.clean!.supportMm3).toBe(0);
   }
   // Two strips of the shell's band first, which are no inlays; then both eyes and the mouth.
-  expect(connectors).toEqual([['bars'], [], ['seat'], ['seat'], ['seat']]);
+  expect(connectors).toEqual([['peg'], [], ['seat'], ['seat'], ['seat']]);
 }, 300_000);

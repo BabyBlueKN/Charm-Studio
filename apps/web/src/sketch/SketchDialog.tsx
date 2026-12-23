@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PencilRuler, Redo2, Undo2, X } from 'lucide-react';
 import { featureDefaults } from '@charm-studio/defaults';
 import { commands, workplaneTransform, type LoftSection } from '@charm-studio/document';
-import { addRectangle, emptySketch, sketchProfile, solveSketch, type SketchData } from '@charm-studio/sketch';
+import { addRectangle, dropUnused, emptySketch, sketchProfile, solveSketch, type SketchData } from '@charm-studio/sketch';
 import { docStore, toast, useApp } from '../state/app';
 import { NumberField } from '../ui/NumberField';
 import { SketchCanvas } from './SketchCanvas';
@@ -16,7 +16,7 @@ import { slotFor } from '../state/drawings';
 import { usePage } from '../state/pages';
 import { keyOverrides, useKeyLabels } from '../state/keyBindings';
 import { resolveKey } from '../state/shortcutRegistry';
-import { canUndo, hold, record, redo, sameData, startHistory, undo, type Pending } from './drawingHistory';
+import { canUndo, hold, leavePending, record, redo, sameData, startHistory, undo, type DrawingHistory, type Pending } from './drawingHistory';
 import { closedProblem, ownUndo } from './ready';
 import { CLASH } from './words';
 import { DrawPage } from './DrawPage';
@@ -78,8 +78,14 @@ function SketchDialogBody({ state }: { state: { kind: 'loft' | 'sweep'; id: stri
     setHistory((h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, place));
     setError(null);
   };
+  /** What was begun and not drawn goes with it. */
+  const letGo = (h: DrawingHistory<Work>) => leavePending(h, (w, at): Work => {
+    const now = state.kind === 'loft' ? w.sections[active]!.sketch : w[sweepTab], sketch = dropUnused(now, at);
+    if (sketch === now) return w;
+    return state.kind === 'loft' ? { ...w, sections: w.sections.map((q, i) => (i === active ? { ...q, sketch } : q)) } : { ...w, [sweepTab]: sketch };
+  });
   const show = (to: number) => {
-    setHistory((h) => hold(h, { tool: '', at: [] }));
+    setHistory(letGo);
     setPlace(to);
   };
   const step = (go: typeof undo) => {
@@ -125,12 +131,13 @@ function SketchDialogBody({ state }: { state: { kind: 'loft' | 'sweep'; id: stri
     return () => window.removeEventListener('keydown', on, true);
   }, []);
   /** Escape lets go of one thing at a time and never closes a window with something to lose. */
-  const escape = () => (asking ? keep() : history.now.pending.at.length ? setHistory((h) => hold(h, { tool: '', at: [] })) : !unsaved && close());
+  const escape = () => (asking ? keep() : history.now.pending.at.length ? setHistory(letGo) : !unsaved && close());
 
   const title = state.id ? 'Change the drawing' : TITLES[state.kind];
-  const canvas = { pending: history.now.pending, onPending: (p: Pending) => setHistory((h) => hold(h, p)), onBusy: setMoving, panel };
+  const canvas = { pending: history.now.pending, onPending: (p: Pending) => setHistory((h) => (p.at.length ? hold(h, p) : letGo(h))), onBusy: setMoving, panel };
 
   const save = () => {
+    const { sections, profile, path } = letGo(history).now.data;
     const transform = node?.transform ?? workplaneTransform(docStore.project.settings.workplane);
     try {
       if (state.kind === 'loft') {

@@ -26,6 +26,8 @@ export interface ObjectStep {
    * Straight down (0, 0, -1), from cleanup 11: all claws of a foot as one piece, joined by a strip under the foot as high as `at`.
    */
   stand?: { way: Vec3; at: number };
+  /** Of an area whose colour goes on beyond it, a belly and the strip under the tail: it ends at this plane, whose normal points out of it. From cleanup 12. */
+  end?: Plane;
   /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
    * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill`, `connector` or `seat`.
@@ -34,16 +36,23 @@ export interface ObjectStep {
   /** Of a split by colour (a list in `object`): the seams follow a smooth line, not the steps of the triangles. Missing in recipes from before: not smooth. */
   smoothSeam?: boolean;
 }
+/** A cut from 2026-12-23 on: its seams are put right by themselves (`evenSeam` and `ownColours` in packages/mesh). Missing: left as they were cut. */
+export interface Seamed { seams?: true }
+/** A new cut, kept so that its seams are put right. A split off with cleanup 12 has that with its number; steps that cut nothing stay as they are. */
+export const withSeams = (step: CutStep): CutStep => (!(['plane', 'object', 'seam', 'loop', 'divide'] as const).some((k) => k in step) || ('object' in step && !Array.isArray(step.object) && (step.cleanup ?? 0) >= END_CLEANUP) ? step : { ...step, seams: true as const });
+
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
-export const CLEANUP = 11;
+export const CLEANUP = 12;
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
 export const FOOT_CLEANUP = 5;
 /** The cleanup claws that come off together came with (`rowsIn` in packages/mesh). */
 const ROW_CLEANUP = 11;
+/** The cleanup an area that ends at a plane came with (`evenIn` in packages/mesh). */
+const END_CLEANUP = 12;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand'] } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -172,7 +181,7 @@ const ENHANCE_MOST = { levels: 6, fits: 20 };
 export interface DivideStep { part: string; divide: { line: [number, number, number][]; along: [number, number, number]; connector: { kind: ConnectorChoice; gapMm: number }; sizes?: DivideSizes } }
 /** Whether the model can still be made lighter after these steps: only when they left it whole and it was not made lighter yet. The button and the reader both go by this. */
 export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) => 'enhance' in c || 'smooth' in c);
-export type CutStep = (StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | DivideStep) & {
+export type CutStep = (StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | DivideStep) & Seamed & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
    * made again (a newer version may cut otherwise). Then the steps after it, made for the parts as they were, are not made. Missing
@@ -207,8 +216,8 @@ export function splitStep(part: string, object: string | string[], clean: { fill
  * The steps tried in turn for a part of a plan: filled and connected as chosen, then without a connector, then as it is cut. They are
  * steps like those of a split by hand, with the cleanup of now: without it an eye got no tapered back (found 2026-12-22).
  */
-export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number, plug?: PlugChoice, stand?: ObjectStep['stand']): ObjectStep[] {
-  const filled = (kind: ConnectorChoice): ObjectStep => ({ ...splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false), ...(plug && kind === 'auto' && { plug }), ...(stand && kind === 'auto' && { stand }) });
+export function planTries(part: string, object: string, connector: ConnectorChoice | 'seat', gapMm: number, plug?: PlugChoice, stand?: ObjectStep['stand'], end?: Plane): ObjectStep[] {
+  const filled = (kind: ConnectorChoice): ObjectStep => ({ ...splitStep(part, object, { fill: true, connector: kind }, 0, gapMm, false), ...(plug && kind === 'auto' && { plug }), ...(stand && kind === 'auto' && { stand }), ...(end && { end }) });
   return [...(connector === 'none' ? [] : [filled(connector === 'seat' ? 'auto' : connector)]), filled('none'), { part, object }];
 }
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
@@ -262,6 +271,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.seat === undefined || (Number.isFinite(c.seat?.thickMm) && c.seat.thickMm >= SEAT_RANGE_MM[0] && c.seat.thickMm <= SEAT_RANGE_MM[1] && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 3))
     // A plug came with cleanup 6, and only the automatic connector makes one.
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && c.connector?.kind === 'auto' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
+    && (c.end === undefined || (vec(c.end?.normal) && Math.abs(Math.hypot(...c.end.normal) - 1) < 1e-3 && vec(c.end.point) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= END_CLEANUP))
     && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Number.isFinite(c.stand.at) && c.connector?.kind === 'auto' && Number.isInteger(c.cleanup)
       && ((Math.abs(c.stand.way[2]) < 1e-6 && (c.cleanup as number) >= 6) || (c.stand.way[2] === -1 && (c.cleanup as number) >= ROW_CLEANUP))))
     && (c.deeper === undefined || (c.fill === undefined && c.connector === undefined && c.seat === undefined)) // a deeper cut is its own way: never with these
@@ -323,6 +333,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
+    if ('seams' in c && !(c.seams === true && ['plane', 'object', 'seam', 'loop', 'divide'].some((k) => k in c))) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
     return 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'divide' in c ? divide(c) : straight(c);

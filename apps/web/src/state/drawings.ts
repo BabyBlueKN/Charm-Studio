@@ -7,8 +7,8 @@
 import { create } from 'zustand';
 import { featureDefaults } from '@charm-studio/defaults';
 import { validateSketchData, validateSketchOperation, workplaneTransform, type SketchOperation, type Transform } from '@charm-studio/document';
-import { emptySketch, type SketchData } from '@charm-studio/sketch';
-import { canUndo, record, redo, sameData, startHistory, undo, type DrawingHistory } from '../sketch/drawingHistory';
+import { dropUnused, emptySketch, type SketchData } from '@charm-studio/sketch';
+import { canUndo, leavePending, record, redo, sameData, startHistory, undo, type DrawingHistory } from '../sketch/drawingHistory';
 import { docStore, toast, useApp, type SketchDialogState } from './app';
 import { useUiMode, workspaceOf, type WorkspaceId } from './uiMode';
 
@@ -96,6 +96,15 @@ export function changeDrawing(slot: Slot, change: (h: DrawingHistory<DrawWork>) 
   const { tab, of } = get(), d = of[tab]?.[slot];
   if (d) put(tab, slot, { ...d, history: change(d.history) });
 }
+
+/** Without the middle of a circle, or the first corner of a line, that was begun and not drawn. */
+const cleaned = (w: DrawWork, at: readonly string[]): DrawWork => {
+  const sketch = dropUnused(w.sketch, at);
+  return sketch === w.sketch ? w : { ...w, sketch };
+};
+export const finished = ({ history: { now } }: Drawing): DrawWork => cleaned(now.data, now.pending.at);
+/** What is being drawn is left as it is. */
+export const letGoOfLine = (slot: Slot): void => changeDrawing(slot, (h) => leavePending(h, cleaned));
 
 /** The page is closed; the drawing stays with its tab. It comes back by itself with the tab, unless `for good`. */
 function putAway(forGood: boolean): void {
@@ -185,7 +194,7 @@ useDrawings.subscribe((s, before) => {
     }
     const name = uid ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
     uids.set(tab, name);
-    const data: Stored = { at: Date.now(), open: s.open[tab] ?? null, slots: Object.fromEntries(kept.map(([slot, d]) => [slot, { base: d.base, now: d.history.now.data, transform: d.transform }])) };
+    const data: Stored = { at: Date.now(), open: s.open[tab] ?? null, slots: Object.fromEntries(kept.map(([slot, d]) => [slot, { base: d.base, now: finished(d), transform: d.transform }])) };
     const done = store((l) => { l.setItem(KEY + name, JSON.stringify(data)); return true; });
     if (!done && !told) {
       told = true;

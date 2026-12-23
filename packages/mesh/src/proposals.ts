@@ -1,5 +1,5 @@
 import { concat, cutAtPlane, type Local, type Plane } from './cut';
-import { overlapping } from './cleanSplit';
+import { closedParts, overlapping } from './cleanSplit';
 import { cutObject, type ObjectPart, type ObjectStage } from './object';
 import { packChoice, unpackChoice } from './choice';
 import type { Engine } from './engine';
@@ -7,6 +7,7 @@ import { paletteOf, withoutSpecks } from './palette';
 import { inRegion, neighboursOf, regionsAt, type RegionTree } from './regions';
 import { triangleArea, volume } from './topology';
 import { MeshError, painted, type TriMesh, type Vec3 } from './types';
+import { evenSeam, type EvenSeamSizes } from './smoothSeam';
 
 /** Fraction of a triangle above a plane, given sorted vertex heights. */
 function above(lo: number, mid: number, hi: number, z: number): number {
@@ -394,7 +395,7 @@ function dividingPlane({ indices: x, positions: p }: Local, on: Uint8Array): Pla
   return { normal, point };
 }
 
-function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: ObjectStage, attempt: number) => void) | undefined, smoothSeam: boolean): ObjectPart[] {
+function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: ObjectStage, attempt: number) => void) | undefined, smoothSeam: boolean, even: EvenSeamSizes | null): ObjectPart[] {
   const plane = dividingPlane(mesh, on);
   if (plane) {
     try {
@@ -407,6 +408,16 @@ function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: O
           return { mesh: shown ? { ...p.mesh, source: from.map((t) => (t < 0 ? -1 : mesh.source[t]!)), shown: from.map((t) => (t < 0 ? -1 : shown[t]!)) } : { ...p.mesh, source: from }, chosen: p.side === 1, volumeMm3: p.volumeMm3 };
         });
       }
+    } catch (e) {
+      if (!(e instanceof MeshError)) throw e;
+    }
+  }
+  const line = even && evenSeam(mesh, on, even);
+  if (line) {
+    const { positions, indices, source: from } = line.mesh, { shown } = mesh;
+    try {
+      const parts = closedParts(mesh, cutObject(engine, { positions, indices, source: from.map((t) => mesh.source[t]!), ...(shown && { shown: from.map((t) => shown[t]!) }) } as Local, line.on, stage).parts);
+      if (parts) return parts;
     } catch (e) {
       if (!(e instanceof MeshError)) throw e;
     }
@@ -432,15 +443,16 @@ function together(meshes: Local[]): Local {
  * A colour that cannot be cut out stays with the rest and the others are
  * still made: `skipped` (when given) gets its place in `masks` and why.
  * Without `skipped`, or when no colour can be cut, the first reason is thrown.
- * `smoothSeam` (opt-in) cuts along a smooth line through each painted edge instead of along the triangles. */
-export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void, skipped?: { index: number; why: string }[], smoothSeam = false): ObjectPart[] {
+ * `smoothSeam` (opt-in) cuts along a smooth line through each painted edge instead of along the triangles. `even`: along one even line
+ * instead (`evenSeam`), where that can be cut. */
+export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void, skipped?: { index: number; why: string }[], smoothSeam = false, even: EvenSeamSizes | null = null): ObjectPart[] {
   const parts: ObjectPart[] = [], failed: { index: number; why: string }[] = [];
   let rest = mesh;
   for (const [index, text] of masks.entries()) {
     let cut: ObjectPart[];
     try {
       // What is chosen goes by what the part shows; the cut and its checks by where each piece lies.
-      cut = separate(engine, rest, unpackChoice(painted(rest), text), stage, smoothSeam);
+      cut = separate(engine, rest, unpackChoice(painted(rest), text), stage, smoothSeam, even);
     } catch (e) {
       if (!(e instanceof MeshError) || !skipped) throw e;
       failed.push({ index, why: e.message });

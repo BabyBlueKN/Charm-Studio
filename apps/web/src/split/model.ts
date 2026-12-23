@@ -14,17 +14,17 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperFace, TaperShape, TriMesh } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
-import { cleanWords, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
+import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import type { BuiltIn, LoosePeg } from './assembly';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
-import type { PlanItemData, PlanOp, PlanShown } from './worker';
+import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
 import { cm2, HARDLY_MM2 } from './layWords';
 import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
@@ -1500,14 +1500,17 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
   const taken = new Set(get().past.concat(from).flatMap((s) => (s.parts.length > 1 ? s.parts.map((p) => p.number) : [])));
   let next = Math.max(0, ...taken);
-  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
+  if (remaking !== me) step = withSeams(step); // a cut kept from before is made again as it was
+  const fix = 'seams' in step && step.seams === true;
+  let seams: Seams | undefined, made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step || 'divide' in step) {
     const clean = 'divide' in step ? { fill: false, kind: step.divide.connector.kind, gapMm: step.divide.connector.gapMm, cleanup: 1 } : cleanAsk(step);
     const r = await ask((a) => ('divide' in step
-      ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes)
-      : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage))));
+      ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes, fix)
+      : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage), fix)));
+    seams = r.seams;
     const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
     safer = 'safer' in r && r.safer === true;
@@ -1569,15 +1572,17 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = [old.clean ? { ...p, clean: old.clean } : p];
     said = `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
   } else if ('seam' in step) {
-    const r = await ask((a) => a.seamCut(step.part, step.seam.dots, step.seam.groove, step.cleanup !== undefined)), n = r.plane.normal;
+    const r = await ask((a) => a.seamCut(step.part, step.seam.dots, step.seam.groove, step.cleanup !== undefined, undefined, fix)), n = r.plane.normal;
     if (me !== session) return null;
+    seams = r.seams;
     stored = step;
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the loop. The piece stands on a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
   } else if ('loop' in step) {
-    const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null)), n = r.plane.normal;
+    const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix)), n = r.plane.normal;
     if (me !== session) return null;
+    seams = r.seams;
     stored = step;
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
@@ -1593,9 +1598,10 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     }
     said = `The part is whole again: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'less' : 'more'} than before.${also.size ? ` ${also.size === 1 ? 'One other part' : `${also.size} other parts`} made room for it.` : ''}`;
   } else {
-    const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of })), n = step.plane.normal;
+    const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of }, fix)), n = step.plane.normal;
     if (me !== session) return null;
     if (!r.parts) return r.places;
+    seams = r.seams;
     const { parts } = r;
     stored = { ...step, at: r.at };
     movedMm = r.movedMm;
@@ -1619,6 +1625,8 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   asked++;
   set({ ...IDLE, choosing: s.choosing && 'object' in step && !limit, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
+  seamsNow = joinSeams(seamsNow, seams);
+  if (seamWords(seams)) said = `${said ?? 'Cut.'} ${seamWords(seams)}`;
   // Only when it was asked for now, not when a kept model is opened.
   if (said && isCutting()) toast(said, warn ? 'warning' : 'object' in step ? 'info' : 'success', 'object' in step && (step.fill !== undefined || step.connector) ? 8000 : undefined);
   return null;
@@ -1790,6 +1798,8 @@ export function setHollow(key: string, change: Partial<HollowChoice>): void {
 let placing: Promise<void> = Promise.resolve(), soon = 0;
 /** The session whose kept cuts are being made again: its pegs wait for the last one. */
 let remaking = 0;
+/** What was done to the seams since the automatic split began, for its message at the end. */
+let seamsNow: Seams | undefined;
 // They belong to the parts in view, whatever made or unmade those: so they follow every change of them.
 useModel.subscribe((s, was) => {
   if (s.now === was.now && s.pegs === was.pegs && s.hollow === was.hollow) {
@@ -2365,7 +2375,7 @@ export async function keepPlanEdit(of = editNo): Promise<void> {
   if (!plan?.edit || of !== editNo) return;
   const { index, objects } = plan.edit;
   editNo++;
-  set({ plan: { ...plan, edit: null, items: plan.items.map((it, i) => (i === index && objects[index] ? { ...it, object: objects[index] } : it)) } });
+  set({ plan: { ...plan, edit: null, items: plan.items.map((it, i) => (i === index && objects[index] ? { ...it, object: objects[index], ...(objects[index] !== it.object && { end: undefined }) } : it)) } });
   void showPlan();
 }
 export function cancelPlanEdit(of = editNo): void {
@@ -2404,6 +2414,7 @@ export async function cutPlan(most?: number): Promise<void> {
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });
   const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
   let pegged = false;
+  seamsNow = undefined;
   const all = s.pegs.all;
   /** The connector of a flat cut, chosen or picked, for the joints of the part that came off. An ordinary peg nobody asked for needs nothing said. */
   const hold = (item: PlanItem, piece: string, was: ReadonlySet<string>): void => {
@@ -2492,7 +2503,7 @@ export async function cutPlan(most?: number): Promise<void> {
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
         const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? (item.suggested === 'seat' ? 'auto' : 'plug') : item.connector;
-        const tries = planTries(at, item.object, kind, gapMm, plan.plug, item.stand);
+        const tries = planTries(at, item.object, kind, gapMm, plan.plug, item.stand, item.end);
         let last: unknown = null, cut = false;
         for (const step of tries) {
           try {
@@ -2552,7 +2563,7 @@ export async function cutPlan(most?: number): Promise<void> {
     keep();
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
-    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${seamWords(seamsNow) && ` ${seamWords(seamsNow)}`}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
   } catch (e) {
     if (me === session) fail(e);
   } finally {

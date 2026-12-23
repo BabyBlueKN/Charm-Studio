@@ -65,3 +65,13 @@ it('keeps the place in the picture, also along the cut and at a seam', () => {
     }
   }
 });
+
+it('shows skin in a colour lent to it evenly, in that of the middle of the triangle that lends it', () => {
+  // Two triangles side by side; the first is white with one black corner, right where the second begins.
+  const model: TriMesh = { positions: new Float32Array([0, 0, 0, 3, 0, 0, 0, 3, 0, 4, 0, 0, 3, 1, 0]), indices: new Uint32Array([0, 1, 2, 1, 3, 4]) }, W = 240, B = 0, R = 90;
+  const colours = Uint8Array.from([W, W, W, B, B, B, W, W, W, R, 0, 0, R, 0, 0]), at = (source: number[]): number[][] => { const pic = partPicture({ ...model, source: Int32Array.from(source) }, model, { colours }); return Array.from(pic.indices, (i) => [...pic.colours!.subarray(3 * i, 3 * i + 3)]); };
+  // On its own triangle every corner has its own colour, as before.
+  expect(at([0, 1]).slice(0, 3)).toEqual([[W, W, W], [B, B, B], [W, W, W]]);
+  // Shown as the first one, the second is all over what that is in its middle: not black.
+  expect(at([0, 0]).slice(3)).toEqual([[160, 160, 160], [160, 160, 160], [160, 160, 160]]);
+});
