@@ -1639,10 +1639,15 @@ export function sealed(mesh: TriMesh): boolean {
 /**
  * The parts of a cut along an even line, each as it will be saved: without the faces back to back that a triangle of a tenth of a
  * millimetre beside the line can leave. Null when one is still no closed solid though `from`, what was cut, is one: then the line is not used.
+ * Where `from` is none itself, a part that this does not close stays as it was cut.
  */
 export function closedParts<P extends { mesh: Local }>(from: TriMesh, parts: readonly P[]): P[] | null {
-  const strict = sealed(from), made = parts.map((p) => (sealed(p.mesh) ? p : { ...p, mesh: stitch(p.mesh, false) }));
-  return strict && !made.every((p) => sealed(p.mesh)) ? null : made;
+  const strict = sealed(from), made = parts.map((p) => {
+    if (sealed(p.mesh)) return p;
+    const mesh = stitch(p.mesh, false);
+    return sealed(mesh) ? { ...p, mesh } : null;
+  });
+  return strict && made.includes(null) ? null : made.map((p, i) => p ?? parts[i]!);
 }
 
 /** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */

@@ -3,7 +3,7 @@
  * holds the flame stands on that same face (owner, 2026-12-23: "there could easily be a peg from the tail's end"). Where the seat of the
  * strip would take the material the peg stands on, the body keeps it and the back of the strip has one straight step there.
  */
-import { closedParts } from './cleanSplit';
+import { closedParts, sealed } from './cleanSplit';
 import { checkMesh } from './check';
 import { prepare, read, type Local, type Plane } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
@@ -28,6 +28,7 @@ function off(q: Vec3, a: Vec3, b: Vec3): number {
 const FLAT_MM = 0.02, STEP_MM = 0.25;
 /** The seam is followed this far past the step, mm. The step looks out of the body the way the piece comes off, at least by this (cosine). */
 const BESIDE_MM = 0.5, LEVEL = 0.5;
+const FURTHER_MM = [0, 0.03, 0.07, 0.12] as const, CRUMB_MM3 = 0.01;
 
 interface FootPlace { at: Vec3; /** Into the body. */ into: Vec3 }
 /** On each flat face of an earlier cut that chosen skin ends at, the place for a peg furthest from that skin. `end`: a face where the strip only goes on, which gets no peg. */
@@ -67,7 +68,8 @@ function placesOf(mesh: Local, chosen: Uint8Array, radiusMm: number, end: Plane 
 export function keepFeet<P extends { mesh: Local; volumeMm3: number }>(engine: Engine, whole: Local, chosen: Uint8Array, parts: readonly [P, P], way: Vec3, sizes: FootRoomSizes, end: Plane | null = null): [P, P] {
   const { radiusMm: r, deepMm, leastMm, gapMm } = sizes, w = unit(way);
   let [piece, rest] = parts, neighbours: Int32Array | null = null;
-  for (const { at, into } of placesOf(whole, chosen, r, end)) {
+  // Where the step happens to lie decides about faults of a thousandth of a millimetre: then it is laid a little further in.
+  for (const { at, into } of placesOf(whole, chosen, r, end)) for (const further of FURTHER_MM) {
     try {
       const made = withSolids((own): [Local, Local] | null => {
         const side = unit(cross(into, Math.abs(into[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), third = cross(into, side);
@@ -87,7 +89,7 @@ export function keepFeet<P extends { mesh: Local; volumeMm3: number }>(engine: E
           }
         }
         if (seam.length < 6) return null;
-        const flat = planeOf(seam).plane.normal, g = unit(dot(flat, w) < 0 ? along([0, 0, 0], flat, -1) : flat), heights = skin.map((q) => dot(g, q)), low = heights.reduce((a, b) => Math.min(a, b), Infinity) - gapMm - FLAT_MM;
+        const flat = planeOf(seam).plane.normal, g = unit(dot(flat, w) < 0 ? along([0, 0, 0], flat, -1) : flat), heights = skin.map((q) => dot(g, q)), low = heights.reduce((a, b) => Math.min(a, b), Infinity) - gapMm - FLAT_MM - further;
         if (dot(g, w) < LEVEL || heights.reduce((a, b) => Math.max(a, b), -Infinity) - low < leastMm + gapMm) return null;
         // The foot has to stand clear of it.
         for (const h of [0, deepMm]) for (let i = 0; i < 48; i++) if (dot(g, along(along(along(at, into, h), side, r * Math.cos((i * Math.PI) / 24)), third, r * Math.sin((i * Math.PI) / 24))) > low) return null;
@@ -97,12 +99,20 @@ export function keepFeet<P extends { mesh: Local; volumeMm3: number }>(engine: E
           return own(engine.Manifold.hull([cut, own(cut.translate(along([0, 0, 0], w, -30)))]));
         };
         const stays = own(block(0).intersect(all.solid)), less = own(one.solid.subtract(block(gapMm))), more = own(other.solid.add(stays));
+        // Without the crumbs that rounding leaves where two faces lie on each other. A part with a hollow stays as it is: that is a piece of its own here.
+        const solidly = (m: typeof less) => { const list = m.decompose().map(own), stay = list.filter((q) => q.volume() > CRUMB_MM3); return stay.length === list.length || list.some((q) => q.volume() < 0) ? m : own(engine.Manifold.union(stay)); };
+        // Points a few thousandths of a millimetre apart can fall on one place once saved: in a further try they are joined first.
+        const tidy = (m: typeof less) => (further ? own(m.simplify(further / 20)) : m);
         const named = (m: Local, from: Local): Local => ({ ...m, source: m.source.map((s) => (s < 0 ? -1 : from.source[s]!)) });
-        return [named(read(less, one.originalId), piece.mesh), named(read(more, other.originalId), rest.mesh)];
+        return [named(read(tidy(solidly(less)), one.originalId), piece.mesh), named(read(tidy(solidly(more)), other.originalId), rest.mesh)];
       });
       const closed = made && closedParts(whole, made.map((mesh) => ({ mesh })));
-      if (!closed || !closed.every(({ mesh }) => checkMesh(engine, mesh).ready)) continue;
+      if (!made) break;
+      // Sound, and closed as it is saved wherever it was so before.
+      const was = [piece, rest];
+      if (!closed || !closed.every(({ mesh }, i) => checkMesh(engine, mesh).ready && (sealed(mesh) || !sealed(was[i]!.mesh)))) continue;
       [piece, rest] = [{ ...piece, mesh: closed[0]!.mesh, volumeMm3: volume(closed[0]!.mesh) }, { ...rest, mesh: closed[1]!.mesh, volumeMm3: volume(closed[1]!.mesh) }];
+      break;
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;
     }
