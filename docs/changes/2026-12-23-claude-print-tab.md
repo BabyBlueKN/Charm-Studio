@@ -8,6 +8,8 @@
 - **Order and support:** all together, one after another with the purge piece, or one on each plate; support of our own where we have it, from Bambu Studio, or none. Printer, nozzle and plate are under More.
 - **A choice is kept in one place.** What you choose here is chosen in the older windows too, and the other way round. Those windows have a link to the page, and saving from them works as before.
 - The parts lie on the plate as the file has them. The purge pieces are named and not drawn yet. A split model without colours can only be saved as shapes in 3D Splitter, as before. The page is not on the phone yet.
+- **Four tabs fit in a narrow window:** in the narrowest ones their names stand on two lines, so Settings stays in reach.
+- **Draw a shape: a size you type always takes the place of the old one.** On a busy computer it could land behind it, so that 45 typed over 20 made 2045.
 
 ## Test results
 
@@ -17,3 +19,4 @@
 - The place of each part on its plate comes from the code that writes the file; a test compares the two.
 - Looked at with 1440 x 900 and 1024 x 768, both themes, Verdana, and letters of 200 %: nothing cut off, covered or out of reach. The choices work with the keyboard. The phone page has no Print tab.
 - Not sliced and not printed: nothing here is a tested print.
+- Found by the checks on GitHub. The size: 32 of 320 quick key presses put the typing place behind the number before, none of 315 after; `draw-keys.spec.ts` holds it. The bar: at 768, 900 and 1024 wide, in two fonts and with letters of 100, 125 and 200 %, nothing falls off.
