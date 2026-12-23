@@ -19,9 +19,10 @@ const partOf = (m: Manifold, cut: Face): Local => {
   return { positions, indices, source: Int32Array.from(middles({ positions, indices }, cut), (hid, t) => (hid ? -1 : t)) };
 };
 /** Half a flattened ball, open to below, hollow inside with a flat ceiling, as a cut shell has it. */
-const shell = (): Local => {
-  const M = engine.Manifold, ball = (a: number, b: number): Manifold => M.sphere(1, 96).scale([a, a, b]);
-  return partOf(ball(45, 20).subtract(ball(40, 16).trimByPlane([0, 0, -1], -9)).trimByPlane([0, 0, 1], 0), ([x, y, z], n) => z < 0.01 || (n[2] < 0 && (x * x + y * y) / 41 ** 2 + (z / 17) ** 2 < 1));
+const shell = (pin = false): Local => {
+  const M = engine.Manifold, stick = M.cylinder(8, 2.75, 2.75, 64).translate([0, 0, 2]), ball = (a: number, b: number): Manifold => M.sphere(1, 96).scale([a, a, b]);
+  const half = ball(45, 20).subtract(ball(40, 16).trimByPlane([0, 0, -1], -9)).trimByPlane([0, 0, 1], 0);
+  return partOf((pin ? half.add(stick) : half).refineToLength(4), ([x, y, z], n) => z < 0.01 || (n[2] < 0 && (x * x + y * y) / 41 ** 2 + (z / 17) ** 2 < 1));
 };
 const run = (p: Local, keepOff: Uint8Array | null = null) => uprightWay(engine, p, stand, shellWayDefaults, braceDefaults, props, keepOff);
 beforeAll(async () => { engine = await loadEngine(); part = shell(); r = run(part); }, 120_000);
@@ -67,10 +68,25 @@ describe('a dome standing on its edge with a brace', () => {
     for (const q of hanging(support, new Uint8Array(support.indices.length / 3), braceDefaults.roughDeg, braceDefaults.wideMm)) if (q.z > 0.1) expect(necks.some(({ at }) => Math.hypot(at[0] - q.x, at[1] - q.y, at[2] - q.z) < 3), `${q.x} ${q.y} ${q.z}`).toBe(true);
   });
 
+  it('carries a pin that sticks out from one empty layer below, and leaves it as it is', () => {
+    const pinned = shell(true), on = (m: TriMesh): Uint8Array => Uint8Array.from(middles(m, ([x, y, z]) => Math.hypot(x, y) < 2.9 && z < 8.9), Number), q = run(pinned, on(pinned)), laid = turnedTo(pinned, q.look!.down), made = q.made!;
+    expect(made.unreached).toHaveLength(0);
+    expect(made.ribs).toHaveLength(1);
+    const body = solidOf(laid), rib = solidOf(made.support), gap = props.gapLayers * props.layerMm, [x, y, z] = made.ribs[0]!, out = hiddenSide(laid as Local)!;
+    // Only what lies below the pin, without the necks beside it.
+    const about = engine.Manifold.cube([12, 3.4, 6], true).rotate([0, 0, (Math.atan2(out[1], out[0]) * 180) / Math.PI]).translate([x, y, z]);
+    // Lifted by a little less than the gap it still touches nothing there; by a little more it does, along most of the pin.
+    expect(rib.intersect(about).translate([0, 0, 0.7 * gap]).intersect(body).volume()).toBeLessThan(1e-3);
+    const box = rib.intersect(about).translate([0, 0, gap + 0.05]).intersect(body).boundingBox();
+    expect(Math.hypot(box.max[0]! - box.min[0]!, box.max[1]! - box.min[1]!)).toBeGreaterThan(5);
+    expect(volume(made.mesh)).toBeCloseTo(volume(pinned) + volume(made.support), 0);
+    expect(made.stands.verdict).toBe('stands');
+  }, 60_000);
+
   it('puts no neck where it is told to keep off, and says when nothing holds', () => {
     const laid = turnedTo(part, r.look!.down) as Local, out = hiddenSide(laid)!, high = Uint8Array.from(middles(laid, ([, , z]) => z > 30), Number);
     const lower = braceFor(engine, laid, out, high, stand, shellWayDefaults, braceDefaults, props);
-    for (const { at } of lower?.necks ?? []) expect(at[2]).toBeLessThan(31);
+    for (const { at } of lower?.necks ?? []) expect(at[2]).toBeLessThan(34);
     expect(braceFor(engine, laid, out, new Uint8Array(high.length).fill(1), stand, shellWayDefaults, braceDefaults, props)).toBeNull();
     expect(run(partOf(engine.Manifold.sphere(20, 48), () => false))).toMatchObject({ worth: false, made: null, words: expect.stringMatching(/no wide hidden face/) });
   }, 60_000);

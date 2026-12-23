@@ -1241,7 +1241,7 @@ export const shellWayDefaults = {
  */
 export const braceDefaults = {
   leanDeg: [-25, 20] as readonly [number, number], ways: 24, roughDeg: 60, failDeg: 70, wideMm: 1.2, lowMm: 10, failCosts: 10, hiddenCosts: 0.5, aheadCosts: 10, leftMm2: 10,
-  wallMm: 0.84, stripMm: 8, tipMm: 4,
+  wallMm: 0.84, stripMm: 8, stripUpMm: 12, tipMm: 4,
   steps: [
     { outMm: 24, acrossMm: 30, neckEveryMm: 20 }, { outMm: 30, acrossMm: 38, neckEveryMm: 18 }, { outMm: 38, acrossMm: 48, neckEveryMm: 16 }, { outMm: 48, acrossMm: 60, neckEveryMm: 14 },
   ] as readonly { outMm: number; acrossMm: number; neckEveryMm: number }[],

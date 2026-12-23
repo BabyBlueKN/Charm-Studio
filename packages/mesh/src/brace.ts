@@ -11,14 +11,15 @@
  * - a narrow strip along that side, and further out a second thin triangle across it, wide at the plate: so it bends neither way;
  * - small necks from the strip into flat places of the hidden face, thinnest at the face, that break off by hand;
  * - a flat base under all of it, one piece with one layer round the points the part stands on, so that it holds from the first layer.
- * One place it does carry: finished skin just above the plate that would fail gets a low thin wall on that base, one empty layer below it.
- * All walls are upright or narrower to the top, so the brace prints without support. NOTHING HERE HAS BEEN PRINTED.
+ * What it carries besides: finished skin just above the plate that would fail gets a low thin wall on that base, one empty layer below it.
+ * And a pin of the hidden face that sticks out over the brace gets a thin rib from the strip, one empty layer below it, so that its underside does not sag.
+ * All walls are upright, narrower to the top or lean 45° at most, so the brace prints without support. NOTHING HERE HAS BEEN PRINTED.
  */
 import type { Manifold } from 'manifold-3d';
 import { prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { goodPlace, type PropSizes } from './props';
-import { CELL, chain, connected, facesOf, normalOf, opening, RAD, tidy, Under, volumeGrams, wallsUnder, type Post, type ShellWaySizes } from './shellWay';
+import { CELL, chain, connected, facesOf, normalOf, opening, RAD, tidy, Under, volumeGrams, wallsUnder, type Faces, type Post, type ShellWaySizes } from './shellWay';
 import { growthOf, judge, type Standing, type StandSizes } from './stand';
 import { turnedTo } from './standWay';
 import { edges } from './topology';
@@ -44,6 +45,8 @@ export interface BraceSizes {
   leftMm2: number;
   /** Walls: whole lines wide, mm. */
   wallMm: number;
+  /** So far the strip goes on above its highest neck to a pin that it can carry, mm. */
+  stripUpMm: number;
   /** The strip along the part, across, and how wide the fin is at its top, mm. */
   stripMm: number;
   tipMm: number;
@@ -84,6 +87,9 @@ export interface Brace {
   marks: { finishedMm2: number; hiddenMm2: number; plateMm2: number };
   /** Low walls under finished skin near the plate that would fail. */
   lowWalls: number;
+  /** Pins with a rib below them: the middle of the rib's top; and those that would sag and cannot be reached. */
+  ribs: Vec3[];
+  unreached: Vec3[];
   grams: number;
   stands: Standing;
   outMm: number;
@@ -100,6 +106,10 @@ export interface Upright {
   tried: StandLook[];
 }
 
+/** What sticks out farther than this without anything below it gets a rib, mm. */
+const STICKS_MM = 2;
+/** A rib is this wide at its top, mm. */
+const SHELF_MM = 3.2;
 const POST_MM = 0.5, STEP_MM = 1, SPECK_MM3 = 0.5;
 /** The strip follows the part inward and outward no faster than this, mm for each mm up. */
 const FOLLOW = 0.7;
@@ -109,8 +119,8 @@ const LONGEST_MM = 1.6;
 const FACING = 0.8;
 /** Two hanging places over one another belong together when they are no farther apart in height, mm. */
 const SAME_MM = 2;
-/** How far to either side is looked again, degrees. */
-const FINE_DEG = 4;
+/** How far to either side is looked, one after the other, degrees. */
+const FINER_DEG = [12, 8, 5, 3, 2, 1];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
@@ -144,25 +154,33 @@ export function hanging(laid: TriMesh, hidden: Uint8Array, deg: number, wideMm: 
   return kept;
 }
 
-function look(part: Local, hidden: Uint8Array, area: Float32Array, down: Vec3, leanDeg: number, flatDeg: number, firstMm: number, s: BraceSizes): StandLook {
-  const laid = turnedTo(part, down) as Local, turned = facesOf(laid), flat = Math.cos(flatDeg * RAD);
+/** What does not change when the part is turned: its faces, the middle of its weight, and the way its hidden face looks. */
+interface Known { hidden: Uint8Array; faces: Faces; middle: Vec3; open: Vec3 }
+function known(part: Local): Known {
+  const { positions: p, indices: x } = part, hidden = Uint8Array.from(part.source, (q) => Number(q < 0)), faces = facesOf(part), middle: Vec3 = [0, 0, 0], open: Vec3 = [0, 0, 0];
+  let volume = 0;
+  for (let t = 0; t < hidden.length; t++) {
+    const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], v = p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) - p[a + 1]! * (p[b]! * p[c + 2]! - p[b + 2]! * p[c]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
+    volume += v;
+    for (let k = 0; k < 3; k++) { middle[k]! += (v * (p[a + k]! + p[b + k]! + p[c + k]!)) / 4; if (hidden[t]) open[k]! += faces.area[t]! * faces.normal[3 * t + k]!; }
+  }
+  return { hidden, faces, middle: middle.map((v) => v / volume) as Vec3, open };
+}
+
+function look(part: Local, { hidden, faces, middle, open }: Known, down: Vec3, leanDeg: number, flatDeg: number, firstMm: number, s: BraceSizes): StandLook {
+  const laid = turnedTo(part, down), flat = Math.cos(flatDeg * RAD), p = part.positions;
   const sums = (deg: number): Hangs => {
     const h: Hangs = { low: 0, high: 0, hidden: 0 };
     for (const q of hanging(laid, hidden, deg, s.wideMm)) if (q.z > firstMm) h[q.hidden ? 'hidden' : q.z < s.lowMm ? 'low' : 'high'] += CELL * CELL;
     return h;
   };
-  const rough = sums(s.roughDeg), fails = sums(s.failDeg);
-  const { positions: p, indices: x } = laid, side = hiddenSide({ ...laid, source: Int32Array.from(hidden, (h) => -h) }) ?? [0, 0];
-  let flatMm2 = 0, heightMm = 0, volume = 0, ahead = 0, stood = -Infinity;
-  for (let t = 0; t < area.length; t++) {
-    if (!hidden[t] && turned.normal[3 * t + 2]! > flat) flatMm2 += area[t]!;
-    const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], v = p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) - p[a + 1]! * (p[b]! * p[c + 2]! - p[b + 2]! * p[c]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
-    volume += v;
-    ahead -= (v * (side[0] * (p[a]! + p[b]! + p[c]!) + side[1] * (p[a + 1]! + p[b + 1]! + p[c + 1]!))) / 4;
-  }
-  for (let i = 0; i < p.length; i += 3) { heightMm = Math.max(heightMm, p[i + 2]!); if (p[i + 2]! < firstMm) stood = Math.max(stood, -side[0] * p[i]! - side[1] * p[i + 1]!); }
-  const aheadMm = ahead / volume - stood;
-  return { down, leanDeg, rough, fails, flatMm2, aheadMm, heightMm, cost: rough.low + s.failCosts * fails.high + s.hiddenCosts * fails.hidden + s.aheadCosts * Math.max(0, aheadMm) };
+  const rough = sums(s.roughDeg), fails = sums(s.failDeg), n = faces.normal, back = dot(open, down), side = unit(open.map((v, k) => v - back * down[k]!) as Vec3);
+  let flatMm2 = 0, low = -Infinity, high = Infinity, stood = -Infinity;
+  for (let t = 0; t < hidden.length; t++) if (!hidden[t] && -(n[3 * t]! * down[0] + n[3 * t + 1]! * down[1] + n[3 * t + 2]! * down[2]) > flat) flatMm2 += faces.area[t]!;
+  for (let i = 0; i < p.length; i += 3) { const d = p[i]! * down[0] + p[i + 1]! * down[1] + p[i + 2]! * down[2]; low = Math.max(low, d); high = Math.min(high, d); }
+  for (let i = 0; i < p.length; i += 3) if (p[i]! * down[0] + p[i + 1]! * down[1] + p[i + 2]! * down[2] > low - firstMm) stood = Math.max(stood, -(p[i]! * side[0] + p[i + 1]! * side[1] + p[i + 2]! * side[2]));
+  const aheadMm = -dot(middle, side) - stood;
+  return { down, leanDeg, rough, fails, flatMm2, aheadMm, heightMm: low - high, cost: rough.low + s.failCosts * fails.high + s.hiddenCosts * fails.hidden + s.aheadCosts * Math.max(0, aheadMm) };
 }
 
 /**
@@ -189,22 +207,31 @@ export function braceFor(engine: Engine, part: Local, out: readonly [number, num
     const spot = { at: [at[0] + o[0] * off, at[1] + o[1] * off, z] as Vec3, normal, hidden: true };
     return goodPlace(tree, (k) => normalOf(faces, k), hidden, keepOff, spot, props) ? spot : null;
   };
+  /* Pins and the like that stick out toward the brace: with a free way below them, farther than they hold themselves. */
+  const pins = sagging(part, hidden, o, side, s).flatMap((q) => {
+    const z = q.at[2], out = Math.max(...q.low.keys()) * POST_MM, behind = reach(q.a, z - 1, props.rootMm / 2);
+    return Number.isFinite(behind) && out - behind > STICKS_MM ? [{ ...q, from: behind + props.sideGapMm, to: out }] : [];
+  });
   /* Where the fin goes: along the line across which the most necks fit, near the middle of the part. */
   const pair = s.stripMm / 2 - props.rootMm, levels = Array.from({ length: Math.floor(height / 3) }, (_, i) => props.leastMm + 3 * i);
+  const under = (fin: number, a: number): boolean => Math.abs(a - fin) <= (s.stripMm - SHELF_MM) / 2;
   let line = 0, best = 0;
   for (let d = -24; d <= 24; d += 2) {
-    const a = mid + d, score = levels.reduce((n, z) => n + (good(a - pair, z) ? 1 : 0) + (good(a + pair, z) ? 1 : 0), 0) - 0.15 * Math.abs(d);
+    const a = mid + d, score = levels.reduce((n, z) => n + (good(a - pair, z) ? 1 : 0) + (good(a + pair, z) ? 1 : 0), 0) + 2 * pins.filter((q) => under(a, q.a)).length - 0.15 * Math.abs(d);
     if (score > best) [line, best] = [a, score];
   }
   if (best < 4) return null;
-  const highest = Math.max(...levels.filter((z) => good(line - pair, z) || good(line + pair, z))), rows = Math.ceil((highest + props.rootMm / 2) / STEP_MM), topZ = rows * STEP_MM;
+  const highest = Math.max(...levels.filter((z) => good(line - pair, z) || good(line + pair, z))), gap = props.gapLayers * props.layerMm, first = stand.firstLayerMm;
+  /* As high as its highest neck, or on to the next pin above that. */
+  const carried = pins.filter((q) => under(line, q.a)), above = carried.filter((q) => q.at[2] > highest && q.at[2] - highest < s.stripUpMm).sort((q, r) => q.at[2] - r.at[2])[0];
+  const rows = above ? Math.floor((above.at[2] - gap) / STEP_MM) : Math.ceil((highest + props.rootMm / 2) / STEP_MM), topZ = rows * STEP_MM, ribs = carried.filter((q) => q.at[2] - gap >= STEP_MM && (q === above || q.at[2] < topZ));
   /* The side toward the part: a gap from everything the strip passes, and no steeper than it can print. */
-  const near = Array.from({ length: rows + 1 }, (_, i) => { let far = -Infinity; for (let a = -s.stripMm / 2; a <= s.stripMm / 2 + 1e-6; a += s.stripMm / 20) for (const z of [-0.5, 0, 0.5]) far = Math.max(far, reach(line + a, i * STEP_MM + z * STEP_MM, 0)); return far + props.sideGapMm; });
+  const near = Array.from({ length: rows + 1 }, (_, i) => { let far = -Infinity; for (let a = -s.stripMm / 2; a <= s.stripMm / 2 + 1e-6; a += s.stripMm / 20) for (const z of [-0.5, 0, 0.5]) far = Math.max(far, reach(line + a, Math.min(topZ, i * STEP_MM + z * STEP_MM), 0)); return far + props.sideGapMm; });
   for (let i = 1; i <= rows; i++) near[i] = Math.max(near[i]!, near[i - 1]! - FOLLOW * STEP_MM);
   for (let i = rows - 1; i >= 0; i--) near[i] = Math.max(near[i]!, near[i + 1]! - FOLLOW * STEP_MM);
   if (!near.every(Number.isFinite)) return null;
   const nearAt = (z: number): number => { const i = Math.min(rows - 1, Math.max(0, Math.floor(z / STEP_MM))), f = z / STEP_MM - i; return near[i]! + f * (near[i + 1]! - near[i]!); };
-  const at = (far: number, a: number, z: number): Vec3 => [o[0] * far + side[0] * a, o[1] * far + side[1] * a, z], gap = props.gapLayers * props.layerMm, first = stand.firstLayerMm;
+  const at = (far: number, a: number, z: number): Vec3 => [o[0] * far + side[0] * a, o[1] * far + side[1] * a, z];
   /* Finished skin just above the plate that would fail is carried from the base; nothing else is. */
   const need = new Uint8Array(u.tri.length);
   for (const q of hanging(part, hidden, s.failDeg, s.wideMm)) if (!q.hidden && q.z > first && q.z < s.lowMm) { const c = u.over(q.x, q.y); if (c >= 0 && Math.abs(u.low[c]! - q.z) < SAME_MM) need[c] = 1; }
@@ -246,6 +273,26 @@ export function braceFor(engine: Engine, part: Local, out: readonly [number, num
       far = Math.min(far, outer - w);
       while (high > 5 && edge(high) < far + w) high -= STEP_MM;
       solids.push(hull([[-half, 0], [half, 0], [w / 2, high], [-w / 2, high]].flatMap(([a, z]) => [far, far + w].map((f) => at(f, line + a!, z!)))));
+      /* A rib below each pin, from the strip outward and inward, its lower edge 45° at most. */
+      for (const q of ribs) {
+        const z = q.at[2] - gap, strip = nearAt(Math.min(z, topZ)), posts: { f: number; z0: number; z1: number }[] = [];
+        for (let k = Math.ceil(Math.min(q.from, strip) / POST_MM); k * POST_MM <= Math.max(q.to, strip); k++) {
+          const f = k * POST_MM, here = q.low.get(k) ?? q.at[2], z1 = Math.min(here, ...[k - 1, k + 1].map((n) => (here + (q.low.get(n) ?? here)) / 2)) - gap;
+          if (f < q.from) continue;
+          let z0 = z1 - w - Math.abs(f - strip);
+          // Where the strip leans out below the pin, the rib stands on it.
+          if (f < strip) while (z0 > 0 && nearAt(z0) > f) z0 -= STEP_MM;
+          posts.push({ f, z0: Math.max(0, z0), z1 });
+        }
+        const wide = SHELF_MM / 2, flare = wide - w / 2;
+        posts.forEach((a, i) => {
+          const b = posts[i + 1];
+          if (!b) return;
+          solids.push(hull([a, b].flatMap(({ f, z0, z1 }) => [-w / 2, w / 2].flatMap((d) => [at(f, q.a + d, z0), at(f, q.a + d, z1)]))));
+          // Wider at its top, where the first lines of the pin lie.
+          if (Math.min(a.z1, b.z1) > flare) solids.push(hull([a, b].flatMap(({ f, z1 }) => [...[-w / 2, w / 2].map((d) => at(f, q.a + d, z1 - flare)), ...[-wide, wide].map((d) => at(f, q.a + d, z1))])));
+        });
+      }
       /* The necks, from the lowest place on, on both sides of the fin where they can. */
       const necks: Manifold[] = [], held: { at: Vec3; normal: Vec3 }[] = [];
       let last = -Infinity;
@@ -289,10 +336,30 @@ export function braceFor(engine: Engine, part: Local, out: readonly [number, num
       if (fault.open.length || fault.nonManifold.length || fault.flipped.length || fault.shells !== 1) continue;
       return {
         mesh: { ...joined, source: joined.source.map((q) => (q < 0 ? -1 : part.source[q]!)) }, support: connected(outside), necks: held, marks: { finishedMm2, hiddenMm2: held.length * props.neckMm * Math.max(props.neckMm, 3 * props.layerMm), plateMm2 },
-        lowWalls: low.length, grams: (outside.volume() * stand.gramsPerCm3) / 1000, stands, outMm: step.outMm, acrossMm: step.acrossMm,
+        lowWalls: low.length, ribs: ribs.map((q) => [q.at[0], q.at[1], q.at[2] - gap] as Vec3), unreached: pins.filter((q) => !ribs.includes(q)).map((q) => q.at), grams: (outside.volume() * stand.gramsPerCm3) / 1000, stands, outMm: step.outMm, acrossMm: step.acrossMm,
       };
     }
     return null;
+  });
+}
+
+/** An underside of the hidden face that would sag: `a` across the way the brace looks, and its height at each half mm outward. */
+interface Sag { a: number; at: Vec3; low: Map<number, number> }
+function sagging(part: TriMesh, hidden: Uint8Array, o: Vec3, side: Vec3, s: BraceSizes): Sag[] {
+  const spots = hanging(part, hidden, s.failDeg, s.wideMm).filter((q) => q.hidden && q.z > s.lowMm), key = (x: number, y: number): string => `${Math.round(x / CELL)},${Math.round(y / CELL)}`, group = spots.map((_, i) => i);
+  const root = (i: number): number => { while (group[i] !== i) i = group[i] = group[group[i]!]!; return i; };
+  const layers: Map<string, number[]> = new Map();
+  spots.forEach((q, i) => {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of layers.get(key(q.x + dx * CELL, q.y + dy * CELL)) ?? []) if (Math.abs(spots[j]!.z - q.z) < SAME_MM / 2) group[root(i)] = root(j);
+    const k = key(q.x, q.y);
+    layers.set(k, [...(layers.get(k) ?? []), i]);
+  });
+  const all = new Map<number, typeof spots>();
+  spots.forEach((q, i) => { const k = root(i), have = all.get(k); if (have) have.push(q); else all.set(k, [q]); });
+  return [...all.values()].map((qs) => {
+    const n = qs.length, mean = (f: (q: (typeof qs)[number]) => number): number => qs.reduce((sum, q) => sum + f(q), 0) / n, low = new Map<number, number>();
+    for (const q of qs) { const k = Math.round((o[0] * q.x + o[1] * q.y) / POST_MM); low.set(k, Math.min(low.get(k) ?? Infinity, q.z)); }
+    return { a: mean((q) => side[0] * q.x + side[1] * q.y), at: [mean((q) => q.x), mean((q) => q.y), Math.min(...low.values())], low };
   });
 }
 
@@ -307,25 +374,30 @@ export function hiddenSide(part: Local): [number, number] | null {
 
 /** A dome standing up with a brace: which end down and how far it leans is what lets it carry itself best, of those that can be held. */
 export function uprightWay(engine: Engine, part: Local, stand: StandSizes, shell: ShellWaySizes, s: BraceSizes, props: PropSizes, keepOff: Uint8Array | null = null): Upright {
-  const hidden = Uint8Array.from(part.source, (q) => Number(q < 0)), faces = facesOf(part), gate = opening(part, faces, hidden), no = (words: string, tried: StandLook[] = []): Upright => ({ worth: false, carriesItself: false, words, look: null, made: null, tried });
+  const have = known(part), gate = opening(part, have.faces, have.hidden), no = (words: string, tried: StandLook[] = []): Upright => ({ worth: false, carriesItself: false, words, look: null, made: null, tried });
   if (!gate || gate.share < shell.openShare) return no('Not worth standing up: this part has no wide hidden face that a brace could hold.');
   const a = unit(cross(gate.out, Math.abs(gate.out[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), b = cross(gate.out, a), tried: StandLook[] = [];
   const seen = (turnDeg: number, leanDeg: number): StandLook => {
-    const c = Math.cos(leanDeg * RAD), n = Math.sin(leanDeg * RAD), down = gate.out.map((v, k) => c * (Math.cos(turnDeg * RAD) * a[k]! + Math.sin(turnDeg * RAD) * b[k]!) - n * v) as Vec3, r = look(part, hidden, faces.area, down, leanDeg, shell.flatDeg, stand.firstLayerMm, s);
+    const c = Math.cos(leanDeg * RAD), n = Math.sin(leanDeg * RAD), down = gate.out.map((v, k) => c * (Math.cos(turnDeg * RAD) * a[k]! + Math.sin(turnDeg * RAD) * b[k]!) - n * v) as Vec3, r = look(part, have, down, leanDeg, shell.flatDeg, stand.firstLayerMm, s);
     tried.push(r);
     return r;
   };
-  const [from, to] = s.leanDeg, middle = Math.round((from + to) / 2), apart = 360 / s.ways;
-  let turn = 0, tilt = middle, least = Infinity;
-  const at = (deg: number, lean: number): void => { const { cost } = seen(deg, lean); if (cost < least) [turn, tilt, least] = [deg, lean, cost]; };
-  for (let i = 0; i < s.ways; i++) at(i * apart, middle);
-  // Then one degree at a time: which end down, how far it leans, and once more which end down with that.
-  const end = turn;
-  for (let d = 1; d <= apart / 2; d++) { at(end - d, middle); at(end + d, middle); }
-  const best = turn, lean = tilt;
-  for (let q = from; q <= to; q++) if (q !== lean) at(best, q);
-  const about = turn, tilted = tilt;
-  if (tilted !== lean) for (let d = 1; d <= FINE_DEG; d++) { at(about - d, tilted); at(about + d, tilted); }
+  const [from, to] = s.leanDeg, seenAt = new Set<string>();
+  let turn = 0, tilt = Math.round((from + to) / 2), least = Infinity;
+  const at = (deg: number, lean: number): void => {
+    const key = `${(deg + 360) % 360} ${lean}`;
+    if (lean < from || lean > to || seenAt.has(key)) return;
+    seenAt.add(key);
+    const { cost } = seen(deg, lean);
+    if (cost < least) [turn, tilt, least] = [deg, lean, cost];
+  };
+  // Roughly all round, then nearer and nearer to the best, down to one degree both ways.
+  for (let i = 0; i < s.ways; i++) at((i * 360) / s.ways, tilt);
+  for (const step of FINER_DEG) {
+    const [t, l] = [turn, tilt];
+    for (const d of [-1, 1]) { at(t + d * step, l); at(t, l + d * step); }
+    if (step === 1) for (const d of [-2, 2]) { at(turn + d, tilt); at(turn, tilt + d); }
+  }
   tried.sort((p, q) => p.cost - q.cost);
   let heavy = false;
   for (const way of tried.slice(0, 4)) {
