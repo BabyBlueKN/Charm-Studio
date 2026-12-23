@@ -1,10 +1,10 @@
-/** What a set with handles needs, each in one sentence with a button that does it (2026-12-22). */
+/** What a set needs before it is printed, each in one sentence with a button that does it (2026-12-22). */
 import { useMemo } from 'react';
 import type { PrinterSetup } from '@charm-studio/document';
 import { handlePrintDefaults } from '@charm-studio/defaults';
 import type { PlanResult } from '@charm-studio/printopt';
 import { useApp } from '../../state/app';
-import { handleNozzle, handlesOnOwnPlate, handlesSharing, savesHandles, savesShapesOnly, setPrinter, usePrinting } from '../../printing/printing';
+import { handleNozzle, handlesOnOwnPlate, handlesSharing, savesHandles, savesShapesOnly, setApart, setPrinter, sidesSharing, usePrinting } from '../../printing/printing';
 import { Problem } from '../Problem';
 
 /** The handles need another nozzle than the one that is chosen. Says nothing when the file has no settings: handles then get their own file. */
@@ -18,6 +18,21 @@ export function HandleNozzle({ onSet }: { onSet?: (setup: PrinterSetup) => void 
   return (
     <Problem severity="warning" testId="handle-nozzle" message={`The print settings for the handle are made for a ${size} mm nozzle, and ${now} mm is chosen. Check which nozzle is in your printer.`}>
       <button type="button" className="btn" onClick={() => void setPrinter(setup).then(() => onSet?.(setup))} data-testid="handle-nozzle-set">Change to {size} mm</button>
+    </Problem>
+  );
+}
+
+/** The stamp and the cutter have a filament each and print together. Nothing moves until the person presses the button. */
+export function SidesTogether() {
+  const project = useApp((s) => s.project);
+  const results = useApp((s) => s.results);
+  const cat = usePrinting((s) => s.catalog);
+  const quality = usePrinting((s) => s.exportQuality);
+  const sharing = useMemo(() => sidesSharing(project, results, cat), [project, results, cat]);
+  if (!sharing || savesShapesOnly(project, quality)) return null;
+  return (
+    <Problem severity="warning" testId="sides-together" message="The stamp and the cutter have different filaments but share a plate. The printer then changes filament at every layer of the stamp, which takes much longer and uses more filament.">
+      <button type="button" className="btn" onClick={() => void setApart(true)} data-testid="sides-own-plates">Put them on separate plates</button>
     </Problem>
   );
 }

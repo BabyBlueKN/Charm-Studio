@@ -259,13 +259,13 @@ describe('The line of a planned cut, changed by dots (CX-45b)', () => {
   const item = { name: 'Left arm', kind: 'limb', chosen: true, object: 'x', plane: { normal: [0, 0, -1], point: [1, 0, 0] }, seam: 'flat', standsMm3: 0, line: { offMm: 0, farMm: 0, beforeMm: null }, why: 'natural', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, rgb: [0, 0, 0], suggested: 'peg', on: true, connector: 'auto' };
   const plan = (more: object = {}): PlanState => ({ part: '0', items: [{ ...item, name: 'Head' }, { ...item, ...more }], shown: {}, edit: null, straight: false, smoothed: 0, after: null, most: 8, plate: {}, pegs: true } as never);
   const now = () => useModel.getState();
-  let flat: boolean;
+  let flat: boolean, line: Vec3[] | undefined;
   const open = async (p: PlanState) => {
     vi.stubGlobal('window', globalThis);
     [gate, bad, seams, flat] = [null, false, 0, true];
     newWorker();
     workerForTest({
-      planDots: async () => ({ dots: [[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0]], offMm: 0 }),
+      planDots: async (_: string, of: { edge?: { loop: Vec3[] } }) => { line = of.edge?.loop; return { dots: [[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0]], offMm: 0 }; },
       seamDot: async (_: string, [x]: Vec3): Promise<Vec3> => [x, 0, 0],
       seam: async (_: string, points: Vec3[], closed: boolean) => ({ line: Float32Array.from(points.flat()), closed, flat, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 }),
     } as never);
@@ -315,5 +315,14 @@ describe('The line of a planned cut, changed by dots (CX-45b)', () => {
     await keepPlanLine();
     // Also when it happens to lie flat: the cut goes on along the edge.
     expect(now().plan!.items[1]).toMatchObject({ seam: 'edge', edge: { rim: true, foot: edge.foot, way: edge.way, loop: [[1, 0, 0], [9, 0, 0], [3, 0, 0], [4, 0, 0]] } });
+    // A seam that was changed is the one the user drew: there is no choice of two any more.
+    await open(plan({ seam: 'edge', edge, shellSeam: 'rim', widest: { loop: [[7, 7, 7]], way: [0, 0, -1], offMm: 1, object: 'shell on the rim', marksMm2: [264, 88], bodyColours: [3, 4] } }));
+    expect(line).toEqual([[7, 7, 7]]);
+    dragTo(1, 9, true);
+    await keepPlanLine();
+    expect(now().plan!.items[1]!.edge!.loop).toHaveLength(4);
+    expect([now().plan!.items[1]!.widest, now().plan!.items[1]!.shellSeam]).toEqual([undefined, undefined]);
+    // The dots lay on the seam that was chosen, the rim, so what comes off stays coloured as with that.
+    expect(now().plan!.items[1]!.object).toBe('shell on the rim');
   });
 });

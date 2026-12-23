@@ -4,7 +4,7 @@ import { printingDefaults } from '@charm-studio/defaults';
 import { setPartsOf, type CutterNode, type StampNode } from '@charm-studio/document';
 import { useApp } from '../../state/app';
 import { CookieDownload } from './CookieDownload';
-import { loadCatalog, slotOf, usePrinting } from '../../printing/printing';
+import { loadCatalog, savesShapesOnly, slotOf, usePrinting } from '../../printing/printing';
 import { cost, grams, paperSize, type Drawing } from './estimate';
 import './print.css';
 
@@ -57,6 +57,7 @@ export function SaveExtras() {
   const project = useApp(s => s.project);
   const results = useApp(s => s.results);
   const catalog = usePrinting(s => s.catalog);
+  const quality = usePrinting(s => s.exportQuality);
   useEffect(() => { void loadCatalog(); }, []);
   // The filament the export uses when none is chosen (Bambu PLA Tough+), so a first estimate shows without a choice.
   const [product, setProduct] = useState<string>(printingDefaults.cookieFilament.productId);
@@ -91,6 +92,8 @@ export function SaveExtras() {
       <option value="">Choose filament</option>
       {catalog?.filaments.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
     </select></label>}
+    {/* A choice here never reaches the file: a person who picks the filament they have would print it with the settings of another. */}
+    {!project.printing.filaments.length && !savesShapesOnly(project, quality) && <p data-testid="estimate-only">This choice changes the weight only. The file is made for {catalog?.filaments.find(f => f.id === printingDefaults.cookieFilament.productId)?.name ?? 'Bambu PLA Tough+'}. To print with another filament, click a part in your design, open Colour and choose Filament.</p>}
     {[...rows, { name: 'Whole set', weight: total, material: '', missing: 'Total unavailable' }].map(({ name, weight, material, missing }, i) => {
       const amount = weight === null ? null : cost(weight, price);
       return <div className="cookie-row" key={i}>

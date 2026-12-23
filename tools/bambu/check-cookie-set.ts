@@ -67,6 +67,8 @@ const CASES: Case[] = [
   { ...base, name: 'ultra-x2d', quality: 'ultra', printer: 'N6' },
   { ...base, name: 'shape-a1-02', nozzle: 0.2 },
   { ...base, name: 'apart-a1', apart: true },
+  { ...base, name: 'apart-a1-two-materials', apart: true, filaments: [TOUGH, PETG] },
+  { ...base, name: 'apart-a1-two-colours', apart: true, filaments: [TOUGH, TOUGH2] },
   { ...base, name: 'apart-x2d-two-colours', apart: true, printer: 'N6', filaments: [TOUGH, TOUGH2] },
   { ...base, name: 'smooth-plate-x2d', printer: 'N6', plate: 'Smooth PEI Plate / High Temp Plate' },
   { ...base, name: 'own-filament-a1', custom: true, filaments: [] },
@@ -231,7 +233,7 @@ function compare(c: Case, s: Saved, r: Studio): Row[] {
     say(name, 'walls', '3', walls.toFixed(1), near(walls, 3, node.kind === 'handle' ? 0.5 : 0.25));
     const kept = new RegExp(`<object id="\\d+">(?:(?!</object>)[\\s\\S])*?key="name" value="${name}"[\\s\\S]*?<part `).exec(r.model)?.[0] ?? '', lost = Object.entries(SECTION_4).filter(([k, v]) => { const g = new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? cfg(k); return plain(g) !== plain(v); });
     say(name, 'section 4 kept', 'all', lost.map(([k]) => k).join(', ') || 'all');
-    const plate = { shares: plateOf.tower, alone: plates.length === 1 && plateOf.parts.length === 1 && node.kind === 'cutter', maxFlow: Number(cfg('filament_max_volumetric_speed').split(',')[tools[0]!]), kept: (k: string) => new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? 'nothing' };
+    const plate = { shares: plateOf.tower, alone: plates.length === 1 && plateOf.parts.length === 1 && node.kind === 'cutter', maxFlow: Number(cfg('filament_max_volumetric_speed').split(',')[tools[0]!]), petg: (cfg('filament_type').split(';')[tools[0]!] ?? '').startsWith('PETG'), kept: (k: string) => new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? 'nothing' };
     heights(c, s, part, node, say, plate);
   }
   return rows;
@@ -240,7 +242,7 @@ const topOf = (m: PartMesh) => { let lo = Infinity, hi = -Infinity; for (let i =
 
 type Say = (part: string, what: string, asked: string, got: string, ok?: boolean, open?: true) => void;
 /** What the plate of a part means for its layers: with several filaments every part has the same (`shares`). `alone`: a file of one cutter. */
-interface OnPlate { shares: boolean; alone: boolean; maxFlow: number; kept: (key: string) => string }
+interface OnPlate { shares: boolean; alone: boolean; maxFlow: number; petg: boolean; kept: (key: string) => string }
 function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][string], say: Say, on4: OnPlate) {
   const on = (z: number) => part.tops.some((t) => near(t, z, 0.0051)), edge = (what: string, z: number) => say(node.name, `layer ends at ${what}`, z.toFixed(2), on(z) ? z.toFixed(2) : 'no', on(z));
   const plan = s.plan?.objects.find((o) => o.id === node.id);
@@ -274,7 +276,7 @@ function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][stri
 }
 
 /** R23.5 section 4.1. With several filaments on the plate the layers are those of the plate; everything else is as asked there too. */
-function recipe41(part: PartFacts, node: Project['nodes'][string], say: Say, { shares, alone, maxFlow, kept }: OnPlate) {
+function recipe41(part: PartFacts, node: Project['nodes'][string], say: Say, { shares, alone, maxFlow, petg, kept }: OnPlate) {
   const each = (z: ReturnType<PartFacts['zone']>, kinds: string[]) => kinds.map((k) => z.speed[k]).filter((v): v is number => v !== undefined);
   const layers = shares ? true : undefined, solid = ['Inner wall', 'Internal solid infill', 'Sparse infill'];
   say(node.name, 'recipe 4.1, number of layers', '91', String(part.tops.length), part.tops.length === 91, layers);
@@ -293,7 +295,9 @@ function recipe41(part: PartFacts, node: Project['nodes'][string], say: Say, { s
   say(node.name, 'recipe 4.1, width of the fill, 0.5-10 mm', '0.56', list(part.zone(0.5, 10).widths['Sparse infill'] ?? [], 2));
   for (const [k, v] of [['bottom_shell_layers', '4'], ['top_shell_layers', '6'], ['top_shell_thickness', '1']] as const) say(node.name, `recipe 4.1, ${k}`, v, kept(k));
   const all = part.zone(0, 17), tip = part.zone(16.8, 17), blade = part.zone(12, 17), thin = Math.min(...Object.values(tip.widths).flat());
-  say(node.name, 'recipe 4.1, plastic in a second', `at most ${maxFlow} mm³`, all.flow.toFixed(1), all.flow <= maxFlow + 0.05);
+  // "Keep the PETG ceiling at 8 mm³/s", or lower where the filament's own limit is.
+  const most = petg ? Math.min(maxFlow, 8) : maxFlow;
+  say(node.name, 'recipe 4.1, plastic in a second', `at most ${most} mm³`, all.flow.toFixed(1), all.flow <= most + 0.05);
   const more = Object.entries(blade.length).filter(([k]) => k !== 'Outer wall').reduce((n, [, mm]) => n + mm, 0) / (blade.length['Outer wall'] ?? 1);
   // An edge of 0.50 mm has room for one line of the 0.4 mm nozzle: more would be forced thinner than 0.4 mm. Below it, a sharp corner of the picture can be wide enough for a few mm of inner wall.
   say(node.name, 'recipe 4.1, lines in the cutting edge', 'outer wall only, 0.4 mm or wider', `${Object.keys(tip.widths).join(', ').toLowerCase()} only, ${thin.toFixed(2)} mm or wider`, Object.keys(tip.widths).every((k) => k === 'Outer wall') && thin >= 0.4);

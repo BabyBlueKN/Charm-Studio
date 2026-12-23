@@ -171,6 +171,18 @@ export const splitterDefaults = {
    */
   wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
   /**
+   * The best way up for a part of a split (CX-42), whose cut faces are hidden once it is glued: what shows comes first. A slicer
+   * supports what leans over more than 60 degrees (its limit of 30 from flat), so this counts from `overhangDeg`, a degree less for
+   * what lies right on that; and it leaves alone what has the part itself nearer than `roomMm` below, as in a groove. In mm3 of
+   * support: each mm2 of finished surface that rests on support counts `visibleTimes`, of a hidden face 1; the space under overhangs
+   * counts `supportShare`, since tree support fills little of it; each mm of height `perMm`. Set by 33 slices of parts of two 150 mm
+   * figures in Bambu Studio 2 (docs/changes, 2026-12-22), where a mm of height took 0.15 minutes and a cm3 under overhangs 0.27. With
+   * these the estimate put 53 of 56 pairs of ways in the order of the slicer. But it can be wrong about a small win: a shell with its
+   * peg hole had 272 mm2 of marks where it had 223 lying by `wayUp`. So a part lies by `wayUp` unless another way takes `fewerShare`
+   * and `fewerMm2` of the marks off. It is looked closer around the `closer` best ways. NOT TESTED in print.
+   */
+  layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
+  /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
   autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 16, mostRange: [2, 20] as const },
@@ -229,6 +241,12 @@ export const splitterDefaults = {
    * `nearMm` from the cut, `most` at most, at least `apartMm` apart.
    */
   placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
+  /**
+   * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
+   * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
+   * Chosen on two figures and on made-up ones, NOT TESTED in print.
+   */
+  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40 },
   /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
@@ -289,8 +307,14 @@ export const splitterDefaults = {
    * `curveCut.nearMm` from the rim (4% on that turtle, 20 mm at most, round the root of its tail). A shell that does not come off
    * so is cut flat as before. A tail cut along its own edge comes off before the shell, and the rim goes straight across where
    * it sat, so nothing of it stays on the shell; only what is left of a limb cut flat goes with the rim. NOT TESTED in print.
+   * `clear` (CX-42): a rim that is a bead curls under between the groove and its widest line, and rests on support there when the shell
+   * lies on its opening. The seam can go to that widest line instead (`clearRim`); the plan offers it beside the groove, which stays the
+   * usual one. What leans out over more than `leanDeg` goes to the body, at most `reachMm` from the groove and `mostShare` of the
+   * shell's skin, and only when `leastMm2` and `leastShare` less of what shows rests on support than any way it could lie with the seam
+   * in the groove; judged as a skin `skinMm` thick, the other ways looked for with `care`. The body counts as having a colour when that
+   * covers `colourShare` of its skin. NOT TESTED in print.
    */
-  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 } },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
@@ -330,6 +354,13 @@ export const splitterDefaults = {
    * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
    */
   inlayAstray: 0.05,
+  /**
+   * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
+   * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge
+   * at least `wallMm` of the foot stay, one printed line. The rim is two of them side by side: Bambu Studio leaves one of 0.2 mm out, and
+   * lays two lines over each other on one of 0.5 mm. NOT TESTED in print.
+   */
+  clawSeat: { rimMm: 0.8, floorMm: 0.4, wallMm: 0.42 },
   /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
@@ -808,9 +839,10 @@ export const handlePrintDefaults = {
  * R23.5 section 4.1, the A1 recipe for cutters of 17 mm: `ranges` is Cutter_A1_ranges.xml, kept equal by a test. Speeds in mm/s,
  * acceleration in mm/s². `inner`: inner walls and the solid fill. `wide`: the lines that fill the solid parts are `fillLineMm` wide there. It was written for PETG; for
  * PLA Tough+ it was accepted because it only prints slower (lead, 2026-12-22). No cutter has been printed with it.
+ * `petgFlowMm3S`: the most PETG pushed out in a second ("Keep the PETG ceiling at 8 mm³/s"), whatever more the filament itself allows.
  */
 export const cutterPrintDefaults = {
-  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56,
+  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56, petgFlowMm3S: 8,
   settings: { bottom_shell_layers: '4', top_shell_layers: '6', top_shell_thickness: '1' },
   ranges: [
     { minZ: 0, maxZ: 0.2, layerMm: 0.2, outer: 35, inner: 80, acceleration: 2500, wide: false },

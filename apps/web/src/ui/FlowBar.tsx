@@ -13,9 +13,11 @@ import * as A from '../state/actions';
 import { cookieFlow, type FlowIssue, type FlowState, type FlowStepId } from '../state/flow';
 import { showStamp } from '../state/artwork';
 import { closePages, openPage, usePage } from '../state/pages';
+import { useThinLines } from '../state/thinLines';
 import { useSimple } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { handleNote } from './handleWords';
+import { useFit } from './useFit';
 
 function Mark({ state, n }: { state: FlowState; n: number }) {
   if (state === 'done') return <Check size={12} strokeWidth={3} aria-hidden="true" />;
@@ -59,7 +61,8 @@ export function FlowBar() {
   const empty = project.rootIds.length === 0;
   const [checking, setChecking] = useState(false);
   const host = useRef<HTMLElement>(null);
-  const flow = useMemo(() => cookieFlow(project, selection, results, current), [project, selection, results, current]);
+  const thin = useThinLines();
+  const flow = useMemo(() => cookieFlow(project, selection, results, current, thin), [project, selection, results, current, thin]);
 
   // The check list closes on a click elsewhere or Escape.
   useEffect(() => {
@@ -116,6 +119,8 @@ export function FlowBar() {
   };
   // An issue leads to the part and to the view where it is put right: artwork problems to the 2D
   // editor, everything else to the part framed in 3D.
+  // Where the steps do not fit, the small words after them go first; a screen reader still hears them.
+  const [row, tight] = useFit<HTMLOListElement>(1, flow.steps.map((s) => s.state).join() + next + here + errors + warnings);
   const show = (i: FlowIssue) => {
     setChecking(false);
     if (stamp && i.nodeId === stamp.id) {
@@ -130,7 +135,7 @@ export function FlowBar() {
 
   return (
     <nav className={`flowbar${simple ? ' simple' : ''}`} aria-label="Cookie cutter steps" data-testid="flowbar" ref={host}>
-      <ol>
+      <ol ref={row} className={tight ? 'tight' : undefined}>
         {flow.steps.map((s, i) => {
           const idle = (!stamp && s.id !== 'start' && (simple ? empty : s.id !== 'export')) || (s.id === 'cutter' && !cutterId && !handleIds.length);
           const on = here === s.id;

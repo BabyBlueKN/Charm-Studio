@@ -3,6 +3,7 @@
  * a crease, and neighbours are joined, the weakest border first, until one is left. That gives a tree. A click is a patch; the larger regions
  * around it are the steps up the tree, and the one that resists being joined the most stands out as the object.
  */
+import { SmallestCut } from './minCut';
 import type { TriMesh } from './types';
 
 export interface RegionTree {
@@ -197,7 +198,7 @@ export function inRegion(tree: RegionTree, region: number): Uint8Array {
  * such as the shine painted on an apple, come along.
  */
 export function tidyChoice(tree: RegionTree, chosen: Uint8Array): Uint8Array {
-  const before = clean(tree, chosen), after = snap(tree, before), { island, sizes } = islands(tree, before), left = new Float64Array(sizes.length);
+  const before = clean(tree, chosen), after = snapEdge(tree, before), { island, sizes } = islands(tree, before), left = new Float64Array(sizes.length);
   // The edge may move, but nothing that was chosen may go by it: what is hardly more than its edge stays as it was.
   after.forEach((v, t) => { if (v && before[t]) left[island[t]!]! += tree.triangleMm2[t]!; });
   before.forEach((v, t) => { if (v && left[island[t]!]! < 0.5 * sizes[island[t]!]!) after[t] = 1; });
@@ -206,99 +207,44 @@ export function tidyChoice(tree: RegionTree, chosen: Uint8Array): Uint8Array {
 
 /**
  * Moves the edge of a choice to the cheapest line near it, which is short and lies in the crease or on the change of colour: a smallest cut
- * between what is surely inside and what is surely outside.
+ * between what is surely inside and what is surely outside. `bandMm`: how far it may move either way, for a model of the usual size.
  */
-function snap({ neighbours, sideCost, across }: RegionTree, chosen: Uint8Array): Uint8Array {
+export function snapEdge({ neighbours, sideCost, across }: RegionTree, chosen: Uint8Array, bandMm = SNAP_MM): Uint8Array {
   const n = chosen.length, far = new Float32Array(n).fill(Infinity), queue = new Queue(), near: number[] = [], place = new Int32Array(n).fill(-1);
-  for (let i = 0; i < 3 * n; i++) {
-    const t = Math.floor(i / 3), o = neighbours[i]!;
-    if (o >= 0 && chosen[o] !== chosen[t] && far[t] === Infinity) {
-      far[t] = 0;
-      queue.add(0, t, 0);
-    }
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+    const o = neighbours[3 * t + k]!;
+    if (o < 0 || chosen[o] === chosen[t]) continue;
+    far[t] = 0;
+    queue.add(0, t, 0);
+    break;
   }
   for (let e = queue.take(); e; e = queue.take()) {
     if (place[e.a]! >= 0) continue;
     place[e.a] = near.push(e.a) - 1;
     for (let k = 0; k < 3; k++) {
       const o = neighbours[3 * e.a + k]!, d = e.key + across[3 * e.a + k]!;
-      if (o < 0 || chosen[o] !== chosen[e.a] || d >= far[o]! || d > SNAP_MM) continue;
+      if (o < 0 || chosen[o] !== chosen[e.a] || d >= far[o]! || d > bandMm) continue;
       far[o] = d;
       queue.add(d, o, 0);
     }
   }
-  // The further from where the edge was, the more it costs to move it there.
-  const m = near.length, side = new Float64Array(3 * m), tie = new Float64Array(m), out = chosen.slice();
+  const cut = new SmallestCut(near.length, Math.ceil(1.5 * near.length)), out = chosen.slice();
   near.forEach((t, i) => {
-    let mean = 0;
+    let mean = 0, held = false;
     for (let k = 0; k < 3; k++) {
       const o = neighbours[3 * t + k]!;
-      side[3 * i + k] = o >= 0 && place[o]! >= 0 ? sideCost[3 * t + k]! : 0;
       mean += across[3 * t + k]! / 3;
       // Beyond the band nothing moves.
-      if (o >= 0 && place[o]! < 0) tie[i] = 1e6;
+      if (o >= 0 && place[o]! < 0) held = true;
+      else if (o > t) cut.join(i, place[o]!, sideCost[3 * t + k]!, sideCost[3 * t + k]!);
     }
-    // A triangle as large as the way the edge may move stays where it is.
-    const off = far[t]! + mean / 2;
-    tie[i]! += off > SNAP_MM ? 1e6 : 0.02 * mean * mean * (off / SNAP_MM) ** 2;
+    // The further from where the edge was, the more it costs to move it there. A triangle as large as the way the edge may move stays where it is.
+    const off = far[t]! + mean / 2, tie = held || off > bandMm ? 1e6 : 0.02 * mean * mean * (off / bandMm) ** 2;
+    if (chosen[t]) cut.tie(i, tie, 0);
+    else cut.tie(i, 0, tie);
   });
-  const back = new Int32Array(3 * m).fill(-1), to = new Int32Array(3 * m).fill(-1);
-  near.forEach((t, i) => {
-    for (let k = 0; k < 3; k++) {
-      const j = side[3 * i + k] ? place[neighbours[3 * t + k]!]! : -1;
-      if (j < 0) continue;
-      to[3 * i + k] = j;
-      back[3 * i + k] = 3 * j + [0, 1, 2].find((q) => neighbours[3 * near[j]! + q] === t)!;
-    }
-  });
-  // Flow from inside to outside in rounds of shortest ways, until no way is left (Dinic).
-  const least = 1e-7, level = new Int32Array(m), at = new Uint8Array(m), inner = near.map((t) => chosen[t] === 1), line = new Int32Array(m);
-  for (;;) {
-    level.fill(-1);
-    let end = 0, reached = false;
-    for (let i = 0; i < m; i++) if (inner[i] && tie[i]! > least) level[(line[end++] = i)] = 0;
-    for (let s = 0; s < end; s++) {
-      const i = line[s]!;
-      if (!inner[i] && tie[i]! > least) reached = true;
-      for (let k = 3 * i; k < 3 * i + 3; k++) if (side[k]! > least && level[to[k]!]! < 0) {
-        level[to[k]!] = level[i]! + 1;
-        line[end++] = to[k]!;
-      }
-    }
-    if (!reached) break;
-    at.fill(0);
-    for (let s = 0; s < m; s++) {
-      if (!inner[s]) continue;
-      while (tie[s]! > least && at[s]! < 3) {
-        const way: number[] = [];
-        let i = s;
-        for (;;) {
-          if (!inner[i] && tie[i]! > least) break;
-          if (at[i]! < 3) {
-            const k = 3 * i + at[i]!;
-            if (side[k]! > least && level[to[k]!] === level[i]! + 1) {
-              way.push(k);
-              i = to[k]!;
-            } else at[i]!++;
-          } else {
-            const k = way.pop();
-            if (k === undefined) break;
-            i = Math.floor(k / 3);
-            at[i]!++;
-          }
-        }
-        if (inner[i]) break;
-        const flow = way.reduce((f, k) => Math.min(f, side[k]!), Math.min(tie[s]!, tie[i]!));
-        tie[s]! -= flow;
-        tie[i]! -= flow;
-        for (const k of way) {
-          side[k]! -= flow;
-          side[back[k]!]! += flow;
-        }
-      }
-    }
-  }
-  near.forEach((t, i) => (out[t] = level[i]! >= 0 ? 1 : 0));
+  const inside = cut.run();
+  near.forEach((t, i) => (out[t] = inside[i]!));
   return out;
 }
 

@@ -78,3 +78,60 @@ describe('laying a part down', () => {
     expect(layDown(box.positions, DOWN).turn).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((r) => r.map((v) => expect.closeTo(v, 9))));
   });
 });
+
+describe('the best way up for a part of a split, whose cut faces are hidden once it is glued', () => {
+  // A plate standing on edge with a shelf out of its front, 30 mm above the plate: 20 x 40 of its underside hang in the air. Lying on its
+  // back the shelf stands up straight, but the back (a cut face here) is not flat: a pad of 10 x 40 in the middle holds it 6 mm up.
+  const part = (): { mesh: TriMesh; hidden: Uint8Array } => {
+    const M = engine.Manifold, mesh = meshOf(M.union([M.cube([6, 40, 60]), M.cube([26, 40, 4]).translate([0, 0, 30]), M.cube([7, 40, 10]).translate([-6, 0, 25])])), { positions: p, indices: x } = mesh;
+    return { mesh, hidden: Uint8Array.from({ length: x.length / 3 }, (_, t) => Number([0, 1, 2].every((k) => p[3 * x[3 * t + k]!]! < 0.01))) };
+  };
+  const layWay = { ...sizes, visibleTimes: 20, supportShare: 0.05, perMm: 100 };
+  it('tells what shows from what is hidden, for a way that is given', () => {
+    const { mesh, hidden } = part(), back = wayOf(mesh, [-1, 0, 0], layWay, 1, hidden), up = wayOf(mesh, DOWN, layWay, 1, hidden);
+    expect(back.touchedMm2).toBeGreaterThan(1800);
+    expect(back.skinTouchedMm2).toBe(0);
+    expect(up.skinTouchedMm2).toBeGreaterThan(700);
+    expect(wayOf(mesh, [-1, 0, 0], layWay).skinTouchedMm2).toBe(back.touchedMm2);
+  });
+  it('lies on the hidden side though it needs no less support there, and does not stand on end to save a small mark', () => {
+    const { mesh, hidden } = part(), { best } = bestWayUp(mesh, layWay, 1, hidden);
+    expect(best.skinTouchedMm2).toBeLessThan(25);
+    expect(best.heightMm).toBeLessThan(41);
+    // A bar with a shallow groove along each of its four sides: lying, 1.5 x 100 of it is marked; stood on end it is 100 high.
+    const M = engine.Manifold, groove = M.cube([1.5, 102, 2], true).translate([0, 0, 6]), bar = meshOf(M.cube([12, 100, 12], true).subtract(M.union([0, 90, 180, 270].map((a) => groove.rotate([0, a, 0])))));
+    const high = (perMm: number): number => bestWayUp(bar, { ...layWay, perMm }).best.heightMm;
+    expect(high(0)).toBeCloseTo(100, 1);
+    expect(high(100)).toBeLessThan(20);
+  });
+  it('leaves out what has the part itself close below, as in a groove, where support does not fit', () => {
+    // A block of 20 with a slot 0.8 mm high and 6 deep in one side: 6 x 20 of its roof hang over the slot.
+    const M = engine.Manifold, slot = meshOf(M.cube([20, 20, 20]).subtract(M.cube([12, 22, 0.8]).translate([14, -1, 10])));
+    const touched = (roomMm?: number): number => wayOf(slot, DOWN, { ...layWay, ...(roomMm !== undefined && { roomMm }) }).touchedMm2;
+    expect(touched()).toBeGreaterThan(100);
+    expect(touched(1)).toBe(0);
+    expect(touched(0.5)).toBe(touched());
+  });
+  it('looks closer around more ways than the best, and never ends with a worse one', () => {
+    const M = engine.Manifold, odd = meshOf(M.union([M.cube([30, 12, 8]), M.cylinder(26, 5, 3, 24).rotate([35, 20, 0]).translate([8, 6, 4]), M.sphere(7, 24).translate([26, 8, 12])]));
+    const cost = (closer?: number): number => bestWayUp(odd, { ...layWay, leastMm3: 0, leastShare: 0, ...(closer && { closer }) }).best.costMm3;
+    expect(cost(6)).toBeLessThanOrEqual(cost());
+    expect(cost(1)).toBe(cost());
+  });
+  it('stays with least support unless another way clearly marks less of what shows: a small win can be the error of the look', () => {
+    // Two balls on a stick. Lying it needs least support; stood on the small one, over a quarter less of it is marked, for three times the support.
+    const M = engine.Manifold, bell = meshOf(M.union([M.sphere(10, 32), M.sphere(14, 32).translate([0, 0, 40]), M.cylinder(40, 4, 4, 24)])), marks = { ...layWay, perMm: 30 };
+    const least = bestWayUp(bell, sizes).best, fewest = bestWayUp(bell, marks).best, lying = wayOf(bell, least.down, marks);
+    expect(fewest.supportMm3).toBeGreaterThan(2 * lying.supportMm3);
+    expect(1 - fewest.skinTouchedMm2 / lying.skinTouchedMm2).toBeGreaterThan(0.26);
+    expect(1 - fewest.skinTouchedMm2 / lying.skinTouchedMm2).toBeLessThan(0.32);
+    const ways = (fewerShare?: number, fewerMm2?: number): ReturnType<typeof bestWayUp> => bestWayUp(bell, { ...marks, stays: sizes, ...(fewerShare !== undefined && { fewerShare }), ...(fewerMm2 !== undefined && { fewerMm2 }) });
+    expect(ways(1 / 3).best).toEqual(lying);
+    expect(ways(1 / 4).best).toEqual(fewest);
+    expect(ways().best).toEqual(fewest);
+    // Nor for less than so many mm2, whatever share they are; and what is told about the way it stands is counted the same each time.
+    expect(ways(0, 200).best).toEqual(lying);
+    expect(ways(0, 1000).best).toEqual(lying);
+    for (const w of [ways(1 / 3), ways(1 / 4), ways(0, 1000)]) expect(w.now).toEqual(wayOf(bell, DOWN, marks));
+  });
+});

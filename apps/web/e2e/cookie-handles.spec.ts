@@ -57,6 +57,7 @@ test('a set with a handle asks for the 0.4 mm nozzle, on both pages, and one but
   const before = await now(page);
   await page.getByTestId('handle-nozzle-set').click();
   await expect(note).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: 'Printer: Bambu Lab A1, 0.4 mm nozzle' })).toBeVisible();
   await expect(page.getByTestId('simple-nozzle-0.4')).toHaveAttribute('aria-pressed', 'true');
   const after = await now(page);
   expect(after.nozzles).toEqual([0.4]);
@@ -77,6 +78,7 @@ test('nothing is asked without a handle, or when the file holds shapes only', as
   await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
   await expect(page.getByTestId('handle-nozzle')).toHaveCount(0);
   await expect(page.getByTestId('handles-together')).toHaveCount(0);
+  await expect(page.getByTestId('sides-together')).toHaveCount(0);
   await makeSet(page, true);
   await page.getByTestId('flow-export').click();
   await expect(page.getByTestId('handle-nozzle')).toBeVisible();
@@ -103,6 +105,30 @@ test('a handle beside two filaments stays where it is until the button is presse
   // Plates are more than 256 mm apart.
   expect(after.handle[0]![0]!).toBeGreaterThan(200);
   await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+  await undo(page);
+  expect(await now(page)).toEqual(before);
+  await expect(note).toBeVisible();
+});
+
+test('a stamp and a cutter with a filament each go on separate plates with one button, and are saved as two files', async ({ page }) => {
+  await makeSet(page, false, true);
+  await page.getByTestId('flow-export').click();
+  const note = page.getByTestId('sides-together'), card = page.getByTestId('export-dialog');
+  await expect(note).toContainText('have different filaments but share a plate');
+  // Which part prints in which filament is said before saving.
+  await expect(card).toContainText('with the Textured PEI Plate. Filament: Bambu PLA Tough+ White for the stamp, and Bambu PLA Tough+ Black for the cookie cutter.');
+  expect(await problems(page)).toEqual([]);
+  const before = await now(page);
+  await page.getByTestId('sides-own-plates').click();
+  await expect(note).toHaveCount(0);
+  await expect(card).toContainText('two files: the stamps in one and the cutters in the other');
+  expect((await now(page)).steps).toBe(before.steps + 1);
+  const names: string[] = [];
+  page.on('download', (d) => names.push(d.suggestedFilename()));
+  await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId('export-3mf').click();
+  await expect(page.getByTestId('export-next-steps')).toContainText('The files are made for Bambu Lab A1 with a 0.2 mm nozzle and the Textured PEI Plate. Filament: Bambu PLA Tough+ White for the stamp');
+  await expect.poll(() => names.map((n) => / - (Stamps|Cutters)-/.exec(n)?.[1])).toEqual(['Stamps', 'Cutters']);
   await undo(page);
   expect(await now(page)).toEqual(before);
   await expect(note).toBeVisible();

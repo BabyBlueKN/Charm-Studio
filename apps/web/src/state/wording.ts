@@ -73,6 +73,7 @@ const RULES: Rule[] = [
   // Printers and filaments.
   [/cannot slice (.+) with different nozzle sizes/i, (m) => `The ${m[1]} needs the same nozzle size on both sides. Choose one size for both.`],
   [/lists rules for mixing nozzle sizes on (.+?), but/i, (m) => `Two different nozzle sizes on the ${m[1]} have not been tested with this app. Use the same size on both sides to be safe.`],
+  [/^Bambu Studio [\d.]+ cannot use .+? in one (.+?) job: .*prints everything with ([\d./ ]+) mm nozzles/i, (m) => `Bambu Studio cannot use two nozzle sizes in one file for the ${m[1]}, so every part prints with the ${m[2]} mm nozzle.`],
   [/^Bambu Studio has no (.+) profile for a ([\d.]+) mm nozzle/i, (m) => `Bambu Studio has no settings for the ${m[1]} with a ${m[2]} mm nozzle. Choose another nozzle size.`],
   [/^(.+) is not in the printer catalog/i, (m) => `This app does not know the printer ${m[1]}. Choose another printer.`],
   [/^Choose a printer before exporting/i, 'Choose your printer first, so the file is made for it.'],
@@ -124,6 +125,9 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 
 // ---------------------------------------------------------------- the Check step
 
+/** The note of the stamp's panel and of the check, for a picture with such lines. `full`: they were made thicker, and there is no room for more. */
+export const thinLinesNote = (pieces: number, full = false): string => `${pieces === 1 ? 'One piece of the picture has lines' : `${pieces} pieces of the picture have lines`} too thin to print${full ? ', and there is no room to make them thicker. Leave them out' : '. Make them thicker'}, or make the cookie bigger.`;
+
 /** One line for the check: errors must be fixed, warnings are worth a look. */
 export function checkSummary(s: { building: boolean; errors: number; warnings: number }): string {
   if (s.building) return 'Working…';
@@ -171,6 +175,12 @@ export const NOT_TESTED = {
   saveAnyway: 'You can save the file and look at it in Bambu Studio.',
 } as const;
 
+/** Handles alone: the file has its settings, and nobody has printed handles with them. */
+export const HANDLES_NOT_TESTED = {
+  title: NOT_TESTED.title,
+  body: 'Nobody has printed handles with these settings yet. Look the file over in Bambu Studio, then print one handle and glue it in its stamp before you print more.',
+} as const;
+
 /** For designs saved as a full Bambu Studio project: complete, but still not sliced. */
 export const NOT_SLICED = {
   title: 'Not checked in Bambu Studio yet',
@@ -193,16 +203,32 @@ export const HANDLE_SETTINGS = 'The file has its own settings: a 0.4 mm nozzle a
 
 const list = (words: readonly string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
+/** "Bambu PLA Tough+", or which part has which: "Bambu PLA Tough+ White for the stamp, and Bambu PETG HF Black for the cookie cutter". A figure with many of them gets a short answer. */
+export function filamentWords(parts: readonly { part: string; filament: string }[]): string {
+  const of = new Map<string, Set<string>>();
+  for (const p of parts) of.set(p.filament, (of.get(p.filament) ?? new Set()).add(p.part));
+  if (of.size > 3) return `${of.size} filaments`;
+  if (of.size < 2 || [...of.values()].some((on) => on.size > 3)) return list([...of.keys()]);
+  const each = [...of].map(([name, on]) => `${name} for the ${list([...on])}`);
+  return `${each.slice(0, -1).join(', ')}, and ${each.at(-1)}`;
+}
+
+/** What to compare with the real printer before printing: the wrong nozzle, plate or filament spoils a print. */
+export const madeFor = (m: { printer: string; nozzle: string; plate: string; filament: string }): string => `${m.printer} with a ${m.nozzle} mm nozzle and the ${m.plate}. Filament: ${m.filament}`;
+const CHECK = 'Check printer and filament';
+const compare = (made: string | undefined, files: string): string =>
+  made ? `${files} made for ${made}. If your printer has something else in it, change that here and save again.` : 'Make sure they match your printer and the filament you have loaded.';
+
 /** What to do after saving, step by step. `shapesOnly`: the ZIP of a new set, which is on hold. `glue`: how a handle goes on these stamps later; `handles`: the file has handles in it. */
 const FULL = `${charmProcessTargets.common.infillPercent}%`;
-export function nextSteps(file: string, o: { /** Stamps and cutters apart: every saved file, for a print each. */ apart?: readonly string[];  shapesOnly: boolean; /** The design is a plate of handles, saved with its settings. */ handlesOnly?: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
-  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once on the Handles page.'}` }] : [];
+export function nextSteps(file: string, o: { /** Stamps and cutters apart: every saved file, for a print each. */ apart?: readonly string[];  shapesOnly: boolean; /** The design is a plate of handles, saved with its settings. */ handlesOnly?: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[]; /** `madeFor` of a file with settings. */ made?: string }): Step[] {
+  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in with its grip slanted and turn it until it stops. Do not try it without glue first: the first turn can make it fit looser'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once on the Handles page.'}` }] : [];
   if (o.apart)
     return [
       { title: o.apart.length === 1 ? 'Open the file' : 'Open one file at a time', body: `Find ${list(o.apart)} in your Downloads folder. Double-click ${o.apart.length === 1 ? 'it' : 'the one you want to print first'} and Bambu Studio opens.${o.apart.length === 1 ? '' : ' Each file is a print of its own.'}` },
       o.shapesOnly
         ? { title: 'Choose your printer and arrange', body: `The files named GeometryOnly hold shapes only, with no print settings. Choose your printer and filament (we plan these parts in Bambu PLA Tough+), then press “Arrange” to place the parts; what does not fit goes on a second plate.${o.handles ? ' The handles have their settings already: a 0.4 mm nozzle and Bambu PLA Tough+.' : ''}` }
-        : { title: 'Check printer and filament', body: 'Make sure they match your printer and the filament you have loaded.' },
+        : { title: CHECK, body: compare(o.made, o.apart.length === 1 ? 'The file is' : 'The files are') },
       ...(o.shapesOnly ? [{ title: `Fill the parts: ${FULL}`, body: `Under “Strength”, set “Sparse infill density” to ${FULL} for every part. Bambu Studio starts lower.` }] : []),
       { title: 'Press “Slice plate” and look', body: `Look through the layers and read any warning.${o.apart.length > 1 ? ' Then do the same with the next file.' : ''}${o.shapesOnly ? ' Print one set first and check that the parts fit before you print them all: these parts have not been tested as a full set yet.' : ''}` },
       ...glue,
@@ -210,14 +236,14 @@ export function nextSteps(file: string, o: { /** Stamps and cutters apart: every
   if (o.handlesOnly)
     return [
       { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens with the handles in place.` },
-      { title: 'Check printer and filament', body: 'The file is set to a 0.4 mm nozzle and Bambu PLA Tough+. Choose your own if yours are different.' },
-      { title: 'Press “Slice plate”', body: 'Look through the layers: fine at the bottom of a twist-in handle, normal above. Read any warning before you print, and try one handle in its stamp first.' },
+      { title: CHECK, body: 'The file is set to a 0.4 mm nozzle and Bambu PLA Tough+, on the Textured PEI Plate. If you have another plate or filament, choose yours. Handles need the 0.4 mm nozzle.' },
+      { title: 'Press “Slice plate”', body: 'Look through the layers: fine at the bottom of a twist-in handle, normal above. Read any warning before you print. Print one handle and glue it in its stamp before you print many.' },
       ...glue,
     ];
   if (!o.shapesOnly)
     return [
       { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens.` },
-      { title: 'Check printer and filament', body: 'Make sure they match your printer and the filament you have loaded.' },
+      { title: CHECK, body: compare(o.made, 'The file is') },
       { title: 'Press “Slice plate”', body: 'Look through the layers and read any warning before you print.' },
       ...glue,
     ];
