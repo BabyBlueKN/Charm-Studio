@@ -21,7 +21,7 @@ export const workspaceDefaults = {
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,
-  /** Snapping in the 2D view: nothing is pulled further than this many screen pixels. */
+  /** Snapping in the 2D view, with the 3D handles and in a sketch: nothing is pulled further than this many screen pixels. */
   guideSnapPx: 6,
   /** What pieces snap to at first, besides the grid (a project setting). */
   snapKinds: { edges: true, points: true, spacing: true, inset: true } as const,
@@ -30,6 +30,8 @@ export const workspaceDefaults = {
   snapInsetRangeMm: [0, 50] as const,
   /** A path turning by at least this angle has a corner to snap to; drawn curves turn less. */
   snapCornerDeg: 25,
+  /** A part dragged in the 3D view lines up with this many of the others, the nearest: on a full plate far ones would hold it everywhere. */
+  snapNearestParts: 16,
   /** A press becomes a drag after the pointer moves this many pixels. */
   dragStartPx: 3,
   /** 2D view zoom limits, screen pixels per millimetre. */
