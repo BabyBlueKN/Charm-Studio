@@ -338,8 +338,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     // From an opened file come all its settings; one that is as the profile has it is not a change.
     processOverrides: file ? Object.fromEntries(Object.entries(plan.globalSettings).filter(([k, v]) => !sameSetting(v, processPreset[k]) && String(v) !== `${String(processPreset[k])}%`)) : plan.globalSettings,
     filaments: fil,
-    // Bambu Studio does not know the double name and takes a Cool Plate for it.
-    bedType: file ? printer.bedType.replace('Smooth PEI Plate / High Temp Plate', 'High Temp Plate') : printer.bedType,
+    bedType: printer.bedType,
     bambuVersion: BAMBU_STUDIO_VERSION,
   });
   // Code of a file's own, which the user turned on. Listed as a change, so Bambu Studio says so too.

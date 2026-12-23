@@ -203,7 +203,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   }
   const mapped = raw.plates.map((p) => (/^manual/i.test(one(p.settings.get('filament_map_mode'))) ? one(p.settings.get('filament_maps')).split(/\s+/) : []));
   const sameMap = mapped.length > 0 && mapped.every((m) => m.length > 0 && m.join() === mapped[0]!.join());
-    for (let i = 0; filaments && i < many; i++) {
+  for (let i = 0; filaments && i < many; i++) {
     const type = clean(types[i] ?? '', 40).toUpperCase(), name = names[i] ?? '', hex = /^#[0-9a-f]{6}/i.test(colours[i] ?? '') ? colours[i]!.slice(0, 7).toUpperCase() : '#CCCCCC';
     const candidates = [name, parents[i + 1] ?? ''].filter(Boolean);
     const fits = (f: FilamentProduct) => !type || f.type.toUpperCase() === type;
