@@ -74,7 +74,7 @@ describe('a dome standing on its edge with a brace', () => {
     expect(made.ribs).toHaveLength(1);
     const body = solidOf(laid), rib = solidOf(made.support), gap = props.gapLayers * props.layerMm, [x, y, z] = made.ribs[0]!, out = hiddenSide(laid as Local)!;
     // Only what lies below the pin, without the necks beside it.
-    const about = engine.Manifold.cube([12, 3.4, 6], true).rotate([0, 0, (Math.atan2(out[1], out[0]) * 180) / Math.PI]).translate([x, y, z]);
+    const about = engine.Manifold.cube([12, 3.4, 4], true).rotate([0, 0, (Math.atan2(out[1], out[0]) * 180) / Math.PI]).translate([x, y, z - 1.5]);
     // Lifted by a little less than the gap it still touches nothing there; by a little more it does, along most of the pin.
     expect(rib.intersect(about).translate([0, 0, 0.7 * gap]).intersect(body).volume()).toBeLessThan(1e-3);
     const box = rib.intersect(about).translate([0, 0, gap + 0.05]).intersect(body).boundingBox();
