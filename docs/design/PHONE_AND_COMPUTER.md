@@ -1,6 +1,6 @@
 # The same designs on the phone and the computer
 
-Status: **proposal, not built** (W-27, 2026-12-23). The owner decides. Nothing below changes how the app works today.
+Status: **B decided by the owner on 2026-12-23** ("yes, save phone designs in that folder"): the server on the computer may save designs into one folder, "Charm Studio" in Documents, and nowhere else. A stays as it is. In progress; off until the lead has reviewed its security.
 
 ## The question
 
