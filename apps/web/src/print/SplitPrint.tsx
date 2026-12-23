@@ -41,7 +41,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     // With one colour for each part the others are not printed: only what counts is asked.
     const on = main ? now.parts.filter((q) => main.get(q.key) === i) : now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005).sort((a, b) => ink.parts[b.key]! - ink.parts[a.key]!);
     if (main && !on.length && !out) return [];
-    const where = many < 2 || !on.length ? `Colour ${i + 1}` : on.length > 2 ? `${partNamed(s, on[0]!)} and ${on.length - 1} more` : on.map((q) => partNamed(s, q)).join(' and ');
+    const where = many > 1 && !on.length ? 'Small spots' : many < 2 ? `Colour ${i + 1}` : on.length > 2 ? `${partNamed(s, on[0]!)} and ${on.length - 1} more` : on.map((q) => partNamed(s, q)).join(' and ');
     return [{
       key: p.hex, where, hex: p.hex, now: best && !out ? { name: best.spool.product, colour: best.spool.colour, hex: best.spool.hex, productId: best.spool.productId } : null,
       have: out || !owned.length ? null : p.has, near: !p.has && p.own ? { spool: p.own.spool, words: nearness(p.own.distance) } : null,
@@ -79,7 +79,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   return (
     <PrintPage name={s.name} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
       saving={{ wait: saving ? null : wait, busy: saving, save: () => void save(), said: said && `Saved. ${said}` }}>
-      {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}</Problem></div>}
+      {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}{plates.problem && several && <button type="button" className="btn" data-testid="print-plain" onClick={() => setInks({ painted: false })}>One colour for each part</button>}</Problem></div>}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
       <Group title="How should it print?">
         <p className="print-fact"><strong>Balanced</strong>, for a {splitterDefaults.project.nozzleMm} mm nozzle. Split models have only this one so far.</p>
