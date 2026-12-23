@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { innermost } from '@charm-studio/render';
+import { innermost, type PartPictures, type PictureAsk } from '@charm-studio/render';
 import { piecesOf } from './pieces';
-import { spread, wrapped } from './sheet';
+import { pocketLook, spread, wrapped } from './sheet';
 import { filamentsFor, type FilamentNote } from './sheetFilaments';
 import type { Hold } from './assembly';
 import { escaped, glueWords, holdWords, sheetHtml, type SheetContent } from './sheetHtml';
@@ -159,6 +159,18 @@ describe('what the sheet is made of', () => {
     expect(at.get(1)).toMatchObject({ x: 10, y: 9, room: 6, area: 121 });
     expect(at.get(3)).toMatchObject({ x: 30, room: 1 });
     expect(at.has(2)).toBe(false);
+  });
+  it('looks into the pocket of a magnet from a little to the side, but straighter where the edge of a seat would hide it', () => {
+    // A stand-in for the drawn pictures: the edge covers six tenths of the magnet as soon as the look leans more than `free` degrees.
+    const into = [0, 1, 0] as const, lean = (way: readonly number[]): number => (Math.acos(Math.min(1, -way[1]!)) * 180) / Math.PI;
+    const look = (free: number) => ({ look: ({ way, only }: PictureAsk) => ({ ids: Uint16Array.from({ length: 100 }, (_, i) => (only || lean(way) <= free || i < 40 ? 2 : 1)) }) }) as unknown as Pick<PartPictures, 'look'>;
+    const from = (free: number): number => lean(pocketLook(look(free), { show: [{ id: 'part' }, { id: 'magnet' }], width: 10, height: 10 }, [...into], ['magnet']));
+    const [flat, seat, deep] = [from(90), from(15), from(1)] as const;
+    expect(flat).toBeGreaterThan(20);
+    expect(flat).toBeLessThan(25);
+    expect(seat).toBeGreaterThan(5);
+    expect(seat).toBeLessThanOrEqual(15);
+    expect(deep).toBeCloseTo(0, 5);
   });
   it('counts loose pieces, not the room inside one, nor a crumb', () => {
     const cube = (x: number, s: number, inside = false) => ({ p: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [x + (i & 1 ? s : 0), i & 2 ? s : 0, i & 4 ? s : 0]), t: [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5].map((_, i, a) => (inside ? a[i - (i % 3) + 2 - (i % 3)]! : a[i]!)) });

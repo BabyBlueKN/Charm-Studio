@@ -115,7 +115,7 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
 }
 
 const sameSize = (a: LoosePeg, b: LoosePeg): boolean => a.shape === b.shape && Math.abs(a.widthMm - b.widthMm) < 0.06 && Math.abs(a.lengthMm - b.lengthMm) < 0.06;
-/** What to buy, and for each joint with magnets the two faces, a little from the side. Null without magnets. */
+/** What to buy, and for each joint with magnets the two faces, a little from the side where that hides nothing. Null without magnets. */
 async function magnetsShown(input: SheetInput, pictures: PartPictures, then: ReadonlyMap<string, PartThen>, name: (key: string) => string, px: (n: number) => number): Promise<SheetMagnets | null> {
   const made = input.magnets.filter((m) => m.pairs.length), side = Math.max(200, px(360));
   if (!made.length) return null;
@@ -125,7 +125,8 @@ async function magnetsShown(input: SheetInput, pictures: PartPictures, then: Rea
     const faces: SheetMagnets['joints'][number]['faces'] = [];
     for (const part of m.between) {
       const pockets = m.pairs.map((p, i) => p.pockets[m.parts[i]!.indexOf(part)]!), discs = discsIn(m, part);
-      const { canvas } = pictures.take({ show: [{ id: part }, ...discs], way: pocketWay(pockets[0]!.way), width: side, height: side, margin: [12, 12], frame: { show: discs, least: 0.35 } });
+      const ask = { show: [{ id: part }, ...discs], width: side, height: side, margin: [12, 12] as const, frame: { show: discs, least: 0.35 } };
+      const { canvas } = pictures.take({ ...ask, way: pocketLook(pictures, ask, pockets[0]!.way, discs.map((d) => d.id)) });
       faces.push({ part, seen: pockets.map((p) => p.mark === 'seen'), picture: { src: jpeg(canvas), width: side, height: side, about: `${name(part)}, with its magnets toward ${name(m.between.find((k) => k !== part)!)}` } });
       await breath();
     }
@@ -140,9 +141,17 @@ async function magnetsShown(input: SheetInput, pictures: PartPictures, then: Rea
   return { buy, joints, glued: gluedThrough(met, made, input.cuts, then).map((g) => ({ between: g.between, text: gluedWords(g, name) })), dry: onlyTouch(met, made, input.cuts, then) };
 }
 /** To the eye out of a pocket, turned to one side and up by a little, so that its depth shows. */
-function pocketWay(into: Vec3, tilt = 0.35): Vec3 {
+function pocketWay(into: Vec3, tilt: number): Vec3 {
   const out = into.map((v) => -v) as Vec3, side: Vec3 = Math.abs(out[2]) > 0.8 ? [0.3, -1, 0] : unit([-out[1], out[0], 0]);
   return unit(add(add(out, side, 0.7 * tilt), [0, 0, 1], Math.abs(out[2]) > 0.8 ? 0 : tilt));
+}
+/**
+ * To the eye out of the pockets of a joint, leaning a little. At the bottom of a deep seat its edge would hide them: then straighter, as far
+ * as needed, and at last straight in, along the way the part comes out.
+ */
+export function pocketLook(pictures: Pick<PartPictures, 'look'>, ask: Omit<PictureAsk, 'way'>, into: Vec3, discs: readonly string[]): Vec3 {
+  const seen = (tilt: number): number => Math.min(...shares(pictures, { ...ask, way: pocketWay(into, tilt) }, discs)), most = seen(0);
+  return pocketWay(into, [0.35, 0.2, 0.1].find((tilt) => seen(tilt) >= 0.93 * most) ?? 0);
 }
 const jpeg = (c: HTMLCanvasElement): string => c.toDataURL('image/jpeg', 0.85);
 const pegsOf = (input: SheetInput, a: string, b: string): SheetInput['pegs'] => input.pegs.filter(({ between: [x, y] }) => (x === a && y === b) || (x === b && y === a));
@@ -153,7 +162,7 @@ function intoWay(out: Vec3): Vec3 {
 }
 
 /** How much of each of these parts is seen, as a share of what would be seen of it with nothing before it. */
-function shares(pictures: PartPictures, ask: PictureAsk, of: readonly string[]): number[] {
+function shares(pictures: Pick<PartPictures, 'look'>, ask: PictureAsk, of: readonly string[]): number[] {
   const n = new Uint32Array(ask.show.length + 1);
   pictures.look(ask).ids.forEach((v) => { n[v]!++; });
   return of.map((id) => {
