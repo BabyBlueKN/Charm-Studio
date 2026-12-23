@@ -137,7 +137,7 @@ const KINK_MM = 2;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** The longest edge of what is chosen, as corners of the model in order. Null when it has none. */
-function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): Vec3[] | null {
+export function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): Vec3[] | null {
   const near = neighboursOf(x, p.length / 3), next = new Map<number, number[]>();
   for (let t = 0; t < chosen.length; t++) if (chosen[t]) for (let k = 0; k < 3; k++) {
     const o = near[3 * t + k]!;

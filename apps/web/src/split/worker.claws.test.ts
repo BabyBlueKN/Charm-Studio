@@ -1,7 +1,7 @@
 /**
- * Claws in front of a foot, split off by the model worker's own code, run here. With cleanup 9 each has a flat underside, on which it
- * prints. A split kept before is made again exactly as it was: what it gave then (main at 97f51a7f) is told by a number made of every
- * point of its parts.
+ * Claws in front of a foot, split off by the model worker's own code, run here. From cleanup 9 each, taken by itself, has a flat underside,
+ * on which it prints. A split kept before is made again exactly as it was: what it gave then (main at 97f51a7f; for cleanup 9, 01498605)
+ * is told by a number made of every point of its parts.
  */
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
@@ -58,5 +58,5 @@ it('gives new claws a flat underside, on which they lie on the plate, and each g
 }, 300_000);
 
 it('makes claws kept with an older cleanup again exactly as they were', async () => {
-  expect({ 6: (await split(6)).told, 8: (await split(8)).told }).toEqual({ 6: '3 claws, seat,seat,seat, c4fdc2179c058f8c', 8: '3 claws, seat,seat,seat, c4fdc2179c058f8c' });
+  expect({ 6: (await split(6)).told, 8: (await split(8)).told, 9: (await split(9)).told }).toEqual({ 9: '3 claws, seat,seat,seat, e7406c12482cf0bb', 6: '3 claws, seat,seat,seat, c4fdc2179c058f8c', 8: '3 claws, seat,seat,seat, c4fdc2179c058f8c' });
 }, 300_000);

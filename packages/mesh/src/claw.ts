@@ -36,7 +36,8 @@ export interface ClawSizes extends InlaySizes {
 export interface ClawSeat { rimMm: number; floorMm: number; wallMm: number }
 
 /** The edge is followed with at least so many points up and down over the claw, and made even by going over it so often: over about 1 mm with steps of 0.5 mm. */
-const LEAST_POINTS = 24, EVEN_ROUNDS = 8;
+export const LEAST_POINTS = 24;
+const EVEN_ROUNDS = 8;
 /** In front of its edge the cut spreads up to this far, mm. */
 const SPREAD_MM = 0.2;
 /** The way in is square to the edge as it runs over so many points to both sides. */
@@ -49,12 +50,12 @@ const LEVEL_MM = 0.01;
 const MOST_OF_IT = 0.9;
 
 type Line = readonly Vec3[];
-const lengthOf = (line: Line): number => line.reduce((sum, q, i) => (i ? sum + Math.hypot(q[0] - line[i - 1]![0], q[1] - line[i - 1]![1], q[2] - line[i - 1]![2]) : 0), 0);
+export const lengthOf = (line: Line): number => line.reduce((sum, q, i) => (i ? sum + Math.hypot(q[0] - line[i - 1]![0], q[1] - line[i - 1]![1], q[2] - line[i - 1]![2]) : 0), 0);
 /** Of what a line goes round, as it is seen along the way out; more than 0 when it goes round with the inside on its left. */
 const areaOf = (line: Line): number => line.reduce((sum, q, i) => { const o = line[(i + 1) % line.length]!; return sum + (q[0] * o[1] - o[0] * q[1]) / 2; }, 0);
 
 /** The longest stretch of an edge that rises over a level (the second number of a place goes down), with its two ends on it. Null when there is none. */
-function archOf(edge: Line, level: number): Vec3[] | null {
+export function archOf(edge: Line, level: number): Vec3[] | null {
   const n = edge.length, over = edge.map((q) => q[1] < level - 1e-3), start = over.findIndex((v, i) => v && !over[(i + n - 1) % n]);
   let best: Vec3[] | null = null, most = 0;
   if (start < 0) return null;
@@ -68,7 +69,7 @@ function archOf(edge: Line, level: number): Vec3[] | null {
   return best;
 }
 /** A line in so many pieces of one length. */
-function evenly(line: Line, pieces: number): Vec3[] {
+export function evenly(line: Line, pieces: number): Vec3[] {
   const step = lengthOf(line) / pieces, out: Vec3[] = [line[0]!];
   for (let k = 1, done = 0; out.length < pieces;) {
     const a = line[k - 1]!, b = line[k]!, long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), f = (out.length * step - done) / long;
@@ -81,7 +82,7 @@ function evenly(line: Line, pieces: number): Vec3[] {
   return [...out, line.at(-1)!];
 }
 /** A closed line without the teeth of the triangles. What its round shape lost by that is given back. */
-function evened(line: Line): Vec3[] {
+export function evened(line: Line): Vec3[] {
   const n = line.length, once = (of: Line): Vec3[] => {
     let q = [...of];
     for (let round = 0; round < EVEN_ROUNDS; round++) q = q.map((v, i) => { const a = q[(i + n - 1) % n]!, b = q[(i + 1) % n]!; return [(a[0] + 2 * v[0] + b[0]) / 4, (a[1] + 2 * v[1] + b[1]) / 4, (a[2] + 2 * v[2] + b[2]) / 4]; });
