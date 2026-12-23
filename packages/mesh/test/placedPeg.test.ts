@@ -146,17 +146,15 @@ describe('a peg where the rest has room', () => {
     expect(inTheWay(now)).toBeLessThan(0.01);
   });
 
-  it('a long strip gets one where the rest has room in one place only, and two where it has room in two', () => {
+  it.each([['one where the rest has room in one place only', [20]], ['two where it has room in two', [-24, 20]]] as const)('a long strip gets %s', (_, at) => {
     const pad = (posts: readonly number[]): Local => meshOf(posts.reduce((all, y) => all.add(engine.Manifold.cylinder(30, 6, 6, 64).translate([0, y, 0])), engine.Manifold.sphere(1, 96).scale([9, 45, 4]))), strip = (posts: readonly number[], cleanup?: number): CleanSplit => split(pad(posts), cleanup ? { cleanup } : {});
-    for (const [posts, at] of [[[20], [20]], [[-24, 20], [-24, 20]]] as const) {
-      const was = strip(posts, 6), now = strip(posts);
-      expect(was.parts[0]).toMatchObject({ connectors: [], why: 'no-room' });
-      expect(now.parts[0]!.connectors).toHaveLength(1);
-      expect(now.parts[0]!.connectors[0]).toMatchObject({ kind: 'peg', placed: at.length });
-      pegsOf(now, was).forEach((q, i) => expect(Math.hypot(q[0], q[1] - at[i]!)).toBeLessThan(1));
-      expect(pegsOf(now, was)).toHaveLength(at.length);
-      expect(inTheWay(now)).toBeLessThan(0.01);
-    }
+    const was = strip(at, 6), now = strip(at);
+    expect(was.parts[0]).toMatchObject({ connectors: [], why: 'no-room' });
+    expect(now.parts[0]!.connectors).toHaveLength(1);
+    expect(now.parts[0]!.connectors[0]).toMatchObject({ kind: 'peg', placed: at.length });
+    pegsOf(now, was).forEach((q, i) => expect(Math.hypot(q[0], q[1] - at[i]!)).toBeLessThan(1));
+    expect(pegsOf(now, was)).toHaveLength(at.length);
+    expect(inTheWay(now)).toBeLessThan(0.01);
   });
 
   it('a splinter that hooks into the rest is given up, so that the sole comes out; a part of it that holds it is not', () => {
