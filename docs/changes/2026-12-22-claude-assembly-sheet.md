@@ -15,7 +15,7 @@
 ### 2026-12-22 - Assembly sheets of two real figures and of small models - Chrome, Windows
 
 - Two of the owner's figures, split in Chrome into 12 parts with 8 loose pegs and 11 parts with 7. Sheet made in 5.6 and 19.2 s with both running at once, 891 and 899 kB. The 3D view was the same picture before and after.
-- Opened from disk: 0 network requests, nothing wider than the page at 900 and at 390 px, 6 pages on paper for each. Looked at the A4 pages of one and the US Letter pages of the other, and at parts of both phone pages: labels do not cover each other, and the order can be followed.
+- Opened from disk: 0 network requests, nothing wider than the page at 900 and at 390 px, 5 or 6 pages on paper. Looked at all pages on A4 and US Letter of both, and at parts of both phone pages: labels do not cover each other, and the order can be followed.
 - What the figures showed and small models did not: a shell that most parts only touch was taken for the middle of the figure, where the body carries the pegs; a tail and a leg shared one step because they are about as heavy; a peg could be hidden behind the part it holds. All three are corrected, the first two with unit tests.
 - Unit tests of `apps/web/src/split` and `packages/render`: 155 passed, 3 skipped. The test for the starting part fails without its rule, and the one for typed names fails without the escaping.
 - Chrome: the new test passes at 1440 px light and 1024 px dark. It saves the sheet of a small model with a name full of HTML signs, opens it from disk, and checks every part, that pictures are not blank, no network, 390 px and paper.
