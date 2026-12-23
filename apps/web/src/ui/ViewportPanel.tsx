@@ -9,6 +9,7 @@ import { cutPieceOfSet, type StampNode, onSide, rootOf, topLevelSelection, trans
 import { Viewport, dimensionGap, everythingDetail, finishFromFilament, type DetailFlags, type ViewItem } from '@charm-studio/render';
 import { DetailPanel } from './DetailPanel';
 import { useLengths } from '../state/units';
+import { besidePicture } from './besidePicture';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { ViewCube } from './ViewCube';
@@ -20,7 +21,8 @@ import { keyLabel } from '../state/keyBindings';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
 import { piecesBounds } from '../state/design';
-import { floatingOver, pieceTheme, pieceUnder, piecesSize, showPieces, stampOfPieces, type PointedPiece } from './pieceView';
+import { floatingOver, pieceTheme, pictureBox, pieceUnder, piecesSize, showPieces, stampOfPieces, type PointedPiece } from './pieceView';
+import { useViewRoom } from './viewRoom';
 import { useShownTheme } from './theme';
 import { chooseFace, clickMeansFace, useFace } from '../state/face';
 import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
@@ -58,6 +60,7 @@ const DOUBLE_MS = 400;
 
 function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
   const [anchor, setAnchor] = useState<[number, number] | null>(null);
+  const host = useRef<HTMLDivElement>(null), room = useViewRoom(host);
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -68,20 +71,21 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
     const levels = d.entities.filter(e => ids.includes(e.id)).map(e => heights.get(e.treatmentId) ?? 0);
     const points = [box.min[0], box.max[0]].flatMap(x => [box.min[1], box.max[1]].flatMap(y =>
       [Math.min(...levels), Math.max(...levels)].map(h => worldPointFromArtwork(docStore.project, stamp, [x, y], stamp.settings.mode === 'emboss' ? -h : h))));
-    // Below the pieces the box goes under their width line too.
+    // Above or below the pieces the box keeps clear of their width line too.
     const size = piecesSize(docStore.project, stamp, ids)!, gap = dimensionGap(size.box.min, size.box.max);
-    const under = [size.box.min[0], size.box.max[0]].map((x) => mat4.transformPoint(size.matrix, [x, size.box.min[1] - gap, size.box.min[2]]));
+    const wide = [size.box.min[0], size.box.max[0]].map((x) => mat4.transformPoint(size.matrix, [x, size.far[0] ? size.box.max[1] + gap : size.box.min[1] - gap, size.box.min[2]]));
+    const all = pictureBox(d) ?? box;
+    const picture = [all.min[0], all.max[0]].flatMap((x) => [all.min[1], all.max[1]].map((y) => worldPointFromArtwork(docStore.project, stamp, [x, y], 0)));
+    const span = (of: typeof points) => {
+      const q = of.map((p) => vp.screenPoint(p)), x = q.map((p) => p[0]), y = q.map((p) => p[1]);
+      return { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
+    };
     const update = () => {
-      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-      for (const point of points) {
-        const [x, y] = vp.screenPoint(point);
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
-      }
-      for (const p of under) bottom = Math.max(bottom, vp.screenPoint(p)[1] + 12);
-      setAnchor(points.length ? [(left + right) / 2, top > 132 ? top - 88 : bottom + 16] : null);
+      if (!points.length) return setAnchor(null);
+      const own = span(points), line = span(wide), whole = span(picture), x = (own.left + own.right) / 2;
+      const beside = room && besidePicture(room, whole, x, (own.top + own.bottom) / 2);
+      const top = Math.min(own.top, line.top - 12), bottom = Math.max(own.bottom, line.bottom + 12);
+      setAnchor(beside ?? [x, top > 132 ? top - 88 : bottom + 16]);
     };
     update();
     vp.controls.addEventListener('change', update);
@@ -91,10 +95,10 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
       observer.disconnect();
       vp.controls.removeEventListener('change', update);
     };
-  }, [stamp, ids]);
+  }, [stamp, ids, room]);
   // The sizes keep clear of the box, so they are placed again once it has moved.
   useEffect(() => { viewportRef.current?.requestRender(); }, [anchor]);
-  return anchor && <PieceSliders stamp={stamp} ids={ids} x={anchor[0]} y={anchor[1]} />;
+  return <><div ref={host} hidden />{anchor && <PieceSliders stamp={stamp} ids={ids} x={anchor[0]} y={anchor[1]} />}</>;
 }
 
 /** What a page shows of the design where the view is only for looking (the phone page, W-27). */
@@ -250,11 +254,11 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     if (!vp) return;
     // Chosen pieces: their width and height, the numbers and the unit of the 2D view. They come from the design, so there is nothing to wait for.
     const pieces = !splitter && picture?.visible && selectedPieces.length ? piecesSize(project, picture, selectedPieces) : null;
-    if (pieces) return vp.setDimensions(pieces.box, (mm) => L.len(mm, simple ? 1 : undefined), { matrix: pieces.matrix, colour: pieceTheme().chosen });
+    if (pieces) return vp.setDimensions(pieces.box, L.seen, { ...pieces, colour: pieceTheme().chosen });
     const current = resultsProject === project;
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
-    vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, (mm) => L.len(mm));
-  }, [project, results, resultsProject, selection, L, picture, selectedPieces, simple, theme, splitter]);
+    vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, L.seen);
+  }, [project, results, resultsProject, selection, L, picture, selectedPieces, theme, splitter]);
 
   // A line cut in progress (W-09): its points and the part it removes, drawn on the stamp's artwork
   // at the line's top (raised) or on the working face (engraved), the same marks as in 2D.

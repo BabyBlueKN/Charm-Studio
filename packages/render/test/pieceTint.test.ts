@@ -33,14 +33,26 @@ describe('slideLabel', () => {
   });
   it('goes beside a line that is too short, off the piece', () => {
     const shape = { left: 290, right: 310, top: 270, bottom: 310 };
-    const at = slideLabel([290, 315], [310, 315], size, view, [], shape)!;
+    const at = slideLabel([290, 315], [310, 315], size, view, [], [shape])!;
     expect(at[1] - 10).toBeGreaterThanOrEqual(310);
+  });
+  it('keeps off a neighbour too when it can, and off the piece alone when it cannot', () => {
+    const shape = { left: 290, right: 310, top: 270, bottom: 310 }, below = { left: 250, right: 350, top: 312, bottom: 400 };
+    const at = slideLabel([290, 315], [310, 315], size, view, [], [shape, below])!;
+    expect(at[0] + 30 <= 250 || at[0] - 30 >= 350).toBe(true);
+    const all = { left: 0, right: 800, top: 0, bottom: 600 };
+    expect(slideLabel([290, 315], [310, 315], size, view, [], [shape, all])![1] - 10).toBeGreaterThanOrEqual(310);
   });
   it('rather covers the piece than what floats over the view, and is gone out of view', () => {
     const all = { left: 0, right: 800, top: 0, bottom: 600 };
-    expect(slideLabel([290, 300], [310, 300], size, view, [], all)).toEqual([300, 300]);
+    expect(slideLabel([290, 300], [310, 300], size, view, [], [all])).toEqual([300, 300]);
     expect(slideLabel([2000, 300], [2100, 300], size, view, [])).toBeNull();
   });
+});
+
+it('the lines go to the other two edges when asked', () => {
+  const { labels } = dimensionLines({ min: [0, 0, 7], max: [6, 4, 7] }, 3, [true, true]);
+  expect(labels.map((l) => l.at)).toEqual([[3, 7, 7], [-3, 2, 7]]);
 });
 
 it('a flat box has a width and a height and no third line', () => {

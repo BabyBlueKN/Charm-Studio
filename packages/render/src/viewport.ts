@@ -788,11 +788,13 @@ export class Viewport {
     this.labels = this.labels.filter((l) => l.key !== key);
   }
 
-  /** The flat box of the chosen pieces (world corners), whose size is shown. */
-  private pieceCorners: Vec3[] = [];
-  private pieceOnScreen(): ScreenBox | null {
-    const p = this.pieceCorners.map((q) => this.screenPoint(q)), x = p.map((q) => q[0]), y = p.map((q) => q[1]);
-    return p.length ? { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) } : null;
+  /** The flat box of the chosen pieces, whose size is shown, and then those of their neighbours (world corners). */
+  private pieceCorners: Vec3[][] = [];
+  private piecesOnScreen(): ScreenBox[] {
+    return this.pieceCorners.map((corners) => {
+      const p = corners.map((q) => this.screenPoint(q)), x = p.map((q) => q[0]), y = p.map((q) => q[1]);
+      return { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
+    });
   }
 
   /** What floats over the view, for the sizes of chosen pieces to keep clear of. */
@@ -811,7 +813,7 @@ export class Viewport {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     const v = new THREE.Vector3();
-    let taken: ScreenBox[] | null = null;
+    let taken: ScreenBox[] | null = null, shapes: ScreenBox[] | null = null;
     for (const l of this.labels) {
       if (!this.shown(l.key)) {
         l.el.hidden = true;
@@ -822,7 +824,7 @@ export class Viewport {
         l.el.hidden = false;
         const size: [number, number] = [l.el.offsetWidth, l.el.offsetHeight];
         const [a, b] = l.along.map((q) => this.screenPoint([q.x, q.y, q.z])) as [[number, number], [number, number]];
-        const at = v.copy(l.at).project(this.camera).z > 1 ? null : slideLabel(a, b, size, [w, h], taken, this.pieceOnScreen());
+        const at = v.copy(l.at).project(this.camera).z > 1 ? null : slideLabel(a, b, size, [w, h], taken, (shapes ??= this.piecesOnScreen()));
         l.el.hidden = !at;
         if (!at) continue;
         l.el.style.transform = `translate(${at[0]}px, ${at[1]}px) translate(-50%, -50%)`;
@@ -866,9 +868,10 @@ export class Viewport {
   /**
    * Dimension lines for a world box (the selection's exact bounds), or none. `format` turns a
    * length in mm into label text, so labels match the rest of the app. `pieces`: the box is that of the chosen pieces, in the frame of
-   * `matrix` (column-major). Their size is always shown, as in the 2D view, in `colour`.
+   * `matrix` (column-major). Their size is always shown, as in the 2D view, in `colour`, along the edges `far` names and off the
+   * neighbours `near` where there is room.
    */
-  setDimensions(box: { min: Vec3; max: Vec3 } | null, format: (mm: number) => string = formatMm, pieces: { matrix: readonly number[]; colour: string } | null = null): void {
+  setDimensions(box: { min: Vec3; max: Vec3 } | null, format: (mm: number) => string = formatMm, pieces: { matrix: readonly number[]; colour: string; far?: readonly [boolean, boolean]; near?: readonly { min: Vec3; max: Vec3 }[] } | null = null): void {
     this.pieceSizes = !!pieces && !!box;
     if (this.dimensionLinesObj) {
       this.overlays.remove(this.dimensionLinesObj);
@@ -877,9 +880,9 @@ export class Viewport {
     }
     this.removeLabels('dimensions');
     if (box) {
-      const d = dimensionLines(box), m = pieces && new THREE.Matrix4().fromArray(pieces.matrix as number[]);
+      const d = dimensionLines(box, undefined, pieces?.far), m = pieces && new THREE.Matrix4().fromArray(pieces.matrix as number[]);
       const w = (q: Vec3): Vec3 => (m ? new THREE.Vector3(...q).applyMatrix4(m).toArray() : q);
-      this.pieceCorners = pieces ? [box.min[0], box.max[0]].flatMap((x) => [box.min[1], box.max[1]].map((y) => w([x, y, box.max[2]]))) : [];
+      this.pieceCorners = pieces ? [box, ...(pieces.near ?? [])].map((b) => [b.min[0], b.max[0]].flatMap((x) => [b.min[1], b.max[1]].map((y) => w([x, y, b.max[2]])))) : [];
       if (d.segments.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(d.segments, 3));

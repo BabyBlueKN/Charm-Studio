@@ -29,7 +29,8 @@ export function dimensionGap(min: V3, max: V3): number {
   return Math.min(25, Math.max(3, diag * 0.1));
 }
 
-export function dimensionLines(box: { min: V3; max: V3 }, gap = dimensionGap(box.min, box.max)): DimensionLines {
+/** `far`: the width goes along the back edge, the depth along the left one. */
+export function dimensionLines(box: { min: V3; max: V3 }, gap = dimensionGap(box.min, box.max), far: readonly [boolean, boolean] = [false, false]): DimensionLines {
   const { min, max } = box;
   const over = gap * 0.2; // extension lines run a little past the dimension line
   const seg: number[] = [];
@@ -39,17 +40,17 @@ export function dimensionLines(box: { min: V3; max: V3 }, gap = dimensionGap(box
   const z0 = min[2];
 
   if (size[0] > MIN_SIZE) {
-    const y = min[1] - gap;
+    const edge = far[0] ? max[1] : min[1], out = far[0] ? 1 : -1, y = edge + out * gap;
     line([min[0], y, z0], [max[0], y, z0]);
-    line([min[0], min[1], z0], [min[0], y - over, z0]);
-    line([max[0], min[1], z0], [max[0], y - over, z0]);
+    line([min[0], edge, z0], [min[0], y + out * over, z0]);
+    line([max[0], edge, z0], [max[0], y + out * over, z0]);
     labels.push({ axis: 0, value: size[0], at: [(min[0] + max[0]) / 2, y, z0] });
   }
   if (size[1] > MIN_SIZE) {
-    const x = max[0] + gap;
+    const edge = far[1] ? min[0] : max[0], out = far[1] ? -1 : 1, x = edge + out * gap;
     line([x, min[1], z0], [x, max[1], z0]);
-    line([max[0], min[1], z0], [x + over, min[1], z0]);
-    line([max[0], max[1], z0], [x + over, max[1], z0]);
+    line([edge, min[1], z0], [x + out * over, min[1], z0]);
+    line([edge, max[1], z0], [x + out * over, max[1], z0]);
     labels.push({ axis: 1, value: size[1], at: [x, (min[1] + max[1]) / 2, z0] });
   }
   if (size[2] > MIN_SIZE) {
@@ -70,10 +71,10 @@ const PLACES = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, 0.95, -0.15, 1.15];
 
 /**
  * Where the label of a dimension line from `a` to `b` (px) goes: its middle, or the nearest place along it that is in view and clear of
- * `taken`, and off the `shape` it measures. A line too short on screen for that gets its label beside it. Its middle when nothing is
- * free; null when that is out of view.
+ * `taken`, off the shape it measures (the first of `shapes`) and if possible off its neighbours (the rest). A line too short on screen
+ * for that gets its label beside it. Its middle when nothing is free; null when that is out of view.
  */
-export function slideLabel(a: readonly [number, number], b: readonly [number, number], size: readonly [number, number], view: readonly [number, number], taken: readonly ScreenBox[], shape: ScreenBox | null = null): [number, number] | null {
+export function slideLabel(a: readonly [number, number], b: readonly [number, number], size: readonly [number, number], view: readonly [number, number], taken: readonly ScreenBox[], shapes: readonly ScreenBox[] = []): [number, number] | null {
   const [w, h] = [size[0] / 2 + 2, size[1] / 2 + 2];
   const inView = ([x, y]: [number, number]) => x >= w && x <= view[0] - w && y >= h && y <= view[1] - h;
   const clear = (p: [number, number], t: ScreenBox) => p[0] + w <= t.left || p[0] - w >= t.right || p[1] + h <= t.top || p[1] - h >= t.bottom;
@@ -84,5 +85,5 @@ export function slideLabel(a: readonly [number, number], b: readonly [number, nu
   const beside = [0.6, 1.2, 2].flatMap((k): [number, number][] => [[0, k * size[1]], [k * size[0], 0], [-k * size[0], 0], [0, -k * size[1]], [k * size[0], 1.2 * size[1]], [-k * size[0], 1.2 * size[1]]])
     .map(([x, y]): [number, number] => [mid[0] + x, mid[1] + y]);
   const all = [...places, ...beside].filter(free);
-  return (shape && all.find((p) => clear(p, shape))) ?? all[0] ?? (inView(mid) ? mid : null);
+  return all.find((p) => shapes.every((s) => clear(p, s))) ?? all.find((p) => shapes.slice(0, 1).every((s) => clear(p, s))) ?? all[0] ?? (inView(mid) ? mid : null);
 }

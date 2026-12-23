@@ -10,6 +10,7 @@ import { docStore } from '../state/app';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { piecesBounds, piecesRegions } from '../state/design';
 import { useUiMode } from '../state/uiMode';
+import { freeSides, ROOM_MM, type Bounds } from './besidePicture';
 import { pieceLook, type PieceTheme } from './pieceLook';
 
 type Regions = ReturnType<typeof piecesRegions>;
@@ -120,14 +121,28 @@ export function showPieces(vp: Viewport, which: 'chosen' | 'hover', project: Pro
   vp.setHighlight(loops, hover, null, look.line);
 }
 
-export interface PiecesSize { box: { min: Vec3; max: Vec3 }; matrix: readonly number[] }
+/** `near`: the pieces round about, but not one that goes round the chosen ones. `far`: the edges their size goes along, see `freeSides`. */
+export interface PiecesSize { box: Bounds; matrix: readonly number[]; near: Bounds[]; far: [boolean, boolean] }
+
+/** The box round the whole picture. */
+export function pictureBox(d: CookieDesign): NonNullable<Shape['box']> | null {
+  const all = d.entities.filter((e) => !e.excluded).map((e) => shapeOf(d, e).box).filter((b) => !!b);
+  if (!all.length) return null;
+  const of = (pick: (...v: number[]) => number, end: 'min' | 'max', i: 0 | 1) => all.reduce((v, b) => pick(v, b[end][i]), all[0]![end][i]);
+  return { min: [of(Math.min, 'min', 0), of(Math.min, 'min', 1)], max: [of(Math.max, 'max', 0), of(Math.max, 'max', 1)] };
+}
+
 /** The box of the chosen pieces as the 2D view measures it, flat at their top, in the stamp's own frame. */
 export function piecesSize(project: Project, stamp: StampNode, ids: readonly string[]): PiecesSize | null {
   const d = stamp.artwork.design, b = d && piecesBounds(d, ids), s = stamp.settings;
   if (!d || !b) return null;
   const z = s.backingMm + (s.mode === 'emboss' ? 0 : Math.max(0, ...d.entities.filter((e) => ids.includes(e.id)).map((e) => heightOf(d, e))));
-  const [x0, x1] = s.mirror ? [-b.max[0], -b.min[0]] : [b.min[0], b.max[0]];
-  return { box: { min: [x0, b.min[1], z], max: [x1, b.max[1], z] }, matrix: worldMatrix(project, stamp.id) };
+  const flat = (q: NonNullable<Shape['box']>): Bounds => ({ min: [s.mirror ? -q.max[0] : q.min[0], q.min[1], z], max: [s.mirror ? -q.min[0] : q.max[0], q.max[1], z] });
+  const near = d.entities.filter((e) => !e.excluded && !ids.includes(e.id)).map((e) => shapeOf(d, e).box).filter((q) => !!q
+    && q.min[0] < b.max[0] + ROOM_MM && q.max[0] > b.min[0] - ROOM_MM && q.min[1] < b.max[1] + ROOM_MM && q.max[1] > b.min[1] - ROOM_MM
+    && !(q.min[0] <= b.min[0] && q.max[0] >= b.max[0] && q.min[1] <= b.min[1] && q.max[1] >= b.max[1])).slice(0, 30).map((q) => flat(q!));
+  const box = flat(b);
+  return { box, matrix: worldMatrix(project, stamp.id), near, far: freeSides(box, near) };
 }
 
 /** What floats over the view: the sizes keep clear of it. */
