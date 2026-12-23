@@ -412,7 +412,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   const codeText = (v: string) => v.replace(/\r\n?/g, '\n').trim();
   const add = (id: string, title: string, key: string, value: FileValue, text: string, filament: number | null, able: boolean) => {
     const tooLong = text.length > MAX_FILE_CODE, canUse = able && !!known && !tooLong;
-    const why = key === 'post_process' ? 'This starts programs on the computer that slices the file.'
+    const why = key === 'post_process' ? 'This starts programs on the computer that slices the file, so Charm Studio never saves it.'
       : !known ? 'It was written for another printer, so it cannot be turned on.'
       : tooLong ? 'It is too long to be used.'
       : able ? 'It differs from the code Charm Studio knows for this printer. That can be another version of the slicer, or a change by whoever made the file.'
@@ -423,7 +423,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   for (const [key, v] of project) {
     if (!(key.endsWith('_gcode') || key === 'post_process') || key in FILAMENT_CODE_NAMES) continue;
     const text = codeText(list(v).join('\n'));
-    if (text && text !== codeText(list(machine?.[key]).join('\n'))) add(key, CODE_NAMES[key] ?? words(key), key, v, text, null, key in CODE_NAMES);
+    if (text && text !== codeText(list(machine?.[key]).join('\n'))) add(key, key === 'post_process' ? 'Programs to run after slicing' : CODE_NAMES[key] ?? words(key), key, v, text, null, key in CODE_NAMES);
   }
   for (const f of filamentCode) {
     const text = codeText(f.text);

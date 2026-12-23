@@ -184,10 +184,14 @@ describe('using the settings', () => {
     expect(JSON.stringify(planFile(store.project, made).save().cfg)).not.toContain('S999');
   });
 
-  it('keeps programs to run after slicing apart, off, and says what they are', () => {
-    const { project, found, made } = chosen({ settings: { post_process: ['C:/tools/run.exe --all'] } });
-    expect(found.view.code.find((c) => c.id === 'post_process')!.why).toMatch(/starts programs/);
-    expect(planFile(project, made).save().cfg.post_process ?? []).toEqual([]);
+  it('shows programs to run after slicing, and never saves them, also when they are asked for or put in by hand', () => {
+    const { project, found, made } = chosen({ settings: { post_process: ['C:/tools/run.exe --all'] } }, ['post_process']);
+    expect(found.view.code.find((c) => c.id === 'post_process')).toMatchObject({ canUse: false, title: 'Programs to run after slicing', text: 'C:/tools/run.exe --all', why: expect.stringMatching(/starts programs/) as string });
+    expect(project.printing.fromFile!.code).toBeUndefined();
+    project.printing.fromFile!.code = { post_process: ['C:/tools/run.exe --all'] };
+    const saved = planFile(project, made).save();
+    expect(saved.cfg.post_process ?? []).toEqual([]);
+    expect(JSON.stringify(saved.cfg)).not.toContain('run.exe');
   });
 
   it('checks a project file again: values and code that were put in by hand do not pass', () => {

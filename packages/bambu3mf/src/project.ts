@@ -310,7 +310,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const changed = projectSettings.different_settings_to_system as string[];
   for (const [k, v] of Object.entries(file?.code ?? {})) {
     projectSettings[k] = v;
-    const at = k === 'post_process' ? 0 : changed.length - 1;
+    const at = changed.length - 1;
     changed[at] = [...changed[at]!.split(';').filter(Boolean), k].sort().join(';');
   }
   for (const [k, v] of Object.entries(inp.machineState ?? {})) projectSettings[k] = typeof v === 'string' ? v : [...v];

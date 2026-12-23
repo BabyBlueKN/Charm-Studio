@@ -226,6 +226,7 @@ export const FILAMENT_SETTINGS: Readonly<Record<string, { label: string; unit: s
 };
 
 /** Code of a file's own that can be written when the user turns it on. Everything else is only shown. */
+/** `post_process` is left out on purpose: it starts programs on the computer that slices, and a file from someone else must never do that. */
 export const CODE_NAMES: Readonly<Record<string, string>> = {
   machine_start_gcode: 'Start-up code (before the print)',
   machine_end_gcode: 'Code after the print',
@@ -237,7 +238,6 @@ export const CODE_NAMES: Readonly<Record<string, string>> = {
   wrapping_detection_gcode: 'Code that checks for filament around the nozzle',
   printing_by_object_gcode: 'Code between parts',
   template_custom_gcode: 'Code kept as a template',
-  post_process: 'Programs to run after slicing',
 };
 export const FILAMENT_CODE_NAMES: Readonly<Record<string, string>> = {
   filament_start_gcode: 'Code when this filament starts',
