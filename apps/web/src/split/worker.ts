@@ -9,7 +9,7 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
-import type { Tilted } from './holding';
+import type { Steady, Tilted } from './holding';
 import type { LightenWorkerApi } from './lighten.worker';
 import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
@@ -41,11 +41,11 @@ export interface Opened {
   unitMm: number;
 }
 /** A part as it is printed: its filament, and those of its triangles where they differ (0 for its own). Both count from 1. */
-export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false }
+export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** The brim it stands with, mm. */ brimMm?: number }
 /** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. */
-export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false }
-/** What was made with a part to hold it. */
-export type Held = 'tilt';
+export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; support?: false; brimMm?: number }
+/** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
+export type Held = 'tilt' | 'turned' | 'stays';
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
@@ -1444,6 +1444,12 @@ const api = {
     if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), tilt: r.mesh });
     return r && r.data;
   },
+  /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). As `tilt`. */
+  async steady(key: string, finished: boolean, stays: boolean): Promise<Steady | null> {
+    const mesh = shapeOf(key, finished), plain = part(key), [way] = api.ways([key], finished), { api: jobs, stopped } = holderNow(), r = await Promise.race([jobs.steady(mesh, plain === mesh ? null : plain, stays ? way!.stands : way!.turned, !stays), stopped]);
+    if (r?.mesh) heldOf.set(mesh, { ...heldOf.get(mesh), [stays ? 'stays' : 'turned']: r.mesh });
+    return r && r.data;
+  },
   /** Stops working out what holds the parts, and gives the memory back. */
   noHolding(): void { holder?.end(); },
   /**
@@ -1457,7 +1463,7 @@ const api = {
     const { of } = paletteOf(placed, rgb, most), D = splitterDefaults.project;
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
-      const { name, support } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), area = new Map<number, number>();
+      const { name, support, brimMm } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), area = new Map<number, number>();
       for (let t = 0; t < n; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) continue;
@@ -1473,7 +1479,7 @@ const api = {
         withoutSpecks(mesh, paint, D.leastPatchMm2);
         paint.forEach((f, t) => { if (f === filament) paint[t] = 0; });
       }
-      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), positions: positions.slice(), indices: mesh.indices.slice() };
+      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), positions: positions.slice(), indices: mesh.indices.slice() };
     });
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     if (pegs.length) {

@@ -95,7 +95,7 @@
 .tilt-choice .strategy > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tilt-choice .strategy strong { font-size: var(--fs-md); }
 .tilt-choice .hint { margin: 0; }
-.tilt-wait .spinner { vertical-align: -2px; }
+.lay-list small .spinner { vertical-align: -2px; }
 .own-support { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border-radius: 3px; vertical-align: -1px; }
 
 /* Choices with long names, such as printers. */

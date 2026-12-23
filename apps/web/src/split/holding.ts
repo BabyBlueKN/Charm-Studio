@@ -1,9 +1,9 @@
 /**
- * Supports of our own for a part of a split, made with it: a dome printed tilted (CX-58). Pure, with the engine given,
+ * Supports of our own for a part of a split, made with it: a dome printed tilted (CX-58), and props for one that would fall over (CX-51). Pure, with the engine given,
  * so it is tested without a worker; pegs.worker.ts runs it, as it takes seconds. NOTHING HERE HAS BEEN PRINTED.
  */
 import { propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
-import { laidWith, newFaces, shellLook, shellWay, turnTo, type Engine, type LaidWith, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { laid, laidWith, layDown, newFaces, shellLook, shellWay, steady, turnTo, type Engine, type LaidWith, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
 
 type Mesh = TriMesh & { source: Int32Array };
 type Lay = LaidWith['lay'];
@@ -35,6 +35,35 @@ export interface Tilted {
   /** Some places are not held by it: the support of the slicer stays on. */
   slicerToo?: boolean;
   wobbly?: boolean;
+}
+
+/** Whether a part stands while it prints as it lies, and what keeps it from falling over. */
+export interface Steady {
+  /** Nothing to do, another side, a brim, props (perhaps with a brim), or nothing that was tried helps. */
+  what: SteadyWhat;
+  /** As it lies now: whether it stands, and from what height on it does not. */
+  now: Pick<Standing, 'verdict' | 'why' | 'atMm'>;
+  /** The rest only when something is to be done. `down`: what points to the plate; `lay`: where it lies, with its props; `way`: the support it needs then. */
+  down?: Vec3;
+  lay?: Lay;
+  way?: WayUp;
+  /** The props, in the part's own place: how many, how many of them mark what shows, and their filament. */
+  support?: TriMesh;
+  props: number;
+  seen: number;
+  grams: number;
+  brimMm: number;
+}
+const WAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
+/** `lay`: how it lies. `mayTurn`: it may be laid on another side; not when the person left it as it stands. */
+export function steadyPart(engine: Engine, part: Mesh, plain: Mesh | null, lay: Lay, mayTurn: boolean): { data: Steady; mesh: Mesh | null } {
+  const lies: Mesh = { ...part, positions: laid(part.positions, lay) }, r = steady(engine, lies, STAND, WAY, mayTurn ? propDefaults.way : { ...propDefaults.way, tries: 0 }, PROPS, plain && newFaces(part, plain), mayTurn ? undefined : 0);
+  const { verdict, why, atMm } = r.now.stands, props = r.made?.props ?? [], data: Steady = { what: r.what, now: { verdict, why, atMm }, props: props.length, seen: props.filter((p) => !p.hidden).length, grams: r.made?.grams ?? 0, brimMm: r.made?.brimMm ?? 0 };
+  if (r.what === 'nothing' || r.what === 'none') return { data, mesh: null };
+  const more = turnTo(r.down), turn = more.map((row) => [0, 1, 2].map((k) => row.reduce((sum, v, j) => sum + v * lay.turn[j]![k]!, 0))) as [Vec3, Vec3, Vec3], down = turn[2].map((v) => -v) as Vec3;
+  if (!props.length) return { data: { ...data, down, way: r.way, lay: r.down[2] < -0.999999 ? lay : layDown(part.positions, down) }, mesh: null };
+  const at = [0, 1].map((k) => more[k]!.reduce((sum, v, j) => sum + v * lay.move[j]!, 0)) as [number, number], w = laidWith(part, turn, at, r.made!.mesh, props.map((p) => p.mesh));
+  return { data: { ...data, down, way: r.way, lay: w.lay, support: w.added }, mesh: r.made!.mesh };
 }
 
 /** `plain`: the part as it was cut, when it was finished since. `usual`: what points down when it is not tilted. */

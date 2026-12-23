@@ -6,11 +6,11 @@ import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setTilt, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, taperedCut, taperStart, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, taperedCut, taperStart, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, TaperSliders } from './Connectors';
 import { DotsPanel } from './DotsPanel';
-import { gramsOf, tiltNotes, tiltOptions } from './holdWords';
+import { gramsOf, standsWords, tiltNotes, tiltOptions } from './holdWords';
 import { layVerdict, layWords, touchWords } from './layWords';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
@@ -164,11 +164,14 @@ export function PrintSection() {
   const plate = plateOf(catalog, printer), ways = waysNow(s), list = ways ? now.parts.flatMap((p) => {
     const w = ways.parts[p.key];
     if (!w) return [];
-    const stays = lay.stay.includes(p.key), turns = w.best.down !== w.now.down && w.best.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-6), tilt = tiltNow(s, p.key), size = layOf(s, p.key)!.size;
-    const used = tilt ? { supportMm3: ((tilt.grams ?? 0) / GRAMS_PER_CM3) * 1000, touchedMm2: (tilt.hiddenMm2 ?? 0) + tilt.shows.marksMm2, skinTouchedMm2: tilt.shows.marksMm2, shutInMm3: 0 } : turns && !stays ? w.best : w.now;
-    return [{ key: p.key, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns, tilt, used, before: w.now, after: w.best, size, fits: fitsHow(size, plate) !== null }];
+    const stays = lay.stay.includes(p.key), turns = w.best.down !== w.now.down && w.best.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-6), tilt = tiltNow(s, p.key), steady = steadyNow(s, p.key), stands = standsNow(s, p.key), size = layOf(s, p.key)!.size;
+    const used = tilt ? { supportMm3: ((tilt.grams ?? 0) / GRAMS_PER_CM3) * 1000, touchedMm2: (tilt.hiddenMm2 ?? 0) + tilt.shows.marksMm2, skinTouchedMm2: tilt.shows.marksMm2, shutInMm3: 0 } : steady?.way ?? (turns && !stays ? w.best : w.now), turned = steady?.what === 'turn' || steady?.what === 'brim' || steady?.what === 'prop' ? steady.way! : w.best;
+    // Turned so that it stands counts as turned too, and what was left as it stands can be turned again.
+    const moved = !!steady && steady.down.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-3);
+    return [{ key: p.key, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns: turns || moved || stays, tilt, stands, own: !!supportNow(s, p.key), used, before: w.now, after: stays ? w.best : turned, size, fits: fitsHow(size, plate) !== null }];
   }) : [];
   const all = (of: 'before' | 'used') => list.reduce((n, p) => ({ supportMm3: n.supportMm3 + p[of].supportMm3, touchedMm2: n.touchedMm2 + p[of].touchedMm2, skinTouchedMm2: n.skinTouchedMm2 + p[of].skinTouchedMm2 }), { supportMm3: 0, touchedMm2: 0, skinTouchedMm2: 0 }), big = list.filter((p) => !p.fits);
+  const needy = list.filter((p) => p.stands && p.stands.lay), propsMade = list.filter((p) => p.own && !p.tilt), propGrams = propsMade.reduce((n, p) => n + p.stands!.grams, 0);
   return (
     <Section kind="shape" icon={Layers} title="On the plate" id="model-print">
       <label className="check"><input type="checkbox" checked={lay.on} disabled={!!busy || !health} data-testid="lay-on" onChange={(e) => setLay(e.target.checked)} /> Turn {now.parts.length > 1 ? 'each part' : 'the model'} the best way up</label>
@@ -180,6 +183,12 @@ export function PrintSection() {
           {ways && (
             <>
               <button type="button" className={`btn${onPlate ? ' on' : ''}`} aria-pressed={onPlate} disabled={!!busy} data-testid="lay-show" onClick={() => showOnPlate(!onPlate)}><Layers aria-hidden /> {onPlate ? 'Back to the model' : 'Show on the plate'}</button>
+              {needy.length > 0 && (
+                <>
+                  <label className="check"><input type="checkbox" checked={!!lay.props} disabled={!!busy} data-testid="props-on" onChange={(e) => setProps(e.target.checked)} /> Keep parts from falling over</label>
+                  <p className="hint" data-testid="props-hint">{lay.props ? `${needy.length === 1 ? 'One part gets' : `${needy.length} parts get`} help: another side to lie on, a brim, or small props that you break off.${propsMade.length ? ` The props take ${gramsOf(propGrams)} of filament.` : ''}` : `${needy.length === 1 ? 'One part may' : `${needy.length} parts may`} not stand while ${needy.length === 1 ? 'it prints' : 'they print'}. Switched on, they get another side to lie on, a brim, or small props that you break off.`} An estimate that no print has tested.</p>
+                </>
+              )}
               <ul className="lay-list">
                 {list.map((p) => (
                   <li key={p.key} data-testid="lay-part">
@@ -189,6 +198,8 @@ export function PrintSection() {
                       {!p.tilt && touchWords(p.used) && <small data-testid="lay-marks">{touchWords(p.used)}</small>}
                       <small>{L.size(p.size, 0)}{p.fits ? '' : ', too big'}</small>
                       {p.used.shutInMm3 > SHUT_IN_MM3 && <small className="warn">This way its hollow inside needs support that cannot be taken out.</small>}
+                      {now.cuts.length > 0 && !p.tilt && !lay.tilt?.[p.key] && !p.stands && <small role="status" data-testid="stands-wait">{s.holding === p.key && <span className="spinner" aria-hidden />} Checking whether it stands while it prints…</small>}
+                      {p.stands && (p.stands.problem ? <small className="warn" data-testid="stands">Whether it stands while it prints could not be worked out: {p.stands.problem}</small> : <small className={p.stands.what === 'none' || (!lay.props && p.stands.what !== 'nothing') ? 'warn' : undefined} data-testid="stands">{standsWords(p.stands, !!lay.props, L.len)}</small>)}
                       <TiltChoice of={p.key} name={p.name} />
                     </div>
                     {p.turns && !p.tilt && <button type="button" className="btn" disabled={!!busy} aria-label={p.stays ? `Turn ${p.name}` : `Leave ${p.name} as it stands`} data-testid="lay-turn" onClick={() => setStay(p.key, !p.stays)}>{p.stays ? 'Turn it' : 'Leave it'}</button>}
@@ -197,7 +208,7 @@ export function PrintSection() {
               </ul>
             </>
           )}
-          {list.some((p) => p.tilt) && <p className="hint" data-testid="own-support-key"><span className="own-support" style={{ background: splitterDefaults.plates.supportColour }} aria-hidden /> On the plate, support that is broken off after printing has this colour. In the file it has the filament of its part.</p>}
+          {list.some((p) => p.own) && <p className="hint" data-testid="own-support-key"><span className="own-support" style={{ background: splitterDefaults.plates.supportColour }} aria-hidden /> On the plate, support that is broken off after printing has this colour. In the file it has the filament of its part.</p>}
           <p className="hint">An estimate: it counts the space under surfaces that lean over more than {splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.</p>
         </>
       )}
