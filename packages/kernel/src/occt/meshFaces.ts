@@ -279,6 +279,34 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
   return { positions, normals, indices, faceGroups, edges: new Float32Array(lines) };
 }
 
+/** A triangle flatter than this (mm) says nothing about which way the surface faces. */
+const NEEDLE = 0.005;
+
+/**
+ * The normals by which edges are drawn. A needle triangle of a few thousandths of a millimetre takes
+ * the normal of the face across its longest side: its own is rounding noise, and drew short loose
+ * strokes on a smooth slope, or broke the line of a real corner into dots.
+ */
+function needleNormals(faces: readonly PolyFace[], normals: V3[], pairs: readonly { a: P3; b: P3; f: number; g: number }[]): V3[] {
+  const long = new Map<number, number>();
+  faces.forEach((f, i) => {
+    if (f.holes.length || f.outer.length !== 3) return;
+    const [a, b, c] = f.outer as [P3, P3, P3], n = newell(f), l = Math.max(...[sub(a, b), sub(b, c), sub(c, a)].map((e) => Math.hypot(...e)));
+    if (Math.hypot(...n) < NEEDLE * l) long.set(i, l);
+  });
+  if (!long.size) return normals;
+  const across = new Map<number, number>();
+  for (const { a, b, f, g } of pairs) {
+    const l = Math.hypot(...sub(a, b));
+    for (const [x, y] of [[f, g], [g, f]] as const) if (long.get(x) === l) across.set(x, y);
+  }
+  return normals.map((n, i) => {
+    let k = i;
+    for (let step = 0; step < 8 && across.has(k); step++) k = across.get(k)!;
+    return across.has(k) ? n : normals[k]!;
+  });
+}
+
 function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Border[]): MeshData {
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [], groups: number[] = [];
   const unitNormals: V3[] = [];
@@ -353,6 +381,7 @@ function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Bord
     return nextId++;
   };
   const seen = new Map<number, { a: P3; b: P3; f: number }>();
+  const pairs: { a: P3; b: P3; f: number; g: number }[] = [];
   const lines: number[] = [];
   const cosSharp = Math.cos((sharpDeg * Math.PI) / 180);
   faces.forEach((f, fi) => {
@@ -368,13 +397,17 @@ function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Bord
           continue;
         }
         seen.delete(k);
-        const n1 = unitNormals[other.f]!, n2 = unitNormals[fi]!;
-        if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] < cosSharp) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+        pairs.push({ a, b, f: other.f, g: fi });
       }
     }
   });
+  const facing = needleNormals(faces, unitNormals, pairs);
+  for (const { a, b, f, g } of pairs) {
+    const n1 = facing[f]!, n2 = facing[g]!;
+    if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] < cosSharp) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+  }
   if (border) {
-    for (const { a, b, f } of seen.values()) border.push({ a, b, normal: unitNormals[f]! });
+    for (const { a, b, f } of seen.values()) border.push({ a, b, normal: facing[f]! });
   } else for (const { a, b } of seen.values()) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]); // open edges (none in a closed solid)
   return {
     positions: new Float32Array(pos),
