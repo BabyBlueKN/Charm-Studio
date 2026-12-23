@@ -24,6 +24,7 @@ Windows, Node 26, Chrome. Self-review only. No print.
 
 - Unit tests of `packages/mesh`, `packages/defaults`, `packages/bambu3mf` and `apps/web/src/split`: 961 passed, 3 skipped as before, 1 failed on a new check of the test itself (it did not allow for triangles without any area); corrected, and that file passes. New: `laidWith.test.ts`, `holding.test.ts`, `holds.test.ts`.
 - Browser: `own-support.spec.ts` (new; light and dark, 1024 x 640, in Verdana, which is wider), `model-split.spec.ts` and `magnets.spec.ts`: 62 passed. On the made-up figure the pins of the small shell leave no place for a support, so the sentence "not worth it" is tested on it and the choice on its body.
+- Browser: `clean-split.spec.ts`, `split-memory.spec.ts` and `small-windows.spec.ts`: 9 passed, 1 skipped as before, 1 failed: the test of the seam of a shell compares the volumes of the saved parts, and a shell of a plan is now saved with its support. It now saves the parts as they stand, with the same comparisons, and passes.
 - Two private figures went through plan, cut, plate, check, project, STL files and sheet. The first: the tilted way of its shell took 19 s in the background, with other tests running beside it; the check found nothing in 11 parts, all other parts stand by themselves. The second, 9 parts: no dome worth tilting, one part gets a brim of 5 mm, and two are said to fall over with nothing that helps, so the slicer's supports stay on for them.
 - Found there and corrected: a support with more than 20 000 triangles was drawn black.
 
