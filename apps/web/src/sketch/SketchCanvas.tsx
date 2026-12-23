@@ -12,26 +12,34 @@ import {
   addEntity,
   addReadyShape,
   addRectangle,
+  addRules,
   changeSize,
   closeShapes,
   cornerAt,
   cornerOfArc,
   DIMENSION_KINDS,
   distanceToEntity,
+  drawnRules,
   drawnShapes,
+  dropRule,
   entitySize,
+  isLevelRule,
   isRound,
+  isSqueezed,
   letGo,
   measure,
   middleOf,
+  offersFor,
   openLines,
   pointAt,
   pointsWith,
+  refsOf,
   removeItems,
   resizeShape,
   roundCorner,
   roundedCorners,
   roundingPoints,
+  roundingRules,
   sampleSegment,
   setCorner,
   setEntitySize,
@@ -45,7 +53,10 @@ import {
   writtenSize,
   type Constraint,
   type ConstraintKind,
+  type DrawnRule,
   type DrawnShape,
+  type NewConstraint,
+  type Offer,
   type SketchData,
   type SketchEntity,
   type Sized,
@@ -63,17 +74,17 @@ import { SnapSettings } from '../ui/SnapSettings';
 import { NOTHING_PENDING, type Pending } from './drawingHistory';
 import { cookieOutline, cookieShapes, describeCookie } from './cookieOutline';
 import { ReadyShapes, roomFor } from './ReadyShapes';
-import { ShapeSize, SizeField, SizeLabels, besideLine, sizeItems, type Stage } from './SizeOnLine';
+import { OfferBar, RuleSigns, type SignPlace } from './OfferBar';
+import { ShapeSize, SizeField, SizeLabels, besideLine, place, sizeItems, type Spot, type Stage } from './SizeOnLine';
 import { ShapeList } from './ShapeList';
 import { ownUndo } from './ready';
-import { clashText, describeSketch, freedomWords, RULE_WORDS } from './words';
+import { clashText, describeSketch, freedomWords, RULE_NAMES, RULE_WORDS, ruleName } from './words';
 
 type Tool = 'select' | 'line' | 'rect' | 'circle' | 'arc' | 'ready';
-type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
-type NewConstraint = DistributiveOmit<Constraint, 'id'>;
+
 
 const TOOLS: Array<{ id: Tool; label: string; icon: typeof Slash; hint: string }> = [
-  { id: 'select', label: 'Change', icon: MousePointer2, hint: 'Click a line or a corner and type its size. Pull the dot in the middle of a line to bend it. Drag anything else to move it.' },
+  { id: 'select', label: 'Change', icon: MousePointer2, hint: 'Click a line or a corner and type its size. Pull its middle dot to bend it, drag it to move it. The + beside it, or Shift, chooses one more.' },
   { id: 'line', label: 'Line', icon: Slash, hint: 'Click to put down corners, or type a length and press Enter. Escape ends the line.' },
   { id: 'rect', label: 'Box', icon: Square, hint: 'Click one corner, then the opposite one.' },
   { id: 'circle', label: 'Circle', icon: Circle, hint: 'Click the middle, then a point on the edge.' },
@@ -233,6 +244,15 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   const [guides, setGuides] = useState<SnapGuides>(NO_GUIDES);
   const [tool, setTool] = useState<Tool>(() => (TOOLS.find((t) => drawing.at.length && t.id === drawing.tool)?.id ?? (page && value.entities.length ? 'select' : 'line')));
   const [selected, setSelected] = useState<string[]>([]);
+  /** The lines of a shape that was chosen as one thing. */
+  const [asOne, setAsOne] = useState('');
+  const chooseShape = (ids: Iterable<string>) => {
+    const list = [...ids];
+    setAsOne(list.join());
+    setSelected(list);
+  };
+  /** The next click chooses one more thing, as with Shift. */
+  const [adding, setAdding] = useState(false);
   const pending = drawing.tool === tool ? drawing.at : [];
   const setPending = (at: string[]) => { if (at.length || drawing.at.length) onPending(at.length ? { tool, at } : NOTHING_PENDING); };
   /** Give a change on, with what is being drawn after it. */
@@ -312,11 +332,11 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   const status = drag ? { text: 'Moving…', tone: 'none' as const, open: false } : cookie ? describeCookie(value, solved, cookie.o) : describeSketch(value, solved, axis === 'path');
   const closing = useMemo(() => (status.open ? closeShapes(value) : null), [status.open, value]);
   const loose = useMemo(() => new Set(status.open ? openLines(value).flatMap((o) => o.ends.map((p) => p.id)) : []), [status.open, value]);
-  const [more, setMore] = useState(() => moreOpen || value.constraints.some((c) => DIMENSION_KINDS.has(c.kind) && !ofCurve(value, c)));
+  const [more, setMore] = useState(() => moreOpen || value.constraints.some((c) => DIMENSION_KINDS.has(c.kind) && !isLevelRule(c) && !ofCurve(value, c)));
   const preview = useDragSolver(setLive, (final, lost) => {
     if (final) {
       change(final);
-      if (lost?.length) told.current = `A curve cannot keep “${RULE_WORDS[lost[0]!]}”, so that rule was taken away. Undo brings it back.`;
+      if (lost?.length) told.current = `A curve cannot keep “${lost[0] === 'equal' ? RULE_NAMES.sameLength : RULE_WORDS[lost[0]!]}”, so that rule was taken away. Undo brings it back.`;
     } else if (dragRef.current?.bend) setMessage('This line cannot bend: a size or a rule holds it. The rules are under More.');
     else if (dragRef.current?.move) setMessage('This is pinned, or tied to something that is. The rules are under More.');
     setLive(null);
@@ -338,6 +358,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
 
   // Undo can take away what was chosen; a message is about the drawing it was said of.
   useEffect(() => {
+    setAdding(false);
     setSelected((cur) => cur.filter((id) => [value.points, value.entities, value.constraints].some((l) => l.some((x) => x.id === id))));
     setProblem(told.current === null ? null : { text: told.current, soft: true });
     told.current = null;
@@ -400,11 +421,11 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     setDraft(null);
     setRefused((n) => n + 1);
     if (r.most !== undefined) return setMessage(r.most < 0.1 ? 'There is no room to round this corner.' : `This corner can be at most ${L.len(Math.floor(r.most * 10) / 10)} round. Nothing was changed.`);
-    const c = value.constraints.find((k) => k.id === r.clash);
-    const size = c && (c.kind === 'angle' ? `${writtenSize(c)}°` : L.len(writtenSize(c), 2));
+    const way = r.clash ? null : (otherwise?.() ?? null), c = value.constraints.find((k) => k.id === (r.clash ?? (way ? null : r.rule)));
+    const size = c && r.clash ? (c.kind === 'angle' ? `${writtenSize(c)}°` : L.len(writtenSize(c), 2)) : null, rule = c && !size ? ruleName(value, c) : null;
     setProblem({
-      text: clashText(asked, size ?? null, otherwise?.() ?? null),
-      go: c && size ? { label: `Let go of ${size}`, size: c.id, run: () => {
+      text: clashText(asked, size, way, rule),
+      go: c ? { label: `Let go of ${size ?? `“${rule}”`}`, size: c.id, run: () => {
         const again = op(letGo(value, c.id));
         if (again.ok) take(again.sketch);
         svgRef.current?.focus({ preventScroll: true });
@@ -413,7 +434,21 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   };
 
   const addC = (c: NewConstraint) => {
-    if (commit(addConstraint(value, c).sketch, RULE_WORDS[c.kind])) setSelected([]);
+    const next = addConstraint(value, c), rule = next.sketch.constraints.at(-1)!, [first, ...others] = refsOf(rule), r = solveDrawing(next.sketch);
+    if (r.status === 'invalid' || (r.status === 'ok' && !isSqueezed(value, r.sketch))) {
+      if (commit(next.sketch, RULE_WORDS[c.kind])) setSelected([]);
+    } else give((sk) => addRules(sk, [c], [first!], others), `“${ruleName(next.sketch, rule)}”`);
+  };
+  const takeOffer = (o: Offer) => {
+    commit(o.sketch, RULE_NAMES[o.name]);
+    // The button goes away; the keys stay with the drawing.
+    svgRef.current?.focus({ preventScroll: true });
+  };
+  const takeAway = (r: DrawnRule) => {
+    told.current = `“${RULE_NAMES[r.name]}” is taken away. Undo brings it back.`;
+    if (!commit(dropRule(value, r.ids), RULE_NAMES[r.name])) told.current = null;
+    setMarked(null);
+    svgRef.current?.focus({ preventScroll: true });
   };
 
   /** A line that is exactly level or upright (snapping) keeps that as a rule, unless the rules there already make it so. */
@@ -453,6 +488,13 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     setDraft(null);
     const closes = end.id === pending[0];
     if (commit(sized, 'Line', closes ? [] : [...pending, end.id]) && closes) endLine();
+  };
+  /** Choose one more thing, or let go of it. A rounding stands for its corner. */
+  const addToChoice = (id: string) => {
+    const it = cornerOfArc(value, id) ?? id, whole = selected.length > 1 && asOne === selected.join();
+    setAdding(false);
+    setAsOne('');
+    setSelected((cur) => (whole ? [it] : cur.includes(it) ? cur.filter((x) => x !== it) : [...cur, it]));
   };
   /** Choose a line or circle to give it its size; its field has the focus. */
   const choose = (id: string) => {
@@ -512,10 +554,12 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     if (tool === 'select') {
       // Pressed without pulling: the corner stays chosen.
       if (onKnob.current) return;
-      const hit = hitTest(raw);
-      if (!hit) return setSelected([...(shapeAt(shapes, raw) ?? [])]);
-      if (!e.shiftKey && !P.has(hit)) return choose(hit);
-      setSelected((cur) => (e.shiftKey ? (cur.includes(hit) ? cur.filter((x) => x !== hit) : [...cur, hit]) : [hit]));
+      const hit = hitTest(raw), more = e.shiftKey || adding;
+      // A click beside the second thing does not lose the first.
+      if (!hit) return more && selected.length ? undefined : chooseShape(shapeAt(shapes, raw) ?? []);
+      if (!more && !P.has(hit)) return choose(hit);
+      if (more) addToChoice(hit);
+      else setSelected([hit]);
       return;
     }
     const line = !e.altKey && lineUnder(raw);
@@ -658,7 +702,8 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       preview.begin(value);
       guidesRef.current = NO_GUIDES;
       setDrag({ point: p.id, base: value, move: { ids, whole, from: [p.x, p.y], off: [p.x - m[0], p.y - m[1]], rest } });
-      setSelected(ids);
+      if (whole) chooseShape(ids);
+      else setSelected(ids);
       setDraft(null);
       setOver(null);
     };
@@ -699,12 +744,13 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     if (tool !== 'select' || e.button !== 0 || dragRef.current || preview.finishing) return;
     // The field with the size can lie in the way of the pull.
     svgRef.current!.setPointerCapture(e.pointerId);
-    const m = toMm(e), round = !e.shiftKey && corner && isAt(knob, m);
+    const m = toMm(e), more = e.shiftKey || adding, round = !more && corner && isAt(knob, m);
     if (round) {
       onKnob.current = true;
       return takeCorner(corner, e);
     }
     const hit = hitTest(m);
+    if (more) return;
     if (hit && P.has(hit)) {
       (e.target as Element).setPointerCapture?.(e.pointerId);
       preview.begin(value);
@@ -712,7 +758,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       setDrag({ point: hit, base: value });
       setSelected([hit]);
       pressed.current = { x: e.clientX, y: e.clientY };
-    } else if (!e.shiftKey) {
+    } else {
       const rounding = hit && cornerOfArc(value, hit), at = rounding && cornerAt(value, rounding);
       if (at) return takeCorner(at, e);
       if (hit && bendUnder(hit, m)) return takeMiddle(hit, e);
@@ -737,8 +783,10 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       aim.current = g;
     }
     if (!dragRef.current) {
-      const line = e.altKey ? null : lineUnder(toMm(e));
-      setOver(line);
+      const line = e.altKey ? null : lineUnder(toMm(e)), box = svgRef.current!.getBoundingClientRect();
+      // On the way from a line to its signs they stay.
+      const bySign = !line && over && signs.some((g) => { const c = signAt(g); return Math.abs(e.clientX - box.left - c.left) < g.rules.length * 12 + 10 && Math.abs(e.clientY - box.top - c.top) < 22; });
+      if (!bySign) setOver(line);
       setPull(tool === 'select' && (isAt(knob, toMm(e)) || (!!line && bendUnder(line, toMm(e)))));
       setInside(tool === 'select' && !line && !!shapeAt(shapes, toMm(e)));
     }
@@ -844,6 +892,44 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     const ids = wholeShape(value, selected, shapes);
     return ids.size ? ids : undefined;
   }, [value, selected, shapes]);
+  // ---- rules offered, and the signs of those that hold
+  /** Lines and points that were chosen one by one: a shape chosen as one thing gets no offers. */
+  const several = tool === 'select' && !drag && selected.length > 1 && asOne !== selected.join();
+  const offers = useMemo(() => (several ? offersFor(value, selected) : []), [several, value, selected]);
+  const rules = useMemo(() => drawnRules(value), [value]);
+  const [marked, setMarked] = useState<DrawnRule | null>(null);
+  /** Beside a line, circle or point, where its size stands. */
+  const spotOf = (id: string): Spot | null => {
+    const i = items.find((k) => k.id === id), p = P.get(id);
+    return i ? i.at : p ? { x: p.x, y: p.y, nx: 0, ny: 1 } : null;
+  };
+  const signs = useMemo<SignPlace[]>(() => {
+    if (tool !== 'select' || drag) return [];
+    const clash = rules.find((r) => message?.go && r.ids.includes(message.go.size)), one = asOne === selected.join() && selected.length > 1;
+    return [...new Set([...(one ? [] : selected), ...(over ? [over] : []), ...(clash ? clash.of.slice(0, 1) : [])])].flatMap((id): SignPlace[] => {
+      const own = rules.filter((r) => r.of.includes(id)), item = items.find((k) => k.id === id), p = value.points.find((k) => k.id === id);
+      // On the inner side of a line; under a circle, which can be small.
+      const round = value.entities.find((k) => k.id === id && k.kind === 'circle');
+      const at = item ? { ...item.at, y: item.at.y - (round ? item.mm : 0), nx: -item.at.nx, ny: -item.at.ny } : p ? { x: p.x, y: p.y, nx: 0, ny: -1 } : null;
+      return own.length && at ? [{ id, at, of: item?.name ?? 'this point', rules: own }] : [];
+    });
+  }, [tool, drag, rules, message, selected, asOne, over, items, value]);
+  const signAt = (g: SignPlace) => place(g.at, g.rules.length * 24, 24, stage);
+  /** Under what is chosen, or above it when there is no room, so the bar does not lie over it. */
+  const barAt = ((): Spot | null => {
+    if (!several || !offers.length) return null;
+    const own = new Set(selected), box = sketchExtent(s, own), at = selected.flatMap((id) => P.get(id) ?? []);
+    const xs = [...(box ? [box.min[0], box.max[0]] : []), ...at.map((p) => p.x)], ys = [...(box ? [box.min[1], box.max[1]] : []), ...at.map((p) => p.y)];
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2, low = Math.min(...ys), high = Math.max(...ys), signs = 34;
+    const below = (view.cy - low) * stage.scale + area.h / 2 + signs + 56 < area.h, above = (view.cy - high) * stage.scale + area.h / 2 > 56;
+    return below || !above ? { x, y: low - signs / stage.scale, nx: 0, ny: -1 } : { x, y: high, nx: 0, ny: 1 };
+  })();
+  /** One thing is chosen: the button that chooses one more. */
+  const oneMore = tool === 'select' && selected.length === 1 && !drag && !value.constraints.some((c) => c.id === selected[0]) ? (
+    <button type="button" className={`sk-add ${adding ? 'on' : ''}`} aria-pressed={adding} aria-label="Choose one more" title="Choose one more, to give both a rule like Same length" data-testid="sk-add"
+      onClick={() => { setAdding(!adding); setProblem(adding ? null : { text: 'Now click the other one.', soft: true }); toDrawing(); }}><Plus size={16} aria-hidden /></button>
+  ) : null;
+  const bare = oneMore && !target ? spotOf(selected[0]!) : null;
   const ofHole = !!shape && shapes.every((d) => !d.outline.some((id) => shape.has(id))) && shapes.some((d) => d.holes.some((q) => [...q.ids].some((id) => shape.has(id))));
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
@@ -856,6 +942,10 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     } else if (e.key === 'Escape' && pending.length) {
       e.stopPropagation();
       setPending([]);
+    } else if (e.key === 'Escape' && adding) {
+      e.stopPropagation();
+      setAdding(false);
+      setProblem(null);
     } else if (e.key === 'Escape' && selected.length && !(e.target instanceof HTMLInputElement)) {
       e.stopPropagation();
       setSelected([]);
@@ -957,6 +1047,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     ended.current = false;
     if (id !== tool) setPending([]);
     setTool(id);
+    setAdding(false);
     setDraft(null);
     setInside(false);
     if (id !== 'select') setSelected([]);
@@ -970,7 +1061,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     pick('select', true);
     if (!r) return setMessage('This drawing is full. Delete something first.');
     if (!commit(r.sketch, 'Ready-made shape')) return;
-    setSelected(r.ids);
+    chooseShape(r.ids);
     if (value.entities.length) keepInView(r.sketch);
     else setView(fitView(r.sketch));
   };
@@ -1008,7 +1099,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
-      onPointerLeave={() => { setHover(null); setOver(null); setInside(false); setPull(false); }}
+      onPointerLeave={(e) => { setHover(null); if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('.sk-signs'))) setOver(null); setInside(false); setPull(false); }}
       onWheel={onWheel}
       onContextMenu={(e) => e.preventDefault()}
       onDoubleClick={() => setPending([])}
@@ -1027,7 +1118,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         ))}
         {lit?.state === 'closed' && !drag && <path className="sk-lit" data-testid="sk-lit" fillRule="evenodd" d={[lit.polygon, ...lit.holes.map((q) => q.polygon)].map(outlinePath).join('')} />}
         {s.entities.map((e) => {
-          const cls = `sk-ent ${e.construction ? 'construction' : ''} ${selected.includes(e.id) ? 'sel' : over === e.id || lit?.ids.has(e.id) ? 'over' : ''}`;
+          const cls = `sk-ent ${e.construction ? 'construction' : ''} ${selected.includes(e.id) ? 'sel' : over === e.id || lit?.ids.has(e.id) || marked?.of.includes(e.id) ? 'over' : ''}`;
           if (e.kind === 'line') {
             const a = P.get(e.a)!, b = P.get(e.b)!;
             return <line key={e.id} x1={a.x} y1={-a.y} x2={b.x} y2={-b.y} className={cls} data-id={e.id} />;
@@ -1052,8 +1143,11 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         {hover && !over && tool !== 'select' && <circle cx={(tip ?? hover)[0]} cy={-(tip ?? hover)[1]} r={unit * 2.5} className="sk-cursor" />}
       </g>
     </svg>
+    {area.w > 0 && barAt && <OfferBar offers={offers} at={barAt} stage={stage} onTake={takeOffer} />}
+    {area.w > 0 && <RuleSigns places={signs} stage={stage} clash={message?.go?.size ?? null} onLight={setMarked} onDrop={takeAway} />}
     {area.w > 0 && <SizeLabels items={items} stage={stage} L={L} chosen={chosen?.id ?? null} over={over} clash={message?.go?.size ?? null} through={pending.length > 0 || !!drag} onChoose={onChoose} />}
-    {area.w > 0 && target && !drag && <SizeField key={target.id ?? 'live'} ref={sizeRef} at={target.at} stage={stage} L={L} mm={target.mm} typed={!!target.typed} draft={draft} live={!!drawn} round={!!corner} onDraft={setDraft} onKeyDown={onSizeKey} onBlur={onSizeBlur} />}
+    {area.w > 0 && target && !drag && <SizeField key={target.id ?? 'live'} ref={sizeRef} at={target.at} stage={stage} L={L} mm={target.mm} typed={!!target.typed} draft={draft} live={!!drawn} round={!!corner} more={oneMore} onDraft={setDraft} onKeyDown={onSizeKey} onBlur={onSizeBlur} />}
+    {area.w > 0 && bare && <span className="sk-size-field bare" style={place(bare, 30, 30, stage)}>{oneMore}</span>}
     {tool === 'ready' && <ReadyShapes onPick={putReady} />}
     {page && tool === 'line' && !value.points.length && <p className="draw-start" data-testid="sk-start">Click to put down corners.<br />Click the first one again to finish.</p>}
     {page?.error && !message && <div className="alert alert-error sk-message" role="alert" data-testid="sketch-error">{page.error}</div>}
@@ -1066,8 +1160,8 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     </div>
   );
   /** The rules that make a rounding are not for taking away one by one. */
-  const roundings = roundedCorners(value), ofRounding = new Set(value.constraints.filter((c) => roundings.some((r) => ((c.kind === 'pointOnLine' || c.kind === 'pointOnCircle') && c.point === r.point) || ((c.kind === 'tangent' || c.kind === 'radius') && c.entity === r.arc))).map((c) => c.id));
-  const ruleWord = (c: Constraint) => (ofCurve(value, c) && c.kind !== 'radius' ? RULE_WORDS[c.kind === 'distanceY' ? 'horizontal' : 'vertical'] : RULE_WORDS[c.kind]);
+  const ofRounding = roundingRules(value);
+  const ruleWord = (c: Constraint) => ruleName(value, c);
   const morePart = (
     <details className="disclosure" open={more} onToggle={(e) => { moreOpen = e.currentTarget.open; setMore(e.currentTarget.open); }}>
       <summary data-testid="sk-more">More: exact sizes and rules</summary>
@@ -1084,7 +1178,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         {value.constraints.filter((c) => !ofRounding.has(c.id)).map((c) => (
           <li key={c.id} className={`${failing.has(c.id) ? 'bad' : ''} ${solved.redundant.includes(c.id) ? 'redundant' : ''} ${selected.includes(c.id) ? 'sel' : ''}`} onClick={() => setSelected([c.id])}>
             <span>{ruleWord(c)}</span>
-            {DIMENSION_KINDS.has(c.kind) && 'value' in c && !ofCurve(value, c) && (
+            {DIMENSION_KINDS.has(c.kind) && 'value' in c && !ofCurve(value, c) && !rules.some((r) => r.ids.includes(c.id)) && (
               <NumberField
                 key={refused}
                 label=""
@@ -1132,7 +1226,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
             {stagePart}
           </div>
           <div className={`draw-side ${sideOpen ? 'open' : ''}`} id="draw-side">
-            <ShapeList shapes={shapes} cookie={cookie?.parts ?? null} chosen={selected} onLight={setLit} onChoose={(d) => { pick('select'); setSelected([...d.ids]); }} />
+            <ShapeList shapes={shapes} cookie={cookie?.parts ?? null} chosen={selected} onLight={setLit} onChoose={(d) => { pick('select'); chooseShape(d.ids); }} />
             {page.sizes && sizes}
             {page.side}
             {morePart}

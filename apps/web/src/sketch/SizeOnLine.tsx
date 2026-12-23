@@ -7,12 +7,12 @@ import { NumberField } from '../ui/NumberField';
 /** How the picture lies on the screen: its size in pixels, pixels per mm, and the middle in mm. */
 export interface Stage { w: number; h: number; scale: number; cx: number; cy: number }
 /** Where a size belongs, mm, and the way out of the shape from there. */
-interface Spot { x: number; y: number; nx: number; ny: number }
+export interface Spot { x: number; y: number; nx: number; ny: number }
 
 const GAP = 9;
 
 /** The middle of a box of `w` × `h` px beside a spot, always inside the picture. */
-function place(at: Spot, w: number, h: number, st: Stage): { left: number; top: number } {
+export function place(at: Spot, w: number, h: number, st: Stage): { left: number; top: number } {
   const off = (Math.abs(at.nx) * w + Math.abs(at.ny) * h) / 2 + GAP;
   const keep = (v: number, half: number, all: number) => Math.max(half + 2, Math.min(all - half - 2, v));
   return { left: keep(st.w / 2 + (at.x - st.cx) * st.scale + at.nx * off, w / 2, st.w), top: keep(st.h / 2 - (at.y - st.cy) * st.scale - at.ny * off, h / 2, st.h) };
@@ -111,15 +111,17 @@ interface FieldProps {
   live: boolean;
   /** It is how round a corner is. */
   round: boolean;
+  /** The button that chooses one more thing. */
+  more?: React.ReactNode;
   onDraft: (text: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onBlur: () => void;
 }
 
 /** The size of the chosen line, or of the one being drawn, ready to type. */
-export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeField({ at, stage, L, mm, typed, draft, live, round, onDraft, onKeyDown, onBlur }, ref) {
+export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeField({ at, stage, L, mm, typed, draft, live, round, more, onDraft, onKeyDown, onBlur }, ref) {
   return (
-    <span className={`sk-size-field ${typed || draft !== null ? 'typed' : ''} ${live ? 'live' : ''} ${round ? 'round' : ''}`} style={place(at, round ? 136 : 96, 30, stage)}>
+    <span className={`sk-size-field ${typed || draft !== null ? 'typed' : ''} ${live ? 'live' : ''} ${round ? 'round' : ''} ${more ? 'more' : ''}`} style={place(at, (round ? 136 : 96) + (more ? 28 : 0), 30, stage)}>
       {round && <span aria-hidden="true">Round</span>}
       {/* While nothing is typed, undo belongs to the drawing and not to this field. */}
       <input ref={ref} data-testid="sk-size-field" data-drawing-undo={draft === null ? true : undefined} aria-label={live ? `Length of this line, ${L.unit}` : round ? `How round this corner is, ${L.unit}` : `Size, ${L.unit}`}
@@ -127,6 +129,7 @@ export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeF
         value={draft ?? L.num(mm, 2)} inputMode="decimal" spellCheck={false} autoComplete="off"
         onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} />
       <span aria-hidden="true">{L.unit}</span>
+      {more}
     </span>
   );
 });

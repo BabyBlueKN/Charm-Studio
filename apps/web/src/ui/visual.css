@@ -344,6 +344,22 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .sk-size-field.typed { color: var(--accent); font-weight: 600; }
 .sk-size-field.live { pointer-events: none; }
 .sk-size-field.round { width: 136px; }
+.sk-size-field.more { width: 124px; }
+.sk-size-field.round.more { width: 164px; }
+.sk-size-field.bare { justify-content: center; width: 30px; padding: 0; }
+.sk-add { display: inline-flex; align-items: center; justify-content: center; flex: none; position: relative; width: 24px; height: 24px; margin-right: -3px; padding: 0; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--accent); cursor: pointer; }
+.sk-size-field.bare > .sk-add { margin: 0; }
+.sk-add:hover { background: var(--hover); }
+.sk-add.on { background: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent); }
+/* Rules: the few that are offered for what is chosen, and a quiet sign for each that holds. */
+.sk-offers { position: absolute; z-index: 1; transform: translate(-50%, -50%); display: flex; gap: 2px; width: max-content; max-width: calc(100% - 4px); padding: 3px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); }
+.sk-offers > .btn { gap: 6px; height: 32px; padding: 0 10px; border-color: transparent; background: transparent; white-space: nowrap; }
+.sk-offers > .btn:hover { background: var(--hover); }
+.rule-sign { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sk-signs { position: absolute; transform: translate(-50%, -50%); display: flex; }
+.sk-sign { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--text-2); cursor: pointer; }
+.sk-sign:hover, .sk-sign:focus-visible { border-color: var(--border-strong); background: var(--panel); color: var(--text); }
+.sk-sign.clash { border-color: var(--error); color: var(--error-text); background: var(--error-bg); }
 .sketch-canvas .sk-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 2.5px; pointer-events: none; }
 .sketch-canvas .sk-pt.sharp:not(.sel) { fill: none; stroke: var(--text-2); stroke-dasharray: 2 2; }
 .sketch-canvas.over-handle { cursor: grab; }

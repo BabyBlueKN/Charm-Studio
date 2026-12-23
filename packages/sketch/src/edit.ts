@@ -47,6 +47,7 @@ export function addConstraint(s0: SketchData, c: DistributiveOmit<Constraint, 'i
   return { sketch: s, id };
 }
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
+export type NewConstraint = DistributiveOmit<Constraint, 'id'>;
 
 /** Axis-aligned rectangle from two corners: four lines, horizontal and vertical constraints. */
 export function addRectangle(s0: SketchData, x0: number, y0: number, x1: number, y1: number): SketchData {
