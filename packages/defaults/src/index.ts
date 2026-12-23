@@ -1004,6 +1004,13 @@ export const rasterDefaults = {
 } as const;
 
 /**
+ * What is said about a drawn cookie outline (W-63), advice only: from how far on it is mentioned that
+ * the cutter bulges out of the drawing, or that a sharp point gets shorter. A ready heart loses about
+ * 1 mm at its point and nobody is told.
+ */
+export const drawnOutlineAdvice = { bulgeMm: [0.5, 1, 2, 3, 4, 6, 8, 10], tipMm: [2, 3, 4, 6, 8, 10, 15] } as const;
+
+/**
  * "Will it cut?" advice for the cookie itself (W-29). Not a manufacturing value: 3 mm is a habit of
  * cutter makers, not a measurement, and is corrected after the first real cookies (C4).
  */

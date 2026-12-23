@@ -1,4 +1,5 @@
 import type { measureSet, stampSpan, shapeTrial, sharedShapeSize } from './occt/sizing';
+import type { outlineTrial } from './occt/sizing';
 import * as Comlink from 'comlink';
 import type { Region } from '@charm-studio/contours';
 import type { Project, StampNode } from '@charm-studio/document';
@@ -342,6 +343,11 @@ export class KernelClient {
 
   shapeTrial(...args: Parameters<typeof shapeTrial>) {
     return this.call('Size cookie shape', (api) => api.shapeTrial(...args), this.hangTimeoutMs);
+  }
+
+  /** The set for a drawn cookie outline (W-63). */
+  outlineTrial(...args: Parameters<typeof outlineTrial>) {
+    return this.call('Size drawn cookie', (api) => api.outlineTrial(...args), this.hangTimeoutMs);
   }
 
   /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */

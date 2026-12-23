@@ -103,6 +103,7 @@
 .gallery-search > .lucide { position: absolute; top: 10px; left: 10px; color: var(--text-3); pointer-events: none; }
 .gallery-search .text-input { height: 36px; padding-left: 34px; }
 .simple .shape-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.drawn-notes { display: grid; gap: var(--sp-1); }
 .simple .shape-item { gap: 4px; padding: var(--sp-2) 4px; border-color: var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: var(--fs-sm); transition: background 0.12s, border-color 0.12s; }
 .simple .shape-item svg { width: 72px; height: 72px; }
 .simple .shape-item.library-thumb svg { width: 84px; height: 84px; }

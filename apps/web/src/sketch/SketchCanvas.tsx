@@ -9,9 +9,10 @@ import {
   addConstraint,
   addEntity,
   addRectangle,
-  CONSTRAINT_LABELS,
+  closeShapes,
   DIMENSION_KINDS,
   measure,
+  openLines,
   pointAt,
   removeItems,
   sampleSegment,
@@ -32,25 +33,34 @@ import { snapSketchPoint } from '../state/sketchSnap';
 import { NO_GUIDES, NOTHING_HELD, type SnapGuides } from '../state/snapping';
 import { useWorkspace } from '../state/workspace';
 import { SnapSettings } from '../ui/SnapSettings';
+import { NOTHING_PENDING, type Pending } from './drawingHistory';
+import { describeSketch, freedomWords, RULE_WORDS } from './words';
 
 type Tool = 'select' | 'line' | 'rect' | 'circle' | 'arc';
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 type NewConstraint = DistributiveOmit<Constraint, 'id'>;
 
 const TOOLS: Array<{ id: Tool; label: string; hint: string }> = [
-  { id: 'select', label: 'Select', hint: 'Click points, lines and circles to select them (Shift adds). Drag points to move them.' },
-  { id: 'line', label: 'Line', hint: 'Click to add points; click the first point to close the shape. Esc ends the line.' },
-  { id: 'rect', label: 'Rectangle', hint: 'Click two opposite corners.' },
-  { id: 'circle', label: 'Circle', hint: 'Click the centre, then a point on the circle.' },
-  { id: 'arc', label: 'Arc', hint: 'Click the centre, the start, then the end (counter-clockwise).' },
+  { id: 'select', label: 'Change', hint: 'Drag a point to move it. Click a line or a circle to choose it; hold Shift to choose more.' },
+  { id: 'line', label: 'Line', hint: 'Click to put down corners. Click the first one again to finish. Escape ends the line.' },
+  { id: 'rect', label: 'Box', hint: 'Click one corner, then the opposite one.' },
+  { id: 'circle', label: 'Circle', hint: 'Click the middle, then a point on the edge.' },
+  { id: 'arc', label: 'Curve', hint: 'Click the middle of the circle the curve belongs to, then where the curve starts, then where it ends. It turns to the left.' },
 ];
+
+/** Whether More was left open, for the next drawing of this visit. */
+let moreOpen = false;
 
 /** A snapped place is exactly on a point or not on it at all, mm. */
 const ON_POINT = 1e-6;
 
 export interface SketchCanvasProps {
   value: SketchData;
-  onChange: (s: SketchData) => void;
+  /** A change, and what is being drawn after it. */
+  onChange: (s: SketchData, pending: Pending) => void;
+  /** What is being drawn; kept outside, so undo can step back a line that is not finished. */
+  pending: Pending;
+  onPending: (p: Pending) => void;
   /** Revolve sketches show the axis (x = 0). */
   axis?: 'revolve' | 'path' | null;
   testId?: string;
@@ -160,17 +170,8 @@ function useDragSolver(onPreview: (s: SketchData) => void, onFinal: (s: SketchDa
     },
   };
 }
-/** Solve and describe a sketch for the status line. */
-export function describeSketch(s: SketchData, r: SolveResult = solveSketch(s)): { text: string; tone: 'ok' | 'warn' | 'error' } {
-  if (r.status === 'invalid') return { text: r.message ?? 'Invalid sketch', tone: 'error' };
-  if (r.status === 'conflict') return { text: r.message ?? 'Conflicting constraints', tone: 'error' };
-  const p = sketchProfile(r.sketch);
-  const shapes = p.regions.length ? `${p.regions.length} closed shape${p.regions.length > 1 ? 's' : ''}${p.regions.some((g) => g.holes.length) ? ` with ${p.regions.reduce((k, g) => k + g.holes.length, 0)} hole(s)` : ''}` : p.chains.length ? `${p.chains.length} open line${p.chains.length > 1 ? 's' : ''}` : 'Empty';
-  const dof = r.dof === 0 ? 'fully constrained' : `${r.dof} degree${r.dof > 1 ? 's' : ''} of freedom left`;
-  return { text: `${shapes} · ${dof}${p.issues.length ? ` · ${p.issues[0]}` : ''}`, tone: p.issues.length ? 'warn' : 'ok' };
-}
 
-export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-canvas', onBusy }: SketchCanvasProps) {
+export function SketchCanvas({ value, onChange, pending: drawing, onPending, axis = null, testId = 'sketch-canvas', onBusy }: SketchCanvasProps) {
   const L = useLengths();
   const svgRef = useRef<SVGSVGElement>(null);
   const snapEnabled = useApp((s) => s.project.settings.snapEnabled);
@@ -181,7 +182,10 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   const [guides, setGuides] = useState<SnapGuides>(NO_GUIDES);
   const [tool, setTool] = useState<Tool>('line');
   const [selected, setSelected] = useState<string[]>([]);
-  const [pending, setPending] = useState<string[]>([]);
+  const pending = drawing.tool === tool ? drawing.at : [];
+  const setPending = (at: string[]) => { if (at.length || drawing.at.length) onPending(at.length ? { tool, at } : NOTHING_PENDING); };
+  /** Give a change on, with what is being drawn after it. */
+  const change = (s: SketchData, at: string[] = []) => onChange(s, at.length ? { tool, at } : NOTHING_PENDING);
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [drag, setDragState] = useState<{ point: string; base: SketchData } | null>(null);
@@ -203,15 +207,22 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   // Full analysis (status, failing and redundant constraints) for the committed sketch only: a
   // drag's live preview is already solved, in the worker (review 2026-12-11).
   const solved = useMemo(() => solvedSketches.get(value) ?? solveSketch(value), [value]);
-  const status = drag ? { text: 'Moving a point…', tone: 'ok' as const } : describeSketch(value, solved);
+  const status = drag ? { text: 'Moving a point…', tone: 'none' as const, open: false } : describeSketch(value, solved, axis === 'path');
+  const closing = useMemo(() => (status.open ? closeShapes(value) : null), [status.open, value]);
+  const loose = useMemo(() => new Set(status.open ? openLines(value).flatMap((o) => o.ends.map((p) => p.id)) : []), [status.open, value]);
+  const [more, setMore] = useState(() => moreOpen || value.constraints.some((c) => DIMENSION_KINDS.has(c.kind)));
   const preview = useDragSolver(setLive, (final) => {
-    if (final) onChange(final);
+    if (final) change(final);
     setLive(null);
     setDrag(null);
   });
   const P = useMemo(() => new Map(s.points.map((p) => [p.id, p])), [s]);
 
-  useEffect(() => setPending([]), [tool]);
+  // Undo can take away what was chosen; a message is about the drawing it was said of.
+  useEffect(() => {
+    setSelected((cur) => cur.filter((id) => [value.points, value.entities, value.constraints].some((l) => l.some((x) => x.id === id))));
+    setMessage(null);
+  }, [value]);
 
   /** Pixels → mm for sizes that should look constant on screen. */
   const pxMm = () => view.span / Math.max(200, svgRef.current?.clientWidth ?? 600);
@@ -236,19 +247,36 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   };
 
   /** Commit a change: solve, refuse conflicts, keep the solved positions. */
-  const commit = (next: SketchData, what = 'That change'): boolean => {
+  const commit = (next: SketchData, what = 'That change', at: string[] = []): boolean => {
     const r = solveSketch(next);
     if (r.status !== 'ok') {
-      setMessage(`${what} cannot be applied: ${r.status === 'invalid' ? r.message : 'it conflicts with the other constraints'}.`);
+      setMessage(r.status === 'invalid' ? `${what}: ${r.message}` : `${what}: this does not go with the sizes and rules already there. Nothing was changed.`);
       return false;
     }
     setMessage(null);
-    onChange(r.sketch);
+    change(r.sketch, at);
     return true;
   };
 
   const addC = (c: NewConstraint) => {
-    if (commit(addConstraint(value, c).sketch, CONSTRAINT_LABELS[c.kind])) setSelected([]);
+    if (commit(addConstraint(value, c).sketch, RULE_WORDS[c.kind])) setSelected([]);
+  };
+
+  /** A line that is exactly level or upright (snapping) keeps that as a rule, unless the rules there already make it so. */
+  const keepStraight = (sk: SketchData, line: string): SketchData => {
+    const l = sk.entities.find((e) => e.id === line);
+    if (l?.kind !== 'line') return sk;
+    const a = sk.points.find((p) => p.id === l.a)!, b = sk.points.find((p) => p.id === l.b)!;
+    const kind = Math.abs(a.y - b.y) < 1e-9 ? 'horizontal' : Math.abs(a.x - b.x) < 1e-9 ? 'vertical' : null;
+    if (!kind) return sk;
+    const c = addConstraint(sk, { kind, line });
+    return solveSketch(c.sketch).redundant.includes(c.id) ? sk : c.sketch;
+  };
+  const closeShape = () => {
+    if (!closing) return;
+    commit(closing.lines.reduce(keepStraight, closing.sketch), 'Close the shape');
+    // The button goes away; the keys stay with the drawing.
+    svgRef.current?.focus({ preventScroll: true });
   };
 
   /** Pick the item under the pointer: a point first, then a line or curve. */
@@ -287,8 +315,8 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       }
       const [x0, y0] = pending[0]!.split(',').map(Number) as [number, number];
       setPending([]);
-      if (Math.abs(m[0] - x0) < 1e-9 || Math.abs(m[1] - y0) < 1e-9) return setMessage('A rectangle needs a width and a height.');
-      commit(addRectangle(value, Math.min(x0, m[0]), Math.min(y0, m[1]), Math.max(x0, m[0]), Math.max(y0, m[1])), 'Rectangle');
+      if (Math.abs(m[0] - x0) < 1e-9 || Math.abs(m[1] - y0) < 1e-9) return setMessage('A box needs a width and a height.');
+      commit(addRectangle(value, Math.min(x0, m[0]), Math.min(y0, m[1]), Math.max(x0, m[0]), Math.max(y0, m[1])), 'Box');
       return;
     }
     // Line, circle and arc tools work with real points.
@@ -298,44 +326,32 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     if (tool === 'line') {
       const prev = pending[pending.length - 1];
       if (!prev) {
-        onChange(next);
-        setPending([id]);
+        change(next, [id]);
         return;
       }
       if (prev === id) return;
-      const a = next.points.find((p) => p.id === prev)!, b = next.points.find((p) => p.id === id)!;
       const l = addEntity(next, { kind: 'line', a: prev, b: id });
-      next = l.sketch;
-      // Exactly horizontal or vertical lines (snapping) keep that as a constraint, unless the
-      // constraints there already make it so.
-      const kind = Math.abs(a.y - b.y) < 1e-9 ? 'horizontal' : Math.abs(a.x - b.x) < 1e-9 ? 'vertical' : null;
-      if (kind) {
-        const c = addConstraint(next, { kind, line: l.id });
-        if (!solveSketch(c.sketch).redundant.includes(c.id)) next = c.sketch;
-      }
-      if (!commit(next, 'Line')) return;
+      next = keepStraight(l.sketch, l.id);
       // Clicking the first point closes the shape and ends the line.
-      setPending(id === pending[0] ? [] : [...pending, id]);
+      commit(next, 'Line', id === pending[0] ? [] : [...pending, id]);
       return;
     }
     if (tool === 'circle') {
       if (!pending.length) {
-        onChange(next);
-        setPending([id]);
+        change(next, [id]);
         return;
       }
       const c = next.points.find((p) => p.id === pending[0])!;
       const rr = Math.hypot(m[0] - c.x, m[1] - c.y);
-      setPending([]);
-      if (rr < 1e-6) return;
+      if (rr < 1e-6) return setPending([]);
       // The click only sets the radius; it does not leave a point behind.
-      commit(addEntity(value, { kind: 'circle', c: c.id, r: rr }).sketch, 'Circle');
+      if (!commit(addEntity(value, { kind: 'circle', c: c.id, r: rr }).sketch, 'Circle')) setPending([]);
       return;
     }
     if (tool === 'arc') {
       if (pending.length < 2) {
-        onChange(next);
-        setPending([...pending, id]);
+        if (pending.includes(id)) return;
+        change(next, [...pending, id]);
         return;
       }
       const c = next.points.find((p) => p.id === pending[0])!, a = next.points.find((p) => p.id === pending[1])!;
@@ -343,12 +359,12 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       // The end lies on the arc's circle, in the direction clicked.
       const ang = Math.atan2(m[1] - c.y, m[0] - c.x);
       const end = pointAt(value, c.x + rr * Math.cos(ang), c.y + rr * Math.sin(ang), e.altKey ? ON_POINT : snapRadius());
-      setPending([]);
-      if (end.id === a.id || end.id === c.id) return;
-      commit(addEntity(end.sketch, { kind: 'arc', c: c.id, a: a.id, b: end.id }).sketch, 'Arc');
+      if (end.id === a.id || end.id === c.id || !commit(addEntity(end.sketch, { kind: 'arc', c: c.id, a: a.id, b: end.id }).sketch, 'Curve')) setPending([]);
     }
   };
 
+  /** Where a point was pressed, until the pointer really moves: a click only chooses it. */
+  const pressed = useRef<{ x: number; y: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     if (tool !== 'select' || e.button !== 0 || dragRef.current || preview.finishing) return;
     const hit = hitTest(toMm(e));
@@ -358,6 +374,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       guidesRef.current = NO_GUIDES;
       setDrag({ point: hit, base: value });
       setSelected([hit]);
+      pressed.current = { x: e.clientX, y: e.clientY };
     }
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -365,11 +382,14 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     setHover(g);
     const d = dragRef.current;
     if (!d) return;
+    if (pressed.current && Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) < 3) return;
+    pressed.current = null;
     preview.move({ point: d.point, x: g[0], y: g[1] });
   };
   const onPointerUp = (e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d || preview.finishing) return;
+    if (pressed.current) return onPointerCancel();
     // The release position is solved in full in the worker and committed when it answers.
     const g = snapped(e);
     preview.end({ point: d.point, x: g[0], y: g[1] });
@@ -389,6 +409,9 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     if (e.key === 'Escape' && pending.length) {
       e.stopPropagation();
       setPending([]);
+    } else if (e.key === 'Escape' && selected.length && !(e.target instanceof HTMLInputElement)) {
+      e.stopPropagation();
+      setSelected([]);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length && !(e.target instanceof HTMLInputElement)) {
       e.stopPropagation();
       deleteSelected();
@@ -434,7 +457,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   ];
   const toggleConstruction = () => {
     const ids = new Set(selEnts.map((e) => e.id));
-    commit({ ...value, entities: value.entities.map((e) => (ids.has(e.id) ? { ...e, construction: !e.construction } : e)) }, 'Construction');
+    commit({ ...value, entities: value.entities.map((e) => (ids.has(e.id) ? { ...e, construction: !e.construction } : e)) }, 'Helper line');
   };
 
   // ---- drawing
@@ -475,14 +498,13 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     <div className="sketch-editor" onKeyDown={onKey}>
       <div className="sketch-tools" role="toolbar" aria-label="Sketch tools">
         {TOOLS.map((t) => (
-          <button key={t.id} type="button" className={`btn ${tool === t.id ? 'on' : ''}`} aria-pressed={tool === t.id} title={t.hint} data-testid={`sk-tool-${t.id}`} onClick={() => setTool(t.id)}>
+          <button key={t.id} type="button" className={`btn ${tool === t.id ? 'on' : ''}`} aria-pressed={tool === t.id} title={t.hint} data-testid={`sk-tool-${t.id}`} onClick={() => { if (t.id !== tool) setPending([]); setTool(t.id); }}>
             {t.label}
           </button>
         ))}
         <span className="sketch-sep" />
-        <button type="button" className="btn" disabled={!selEnts.length} onClick={toggleConstruction} title="Construction geometry guides constraints but is not part of the solid" data-testid="sk-construction">Construction</button>
         <button type="button" className="btn" disabled={!selected.length} onClick={deleteSelected} data-testid="sk-delete">Delete</button>
-        <button type="button" className="btn" onClick={() => setView(fitView(value))} data-testid="sk-fit">Fit</button>
+        <button type="button" className="btn" onClick={() => setView(fitView(value))} data-testid="sk-fit">Show all</button>
         <SnapSettings where="sketch" />
       </div>
       <p className="hint">{TOOLS.find((t) => t.id === tool)!.hint}</p>
@@ -527,28 +549,35 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
           {linesUp('y', show.guideY) && <path className="art-guide" data-testid="sk-guide-y" d={`M${view.cx - view.span} ${-show.guideY!}H${view.cx + view.span}`} />}
           {pendingPreview}
           {s.points.map((p) => (
-            <circle key={p.id} cx={p.x} cy={-p.y} r={unit * (selected.includes(p.id) ? 5 : 3.5)} className={`sk-pt ${selected.includes(p.id) ? 'sel' : ''} ${pending.includes(p.id) ? 'pending' : ''}`} data-id={p.id} />
+            <circle key={p.id} cx={p.x} cy={-p.y} r={unit * (selected.includes(p.id) ? 5 : 3.5)} className={`sk-pt ${selected.includes(p.id) ? 'sel' : ''} ${pending.includes(p.id) ? 'pending' : !pending.length && loose.has(p.id) ? 'loose' : ''}`} data-id={p.id} />
           ))}
           {show.point && linesUp('x', show.point[0]) && linesUp('y', show.point[1]) && <circle className="art-snap-point" data-testid="sk-snap-point" cx={show.point[0]} cy={-show.point[1]} r={unit * 7} />}
           {hover && tool !== 'select' && <circle cx={hover[0]} cy={-hover[1]} r={unit * 2.5} className="sk-cursor" />}
         </g>
       </svg>
-      <p className={`sketch-status ${status.tone}`} data-testid="sk-status">{status.text}</p>
+      {/* As high with the button as without, so nothing moves. */}
+      <div className="sketch-state">
+        <p className={`sketch-status ${status.tone}`} role="status" data-testid="sk-status">{status.text}</p>
+        {closing && <button type="button" className="btn" onClick={closeShape} data-testid="sk-close">Close the shape</button>}
+      </div>
       {/* Always present, so the canvas never moves under the pointer. */}
       <p className="hint" data-testid="sk-pointer">{hover ? `Pointer: ${L.num(hover[0])}, ${L.len(hover[1])}` : '\u00a0'}</p>
-      {message && <div className="alert alert-error" data-testid="sk-message">{message}</div>}
-      <div className="sketch-constraints">
-        <div className="sketch-tools" role="toolbar" aria-label="Constraints">
+      {message && <div className="alert alert-error" role="alert" data-testid="sk-message">{message}</div>}
+      <details className="disclosure" open={more} onToggle={(e) => { moreOpen = e.currentTarget.open; setMore(e.currentTarget.open); }}>
+        <summary data-testid="sk-more">More: exact sizes and rules</summary>
+        <p className="hint">With Change, choose a line, a point or a circle first. Then these work on it.</p>
+        <div className="sketch-tools" role="toolbar" aria-label="Sizes and rules">
           {actions.map((a) => (
             <button key={a.kind} type="button" className="btn small" disabled={!a.enabled} onClick={a.run} data-testid={`sk-c-${a.kind}`}>
-              {CONSTRAINT_LABELS[a.kind]}
+              {RULE_WORDS[a.kind]}
             </button>
           ))}
+          <button type="button" className="btn small" disabled={!selEnts.length} onClick={toggleConstruction} title="A helper line is there to draw by. It does not become part of the shape" data-testid="sk-construction">Helper line</button>
         </div>
         <ul className="constraint-list" data-testid="sk-constraints">
           {value.constraints.map((c) => (
             <li key={c.id} className={`${failing.has(c.id) ? 'bad' : ''} ${solved.redundant.includes(c.id) ? 'redundant' : ''} ${selected.includes(c.id) ? 'sel' : ''}`} onClick={() => setSelected([c.id])}>
-              <span>{CONSTRAINT_LABELS[c.kind]}</span>
+              <span>{RULE_WORDS[c.kind]}</span>
               {DIMENSION_KINDS.has(c.kind) && 'value' in c && (
                 <NumberField
                   label=""
@@ -556,15 +585,16 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
                   unit={c.kind === 'angle' ? 'deg' : 'mm'}
                   min={c.kind === 'distance' || c.kind === 'radius' ? 0.001 : undefined}
                   testId={`sk-dim-${c.id}`}
-                  onCommit={(v) => (commit(setDimension(value, c.id, v), 'That dimension') ? undefined : 'Conflicts with other constraints')}
+                  onCommit={(v) => (commit(setDimension(value, c.id, v), 'That size') ? undefined : 'Does not go with the other sizes and rules')}
                 />
               )}
-              {solved.redundant.includes(c.id) && <span className="tag" title="Already implied by the other constraints">redundant</span>}
-              <button type="button" className="icon-btn tiny" aria-label={`Remove ${CONSTRAINT_LABELS[c.kind]} constraint`} onClick={(e) => { e.stopPropagation(); commit({ ...value, constraints: value.constraints.filter((k) => k.id !== c.id) }, 'Remove'); }}>×</button>
+              {solved.redundant.includes(c.id) && <span className="tag" title="The other rules already make it so">not needed</span>}
+              <button type="button" className="icon-btn tiny" aria-label={`Take away: ${RULE_WORDS[c.kind]}`} onClick={(e) => { e.stopPropagation(); commit({ ...value, constraints: value.constraints.filter((k) => k.id !== c.id) }, 'Remove'); }}>×</button>
             </li>
           ))}
         </ul>
-      </div>
+        {solved.status === 'ok' && value.points.length > 0 && <p className="hint" data-testid="sk-freedom">{freedomWords(solved.dof)}</p>}
+      </details>
     </div>
   );
 }

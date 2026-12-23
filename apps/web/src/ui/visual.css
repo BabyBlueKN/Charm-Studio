@@ -309,7 +309,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .sketch-tools, .tab-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tab-row { margin-bottom: 6px; }
 .sketch-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border-strong); }
-.sketch-canvas { width: 100%; height: clamp(240px, calc(86vh - 330px), 480px); border: 1px solid var(--border); border-radius: var(--radius); outline: none; background: var(--canvas); cursor: crosshair; touch-action: none; }
+.sketch-canvas { width: 100%; height: clamp(240px, calc(86vh - 290px), 560px); border: 1px solid var(--border); border-radius: var(--radius); outline: none; background: var(--canvas); cursor: crosshair; touch-action: none; }
 .sketch-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .sketch-canvas.tool-select { cursor: default; }
 .sketch-canvas * { vector-effect: non-scaling-stroke; }
@@ -324,7 +324,13 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .sketch-canvas .sk-pt.sel, .sketch-canvas .sk-pt.pending { fill: var(--accent); stroke: var(--accent); }
 .sketch-canvas .sk-preview { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 4 3; }
 .sketch-canvas .sk-cursor { fill: var(--accent); opacity: 0.6; }
-.sketch-status { font-size: var(--fs-sm); }
+.sketch-canvas .sk-pt.loose { fill: var(--warn-text); stroke: var(--warn-text); }
+.sketch-state { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--ctl-h); }
+.sketch-steps { display: flex; gap: 4px; margin-left: auto; }
+.modal-head > .sketch-steps + .icon-btn:last-child { margin-left: 0; }
+.sketch-ask { margin: 0 auto 0 0; font-weight: 600; }
+.sketch-status { font-size: var(--fs-md); }
+.sketch-status.none { color: var(--text-2); }
 .sketch-status.ok { color: var(--ok); }
 .sketch-status.warn { color: var(--warn-text); }
 .sketch-status.error { color: var(--error-text); }
