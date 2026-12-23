@@ -1,4 +1,4 @@
-import { bounds, difference, intersection, offset, normalize, strokePolylines } from './clip';
+import { bounds, difference, intersection, offset, normalize, strokePolylines, totalArea } from './clip';
 import { rasterize } from './medial';
 import { nearestOnPath, type Path } from './paths';
 import type { Region, Vec2 } from './types';
@@ -298,14 +298,23 @@ export function centrelines(region: Region, opts: CentrelineOptions): Centreline
     if (widths.length) p.widthMm = Math.min(maxWidthMm, widths[Math.floor(widths.length / 2)]!);
   }
   fit(paths, boundary);
+  // A speck of a stroke, thinner than the rebuilt edge may be off, is no line; lying apart, it would spoil the whole piece.
+  const allowed = Math.max(0.05, px), lines = paths.filter(p => p.widthMm > allowed);
+  if (!lines.length) return unchanged();
 
   const attempt = (paths: Centreline[], patch: boolean, errors: Vec2[]) => {
     const ink = normalize(paths.flatMap(p => strokePolylines([p.points], p.widthMm, [p.closed], 'round', 'round')));
     // Avoid leaving narrow ribbons of the original line under an editable
     // stroke. Grow the retained fill back into the join, clipped to the source.
-    const limit = Math.max(0.05, px);
-    const residual = mixed || patch ? intersection([region], offset(difference([region], offset(ink, patch ? 0.035 : limit)), 2 * limit)) : [];
-    const rebuilt = normalize([...ink, ...residual]);
+    const limit = allowed;
+    let residual = mixed || patch ? intersection([region], offset(difference([region], offset(ink, patch ? 0.035 : limit)), 2 * limit)) : [];
+    let rebuilt = normalize([...ink, ...residual]);
+    // Pinholes where the retained fill does not quite reach a stroke belong to the fill.
+    const pins = patch && rebuilt.length === 1 ? rebuilt[0]!.holes.map(h => ({ outer: [...h].reverse(), holes: [] })).filter(h => totalArea(intersection([region], [h])) > 0.9 * totalArea([h])) : [];
+    if (pins.length) {
+      residual = intersection([region], normalize([...residual, ...offset(pins, 0.01)]));
+      rebuilt = normalize([...ink, ...residual]);
+    }
     if (rebuilt.length !== 1) {
       // Retained fill can break into islands. Locate bad joins against the
       // connected stroke envelope before adding any fill. These coarse samples
@@ -317,21 +326,26 @@ export function centrelines(region: Region, opts: CentrelineOptions): Centreline
       return unchanged(Infinity);
     }
     const r = rebuilt[0]!;
-    const step = Math.min(0.01, px);
-    const maxDeviationMm = Math.max(deviation(region, r, step, errors), deviation(r, region, step, errors));
+    let step = Math.min(0.01, px);
+    let maxDeviationMm = Math.max(deviation(region, r, step, errors), deviation(r, region, step, errors));
     // Distance to a boundary is 1-Lipschitz. Every unsampled point is at
     // most half a step from a sample, so reserve that margin on acceptance.
+    if (maxDeviationMm <= limit && maxDeviationMm + step / 2 > limit) {
+      // Too close to tell: closer samples need a smaller reserve.
+      step /= 5;
+      maxDeviationMm = Math.max(deviation(region, r, step, []), deviation(r, region, step, []));
+    }
     if (r.holes.length !== region.holes.length || maxDeviationMm + step / 2 > limit) return unchanged(maxDeviationMm);
     return { paths, residual, fidelity: { maxDeviationMm } };
   };
   // Retry branched artwork locally. Preserve isolated strokes with
   // incompatible caps unchanged instead of silently rounding their ends.
   const errors: Vec2[] = [];
-  const first = attempt(paths, false, errors);
-  if (first.paths.length || paths.length < 2 || !errors.length) return first;
+  const first = attempt(lines, false, errors);
+  if (first.paths.length || lines.length < 2 || !errors.length) return first;
   const disconnected = first.fidelity.maxDeviationMm === Infinity;
   const padding = disconnected ? 0.15 : 0.1;
-  const trimmed = trim(paths, errors, padding).filter(p => {
+  const trimmed = trim(lines, errors, padding).filter(p => {
     if (!disconnected || p.closed) return true;
     // Keep short spurs in the source patch when the first joins fell apart.
     const a = p.points[0]!, b = p.points.at(-1)!;

@@ -50,7 +50,7 @@ it('recovers the thickened jumpsuit seams from the editable stamp', () => {
   const image = decodePng(readFileSync('fixtures/artwork/jumpsuit-decoded.png'));
   const art = traceRaster(image, { ...defaultContourOptions(), size: { mode: 'fit', longestMm } });
   const th = thicken(art.detail, {
-    minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: 0, longestMm,
+    minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: 0, longestMm, fair: art.fair,
   });
   const store = new DocumentStore(createProject());
   const { stampId } = commands.addCookieSet(store, {
@@ -64,7 +64,7 @@ it('recovers the thickened jumpsuit seams from the editable stamp', () => {
     return { outer: e.outer.segments.map(s => s.start), holes: e.holes.map(h => h.segments.map(s => s.start)) };
   });
   expect(detail).toHaveLength(25);
-  expect(detail[23]!.outer).toHaveLength(664);
+  expect(detail[23]!.outer).toHaveLength(th.regions[23]!.outer.length);
   expect(detail[23]!.holes).toHaveLength(10);
   const start = performance.now();
   const results = detail.map((region, i) => {
@@ -78,10 +78,11 @@ it('recovers the thickened jumpsuit seams from the editable stamp', () => {
   const pocket = results[8]!.paths[0]!;
   expect(results[8]!.paths).toHaveLength(1);
   expect(pocket.closed).toBe(true);
-  expect(nearestOnPath(pocket, [0, 1.6]).distance).toBeLessThan(0.05);
+  // 0.09 mm lower than before W-64: the soft shadow under the picture no longer counts as part of the footprint, which places and sizes the rest.
+  expect(nearestOnPath(pocket, [0, 1.51]).distance).toBeLessThan(0.05);
   const cut = removeSpan(pocket, nearestOnPath(pocket, [-5, 2.6]).pos, nearestOnPath(pocket, [5, 2.6]).pos);
   expect(cut).toHaveLength(1);
-  expect(nearestOnPath(cut[0]!, [0, 1.6]).distance).toBeGreaterThan(4);
+  expect(nearestOnPath(cut[0]!, [0, 1.51]).distance).toBeGreaterThan(4);
   for (const [i, result] of results.entries()) {
     if (!result.paths.length) expect(result.residual).toEqual([detail[i]]);
   }

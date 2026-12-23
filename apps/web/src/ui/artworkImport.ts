@@ -127,6 +127,7 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     extraOutlineMm: s.extraOutlineMm,
     stepMm: contourDefaults.thickenStepMm,
     traceOnly,
+    lines: s.use === 'detail',
   }, hint);
   // Thickening a detailed picture takes seconds (twice when the size is solved): show the
   // plain trace first, marked as updating, so the outline appears within about a second.

@@ -14,6 +14,7 @@
  */
 import { FillRule } from 'clipper2-ts';
 import { difference, ringsToRegions, strokePolylines, union, mapRegions, totalArea, bounds as regionBounds } from './clip';
+import { fairPolygon, type FairOptions } from './fair';
 import type { Issue, Region, Ring, Vec2 } from './types';
 
 // ---------------------------------------------------------------- XML
@@ -386,6 +387,8 @@ function length(v: string | undefined, ref = 0, fallback = 0): number {
 
 interface SubPath {
   pts: Vec2[];
+  /** True at i when the piece that ends at point i was drawn straight (absent for curves). */
+  straight: boolean[];
   closed: boolean;
 }
 
@@ -494,12 +497,13 @@ function parsePathData(d: string, m: M, f: Flattener, bad: () => void): SubPath[
     return null;
   };
   const start = (px: number, py: number) => {
-    cur = { pts: [apply(m, px, py)], closed: false };
+    cur = { pts: [apply(m, px, py)], closed: false, straight: [true] };
     subs.push(cur);
     f.points++;
   };
   const line = (px: number, py: number) => {
     if (!cur) start(x, y);
+    cur!.straight[cur!.pts.length] = true;
     cur!.pts.push(apply(m, px, py));
     f.points++;
   };
@@ -653,6 +657,8 @@ export interface SvgOptions {
   invert: boolean;
   /** Remove a full-page rectangle painted first (a background). */
   removeBackground: boolean;
+  /** Fair the paths drawn as many short straight pieces (contours/fair.ts), as at the final size; null = keep them. */
+  fair?: FairOptions | null;
   limits: SvgLimits;
 }
 
@@ -665,6 +671,8 @@ export interface SvgResult {
   mmPerUnit: number;
   /** True when the document gave an absolute physical size. */
   physicalSize: boolean;
+  /** A path of many short straight pieces was made a fair curve. */
+  faired: boolean;
   issues: Issue[];
 }
 
@@ -768,8 +776,21 @@ export function importSvg(text: string, o: SvgOptions): SvgResult {
     ops.push({ regions, ink: o.invert ? !dark : dark });
   };
 
-  const draw = (subs: SubPath[], style: Style, m: M) => {
+  // The fair curve's lengths, at the document's own size.
+  const toFinal = o.targetLongestMm && extentMm > 0 ? o.targetLongestMm / extentMm : 1;
+  const fair = o.fair && { ...o.fair, grainMm: o.fair.grainMm / toFinal, toleranceMm: o.fair.toleranceMm / toFinal, waveMm: o.fair.waveMm / toFinal, sagMm: o.fair.sagMm / toFinal, pieceMm: o.fair.pieceMm / toFinal };
+  let faired = false;
+
+  const draw = (drawn: SubPath[], style: Style, m: M) => {
     if (style.visibility === 'hidden' || style.visibility === 'collapse') return;
+    // Filled without a line around it, an open path is as good as closed.
+    const filled = style.stroke.trim() === 'none';
+    const subs = !fair ? drawn : drawn.map((s): SubPath => {
+      const pts = fairPolygon(s.pts, Array.from(s.pts, (_, i) => s.straight[i] ?? false), s.closed || filled, fair);
+      if (!pts) return s;
+      faired = true;
+      return { ...s, pts };
+    });
     const fill = parsePaint(style.fill, style.color, flags);
     const fillAlpha = paintAlpha(fill, style['fill-opacity'], style);
     if (fill.kind !== 'none' && fillAlpha >= 0.05) {
@@ -971,7 +992,7 @@ export function importSvg(text: string, o: SvgOptions): SvgResult {
 
   // y down → y up; the flip reverses orientation, so rings are re-oriented.
   const toMm = (p: Vec2): Vec2 => [p[0], -p[1]];
-  return { detail: mapRegions(ink, toMm, true), silhouette: mapRegions(silhouette, toMm, true), mmPerUnit, physicalSize: physical, issues };
+  return { detail: mapRegions(ink, toMm, true), silhouette: mapRegions(silhouette, toMm, true), mmPerUnit, physicalSize: physical, faired, issues };
 }
 
 const clamp01 = (x: number) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 1);

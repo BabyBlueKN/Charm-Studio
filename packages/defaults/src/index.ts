@@ -1066,6 +1066,16 @@ export const contourDefaults = {
   cornerAngleDeg: 35,
   /** Simplification tolerance for traced raster contours (mm). Raster edges are only accurate to about half a pixel anyway. */
   simplifyMm: 0.02,
+  /**
+   * Fair curves through a traced edge (W-64, contours/fair.ts), at the default smoothing. The curve
+   * stays within `toleranceGrains` pixels of the trace, and `maxToleranceMm` in a small
+   * picture (but always `leastToleranceGrains` pixels, the size of the steps themselves); waves
+   * shorter than `waveGrains` pixels go. Its straight pieces lie within `sagMm` of it, turn by at
+   * most `turnDeg` and are at most `pieceMm` long, about as in the ready-made shapes.
+   * The footprint takes the edge of the outer line where the two are within `settleGrains` pixels.
+   * An SVG path of many short straight pieces is treated as traced from a picture `svgGrains` pixels long.
+   */
+  fair: { toleranceGrains: 0.75, maxToleranceMm: 0.12, leastToleranceGrains: 0.25, waveGrains: 50, sagMm: 0.008, turnDeg: 7, pieceMm: 1.5, settleGrains: 4, svgGrains: 1300 },
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**

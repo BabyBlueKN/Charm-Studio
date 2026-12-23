@@ -9,7 +9,9 @@ import { contourDefaults } from '@charm-studio/defaults';
 import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union } from './clip';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
-import { cornerAnalysis, simplifyRing, taubin } from './smooth';
+import { fairRings, type FairOptions } from './fair';
+import { settleOutline, trimFringe } from './settle';
+import { cornerAnalysis, simplifyRing } from './smooth';
 import { importSvg } from './svg';
 import { marchingSquares } from './trace';
 import type { Bounds2, Issue, Raster, Region, Ring, Vec2 } from './types';
@@ -23,7 +25,7 @@ export interface ContourOptions {
   alphaThreshold: number;
   threshold: number | null;
   invert: boolean;
-  /** 0..1; raster only (SVG geometry is kept as drawn). */
+  /** 0..1; for pictures, and for SVG paths that are traced polygons (true curves are kept as drawn). */
   smoothing: number;
   cornerAngleDeg: number;
   simplifyMm: number;
@@ -51,6 +53,8 @@ export function defaultContourOptions(): ContourOptions {
 
 export interface Artwork {
   source: 'png' | 'svg';
+  /** How the traced edges were made fair (null: true curves of an SVG, or no smoothing); also for what is added to them. */
+  fair: FairOptions | null;
   detail: Region[];
   silhouette: Region[];
   widthMm: number;
@@ -136,6 +140,7 @@ function finish(source: 'png' | 'svg', detail: Region[], silhouette: Region[], s
   if (d.regions.length === 0 && !issues.some((i) => i.code === 'empty')) issues.push({ severity: 'error', code: 'empty', message: 'No artwork remained after background and noise removal.' });
   return {
     source,
+    fair: null,
     detail: d.regions,
     silhouette: s.regions,
     widthMm: b ? b.max[0] - b.min[0] : 0,
@@ -153,6 +158,29 @@ function dropSpecks(rings: Ring[], minArea: number): Ring[] {
   // Every ring smaller than the noise area goes: a speck if it is an outer boundary, a pinhole if
   // it is a hole (removing a hole ring under the even-odd rule fills it).
   return rings.filter((r) => Math.abs(ringArea(r)) >= minArea);
+}
+
+/** How closely fair curves follow a trace whose steps are `grainMm` long; null when smoothing is off. */
+export function fairOptions(grainMm: number, o: Pick<ContourOptions, 'smoothing' | 'cornerAngleDeg'>): FairOptions | null {
+  const k = 2 * Math.max(0, Math.min(1, o.smoothing)), d = contourDefaults.fair;
+  if (k === 0) return null;
+  return {
+    grainMm,
+    toleranceMm: Math.max(Math.min(d.toleranceGrains * grainMm, d.maxToleranceMm), d.leastToleranceGrains * grainMm) * k,
+    waveMm: d.waveGrains * grainMm * k,
+    cornerAngleDeg: o.cornerAngleDeg,
+    sagMm: d.sagMm,
+    turnDeg: d.turnDeg,
+    pieceMm: d.pieceMm,
+  };
+}
+
+/** Fair curves for growth on artwork that is not traced from a picture: as at the size of a usual import. */
+export const usualFair = (o: Pick<ContourOptions, 'smoothing' | 'cornerAngleDeg'> = contourDefaults) => fairOptions(contourDefaults.targetLongestMm / contourDefaults.fair.svgGrains, o);
+
+/** The footprint of traced artwork whose lines were widened: it takes over their outer edge, so the two do not cross. */
+export function settleFootprint(a: Pick<Artwork, 'silhouette' | 'fair'>, detail: Region[]): Region[] {
+  return a.fair ? settleOutline(a.silhouette, detail, contourDefaults.fair.settleGrains * a.fair.grainMm, a.fair) : a.silhouette;
 }
 
 /** Scale (about the footprint centre) so the footprint is exactly the requested size. */
@@ -201,14 +229,6 @@ export function tracePixels(img: Raster, o: ContourOptions) {
 
 export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions): Artwork {
   const issues = [...f.issues];
-  const iterations = Math.round(Math.max(0, Math.min(1, o.smoothing)) * 8);
-
-  const prep = (rings: Ring[]) =>
-    rings.map((r) => {
-      const c = r.length >= 8 ? cornerAnalysis(r, o.cornerAngleDeg, 2) : { anchors: [], zone: [] };
-      const sm = iterations > 0 && r.length >= 8 ? taubin(r, iterations, new Set(c.zone)) : r;
-      return { ring: sm, corners: c.anchors };
-    });
   let rawDet = f.detail;
   let rawSil = f.silhouette;
   // Specks outside the artwork would enlarge the footprint used for sizing: drop them first, at
@@ -223,27 +243,31 @@ export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions)
     const dropped = before - rawDet.length;
     if (dropped > 0) issues.push({ severity: 'info', code: 'noise', message: `Removed ${dropped} speck${dropped === 1 ? '' : 's'} or pinhole${dropped === 1 ? '' : 's'} smaller than ${o.noiseAreaMm2} mm².` });
   }
-  const det = prep(rawDet);
-  const sil = f.singleColour ? det : prep(rawSil);
   const b = ringBounds(rawSil) ?? ringBounds(rawDet);
   if (!b) return finish('png', [], [], [1, 1], [...issues.filter((i) => i.code !== 'empty'), { severity: 'error', code: 'empty', message: 'No artwork was found in the image.' }], o);
   // Pixels are square: 1 px = 1 unit before sizing.
   const t = sizeTransform(b, o.size, [1, 1]);
   const toMm = (p: Vec2): Vec2 => [(p[0] - t.cx) * t.sx, -(p[1] - t.cy) * t.sy];
-  const finalize = (items: { ring: Ring; corners: number[] }[]) => {
-    const rings = items.map(({ ring, corners }) => simplifyRing(ring.map(toMm), o.simplifyMm, corners));
-    return ringsToRegions(rings);
+  const fair = fairOptions(Math.sqrt(Math.abs(t.sx * t.sy)), o);
+  const plain = (r: Ring) => simplifyRing(r, o.simplifyMm, r.length >= 8 ? cornerAnalysis(r, o.cornerAngleDeg, 2 * Math.sqrt(Math.abs(t.sx * t.sy))).anchors : []);
+  const finalize = (raw: Ring[]) => {
+    const rings = raw.map((r) => r.map(toMm));
+    return ringsToRegions(fair ? fairRings(rings, fair, plain) : rings.map(plain));
   };
-  const detail = finalize(det);
-  const silAll = f.singleColour ? detail : finalize(sil);
-  const silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
-  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { background: f.background, threshold: f.threshold, pixelOrigin: [t.cx, t.cy] });
+  const detail = finalize(rawDet);
+  const silAll = f.singleColour ? detail : finalize(fair ? trimFringe(ringsToRegions(rawSil), 1).map((g) => g.outer) : rawSil);
+  let silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
+  if (fair && !f.singleColour) silhouette = settleOutline(silhouette, detail, contourDefaults.fair.settleGrains * fair.grainMm, fair);
+  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, pixelOrigin: [t.cx, t.cy] });
 }
 
 /** Import SVG text. */
 export function importSvgArtwork(text: string, o: ContourOptions): Artwork {
   const d = contourDefaults;
+  const longest = o.size.mode === 'fit' ? o.size.longestMm : o.size.mode === 'box' ? Math.max(o.size.widthMm, o.size.heightMm) : d.targetLongestMm;
+  const fair = fairOptions(longest / d.fair.svgGrains, o);
   const res = importSvg(text, {
+    fair,
     flatteningMm: d.svgFlatteningMm,
     targetLongestMm: o.size.mode === 'fit' ? o.size.longestMm : o.size.mode === 'box' ? Math.max(o.size.widthMm, o.size.heightMm) : null,
     threshold: o.threshold,
@@ -257,5 +281,8 @@ export function importSvgArtwork(text: string, o: ContourOptions): Artwork {
   if (!b) return finish('svg', [], [], [1, 1], issues, o);
   const t = sizeTransform(b, o.size, [1, 1]);
   const f = (p: Vec2): Vec2 => [(p[0] - t.cx) * t.sx, (p[1] - t.cy) * t.sy];
-  return finish('svg', mapRegions(res.detail, f), mapRegions(res.silhouette, f), [t.sx, t.sy], issues, o);
+  const detail = mapRegions(res.detail, f);
+  let silhouette = mapRegions(res.silhouette, f);
+  if (fair && res.faired) silhouette = settleOutline(silhouette, detail, d.fair.settleGrains * fair.grainMm, fair);
+  return finish('svg', detail, silhouette, [t.sx, t.sy], issues, o, { fair: res.faired ? fair : null });
 }
