@@ -23,6 +23,21 @@ describe('cookie set nodes', () => {
     expect(Object.keys(s.project.nodes)).toHaveLength(0);
   });
 
+  it('new stamps get an even foot; a design saved without one opens and is edited as it was (W-64)', () => {
+    const s = new DocumentStore(createProject());
+    const { stampId } = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
+    const settings = (p: typeof s.project) => { const n = p.nodes[stampId]!; if (n.kind !== 'stamp') throw new Error('stamp'); return n.settings; };
+    expect(settings(s.project).evenFoot).toBe(true);
+    const saved = JSON.parse(serializeProject(s.project));
+    const drop = (v: unknown): void => { if (v && typeof v === 'object') { delete (v as { evenFoot?: boolean }).evenFoot; Object.values(v).forEach(drop); } };
+    drop(saved);
+    const old = new DocumentStore(parseProject(JSON.stringify(saved)));
+    expect('evenFoot' in settings(old.project)).toBe(false);
+    commands.setSetParts(old, stampId, { lock: false });
+    commands.setStampSettings(old, stampId, { backingMm: 5 });
+    expect('evenFoot' in settings(old.project)).toBe(false);
+  });
+
   it('the set toggles: no handle means no recess; without the lock the handle is the R23.3-P1 pin handle (owner 2026-12-15)', () => {
     const s = new DocumentStore(createProject());
     const none = commands.addCookieSet(s, { name: 'None', artwork: art(), handle: false });

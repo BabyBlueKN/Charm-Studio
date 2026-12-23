@@ -6,7 +6,7 @@
 import { contourDefaults, stampDefaults, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
-import type { AreaEdit, ContourOptions, Region } from '@charm-studio/contours';
+import { mapRegions, type AreaEdit, type ContourOptions, type Region } from '@charm-studio/contours';
 import { ContourClient, type ProcessResult } from '../contours/client';
 import { kernel } from '../state/app';
 
@@ -118,6 +118,20 @@ export interface ProcessArtwork {
   onTrial?: (r: ProcessResult) => void;
 }
 
+/** A sizing trial this near to the last one (as a part of the size) is the last one, scaled: a line 0.5 mm wide changes by at most 0.001 mm. */
+const SAME_TRACE = 2e-3;
+
+/** A processed picture made slightly larger or smaller. */
+export function rescaled(r: ProcessResult, k: number): ProcessResult {
+  const to = (v: number) => Math.round(v * k * 1e4) / 1e4;
+  const size = (rs: Region[]) => mapRegions(rs, ([x, y]) => [to(x), to(y)]);
+  const { artwork: a } = r;
+  return {
+    ...r, detail: size(r.detail), added: size(r.added), thin: size(r.thin), narrowGaps: size(r.narrowGaps),
+    artwork: { ...a, detail: size(a.detail), silhouette: size(a.silhouette), widthMm: a.widthMm * k, heightMm: a.heightMm * k, scale: [a.scale[0] * k, a.scale[1] * k] },
+  };
+}
+
 export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onQuick, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
   const trace = (longestMm: number, traceOnly = false, worker = client, hint?: MessagePort) => worker.process({ ...toOptions({ ...s, longestMm }), edits }, {
     minFeatureWidthMm: s.minFeatureWidthMm,
@@ -167,15 +181,20 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     };
   }
   let firstPending = true;
+  let last: { mm: number; result: ProcessResult } | undefined;
   const trial = async (mm: number) => {
     const pending = predicted;
     predicted = undefined;
-    if (pending && pending.mm !== mm) stop();
-    const hit = pending?.mm === mm ? await pending.result : null;
+    const near = (t: { mm: number } | undefined) => !!t && Math.abs(mm / t.mm - 1) < SAME_TRACE;
+    if (pending && !near(pending)) stop();
+    const hit = near(pending) ? await pending!.result : null;
     if (!live()) return null;
-    const r = hit ?? await trace(mm, false, client, firstPending ? channel?.port2 : undefined);
+    // What the second worker made, or the last trial, may be a hair off the size that is wanted now.
+    const made = hit ? { mm: pending!.mm, result: hit } : near(last) ? last : undefined;
+    const r = made ? (made.mm === mm ? made.result : rescaled(made.result, mm / made.mm)) : await trace(mm, false, client, firstPending ? channel?.port2 : undefined);
     firstPending = false;
     if (!live() || !r) return null;
+    last = made ?? { mm, result: r };
     onTrial?.(r);
     const silhouette = r.artwork.silhouette;
     const detail = s.use === 'detail' ? r.detail : silhouette;

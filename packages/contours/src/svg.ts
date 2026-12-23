@@ -778,7 +778,7 @@ export function importSvg(text: string, o: SvgOptions): SvgResult {
 
   // The fair curve's lengths, at the document's own size.
   const toFinal = o.targetLongestMm && extentMm > 0 ? o.targetLongestMm / extentMm : 1;
-  const fair = o.fair && { ...o.fair, grainMm: o.fair.grainMm / toFinal, toleranceMm: o.fair.toleranceMm / toFinal, waveMm: o.fair.waveMm / toFinal, sagMm: o.fair.sagMm / toFinal, pieceMm: o.fair.pieceMm / toFinal };
+  const fair = o.fair && { ...o.fair, grainMm: o.fair.grainMm / toFinal, toleranceMm: o.fair.toleranceMm / toFinal, waveMm: o.fair.waveMm / toFinal, ...(o.fair.raggedMm ? { raggedMm: o.fair.raggedMm / toFinal } : {}), sagMm: o.fair.sagMm / toFinal, pieceMm: o.fair.pieceMm / toFinal };
   let faired = false;
 
   const draw = (drawn: SubPath[], style: Style, m: M) => {

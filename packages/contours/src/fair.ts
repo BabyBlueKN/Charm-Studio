@@ -26,6 +26,8 @@ export interface FairOptions {
   cornerAngleDeg: number;
   /** Leave corners where the ring has them, instead of rebuilding the tip the tracer cut off. */
   tipsAsTheyAre?: boolean;
+  /** Corners nearer to each other than this (mm) are no corners: the ragged end of a line, or a nick, becomes one round end. */
+  raggedMm?: number;
   /** Share of the tolerance allowed at a place (1 = all of it); none = all of it everywhere. */
   shareAt?: (p: Vec2) => number;
   /** Farthest the straight pieces may lie from the curve (mm), the most one piece may turn, and its greatest length. */
@@ -324,13 +326,85 @@ function tip(p: readonly Vec2[], i: number, h: number, grain: number, before: Li
   return [c[0] + (q[0] - c[0]) * f, c[1] + (q[1] - c[1]) * f];
 }
 
+/**
+ * The samples without hairs: a tip that is hardly wider than a pixel or two for a while and then widens
+ * all at once is no part of the drawing's shape, and widening would make a knob of it. A pointed tuft
+ * widens evenly and stays. Works on slits the same way.
+ */
+function withoutHairs(p: Vec2[], h: number, hair: number): Vec2[] {
+  const n = p.length, k = (mm: number) => Math.max(1, Math.round(mm / h)), near = k(hair / 2), least = k(hair), most = Math.min(k(5 * hair), n >> 2);
+  if (n < 8 * least) return p;
+  const at = (i: number) => p[((i % n) + n) % n]!, wide = (i: number, d: number) => Math.hypot(at(i + d)[0] - at(i - d)[0], at(i + d)[1] - at(i - d)[1]);
+  let q = p;
+  for (let i = 0; i < n; i++) {
+    if (wide(i, near) > hair * 0.9) continue;
+    let foot = 0;
+    for (let d = least; d <= most && wide(i, d) <= hair; d++) if (wide(i, d + near) - wide(i, d) > 1.2 * near * h) foot = d;
+    if (!foot) continue;
+    if (q === p) q = p.slice();
+    const u = at(i - foot), v = at(i + foot);
+    for (let d = 1 - foot; d < foot; d++) {
+      const t = (d + foot) / (2 * foot);
+      q[(i + d + n) % n] = [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
+    }
+    i += foot;
+  }
+  return q;
+}
+/** Widest hair, as a part of `raggedMm`; it is one to five times as long. */
+const HAIR = 0.3;
+
+/** The samples with a straight chord in place of each ragged bit: corners following each other within `ragged` samples as the crow flies, at most twice that along the edge. */
+function withoutRagged(p: Vec2[], corners: readonly number[], ragged: number): { p: Vec2[]; corners: number[] } | null {
+  const n = p.length, m = corners.length;
+  const gap = (c: number) => (corners[(c + 1) % m]! - corners[c]! + n) % n || n;
+  const apart = p.length > 1 ? Math.hypot(p[1]![0] - p[0]![0], p[1]![1] - p[0]![1]) : 1;
+  const near = (c: number) => { const a = p[corners[c]!]!, b = p[corners[(c + 1) % m]!]!; return gap(c) <= 2 * ragged && Math.hypot(b[0] - a[0], b[1] - a[1]) <= ragged * apart; };
+  const first = corners.findIndex((_, c) => !near((c + m - 1) % m));
+  if (m < 2 || first < 0) return null;
+  const q = p.slice(), left: number[] = [];
+  for (let c = first; c < first + m; c++) {
+    const a = corners[c % m]!;
+    let long = 0;
+    while (near(c % m) && long + gap(c % m) <= 2 * ragged) { long += gap(c % m); c++; }
+    if (!long) { left.push(a); continue; }
+    const u = p[a]!, v = p[(a + long) % n]!;
+    for (let i = 1; i < long; i++) q[(a + i) % n] = [u[0] + ((v[0] - u[0]) * i) / long, u[1] + ((v[1] - u[1]) * i) / long];
+  }
+  return { p: q, corners: left.sort((a, b) => a - b) };
+}
+
+/** Two corners to the same side within `ragged` of each other are one corner cut off: put it back where the edges beside them meet. */
+function oneCorner(r: Ring, ragged: number, cornerAngleDeg: number): Ring {
+  const q = r.slice();
+  for (let i = 0; i < q.length && q.length > 4; i++) {
+    const n = q.length, a = q[(i + n - 1) % n]!, b = q[i]!, c = q[(i + 1) % n]!, d = q[(i + 2) % n]!;
+    const u: Vec2 = [b[0] - a[0], b[1] - a[1]], m: Vec2 = [c[0] - b[0], c[1] - b[1]], v: Vec2 = [d[0] - c[0], d[1] - c[1]], short = Math.hypot(...m);
+    const t = Math.atan2(u[0] * m[1] - u[1] * m[0], u[0] * m[0] + u[1] * m[1]), s = Math.atan2(m[0] * v[1] - m[1] * v[0], m[0] * v[0] + m[1] * v[1]);
+    if (short > ragged || t * s <= 0 || Math.min(Math.abs(t), Math.abs(s)) < 0.4 || Math.abs(t + s) < cornerAngleDeg * RAD || Math.abs(t + s) > 2.6) continue;
+    const det = u[0] * v[1] - u[1] * v[0], k = ((c[0] - b[0]) * v[1] - (c[1] - b[1]) * v[0]) / det, l = k * Math.hypot(...u);
+    if (!(l > 0) || l > 1.2 * short) continue;
+    q[i] = [b[0] + u[0] * k, b[1] + u[1] * k];
+    q.splice((i + 1) % n, 1);
+  }
+  return q;
+}
+
 /** One traced ring as fair curves between its real corners. */
 export function fairRing(r: Ring, o: FairOptions, outward?: (q: Vec2) => Vec2 | null): Ring {
+  const f = curves(r, o, outward);
+  return o.raggedMm ? oneCorner(f, o.raggedMm, o.cornerAngleDeg) : f;
+}
+
+function curves(r: Ring, o: FairOptions, outward?: (q: Vec2) => Vec2 | null): Ring {
   if (r.length < 8) return r.slice();
   const h = spacing(o);
-  const p = resample(r, h, true);
+  let p = resample(r, h, true);
+  if (o.raggedMm) p = withoutHairs(p, h, HAIR * o.raggedMm);
   const n = p.length;
-  const corners = realCorners(p, h, o.grainMm, o.cornerAngleDeg);
+  let corners = realCorners(p, h, o.grainMm, o.cornerAngleDeg);
+  const clean = o.raggedMm ? withoutRagged(p, corners, Math.round(o.raggedMm / h)) : null;
+  if (clean) ({ p, corners } = clean);
   if (!corners.length) return pieces(fairLoop(p, h, o, outward), h, o, true);
   const upTo = (c: number) => corners[c]! + ((corners[(c + 1) % corners.length]! - corners[c]! + n - 1) % n) + 1;
   const sides = corners.map((a, c) => straightThrough(p, a, upTo(c), h, o.grainMm));
@@ -423,7 +497,12 @@ export function fairPolygon(pts: readonly Vec2[], straight: readonly boolean[], 
   const usual = (v: number[], part: number) => v.sort((a, b) => a - b)[Math.floor(part * (v.length - 1))]!;
   // The pieces are the steps to remove here, so the lengths follow them.
   o = { ...o, bendMm: Math.max(6 * o.grainMm, 4 * usual(sizes, 0.5)), waveMm: Math.max(o.waveMm, 4 * usual(sizes, 0.9)), toleranceMm: Math.max(o.toleranceMm, Math.min(3 * o.toleranceMm, 1.2 * usual(bulges, 0.9))) };
-  if (closed) return fairBetween(p, p.map((_, i) => !short(i) || !short(i + 1)), o);
+  // A tracer's outline, all short pieces apart from a few: the same as one of a picture, with its ragged ends.
+  if (closed && line.every(Boolean) && p.filter((_, i) => !short(i)).length <= soft / 50) return fairRing(p, o);
+  if (closed) {
+    const f = fairBetween(p, p.map((_, i) => !short(i) || !short(i + 1)), o);
+    return o.raggedMm ? oneCorner(f, o.raggedMm, o.cornerAngleDeg) : f;
+  }
   if (p.some((_, i) => i > 0 && !short(i))) return null;
   const h = spacing(o), q = resample(p, h, false), cuts = [0, ...realCorners(q, h, o.grainMm, o.cornerAngleDeg, false), q.length - 1];
   return [...cuts.slice(1).flatMap((b, k) => pieces(fairLine(q.slice(cuts[k]!, b + 1), h, o, { corner: 0 }, { corner: 0 }), h, o, false).slice(0, -1)), q[q.length - 1]!];
@@ -520,7 +599,9 @@ export function fairBetween(r: Ring, kept: readonly boolean[], o: FairOptions, e
     const mid = resample(Array.from({ length: j - i + 1 }, (_, k) => v(i + k)), h, false);
     const before = along(i, -1).reverse(), after = along(j, 1), whole = [...before, ...mid, ...after];
     const from = before.length, to = from + mid.length - 1;
-    const corners = realCorners(whole, h, o.grainMm, o.cornerAngleDeg, false).filter((c) => c > from - free && c < to + free);
+    // The tip of the drawing sticking out of a grown end is no corner: the end goes round it.
+    const needle = (c: number) => edges && angle(heading(whole, c, -3, 0), heading(whole, c, 0, 3)) > 2.2;
+    const corners = realCorners(whole, h, o.grainMm, o.cornerAngleDeg, false).filter((c) => c > from - free && c < to + free && !needle(c));
     const cuts = corners.map((c) => Math.max(from, Math.min(to, c)));
     let a = 0, start: End = { held: from + 1 };
     if (cuts[0] === from) { a = from; start = { corner: 0 }; cuts.shift(); }

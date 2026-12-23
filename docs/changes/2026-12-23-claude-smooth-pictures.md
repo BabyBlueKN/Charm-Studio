@@ -1,0 +1,21 @@
+## Changelog
+
+### 2026-12-23 - Sets from pictures as smooth as ready-made shapes (W-64)
+
+- **Fair curves in place of pixel steps.** Between the real corners of a picture the edge is now one even curve, close to the traced edge, written in pieces that each turn by 7° at most and lie within 0.008 mm of the curve. Corners stay sharp, straight lines stay straight, and thin lines keep their width. An SVG made of many short straight pieces is treated the same way. True curves and drawn shapes such as a star or a house stay exact.
+- **Lines that had to be widened are smooth too**, end plainly round, and have one clean corner where there had been two a hair apart. The footprint, the edge of the stamp and the cutter follow them.
+- **The foot of every raised line runs evenly.** The rounding at the foot was torn beside corners and at the ends of lines. It is now made level by level around the whole line, and its curve has finer steps. Ready-made shapes and text have it too. Designs saved before keep the foot they had, and so do engraved stamps.
+- **The ready-made heart has no tangle at its notch.** Points crowded there, and moving the edge inwards turned them into tiny steps.
+- **The 3D view no longer draws loose dashes** on the cutter: they came from needle triangles a few thousandths of a millimetre wide.
+- **Solving the size of a detailed picture takes fewer rounds:** a last correction of up to 0.2 % scales the trace in place of making it anew.
+- No size of the standard changed: clearance, walls, edge, rounding radius and slope are as before.
+
+## Test results
+
+### 2026-12-23 - Sets from pictures as smooth as ready-made shapes (W-64)
+
+- Wobble (how much the direction turns to and fro, in degrees per cm) and kinks (turns of 8° to 35° per cm) at 65 mm, real corners aside, before and after. Goat picture: footprint 20 and 5.0, now 4 and 0; widened lines 74 and 10.7, now 13 and 0.1; cutter opening 75 and 1.0, now 8 and 0. Goat as a traced SVG: footprint 235 and 9.8, now 2 and 0; widened lines 74 and 10.5, now 14 and 0.3. Jumpsuit picture: footprint 198 and 11.4, now 7 and 0; widened lines 179 and 19.4, now 57 and 1.9; cutter opening 123 and 2.3, now 15 and 0.1. A drawn cow face with true curves is the same as before.
+- Pairs of upright edges closer than 0.3 mm: goat picture 131, now 0; traced SVG 108, now 4; jumpsuit 1280, now 9. Tiny pieces at the foot of the lines: 121, 117 and 1127, now 8, 14 and 9.
+- The edge moves by 0.01 mm on average and by 0.1 mm (goat) or 0.2 mm (jumpsuit) at most, where the ragged end of a line became round. The mean line width changes by less than 0.005 mm.
+- Still rough: at 40 mm, and where the small buttons of the jumpsuit leave a line no room, widened lines keep some lumps.
+- New tests hold made-up pictures (circle, star, slanted bar, lines 0.6 mm apart, small text, a corner cut off), the goat, the foot of single lines, and a saved design without the new foot. No print has been made.

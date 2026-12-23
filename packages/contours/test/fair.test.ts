@@ -72,6 +72,17 @@ describe('traced pictures are fair curves', () => {
     expect(totalArea(a.detail) / (560 * 12)).toBeCloseTo(a.scale[0] * a.scale[1], 2);
   });
 
+  it('a corner cut off by a few pixels is one corner', () => {
+    // 0.1 mm per pixel; the corner lacks 2 px.
+    const plate: Vec2[] = [[20, 20], [620, 20], [620, 418], [618, 420], [20, 420]];
+    const image = render(640, 440, CLEAR, [{ color: BLACK, inside: inside(plate) }], 4);
+    const [plain, clean] = [0, o.smoothing].map((smoothing) => traceRaster(image, { ...mm(60), smoothing }).detail);
+    expect(plain![0]!.outer.length).toBeGreaterThan(6);
+    expect(clean).toHaveLength(1);
+    expect(corners(clean![0]!.outer)).toBe(4);
+    expect(clean![0]!.outer).toHaveLength(4);
+  });
+
   it('two lines 0.6 mm apart stay apart and keep their width, also in a small picture', () => {
     // 65 mm over 1300 or 200 pixels; two rings 0.6 mm wide with 0.6 mm between them.
     for (const px of [1300, 200]) {
@@ -166,7 +177,9 @@ describe('the goat', () => {
     const px = (a: typeof png) => rings(a.detail).map((r) => r.map((p): Vec2 => [p[0] / a.scale[0] + a.pixelOrigin![0], -p[1] / a.scale[1] + a.pixelOrigin![1]]));
     const trace = new EdgeIndex(px(traceRaster(decodePng(file('goat.png')), { ...o, smoothing: 0 })), 4);
     const far = px(png).flatMap((r) => { const t = turns(r); return r.filter((_, i) => Math.abs(t[i]!) < 35).map((p) => trace.nearest(p)?.d ?? 4); });
-    expect(Math.max(...far)).toBeLessThan(1);
+    // Beyond a pixel only where the ragged end of a line became round, on less than one point in a hundred.
+    expect(Math.max(...far)).toBeLessThan(contourDefaults.fair.raggedMm / png.scale[0] / 2);
+    expect(far.filter((d) => d > 1).length / far.length).toBeLessThan(0.01);
     expect(far.reduce((s, d) => s + d, 0) / far.length).toBeLessThan(0.2);
   });
 

@@ -15,6 +15,7 @@
  * reports where and by how much the draft was reduced.
  */
 import type { Region, Ring, Vec2 } from './types';
+import { evenFoot } from './evenFoot';
 
 export interface DraftLevel {
   /** Height above the base plane (mm). */
@@ -283,8 +284,51 @@ class SegmentGrid {
 
 export type BoundaryIndex = SegmentGrid;
 
+/** With an even foot the clamp looks at the outline this often (mm): its points may be far apart on a straight line. */
+const EVEN_PIECE = 0.5;
+function inPieces(loop: Ring): Ring {
+  return loop.flatMap((a, i) => {
+    const b = loop[(i + 1) % loop.length]!, n = Math.max(1, Math.ceil(len(sub(b, a)) / EVEN_PIECE));
+    return Array.from({ length: n }, (_, k): Vec2 => (k ? [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] : a));
+  });
+}
+
+/**
+ * For each point of a loop, how far it is to the part of the same loop that it faces across free
+ * space, at most `max`. What is hardly farther along the outline than straight across (the two sides
+ * of a corner of more than about 85°) does not count: those walls meet in a crease. With `notches`,
+ * nor do the two sides of a sharper notch, down to about 28°.
+ */
+function gapsAcross(loop: Ring, max: number, notches: boolean): number[] {
+  const n = loop.length, run = [0], out = loop.map((_, i) => normal(loop[i]!, loop[(i + 1) % n]!)), cells = new Map<string, number[]>();
+  for (let i = 0; i < n; i++) run.push(run[i]! + len(sub(loop[(i + 1) % n]!, loop[i]!)));
+  const all = run[n]!, cell = (v: number) => Math.floor(v / max);
+  // Pieces are at most EVEN_PIECE long, so the cell of the first end finds them from one cell away.
+  loop.forEach((q, i) => {
+    const k = `${cell(q[0])},${cell(q[1])}`, c = cells.get(k);
+    if (c) c.push(i);
+    else cells.set(k, [i]);
+  });
+  return loop.map((q, i) => {
+    let best = max;
+    const before = out[(i - 1 + n) % n]!, after = out[i]!;
+    for (let x = cell(q[0]) - 1; x <= cell(q[0]) + 1; x++)
+      for (let y = cell(q[1]) - 1; y <= cell(q[1]) + 1; y++)
+        for (const j of cells.get(`${x},${y}`) ?? []) {
+          const a = loop[j]!, e = sub(loop[(j + 1) % n]!, a), l2 = dot(e, e);
+          const t = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(q, a), e) / l2)) : 0, d = sub(add(a, mul(e, t)), q), g = len(d);
+          if (g >= best || dot(d, out[j]!) >= 0 || Math.max(dot(d, before), dot(d, after)) <= 0) continue;
+          const way = Math.abs(run[j]! + t * Math.sqrt(l2) - run[i]!);
+          const near = Math.min(way, all - way);
+          if (near <= 1.5 * g || (notches && near <= 4.2 * g && Math.min(dot(out[j]!, before), dot(out[j]!, after)) > -0.88)) continue;
+          best = g;
+        }
+    return best;
+  });
+}
+
 /** Ring points of one boundary loop; `first[i]` is the index of vertex i's first ring point. */
-function loopPoints(loop: Ring, sMax: number, fanTol: number): { pts: RingPoint[]; first: number[] } {
+function loopPoints(loop: Ring, sMax: number, fanTol: number, even = false): { pts: RingPoint[]; first: number[] } {
   const n = loop.length;
   const nrm = loop.map((p, i) => normal(p, loop[(i + 1) % n]!)); // normal of edge i (i → i+1)
   const pts: RingPoint[] = [];
@@ -312,6 +356,7 @@ function loopPoints(loop: Ring, sMax: number, fanTol: number): { pts: RingPoint[
       else pts.push({ o: v, w: mul(b, 1 / bl / Math.max(1e-3, bl / 2)), sMax });
     }
   }
+  if (even) return { pts, first }; // evenFoot joins them in one crease
   // An edge that a concave corner would swallow stops at zero length: cap its endpoints' offset.
   for (let i = 0; i < n; i++) {
     const a = pts[i + 1 < n ? first[i + 1]! - 1 : pts.length - 1]!; // last ring point of vertex i
@@ -585,13 +630,13 @@ export function possibleCrossings(drafts: DraftResult[]): Set<number>[] {
  * most `reach` from its vertex, and its clamp queries other boundaries within `reach + margin` of
  * that point. Anything farther away cannot change the result (used to key the draft cache).
  */
-export function draftInfluenceMm(region: Region, levels: DraftLevel[], fanTolMm: number, gapMarginMm: number): number {
+export function draftInfluenceMm(region: Region, levels: DraftLevel[], fanTolMm: number, gapMarginMm: number, even = false): number {
   if (!Number.isFinite(gapMarginMm)) return 0;
   const sMax = levels[levels.length - 1]!.s;
   if (!(sMax > 0)) return 0;
   let reach = 0;
   for (const loop of [region.outer, ...region.holes])
-    for (const p of loopPoints(loop, sMax, fanTolMm).pts) reach = Math.max(reach, p.sMax * len(p.w));
+    for (const p of loopPoints(loop, sMax, fanTolMm, even).pts) reach = Math.max(reach, p.sMax * len(p.w));
   return 2 * reach + gapMarginMm + 1e-5;
 }
 
@@ -604,11 +649,12 @@ const sameClamp = (a: { sMax: Float64Array; clamped: Uint8Array }, b: { sMax: Fl
  * Tapered, filleted walls for one region. `ctx` gives every detail's boundary (this region is
  * `index`), used to keep flares inside the local free space.
  */
-export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number }, reuse?: DraftReuse): DraftResult {
+export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number; evenFoot?: boolean | 'narrow' }, reuse?: DraftReuse): DraftResult {
   const H = levels[0]!.z;
   const sMax = levels[levels.length - 1]!.s;
-  const loops = [region.outer, ...region.holes];
-  const built = loops.map((loop) => loopPoints(loop, sMax, opts.fanTolMm));
+  const even = !!opts.evenFoot && sMax > 0 && Number.isFinite(opts.gapMarginMm);
+  const loops = [region.outer, ...region.holes].map((l) => (even ? inPieces(l) : l));
+  const built = loops.map((loop) => loopPoints(loop, sMax, opts.fanTolMm, even));
   let clamped = 0, total = 0;
   let clampOut: { sMax: Float64Array; clamped: Uint8Array } | undefined;
   // Local clamp. Against other details: every flare point stays nearer its own detail than any
@@ -627,6 +673,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     const nPts = built.reduce((k, b) => k + b.pts.length, 0);
     const prior = reuse && reuse.clamp.sMax.length === nPts ? reuse : null;
     clampOut = { sMax: new Float64Array(nPts), clamped: new Uint8Array(nPts) };
+    const across = even ? new Map(loops.flatMap((l) => gapsAcross(l, 2 * (sMax + opts.gapMarginMm), opts.evenFoot !== 'narrow').map((g, i) => [l[i]!, g] as const))) : null;
     let at = -1;
     for (const { pts } of built)
       for (const p of pts) {
@@ -650,8 +697,10 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
             continue;
           }
         }
-        const hit = ctx.grid.castOwn(p.o, d, 2 * reach + 2 * m + 1e-6, ctx.index);
-        let allowed = Math.max(0, Math.min(reach, hit / 2 - m));
+        // The discs of an even foot reach out to all sides, so it needs the distance across and not only straight ahead.
+        // Half the way to the nearest other detail each keeps the discs of the two apart.
+        const hit = even ? Math.min(across!.get(p.o)!, ctx.grid.nearestOther(p.o, ctx.index, 2 * (sMax + m)) + m) : ctx.grid.castOwn(p.o, d, 2 * reach + 2 * m + 1e-6, ctx.index);
+        let allowed = Math.max(0, Math.min(reach, even ? (hit / 2 - m) * wl : hit / 2 - m));
         // Every query below is at a point o + d·t with t <= allowed, within radius t + m + 1e-6:
         // gather the other details' segments in that reach once.
         let near: { order: number[]; lower: Float64Array } | null = null;
@@ -684,6 +733,26 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   // point whose flare drops alone leaves a notch in the wall's foot (jagged edges on thickened
   // pictures). Lowering flare never needs the clamp again, so this only ever narrows the foot.
   for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
+  if (even) {
+    const foot = evenFoot(region, levels, built.map(({ pts, first }, l) => loops[l]!.map((at, i) => {
+      let flare = Infinity;
+      for (let j = first[i]!; j < (first[i + 1] ?? pts.length); j++) flare = Math.min(flare, pts[j]!.sMax);
+      return { at, flare };
+    })));
+    // Notches filled at the foot may close off a floor: then they are left open, and failing that each point goes its own way.
+    if (!foot) return draftRegion(region, levels, ctx, { ...opts, evenFoot: opts.evenFoot === 'narrow' ? false : 'narrow' });
+    const share = built.flatMap(({ pts }) => pts).reduce((t, p) => [t[0] + Math.min(sMax, p.sMax) * len(p.w), t[1] + sMax * len(p.w)] as const, [0, 0] as readonly [number, number]);
+    return {
+      walls: foot.walls,
+      top: region,
+      base: foot.base,
+      maxFlareMm: built.reduce((t, { pts }) => pts.reduce((u, p) => Math.max(u, Math.min(sMax, p.sMax)), t), 0),
+      clampedFraction: total ? clamped / total : 0,
+      draftScale: share[1] > 0 ? share[0] / share[1] : 1,
+      repairRounds: 1,
+      ...(clampOut ? { clamp: clampOut } : {}),
+    };
+  }
   const pos = (p: RingPoint, s: number): Vec2 => add(p.o, mul(p.w, Math.min(s, p.sMax)));
   // Repair: wherever any ring crosses itself or another loop, halve the flare of the points
   // involved and try again. At zero flare every ring is the artwork itself.
