@@ -11,7 +11,8 @@ import type { FilamentSlot } from '@charm-studio/document';
 import { usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } from '../printing/spools';
-import { inksOfModel, saveProject, useModel, type PrintJob } from './model';
+import { saveMade, type Made } from '../printing/madeFiles';
+import { inksOfModel, makeProject, useModel, type PrintJob } from './model';
 import { useOrder, useSplitPrinter } from './plates';
 import type { Ink } from './worker';
 
@@ -86,8 +87,9 @@ export function useSaid(plan: readonly InkPlan[] | null): string | null {
   const of = saidOf(plan);
   return said?.of.every((v, i) => v === of[i]) ? said.text : null;
 }
-/** Saves the project: the one way, from the Splitter and from the Print page. */
-export async function saveSplit(catalog: BambuCatalog, plan: readonly InkPlan[]): Promise<void> {
-  const of = saidOf(plan), job = splitJob(catalog, plan), text = job && (await saveProject(job));
-  if (text) setInks({ said: { of, text } });
+/** Makes the project: the one way, from the Splitter and from the Print page, for saving it and for looking at its layers. */
+export async function makeSplit(catalog: BambuCatalog, plan: readonly InkPlan[]): Promise<Made | null> {
+  const of = saidOf(plan), job = splitJob(catalog, plan), made = job && (await makeProject(job));
+  return made && { files: made.files, told: () => { made.told(); setInks({ said: { of, text: made.text } }); } };
 }
+export const saveSplit = async (catalog: BambuCatalog, plan: readonly InkPlan[]): Promise<void> => void (await saveMade(await makeSplit(catalog, plan)));

@@ -4,8 +4,9 @@ import type { BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { useOwned } from '../printing/ownedFilaments';
 import { nearness, type InkPlan } from '../printing/spools';
+import { saveMade, type Made } from '../printing/madeFiles';
 import type { Ink } from '../split/worker';
-import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from '../split/inkChoice';
+import { makeSplit, paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from '../split/inkChoice';
 import { ownWay } from '../split/holdWords';
 import { holdsNow, partNamed, setLay, setProps, setTilt, useModel } from '../split/model';
 import { chooseOrder, choosePrinter, useOrder, useSplitPrinter } from '../split/plates';
@@ -17,6 +18,7 @@ import { ORDERS, PIECES, PURGE_WORDS } from './DesignPrint';
 import { ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
 import { useSplitPlates } from './useSplitPlates';
+import { shortSpool } from './words';
 
 type Support = 'own' | 'studio' | 'none';
 /** The colour that a part is printed in when it gets only one: the largest of the filament that covers most of it. */
@@ -31,7 +33,7 @@ export function mainInks(inks: readonly Ink[], plan: readonly InkPlan[], parts: 
 }
 
 export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; failed: boolean }) {
-  const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport } = useInks(), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), owned = useOwned((o) => o.list);
+  const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport, most } = useInks(), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), owned = useOwned((o) => o.list);
   const found = useFoundInks(), plan = useInkPlan(), said = useSaid(plan), plates = useSplitPlates(catalog, plan), [open, setOpen] = useState<string | null>(null), [saving, setSaving] = useState(false);
   useOwnedData();
   // Coming here is asking for the colours.
@@ -66,10 +68,11 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   };
   const opening = phase !== 'open' || !health, fixed = saving || opening, off = !!busy || fixed;
   const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : opening || !catalog ? 'Getting the model ready…' : !printer ? 'Choose your printer first.' : found?.failed ? 'The colours could not be read.' : !plan ? 'Looking at the colours…' : plan.length <= left.length ? 'Choose a filament for one colour at least.' : plates.problem ? 'Something needs fixing first, see above.' : busy ?? null;
-  const save = async (): Promise<void> => {
+  const save = async (made: Made | null): Promise<void> => {
     setSaving(true);
     try {
-      await saveSplit(catalog!, plan!);
+      if (made) await saveMade(made);
+      else await saveSplit(catalog!, plan!);
     } finally {
       setSaving(false);
     }
@@ -77,9 +80,12 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const common = COMMON_PRINTERS.flatMap((id) => catalog?.printers.find((p) => p.id === id) ?? []), printers = [...common, ...(catalog?.printers.filter((p) => !COMMON_PRINTERS.includes(p.id)) ?? [])].map(({ id, name }) => ({ id, name }));
   const field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name;
+  // The plan is worked out anew whenever the page is opened: what is in it counts.
+  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, most, printer, order];
+  const names = new Map((plan ?? []).flatMap((p) => { const b = p.has ? p.own : p.buy[0]; return b ? [[b.spool.hex.toUpperCase(), shortSpool(b.spool.product, b.spool.colour)] as const] : []; }));
   return (
-    <PrintPage name={s.name} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
-      saving={{ wait: saving ? null : wait, busy: saving, save: () => void save(), said: said && `Saved. ${said}` }}>
+    <PrintPage name={s.name} sliced={{ subject: `model ${s.id}`, of, make: () => makeSplit(catalog!, plan!), printer: name ?? null, names }} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
+      saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: said && `Saved. ${said}` }}>
       {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}{plates.problem && several && <button type="button" className="btn" data-testid="print-plain" onClick={() => setInks({ painted: false })}>One colour for each part</button>}</Problem></div>}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
       <Group title="How should it print?">

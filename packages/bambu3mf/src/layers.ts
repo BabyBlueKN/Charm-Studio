@@ -6,8 +6,8 @@
  * "everything up to layer k" is then the first `layers[k].to` lines, also when parts are printed one after another and the height starts again.
  */
 
-/** The kinds of line that are told apart, in the order of their numbers in `SlicedPlate.kind`. */
-export const LINE_KINDS = ['other', 'outer-wall', 'inner-wall', 'overhang', 'top', 'bottom', 'solid', 'filling', 'bridge', 'gap', 'support', 'support-top', 'brim', 'tower', 'ironing'] as const;
+/** The kinds of line that are told apart, in the order of their numbers in `SlicedPlate.kind`. `piece`: in a purge piece, whatever kind it is there. */
+export const LINE_KINDS = ['other', 'outer-wall', 'inner-wall', 'overhang', 'top', 'bottom', 'solid', 'filling', 'bridge', 'gap', 'support', 'support-top', 'brim', 'tower', 'ironing', 'piece'] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 
 const KIND_OF: Readonly<Record<string, LineKind>> = {
@@ -15,7 +15,13 @@ const KIND_OF: Readonly<Record<string, LineKind>> = {
   'Floating vertical shell': 'solid', 'Sparse infill': 'filling', Bridge: 'bridge', 'Internal Bridge': 'bridge', 'Gap infill': 'gap', Support: 'support', 'Support transition': 'support',
   'Support interface': 'support-top', Brim: 'brim', Skirt: 'brim', 'Prime tower': 'tower', Ironing: 'ironing',
 };
-const OTHER = LINE_KINDS.indexOf('other'), TOWER = LINE_KINDS.indexOf('tower');
+const OTHER = LINE_KINDS.indexOf('other'), TOWER = LINE_KINDS.indexOf('tower'), PIECE = LINE_KINDS.indexOf('piece');
+/** These keep their own kind, also where a purge piece stands. */
+const NOT_PIECE: ReadonlySet<number> = new Set((['support', 'support-top', 'brim', 'tower'] as const).map((k) => LINE_KINDS.indexOf(k)));
+
+/** Where something stands on its plate, as the printer counts, mm. */
+export interface PlateArea { x0: number; y0: number; x1: number; y1: number }
+const inArea = (a: PlateArea, x: number, y: number): boolean => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1;
 
 export interface SlicedLayer {
   /** Top of the layer above the plate, mm. */
@@ -48,6 +54,8 @@ export interface SlicedPlate {
   /** The numbers the slicer gave the parts; the first, 0, is for what belongs to none, such as the tower. */
   parts: number[];
   filaments: { type: string; colour: string; gramsPerCm3: number; /** Of all layers; what the printer pushes out while it gets ready is not in it, nor in the slicer's own total. */ grams: number }[];
+  /** Plastic in the lines of each kind, by `LINE_KINDS`: without what is flushed. */
+  kindGrams: number[];
   /** As the slicer says, with getting ready; and up to the first layer. */
   seconds: number;
   readySeconds: number;
@@ -110,6 +118,8 @@ export class LayerReader {
   private readonly found: { z: number; height: number; from: number; to: number; at: number; e: Float64Array; flushed: Float64Array; changes: number }[] = [];
   private readonly parts = new Map<number, number>([[0, 0]]);
   private readonly unknown = new Set<string>();
+  /** Length of filament in the lines, for each filament and kind. */
+  private readonly drawn = new Float64Array(MOST_FILAMENTS * LINE_KINDS.length);
   /** Time by length and speed so far, s, and what the slicer said was left at that moment. */
   private clock = 0;
   private readonly said: [clock: number, left: number][] = [];
@@ -128,7 +138,8 @@ export class LayerReader {
   private readonly word = new Float64Array(7);
   private has = 0;
 
-  constructor(private readonly limits: LayerLimits = LAYER_LIMITS) {}
+  /** `pieces`: where purge pieces stand. The file does not say it: there they are parts like any other. */
+  constructor(private readonly limits: LayerLimits = LAYER_LIMITS, private readonly pieces: readonly PlateArea[] = []) {}
 
   push(bytes: Uint8Array): void {
     let data = bytes, from = 0;
@@ -300,6 +311,9 @@ export class LayerReader {
       if (this.flushing) layer.flushed[this.filament]! += e;
     }
     if (layer && !this.ended && e > 0 && mm > 0 && !this.changing) {
+      const own = this.kind;
+      if (this.pieces.length && !NOT_PIECE.has(own) && this.pieces.some((q) => inArea(q, this.x, this.y) && inArea(q, x, y))) this.kind = PIECE;
+      this.drawn[this.filament * LINE_KINDS.length + this.kind]! += e;
       if (r > 0) {
         const step = r > this.limits.curveMm ? 2 * Math.acos(1 - this.limits.curveMm / r) : Math.PI / 2, k = Math.max(1, Math.min(720, Math.ceil(turn / step)));
         let px = this.x, py = this.y;
@@ -311,6 +325,7 @@ export class LayerReader {
         }
       } else this.add(this.x, this.y, x, y);
       layer.to = this.n;
+      this.kind = own;
     }
     this.x = x;
     this.y = y;
@@ -355,6 +370,7 @@ export class LayerReader {
     return {
       layers, count: n, xy: this.xy.slice(0, 4 * n), kind: this.kindOf.slice(0, n), filament: this.filamentOf.slice(0, n), part: this.partOf.slice(0, n), width: this.widthOf.slice(0, n), height: this.heightOf.slice(0, n),
       parts: [...this.parts.keys()], filaments: perMm.map((_, f) => ({ type: (types[f] ?? '').trim().slice(0, 40), colour: hex(colours[f]), gramsPerCm3: heavy(f), grams: layers.reduce((s, l) => s + l.grams[f]!, 0) })),
+      kindGrams: LINE_KINDS.map((_, k) => perMm.reduce((g, one, f) => g + one * this.drawn[f * LINE_KINDS.length + k]!, 0)),
       seconds: total, readySeconds: time(found[0]!.at), slicerGrams: numbers(has('total filament weight [g]')).reduce((s, v) => s + v, 0), slicerLayers: numbers(has('total layer number'))[0] ?? 0, unknown: [...this.unknown], madeBy: has('made by').slice(0, 60),
     };
   }
@@ -382,8 +398,8 @@ export class LayerReader {
 }
 
 /** The whole file at once. */
-export function readLayers(gcode: Uint8Array, limits: LayerLimits = LAYER_LIMITS): SlicedPlate {
-  const r = new LayerReader(limits);
+export function readLayers(gcode: Uint8Array, limits: LayerLimits = LAYER_LIMITS, pieces: readonly PlateArea[] = []): SlicedPlate {
+  const r = new LayerReader(limits, pieces);
   r.push(gcode);
   return r.end();
 }

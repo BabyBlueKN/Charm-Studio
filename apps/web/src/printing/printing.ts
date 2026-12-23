@@ -41,6 +41,7 @@ import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
 import { rememberPrinter } from '../state/lastPrinter';
 import { handPlaced } from '../state/placement';
+import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
@@ -367,16 +368,14 @@ const onlyLocks = (p: Project): boolean => p.rootIds.length > 0 && p.rootIds.eve
 /** Handles and locks alone stand closer together, as the Handles page placed them; everything else keeps the normal space. */
 const gapFor = (p: Project): number => (savesHandles(p) || onlyLocks(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
 
-interface MadeFile { file: string; bytes: Uint8Array }
-
 /** Stamps and cutters apart: a file for each (and one for handles). Everything is made before anything is saved, so there is never half a set. */
-async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, only?: PrintSide): Promise<string[] | null> {
+async function makeApart(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, only?: PrintSide): Promise<Made | null> {
   const shapesOnly = savesShapesOnly(p);
   const quality = requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality) : '';
   // A long name is cut here, so that what tells the files apart is never cut off.
   const design = fileNameFor(p).slice(0, 70);
   const made: MadeFile[] = [];
-  usePrinting.setState({ exporting: true, lastExport: null });
+  usePrinting.setState({ exporting: true });
   try {
     for (const side of sidesOf(p)) {
       if (only && only !== side) continue;
@@ -396,16 +395,13 @@ async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: Ba
       const check = checkProject(v, results, cat);
       const r = await buildInWorker({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
       if (!r.ok) throw new Error(r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.');
-      made.push({ file: safeFileName(name + quality, '.3mf'), bytes: r.bytes });
+      made.push({ file: safeFileName(name + quality, '.3mf'), bytes: r.bytes, side });
     }
     if (!made.length) throw new Error('There are no parts to save.');
-    for (const [i, m] of made.entries()) {
-      // Browsers can drop a download that starts in the same moment as another.
-      if (i) await new Promise((r) => setTimeout(r, 400));
-      downloadBytes(m.bytes, m.file, 'model/3mf');
-    }
-    toast(`Saved ${plural(made.length, 'file')}: ${made.map((m) => m.file).join(', ')}. Look ${made.length === 1 ? 'it' : 'them'} over in Bambu Studio before you print.`, 'success', 7000);
-    return made.map((m) => m.file);
+    return { files: made, told: () => {
+      usePrinting.setState({ lastExport: null });
+      toast(`Saved ${plural(made.length, 'file')}: ${made.map((m) => m.file).join(', ')}. Look ${made.length === 1 ? 'it' : 'them'} over in Bambu Studio before you print.`, 'success', 7000);
+    } };
   } catch (e) {
     toast(didNotWork('Saving for printing', e), 'error', 8000);
     return null;
@@ -414,8 +410,9 @@ async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: Ba
   }
 }
 
-async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): Promise<string | null> {
-  usePrinting.setState({ exporting: true, lastExport: null });
+async function makeGeometry(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): Promise<Made | null> {
+  usePrinting.setState({ exporting: true });
+  const say = (text: string) => (): void => { usePrinting.setState({ lastExport: null }); toast(text, 'success'); };
   try {
     const parts = printedParts(p, results);
     const meshes = await kernel.exportMeshes(p, parts.map((q) => q.id));
@@ -428,15 +425,11 @@ async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>, cat:
         return null;
       }
       const file = safeFileName(fileNameFor(p), '.3mf');
-      downloadBytes(r.bytes, file, 'model/3mf');
-      toast(`Saved ${file} with print settings for ${plural(r.summary.objects, 'handle')} on ${plural(r.summary.plates.length, 'plate')}. Look it over in Bambu Studio before you print.`, 'success');
-      return file;
+      return { files: [{ file, bytes: r.bytes }], told: say(`Saved ${file} with print settings for ${plural(r.summary.objects, 'handle')} on ${plural(r.summary.plates.length, 'plate')}. Look it over in Bambu Studio before you print.`) };
     }
     const bytes = await geometryInWorker(p, own, list);
     const file = safeFileName(fileNameFor(p) + '-GeometryOnly', '.zip');
-    downloadBytes(bytes, file, 'application/zip');
-    toast('Saved ' + file + '. It holds the shapes only: choose your printer and filament in Bambu Studio and arrange the parts there.', 'success');
-    return file;
+    return { files: [{ file, bytes, type: 'application/zip' }], told: say('Saved ' + file + '. It holds the shapes only: choose your printer and filament in Bambu Studio and arrange the parts there.') };
   } catch (e) {
     toast(didNotWork('Saving for printing', e), 'error', 8000);
     return null;
@@ -498,17 +491,28 @@ export async function orderedPlaces(p: Project, results: Map<NodeId, NodeResult>
   return { places: new Map(ids.map((id, i) => [id, r.places![i]!])) };
 }
 
+/** `makeBambu`, then downloaded. Returns the names of the saved files, or null when nothing was saved. */
+export const exportBambu = async (only?: PrintSide): Promise<string[] | null> => {
+  const made = await makeBambu(only);
+  usePrinting.setState({ exporting: true });
+  try {
+    return await saveMade(made);
+  } finally {
+    usePrinting.setState({ exporting: false });
+  }
+};
+
 /**
- * Build the Bambu Studio project from the exact geometry (in workers) and download it. Returns the names of the saved
- * files, or null when nothing was saved. `only`: one side of a design whose stamps and cutters are apart.
+ * Build the Bambu Studio project from the exact geometry (in workers): the one way, for saving it and for looking at its layers. Null, and
+ * said why, when it cannot be made. `only`: one side of a design whose stamps and cutters are apart.
  */
-export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
+export async function makeBambu(only?: PrintSide): Promise<Made | null> {
   const cat = usesVendors(docStore.project) ? (await loadVendorCatalog()) ?? (await loadCatalog()) : await loadCatalog();
   const snap = await currentSnapshot('Saving for printing');
   if (!snap) return null;
   const { project: p, results } = snap;
-  if (p.printing.apart) return exportApart(p, results, cat, only);
-  if (savesShapesOnly(p)) return exportGeometry(p, results, cat).then((f) => (f ? [f] : null));
+  if (p.printing.apart) return makeApart(p, results, cat, only);
+  if (savesShapesOnly(p)) return makeGeometry(p, results, cat);
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
     toast(didNotWork('Saving for printing', rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.'), 'error', 8000);
@@ -523,11 +527,13 @@ export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
       return null;
     }
     const file = safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality) : ''), '.3mf');
-    downloadBytes(r.bytes, file, 'model/3mf');
-    usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });
-    usePrintOrder.setState({ said: r.plates && r.turns ? { project: p, order: chosen, text: orderSaid({ plates: r.plates, turns: r.turns }) } : null });
-    toast(`Saved ${file} for Bambu Studio with ${plural(r.summary.objects, 'part')} on ${plural(r.summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');
-    return [file];
+    // The bytes are kept with the file only.
+    const { summary, issues, plates, turns, pieces } = r;
+    return { files: [{ file, bytes: r.bytes, ...(pieces && { pieces }) }], told: () => {
+      usePrinting.setState({ lastExport: { file, summary, issues } });
+      usePrintOrder.setState({ said: plates && turns ? { project: p, order: chosen, text: orderSaid({ plates, turns }) } : null });
+      toast(`Saved ${file} for Bambu Studio with ${plural(summary.objects, 'part')} on ${plural(summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');
+    } };
   } catch (e) {
     toast(didNotWork('Saving for printing', e), 'error', 8000);
     return null;

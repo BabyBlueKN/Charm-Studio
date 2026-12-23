@@ -7,7 +7,8 @@ import { fileInUse } from '@charm-studio/printopt';
 import { useOwned } from '../printing/ownedFilaments';
 import { EXPORT_QUALITIES, type ExportQuality } from '../printing/exportQuality';
 import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printOrder';
-import { arrangeAll, checkProject, exportBambu, exportReport, requiresGeometryOnly, runPrinting, savesHandles, savesShapesOnly, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
+import { arrangeAll, checkProject, exportBambu, makeBambu, exportReport, requiresGeometryOnly, runPrinting, savesHandles, savesShapesOnly, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
+import { saveMade, type Made } from '../printing/madeFiles';
 import type { Order } from '../split/plates';
 import { docStore, toast, useApp } from '../state/app';
 import { designName } from '../state/designs';
@@ -18,7 +19,8 @@ import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
 import { designColours, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, printWith, setSupportOfAll, supportOf } from './designChoices';
 import { Cards, ColourRow, Fact, Group, Pick } from './parts';
-import { Nothing, PrintPage } from './PrintTab';
+import { Nothing, PrintPage, type Sliced } from './PrintTab';
+import { shortSpool } from './words';
 import { useDesignPlates } from './useDesignPlates';
 
 /** Short enough for a card; the whole meaning is in the standard and in the older window. */
@@ -49,8 +51,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const file = fileInUse(project), strategy = project.printing.optimisation.strategy, support = supportOf(project);
   const sides = new Set(parts.map((n) => sideOf(project, n.id))).size > 1 && !joinedSet(project) && parts.some((n) => n.kind === 'cutter');
   const done = saved && saved.project === project && saved.quality === quality && saved.order === order ? saved.files : null;
-  const save = async (): Promise<void> => {
-    const files = await exportBambu();
+  const save = async (made: Made | null): Promise<void> => {
+    const files = made ? await saveMade(made) : await exportBambu();
     if (files) setSaved({ project: useApp.getState().project, quality, order, files });
   };
   const inTurn = order !== 'layers' && order !== 'plates';
@@ -65,9 +67,12 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
       toast(e instanceof Error ? e.message : String(e), 'warning');
     }
   };
+  const slotNames = new Map(project.printing.filaments.map((f) => [f.hex.toUpperCase(), shortSpool(f.name, f.colourName)]));
+  if (none) slotNames.set(none.hex.toUpperCase(), shortSpool(none.name, none.colourName));
+  const sliced: Sliced = shapes ? { none: 'Only the shapes are saved, without print settings. So there are no layers to show.' } : { subject: `design ${project.id}`, of: [project, quality, order], make: () => makeBambu(), printer: printer?.modelName ?? null, names: slotNames };
   return (
-    <PrintPage name={designName(project)} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
-      saving={{ wait, busy: exporting, save: () => void save(), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.` }}>
+    <PrintPage name={designName(project)} sliced={sliced} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
+      saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.` }}>
       {(issues.length > 0 || !shapes) && (
         <div className="print-problems" data-testid="print-problems">
           {!ask && issues.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} />)}

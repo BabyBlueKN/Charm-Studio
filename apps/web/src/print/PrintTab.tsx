@@ -3,15 +3,19 @@
  * choices on the right and one button that saves the file. It holds no work of its own: it shows the design or the split model as it is now,
  * and its choices are the ones of the older windows. See docs/design/PRINT_WORKSPACE.md.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { Download } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Download, Layers, Square } from 'lucide-react';
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useApp } from '../state/app';
 import { APP_TABS, useWorkspaceId } from '../state/uiMode';
 import { modelInView, useModel } from '../split/model';
 import { SpoolsPage } from '../split/Filaments';
 import { goToTab } from '../ui/AppTabs';
+import { Problem } from '../ui/Problem';
+import type { Made } from '../printing/madeFiles';
 import { DesignPrint } from './DesignPrint';
+import { forgetLayers, lookForSlicer, openLayers, sameOf, showLayers, stopLayers, timeWords, useLayers, gramWords, type LayersSource } from './layers';
+import { LayersFacts, LayersStage, type ColourBy } from './LayersPanel';
 import { PlatePicture, PlateStage } from './PlateStage';
 import type { PlatesShown } from './plates';
 import { SplitPrint } from './SplitPrint';
@@ -21,7 +25,7 @@ import './print.css';
 export function PrintTab({ inert }: { inert: boolean }) {
   const space = useWorkspaceId(), model = useModel(modelInView) && space === 'splitter', empty = useApp((s) => s.project.rootIds.length === 0);
   const catalog = usePrinting((s) => s.catalog), failed = usePrinting((s) => s.catalogError);
-  useEffect(() => { void loadCatalog(); }, []);
+  useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
   const name = APP_TABS.find((t) => t.id === space)!.label;
   return (
     <>
@@ -53,11 +57,26 @@ export interface Saving {
   wait: string | null;
   busy: boolean;
   said: string | null;
-  save: () => void;
+  /** `made`: the very file whose layers are shown, when there is one; else it is made now. */
+  save: (made: Made | null) => void;
 }
+/** What the layers would be of; or `none`: why this has no layers, in words. */
+export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string> }) | { none: string };
 /** The three columns. `stage`: what is said over the plate, such as that it is being worked out. */
-export function PrintPage({ name, shown, stage, saving, children }: { name: string; shown: PlatesShown | null; stage: string | null; saving: Saving; children: ReactNode }) {
+export function PrintPage({ name, shown, stage, saving, sliced, children }: { name: string; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; children: ReactNode }) {
+  const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind');
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
+  const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
+  // What it works on is no longer what is printed: the answer would be of no use.
+  useEffect(() => { if (stale) stopLayers(); }, [stale]);
+  // Old layers are kept only while the page is open, and those of another design not at all: a large print takes much memory.
+  const wasFresh = useRef(fresh), other = sliced.none === undefined && [run, kept].some((l) => l && l.subject !== sliced.subject);
+  useEffect(() => { wasFresh.current = fresh; }, [fresh]);
+  useEffect(() => () => { if (useLayers.getState().kept && !wasFresh.current) forgetLayers(); }, []);
+  useEffect(() => { if (other) forgetLayers(); }, [other]);
+  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side })) }); };
+  const canShow = there === true && sliced.none === undefined, { busy } = saving;
+  const saved = saving.said ?? (fresh ? null : saving.wait), said = saved ?? (fresh ? 'This file is the one whose layers you see. That is worked out, not printed: look at it all before you print.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print: this page does not slice.');
   return (
     <>
       <aside className="print-plates" aria-label="Plates">
@@ -68,21 +87,49 @@ export function PrintPage({ name, shown, stage, saving, children }: { name: stri
             <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={p === plate ? 'on' : ''} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => setKey(p.key)}>
               <PlatePicture shown={shown} plate={p} />
               <strong>{p.name}</strong><span>{plateWords(p.parts.length, p.filaments)}</span>
+              {fresh && kept.plates.has(p.key) && <span>{timeWords(kept.plates.get(p.key)!.seconds)}, {gramWords(kept.plates.get(p.key)!.grams)}</span>}
             </button>
           ))}
         </div>
       </aside>
       <div className="print-stage">
-        {shown && plate && <PlateStage shown={shown} plate={plate} />}
-        <p className="print-note" role="status" data-testid="print-stage-note" hidden={!stage}>{stage}</p>
+        {layers && shown && plate ? <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} /> : shown && plate && <PlateStage shown={shown} plate={plate} />}
+        <p className="print-note" role="status" data-testid="print-stage-note" hidden={!stage && !(looking && (!fresh || !layers))}>{looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage}</p>
       </div>
       <aside className="print-side" aria-label="How to print it">
-        <div className="print-choices">{children}</div>
+        {kept && (
+          <div className="segmented print-sides" role="radiogroup" aria-label="What to look at" data-testid="print-views">
+            {[false, true].map((l) => <button key={String(l)} type="button" role="radio" aria-checked={looking === l} tabIndex={looking === l ? 0 : -1} className={looking === l ? 'on' : ''} data-testid={l ? 'view-layers' : 'view-choices'} onClick={() => openLayers(l)}>{l ? 'Layers' : 'Choices'}</button>)}
+          </div>
+        )}
+        <div className="print-choices" hidden={looking}>{children}</div>
+        {looking && <div className="print-choices" data-testid="layers-side" data-old={!fresh}>{layers && sliced.none === undefined ? <LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={setBy} names={sliced.names} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
         <div className="print-foot">
-          <p role="status" data-testid="print-said">{saving.said ?? saving.wait ?? 'Look it over in Bambu Studio before you print: this page does not slice.'}</p>
-          <button type="button" className="btn btn-primary" disabled={!!saving.wait || saving.busy} data-testid="print-save" onClick={saving.save}><Download aria-hidden /> {saving.busy ? 'Saving…' : 'Save for Bambu Studio'}</button>
+          {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
+          {there === false && <p data-testid="layers-elsewhere">To see the layers, open Charm Studio on the computer that has Bambu Studio.</p>}
+          {there && sliced.none && <p data-testid="layers-none">{sliced.none}</p>}
+          {run && <Progress />}
+          <p role="status" data-testid="print-said">{said}</p>
+          {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}
+          <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy} data-testid="print-save" onClick={() => saving.save(fresh ? kept.made : null)}><Download aria-hidden /> {busy && !run ? 'Saving…' : 'Save for Bambu Studio'}</button>
         </div>
       </aside>
     </>
+  );
+}
+
+/** How far it is, for how long, and a way to stop it. */
+function Progress() {
+  const run = useLayers((s) => s.run), [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (!run) return null;
+  const s = Math.max(0, Math.floor((now - run.since) / 1000));
+  return (
+    <div className="layers-run" data-testid="layers-run">
+      <p role="status" data-testid="layers-says">{run.says}</p>
+      <progress aria-label="Working out the layers" {...(run.all > 0 && run.ready > 0 && { value: run.ready, max: run.all })} />
+      <p aria-hidden>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`} so far. {s >= 20 ? 'Several plates or colours take a few minutes. ' : ''}You can go on meanwhile; a change stops it.</p>
+      <button type="button" className="btn" data-testid="layers-stop" onClick={stopLayers}><Square aria-hidden /> Stop</button>
+    </div>
   );
 }

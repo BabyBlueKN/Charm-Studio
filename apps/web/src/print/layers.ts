@@ -1,0 +1,110 @@
+/**
+ * "Show the layers" (W-65, slice 3): makes the file that "Save for Bambu Studio" would save, has it sliced on the owner's computer and keeps
+ * what each plate prints, with that file, until something changes. One at a time, for the page as a whole: it goes on while another tab is open.
+ */
+import { create } from 'zustand';
+import type { PrintSide } from '@charm-studio/document';
+import type { Made } from '../printing/madeFiles';
+import { slicerThere, sliceProject, type SliceProblem, type SliceState, type SliceTools } from '../printing/sliceClient';
+import type { ShownPlate, Thrown } from '../printing/shownLayers';
+
+/** What the layers would be of, now. */
+export interface LayersSource {
+  /** The design or the model. */
+  subject: string;
+  /** Everything the file depends on. As long as each is the same, the layers are those of this file. */
+  of: readonly unknown[];
+  /** The file, as it is saved. Null, and said why, when it cannot be made. */
+  make: () => Promise<Made | null>;
+  /** The plates on the page, and where each is in the files. */
+  plates: readonly { key: string; plate: number; side?: PrintSide | undefined }[];
+}
+export interface LayersRun { subject: string; of: readonly unknown[]; /** What it is busy with. */ says: string; /** Plates that are done, of all; 0 of 0 while that is not known. */ ready: number; all: number; since: number; stop: AbortController }
+export interface LayersKept { subject: string; of: readonly unknown[]; made: Made; plates: ReadonlyMap<string, ShownPlate> }
+interface LayersState {
+  /** Whether this is the owner, with Bambu Studio on that computer. Null: not known yet. */
+  there: boolean | null;
+  run: LayersRun | null;
+  kept: LayersKept | null;
+  /** Why there are no layers, in words. */
+  problem: string | null;
+  /** The layers are looked at, not the choices. */
+  open: boolean;
+}
+const NOTHING: Pick<LayersState, 'run' | 'kept' | 'problem' | 'open'> = { run: null, kept: null, problem: null, open: false };
+export const useLayers = create<LayersState>(() => ({ there: null, ...NOTHING }));
+export const sameOf = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** Asked again whenever the page is opened: Bambu Studio may have come or gone. */
+export async function lookForSlicer(): Promise<void> {
+  useLayers.setState({ there: await slicerThere() });
+}
+export const openLayers = (open: boolean): void => useLayers.setState({ open });
+export function stopLayers(): void {
+  const { run } = useLayers.getState();
+  run?.stop.abort();
+  if (run) useLayers.setState({ run: null });
+}
+/** Another design or model: what is kept is of no use, and large. */
+export function forgetLayers(): void {
+  stopLayers();
+  useLayers.setState(NOTHING);
+}
+
+export const PROBLEM_WORDS: Readonly<Record<SliceProblem, string>> = {
+  busy: 'Another print is being worked out on that computer. Try again in a minute.',
+  'too-big': 'This print is too large to look at here. Save it and look at its layers in Bambu Studio.',
+  'too-long': 'This took longer than ten minutes, so it was stopped. Save it and look at its layers in Bambu Studio.',
+  'too-much': 'This print has more lines or layers than can be shown here. Save it and look at them in Bambu Studio.',
+  'not-a-project': 'Something in this print cannot be worked out in the background. Save it and look at its layers in Bambu Studio.',
+  'starts-programs': 'The settings of this print start other programs, so it is not worked out in the background. Save it and look at its layers in Bambu Studio.',
+  'not-sliced': 'Bambu Studio could not work out the layers. Save it and open it there: it says why.',
+  failed: 'The layers could not be fetched from the computer with Bambu Studio. Try again.',
+};
+/** What is said meanwhile. `ready` of `all` plates are done. */
+export function progressWords(s: SliceState, all: number): string {
+  if (s.state === 'reading') return 'Getting the layers…';
+  if (s.state !== 'slicing') return 'Waiting for Bambu Studio…';
+  return !s.of ? 'Bambu Studio is opening it…' : all > 1 ? `Bambu Studio is working out the layers: ${s.ready} of ${all} plates done` : 'Bambu Studio is working out the layers…';
+}
+
+/** `tools`: only for tests. */
+export async function showLayers(source: LayersSource, tools: SliceTools = {}): Promise<void> {
+  if (useLayers.getState().run) return;
+  const run: LayersRun = { subject: source.subject, of: source.of, says: 'Making the file…', ready: 0, all: 0, since: Date.now(), stop: new AbortController() }, mine = (): boolean => useLayers.getState().run?.stop === run.stop;
+  const tell = (more: Partial<LayersRun>): void => useLayers.setState((s) => (s.run?.stop === run.stop ? { run: { ...s.run, ...more } } : s));
+  const end = (more: Partial<LayersState>): void => { if (mine()) useLayers.setState({ run: null, ...more }); };
+  useLayers.setState({ run, problem: null });
+  try {
+    const made = await source.make();
+    if (!made || !mine()) return end({});
+    const plates = new Map<string, ShownPlate>(), full = source.plates.length;
+    let before = 0;
+    for (const f of made.files) {
+      const here = source.plates.filter((p) => p.side === undefined || p.side === f.side);
+      const last = await sliceProject(f.bytes as Uint8Array<ArrayBuffer>, (s) => {
+        const all = Math.max(full, 'of' in s ? before + s.of : 0);
+        tell({ says: progressWords('ready' in s ? { ...s, ready: before + s.ready } : s, all), all: 'of' in s && s.of ? all : 0, ready: 'ready' in s ? before + s.ready : 0 });
+      }, run.stop.signal, { ...tools, ...(f.pieces && { pieces: f.pieces }) });
+      if (last.state !== 'done') return end(last.state === 'not-there' ? { there: false } : last.state === 'failed' ? { problem: PROBLEM_WORDS[last.why] } : {});
+      for (const { plate, sliced } of last.plates) { const p = here.find((q) => q.plate === plate); if (p) plates.set(p.key, sliced); }
+      before += last.plates.length;
+    }
+    if (!plates.size) return end({ problem: PROBLEM_WORDS['not-sliced'] });
+    end({ kept: { subject: source.subject, of: source.of, made, plates }, open: true });
+  } catch {
+    end({ problem: PROBLEM_WORDS.failed });
+  }
+}
+
+/* ------------------------------------------------------------------ in words */
+
+/** "12 h 9 min". */
+export function timeWords(seconds: number): string {
+  const min = Math.max(1, Math.round(seconds / 60)), h = Math.floor(min / 60);
+  return h ? `${h} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`;
+}
+export const gramWords = (g: number): string => `${g >= 9.95 || g < 0.05 ? Math.round(g) : g.toFixed(1)} g`;
+const THROWN: readonly [keyof Thrown, string][] = [['flushed', 'flushed at filament changes'], ['tower', 'tower for the changes'], ['piece', 'purge piece'], ['support', 'support'], ['brim', 'brim']];
+/** What ends in the bin, the most first. What is less than a twentieth of a gram is not worth a line. */
+export const thrownList = (t: Thrown): { grams: number; what: string }[] => THROWN.map(([k, what]) => ({ grams: t[k], what })).filter((l) => l.grams >= 0.05).sort((a, b) => b.grams - a.grams);
