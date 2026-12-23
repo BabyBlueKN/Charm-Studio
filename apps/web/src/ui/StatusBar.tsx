@@ -10,6 +10,7 @@ import { modelInView, useModel } from '../split/model';
 import { useAppTab } from '../state/uiMode';
 import { shownStep, toStored, useLengths } from '../state/units';
 import { problemWords } from './FlowBar';
+import { SnapSettings } from './SnapSettings';
 import { piecesBounds } from '../state/design';
 import { activeStamp, livePieces, setPrefs, useWorkspace } from '../state/workspace';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
@@ -119,6 +120,7 @@ function FullStatus() {
             <option key={v} value={v}>{L.len(v)}</option>
           ))}
         </select>
+        {view !== '2d' && <SnapSettings where="3d" />}
       </span>
       <span className="sb-item">
         <label className="check" title={PLACE_MODES.find((m) => m.id === placeMode)!.hint + '. Hold Alt while dropping to ignore the grid.'}>
