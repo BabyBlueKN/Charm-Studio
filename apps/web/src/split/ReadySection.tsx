@@ -51,12 +51,12 @@ export function ReadySection() {
     <Section kind="shape" icon={WandSparkles} title="Get your model ready" id="model-ready">
       {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. What is done here is for the whole model: undo the cuts first.</p>
         : r.failed ? <p className="hint" data-testid="ready-failed">The model could not be looked over. You can split it without this step.</p>
-        : !look ? !busy && <p className="hint" role="status" data-testid="ready-looking"><span className="spinner" aria-hidden="true" /> Looking at what this model needs…</p>
-        : !look.sound && !look.mendable ? <p className="hint" data-testid="ready-cannot">This model could not be repaired here.</p>
-        : todo.length > 0 ? (
+        : look && !look.sound && !look.mendable ? <p className="hint" data-testid="ready-cannot">This model could not be repaired here.</p>
+        : !look || todo.length > 0 ? (
           <>
             <button type="button" className="btn btn-primary btn-main" disabled={!!busy} data-testid="ready-all" onClick={() => void readyAll()}><WandSparkles aria-hidden /> Do it all for me</button>
             <p className="hint">Does only what this model needs, and checks it again. One undo takes all of it back.</p>
+            {!look && !busy && <p className="hint" role="status" data-testid="ready-looking"><span className="spinner" aria-hidden="true" /> Looking at what this model needs…</p>}
           </>
         ) : !done.length && <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> This model needs nothing. You can split it.</p>}
       {report && (

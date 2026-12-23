@@ -10,6 +10,8 @@ interface ReadyState { of: ModelPart | null; look: Found | null; failed: boolean
 export const useReady = create<ReadyState>(() => ({ of: null, look: null, failed: false, was: false }));
 /** Undo brings the same model back: it is not looked over twice. */
 const known = new WeakMap<ModelPart, Found>();
+/** The look that is on its way. */
+let coming: { of: ModelPart; look: Promise<Found | null> } | null = null;
 
 const wholeOf = (s: ModelState): ModelPart | null => (s.phase === 'open' && s.health && !s.busy && uncut(s) ? s.now.parts[0]! : null);
 /** The look at the model as it is now; null while it is looked over, or once it is cut. */
@@ -20,7 +22,7 @@ useModel.subscribe((s, p) => {
   if (of && useReady.getState().of !== of) {
     const look = known.get(of) ?? null;
     useReady.setState({ of, look, failed: false });
-    if (!look) lookModel(of.key).then((l) => {
+    if (!look) (coming = { of, look: lookModel(of.key) }).look.then((l) => {
       if (l) known.set(of, l);
       if (useReady.getState().of === of) useReady.setState(l ? { look: l } : { of: null });
     }, () => { if (useReady.getState().of === of) useReady.setState({ failed: true }); });
@@ -44,8 +46,10 @@ export const showBefore = (was: boolean): void => {
 
 /** Does all the model needs, as one step. */
 export async function readyAll(): Promise<void> {
-  const s = useModel.getState(), look = lookNow(s, useReady.getState());
-  if (look) await readyModel(readyToDo(look, s.now.cuts), true);
+  const s = useModel.getState(), of = wholeOf(s), look = of && known.get(of);
+  if (!of) return;
+  // Pressed before the look is done: the same look is waited for, so that it does the same as when it is pressed later.
+  await readyModel(look ? readyToDo(look, s.now.cuts) : (coming?.of === of ? coming.look : lookModel(of.key)).then((l) => { if (!l) throw new Error('The model could not be looked over, so nothing was changed.'); return readyToDo(l, s.now.cuts); }), true);
 }
 /** Does the job of one button, as one step. */
 export async function readyOne(id: ReadyButton): Promise<void> {

@@ -1,4 +1,5 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter, on models made here. SHOTS=<folder> saves pictures. */
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { sphere } from '../../../packages/mesh/test/shapes';
@@ -139,4 +140,29 @@ test('each button does its own job, as one step', async ({ page }) => {
   }
   await page.getByTestId('undo').click();
   await expect(report).toHaveCount(0);
+});
+
+test('pressed as soon as the model is there, it does just what it does later', async ({ page }) => {
+  await start(page, 'light');
+  const report = page.getByTestId('ready-report'), busy = page.getByTestId('model-busy'), said: string[] = [], files: Buffer[] = [];
+  for (const wait of [false, true]) {
+    await page.getByTestId('model-input').setInputFiles({ name: 'bad ball.obj', mimeType: 'application/octet-stream', buffer: badBall(100) });
+    if (wait) {
+      await expect(page.getByTestId('ready-smooth')).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(3000);
+      await page.getByTestId('ready-all').click();
+    } else {
+      // In the very moment it can be pressed, long before the look is done.
+      await page.evaluate(() => new Promise<void>((go) => { const at = (): void => { const b = document.querySelector<HTMLButtonElement>('[data-testid="ready-all"]:not(:disabled)'); if (b) { b.click(); go(); } else requestAnimationFrame(at); }; at(); }));
+      await expect(busy).toContainText('Looking at what this model needs');
+    }
+    await expect(report).toContainText('1 colour line made even', { timeout: 90_000 });
+    await expect(busy).toHaveCount(0);
+    said.push((await report.textContent())!);
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+    files.push(readFileSync((await file.path())!));
+    await page.getByTestId('model-close').click();
+  }
+  expect(said[1]).toBe(said[0]);
+  expect(files[1]!.equals(files[0]!)).toBe(true);
 });

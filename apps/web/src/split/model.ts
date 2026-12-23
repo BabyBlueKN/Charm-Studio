@@ -1338,16 +1338,23 @@ export const uncut = (s: { now: { parts: ModelPart[]; cuts: CutStep[] } }): bool
 /** What the whole model needs before it is cut (CX-62). Null when the look at it was stopped. */
 export const lookModel = (key: string): Promise<Found | null> => ask((a) => a.readyLook(key, readySizes()));
 /** Makes the whole model ready before any cut (CX-62): these jobs, each only where it is needed. One step to undo. `all`: by the button for all of it. */
-export async function readyModel(asks: readonly ReadyJob[], all: boolean): Promise<void> {
+export async function readyModel(asks: readonly ReadyJob[] | Promise<readonly ReadyJob[]>, all: boolean): Promise<void> {
   const s = get(), me = session, key = s.now.parts[0]?.key;
-  // Once only, or the surface would move further than it may.
-  const jobs = asks.filter((j) => j !== 'simplify' || !simplified(s.now.cuts));
-  if (!key || s.busy || !uncut(s) || !jobs.length) return;
+  if (!key || s.busy || !uncut(s)) return;
   cutting = me;
   asked++; // a preview still on its way is not taken
   const mine = (stopping = {});
-  set({ ...IDLE, busy: 'Getting the model ready…', stoppable: true, problem: null });
+  set({ ...IDLE, busy: asks instanceof Promise ? 'Looking at what this model needs…' : 'Getting the model ready…', stoppable: true, problem: null });
   try {
+    // What it needs is found after it has opened. Asked for sooner, this waits for all of it: else the same model came out in one way or in
+    // another, by how soon the button was pressed (as CX-63).
+    const found = await Promise.race([asks, new Promise<null>((go) => { endTry = () => go(null); })]);
+    if (me !== session) return;
+    if (!found || stopping !== mine) throw new Stopped();
+    // Once only, or the surface would move further than it may.
+    const jobs = found.filter((j) => j !== 'simplify' || !simplified(s.now.cuts));
+    if (!jobs.length) throw new Unchanged('This model needs nothing. You can split it.');
+    set({ busy: 'Getting the model ready…' });
     await make({ part: key, ready: { jobs, sizes: readySizes(), ...(all && { all }), from: s.now.parts[0]!.shape.indices.length / 3 } }, 0);
     if (me === session) done(key);
   } catch (e) {
@@ -1356,12 +1363,12 @@ export async function readyModel(asks: readonly ReadyJob[], all: boolean): Promi
       if (e instanceof Unchanged) {
         set({ busy: null });
         toast(e.message, 'info', 8000);
-      }
-      else if (e instanceof Stopped || (stopping !== mine && !fatal(e))) set({ busy: null });
+      } else if (e instanceof Stopped || (stopping !== mine && !fatal(e))) set({ busy: null });
       else fail(e);
     }
   } finally {
     if (stopping === mine) stopping = null;
+    endTry = null;
     if (me === session) set({ stoppable: false });
     if (cutting === me) cutting = -1;
   }
