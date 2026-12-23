@@ -23,6 +23,8 @@ const PROBLEMS: ReadonlySet<unknown> = new Set<SliceProblem>(['busy', 'too-big',
 const problem = (w: unknown): SliceProblem => (PROBLEMS.has(w) ? w as SliceProblem : 'failed');
 /** How often it is asked how far it is, and how long one plate may take to be fetched and read (ms). */
 const PAUSE_MS = 700, READ_MS = 300_000;
+/** The largest project the server takes. Asked here first, as a connection that is cut off says nothing. */
+export const MOST_PROJECT = 64 * 2 ** 20;
 const HEADERS = { 'X-Charm-Slicer': '1' };
 type Fetch = typeof fetch;
 
@@ -56,6 +58,7 @@ export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: S
   let job = '';
   try {
     if (signal.aborted) return end({ state: 'stopped' });
+    if (project.length > MOST_PROJECT) return end({ state: 'failed', why: 'too-big' });
     if (!(await slicerThere(get))) return end(signal.aborted ? { state: 'stopped' } : { state: 'not-there' });
     tell({ state: 'waiting' });
     // Not stopped halfway: its number is needed to stop it there too.

@@ -337,6 +337,8 @@ describe('one program at a time, for a short time', () => {
     const a = await job(), b = await job();
     await vi.waitFor(() => expect(existsSync(join(root, 'beat'))).toBe(true), { timeout: 20_000 });
     expect([(await send()).code, (await state(a)).state, (await state(b)).state]).toEqual([429, 'slicing', 'waiting']);
+    // Also a large one hears that, and not only that the connection broke.
+    expect(await send(Buffer.alloc(20 * 2 ** 20))).toMatchObject({ code: 429, body: '{"error":"busy"}' });
     // The plates that are ready are counted, but not given before the end.
     await vi.waitFor(async () => expect((await state(a)).plates).toEqual([{ plate: 1, bytes: 5 }]), { timeout: 5000 });
     expect((await get(`/${a}/1`)).code).toBe(404);

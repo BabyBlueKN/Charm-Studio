@@ -312,13 +312,20 @@ export function slicerRequests(owner: Owner, parts: SlicerParts): SlicerRequests
     return Buffer.concat(pieces);
   };
 
+  /** Lets a project go by that is not taken now: cut off halfway, the browser of the owner would say only that the connection broke. Nothing of it is kept. */
+  const past = (req: IncomingMessage) => new Promise<void>((done) => {
+    let size = 0;
+    req.on('data', (piece: Buffer) => { if ((size += piece.length) > limits.file) { req.pause(); done(); } }).once('end', done).once('close', done).once('error', () => done());
+    if (req.complete || req.destroyed) done();
+  });
+
   const work = async (req: IncomingMessage, path: string): Promise<[code: number, said: object] | { file: string; bytes: number }> => {
     who.check(req);
     const [id, what, ...more] = path.split('/').slice(2);
     if (req.method === 'POST' && path === SLICER_PATH) {
       if (req.headers['content-type'] !== 'model/3mf' || req.headers['content-encoding']) throw new Refused(415, 'not-allowed');
       if (Number(req.headers['content-length'] ?? 0) > limits.file) throw new Refused(413, 'too-big');
-      return [202, { job: await slicer.add(() => body(req)) }];
+      return [202, { job: await slicer.add(() => body(req)).catch(async (e: unknown) => { if (e instanceof Refused && e.code !== 413) await past(req); throw e; }) }];
     }
     if (req.method === 'POST' && what === 'stop' && !more.length) return [200, await slicer.stop(id!)];
     if (req.method !== 'GET' && req.method !== 'POST') throw new Refused(405, 'not-allowed');

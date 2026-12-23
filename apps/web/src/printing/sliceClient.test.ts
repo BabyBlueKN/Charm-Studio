@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import { readPlate } from './readPlate';
-import { sliceProject, slicerThere, SLICER_AT, type SliceState } from './sliceClient';
+import { MOST_PROJECT, sliceProject, slicerThere, SLICER_AT, type SliceState } from './sliceClient';
 
 const JOB = 'a'.repeat(32), PROJECT = new Uint8Array([1, 2, 3]);
 /** A small plate, written the way Bambu Studio writes. */
@@ -43,6 +43,9 @@ describe('sliceProject', () => {
     const { told, asked } = await run([], { there: false });
     expect([told, asked]).toEqual([['not-there'], ['GET /__charm_status']]);
     expect((await run([], { post: json({ error: 'no-slicer' }, 503) })).last).toEqual({ state: 'not-there' });
+    const large = server([]);
+    expect(await sliceProject(new Uint8Array(MOST_PROJECT + 1), () => undefined, new AbortController().signal, { fetch: large.fetch })).toEqual({ state: 'failed', why: 'too-big' });
+    expect(large.asked).toEqual([]);
     expect(await slicerThere(() => Promise.reject(new Error('offline')))).toBe(false);
   });
 
