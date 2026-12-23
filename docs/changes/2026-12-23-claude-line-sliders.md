@@ -18,7 +18,8 @@
 - Before, on the sample line drawing at 65 mm: 0.3 thicker and 0.3 thinner again left the lines at 0.73 mm in place of 0.80 mm, with 39 mm² of the picture different.
 - Now, on two versions of that drawing, a photographed picture and two ready-made hearts: there and back gives the same points every time. No piece and no hole is lost at the thinnest and the thickest setting, at 50 and 100 % smooth, or with both together.
 - The usual line of the drawing goes from 0.80 mm to 1.09 mm when 1.1 mm is asked for, and to 0.55 mm at the thinnest.
-- One step of a drag, from the move to the new lines on screen, in Chrome on a computer busy with other work: line thickness 55 to 90 ms after the first step. Smooth lines takes longer, 130 to 370 ms in the same runs.
-- The first look at the lines of a detailed picture took 5 to 6 seconds on the busy computer. The sliders say "Measuring…" until then.
+- One step of a drag, from the move to the new lines on screen, in Chrome on a computer that also did other work: 38 to 67 ms. The first step of a drag takes 120 to 220 ms.
+- The first look at the lines of a detailed picture took 5 to 11 seconds on that computer, and the sliders say "Measuring…" until then. After letting go the 3D stamp followed in 2 to 8 seconds.
 - New tests: `lines.test.ts`, `lineMarks.test.ts`, and in the browser `viewport-edit.spec.ts` (dragging, undo, arrow keys, hollow).
+- On a rough photographed picture Smooth lines does little where the lines are already about as thin as they may be.
 - Not tested: a print, a real finger on a touch screen, Firefox and Safari. In very small insides, such as buttons of 2 mm, thicker lines get slightly uneven edges.
