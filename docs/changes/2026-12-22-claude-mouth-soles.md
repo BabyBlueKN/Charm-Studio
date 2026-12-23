@@ -16,4 +16,13 @@
 
 ### 2026-12-22 - An open mouth and a strip under a tail, Windows, Node and Chrome
 
-UNIT
+- `packages/mesh/test/inlayWay.test.ts` (4, new), on a made-up head with a lip in front of its mouth and four teeth: cut along the way it comes out it is one part with all its teeth, both parts are sound, and pulled out by 0 to 30 mm the exact solids share less than 0.01 mm³; the lip keeps all its skin. Before, the same mouth was "held". Two mouths that no straight way lets out are refused. An eye and an open mouth with nothing in front of it are the same with and without the new check, to the last corner.
+- `packages/mesh/test/placedPeg.test.ts` (8, new): a sole with a leg behind its heel, a pad with one post and with two, a strip under a curved tail, a sole with a small hook that is given up and with a large one that is not. `inlayOwn.test.ts` (2, new): a plug that came out through the toes of a foot, a claw left standing.
+- `apps/web/src/split/worker.mouth.test.ts` (2, new), by the app's own worker code: mouth, strip and eye split off with cleanup 4 and 6 give the same points and triangles as the version before (six numbers, made with that version), and with cleanup 8 the mouth gets a seat and the strip two pegs; the check before printing finds nothing in the way of either.
+- The new tests were run against the version before: 14 of them fail there, and the one that compares with it passes.
+- All unit tests of `packages/mesh`, `packages/defaults` and `apps/web/src/split`: 646 passed, 3 skipped. Typecheck and lint of the changed files: clean.
+- Chrome, `model-split` and `clean-split`: 56 of 56.
+- A real figure in one colour, in Chrome: 13 parts as before, now all but the end of the tail with a connector. The mouth is 39 × 23 × 25 mm with all four teeth, on a flat back of 333 mm², and needs about 0.03 cm³ of support by the app's estimate. The strip under the tail is 37 × 112 × 31 mm and has two pegs 6 mm wide, 39 mm apart. "Check before printing" finds nothing, with loose pegs on and off; before, it named the mouth and the strip.
+- A turtle, in Chrome: 11 parts, the same sizes, seats and support as before; the check finds nothing.
+- The steps of the real figure in one colour, cut again with cleanup 6 by both versions: the same to the last bit, 11 of 11.
+- Not tested: slicing, printing, and how the parts fit.
