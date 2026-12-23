@@ -485,3 +485,15 @@ it('keeps a new split with cleanup 6, and reads one kept with 4 or 5 back with i
   expect(cleanAsk(read(tries[0]!)!.cuts[0] as ObjectStep)?.plug).toEqual(plug);
   for (const bad of [{ cleanup: 5 }, { plug: { share: 0.3, deepMm: 2 } }, { plug: { share: 0.6, deepMm: 9 } }, { plug: { share: '1' } }, { plug: null }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
 });
+
+// The body in one piece (2026-12-22): a claw comes off level, above a shelf of the foot, and is cut the same way when the split is opened again.
+it('keeps the way and the height at which a claw is cut, and reads back no other kind of them', () => {
+  const stand = { way: [0.6, -0.8, 0] as [number, number, number], at: -4.25 }, tries = planTries('0', 'BQo=', 'auto', 0.15, undefined, stand), r = { version: 1, tallMm: 100, turns: 0, names: {} };
+  expect(tries.map((t) => t.stand)).toEqual([stand, undefined, undefined]);
+  expect(planTries('0', 'BQo=', 'peg', 0.15, undefined, stand).some((t) => t.stand)).toBe(false);
+  const read = (c: object) => readRecipe(JSON.parse(JSON.stringify({ ...r, cuts: [c] })));
+  expect(cleanAsk(read(tries[0]!)!.cuts[0] as ObjectStep)?.stand).toEqual(stand);
+  // Without one, a step says nothing about it: as splits kept before.
+  expect('stand' in cleanAsk(read(tries[1]!)!.cuts[0] as ObjectStep)!).toBe(false);
+  for (const bad of [{ stand: null }, { stand: { way: [0, 0, 1], at: 0 } }, { stand: { way: [1, 1, 0], at: 0 } }, { stand: { way: [1, 0], at: 0 } }, { stand: { way: [1, 0, 0] } }, { stand: { way: [1, 0, 0], at: '1' } }, { cleanup: 5 }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
+});
