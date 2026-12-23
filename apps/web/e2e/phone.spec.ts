@@ -273,6 +273,11 @@ for (const [what, css] of [['twice as large', 'html { font-size: 200% !important
     const cut = () => page.getByTestId('phone').evaluate((phone) => [...phone.querySelectorAll<HTMLElement>('button, summary, .check, li')].filter((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2) && !e.closest('h1')).map((e) => `${e.textContent}: ${e.scrollWidth}/${e.clientWidth} ${e.scrollHeight}/${e.clientHeight}`));
     const fine = async (at: string) => { expect(await unusable(page), at).toEqual([]); expect(await cut(), at).toEqual([]); };
     await fine('cookie');
+    // The title stays beside the menu, and no step is broken inside a word.
+    const beside = await page.getByTestId('phone').evaluate((p) => { const r = document.createRange(); r.selectNodeContents(p.querySelector('h1')!); return p.querySelector('header > button:last-of-type')!.getBoundingClientRect().left - r.getBoundingClientRect().right; });
+    expect(beside).toBeGreaterThanOrEqual(0);
+    const lines = await page.locator('.phone-steps li').evaluateAll((all) => all.map((li) => { const r = document.createRange(); r.selectNodeContents(li); return [li.textContent!, r.getBoundingClientRect().height / parseFloat(getComputedStyle(li).lineHeight)] as const; }));
+    expect(lines.filter(([words, high]) => high > words.trim().split(' ').length + 0.3)).toEqual([]);
     await button(page, 'Use a picture').tap();
     await fine('picture');
     await page.getByTestId('phone-picture').setInputFiles(goat);
