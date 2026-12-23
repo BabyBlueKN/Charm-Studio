@@ -72,14 +72,24 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
     named.add(i).add(j);
   }
   // A small area alone in the middle of the front of the upper half, below the eyes, is the mouth.
-  const whole = facts.reduce((n, f) => n + f.area, 0), wide = Math.max(...facts.map((f) => Math.abs(f.x))) || 1;
+  let skin = 0;
+  for (let t = 0; t < mesh.indices.length / 3; t++) skin += triangleArea(mesh.positions, mesh.indices, t);
+  const most = Math.max(0.08 * facts.reduce((n, f) => n + f.area, 0), 0.03 * skin), wide = Math.max(...facts.map((f) => Math.abs(f.x))) || 1;
   const eyeZ = areas.flatMap((a, i) => (a.name?.endsWith(' eye') ? [facts[i]!.mid[2]] : []));
   let mouth = -1;
   facts.forEach((f, i) => {
-    if (named.has(i) || !f.front || f.mid[2] < zLo + tall / 2 || Math.abs(f.x) > 0.15 * wide || f.area > 0.08 * whole) return;
+    if (named.has(i) || !f.front || f.mid[2] < zLo + tall / 2 || Math.abs(f.x) > 0.15 * wide || f.area > most) return;
     if (eyeZ.length && f.mid[2] > Math.min(...eyeZ)) return;
     if (mouth < 0 || f.area > facts[mouth]!.area) mouth = i;
   });
   if (mouth >= 0) { areas[mouth]!.name = 'Mouth'; named.add(mouth); }
+  // On a figure whose body stays in one piece: a large one in the middle of the front, below the middle, is the belly, and what it goes on as under the body its underside.
+  const belly = facts.findIndex((f, i) => !named.has(i) && areas[i]!.own && f.front && f.area > 0.03 * skin && f.mid[2] < zLo + 0.6 * tall && Math.abs(f.x) < 0.1 * tall);
+  if (belly >= 0) {
+    areas[belly]!.name = 'Belly';
+    named.add(belly);
+    const under = areas.findIndex((a, i) => !named.has(i) && a.whole !== undefined && a.whole === areas[belly]!.whole);
+    if (under >= 0) { areas[under]!.name = 'Underside'; named.add(under); }
+  }
   areas.forEach((a, i) => { if (!named.has(i)) a.name = `Area ${++k}`; });
 }

@@ -2051,6 +2051,8 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
+  if (i.why === 'same') return `Stays on: it has the colour of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
+  if (i.stand && i.chosen) return `A part of its own: only its front comes off, above a thin shelf of the foot that holds it from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
   if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
@@ -2336,7 +2338,7 @@ export async function cutPlan(most?: number): Promise<void> {
           continue;
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
-        const tries = planTries(at, item.object, item.connector, gapMm, plan.plug);
+        const tries = planTries(at, item.object, item.connector, gapMm, plan.plug, item.stand);
         let last: unknown = null, cut = false;
         for (const step of tries) {
           try {

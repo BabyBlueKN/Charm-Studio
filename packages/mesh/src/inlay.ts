@@ -20,6 +20,7 @@ import { concat, prepare, read, type Local } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut } from './gates';
 import type { ObjectCut } from './object';
+import { scoredAt, type Stand } from './oneBody';
 import { neighboursOf } from './regions';
 import { connect, triangleArea, volume } from './topology';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -126,9 +127,10 @@ function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): V
 /**
  * Cuts what is chosen out as a plug (see the top of this file). Throws when it is no thing that lies in the surface (it faces every
  * way, or stands out too far), when the body has no room behind it, or when a part would fail its checks: then nothing is cut.
- * `chosen`: 1 for each triangle of `mesh` that the plug is to have.
+ * `chosen`: 1 for each triangle of `mesh` that the plug is to have. `way`: the way it comes out, for a thing that stands out as a claw
+ * does; without it, the way its skin faces, and it has to lie in the surface.
  */
-export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null): InlayCut {
+export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, way?: Vec3): InlayCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), { positions: p, indices: x } = model;
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
@@ -142,8 +144,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
     all += Math.hypot(...n) / 2;
   }
   const facing = Math.hypot(...sum), raw = outlineOf(model, mine);
-  if (!(facing > 0.3 * all) || !raw) throw new MeshError('bad-pick', 'What was chosen faces every way: it does not lie in the surface, so it cannot be cut straight back.');
-  const w: Vec3 = [sum[0] / facing, sum[1] / facing, sum[2] / facing], e: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c: Vec3 = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], lc = Math.hypot(...c);
+  if ((!way && !(facing > 0.3 * all)) || !raw) throw new MeshError('bad-pick', 'What was chosen faces every way: it does not lie in the surface, so it cannot be cut straight back.');
+  const w: Vec3 = way ?? [sum[0] / facing, sum[1] / facing, sum[2] / facing], e: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c: Vec3 = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], lc = Math.hypot(...c);
   const u: Vec3 = [c[0] / lc, c[1] / lc, c[2] / lc], v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
   let low = Infinity, top = -Infinity;
   for (let t = 0; t < mine.length; t++) if (mine[t]) for (let k = 0; k < 3; k++) {
@@ -165,7 +167,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
   ring.forEach((q, i) => { const o = ring[(i + 1) % count]!; turn += q[0] * o[1] - o[0] * q[1]; });
   if (turn < 0) ring.reverse();
   const faceMm2 = Math.abs(turn) / 2;
-  if (!(faceMm2 > 0) || top - low > sizes.mostHigh * Math.sqrt(faceMm2)) throw new MeshError('bad-pick', 'What was chosen stands out too far to be cut straight back.');
+  if (!(faceMm2 > 0) || (!way && top - low > sizes.mostHigh * Math.sqrt(faceMm2))) throw new MeshError('bad-pick', 'What was chosen stands out too far to be cut straight back.');
   // The way in from each point: square to the outline as it runs there, which goes round with the inside on its left.
   const into = ring.map((_, i): [number, number] => {
     const a = ring[(i + count - 1) % count]!, b = ring[(i + 1) % count]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
@@ -288,4 +290,15 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       for (const s of sections) s.delete();
     }
   });
+}
+
+/**
+ * Cuts off a thing that stands on the ground in front of a sole, a claw of a foot (owner, 2026-12-22), as `cutInlay` does: level, the way
+ * `stand` says, and only what is above its height, where the model is first given a straight edge. The foot keeps the rest as a shelf
+ * under it. A narrower plug finds room in a small toe where its whole width does not. It prints standing on its flat back, its tip up.
+ */
+export function cutStanding(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null, stand: Stand): InlayCut {
+  const model = connect({ positions: mesh.positions, indices: mesh.indices }), { mesh: scored, from } = scoredAt(model, stand.at), { positions: p, indices: x } = scored;
+  const above = Uint8Array.from(from, (t, k) => (chosen[model.source[t]!] && p[3 * x[3 * k]! + 2]! + p[3 * x[3 * k + 1]! + 2]! + p[3 * x[3 * k + 2]! + 2]! > 3 * stand.at ? 1 : 0));
+  return cutInlay(engine, { ...scored, source: Int32Array.from(from, (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!)) }, above, sizes, plug, stand.way);
 }
