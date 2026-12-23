@@ -5,6 +5,7 @@
  * constraints leave free moves as little as possible. Jacobians are analytic-by-finite-difference
  * over the few unknowns each equation touches.
  */
+import { roundedCorners, sharpEnds } from './corners';
 import { SKETCH_LIMITS, type SketchData, type SketchEntity, type SketchId } from './types';
 
 export type SolveStatus = 'ok' | 'conflict' | 'invalid';
@@ -154,6 +155,12 @@ function setup(s: SketchData): { x: Float64Array; eqs: Eq[]; pIndex: Map<string,
     const a = P(l.a), b = P(l.b);
     return { a, b, vars: [a, a + 1, b, b + 1] };
   };
+  // A line with a rounded corner is as long as if the corner were sharp.
+  const rounded = roundedCorners(s);
+  const wholeLine = (id: string) => {
+    const e = sharpEnds(ents.get(id) as Extract<SketchEntity, { kind: 'line' }>, rounded), a = P(e.a), b = P(e.b);
+    return { a, b, vars: [a, a + 1, b, b + 1] };
+  };
   // Arcs keep both ends on the circle through their start.
   for (const e of s.entities) {
     if (e.kind !== 'arc') continue;
@@ -194,7 +201,7 @@ function setup(s: SketchData): { x: Float64Array; eqs: Eq[]; pIndex: Map<string,
       }
       case 'equal': {
         if (ents.get(k.e1)!.kind === 'line') {
-          const l1 = lineVars(k.e1), l2 = lineVars(k.e2);
+          const l1 = wholeLine(k.e1), l2 = wholeLine(k.e2);
           eqs.push({ cid: k.id, vars: [...l1.vars, ...l2.vars], f: (x) => len(x, l1.a, l1.b) - len(x, l2.a, l2.b) });
         } else {
           const r1 = radius(k.e1), r2 = radius(k.e2);
@@ -249,6 +256,22 @@ function setup(s: SketchData): { x: Float64Array; eqs: Eq[]; pIndex: Map<string,
       }
       case 'tangent': {
         const l = lineVars(k.line), c = centre(k.entity), r = radius(k.entity);
+        const e = ents.get(k.entity)!, own = ents.get(k.line) as Extract<SketchEntity, { kind: 'line' }>;
+        const joint = e.kind === 'arc' ? [e.a, e.b].find((p) => p === own.a || p === own.b) : undefined;
+        if (joint) {
+          // They meet there, so it is smooth when the line is square to the radius. The distance below would
+          // say the same, but it has no slope at the place it is wanted.
+          const t = P(joint);
+          eqs.push({
+            cid: k.id,
+            vars: [...l.vars, c, c + 1, t, t + 1],
+            f: (x) => {
+              const dx = x[l.b]! - x[l.a]!, dy = x[l.b + 1]! - x[l.a + 1]!, n = Math.hypot(dx, dy);
+              return n < 1e-12 ? 0 : (dx * (x[c]! - x[t]!) + dy * (x[c + 1]! - x[t + 1]!)) / n;
+            },
+          });
+          break;
+        }
         eqs.push({
           cid: k.id,
           vars: [...l.vars, c, c + 1, ...r.vars],
