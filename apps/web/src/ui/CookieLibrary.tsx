@@ -1,5 +1,6 @@
 /**
- * Cookie shape library in the Add panel: ready-made cookie designs by group, with search. Click a
+ * Cookie shape library in the Add panel: the person's own shapes, then ready-made cookie designs by
+ * group, with one search for both. Click a
  * shape to make a new cookie set from it (the picture import preview opens with the shape, where
  * size, cutter and handle are chosen); drag it onto a stamp in the 3D or 2D view to add it there as
  * raised pieces.
@@ -13,6 +14,8 @@ import { ART_LIBRARY_MIME, findShapes, libraryFile, libraryGroups, libraryShapes
 import { artItem, clickToCarry } from '../state/carry';
 import { openImport } from '../state/pages';
 import { useSimple } from '../state/uiMode';
+import { useShapeLibrary } from '../state/shapeLibrary';
+import { findMine, MyShapes } from './MyShapes';
 
 /** Search and groups appear in simple mode once there is something to search through. */
 const FEW_SHAPES = 8;
@@ -30,26 +33,30 @@ export function CookieLibrary({ onPicked }: { onPicked?: () => void } = {}) {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<string | null>(null);
   const simple = useSimple();
+  const cards = useShapeLibrary((s) => s.cards);
   const few = simple && libraryShapes.length <= FEW_SHAPES;
   const shapes = useMemo(() => findShapes(query, group), [query, group]);
   if (!libraryGroups.length) return null;
+  const mine = !!query.trim() && findMine(cards ?? [], query).length > 0;
   const present = new Set(findShapes(query, null).map((s) => s.group));
   return (
     <div className="cookie-library" data-testid="cookie-library">
       <h2 className="panel-title" title="Ready-made cookie designs: click one for a new cookie, or put it on a stamp">{simple ? 'New cookie' : 'Cookie library'}</h2>
-      {!few && <><label className="library-search">
+      {!few && <label className="library-search">
         <Search size={13} aria-hidden />
-        <input type="search" className="text-input" value={query} placeholder="Search shapes" aria-label="Search the cookie library" data-testid="library-search"
+        <input type="search" className="text-input" value={query} placeholder="Search shapes" aria-label="Search my shapes and the cookie library" data-testid="library-search"
           onChange={(e) => setQuery(e.target.value)} />
-      </label>
-      <div className="library-groups" role="radiogroup" aria-label="Library group">
+      </label>}
+      <MyShapes query={query} onPicked={onPicked} />
+      {(shapes.length > 0 || !mine) && <h3 className="panel-title">Ready-made shapes</h3>}
+      {!few && present.size > 0 && <div className="library-groups" role="radiogroup" aria-label="Library group">
         {[{ id: null, name: 'All' }, ...libraryGroups].filter((g) => g.id === null || present.has(g.id)).map((g) => (
           <button key={g.id ?? 'all'} type="button" role="radio" aria-checked={group === g.id} className={`chip${group === g.id ? ' on' : ''}`}
             data-testid={`library-group-${g.id ?? 'all'}`} onClick={() => setGroup(g.id)}>
             {g.name}
           </button>
         ))}
-      </div></>}
+      </div>}
       {shapes.length ? (
         <div className="library-grid library-shapes" data-testid="library-shapes">
           {shapes.map((s) => (
@@ -70,7 +77,7 @@ export function CookieLibrary({ onPicked }: { onPicked?: () => void } = {}) {
             </button>
           ))}
         </div>
-      ) : (
+      ) : !mine && (
         <p className="hint" data-testid="library-empty">No shapes match "{query}".</p>
       )}
     </div>

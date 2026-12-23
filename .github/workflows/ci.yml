@@ -50,14 +50,15 @@ jobs:
           path: apps/web/dist
           retention-days: 90
 
-  # The browser tests take over half an hour on one machine, so three share them.
+  # The browser tests take over an hour and a half on one machine, so six share them. A slow machine can take half as long again,
+  # and with four of them one ran into the limit of 45 minutes.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,7 +70,7 @@ jobs:
         run: npx playwright install --with-deps chrome
         working-directory: apps/web
       - name: Browser tests (development server)
-        run: npx playwright test --trace off --shard=${{ matrix.part }}/4
+        run: npx playwright test --trace off --shard=${{ matrix.part }}/6
         working-directory: apps/web
         env:
           PW_CHANNEL: chrome
