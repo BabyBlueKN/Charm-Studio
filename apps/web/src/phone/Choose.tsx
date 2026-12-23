@@ -3,6 +3,7 @@
  * shapes are in view at once; the rest of them, and the other ways, are one tap away.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Cookie, FolderOpen, Image as ImageIcon, Images, Type } from 'lucide-react';
 import { addSavedCookie, defaultTextSpec } from '@charm-studio/document';
 import type { ShapeCard } from '@charm-studio/persistence';
@@ -16,9 +17,10 @@ import { fonts } from '../text/fonts';
 import { DesignPictureView, onlyHere, useDesigns, whenKept } from '../ui/MyDesigns';
 import { ShapePicture } from '../ui/MyShapes';
 import { newDesign, openFile, openMine, source, type Source } from './cookie';
+import { Fold } from './Fold';
 import { kindOf, pictureName, readPicture } from './picture';
 
-type Way = 'shape' | 'picture' | 'name' | 'mine';
+export type Way = 'shape' | 'picture' | 'name' | 'mine';
 const WAYS: readonly { id: Way; title: string; Icon: typeof Cookie }[] = [
   { id: 'shape', title: 'Pick a shape', Icon: Cookie },
   { id: 'picture', title: 'Use a picture', Icon: ImageIcon },
@@ -28,9 +30,13 @@ const WAYS: readonly { id: Way; title: string; Icon: typeof Cookie }[] = [
 /** So many tiles before "Show all". */
 const SHAPES = 9, MINE = 4;
 /** Named one by one, an iPhone hands its photos over as JPEG; with "any picture" it would send HEIC, which most programs cannot read. */
-const PICTURES = 'image/jpeg,image/png,image/svg+xml,.jpg,.jpeg,.png,.svg';
+export const PICTURES = 'image/jpeg,image/png,image/svg+xml,.jpg,.jpeg,.png,.svg';
 
 interface Chosen {
+  /** Where the main button goes, at the bottom of the screen. */
+  bar: HTMLElement | null;
+  /** The cookie that is there already, to go on with. */
+  goOn: ReactNode;
   /** A new cookie from here. */
   onChoose: (s: Source) => void;
   /** Show the design that is open. One that is loaded shows by itself. */
@@ -38,17 +44,18 @@ interface Chosen {
 }
 
 /** `shown`: the person is choosing. What was typed and opened here stays for the next time. */
-export function Choose({ shown, ...on }: Chosen & { shown: boolean }) {
-  const [way, setWay] = useState<Way>('shape');
+export function Choose({ shown, way, setWay, ...on }: Chosen & { shown: boolean; way: Way; setWay: (w: Way) => void }) {
   return <>
-    <div className="phone-ways">
+    <div className="phone-ways" role="group" aria-label="Ways to a cookie">
       {WAYS.map(({ id, title, Icon }) => <button key={id} type="button" aria-pressed={way === id} onClick={() => setWay(id)}><Icon aria-hidden />{title}</button>)}
     </div>
     {way === 'shape' ? <Shapes {...on} /> : way === 'picture' ? <Picture {...on} /> : way === 'name' ? <Name {...on} /> : shown && <Mine {...on} />}
   </>;
 }
 
-function Shapes({ onChoose }: Chosen) {
+const inBar = (bar: HTMLElement | null, button: ReactNode) => bar && createPortal(button, bar);
+
+function Shapes({ onChoose, bar, goOn }: Chosen) {
   const [find, setFind] = useState(''), [group, setGroup] = useState(''), [all, setAll] = useState(false);
   const looking = !!find.trim() || !!group;
   const found = looking ? findShapes(find, group || null) : featuredShapes;
@@ -68,17 +75,18 @@ function Shapes({ onChoose }: Chosen) {
     </div>
     {!found.length && <p role="status">No shape has that name. Try another word, or use a picture of your own.</p>}
     {found.length > shown.length && <button type="button" onClick={() => setAll(true)}>Show all {libraryShapes.length} shapes</button>}
+    {inBar(bar, goOn)}
   </>;
 }
 
 /** Reads the photo once, however often the size changes. */
-function fromPicture(file: File): Source {
+export function fromPicture(file: File): Source {
   let read: Promise<File> | undefined;
   return source({ name: pictureName(file.name), own: true, picture: () => (read ??= readPicture(file)), preview: URL.createObjectURL(file) });
 }
 
 /** A button that opens the phone's own way to choose a file. */
-function FileButton({ children, className, accept, testId, onFile }: { children: ReactNode; className?: string; accept?: string; testId: string; onFile: (f: File) => void }) {
+export function FileButton({ children, className, accept, testId, onFile }: { children: ReactNode; className?: string; accept?: string; testId: string; onFile: (f: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return <>
     <button type="button" className={className} onClick={() => input.current?.click()}>{children}</button>
@@ -91,30 +99,33 @@ function FileButton({ children, className, accept, testId, onFile }: { children:
   </>;
 }
 
-function Picture({ onChoose }: Chosen) {
+function Picture({ onChoose, bar }: Chosen) {
   return <>
-    <p>Best is a drawing with dark lines on plain white paper. Take a photo of it now, in even light, or choose one that you have.</p>
-    <FileButton className="phone-primary" accept={PICTURES} testId="phone-picture" onFile={(f) => onChoose(fromPicture(f))}><ImageIcon aria-hidden />Choose a picture</FileButton>
-    <p>A photo of a person, a pet or a real cookie has to be drawn first. ChatGPT does that, on your computer only: choose “Turn a photo into a cookie” there.</p>
+    <div className="phone-tip">
+      <svg viewBox="0 0 120 84" aria-hidden><rect x="22" y="6" width="76" height="72" rx="6" className="tip-paper" /><path d="M46 34C40 14 52 12 56 30h8c4-18 16-16 10 4 10 12 2 32-14 32S36 46 46 34Z" className="tip-line" /><circle cx="54" cy="46" r="2.4" className="tip-dot" /><circle cx="66" cy="46" r="2.4" className="tip-dot" /></svg>
+      <p>Dark lines on plain white paper work best. Take a photo of a drawing in even light, or choose one that you have.</p>
+    </div>
+    {inBar(bar, <FileButton className="phone-primary" accept={PICTURES} testId="phone-picture" onFile={(f) => onChoose(fromPicture(f))}><ImageIcon aria-hidden />Choose a picture</FileButton>)}
+    <Fold title="A photo of a person, a pet or a cookie?"><p>It has to be drawn first. ChatGPT does that, on your computer only: choose “Turn a photo into a cookie” there.</p></Fold>
   </>;
 }
 
-function Name({ onChoose }: Chosen) {
+function Name({ onChoose, bar }: Chosen) {
   const [words, setWords] = useState('');
   // The letters are ready by the time the name is typed.
   useEffect(() => { const spec = defaultTextSpec('a'); void fonts().outlines(spec.fontId, spec).catch(() => undefined); }, []);
-  return <form onSubmit={(e) => {
+  return <form id="phone-name" onSubmit={(e) => {
     e.preventDefault();
     // Puts the keyboard away.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (words.trim()) onChoose(source({ name: words.trim() }));
   }}>
     <label>Name<input value={words} placeholder="Mia" maxLength={40} enterKeyHint="done" autoCapitalize="words" autoComplete="off" autoCorrect="off" spellCheck={false} onChange={(e) => setWords(e.target.value)} /></label>
-    <button type="submit" className="phone-primary" disabled={!words.trim()}>Use this name</button>
+    {inBar(bar, <button type="submit" form="phone-name" className="phone-primary" disabled={!words.trim()}>Use this name</button>)}
   </form>;
 }
 
-function Mine({ onChoose, onOpened }: Chosen) {
+function Mine({ onChoose, onOpened, bar, goOn }: Chosen) {
   const [turn, setTurn] = useState(0), [all, setAll] = useState(false), [busy, setBusy] = useState(false);
   const designs = useDesigns(turn), shapes = useShapeLibrary((s) => s.cards), problem = useShapeLibrary((s) => s.problem), shared = useShared((s) => s.offered), away = useShared((s) => s.away);
   useEffect(() => {
@@ -172,7 +183,8 @@ function Mine({ onChoose, onOpened }: Chosen) {
     {/* No list of types: an iPhone would grey out the design files, whose type it does not know. */}
     <FileButton testId="phone-file" onFile={chosen}><FolderOpen aria-hidden />Open a file</FileButton>
     {shared && <p>Your designs are the same here and on your computer.{away ? ' It cannot be reached now; this is tried again by itself.' : ''}</p>}
-    {!shared ? <p>These are kept in this browser, on this phone only. If you do not come back here for a week, the phone may delete them. Send the ones you want to keep to your computer.</p>
+    {inBar(bar, goOn)}
+    {!shared ? <Fold title="Kept on this phone only"><p>If you do not come back here for a week, the phone may delete them. Send the ones you want to keep to your computer.</p></Fold>
       : (designs?.some((c) => c.waiting) || !!shapes?.length) && <p>{[designs?.some((c) => c.waiting) && `Designs marked “${onlyHere()}”`, shapes?.length && 'My shapes'].filter(Boolean).join(' and ')} are kept on this phone only. If you do not come back here for a week, the phone may delete them.</p>}
   </>;
 }

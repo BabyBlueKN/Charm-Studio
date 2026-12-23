@@ -1,92 +1,232 @@
-/* The phone page (W-27). Tokens only. What is touched is at least 44 px high; what is typed in has 16 px letters, or an iPhone zooms in on it. */
-.phone { height: 100%; overflow: auto; overscroll-behavior: contain; font-size: 16px; line-height: 1.45; scroll-padding-top: 72px; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* The phone page (W-27). Tokens only, and sizes that grow with the letters (rem). What is touched is at least 44 px high; what is typed in has 16 px letters, or an iPhone zooms in on it. */
+.phone {
+  /* The parts that come from the computer's pages get the phone's letters and heights through their own tokens. */
+  --fs-xs: 0.875rem; --fs-sm: 0.9375rem; --fs-md: 1rem; --fs-lg: 1.125rem; --ctl-h: 2.75rem; --ctl-h-lg: 3rem; --field-w: 6.5rem;
+  --sec: var(--accent); --sec-line: var(--border-strong);
+  height: 100%; container: phone / size; background: var(--panel); font-size: 1rem; line-height: 1.4; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+/* The size of letters that is chosen on the phone. */
+:root:has(.phone) { font-size: 100%; }
 .phone [hidden] { display: none; }
-.phone header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--panel); color: var(--accent); }
-.phone h1 { flex: 1; margin: 0; overflow: hidden; color: var(--text); font-size: 19px; text-overflow: ellipsis; white-space: nowrap; }
-.phone main { counter-reset: step; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 14px 28px; }
-.phone section { padding: 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); }
-.phone h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; }
-/* Only told to a screen reader: nobody can move to a heading. */
-.phone h2:focus { outline: none; }
-.phone h2::before { counter-increment: step; content: counter(step); flex: none; width: 30px; border-radius: 50%; background: var(--accent-2); color: var(--accent); font-size: 15px; line-height: 30px; text-align: center; }
-.phone h3 { margin: 20px 0 0; font-size: 16px; }
-.phone :is(p, footer, summary) { margin: 12px 0 0; color: var(--text-2); font-size: 15px; }
-.phone p:empty { display: none; }
+.phone-app {
+  display: grid; grid-template: 'top' auto 'steps' auto 'stage' minmax(0, 46cqh) 'main' minmax(0, 1fr) 'bar' auto / minmax(0, 1fr); height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.phone[data-step='save'] .phone-app { grid-template-rows: auto auto minmax(0, 36cqh) minmax(0, 1fr) auto; }
+.phone[data-step='cookie'] .phone-app { grid-template-rows: auto auto 0 minmax(0, 1fr) auto; }
+.phone main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.phone-panel { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 0.75rem; min-height: 0; padding: 0.75rem 1rem 1.25rem; overflow: hidden auto; overscroll-behavior: contain; }
+.phone-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.phone-panel > section { display: grid; gap: 0.75rem; }
 
-.phone :is(button, input, select) { width: 100%; min-width: 0; min-height: 46px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 12px; background-color: var(--field); color: var(--text); font-size: 16px; }
-.phone button { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; cursor: pointer; }
-.phone :is(button, input):disabled { opacity: 0.55; }
-.phone button[aria-pressed='true'] { border-color: currentColor; background: var(--accent-2); color: var(--accent); }
-.phone :is(.phone-primary, .btn-primary) { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.phone button small { color: var(--text-2); font-size: 14px; font-weight: 400; }
-.phone button[aria-pressed='true'] small { color: inherit; }
-.phone button > .lucide { flex: none; width: 20px; height: 20px; }
-/* One distance between the rows of a step. */
-.phone :is(section, .phone-rest, form, details) > * + :is(button, .phone-ways, .phone-find, .phone-shapes, .phone-mine, .phone-sizes, .plain-notes, .problem) { margin-top: 12px; }
-.phone select { padding-right: 26px; }
-.phone label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
-.phone form label input { flex: 1; }
-.phone input[type='number'] { width: 96px; text-align: center; }
-.phone input[type='range'] { margin: 6px 0; padding: 0; border: none; background: none; accent-color: var(--accent); }
-.phone input[type='range']::-webkit-slider-thumb { transform: scale(1.6); }
-.phone summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
-.phone details > button { flex-direction: column; gap: 0; }
+/* ---------------------------------------------------------------- the bars */
+.phone header { grid-area: top; display: flex; align-items: center; gap: 0.125rem; min-height: 3.25rem; padding: 0.25rem 0.375rem; }
+.phone header > button { flex: none; width: clamp(44px, 2.75rem, 18vw); padding: 0; border: none; background: none; }
+.phone header > button:disabled { opacity: 0.35; }
+.phone header .lucide { width: 1.5rem; height: 1.5rem; }
+.phone-mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; color: var(--accent); }
+.phone h1 { flex: 1; min-width: 0; margin: 0; font-size: 1.125rem; font-weight: 700; }
+.phone h1 > :is(button, input) { width: 100%; justify-content: flex-start; padding: 0 0.375rem; border: none; background: none; font: inherit; }
+.phone h1 > input { border-radius: 0.5rem; background: var(--panel-2); }
+.phone h1 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone h1 > span { display: block; }
+.phone h1 > button .lucide { width: 1rem; height: 1rem; color: var(--text-2); }
+.phone-steps { grid-area: steps; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; margin: 0; padding: 0 1rem 0.5rem; list-style: none; color: var(--text-2); font-size: 0.8125rem; line-height: 1.3; }
+.phone-steps li { padding-top: 0.25rem; border-top: 0.25rem solid var(--border); overflow-wrap: anywhere; }
+.phone-steps li:is([aria-current], [data-done]) { border-color: var(--accent); }
+.phone-steps li[aria-current] { color: var(--accent); font-weight: 700; }
+.phone-bar { grid-area: bar; z-index: 3; display: flex; gap: 0.5rem; padding: 0.625rem 1rem max(0.625rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--panel); }
+.phone-bar:not(:has(button)) { padding-top: 0; border: none; }
+.phone-bar > button { flex: 1; min-width: 0; min-height: 3.125rem; overflow-wrap: anywhere; }
+.phone-bar > button + button, .phone-bar > button:has(+ button) { flex: 1 1 auto; padding-inline: 0.5rem; font-size: 0.9375rem; }
 
-.phone-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.phone-ways button { flex-direction: column; gap: 4px; min-height: 72px; font-size: 15px; }
-.phone-ways button > .lucide { width: 24px; height: 24px; }
-.phone-find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 8px; }
-.phone-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
-.phone-shapes button { flex-direction: column; justify-content: flex-start; gap: 6px; padding: 8px 4px; font-size: 14px; line-height: 1.25; }
-/* The drawings are black lines, so their paper is white in both themes. */
-.phone-shapes img { width: 64px; height: 64px; padding: 3px; border-radius: 8px; background: var(--on-mark); }
-.phone-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
-.phone-mine button { flex-direction: column; gap: 2px; padding: 8px; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
-.phone-mine :is(.design-picture, .mine-picture) { width: 100%; height: 84px; margin-bottom: 4px; }
-.phone-chosen { display: flex; align-items: center; gap: 12px; }
-.phone-chosen h2 { flex: 1; min-width: 0; margin: 0; }
-.phone-chosen button { flex: none; width: auto; }
-
-/* The line under the picture keeps its place when it is empty: nothing moves away under a finger. */
-.phone-picture { display: grid; grid-template-rows: minmax(0, 1fr) 24px; place-items: center; height: clamp(150px, 28svh, 216px); padding: 8px; border-radius: 12px; background: var(--panel-2); color: var(--text-2); font-size: 15px; text-align: center; }
-.phone-picture[aria-busy='true'] :is(.cookie-picture, img) { opacity: 0.55; }
+/* ---------------------------------------------------------------- the cookie, large */
+.phone-stage { grid-area: stage; display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); min-height: 0; background: var(--panel-2); }
+.phone :is(.phone-picture, .phone-view) { position: relative; min-width: 0; min-height: 0; }
+.phone-picture { display: grid; place-items: center; padding: 0.5rem; }
+.phone-picture > :is(.cookie-picture, img, .import-stage) { grid-area: 1 / 1; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; object-fit: contain; }
+.phone-picture .import-stage { position: relative; }
+.phone-picture .import-canvas { width: 100%; height: 100%; border: none; background: none; }
+.phone-picture[aria-busy='true'] > :not([role='status']) { opacity: 0.55; }
 /* The library is drawn in black. A picture of one's own (blob:) keeps its colours. */
 [data-theme='dark'] :is(.phone-shapes img, .phone-picture img:not([src^='blob:'])) { background: none; filter: invert(0.9); }
-.phone-picture :is(.cookie-picture, img) { width: 100%; height: 100%; object-fit: contain; }
-.phone-picture > [role='status'] { grid-row: 2; }
-.phone-thin { fill: none; stroke: var(--ink-thin); stroke-width: 0.6; }
-.phone-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.phone-sizes button { flex-direction: column; gap: 0; padding: 8px 2px; }
-.phone :is(.plain-note, .problem, .problem-details, .toast) { font-size: 15px; }
-.phone .problem-details summary { min-height: 44px; }
-
-/* The page scrolls beside and below the 3D view; on the view itself, fingers turn the cookie. */
-.phone-view { position: relative; height: 50svh; margin-inline: -16px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.phone-own { border-radius: 0.5rem; }
+.phone :is(.phone-picture, .phone-view) > [role='status']:not(:empty) { position: absolute; bottom: 0.625rem; left: 50%; width: max-content; max-width: calc(100% - 7rem); padding: 0.375rem 0.75rem; border-radius: 1rem; background: var(--panel); box-shadow: var(--shadow-float); color: var(--text-2); font-size: 0.9375rem; transform: translateX(-50%); pointer-events: none; }
+.phone-wrong { display: grid; gap: 0.75rem; justify-items: center; max-width: 22rem; padding: 0 1rem; text-align: center; }
+.phone .phone-wrong p { color: var(--error-text); font-size: 1rem; }
+.phone-wrong button { width: auto; }
+/* On the view itself, fingers turn the cookie. */
+.phone-view { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.phone-view .viewport { position: absolute; inset: 0; }
 .phone-view .viewport > :not(canvas) { display: none; }
-.phone-view > button { position: absolute; right: 10px; bottom: 10px; width: auto; min-height: 44px; font-size: 15px; }
-.phone-view > [role='status']:not(:empty) { position: absolute; top: 10px; left: 10px; padding: 6px 12px; border-radius: 12px; background: var(--panel); color: var(--text-2); font-size: 15px; pointer-events: none; }
-.phone-files { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.phone-files li { display: flex; align-items: center; gap: 8px; font-weight: 600; overflow-wrap: anywhere; }
-.phone-files .lucide { color: var(--accent); }
-.phone ol { display: grid; gap: 12px; margin: 12px 0 0; padding-left: 22px; }
-.phone ol p { margin: 2px 0 0; }
-.phone footer { padding: 0 12px; text-align: center; }
-.phone footer button { border: none; background: none; color: var(--accent); text-decoration: underline; }
-.phone .toasts { bottom: 14px; width: 94vw; }
-.phone .toast .icon-btn { width: 46px; border: none; }
-.phone .toast .toast-action { width: auto; min-height: 44px; }
-.phone .modal-actions { flex-wrap: wrap; }
+.phone .phone-view > button { position: absolute; right: 0.5rem; bottom: 0.5rem; width: 2.75rem; padding: 0; border-color: var(--border); background: var(--panel); }
+.phone-words { touch-action: none; }
+.phone-word { fill: transparent; stroke: var(--text-2); stroke-dasharray: 2 1.4; }
+.phone-word.on { stroke: var(--accent); }
+.phone-held { opacity: 0.6; }
+.phone-chips { display: flex; gap: 0.25rem; margin: 0 0.75rem 0.5rem; padding: 0; }
+.phone .phone-chips button { flex: 1 1 auto; width: auto; min-width: 2.75rem; padding: 0.25rem 0.375rem; border-color: transparent; border-radius: 1.375rem; background: none; color: var(--text-2); font-size: 0.9375rem; }
+.phone .phone-chips button[aria-pressed='true'] { background: var(--accent-2); color: var(--accent); }
 
-/* On its side: the rest of a step goes beside its picture or 3D view, where a thumb can scroll. Not on an upright phone whose keyboard leaves little height. */
-@media (height < 500px) and (width >= 540px) {
-  .phone { scroll-padding-top: 8px; }
-  .phone header { position: static; min-height: 48px; }
-  .phone-ways { grid-template-columns: repeat(4, 1fr); }
-  .phone-beside { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 16px; align-items: start; }
-  .phone-beside > h2 { grid-column: 1 / -1; }
-  .phone-rest > :first-child { margin-top: 0; }
-  .phone :is(.phone-picture, .phone-view) { position: sticky; top: 8px; height: calc(100svh - 84px); margin: 0; }
+/* ---------------------------------------------------------------- words and buttons */
+.phone h2 { margin: 0; padding: 0.375rem 1rem 0; font-size: 1.25rem; line-height: 1.3; }
+/* Only told to a screen reader: nobody can move to a heading. */
+.phone h2:focus { outline: none; }
+.phone h3 { margin: 0.25rem 0 -0.25rem; font-size: 1rem; }
+.phone p { margin: 0; color: var(--text-2); font-size: 0.9375rem; }
+.phone p:empty { display: none; }
+.phone p.phone-alert { padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--error-bg); color: var(--error-text); }
+.phone .hint { padding: 0; font-size: 0.9375rem; }
+.phone :is(button, input, select, textarea) { width: 100%; min-width: 0; min-height: 2.75rem; padding: 0.375rem 0.75rem; border: 1px solid var(--border-strong); border-radius: 0.75rem; background-color: var(--field); color: var(--text); font-family: inherit; font-size: 1rem; }
+.phone button { display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
+.phone :is(button, input):disabled { opacity: 0.5; }
+.phone button:is([aria-pressed='true'], [role='radio'][aria-checked='true']) { border-color: var(--accent); background: var(--accent-2); color: var(--accent); }
+.phone :is(.phone-primary, .btn-primary) { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.phone button small { color: var(--text-2); font-size: 0.875rem; font-weight: 400; }
+.phone button:is([aria-pressed='true'], [aria-checked='true']) small { color: inherit; }
+.phone button > .lucide { flex: none; width: 1.25rem; height: 1.25rem; }
+.phone select { padding-right: 1.625rem; }
+.phone :is(.phone-row, form > label) { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; font-weight: 600; }
+.phone .phone-row select { width: auto; }
+.phone form label input { flex: 1; }
+
+/* A number with its slider: the name and the number on one line, the slider under it over the whole width. */
+.phone .field { min-height: 0; margin: 0; }
+.phone .field.has-slider { grid-template-columns: minmax(0, 1fr) var(--field-w); gap: 0 0.75rem; }
+.phone .field-label { color: var(--text); font-weight: 600; }
+.phone .field-input input { min-height: 0; padding: 0 0.25rem 0 0.5rem; border: none; border-radius: 0; background: none; font-size: 1rem; }
+.phone .field-unit { color: var(--text-2); }
+.phone .field-slider { grid-column: 1 / -1; grid-row: 2; height: 2.75rem; padding: 0; border: none; background: none; touch-action: pan-y; }
+.phone .field-slider::-webkit-slider-thumb { width: 1.75rem; height: 1.75rem; margin-top: calc(3px - 0.875rem); }
+.phone .field-slider::-moz-range-thumb { width: 1.75rem; height: 1.75rem; }
+.phone .stepper .btn { width: clamp(44px, 2.75rem, 14vw); height: 2.75rem; }
+.phone .stepper .field { width: min(5.5rem, 34vw); }
+.phone .stepper .field .field-input { height: 2.75rem; }
+.phone .stepper-label { font-size: 1rem; }
+/* On and off: a switch at the end of its line. */
+.phone .check { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 2.75rem; margin: 0; padding: 0; font-size: 1rem; font-weight: 600; line-height: 1.3; }
+.phone .check > input { appearance: none; position: relative; flex: none; width: 3.25rem; min-height: 0; height: 2rem; margin: 0; padding: 0; border: 2px solid var(--text-3); border-radius: 1rem; background: var(--field); }
+.phone .check > input::after { content: ''; position: absolute; top: 50%; left: 0.25rem; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--text-3); transform: translateY(-50%); transition: left 0.15s; }
+.phone .check > input:checked { border-color: var(--accent); background: var(--accent); }
+.phone .check > input:checked::after { left: calc(100% - 1.375rem); background: var(--on-accent); }
+
+.phone-fold { border: 1px solid var(--border); border-radius: 0.75rem; background: var(--panel-2); }
+.phone-fold > summary { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; padding: 0.375rem 0.75rem; color: var(--text-2); font-size: 0.9375rem; font-weight: 600; list-style: none; cursor: pointer; }
+.phone-fold > summary::-webkit-details-marker { display: none; }
+.phone-fold > summary > span { flex: 1; min-width: 0; }
+.phone-fold > summary > .lucide { flex: none; width: 1.25rem; height: 1.25rem; }
+.phone-fold.fold-look > summary > .lucide:first-child { color: var(--warn); }
+.phone-fold.fold-fixed > summary > .lucide:first-child { color: var(--ok); }
+.phone-fold[open] > summary > .lucide:last-child { transform: rotate(180deg); }
+.phone-fold > div { display: grid; gap: 0.625rem; padding: 0 0.75rem 0.75rem; }
+.phone-fold button { flex-wrap: wrap; }
+.phone :is(.plain-note, .problem, .problem-details, .toast) { font-size: 0.9375rem; }
+.phone .problem-details summary { min-height: 2.75rem; }
+
+/* ---------------------------------------------------------------- step 1 */
+.phone-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.phone-ways button { flex-direction: column; gap: 0.25rem; min-height: 4.5rem; padding: 0.375rem 0.125rem; font-size: 0.875rem; line-height: 1.2; }
+.phone-ways button > .lucide { width: 1.5rem; height: 1.5rem; }
+.phone-find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 0.5rem; }
+.phone-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5rem, (100% - 1rem) / 3), 1fr)); gap: 0.5rem; }
+.phone-shapes button { flex-direction: column; justify-content: flex-start; gap: 0.375rem; padding: 0.5rem 0.25rem; border-color: var(--border); font-size: 0.875rem; line-height: 1.25; }
+/* The drawings are black lines, so their paper is white in both themes. */
+.phone-shapes img { width: 4.5rem; height: 4.5rem; padding: 3px; border-radius: 0.5rem; background: var(--on-mark); }
+.phone-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.125rem, 1fr)); gap: 0.5rem; }
+.phone-mine button { flex-direction: column; gap: 0.125rem; padding: 0.5rem; font-size: 0.875rem; line-height: 1.25; overflow-wrap: anywhere; }
+.phone-mine :is(.design-picture, .mine-picture) { width: 100%; height: 5.25rem; margin-bottom: 0.25rem; }
+.phone-tip { display: grid; gap: 0.75rem; justify-items: center; padding: 1.25rem; border-radius: 1rem; background: var(--panel-2); text-align: center; }
+.phone-tip svg { width: 8.5rem; }
+.tip-paper { fill: var(--panel); stroke: var(--border-strong); }
+.tip-line { fill: none; stroke: var(--text); stroke-width: 3; stroke-linejoin: round; }
+.tip-dot { fill: var(--text); }
+
+/* ---------------------------------------------------------------- step 2 */
+.phone-tabs { display: flex; flex: none; padding: 0 0.5rem; border-block: 1px solid var(--border); }
+.phone .phone-tabs button { flex: 1 1 0; flex-direction: column; gap: 0.125rem; min-height: 3.5rem; padding: 0.25rem 0; border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--text-2); font-size: 0.875rem; }
+.phone .phone-tabs button[aria-selected='true'] { border-color: var(--accent); color: var(--accent); }
+.phone-tabs button > .lucide { width: 1.375rem; height: 1.375rem; }
+.phone-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 0.5rem; }
+.phone-cards button { flex-direction: column; justify-content: flex-start; gap: 0.125rem; padding: 0.5rem 0.25rem; font-size: 0.9375rem; line-height: 1.2; }
+.phone-cards svg:not(.handle-pic, .lucide) { width: 2.75rem; height: 2.75rem; fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 1.5; stroke-linejoin: round; }
+.phone-cards text { fill: currentcolor; stroke: none; font-size: 22px; font-weight: 700; }
+.phone-cards .pc-cutter { fill: none; stroke: var(--cookie-wall); stroke-width: 3; }
+.phone-cards .handle-pic { width: 3.5rem; height: 2.75rem; }
+.phone .stamp-types { margin: 0; }
+.phone :is(.stamp-type-choices, .shape-choices) button { display: grid; }
+.phone .shape-choices { grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); margin: 0; }
+.phone .handle-choices { gap: 0.25rem; }
+.phone .words-fields { gap: 0.75rem; }
+.phone .words-fields :is(.field, .stack-field) { margin: 0; }
+.phone-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+.phone-picks { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.phone-picks button { width: auto; min-width: 2.75rem; }
+.phone-move { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.phone-move button { flex: 1 1 2.75rem; }
+.phone-move button:last-child { flex: 2 1 auto; }
+
+/* ---------------------------------------------------------------- step 3 */
+.phone-parts, .phone-files { display: grid; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
+.phone :is(.phone-parts, .phone-files) li { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; overflow-wrap: anywhere; }
+.phone :is(.phone-parts, .phone-files) .lucide { flex: none; width: 1.25rem; height: 1.25rem; color: var(--ok); }
+.phone :is(section, .phone-home) ol { display: grid; gap: 0.625rem; margin: 0; padding-left: 1.375rem; }
+
+.phone .toasts { bottom: calc(5rem + env(safe-area-inset-bottom)); width: 94vw; }
+.phone .toast .icon-btn { width: 2.75rem; border: none; }
+.phone .toast .toast-action { width: auto; min-height: 2.75rem; }
+.phone .modal-actions { flex-wrap: wrap; height: auto; padding-block: 0.75rem; }
+.phone .modal { max-width: calc(100vw - 2rem); max-height: 90cqh; overflow: auto; }
+.phone-home .modal-body { display: grid; gap: 0.75rem; }
+.phone-home h2 { padding: 0; }
+.phone .ctx-item { justify-content: flex-start; min-height: 3rem; border: none; border-radius: 0.5rem; background: transparent; }
+.phone .ctx-item:is(:hover, :focus-visible) { background: var(--hover); }
+
+/* A small phone: more room for the choices. */
+@container phone (height < 40rem) {
+  .phone[data-step='make'] .phone-app { grid-template-rows: auto auto minmax(0, 39cqh) minmax(0, 1fr) auto; }
+  .phone[data-step='save'] .phone-app { grid-template-rows: auto auto minmax(0, 30cqh) minmax(0, 1fr) auto; }
+  .phone .phone-tabs button { min-height: 2.75rem; }
+  .phone-tabs button > .lucide { display: none; }
+  .phone-cards svg:not(.handle-pic, .lucide) { width: 1.75rem; height: 1.75rem; }
+  .phone-panel { gap: 0.5rem; padding-top: 0.5rem; }
+}
+/* On its side: the cookie on the left over the whole height, the choices beside it. */
+@container phone (width >= 34rem) and (height < 31rem) {
+  .phone[data-step] .phone-app, .phone-app { grid-template: 'top steps' auto 'stage main' minmax(0, 1fr) 'stage bar' auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .phone[data-step='cookie'] .phone-app { grid-template: 'top steps' auto 'main main' minmax(0, 1fr) 'bar bar' auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .phone-steps { align-self: center; padding: 0.25rem 1rem; }
+  .phone-bar { padding-block: 0.375rem max(0.375rem, env(safe-area-inset-bottom)); }
+  .phone-bar > button { min-height: 2.75rem; }
+  .phone-stage { padding-bottom: env(safe-area-inset-bottom); }
+  .phone .phone-tabs button { flex-direction: row; min-height: 2.75rem; }
+  .phone-tabs button > .lucide { display: none; }
+  .phone-ways button { flex-direction: row; min-height: 2.75rem; }
+  .phone-shapes { grid-template-columns: repeat(auto-fill, minmax(5.75rem, 1fr)); }
+}
+/* Little height, as with the keyboard or very large letters: everything in one column that scrolls, with the main button still at the bottom. */
+@container phone (width < 34rem) and (height < 24rem) {
+  .phone[data-step] .phone-app, .phone-app { display: block; overflow: hidden auto; }
+  .phone main, .phone-panel { display: block; overflow: visible; }
+  .phone-panel > * + *, .phone-panel > section > * + * { margin-top: 0.75rem; }
+  .phone-panel > [hidden] { margin: 0; }
+  .phone-stage { height: max(11rem, 45cqh); }
+  .phone-bar { position: sticky; bottom: 0; flex-wrap: wrap; }
+  :is(.phone-tabs, .phone-chips) { flex-wrap: wrap; }
+  .phone .phone-tabs button { flex: 1 1 4.5rem; }
+  .phone-ways { grid-template-columns: 1fr 1fr; }
+}
+
+/* Very large letters: the name gets a line of its own. */
+@container phone (width < 18rem) {
+  /* Very large letters: one way in each row, so that no word is wider than its button in any font. */
+  .phone .phone-ways { grid-template-columns: minmax(0, 1fr); }
+  .phone .phone-ways button { flex-direction: row; min-height: 2.75rem; }
+  .phone h1 > span { font-size: 0.8em; line-height: 1.15; white-space: normal; }
+  .phone-steps { font-size: 0.5625rem; }
+  .phone header { flex-wrap: wrap; justify-content: space-between; }
+  .phone h1:has(button, input) { flex: 1 0 100%; order: 9; }
 }
 
 /* In the computer layout on a small screen: the way back. */
 .to-phone { position: fixed; bottom: 34px; left: 50%; z-index: 60; min-height: 44px; transform: translateX(-50%); box-shadow: var(--shadow-pop); }
+@media (prefers-reduced-motion: reduce) { .phone .check > input::after { transition: none; } }
