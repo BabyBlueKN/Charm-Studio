@@ -41,7 +41,7 @@ function keptRule(c: Constraint, e: LineEntity | ArcEntity, straight: boolean): 
 export function bendThrough(s0: SketchData, id: SketchId, through: readonly [number, number], flatMm: number): Bent | null {
   if (cornerOfArc(s0, id)) return null;
   // Rounded ends are made sharp first, and rounded again afterwards.
-  const round = roundedCorners(s0).filter((c) => c.on.includes(id)).map((c) => ({ point: c.point, r: (() => { const o = s0.points.find((p) => p.id === c.centre)!, t = s0.points.find((p) => p.id === c.ends[0])!; return Math.hypot(o.x - t.x, o.y - t.y); })() }));
+  const round = roundedCorners(s0).filter((c) => c.on.includes(id)).map((c) => ({ point: c.point, r: cornerAt(s0, c.point)?.r ?? 0 }));
   let s = structuredClone(s0);
   for (const c of round) {
     const r = roundCorner(s, c.point, 0);
