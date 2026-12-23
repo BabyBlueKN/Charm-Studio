@@ -7,7 +7,7 @@ import { useEffect, useMemo } from 'react';
 import { Download, X } from 'lucide-react';
 import { presetFor, printerById } from '@charm-studio/catalog';
 import { BAMBU_STUDIO_VERSION } from '@charm-studio/bambu3mf/version';
-import { STRATEGIES } from '@charm-studio/printopt';
+import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
 import { QualityPicker } from './save/QualityPicker';
@@ -79,7 +79,8 @@ export function ExportDialog() {
   const printer = project.printing.printer;
   const model = printer && cat ? printerById(cat, printer.modelId) : undefined;
   const plan = rep.plan && rep.plan.ok ? rep.plan.plan : null;
-  const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
+  const file = fileInUse(project);
+  const strategy = file ? { name: `As in ${file.name}` } : STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const errors = rep.issues.filter((i) => i.severity === 'error');
   return (
     <div className="modal-backdrop page">

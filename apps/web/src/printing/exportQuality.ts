@@ -9,6 +9,7 @@
 import { splitterDefaults } from '@charm-studio/defaults';
 import { brimFixed, hasFixedPrintPart, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
+import type { FileValues, PartSupport } from '@charm-studio/document';
 import type { PlanResult, Settings } from '@charm-studio/printopt';
 
 export type ExportQuality = 'shapes' | 'fast' | 'fine' | 'ultra';
@@ -76,16 +77,43 @@ export function withPartSupports(result: PlanResult, project: Project): PlanResu
     const node = project.nodes[o.id];
     if (!node) return o;
     if (hasFixedPrintPart(project, o.id)) return { ...o, settings: { ...o.settings, ...STANDARD_PART_SETTINGS, ...printExtras(node) } };
-    const mode = node.support ?? 'off';
-    return { ...o, settings: {
-      ...o.settings,
-      enable_support: mode === 'off' ? '0' : '1',
-      support_type: mode === 'tree' ? 'tree(auto)' : 'normal(auto)',
-      support_threshold_angle: String(90 - splitterDefaults.wayUp.overhangDeg),
-      ...printExtras(node),
-    } };
+    return { ...o, settings: { ...o.settings, ...supportSettings(node.support ?? 'off'), ...printExtras(node) } };
   });
   return { ...result, plan: { ...result.plan, objects } };
+}
+
+const supportSettings = (mode: PartSupport): Settings => ({
+  enable_support: mode === 'off' ? '0' : '1',
+  support_type: mode === 'tree' ? 'tree(auto)' : 'normal(auto)',
+  support_threshold_angle: String(90 - splitterDefaults.wayUp.overhangDeg),
+});
+
+/** The support a file asks for, in the app's own three choices. */
+export const fileSupport = (project: FileValues, object: FileValues = {}): PartSupport => {
+  const v = (k: string) => String(object[k] ?? project[k] ?? '');
+  return v('enable_support') !== '1' ? 'off' : v('support_type').startsWith('tree') ? 'tree' : 'normal';
+};
+
+/**
+ * Settings from an opened file, with what the user has chosen on a part since. While the choice of support is still
+ * the file's, the file's own way of supporting stays (its angle, or only where painted). Parts that are one object
+ * share the settings of the first of them.
+ */
+export function withFileParts(result: PlanResult, project: Project): PlanResult {
+  if (!result.ok || !result.plan.fromFile) return result;
+  const { plan } = result, file = plan.fromFile!, mainOf = new Map(file.partOf), warnings = [...file.warnings];
+  const objects = plan.objects.map((o) => {
+    const node = project.nodes[o.id];
+    if (!node) return o;
+    const mode = node.support ?? 'off';
+    const { ironing_type: ironing, ...extras } = printExtras(node);
+    const chosen = { ...(mode === fileSupport(plan.globalSettings as FileValues, o.settings as FileValues) ? {} : supportSettings(mode)), ...extras };
+    const main = project.nodes[mainOf.get(o.id) ?? ''];
+    if (main && (mode !== (main.support ?? 'off') || node.brim !== main.brim || node.seam !== main.seam))
+      warnings.push(`“${node.name}” and “${main.name}” are one object in ${project.printing.fromFile!.name}, so supports, brim and the start of each layer are saved as chosen on “${main.name}”.`);
+    return { ...o, settings: { ...o.settings, ...chosen }, ...(ironing !== undefined && { partSettings: { ...o.partSettings, ironing_type: ironing } }) };
+  });
+  return { ok: true, plan: { ...plan, objects, fromFile: { ...file, warnings } } };
 }
 
 const KEY = 'charm-studio:export-quality';

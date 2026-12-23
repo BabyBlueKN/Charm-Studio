@@ -30,7 +30,7 @@ export interface PlanRange {
   cls: RegionClass;
   layerHeightMm: number;
   layers: number;
-  /** Region settings for this Z range (only values that differ from the object's). */
+  /** Settings for this Z range (only values that differ from the object's). */
   settings: Settings;
 }
 
@@ -44,6 +44,8 @@ export interface PlanObject {
   settings: Settings;
   ranges: PlanRange[];
   note: string | null;
+  /** For this part alone, where several parts are one object (settings from a file). */
+  partSettings?: Settings;
 }
 
 export interface NozzlePlan {
@@ -69,6 +71,22 @@ export interface PrintPlan {
   objects: PlanObject[];
   nozzle: NozzlePlan | null;
   notes: string[];
+  /** Set when the settings come from an opened file (fromFile.ts). */
+  fromFile?: FilePlan;
+}
+
+/** What a plan from a file needs beyond settings for each part. */
+export interface FilePlan {
+  /** What the user should know: what no longer fits, and what the file will carry. */
+  warnings: string[];
+  /** Parts saved inside the object of another part: [part, that other part]. */
+  partOf: [string, string][];
+  /** Plates printed one part after another. */
+  inTurn: number[];
+  /** Changes to filaments, by slot id. */
+  filaments: Record<string, Settings>;
+  /** Code the user turned on. */
+  code: Settings;
 }
 
 export type PlanResult = { ok: true; plan: PrintPlan } | { ok: false; error: string };

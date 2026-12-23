@@ -53,6 +53,17 @@ The UI will state which one is used and why.
 - Only the command line was used: the GUI was not opened on an export, so GUI-only checks (for example its filament compatibility pop-ups) are not covered.
 - One strategy per project; per-plate printers are not supported by Bambu projects.
 
+## Print settings of an opened 3MF (W-26d)
+
+Read by `packages/io/src/slicerSettings.ts` (texts to names and values, with limits), explained by `apps/web/src/printing/fromFile.ts`, planned by `packages/printopt/src/fromFile.ts`, saved by the same export as every design. Learned from projects the installed Bambu Studio saved; no code copied.
+
+- **What is used is a list** (`PRINT_SETTINGS`, `FILAMENT_SETTINGS` in `packages/printopt/src/printSettings.ts`), each with its range or its words. Bambu Studio quietly puts another value in place of a word it does not know (`rectilinear` as a filling becomes `cubic`), so an unknown value is never written: it is named as not used. `tools/bambu/check-file-settings.ts` gives Bambu Studio every setting and word of the list.
+- **Height ranges** (`layer_config_ranges.xml`) belong to an object by its place in the build list (1 is the first), not by its object number. Heights are measured from the bottom of the object.
+- **What the maker changed** is in `different_settings_to_system`: the print profile, each filament, the printer. It is only used to decide what to list by name. It is not trusted for code: every G-code text is compared with Bambu Studio's own preset.
+- **Printer-bound settings** (speeds, accelerations, line widths, filament changes, code) are only used with the printer and nozzle the file was made for.
+- **Parts of one object** are saved as one object again while they stand on one plate, because Bambu Studio drops every object to the plate.
+- **OrcaSlicer** is not installed here. Its different names for the same thing (`rectilinear`, `organic`, single values in place of lists) come from its public documentation and general knowledge, not from a file it saved.
+
 ## 3MF writer history
 - Phase 6 built the minimal writer used for slicer comparisons; `filament_colour` is required (without it: "The input model file to the slicer can not be parsed"), and without `project_settings.config` the CLI crashes.
 

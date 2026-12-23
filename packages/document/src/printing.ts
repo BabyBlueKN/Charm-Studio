@@ -58,7 +58,6 @@ export interface Plate {
   name: string;
 }
 
-/** Printing setup of a project: kept apart from geometry settings (AGENTS rule 6). */
 /** Print optimisation strategy (spec §15, §16.2). */
 export type StrategyKind = 'max-speed' | 'balanced' | 'max-detail' | 'intelligent' | 'custom';
 export const STRATEGY_KINDS: readonly StrategyKind[] = ['intelligent', 'balanced', 'max-speed', 'max-detail', 'custom'];
@@ -74,6 +73,52 @@ export interface OptimisationSettings {
   custom: CustomStrategy | null;
 }
 
+/** A slicer setting as Bambu Studio writes it: text, or one text for each kind of nozzle. */
+export type FileValue = string | string[];
+export type FileValues = Record<string, FileValue>;
+
+/**
+ * Print settings taken from a Bambu Studio or OrcaSlicer file because the user chose to use them (schema 27, W-26d).
+ * Parts carry what is theirs alone (`FilePartSettings`). Only the settings in `PRINT_SETTINGS` (packages/printopt)
+ * are ever written to a file; a filament is named by the id of its slot.
+ */
+export interface FilePrintSettings {
+  /** Name of the file they came from. */
+  name: string;
+  /** Off: kept, but the project prints with its own strategy. */
+  use: boolean;
+  /** Bambu Studio printer preset they were made for; null when it is not in the catalog. */
+  machine: string | null;
+  /** Bambu Studio print profile they start from; null when it is not in the catalog. */
+  process: string | null;
+  settings: FileValues;
+  /** What the file changes in a filament, by slot id. */
+  filaments?: Record<string, FileValues>;
+  /** Plates, by id, that do not follow the project's own order ("by layer" or "by object"). */
+  order?: Record<string, 'by layer' | 'by object'>;
+  /** Code and scripts the user turned on after seeing them. Absent: none. */
+  code?: FileValues;
+}
+
+/** What a file says about one part only (schema 27). Used while `printing.fromFile` is. */
+export interface FilePartSettings {
+  /** Parts with the same value were one object in the file and are saved as one again. */
+  object: string;
+  /** Place of the part in that object, from 0. */
+  part: number;
+  /** Height the part had when it was opened, mm; settings for a height range hold only while it has not changed. */
+  tallMm: number;
+  /** How far the part stood above the bottom of the object, mm. */
+  aboveMm: number;
+  /** For the whole object. */
+  settings?: FileValues;
+  /** For this part of it. */
+  partSettings?: FileValues;
+  /** For a range of heights, measured from the bottom of the object, mm. */
+  ranges?: { minZ: number; maxZ: number; settings: FileValues }[];
+}
+
+/** Printing setup of a project: kept apart from geometry settings (AGENTS rule 6). */
 export interface PrintingSettings {
   printer: PrinterSetup | null;
   filaments: FilamentSlot[];
@@ -82,6 +127,8 @@ export interface PrintingSettings {
   optimisation: OptimisationSettings;
   /** Stamps and cutters are laid out on plates of their own, and saved as two files (schema 17, together.ts). */
   apart?: boolean;
+  /** Print settings from an opened file (schema 27). Absent: none. */
+  fromFile?: FilePrintSettings;
 }
 
 export function defaultOptimisation(): OptimisationSettings {
@@ -148,6 +195,37 @@ export function validateFilamentSlot(s: unknown): string | null {
   return null;
 }
 
+/** G-code of the printer or a filament, or programs the slicer starts. */
+export const isCodeKey = (key: string): boolean => key.endsWith('_gcode') || key === 'post_process';
+export const hasFileCode = (f: FilePrintSettings): boolean =>
+  Object.keys(f.code ?? {}).length > 0 || Object.values(f.filaments ?? {}).some((v) => Object.keys(v).some(isCodeKey));
+
+/** Longest code of a file's own that a project keeps, characters. */
+export const MAX_FILE_CODE = 200_000;
+const SETTING_KEY = /^[a-z][a-z0-9_]{0,79}$/;
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const fileValues = (v: unknown, max = 200): boolean =>
+  isRecord(v) && Object.keys(v).length <= 500 && Object.entries(v).every(([k, x]) => SETTING_KEY.test(k) && (Array.isArray(x) ? x.length <= 64 && x.every((y) => text(y, max)) : text(x, max)));
+
+export function validateFilePart(s: unknown): string | null {
+  const bad = 'Settings from a file: invalid part';
+  if (!isRecord(s) || !text(s.object, 64) || !s.object || !Number.isInteger(s.part) || (s.part as number) < 0 || !finite(s.tallMm) || s.tallMm < 0 || !finite(s.aboveMm) || s.aboveMm < 0) return bad;
+  for (const v of [s.settings, s.partSettings]) if (v !== undefined && !fileValues(v)) return bad;
+  if (s.ranges === undefined) return null;
+  if (!Array.isArray(s.ranges) || s.ranges.length > 1000) return bad;
+  return s.ranges.every((r: unknown) => isRecord(r) && finite(r.minZ) && finite(r.maxZ) && r.maxZ > r.minZ && fileValues(r.settings)) ? null : bad;
+}
+
+function validateFromFile(s: unknown): string | null {
+  const bad = 'Settings from a file: invalid';
+  if (!isRecord(s) || !text(s.name, 260) || typeof s.use !== 'boolean') return bad;
+  for (const n of [s.machine, s.process]) if (n !== null && !text(n)) return bad;
+  if (!fileValues(s.settings) || (s.code !== undefined && !fileValues(s.code, MAX_FILE_CODE))) return bad;
+  if (s.filaments !== undefined && !(isRecord(s.filaments) && Object.keys(s.filaments).length <= 64 && Object.values(s.filaments).every((v) => fileValues(v, MAX_FILE_CODE)))) return bad;
+  if (s.order !== undefined && !(isRecord(s.order) && Object.values(s.order).every((v) => v === 'by layer' || v === 'by object'))) return bad;
+  return null;
+}
+
 export function validatePrintingSettings(s: unknown): string | null {
   if (!s || typeof s !== 'object') return 'Printing settings: invalid';
   const p = s as PrintingSettings;
@@ -166,5 +244,9 @@ export function validatePrintingSettings(s: unknown): string | null {
   if (!Array.isArray(p.plates) || p.plates.length < 1 || p.plates.length > printingDefaults.maxPlates) return 'Printing settings: invalid plate list';
   for (const pl of p.plates) if (!pl || !text(pl.id, 64) || !pl.id || !text(pl.name, 120)) return 'Plate: invalid';
   if (p.apart !== undefined && typeof p.apart !== 'boolean') return 'Printing settings: invalid layout';
+  if (p.fromFile !== undefined) {
+    const e = validateFromFile(p.fromFile);
+    if (e) return e;
+  }
   return validateOptimisation(p.optimisation);
 }

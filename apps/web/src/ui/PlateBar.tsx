@@ -9,7 +9,7 @@ import { useEffect, useMemo } from 'react';
 import { ChevronLeft, Cookie, Gauge, LayoutGrid, Plus, Printer, Split } from 'lucide-react';
 import { sideOf } from '@charm-studio/document';
 import { setPrefs, useWorkspace } from '../state/workspace';
-import { STRATEGIES } from '@charm-studio/printopt';
+import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { plainMessage, plural } from '../state/wording';
@@ -42,7 +42,8 @@ export function PlateBar() {
     check.setup.filter((i) => i.severity === 'error').length +
     [...check.filaments.values()].flat().filter((i) => i.severity === 'error').length;
   const open = (dialog: 'printer' | 'filaments' | 'plates' | 'optimise') => openPage('printing', dialog);
-  const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
+  const file = fileInUse(project);
+  const strategy = file ? { name: `As in ${file.name}` } : STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const printerLabel = printer ? `${printer.modelName.replace('Bambu Lab ', '')} · ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join('/')} mm` : 'Choose printer';
   const preview = hasCutter && !splitter && (
     <button type="button" className={`plate-chip ${cookie ? 'on' : ''}`} aria-pressed={cookie} onClick={() => useApp.setState({ cookiePreview: !cookie })} title={onHover ? 'Point at a stamp to see how its cookie will look. It is a picture only and is never saved with your parts.' : 'Show how the cookie will look. It is a picture only and is never saved with your parts.'} data-testid="cookie-preview-toggle">
