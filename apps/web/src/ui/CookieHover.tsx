@@ -9,7 +9,7 @@ import type { CookiePreviewRegions } from '@charm-studio/kernel/browser';
 import { useApp } from '../state/app';
 import { useWorkspace } from '../state/workspace';
 import { regionsFor } from './cookiePreview';
-import { regionPath, viewBox } from './PartPicture';
+import { regionPath, viewBox } from './picturePaths';
 
 /** Resting this long on a part shows its cookie, so it does not flash up on the way past. */
 const REST_MS = 180;

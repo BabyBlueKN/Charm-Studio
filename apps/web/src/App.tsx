@@ -35,6 +35,7 @@ import { HandlesStart } from './ui/HandlesStart';
 import { MoreSizesPage } from './ui/MoreSizes';
 import { OpenShapes } from './ui/OpenShapes';
 import { MyDesignsPage } from './ui/MyDesigns';
+import { ShapeNameDialog } from './ui/MyShapes';
 import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
@@ -219,6 +220,7 @@ export function App() {
       <SketchDialog />
       <MeasurePanel />
       <SettingsDialog />
+      <ShapeNameDialog />
       <RecoveryDialog />
     </div>
   );
