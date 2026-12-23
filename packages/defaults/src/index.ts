@@ -382,6 +382,31 @@ export const splitterDefaults = {
    */
   inlayPlug: { shares: [0.7, 0.8, 0.88] as readonly number[], deepsMm: [1.5, 1] as readonly number[], waves: 2.5, leastMm: 2, faceMm: 0.8 },
   /**
+   * Seams along an edge of colour (packages/mesh/src/smoothSeam.ts; cleanup 12; owner, 2026-12-23: seams made smooth and the colour beside
+   * them fixed by the app itself). `evenSeam`: one line with a point every `stepMm` is laid through the teeth of the triangles, so stiff
+   * that waves shorter than about three times `evenMm` fade, and nowhere further than `mostMm` from the edge of the colour. A turn
+   * sharper than `cornerDeg` within `cornerMm` to both sides is a corner of the shape and stays. Specks under `speckMm2` go with what is
+   * around them. `seamColour`: a sliver of the other side's colour within `sliverMm` of the seam, three printed lines, takes the colour of
+   * its own side, read up to `lookMm` further off; one that goes on beyond is a detail, a stripe or a spot, and stays;
+   * what is left between them up to `crumbMm2`, a dot of a 0.4 nozzle, goes along. Colours that differ
+   * by less than `leastDiffers` (of 441) have no slivers; one belongs to the other side from `share` of the way there on, when it lies
+   * within `offLine` of the way between the two. Chosen on two figures.
+   */
+  evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
+  seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60 },
+  /**
+   * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first
+   * place where no more than `seenShare` of the seam is seen from the front, level or from up to `belowDeg` below; looked at every `stepMm`,
+   * `bandMm` to both sides. When less than `leastLeft` of the strip would be left, it stays where it was.
+   */
+  hideSeam: { belowDeg: 15, seenShare: 0.02, stepMm: 1, bandMm: 1.5, leastLeft: 0.12 },
+  /**
+   * The tapered seat of an eye for a large area, a belly (packages/mesh/src/largeSeat.ts; owner, 2026-12-23): sizes as `curveCut`, with
+   * the wall and the depth of the back tried in turn as `walls`, for what faces one way by `facesShare` of its area and comes off with no more
+   * than `mostAstray` of its area in other skin or left behind. NOT TESTED in print.
+   */
+  largeSeat: { walls: [{ deg: 20, marginMm: 1 }, { deg: 45, marginMm: 0.5 }, { deg: 45, marginMm: 1.5 }] as readonly { deg: number; marginMm: number }[], facesShare: 0.5, mostAstray: 0.05, mostSteps: 400 },
+  /**
    * An inlay that cannot come out the way it faces (cleanup 8): the inside of an open mouth under the upper jaw. The way out is leaned
    * from the way it faces, over its long side and over its short side, in steps of `stepDeg` up to `mostTiltDeg`, and how much of it
    * has something else in front of it is compared from `points` places on it; something counts up to its own length along the way and

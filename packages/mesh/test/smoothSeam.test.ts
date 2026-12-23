@@ -1,0 +1,145 @@
+/** Seams along a jagged edge of colour (cleanup 12), on balls painted triangle by triangle. */
+import { splitterDefaults } from '@charm-studio/defaults';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { checkMesh, connect, cutLargeSeat, cutObject, evenSeam, hideSeam, loadEngine, onSkin, ownColours, triangleArea, volume, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { neighboursOf } from '../src/regions';
+import { sphere } from './shapes';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+
+type Local = TriMesh & { source: Int32Array };
+const D = splitterDefaults, R = 20, ball = (): Local => connect(sphere(R, 72));
+const middle = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+const pick = (m: TriMesh, on: (c: Vec3) => boolean): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(on(middle(m, t))));
+const area = (m: TriMesh, on?: Uint8Array): number => { let sum = 0; for (let t = 0; t < m.indices.length / 3; t++) if (!on || on[t]) sum += triangleArea(m.positions, m.indices, t); return sum; };
+/** The way a round patch faces: across the rows of the ball, so that its edge is all teeth. */
+const AXIS: Vec3 = [Math.sqrt(1 - 0.36 - 0.25), 0.6, 0.5], turnOf = (c: Vec3): number => Math.acos((c[0] * AXIS[0] + c[1] * AXIS[1] + c[2] * AXIS[2]) / Math.hypot(...c));
+/** The points of the edge of a choice. */
+function edge(m: TriMesh, on: Uint8Array): Vec3[] {
+  const near = neighboursOf(m.indices, m.positions.length / 3), out: Vec3[] = [];
+  on.forEach((v, t) => { if (v) for (let k = 0; k < 3; k++) if (!on[near[3 * t + k]!]) { const i = 3 * m.indices[3 * t + k]!; out.push([m.positions[i]!, m.positions[i + 1]!, m.positions[i + 2]!]); } });
+  return out;
+}
+
+describe('an edge of colour made even', () => {
+  it('is one line near the circle that was meant, and the surface is divided exactly on it', () => {
+    const mesh = ball(), on = pick(mesh, (c) => turnOf(c) < 0.7), even = evenSeam(mesh, on, D.evenSeam)!;
+    // The teeth stand off the circle on both sides of a middle that lies a little beside it.
+    const off = (m: TriMesh, q: Uint8Array): number => { const d = edge(m, q).map((c) => R * turnOf(c)); return Math.max(...d) - Math.min(...d); };
+    expect(off(mesh, on)).toBeGreaterThan(1);
+    expect(off(even.mesh, even.on)).toBeLessThan(0.45);
+    expect(even.offMm).toBeLessThanOrEqual(D.evenSeam.mostMm);
+    expect(even.lines).toHaveLength(1);
+    expect(even.lines[0]).toMatchObject({ closed: true, corners: [] });
+    // The surface is where it was, closed, and every piece lies on the triangle it says.
+    expect(checkMesh(engine, even.mesh).ready).toBe(true);
+    expect(volume(even.mesh)).toBeCloseTo(volume(mesh), 1);
+    expect(area(even.mesh)).toBeCloseTo(area(mesh), 1);
+    expect([...even.mesh.source].every((t) => t >= 0 && t < mesh.source.length)).toBe(true);
+    expect(area(even.mesh, even.on) / area(mesh, on)).toBeCloseTo(1, 1);
+  });
+
+  it('keeps the corners of a square', () => {
+    const e: Vec3 = [0, 0, 1], u: Vec3 = [Math.SQRT1_2, -Math.SQRT1_2, 0], mesh = ball(), across = (c: Vec3): [number, number] => [c[0] * u[0] + c[1] * u[1], c[2] * e[2]];
+    const even = evenSeam(mesh, pick(mesh, (c) => c[0] + c[1] > 0 && across(c).every((v) => Math.abs(v) < 8)), D.evenSeam)!;
+    const { points, corners } = even.lines[0]!;
+    expect(corners).toHaveLength(4);
+    for (const i of corners) expect(Math.hypot(...across(points[i]!).map((v) => Math.abs(v) - 8))).toBeLessThan(1.5);
+  });
+
+  it('ends exactly on a plane where the colour goes on', () => {
+    const mesh = ball(), band = (c: Vec3): boolean => Math.abs(c[0]) < 6 && c[1] < 0, on = pick(mesh, (c) => band(c) && c[2] > -7), colour = pick(mesh, band);
+    const point: Vec3 = [0, 0, -7], even = evenSeam(mesh, on, D.evenSeam, { normal: [0, 0, -1], point, same: (t) => colour[t] === 1 })!;
+    const low = edge(even.mesh, even.on).filter((q) => q[2] < -5 && Math.abs(q[0]) < 5);
+    expect(low.length).toBeGreaterThan(5);
+    for (const q of low) expect(q[2]).toBeCloseTo(-7, 2);
+    expect(checkMesh(engine, even.mesh).ready).toBe(true);
+  });
+
+  it('gives nothing to even where nothing ends on the skin', () => {
+    const mesh = ball();
+    expect(evenSeam(mesh, new Uint8Array(mesh.source.length).fill(1), D.evenSeam)).toBeNull();
+  });
+});
+
+describe('the colour beside a seam', () => {
+  const RED: Vec3 = [200, 40, 30], CREAM: Vec3 = [230, 220, 150], BLACK: Vec3 = [10, 10, 10];
+  /** A cream patch cut out a little inside its edge, so that a thin ring of it stays on the red ball; and a stripe that runs through the seam. */
+  const cutOf = (paint: (c: Vec3) => Vec3): { mesh: Local; body: Local; piece: Local; rgb: (s: number) => Vec3 } => {
+    const mesh = connect(sphere(R, 160)), even = evenSeam(mesh, pick(mesh, (c) => turnOf(c) < 0.66), D.evenSeam)!, fine = { positions: even.mesh.positions, indices: even.mesh.indices }, r = cutObject(engine, fine, even.on), at = (s: number): Vec3 => paint(middle(even.mesh, s));
+    return { mesh: even.mesh, piece: r.parts.find((p) => p.chosen)!.mesh as Local, body: r.parts.find((p) => !p.chosen)!.mesh as Local, rgb: at };
+  };
+  const like = (a: Vec3, b: Vec3): boolean => a.every((v, k) => v === b[k]);
+  const shown = (m: Local, source: Int32Array, rgb: (s: number) => Vec3, c: Vec3): number => { let sum = 0; source.forEach((s, t) => { if (s >= 0 && like(rgb(s), c)) sum += triangleArea(m.positions, m.indices, t); }); return sum; };
+
+  it('takes a thin sliver of the other side to the colour of its own', () => {
+    const { body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.7 ? CREAM : RED)), { sources, recolouredMm2 } = ownColours([piece, body], rgb, null, D.seamColour);
+    const before = shown(body, body.source, rgb, CREAM);
+    expect(before).toBeGreaterThan(20);
+    expect(shown(body, sources[1]!, rgb, CREAM)).toBeLessThan(0.02 * before);
+    expect(recolouredMm2).toBeCloseTo(before, 0);
+    // The piece was all cream, and nothing but colours changed.
+    expect(sources[0]).toEqual(piece.source);
+    expect(sources[1]!.every((s, t) => (s === -1) === (body.source[t] === -1))).toBe(true);
+  });
+
+  it('leaves a stripe that the seam runs through, and a colour that is of neither side', () => {
+    const stripe = (c: Vec3): boolean => Math.abs(c[2] - 10) < 2, { body, piece, rgb } = cutOf((c) => (stripe(c) ? CREAM : turnOf(c) < 0.7 ? (turnOf(c) < 0.6 ? CREAM : BLACK) : RED));
+    const { sources } = ownColours([piece, body], rgb, null, D.seamColour), was = shown(body, body.source, rgb, CREAM);
+    expect(was).toBeGreaterThan(50);
+    expect(shown(body, sources[1]!, rgb, CREAM)).toBeGreaterThan(0.97 * was);
+    expect(shown(piece, sources[0]!, rgb, BLACK)).toBeGreaterThan(0.97 * shown(piece, piece.source, rgb, BLACK));
+  });
+});
+
+describe('a large area with a tapered seat', () => {
+  it('narrows to a flat back, comes out of a wider and deeper hole, and prints face up on it', () => {
+    const mesh = ball(), even = evenSeam(mesh, pick(mesh, (c) => turnOf(c) < 0.7), D.evenSeam)!, fine = { ...even.mesh, source: even.mesh.source };
+    const cut = cutLargeSeat(engine, fine, even.on, { ...D.curveCut, ...D.largeSeat }), [piece, body] = cut.parts.map((p) => p.mesh as Local) as [Local, Local];
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    expect(checkMesh(engine, piece).ready && checkMesh(engine, body).ready).toBe(true);
+    expect(cut.way[0] * AXIS[0] + cut.way[1] * AXIS[1] + cut.way[2] * AXIS[2]).toBeGreaterThan(0.995);
+    // Smaller at the back than at the face, and nothing lost but the room round it.
+    expect(cut.areaMm2).toBeLessThan(area(mesh, pick(mesh, (c) => turnOf(c) < 0.7)));
+    expect(cut.areaMm2).toBeGreaterThan(100);
+    const room = volume(mesh) - volume(piece) - volume(body);
+    expect(room).toBeGreaterThan(0.3 * cut.areaMm2);
+    expect(room).toBeLessThan(1.2 * cut.areaMm2);
+  });
+
+  it('is refused for what faces every way', () => {
+    const mesh = ball();
+    expect(() => cutLargeSeat(engine, mesh, pick(mesh, (c) => c[2] > -15), { ...D.curveCut, ...D.largeSeat })).toThrow(/faces every way/);
+  });
+
+  it('takes the face of an earlier cut along only when chosen skin goes all round it', () => {
+    const mesh = ball(), first = evenSeam(mesh, pick(mesh, (c) => turnOf(c) < 0.4), D.evenSeam)!, body = cutObject(engine, first.mesh, first.on).parts.find((p) => !p.chosen)!.mesh as Local, faces = body.source.filter((s) => s === -1).length;
+    const count = (on: Uint8Array): number => body.source.filter((s, t) => s === -1 && on[t]).length;
+    expect(count(onSkin(body, pick(body, (c) => turnOf(c) < 1.2)))).toBe(faces);
+    expect(count(onSkin(body, pick(body, (c) => turnOf(c) < 1.2 && c[2] > 10)))).toBe(0);
+  });
+});
+
+describe('the seam between a belly and what goes on from it', () => {
+  it('goes under the body, to where it is not seen from the front nor from a little below', () => {
+    // A band over the front and the bottom of a ball, facing -y, parted at 40 degrees below level.
+    const mesh = ball(), band = (c: Vec3): boolean => Math.abs(c[0]) < 7 && c[2] < 10, down = (c: Vec3): number => (Math.atan2(-c[2], -c[1]) * 180) / Math.PI;
+    const belly = pick(mesh, (c) => band(c) && c[1] < 0 && down(c) < 40), strip = pick(mesh, (c) => band(c) && down(c) >= 40 && down(c) < 170);
+    const moved = hideSeam(mesh, strip, belly, [0, -1, 0], D.hideSeam)!;
+    // On a ball a place is out of sight from a way below the front once it lies more than a right angle from it.
+    const at = down(moved.plane.point);
+    expect(at).toBeGreaterThan(90 + D.hideSeam.belowDeg - 8);
+    expect(at).toBeLessThan(90 + D.hideSeam.belowDeg + 12);
+    expect(moved.plane.normal[1]).toBeGreaterThan(0.8);
+    expect(Math.abs(moved.plane.normal[0])).toBeLessThan(1e-6);
+    // All of the band is still in one of the two, and the belly is the longer one now.
+    expect([...moved.front].every((v, t) => v + moved.behind[t]! === belly[t]! + strip[t]!)).toBe(true);
+    expect(area(mesh, moved.front)).toBeGreaterThan(area(mesh, belly) + 100);
+  });
+
+  it('stays where too little of the strip would be left', () => {
+    const mesh = ball(), down = (c: Vec3): number => (Math.atan2(-c[2], -c[1]) * 180) / Math.PI, band = (c: Vec3): boolean => Math.abs(c[0]) < 7 && c[2] < 10;
+    expect(hideSeam(mesh, pick(mesh, (c) => band(c) && c[1] < 0 && down(c) < 40), pick(mesh, (c) => band(c) && down(c) >= 40 && down(c) < 80), [0, -1, 0], D.hideSeam)).toBeNull();
+  });
+});
