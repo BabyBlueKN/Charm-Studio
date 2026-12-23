@@ -356,6 +356,13 @@
 .snap-menu > .icon-btn.on { color: var(--accent); }
 .snap-panel { position: absolute; left: 0; top: 32px; z-index: 3; width: 236px; display: flex; flex-direction: column; padding: 8px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }
 .snap-panel .check { margin: 3px 0; }
+/* From the status bar it opens upwards; the bar itself cuts off what does not fit in it. */
+.snap-menu.in-3d { margin: 0; }
+.snap-menu.in-3d > .icon-btn { width: 20px; height: 18px; }
+.snap-menu.in-3d .snap-panel { position: fixed; left: auto; top: auto; bottom: 32px; z-index: 20; white-space: normal; font-size: 12px; }
+.snap-menu.in-3d .snap-panel .check { margin: 3px 0; padding: 4px 0; }
+.snap-menu.in-sketch { position: relative; }
+.snap-menu.in-sketch > .btn { display: inline-flex; align-items: center; gap: 6px; }
 .snap-panel .field { margin: 2px 0 4px 20px; grid-template-columns: minmax(0, 1fr) 88px; }
 .snap-panel .hint { margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--border); }
 .art-zoom { color: var(--text-2); padding-right: 6px; font-variant-numeric: tabular-nums; }

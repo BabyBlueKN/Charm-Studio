@@ -17,13 +17,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(extras.getByLabel(/Price per kg/)).toHaveValue('');
     const filament = extras.getByLabel('Filament for this estimate');
     await expect(filament).toBeVisible();
-    // Bambu PLA Basic until the user picks another, as the export does.
-    await expect(filament).toHaveValue('GFA00');
+    // Bambu PLA Tough+ until the user picks another, as the export does.
+    await expect(filament).toHaveValue('GFA10');
     await expect(extras).toContainText(/Whole set.*about [\d.]+ g/);
     await filament.selectOption('');
     await expect(extras).toContainText('Filament density unknown');
     await expect(extras).toContainText('Total unavailable');
-    await filament.selectOption('GFA10');
+    await filament.selectOption('GFA00');
     await expect(extras).toContainText(/Whole set.*about [\d.]+ g/);
     await expect(extras).not.toContainText('Cost');
     await extras.getByLabel(/Price per kg/).fill('25');

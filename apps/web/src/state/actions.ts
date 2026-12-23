@@ -29,7 +29,9 @@ import {
   FEATURE_LABELS,
   type FeatureKind,
   type ImportedPart,
+  type FaceInfo,
 } from '@charm-studio/document';
+import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
@@ -322,6 +324,40 @@ export function toggleMeasure(): void {
   useApp.setState({ measure: { a: null, b: null } });
 }
 
+/** An exact point, direction and frame of a side of a part. */
+export interface ExactSide { point: Vec3; normal: Vec3; face: FaceInfo }
+
+const buildsHere = () => {
+  const key = keyLabel('workplane');
+  toast(`You now build on this side: new parts land here. To go back, ${key ? `press ${key}` : 'choose Surface'} and click an empty spot.`, 'info');
+};
+
+/** Build on a flat side that is chosen already: from its middle, square to its edges. */
+export function buildOnSide({ face }: ExactSide): void {
+  run('Building on this side', () => commands.setWorkplane(docStore, { origin: face.origin, normal: face.axes.n, xDir: face.axes.x }));
+  buildsHere();
+}
+
+/** Turn the part so that this side lies on the plate. */
+export async function layOnPlate(id: NodeId, side: ExactSide): Promise<void> {
+  const before = project(), here = staysHere('Put on the plate');
+  const n = before.nodes[id];
+  if (!n || n.parentId || hasFixedPrintPart(before, id)) return;
+  try {
+    const [mesh] = await kernel.exportMeshes(before, [id]);
+    if (!here() || !mesh) return;
+    if (project() !== before) return toast('The design changed in the meantime. Please try again.', 'warning');
+    run('Put on the plate', () => commands.setTransform(docStore, id, turnedDown(n.transform, side.normal, mesh.positions)));
+  } catch (e) {
+    toast(didNotWork('Put on the plate', e), 'error');
+  }
+}
+
+/** Measure from a side that is chosen already: the next click is the second one. */
+export function measureFrom({ point, normal }: ExactSide): void {
+  useApp.setState({ tool: 'measure', measure: { a: { point, normal }, b: null } });
+}
+
 /** Set the workplane on a picked face, using the exact B-rep point and normal (undoable). */
 export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
   useApp.setState({ tool: 'select' });
@@ -330,8 +366,7 @@ export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal
   const n = vec3.normalize(exact.normal);
   const wp: Workplane = { origin: exact.point, normal: n, xDir: faceXDir(n) };
   run('Building on this side', () => commands.setWorkplane(docStore, wp));
-  const key = keyLabel('workplane');
-  toast(`You now build on this side: new parts land here. To go back, ${key ? `press ${key}` : 'choose Surface'} and click an empty spot.`, 'info');
+  buildsHere();
 }
 
 export function resetWorkplane(): void {
@@ -419,7 +454,7 @@ export function commitGizmo(r: GizmoResult): void {
       return;
     }
     if (n.kind === 'cutter') return toast('The cutter follows its stamp. Resize the stamp and the cutter changes with it.', 'warning');
-    if (n.kind === 'text') return toast('Change the letter size under Edit text.', 'warning');
+    if (n.kind === 'text') return toast('Change the letter size in the panel on the right.', 'warning');
     if (n.kind === 'stamp' && n.settings.backing.shape !== 'auto') {
       // Shaped backings: the gizmo sets the backing size; the design keeps its size.
       const info = useApp.getState().results.get(id)?.info;
@@ -435,7 +470,7 @@ export function commitGizmo(r: GizmoResult): void {
       run('Resize', () => commands.setStampSettings(docStore, id, { backing: { ...b, sizing: 'manual', widthMm: uniform ? s : w, heightMm: uniform ? s : h } }));
       return;
     }
-    if (n.kind === 'stamp' && n.artwork.text) return toast('This stamp is as big as its letters. Change the letter size under Edit text, or choose a stamp shape and resize that.', 'warning');
+    if (n.kind === 'stamp' && n.artwork.text) return toast('This stamp is as big as its letters. Change the letter size in the panel on the right, or choose a stamp shape and resize that.', 'warning');
     if (n.kind === 'handle') return toast('Change the size of the handle in its properties.', 'warning');
     if (n.kind === 'lockPart') return toast('Lock parts come in one size, so that every lock fits every set.', 'warning');
     if (n.kind === 'stamp') {
@@ -453,14 +488,8 @@ export function commitGizmo(r: GizmoResult): void {
     }
     if (n.kind !== 'primitive') return toast('Change the size of this part in its drawing or its properties. The handles here only move and turn it.', 'warning');
     const def = primitiveDefs[n.primitive];
-    const size = def.size(n.params);
-    // Only the axes the user dragged are snapped; untouched dimensions are kept exactly.
-    const factors = r.scale.map((f, i) => {
-      if (Math.abs(Math.abs(f) - 1) < 1e-9) return 1;
-      const target = Math.abs(size[i]! * f);
-      const snapped = snapEnabled ? Math.max(snapMm, Math.round(target / snapMm) * snapMm) : target;
-      return snapped / size[i]!;
-    }) as Vec3;
+    // The drag has snapped the size already (state/partSnap); untouched dimensions are kept exactly.
+    const factors = r.scale.map((f) => (Math.abs(Math.abs(f) - 1) < 1e-9 ? 1 : Math.abs(f))) as Vec3;
     if (factors.every((f) => f === 1)) return;
     run('Resize', () => {
       commands.resize(docStore, id, factors);
@@ -471,6 +500,15 @@ export function commitGizmo(r: GizmoResult): void {
       }
     });
     return;
+  }
+  if (r.mode === 'translate') {
+    if (r.move.every((d) => d === 0)) return;
+    // A direction that was not dragged keeps its value as it was typed, and so does the turn.
+    const moves = ids.map((id) => {
+      const t = project().nodes[id]!.transform;
+      return { id, transform: { ...t, position: t.position.map((v, a) => (r.move[a] ? v + r.move[a]! : v)) as Vec3 } };
+    });
+    return run('Move', () => commands.setTransforms(docStore, moves, 'Move'));
   }
   const updates = ids.map((id) => {
     const world = worldMatrix(project(), id);
@@ -486,7 +524,7 @@ export function commitGizmo(r: GizmoResult): void {
     }
     return { id, transform: t };
   });
-  run(r.mode === 'rotate' ? 'Rotate' : 'Move', () => commands.setTransforms(docStore, updates, r.mode === 'rotate' ? 'Rotate' : 'Move'));
+  run('Rotate', () => commands.setTransforms(docStore, updates, 'Rotate'));
 }
 
 // ---------------------------------------------------------------- files
@@ -857,12 +895,14 @@ export function featureTarget(): NodeId | null {
   return roots.length === 1 ? roots[0]! : null;
 }
 
-/** Append a feature (with its defaults) to the selected object's history. */
-export function addFeature(kind: FeatureKind): void {
+/** Append a feature (with its defaults) to the selected object's history. `at`: the end of the part it is for. */
+export function addFeature(kind: FeatureKind, at?: 'top' | 'bottom'): void {
   const id = featureTarget();
   if (!id) return toast('Select one part that is not locked first.', 'warning');
   run(FEATURE_LABELS[kind], () => {
     const f = defaultFeature(kind);
+    if (at && (f.kind === 'fillet' || f.kind === 'chamfer')) f.edges = at;
+    if (at && f.kind === 'shell') f.open = at;
     // Start with a visible result: copies one object-width apart, or turning about a point
     // beside the object (a pattern about its own centre would stack the copies).
     if (f.kind === 'circularPattern') {

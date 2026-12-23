@@ -302,3 +302,16 @@
 .move-by > .btn { justify-self: start; }
 .print-extras { display: grid; gap: 8px; }
 .print-extras label { display: grid; gap: 4px; font-size: 13px; }
+/* W-14: the words in the panel, and what can be done with a chosen side. */
+.words-fields { display: grid; gap: 6px; min-width: 0; }
+.inspector .words-fields :where(.field, .stack-field, p, .notice) { margin: 0; }
+.words-fields textarea { width: 100%; min-height: 34px; resize: vertical; }
+.words-fields select { min-width: 0; max-width: 100%; }
+.words-fields .words-state:empty { display: none; }
+.words-fields > .btn { justify-self: start; }
+.face-actions { display: grid; gap: 6px; }
+.face-actions .btn { justify-content: flex-start; }
+.face-actions .btn[aria-disabled] { opacity: .55; cursor: not-allowed; }
+/* The heading that stays in sight must not lie over the way back above it. */
+.inspector.simple > .simple-back { margin-block: -4px 0; }
+.inspector.simple > .simple-back + .part-head { margin-top: 0; }

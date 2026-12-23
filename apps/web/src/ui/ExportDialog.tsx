@@ -6,6 +6,7 @@
 import { useEffect, useMemo } from 'react';
 import { Download, X } from 'lucide-react';
 import { presetFor, printerById } from '@charm-studio/catalog';
+import { filamentWhenNone } from '@charm-studio/bambu3mf';
 import { BAMBU_STUDIO_VERSION } from '@charm-studio/bambu3mf/version';
 import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
@@ -101,7 +102,7 @@ export function ExportDialog() {
                 <tr>
                   <th>Filaments</th>
                   <td>
-                    {project.printing.filaments.length === 0 && 'none (Bambu PLA Basic is used)'}
+                    {project.printing.filaments.length === 0 && (cat && plan ? `none (${filamentWhenNone(cat, plan).name} is used)` : 'none')}
                     {project.printing.filaments.map((f, k) => {
                       const product = f.productId && cat ? cat.filaments.find((q) => q.id === f.productId) : undefined;
                       const preset = product && plan ? presetFor(product, plan.machinePreset.name)?.name : undefined;
