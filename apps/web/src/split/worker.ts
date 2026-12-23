@@ -13,6 +13,7 @@ import type { LightenWorkerApi } from './lighten.worker';
 import { jointKey, type DivideSizes, type DrawnArea, type LightenStep } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './figure';
+import { piecesOf } from './pieces';
 import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
@@ -784,6 +785,9 @@ const api = {
     const P = splitterDefaults.pegs;
     return joinsOf(keys.map(part), Math.max(P.gapMm, P.endGapMm) + 0.05).map((j) => ({ between: j.parts.map((i) => keys[i]!) as [string, string], at: j.centre }));
   },
+
+  /** In how many loose pieces each part is. */
+  pieces: (keys: string[]): number[] => keys.map((k) => piecesOf(part(k))),
 
   /** Where a flat base probably goes: above the feet, at the edge of the dress. */
   baseOf(key: string): BaseHeights {

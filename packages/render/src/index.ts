@@ -10,3 +10,4 @@ export * from './viewCube';
 export { PartsView, type ChosenShape, type LaidOut, type PartItem, type PartShape, type PartsViewEvents, type PlaceItem, type SeamShown, type Sight } from './partsView';
 export { DOT_REACH, LINE_REACH, dotsNear, dotsOnLine, gapOf, piecesNear, type PieceNear, type Px } from './dotsHit';
 export { SEE_INSIDE, SeeInside, sectionOf, type PlannedCut, type SeeItem } from './seeInside';
+export { innermost, PartPictures, type PictureAsk, type PictureItem, type PicturePlace, type PictureSeen } from './partPictures';

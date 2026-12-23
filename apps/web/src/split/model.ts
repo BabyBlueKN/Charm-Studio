@@ -19,6 +19,9 @@ import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, cutUnits, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
+import type { LoosePeg } from './assembly';
+import type { SheetInput } from './sheet';
+import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
 import { checkStage } from './beforePrint';
@@ -43,7 +46,7 @@ export interface Joined {
   shapes: Record<string, PartShape>;
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
   /** `peg`: the first of its pegs, as it was made. `smaller`: what was asked for by hand and did not fit. */
-  joints: { between: [string, string]; pegs: number; why: NoPeg | null; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: { widthMm?: number; depthMm?: number } }[];
+  joints: { between: [string, string]; pegs: number; why: NoPeg | null; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: { widthMm?: number; depthMm?: number }; /** Where the parts meet, and each of its pegs as it is printed. */ at: Vec3; loose: LoosePeg[] }[];
   /** How much of a part is hollow, for parts that should be. 0: no room for it. null: it failed. */
   roomsMm3: Record<string, number | null>;
 }
@@ -1761,7 +1764,7 @@ function place(): Promise<void> {
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: { ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } } })),
-        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }) })),
+        joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm }) => ({ shape, widthMm, lengthMm })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }) })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
       } });
     } catch (e) {
@@ -1968,6 +1971,42 @@ export async function saveParts(only?: string): Promise<void> {
     set({ busy: null });
     downloadBytes(f.bytes, f.name);
     toast(`Saved ${f.name}. Open it in your printing program.${pegs && list.length === 1 && get().joined?.shapes[list[0]!.key] ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
+  } catch (e) {
+    if (me === session) fail(e);
+  }
+}
+
+/** What the assembly sheet is made of, once the pegs are worked out. Null when the model was closed meanwhile. */
+export async function sheetInput(): Promise<SheetInput | null> {
+  const s = get(), me = session, { now } = s, keys = now.parts.map((p) => p.key);
+  if (wanted(s) && s.joined?.now !== now) await placingNow();
+  const [links, pieces] = await ask((a) => Promise.all([a.links(keys), a.pieces(keys)])), joined = get().joined?.now === now ? get().joined : null;
+  if (me !== session) return null;
+  if (s.pegs.on && !joined) throw new Error('The pegs could not be made. Turn them off to save the sheet without them.');
+  const joints = joined?.joints ?? [], jointOf = new Map(joints.map((j) => [jointKey(...j.between), j])), sizes = joints.flatMap((j) => j.loose);
+  const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why }) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
+  return {
+    title: s.name, tallMm: s.tallMm, cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
+    parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: p.max.map((v, k) => v - p.min[k]!) as Vec3, way: p.way, shape: joined?.shapes[p.key] ?? p.shape, tint: splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!, pieces: pieces[i]! })),
+    pegs: (joined?.pegs ?? []).map((p, i) => ({ ...p, peg: sizes[i]! })),
+    meetings: [...met, ...joints.filter((j) => !known.has(jointKey(...j.between))).map((j) => ({ between: j.between, at: j.at, pegs: j.loose, why: j.why }))],
+    then: [...s.past, now].flatMap((q) => q.parts.map(({ key, way, clean }) => ({ key, way, ...(clean && { clean }) }))),
+  };
+}
+/** Saves how to put the parts together, as one page with pictures. */
+export async function saveSheet(): Promise<void> {
+  const s = get(), me = session;
+  if (s.busy || s.now.parts.length < 2) return;
+  set({ busy: 'Making the assembly sheet…', ...(s.rest.length ? {} : { problem: null }) });
+  try {
+    const input = await sheetInput();
+    if (!input) return;
+    const html = await (await import('./sheet')).makeSheet(input);
+    if (me !== session) return;
+    set({ busy: null });
+    const name = safeFileName(`${s.name} assembly sheet`, '.html');
+    downloadBytes(new TextEncoder().encode(html), name, 'text/html');
+    toast(`Saved ${name}. It opens in any browser, also on a phone, and can be printed.`, 'success');
   } catch (e) {
     if (me === session) fail(e);
   }

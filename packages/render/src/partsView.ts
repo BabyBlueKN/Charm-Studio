@@ -79,7 +79,7 @@ const FRONT: Vec3 = [0.28, -1, 0.22];
 const PLACE_SHARE = 0.6;
 const CUT = '#e02424', LEFT = '#8a94a6';
 /** Fewer triangles than this: a technical shape, shown with hard edges. */
-const FLAT_BELOW = 20000;
+export const FLAT_BELOW = 20000;
 /** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
 const PICKS = 25;
 
@@ -1216,6 +1216,6 @@ const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
 
 /** Screen colours to the linear light the shader works with, still one byte each. */
 const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
-function linear(c: Uint8Array): Uint8Array {
+export function linear(c: Uint8Array): Uint8Array {
   return c.map((v) => LINEAR[v]!);
 }

@@ -1,5 +1,6 @@
 /** 3D models in the 3D Splitter: open, cut, Together-Apart, save, and go on later. The models are made here. SHOTS=<folder> saves pictures. */
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -2403,3 +2404,86 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.getByTestId('project-colours').selectOption('painted');
   await expect(page.getByTestId('project-purge')).toHaveValue('small');
 });
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`the assembly sheet: one page with every part, that opens on a phone, prints, and loads nothing (CX-50, ${theme}, ${width} px)`, async ({ page, context }, info) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    // One part has nothing to be put together.
+    await expect(page.getByTestId('save-sheet')).toHaveCount(0);
+    for (const [way, parts] of [['flat', 2], ['side', 3]] as const) {
+      await page.getByTestId(`model-cut-${way}`).click();
+      await page.getByTestId('model-cut-go').click();
+      await expect(page.getByTestId('model-part')).toHaveCount(parts);
+    }
+    await page.getByTestId('pegs-on').check();
+    await expect(page.getByTestId('pegs-found')).toContainText(/\d pegs?\. They are saved/, { timeout: 60_000 });
+    const evil = 'Top <b onclick="x()">& "half"</b>';
+    await page.getByRole('button', { name: /^Change the name of/ }).first().click();
+    await page.getByLabel('Name of the part').fill(evil);
+    await page.getByLabel('Name of the part').press('Enter');
+    const names = await page.getByTestId('model-part').locator('span').allInnerTexts(), pegs = Number(/\d+/.exec(await page.getByTestId('pegs-found').innerText())![0]);
+    expect(names).toContain(evil);
+    for (const x of await page.locator('.toasts button').all()) await x.click({ timeout: 2000 }).catch(() => undefined);
+    await expect(page.locator('.toasts button')).toHaveCount(0);
+
+    // Nothing of the view, the choice or the undo steps changes with it.
+    const canvas = page.locator('.parts-canvas'), look = async () => ({ picked: await page.getByTestId('model-part').evaluateAll((e) => e.map((x) => x.getAttribute('aria-pressed'))), undo: await page.getByTestId('undo').getAttribute('title'), redo: await page.getByTestId('redo').isDisabled() });
+    await page.getByTestId('save-sheet').scrollIntoViewIfNeeded();
+    await shot(page, `sheet-button-${theme}`);
+    await fits(page);
+    const before = await look(), seen = await canvas.screenshot();
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('save-sheet').click()]);
+    expect(file.suggestedFilename()).toBe('balls assembly sheet.html');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    for (const x of await page.locator('.toasts button').all()) await x.click({ timeout: 2000 }).catch(() => undefined);
+    await expect(page.locator('.toasts button')).toHaveCount(0);
+    expect(await look()).toEqual(before);
+    expect((await canvas.screenshot()).equals(seen)).toBe(true);
+
+    const path = info.outputPath('sheet.html');
+    await file.saveAs(path);
+    expect(readFileSync(path).length).toBeLessThan(5e6);
+    const sheet = await context.newPage(), asked: string[] = [], url = pathToFileURL(path).href;
+    sheet.on('request', (r) => { if (r.url() !== url && !r.url().startsWith('data:')) asked.push(r.url()); });
+    await sheet.setViewportSize({ width: 390, height: 844 });
+    await sheet.goto(url);
+    // Every part, by its name and once, in the list, in the steps and in the picture; and all pegs.
+    await expect(sheet.locator('[data-part] h3')).toHaveCount(3);
+    const listed = (await sheet.locator('[data-part] h3').allInnerTexts()).map((t) => t.replace(/^\d+\s+/, ''));
+    expect([...listed].sort()).toEqual([...names].sort());
+    expect((await sheet.locator('[data-part] .n').allInnerTexts()).length).toBe(new Set(await sheet.locator('[data-part] .n').allInnerTexts()).size);
+    expect((await sheet.locator('[data-peg] p').allInnerTexts()).flatMap((t) => (/^How many: (\d+)/.exec(t) ? [Number(RegExp.$1)] : [])).reduce((a, b) => a + b, 0)).toBe(pegs);
+    const steps = await sheet.locator('[data-step]').allInnerTexts();
+    expect(steps[0]).toContain('Start with');
+    for (const name of names) expect(steps.join(' ')).toContain(name);
+    expect(steps.slice(1).join(' ')).toMatch(/loose square pegs?, [\d.]+ mm wide and [\d.]+ mm long/);
+    expect(await sheet.locator('b[onclick], script').count()).toBe(0);
+    // No picture is blank: each has white around something of many shades.
+    const shades = await sheet.evaluate(() => Promise.all([...document.images].map(async (i) => {
+      await i.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: 60, height: 60 }).getContext('2d')!;
+      c.drawImage(i, 0, 0, 60, 60);
+      const { data } = c.getImageData(0, 0, 60, 60), all = new Set<number>();
+      for (let k = 0; k < data.length; k += 4) all.add((data[k]! >> 4) * 256 + (data[k + 1]! >> 4) * 16 + (data[k + 2]! >> 4));
+      return all.size;
+    })));
+    expect(shades.length).toBeGreaterThanOrEqual(2 + 3 + 3);
+    expect(Math.min(...shades)).toBeGreaterThan(8);
+    const over = () => sheet.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(await over()).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS) await sheet.screenshot({ path: `${process.env.SHOTS}/model-sheet-phone-${theme}.png`, fullPage: true });
+    // On paper: A4 and US Letter without their margins, at 96 px an inch.
+    await sheet.emulateMedia({ media: 'print' });
+    for (const paper of [703, 725]) {
+      await sheet.setViewportSize({ width: paper, height: 1000 });
+      expect(await over()).toBeLessThanOrEqual(0);
+      const boxes = await sheet.locator('[data-step], [data-part]').evaluateAll((e) => e.map((x) => x.getBoundingClientRect().height));
+      expect(Math.max(...boxes)).toBeLessThan(940); // each fits on one page, so none is cut in two
+    }
+    expect((await new AxeBuilder({ page: sheet }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+    expect(asked).toEqual([]);
+    await sheet.close();
+  });
+}
