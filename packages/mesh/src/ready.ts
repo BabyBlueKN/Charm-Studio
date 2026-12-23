@@ -160,13 +160,15 @@ export interface ReadyHooks {
   onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void;
   /** Of a step that was kept: made again exactly as it was then, or not at all. */
   again?: ReadyDone;
+  /** What `checkMesh` said of the model that comes in, when it is known. */
+  health?: MeshHealth;
 }
 export interface MadeReady { /** Null when nothing had to be done. */ mesh: Local | null; done: ReadyDone; health: MeshHealth; /** A step made again came out otherwise. */ other?: boolean; /** As it was before its colours were fixed and it was made lighter, when one of the other jobs changed it: a plan of the parts is made on this. */ before?: Local }
 
 /** Does these jobs, each only where the model needs it, and checks the model again. It gives a sound model, or the one that came in. */
-export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null, jobs: readonly ReadyJob[], sizes: ReadySizes, { onStage, again }: ReadyHooks = {}): MadeReady {
+export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null, jobs: readonly ReadyJob[], sizes: ReadySizes, { onStage, again, health: known }: ReadyHooks = {}): MadeReady {
   const done: ReadyDone = {}, left: ReadyJob[] = [], wants = (j: ReadyJob): boolean => jobs.includes(j) && (!again || !!again[j]);
-  let now = mesh, health = checkMesh(engine, mesh);
+  let now = mesh, health = known ?? checkMesh(engine, mesh);
   const kinds = (h: MeshHealth): Set<string> => new Set(h.issues.map((i) => i.kind));
   /** Takes a new surface when it is as sound as the one before it. */
   const take = (job: ReadyJob, next: Local | null): boolean => {

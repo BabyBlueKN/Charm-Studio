@@ -247,7 +247,7 @@ async function cutterOf(key: string): Promise<Cutter> {
 }
 
 /** The last check of the opened model, so that it is not made twice. */
-let checked: { mesh: Mesh; health: ReturnType<typeof checkMesh> } | null = null;
+const checked = new WeakMap<Mesh, ReturnType<typeof checkMesh>>();
 /** The objects on the part being looked at. Worked out once, the first time one is asked for. */
 /** The colour of each triangle of a part, from the file: two corners of the same paint win at a hard edge. */
 function localColours(mesh: Mesh, rgb: Uint8Array): Uint8Array {
@@ -642,7 +642,6 @@ const api = {
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
     triangleColours = objects = mixedTriangles = null;
-    checked = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
@@ -664,7 +663,7 @@ const api = {
 
   async check(): Promise<Health> {
     const mesh = part('0'), h = checkMesh(await ready(), mesh);
-    checked = { mesh, health: h };
+    checked.set(mesh, h);
     found = new Map(h.issues.map((i) => [i.kind, i.at]));
     return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count, at }) => ({ kind, count, shown: at.length })) };
   },
@@ -878,7 +877,7 @@ const api = {
         mesh, paint: rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) },
         // A step saved before places were left alone has none.
         sizes: { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { again: { ...done, frozen: done.frozen ?? '' } }) },
-        ...(checked?.mesh === mesh && { health: checked.health }),
+        ...(checked.has(mesh) && { health: checked.get(mesh)! }),
       }, onStage && Comlink.proxy((pass: number, stage: LightenStage) => { if (lightening === mine) onStage(pass, stage); })), stopped])
         // A crash of the library in that worker is not one of the library here: the model stays open.
         .catch((e: unknown) => { throw isFatal(e) ? new Error(LIGHTER_STOPPED) : e; });
@@ -903,7 +902,7 @@ const api = {
   /* Get your model ready (CX-62): the work is in readyJob.ts, in a worker of its own. */
   async readyLook(key: string, sizes: ReadyStep['ready']['sizes']): Promise<Found | null> {
     const mesh = part(key), { paint } = await paintOf(), { check: { aroundMm }, ready: { touchMm } } = splitterDefaults;
-    return readyDesk.look({ mesh, paint, sizes, ...(checked?.mesh === mesh && { health: checked.health }), aroundMm, touchMm });
+    return readyDesk.look({ mesh, paint, sizes, ...(checked.has(mesh) && { health: checked.get(mesh)! }), aroundMm, touchMm });
   },
   /** Does the jobs that are needed, for the whole model before any cut. Called like the first part of a cut. `done`: of a saved step, which is made again the same. Null when it was stopped; no part when nothing changed. */
   async makeReady(key: string, { jobs, sizes, done }: ReadyStep['ready'], onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void): Promise<{ part: PartData | null; done: ReadyDone; health: Health } | null> {
@@ -916,11 +915,12 @@ const api = {
       if (!ok) left.push(j);
       return ok;
     });
-    const r = await readyDesk.make({ mesh, paint, jobs: goes, sizes, ...(done && { again: done }) }, onStage);
+    const r = await readyDesk.make({ mesh, paint, jobs: goes, sizes, ...(checked.has(mesh) && { health: checked.get(mesh)! }), ...(done && { again: done }) }, onStage);
     if (!r) return null;
     if (r.other || (done && !r.mesh)) throw new Error('Made ready again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
     const all = [...left, ...(r.done.left ?? [])], said = { ...r.done, ...(all.length && { left: all }) }, h = r.health, health = { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count, shown: 0 })) };
     if (!r.mesh) return { part: null, done: said, health };
+    checked.set(r.mesh as Mesh, r.health); // it need not be looked at again
     if (r.done.colours || fixed.has(mesh)) fixed.add(r.mesh as Mesh);
     if (r.before && fixed.has(mesh)) fixed.add(r.before as Mesh);
     if (r.done.colours || r.done.simplify) planned.set(r.mesh as Mesh, (r.before as Mesh | undefined) ?? planned.get(mesh) ?? mesh);

@@ -7,7 +7,7 @@ type Mesh = TriMesh & { source: Int32Array };
 /** What the screen needs to know of a look: the places as surface to show in red. */
 export interface Found extends Omit<ReadyLook, 'places' | 'faces'> { stands: boolean; places: Partial<Record<ReadyJob, PlaceData[]>> }
 export interface LookAsk { mesh: Mesh; paint: ReadyPaint | null; sizes: ReadySizes; health?: MeshHealth; aroundMm: number; touchMm: number }
-export interface MakeAsk { mesh: Mesh; paint: ReadyPaint | null; jobs: ReadyJob[]; sizes: ReadySizes; again?: ReadyDone }
+export interface MakeAsk { mesh: Mesh; paint: ReadyPaint | null; jobs: ReadyJob[]; sizes: ReadySizes; again?: ReadyDone; health?: MeshHealth }
 /** So many points of one job are shown at most: more would only paint the whole model red. */
 const MOST_SHOWN = 200;
 
@@ -28,6 +28,6 @@ export async function lookJob({ mesh, paint, sizes, health, aroundMm, touchMm }:
   for (const [job, points] of Object.entries(places) as [ReadyJob, Vec3[]][]) shown[job] = job === 'loose' ? faces.map((f, i) => placeOf(f, Array.from({ length: f.indices.length / 3 }, (_, t) => t), i)) : placesAround(mesh, points.slice(0, MOST_SHOWN), aroundMm).map((t, i) => placeOf(mesh, t, i));
   return { ...look, stands: standsFlat(mesh, touchMm), places: shown };
 }
-export async function makeJob({ mesh, paint, jobs, sizes, again }: MakeAsk, onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void): Promise<ReturnType<typeof makeReady>> {
-  return makeReady(await loadEngine(wasmUrl), mesh, paint, jobs, sizes, { onStage, again });
+export async function makeJob({ mesh, paint, jobs, sizes, again, health }: MakeAsk, onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void): Promise<ReturnType<typeof makeReady>> {
+  return makeReady(await loadEngine(wasmUrl), mesh, paint, jobs, sizes, { onStage, again, health });
 }
