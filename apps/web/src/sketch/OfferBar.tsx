@@ -42,12 +42,13 @@ export function OfferBar({ offers, at, stage, onTake }: { offers: readonly Offer
 /** Where the signs of one line, circle or point stand. */
 export interface SignPlace { id: string; at: Spot; /** What it is called, for a screen reader. */ of: string; rules: readonly DrawnRule[] }
 
-const SIGN = 24;
+/** A sign takes this much room, px; more for a finger. */
+export const signSize = (touch: boolean) => (touch ? 40 : 24);
 
 /** The rules that hold, on the lines that are chosen or pointed at. A click takes one away. */
-export function RuleSigns({ places, stage, clash, onLight, onDrop }: { places: readonly SignPlace[]; stage: Stage; /** The constraint in the way of what was asked. */ clash: string | null; onLight: (r: DrawnRule | null) => void; onDrop: (r: DrawnRule) => void }) {
+export function RuleSigns({ places, stage, touch, clash, onLight, onDrop }: { places: readonly SignPlace[]; stage: Stage; touch: boolean; /** The constraint in the way of what was asked. */ clash: string | null; onLight: (r: DrawnRule | null) => void; onDrop: (r: DrawnRule) => void }) {
   return places.map(({ id, at, of, rules }) => (
-    <div key={id} className="sk-signs" role="group" aria-label={`Rules of ${of}`} style={place(at, rules.length * SIGN, SIGN, stage)}>
+    <div key={id} className="sk-signs" role="group" aria-label={`Rules of ${of}`} style={place(at, rules.length * signSize(touch), signSize(touch), stage)}>
       {rules.map((r) => (
         <button key={r.ids[0]} type="button" className={`sk-sign ${clash && r.ids.includes(clash) ? 'clash' : ''}`} data-testid={`sk-sign-${r.name}`} title={`${RULE_NAMES[r.name]}. Click to take this rule away`} aria-label={`${RULE_NAMES[r.name]}: take this rule away`}
           onPointerEnter={() => onLight(r)} onPointerLeave={() => onLight(null)} onFocus={() => onLight(r)} onBlur={() => onLight(null)} onClick={() => onDrop(r)}>

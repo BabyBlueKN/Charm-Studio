@@ -80,7 +80,7 @@ test('without Shift: the + beside a chosen thing; a roof becomes a mirror image,
   await click(page, [0, 0], [30, 0], [30, 20], [14, 32], [0, 18], [0, 0]);
   await click(page, [6, 23.2]);
   await id(page, 'sk-add').click();
-  await expect(id(page, 'sk-message')).toHaveText('Now click the other one.');
+  await expect(id(page, 'sk-message')).toHaveText('Now choose the other one.');
   // Beside it nothing is lost.
   await click(page, [15, 10]);
   await expect(id(page, 'sk-add')).toHaveAttribute('aria-pressed', 'true');
