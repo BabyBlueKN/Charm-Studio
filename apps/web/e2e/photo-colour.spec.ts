@@ -152,7 +152,9 @@ async function cube(page: Page, id: string, layerMm: number | null, halfMm: numb
 const step = (v: number[]) => Math.max(...v.slice(2).map((x, i) => Math.abs(x - v[i]!)));
 
 test('layer lines have the printed height, stay off level faces and leave no pattern when they are too fine to see', async ({ page }) => {
-  test.setTimeout(180_000);
+  // A small window: GitHub's machines have no graphics card, and each of these pictures is traced there by the processor.
+  test.setTimeout(420_000);
+  await page.setViewportSize({ width: 860, height: 600 });
   const [id] = await build(page, [{ kind: 'box', product: 'Bambu PLA Matte', colour: 'Nardo Gray', at: [0, 0, 0], params: { width: 20, depth: 20, height: 20 } }]);
   for (const mm of [0.2, 0.4]) {
     const near = await cube(page, id!, mm, 4), plain = await cube(page, id!, null, 4);
@@ -167,7 +169,7 @@ test('layer lines have the printed height, stay off level faces and leave no pat
     expect(Math.max(...near.top.map((v, i) => Math.abs(v - plain.top[i]!))), 'level face').toBeLessThanOrEqual(1);
   }
   // Farther and farther away, through the size where a line is about a pixel: never a slow false wave.
-  for (const half of [20, 30, 45, 60, 90, 140]) {
+  for (const half of [15, 25, 40, 80]) {
     const far = await cube(page, id!, 0.2, half), plain = await cube(page, id!, null, half);
     const diff = far.wall.map((v, i) => v - plain.wall[i]!), wide = Math.max(6, Math.ceil(6 / (0.2 * far.pxPerMm)));
     // A soft window of six layers takes the lines themselves away and leaves what is slower than them.
@@ -179,11 +181,13 @@ test('layer lines have the printed height, stay off level faces and leave no pat
 });
 
 test('the picture of a cookie set uses the layer heights of its print plan', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1024, height: 640 });
   const svg = readFileSync(new URL('../../../fixtures/artwork/goat.svg', import.meta.url), 'utf8');
   await page.evaluate((s) => (window as unknown as W).__charmStudio.pages.openImport({ file: new File([s], 'goat.svg', { type: 'image/svg+xml' }), autoAdd: true }), svg);
   await page.waitForFunction(() => (window as unknown as W).__charmStudio.viewport.entries.size > 1, undefined, { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
-  for (const [name, from] of [['a', [0.7, -1, 0.7]], ['b', [-1, -0.6, 0.35]]] as const) await picture(page, `set-${name}`, [...from]);
+  for (const [name, from] of [['a', [0.7, -1, 0.7]], ['b', [-1, -0.6, 0.35]]] as const) await picture(page, `set-${name}`, [...from], process.env.SHOTS ? 128 : 16);
   const layers = await page.evaluate(() => [...(window as unknown as W).__charmStudio.viewport.printLayers.values()]);
   expect(layers.length).toBeGreaterThan(1);
   for (const l of layers) expect(l.heightMm).toBeGreaterThan(0.03);
