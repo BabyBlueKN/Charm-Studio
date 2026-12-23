@@ -17,7 +17,7 @@
 
 Windows, Chrome, port 5198, two workers, on a PC shared with four other workers. Self-review only.
 
-- Unit tests: `apps/web/src` and `packages/render` 641 passed, 0 failed. New ones cover which panel is shown, what a chosen side is called (also turned and mirrored) and which triangles belong to it. `packages/mesh` is not changed here; its tests that failed did so by running out of time, and were other ones in each run. Typecheck, lint on the changed files and the production build pass.
+- Unit tests: `apps/web/src` and `packages/render` 641 passed, 0 failed. New ones cover which panel is shown, what a chosen side is called (also turned and mirrored) and which triangles belong to it. `packages/mesh` is not changed here. In its last run 3 tests failed (545 passed with `packages/render`): two ran out of time and one speed limit was missed by 63 ms, with the processor fully loaded. They were not seen to pass on this PC today, so the CI run decides. Typecheck, lint on the changed files and the production build pass.
 - Playwright, `inspector`: 6 passed. Words, font, size and spacing changed in the panel for a stamp and for 3D text, with undo and no letters; a shape and a drawn line; a flat and a curved side with each button; several parts. With axe on the panels.
 - Playwright, related specs: 130 passed, 10 skipped, 0 failed over the picture, text, cookie, menu, lessons, assistant, accessibility, visual and workspace specs. That run was before the tint of the chosen side was added.
 - `sizes`: 3 of 4 fail. The round AI button lies over the Sizes button at that window size. The one that was tried without this change fails in the same way.
