@@ -147,6 +147,8 @@ const APART = 2.5;
 const LEAST_MM2 = 3;
 /** Two parts come apart one way when next to nothing of their common face stands against it: its share, and how steeply; `leaning`: when their connector leans. */
 const AGAINST = { share: 0.02, steep: -0.1, leaning: -0.01 };
+/** Walls beside a connector that leans, where a whole one was not there without the lean, mm: the last is two printed lines. */
+const LEAN_WALLS_MM = [1, 0.84];
 /** How often another place is tried when the exact check refuses one. */
 const TRIES = 6;
 /** A face that lies across from another part with room between, and looks along the joint by less than this, is a wall the piece only passes. */
@@ -319,12 +321,16 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       const min = [0, 1, 2].map((k) => Math.min(...spots.map((p) => p[k]!)) - about) as Vec3, max = [0, 1, 2].map((k) => Math.max(...spots.map((p) => p[k]!)) + about) as Vec3, block = own(own(engine.Manifold.cube([0, 1, 2].map((k) => max[k]! - min[k]!) as Vec3)).translate(min));
       const nearby = new Map([a, b].map((i) => [i, bodies(i).bodies.flatMap((q) => (near(q.part, block) ? [own(q.solid().intersect(block))] : []))]));
       const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6) && nearby.get(i)!.reduce((s, q) => s + (meet(q, solid) ? both(q, solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
+      const solids = (tilt: Tilt | undefined, wallMm: number): (Leaning | null)[] => list.map((c) => ('on' in c ? connectorSolids(engine, own, { ...c, tilt }, sizes, wallMm) : looseSolids(engine, own, tilt ? swung(c, tilt) : c, sizes, [a, b], wallMm, tilt)));
+      const free = (made: readonly (Leaning | null)[]): made is Leaning[] => made.every((m) => m && m.free.every((f) => inside(f.part, f.solid)));
+      // Where it was made with less than a whole wall beside it upright, it keeps as much as it had.
+      const wallMm = [wall, ...LEAN_WALLS_MM.filter((w) => w < wall)].find((w) => free(solids(undefined, w)));
       const at = (tilt: Tilt): { add?: { on: number; solid: Manifold }; holes: { into: number; solid: Manifold }[] }[] | null => {
         // Out of the first part, as the joint is seen from there.
         const one = list[0]!, w = axisOf({ way: one.way, tilt }), out = 'on' in one && one.on !== a ? back(w) : w;
         if (against(faces, out, steep) || !comesApart(members, placed.map((p) => (p === mine ? { ...p, way: out } : p)), contacts, newer, steep)) return null;
-        const made = list.map((c) => ('on' in c ? connectorSolids(engine, own, { ...c, tilt }, sizes, wall) : looseSolids(engine, own, swung(c, tilt), sizes, [a, b], wall, tilt)));
-        return made.every((m) => m && m.free.every((f) => inside(f.part, f.solid))) ? made.map((m) => ({ ...(m!.add && { add: m!.add }), holes: m!.holes })) : null;
+        const made = wallMm === undefined ? [null] : solids(tilt, wallMm);
+        return free(made) ? made.map(({ add, holes }) => ({ ...(add && { add }), holes })) : null;
       };
       let deg = tiltDeg, made = at({ deg, toward: towardDeg });
       // Not as far as asked: as far as it goes, to one degree.
@@ -519,10 +525,10 @@ function swung(p: Peg, tilt: Tilt): Peg {
   const k = unit(axis), c = dot(p.way, way), s = p.side, side = along(along([s[0] * c, s[1] * c, s[2] * c], cross(k, s), l), k, dot(k, s) * (1 - c));
   return { ...p, way, side: unit(side), ...(p.apartMm && { apartMm: p.apartMm / c, lengthMm: p.lengthMm - p.apartMm + p.apartMm / c }) };
 }
-function looseSolids(engine: Engine, own: Own, p: Peg, sizes: PegSizes, [a, b]: readonly [number, number], wall: number, { deg }: Tilt): Leaning {
+function looseSolids(engine: Engine, own: Own, p: Peg, sizes: PegSizes, [a, b]: readonly [number, number], wall: number, tilt: Tilt | undefined): Leaning {
   const { gapMm, endGapMm, mouthMm, edge } = sizes, solid = own(prism(engine, p, gapMm, endGapMm, mouthMm, edge)), { pointed: _, ...flat } = p, room = own(prism(engine, flat, gapMm + wall, endGapMm + wall, 0, edge));
   // Beside the slanted face there is less than all of it on either side.
-  const from = (p.apartMm ?? 0) / 2 + SKIN_MM + (cornerOf(p.widthMm, gapMm + wall, edge) + wall) * Math.tan((deg * Math.PI) / 180), over = (part: number, way: Vec3) => ({ part, solid: own(room.trimByPlane(way, dot(p.at, way) + from)) });
+  const from = (p.apartMm ?? 0) / 2 + SKIN_MM + (cornerOf(p.widthMm, gapMm + wall, edge) + wall) * Math.tan(((tilt?.deg ?? 0) * Math.PI) / 180), over = (part: number, way: Vec3) => ({ part, solid: own(room.trimByPlane(way, dot(p.at, way) + from)) });
   return { holes: [a, b].map((into) => ({ into, solid })), free: [over(b, p.way), over(a, back(p.way))].filter((f) => f.solid.volume() > 1e-6) };
 }
 /** How a connector that leans is made: what is put on its own part, its holes, and what has to be free for them with the wall round it. */
