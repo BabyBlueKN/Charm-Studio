@@ -400,8 +400,8 @@ describe('one program at a time, for a short time', () => {
 
   it('a program that takes too much memory is stopped', async () => {
     mode('memory');
-    // Watched on Windows only, where Bambu Studio is; elsewhere its time ends it.
-    const { run } = await serve({ memory: 300 * 2 ** 20, sliceMs: 15_000 });
+    // Watched on Windows only, where Bambu Studio is; elsewhere its time ends it, soon: asking 20 times a second for 15 seconds is more than the server allows in a minute.
+    const { run } = await serve({ memory: 300 * 2 ** 20, sliceMs: process.platform === 'win32' ? 15_000 : 2000 });
     expect(await run()).toMatchObject({ state: 'failed', why: process.platform === 'win32' ? 'too-big' : 'too-long' });
     await empty();
   }, 30_000);
