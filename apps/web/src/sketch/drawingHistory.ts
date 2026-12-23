@@ -25,9 +25,10 @@ export const startHistory = <T>(data: T): DrawingHistory<T> => ({ now: { data, p
 
 export const sameData = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** Take over a change. One that leaves the drawing as it was is not a step. */
-export function record<T>(h: DrawingHistory<T>, data: T, pending: Pending, place = 0): DrawingHistory<T> {
+/** Take over a change. One that leaves the drawing as it was is not a step, and `goesOn` belongs to the step before (a key that is held down). */
+export function record<T>(h: DrawingHistory<T>, data: T, pending: Pending, place = 0, goesOn = false): DrawingHistory<T> {
   if (sameData(h.now.data, data)) return hold(h, pending);
+  if (goesOn && h.past.length) return { now: { data, pending }, past: h.past, future: [] };
   return { now: { data, pending }, past: [...h.past, { ...h.now, place }].slice(-HISTORY_STEPS), future: [] };
 }
 

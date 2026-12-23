@@ -60,6 +60,19 @@ describe('undo in the drawing window', () => {
   });
 });
 
+describe('an arrow key that is held down', () => {
+  it('is one step back, and the step before it stays', () => {
+    let h = record(startHistory(0), 1, NOTHING_PENDING);
+    h = record(h, 2, NOTHING_PENDING);
+    for (const x of [3, 4, 5]) h = record(h, x, NOTHING_PENDING, 0, true);
+    expect(h.now.data).toBe(5);
+    expect(undo(h).history.now.data).toBe(1);
+    expect(undo(undo(h).history).history.now.data).toBe(0);
+    // With nothing before it there is nothing to belong to.
+    expect(undo(record(startHistory(0), 1, NOTHING_PENDING, 0, true)).history.now.data).toBe(0);
+  });
+});
+
 describe('what is said about a drawing', () => {
   const lines = (...pts: Array<[number, number]>): SketchData => {
     let s = emptySketch();
