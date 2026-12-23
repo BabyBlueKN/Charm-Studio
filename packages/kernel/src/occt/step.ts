@@ -168,7 +168,8 @@ function namesOf(reader: InstanceType<ReturnType<typeof getOC>['STEPControl_Read
 function textOf(bytes: Uint8Array): StepText {
   const source = new TextDecoder().decode(bytes);
   if (!source.trim()) throw new StepError('This file is empty.');
-  if (!/^\s*(\/\*[\s\S]{0,5000}?\*\/\s*)*ISO-10303-21\s*;/.test(source.slice(0, 20000).replace(/^\uFEFF/, ''))) throw new StepError('This is not a STEP file, or it is damaged.');
+  // Comments may stand before the first word. They are taken out first: one pattern for both takes forever on a file full of comments.
+  if (!/^\s*ISO-10303-21\s*;/.test(source.slice(0, 20000).replace(/^\uFEFF/, '').replace(/\/\*[\s\S]*?\*\//g, ''))) throw new StepError('This is not a STEP file, or it is damaged.');
   return readStepText(source);
 }
 

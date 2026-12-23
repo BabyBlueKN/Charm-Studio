@@ -1,5 +1,6 @@
 /** W-26b: a STEP file is opened, changed, saved, opened again and saved as STEP and STL. The files are our own STEP export. */
 import { readFile } from 'node:fs/promises';
+import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 import type { Project } from '@charm-studio/document';
 import { ribbonTool } from './ribbon';
@@ -76,6 +77,15 @@ test('a STEP file is opened, changed, saved, opened again and saved as STEP and 
   expect(await page.evaluate(() => (window as unknown as App).__charmStudio.docStore.canUndo())).toBe(false);
   await page.keyboard.press('Control+Shift+z');
   await expect.poll(async () => (await parts(page)).length).toBe(2);
+
+  // For Bambu Studio: both parts are in the file, on the plate.
+  await page.getByTestId('export-menu').click();
+  await page.getByTestId('export-bambu').click();
+  await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+  const [bambu] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-3mf').click()]);
+  const names = strFromU8(unzipSync(await readFile((await bambu.path())!))['Metadata/model_settings.config']!);
+  for (const name of ['Box', 'Cylinder']) expect(names).toContain(`value="${name}"`);
+  await page.keyboard.press('Escape');
 
   // Changed: twice as big through its height, then rounded.
   await page.getByTestId('tree-Box').click();

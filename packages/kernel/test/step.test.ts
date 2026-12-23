@@ -106,6 +106,9 @@ describe('reading a STEP file', () => {
     const read = (text: string) => readStep(bytesOf(text), 'x.step');
     await expect(read('')).rejects.toThrow('This file is empty.');
     await expect(read('solid not a step file')).rejects.toThrow('not a STEP file');
+    // Comments before the first word are allowed, and many of them do not hold it up.
+    await expect(read('/**/'.repeat(200) + 'x')).rejects.toThrow('not a STEP file');
+    expect((await read('/* made by hand */\n/* twice */\n' + good)).parts).toHaveLength(1);
     await expect(read(good.slice(0, good.length * 0.6))).rejects.toThrow('damaged or not complete');
     await expect(read(good.replace(/DATA;[\s\S]*ENDSEC;/, 'DATA;\nENDSEC;'))).rejects.toThrow('There is no 3D shape');
     await expect(read(await stepOf([{ shape: makeBox([0, 0, 0], [9, 9, 9]).faces[0], name: 'S' }]))).rejects.toThrow('only surfaces, not a solid');
