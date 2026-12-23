@@ -16,6 +16,7 @@ import { Section } from '../ui/Section';
 import { inksOfModel, partNamed, saveProject, useModel } from './model';
 import { PrinterField } from './PrintSection';
 import { chooseOrder, useOrder, useSplitPrinter, type Order } from './plates';
+import { noteFilaments } from './sheetFilaments';
 import type { Ink } from './worker';
 
 const D = splitterDefaults.filaments;
@@ -23,9 +24,10 @@ const FINISH_NAMES: Record<Finish, string> = { Standard: 'Basic and other plain 
 const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.round(100 * v)} %`);
 
 /** All parts in one file for Bambu Studio, with these filaments. */
-function ProjectSave({ catalog, plan, left, most }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; most: number }) {
+function ProjectSave({ catalog, plan, left, most, inks, of: inksOf }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; most: number; inks: readonly Ink[]; of: object }) {
   const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), [chosen, setChosen] = useState<boolean | null>(null), painted = chosen ?? now.parts.length === 1, order = useOrder((o) => o.order), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   const { spools, to } = useMemo(() => spoolsToPrint(plan, left), [plan, left]);
+  useEffect(() => noteFilaments({ of: inksOf, inks, spools, to, painted }), [inksOf, inks, spools, to, painted]); // the assembly sheet tells them too
   /** What was said about the last file, as long as nothing changed. */
   const [said, setSaid] = useState<{ of: unknown[]; text: string } | null>(null), of = [now, printer, painted, plan, left, order], still = said?.of.every((v, i) => v === of[i]);
   const save = async (): Promise<void> => {
@@ -142,7 +144,7 @@ export function FilamentSection() {
               <button type="button" className="btn" data-testid="buy-copy" onClick={copy}><Copy aria-hidden /> Copy the list</button>
             </>
           )}
-          {catalog && all && all.length > left.length && <ProjectSave catalog={catalog} plan={all} left={left} most={most} />}
+          {catalog && all && all.length > left.length && <ProjectSave catalog={catalog} plan={all} left={left} most={most} inks={inks!} of={found!.of} />}
           <p className="hint">Compared with the colours {D.brand} gives for its {D.type}. A printed piece looks a little different from the screen, and a colour may be sold out.</p>
         </>
       )}
