@@ -185,7 +185,8 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .modal:focus { outline: none; }
 .modal-wide { width: min(1080px, 96vw); }
 .modal > :last-child:not(.modal-actions) { margin-bottom: var(--sp-4); }
-/* Header and footer span the dialog and stay in view while the content scrolls. */
+/* Header and footer span the dialog and stay in view while the content scrolls; a control reached by Tab stops clear of them. */
+.modal { scroll-padding: 48px 0 76px; }
 .modal-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: var(--sp-4); height: 40px; margin: 0 calc(-1 * var(--sp-4)); padding: 0 8px 0 var(--sp-4); border-bottom: 1px solid var(--border); background: var(--panel); }
 .modal-head h2 { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; overflow: hidden; }
 .modal-head h2 svg { color: var(--accent); }

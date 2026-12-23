@@ -44,6 +44,7 @@ import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCu
 
 const rightClick = rightClickTracker();
 import { SnapSettings } from './SnapSettings';
+import { useViewRoom } from './viewRoom';
 import { rulerScale } from './rulerScale';
 import { Rulers, RULER_BOTTOM_PX, RULER_LEFT_PX, rulersFit } from './Rulers';
 import { useLengths } from '../state/units';
@@ -166,6 +167,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   // and it can be cut (K).
   const oneLine = d && picked.length === 1 ? d.entities.find((e) => e.id === picked[0] && e.kind === 'stroke' && !e.locked) : undefined;
   const host = useRef<HTMLDivElement>(null);
+  const room = useViewRoom(host);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState<[number, number]>([0, 0]);
   const [view, setView] = useState<View | null>(null);
@@ -740,6 +742,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     ? frame.b[1] + 18
     : contextTop > 126 && (frame && contextTop < frame.a[1] || contextTop + 150 > size[1]) ? contextTop - 80 : contextTop + 44;
   const contextWidth = simple && !cut ? 224 : 300;
+  // Clear of the tools at the left, and of the properties, which have the same buttons.
+  const contextLeft = Math.max(inset, room?.left ?? 0), contextRight = Math.min(size[0] - 8, room?.right ?? Infinity);
+  const contextFits = !room || contextRight - contextLeft >= contextWidth || !document.querySelector('.props-window');
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
@@ -853,7 +858,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
       {simple ? (
         <div className="art-bar simple" role="toolbar" aria-label="Picture">
-          <span className="art-title">{stamp.name}</span>
+          <span className="art-title" title={stamp.name}>{stamp.name}</span>
           <button type="button" className="btn btn-small" disabled={locked} title="Add a shape, words or a picture to this stamp" data-testid="artwork-add" onClick={openAddPanel}><Plus aria-hidden /> Add</button>
           <SnapSettings />
           <button type="button" className="btn btn-small art-show-all" title={tip('Show the whole picture', 'fit')} data-testid="artwork-fit" onClick={fit}><Maximize aria-hidden /> Show all</button>
@@ -908,9 +913,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       {d && frame && first && !preview && !cut && (tool === 'select' || tool === 'cut') && !drag && (
         <PieceSliders stamp={stamp} ids={picked} x={(frame.a[0] + frame.b[0]) / 2} y={sliderTop} />
       )}
-      {d && frame && first && !preview && tool !== 'erase' && tool !== 'points' && tool !== 'push' && drag?.kind !== 'cut' && (
+      {d && frame && first && !preview && tool !== 'erase' && tool !== 'points' && tool !== 'push' && drag?.kind !== 'cut' && (cut || contextFits) && (
         <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
-          style={{ left: Math.min(Math.max(inset, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(inset, size[0] - contextWidth - 8)), top: contextTop }}>
+          style={{ left: Math.min(Math.max(contextLeft, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(contextLeft, contextRight - contextWidth)), top: Math.max(contextTop, room?.top ?? 0) }}>
           {cut ? (
             <>
               <span className="art-cut-hint" data-testid="artwork-cut-hint">{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</span>

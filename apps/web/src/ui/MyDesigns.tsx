@@ -114,9 +114,9 @@ function MyDesigns() {
           <ul className="designs-grid" data-testid="designs-list">
             {shown.map((c) => (
               <li key={c.id} className={`design-card${chosen ? (chosen.includes(c.id) ? ' on' : '') : c.id === open ? ' on' : ''}`} data-testid="design-card">
-                <button type="button" className="design-open" onClick={() => (chosen ? toggle(c.id) : void A.openDesign(c.id))} disabled={busy} aria-pressed={chosen ? chosen.includes(c.id) : undefined} aria-label={chosen ? c.name : c.id === open ? `${c.name}, open now` : `Open ${c.name}`}>
+                <button type="button" className="design-open" onClick={() => (chosen ? toggle(c.id) : void A.openDesign(c.id))} disabled={busy} aria-pressed={chosen ? chosen.includes(c.id) : undefined}>
                   <span className="design-picture"><DesignPictureView card={c} /></span>
-                  <strong title={c.name}>{c.name}</strong>
+                  <strong title={c.name}>{!chosen && c.id !== open && <span className="sr-only">Open </span>}{c.name}</strong>
                   <span>{c.about}</span>
                   <span>{c.id === open ? 'Open now' : tabOfDesign(c.id) !== null ? 'Open in another tab' : whenKept(c.savedAt)}</span>
                 </button>

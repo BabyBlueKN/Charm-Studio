@@ -41,6 +41,7 @@ import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
 import { CookieStudio } from './ui/CookieStudio';
+import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
@@ -67,6 +68,7 @@ function radioKeys(e: React.KeyboardEvent) {
 export function App() {
   useShortcuts();
   useTheme();
+  useEffect(keepFocus, []);
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
   const tab = useAppTab();

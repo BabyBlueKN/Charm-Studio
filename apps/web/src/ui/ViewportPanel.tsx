@@ -156,6 +156,8 @@ export function ViewportPanel() {
 
   useEffect(() => {
     const vp = new Viewport(host.current!);
+    vp.renderer.domElement.setAttribute('role', 'img');
+    vp.renderer.domElement.setAttribute('aria-label', 'Your design in 3D');
     viewportRef.current = vp;
     setReady(true);
     vp.setWorkplane(docStore.project.settings.workplane);
@@ -449,8 +451,8 @@ export function ViewportPanel() {
     >
       <PlateBar />
       {picture && !splitter && view === '3d' && (
-        <div role="toolbar" aria-label="Picture tools" className="picture-bar" style={{ position: 'absolute', left: 'calc((100% - var(--over, 0px)) / 2)', transform: 'translateX(-50%)', top: 8, display: 'flex', gap: 4, zIndex: 2 }}>
-          <PictureActions stamp={picture} />
+        <div className="picture-room">
+          <div role="toolbar" aria-label="Picture tools" className="picture-bar"><PictureActions stamp={picture} /></div>
         </div>
       )}
       {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
