@@ -13,9 +13,9 @@
 .plate-list button.on, .plate-list button.on:hover { border-color: var(--accent); background: var(--accent-2); }
 .plate-list strong { margin-top: 4px; font-weight: 600; }
 .plate-list span { color: var(--text-2); font-size: var(--fs-xs); }
-.plate-picture { display: block; width: 100%; max-width: 150px; border-radius: var(--radius-sm); background: var(--border); }
+.plate-picture { display: block; width: 100%; max-width: 110px; border-radius: var(--radius-sm); background: var(--border); }
 
-.print-stage { position: relative; min-width: 0; min-height: 0; }
+.print-stage { position: relative; min-width: 0; min-height: 0; background: var(--bg); }
 .print-view { position: absolute; inset: 0; overflow: hidden; }
 .print-view canvas { display: block; }
 .print-note { position: absolute; top: var(--sp-3); left: 50%; max-width: 90%; padding: 6px 14px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); color: var(--text); font-size: var(--fs-sm); }

@@ -157,11 +157,14 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   await expect(id(page, 'print-said')).toHaveText('Choose your printer first.');
   await expect(id(page, 'print-save')).toBeDisabled();
   await id(page, 'print-printer').selectOption('N2S');
-  await expect(id(page, 'print-colour')).toHaveCount(3, { timeout: 60_000 });
-  // Blue and green are not at home.
-  await expect(id(page, 'print-missing').first()).toContainText('Not at home.');
+  // With one colour for each part only those are asked; painted, all three.
+  await expect(id(page, 'print-colour')).toHaveCount(1, { timeout: 60_000 });
+  await expect(id(page, 'print-colour')).toContainText('Part 1 and Part 2');
   await laid(page);
   await id(page, 'print-painted').selectOption('painted');
+  await expect(id(page, 'print-colour')).toHaveCount(3);
+  // Blue and green are not at home.
+  await expect(id(page, 'print-missing').first()).toContainText('Not at home.');
   await laid(page);
   const together = await file(page, 'print-save');
   await id(page, 'print-order-choice').selectOption('normal');
@@ -198,8 +201,9 @@ for (const theme of ['light', 'dark'] as const) test(`nothing is cut off in smal
   await split(page);
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').selectOption('N2S');
-  await expect(id(page, 'print-colour')).toHaveCount(3, { timeout: 60_000 });
+  await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
   await id(page, 'print-painted').selectOption('painted');
+  await expect(id(page, 'print-colour')).toHaveCount(3);
   await id(page, 'print-order-choice').selectOption('normal');
   await laid(page);
   await id(page, 'print-more').locator('summary').click();
