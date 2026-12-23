@@ -32,6 +32,9 @@ export function useTheme(): void {
   const theme = useShownTheme();
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
+    // The phone's own bar above the page takes the colour of the theme that is chosen here.
+    const bar = getComputedStyle(document.documentElement).getPropertyValue('--panel').trim();
+    if (bar) document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => { m.content = bar; });
   }, [theme]);
   useEffect(() => {
     viewportRef.current?.setTheme(theme);

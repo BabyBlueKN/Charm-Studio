@@ -1,6 +1,6 @@
 /**
- * The Cookie Cutter tab on a phone (W-27), as a first-time user with one finger: choose a cookie, its
- * size, look at it in 3D, save it and pass it on to the computer.
+ * The Cookie Cutter tab on a phone (W-27), as a first-time user with one finger: choose a cookie, make
+ * it yours, save it and pass it on to the computer.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -13,24 +13,47 @@ test.setTimeout(180_000);
 
 const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true });
-const main = (page: Page) => page.getByTestId('phone-3d');
-/** Tapped while the cookie is still being drawn: the tap counts. */
-async function in3D(page: Page) {
-  await main(page).tap();
-  await expect(page.getByTestId('phone-save')).toBeEnabled({ timeout: 90_000 });
+const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+/** The main button of "Make it yours". */
+const next = (page: Page) => page.getByTestId('phone-next');
+const size = (page: Page) => page.getByTestId('phone-size');
+/** The cookie is in the design with what was asked for last, and its parts are made. */
+async function made(page: Page) {
+  await expect(next(page)).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+  await page.waitForFunction(() => {
+    const s = (window as unknown as W).__charmStudio.useApp.getState();
+    return s.resultsProject === s.project;
+  }, undefined, { timeout: 90_000 });
+}
+/** Give a number and leave its box. */
+async function type(page: Page, id: string, value: string) {
+  await page.getByTestId(id).fill(value);
+  await page.getByTestId(id).press('Enter');
+}
+async function toSave(page: Page) {
+  await made(page);
+  await next(page).tap();
   await expect(page.getByTestId('phone-save')).toHaveAttribute('aria-disabled', 'false', { timeout: 60_000 });
 }
 async function chosen(page: Page, shape: string) {
   await page.getByTestId('phone-shapes').getByRole('button', { name: shape, exact: true }).tap();
-  await expect(page.getByRole('heading', { name: 'Cookie size' })).toBeVisible();
+  await expect(tab(page, 'Size')).toBeVisible();
+}
+const named = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1 })).toContainText(name);
+async function menu(page: Page, item: string) {
+  await page.getByTestId('phone-menu').tap();
+  await page.getByRole('menu').getByText(item, { exact: true }).tap();
 }
 
-type W = { __charmStudio: { viewport: import('@charm-studio/render').Viewport; docStore: import('@charm-studio/document').DocumentStore } };
+type W = { __charmStudio: { useApp: { getState(): { project: unknown; resultsProject: unknown } }; viewport: import('@charm-studio/render').Viewport; docStore: import('@charm-studio/document').DocumentStore } };
 /** The open design: its name, its parts, and the length of the stamp's picture (mm). */
 const design = (page: Page) => page.evaluate(() => {
   const p = (window as unknown as W).__charmStudio.docStore.project, nodes = Object.values(p.nodes);
   const stamps = nodes.flatMap((n) => (n.kind === 'stamp' ? [n] : [])), xs = stamps.flatMap((n) => n.artwork.silhouette.flatMap((r) => r.outer.flat()));
-  return { name: p.name, ids: nodes.map((n) => n.id).sort(), stamps: stamps.length, across: Math.max(...xs) - Math.min(...xs) };
+  // The area of the lines (mm²).
+  const ring = (r: readonly (readonly [number, number])[]) => Math.abs(r.reduce((sum, [x, y], i) => { const [u, v] = r[(i + 1) % r.length]!; return sum + x * v - u * y; }, 0)) / 2;
+  const ink = stamps.flatMap((n) => n.artwork.detail).reduce((sum, g) => sum + ring(g.outer) - g.holes.reduce((a, h) => a + ring(h), 0), 0);
+  return { name: p.name, ids: nodes.map((n) => n.id).sort(), stamps: stamps.length, across: Math.max(...xs) - Math.min(...xs), ink };
 });
 
 async function scan(page: Page) {
@@ -50,10 +73,11 @@ const shades = async (page: Page, of: import('@playwright/test').Locator) => pag
 /** What a finger or an eye cannot use: too small, or outside the page. */
 const unusable = (page: Page) => page.getByTestId('phone').evaluate((phone) => [
   ...(phone.scrollWidth > phone.clientWidth ? ['the page is too wide'] : []),
-  ...[...phone.querySelectorAll<HTMLElement>('button, input, select, summary')].filter((e) => e.checkVisibility()).flatMap((e) => {
-    const b = e.getBoundingClientRect(), text = parseFloat(getComputedStyle(e).fontSize);
+  ...[...phone.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')].filter((e) => e.checkVisibility()).flatMap((e) => {
+    // A switch works on its whole line, and a number on the whole box around it.
+    const b = (e.closest('.check, .field-input') ?? e).getBoundingClientRect(), text = parseFloat(getComputedStyle(e).fontSize);
     // An iPhone zooms in on anything smaller than 16 px that is typed in.
-    return b.height < 44 || b.width < 44 || text < (e.matches('input, select') ? 16 : 14) || b.left < 0 || b.right > phone.clientWidth ? [`${e.textContent || e.getAttribute('aria-label')}: ${Math.round(b.width)}x${Math.round(b.height)}, ${text}px`] : [];
+    return b.height < 44 || b.width < 44 || text < (e.matches('input, select, textarea') ? 16 : 14) || b.left < 0 || b.right > phone.clientWidth ? [`${e.textContent || e.getAttribute('aria-label')}: ${Math.round(b.width)}x${Math.round(b.height)}, ${text}px`] : [];
   }),
 ]);
 
@@ -65,7 +89,7 @@ async function gestures(page: Page) {
     const { camera, controls } = (window as unknown as W).__charmStudio.viewport;
     return { angle: camera.quaternion.toArray(), distance: camera.position.distanceTo(controls.target), target: controls.target.toArray() };
   });
-  const still = () => page.getByTestId('phone').evaluate((e) => [e.scrollTop, scrollY, visualViewport!.scale]);
+  const still = () => page.locator('.phone-app').evaluate((e) => [e.scrollTop, scrollY, visualViewport!.scale]);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...at: [number, number][]) =>
     session.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([dx, dy], id) => ({ id, x: x + dx, y: y + dy })) });
   const initial = await view(), page0 = await still();
@@ -103,42 +127,63 @@ const filled = (page: Page) => page.evaluate(() => {
   return most;
 });
 
+const barAtBottom = async (page: Page) => {
+  const at = await page.locator('.phone-bar').evaluate((bar) => {
+    const b = bar.getBoundingClientRect(), panel = [...document.querySelectorAll('.phone-panel')].find((p) => p.checkVisibility())!.getBoundingClientRect(), main = bar.querySelector('.phone-primary, .btn-primary')!.getBoundingClientRect();
+    return { below: Math.round(innerHeight - b.bottom), covers: Math.round(Math.max(0, panel.bottom - b.top)), inside: main.top >= b.top && main.bottom <= innerHeight };
+  });
+  expect(at).toEqual({ below: 0, covers: 0, inside: true });
+};
+
 for (const theme of ['light', 'dark'] as const) {
   test('phone cookie in ' + theme, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto('/');
     expect(await unusable(page)).toEqual([]);
     await scan(page);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Cookie' }).first()).toHaveAttribute('aria-current', 'step');
     // The black lines of the shapes can be seen in both themes.
     await expect.poll(() => shades(page, page.getByTestId('phone-shapes').locator('img').first())).toBeGreaterThan(150);
     if (theme === 'light') {
       await chosen(page, 'Bunny');
+      await made(page);
       await page.getByRole('slider').press('ArrowRight');
-      await expect(page.getByRole('spinbutton')).toHaveValue('66');
+      await expect(size(page)).toHaveValue('66');
       await button(page, /Large/).tap();
-      await expect(page.getByRole('spinbutton')).toHaveValue('80');
+      await expect(size(page)).toHaveValue('80');
     } else {
       await button(page, 'Write a name').tap();
       expect(await unusable(page)).toEqual([]);
       await page.getByLabel('Name', { exact: true }).fill('Mia');
       await button(page, 'Use this name').tap();
-      await page.getByRole('spinbutton').fill('75');
+      await type(page, 'phone-size', '75');
       await expect(page.getByRole('slider')).toHaveValue('75');
     }
-    await expect(page.getByRole('img', { name: /cookie$/ })).toBeVisible({ timeout: 60000 });
+    await made(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(main(page)).toHaveAttribute('aria-disabled', 'false', { timeout: 60000 });
+    // The bar of the phone itself has the colour of the page.
+    expect(await page.locator('meta[name="theme-color"]').first().getAttribute('content')).toBe(theme === 'light' ? '#ffffff' : '#1b1f26');
+    for (const t of ['Size', 'Style', 'Parts', 'Words']) {
+      await tab(page, t).tap();
+      await expect(tab(page, t)).toHaveAttribute('aria-selected', 'true');
+      for (const more of await page.getByRole('tabpanel').locator('summary').all()) await more.tap();
+      expect(await unusable(page), t).toEqual([]);
+      await barAtBottom(page);
+      await scan(page);
+    }
+    // A drawing from the library is not a picture of one's own.
+    await expect(tab(page, 'Picture')).toHaveCount(0);
+    if (theme === 'light' && page.context().browser()?.browserType().name() === 'chromium') await gestures(page);
+    await page.getByTestId('phone-menu').tap();
     expect(await unusable(page)).toEqual([]);
-    await page.screenshot({ path: 'test-results/cx23/' + theme + '-picture.png' });
     await scan(page);
-    await in3D(page);
-    await expect(page.getByRole('heading', { name: 'Look at it in 3D' })).toBeInViewport();
-    await expect(page.getByTestId('phone-save')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await toSave(page);
+    await expect(page.getByTestId('phone')).toContainText('Not checked in Bambu Studio yet');
+    await page.getByTestId('phone-unchecked').locator('summary').tap();
     await expect(page.getByTestId('phone')).toContainText('The cookie only shows the result');
     expect(await unusable(page)).toEqual([]);
-    await page.screenshot({ path: 'test-results/cx23/' + theme + '-3d.png' });
     await scan(page);
-    if (theme === 'light' && page.context().browser()?.browserType().name() === 'chromium') await gestures(page);
     if (theme === 'light') await page.getByTestId('phone-save').tap();
     else {
       await page.getByText('Other files', { exact: true }).tap();
@@ -146,12 +191,12 @@ for (const theme of ['light', 'dark'] as const) {
       await button(page, /^STL file/).tap();
     }
     const ready = page.getByTestId('phone-ready');
-    await expect(ready.getByRole('heading', { name: /Your files? (is|are) ready/ })).toBeInViewport({ timeout: 60000 });
-    await expect(ready).toContainText('Then, on your computer');
+    await expect(ready).toContainText('Then, on your computer', { timeout: 60000 });
     expect(await unusable(page)).toEqual([]);
+    await barAtBottom(page);
     await scan(page);
     const download = page.waitForEvent('download');
-    await ready.getByRole('button', { name: 'Keep on this phone' }).tap();
+    await button(page, 'Keep on this phone').tap();
     const file = await download;
     await expect(ready).toContainText('Look in Downloads. On an iPhone that is in the Files app.');
     const bytes = readFileSync(await file.path());
@@ -167,36 +212,41 @@ for (const theme of ['light', 'dark'] as const) {
       expect(bytes.length).toBeGreaterThan(84);
     }
     expect(await file.failure()).toBeNull();
-    // Another size: what is on the page is never the cookie from before.
-    await page.getByRole('spinbutton').fill('90');
+    // Another size: the file from before is never offered as if it were this cookie.
+    await button(page, 'Back').tap();
+    await tab(page, 'Size').tap();
+    await type(page, 'phone-size', '90');
+    await toSave(page);
     await expect(ready).toHaveCount(0);
-    await expect(page.locator('.phone-view')).toBeHidden();
   });
 }
 
-test('on its side: the same page, and the main button in view at every step', async ({ page }) => {
-  // The page of an iPhone 14 on its side is wider than a small window; an iPhone SE upright is the smallest.
-  await page.setViewportSize({ width: 750, height: 340 });
+test('upright and on its side: the parts are large and the main button is in reach at every step', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
-  await expect(page.getByTestId('phone')).toBeVisible();
-  expect(await unusable(page)).toEqual([]);
   await chosen(page, 'Pumpkin');
-  for (const size of [{ width: 375, height: 553 }, { width: 844, height: 390 }, { width: 750, height: 340 }]) {
-    await page.setViewportSize(size);
-    await page.getByRole('heading', { name: 'Cookie size' }).evaluate((e) => e.closest('section')!.scrollIntoView());
-    await expect(main(page), JSON.stringify(size)).toBeInViewport({ ratio: 1 });
-    expect(await unusable(page)).toEqual([]);
-  }
-  await in3D(page);
-  for (const size of [{ width: 750, height: 340 }, { width: 375, height: 553 }, { width: 844, height: 390 }]) {
-    await page.setViewportSize(size);
-    await page.getByRole('heading', { name: 'Look at it in 3D' }).evaluate((e) => e.closest('section')!.scrollIntoView());
-    await expect(page.getByTestId('phone-save'), JSON.stringify(size)).toBeInViewport({ ratio: 1 });
+  await made(page);
+  const sizes = [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 844, height: 390 }, { width: 750, height: 340 }];
+  for (const at of sizes) {
+    await page.setViewportSize(at);
+    const what = JSON.stringify(at);
+    await expect(page.getByTestId('phone')).toBeVisible();
+    await barAtBottom(page);
     await expect(button(page, 'Show everything')).toBeInViewport({ ratio: 1 });
-    // The parts are as large as the view allows, also after the phone was turned.
-    await expect.poll(() => filled(page), { message: JSON.stringify(size) }).toBeGreaterThan(0.7);
-    expect(await filled(page), JSON.stringify(size)).toBeLessThan(1);
-    expect(await unusable(page)).toEqual([]);
+    for (const part of ['Cookie', 'Stamp', 'Cutter', 'All']) {
+      await button(page, part).tap();
+      // As large as the view allows, also after the phone was turned.
+      await expect.poll(async () => { const most = await filled(page); return most > 0.7 && most < 1; }, { message: `${what} ${part}` }).toBe(true);
+    }
+    expect(await unusable(page), what).toEqual([]);
+    await toSave(page);
+    await barAtBottom(page);
+    expect(await unusable(page), what).toEqual([]);
+    await button(page, 'Back').tap();
+    await button(page, 'Back').tap();
+    expect(await unusable(page), what).toEqual([]);
+    await barAtBottom(page);
+    await button(page, 'Go on with Pumpkin').tap();
   }
 });
 
@@ -204,11 +254,46 @@ test('the keyboard of an upright phone leaves little height: still one column', 
   await page.setViewportSize({ width: 375, height: 553 });
   await page.goto('/');
   await chosen(page, 'Pumpkin');
+  await made(page);
   await page.setViewportSize({ width: 375, height: 300 });
-  const picture = await page.getByRole('img', { name: /cookie$/i }).boundingBox(), size = await page.getByRole('spinbutton').boundingBox();
-  expect(size!.y).toBeGreaterThanOrEqual(picture!.y + picture!.height);
+  await size(page).scrollIntoViewIfNeeded();
+  const view = await page.locator('.phone-view').boundingBox(), box = await size(page).boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(view!.y + view!.height);
+  await expect(next(page)).toBeInViewport({ ratio: 1 });
   expect(await unusable(page)).toEqual([]);
 });
+
+for (const [what, css] of [['twice as large', 'html { font-size: 200% !important; }'], ['in a wide font', '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }'],
+  ['twice as large in a wide font', 'html { font-size: 200% !important; } * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }']] as const) {
+  test('letters ' + what + ': nothing is cut off or outside the page', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    await page.addStyleTag({ content: css });
+    /** Words that do not fit in their button. */
+    const cut = () => page.getByTestId('phone').evaluate((phone) => [...phone.querySelectorAll<HTMLElement>('button, summary, .check, li')].filter((e) => e.checkVisibility() && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2) && !e.closest('h1')).map((e) => `${e.textContent}: ${e.scrollWidth}/${e.clientWidth} ${e.scrollHeight}/${e.clientHeight}`));
+    const fine = async (at: string) => { expect(await unusable(page), at).toEqual([]); expect(await cut(), at).toEqual([]); };
+    await fine('cookie');
+    // The title stays beside the menu, and no step is broken inside a word.
+    const beside = await page.getByTestId('phone').evaluate((p) => { const r = document.createRange(); r.selectNodeContents(p.querySelector('h1')!); return p.querySelector('header > button:last-of-type')!.getBoundingClientRect().left - r.getBoundingClientRect().right; });
+    expect(beside).toBeGreaterThanOrEqual(0);
+    const lines = await page.locator('.phone-steps li').evaluateAll((all) => all.map((li) => { const r = document.createRange(); r.selectNodeContents(li); return [li.textContent!, r.getBoundingClientRect().height / parseFloat(getComputedStyle(li).lineHeight)] as const; }));
+    expect(lines.filter(([words, high]) => high > words.trim().split(' ').length + 0.3)).toEqual([]);
+    await button(page, 'Use a picture').tap();
+    await fine('picture');
+    await page.getByTestId('phone-picture').setInputFiles(goat);
+    await made(page);
+    for (const t of ['Size', 'Style', 'Parts', 'Words', 'Picture']) {
+      await tab(page, t).tap();
+      await fine(t);
+      await expect(next(page)).toBeInViewport({ ratio: 1 });
+    }
+    await toSave(page);
+    await fine('save');
+    await page.getByTestId('phone-save').tap();
+    await expect(page.getByTestId('phone-ready')).toBeVisible({ timeout: 60_000 });
+    await fine('ready');
+  });
+}
 
 test('trying sizes keeps one design; My designs and a reload go on with it', async ({ page }) => {
   const pictures = new Set<string>();
@@ -218,38 +303,40 @@ test('trying sizes keeps one design; My designs and a reload go on with it', asy
   // Only what is on the screen is loaded.
   await expect.poll(() => pictures.size).toBe(9);
   await chosen(page, 'Bunny');
-  await in3D(page);
+  await made(page);
   const first = await design(page);
   await button(page, /Small/).tap();
-  await expect(page.locator('.phone-view')).toBeHidden();
-  await in3D(page);
+  await made(page);
   const second = await design(page);
   expect(second).toMatchObject({ name: 'Bunny', ids: first.ids, stamps: 1 });
   expect(second.across).toBeLessThan(first.across - 5);
 
-  await button(page, 'Choose another').tap();
-  await expect(button(page, 'Back to Bunny')).toBeVisible();
+  await button(page, 'Back').tap();
+  await expect(button(page, 'Go on with Bunny')).toBeVisible();
   await button(page, 'Write a name').tap();
   await page.getByLabel('Name', { exact: true }).fill('Mia 🐰');
   await page.getByLabel('Name', { exact: true }).press('Enter');
-  await expect(page.getByTestId('phone-notes')).toContainText('cannot be drawn on a cookie', { timeout: 60000 });
-  await in3D(page);
+  await made(page);
+  // Putting its parts on the plate is not something the person did.
+  await page.waitForTimeout(1500);
+  await expect(button(page, 'Undo')).toBeDisabled();
+  await page.getByTestId('phone-notes').locator('summary').tap();
+  await expect(page.getByTestId('phone-notes')).toContainText('cannot be drawn on a cookie');
   expect((await design(page)).ids).not.toEqual(first.ids);
 
-  await button(page, 'Choose another').tap();
-  await button(page, 'My designs').tap();
+  await menu(page, 'My designs');
   const mine = page.getByTestId('phone-designs').getByRole('button');
   await expect(mine).toHaveCount(2);
   await expect(mine.first()).toContainText('Open now');
   expect(await unusable(page)).toEqual([]);
   await scan(page);
   await mine.nth(1).tap();
-  await expect(page.getByRole('heading', { name: 'Bunny', level: 2 })).toBeVisible();
-  await expect(page.getByRole('spinbutton')).toHaveValue('50', { timeout: 60000 });
-  await expect(page.getByTestId('phone-save')).toHaveAttribute('aria-disabled', 'false', { timeout: 60000 });
+  await named(page, 'Bunny');
+  await expect(size(page)).toHaveValue('50', { timeout: 60000 });
+  await made(page);
   expect(await design(page)).toEqual(second);
   await button(page, /Medium/).tap();
-  await in3D(page);
+  await made(page);
   expect((await design(page)).across).toBeCloseTo(first.across, 0);
   expect((await design(page)).ids).toEqual(first.ids);
 
@@ -257,19 +344,21 @@ test('trying sizes keeps one design; My designs and a reload go on with it', asy
   await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).length)).toBeGreaterThan(0);
   await page.waitForTimeout(2500);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Bunny', level: 2 })).toBeVisible({ timeout: 60000 });
-  await expect(page.getByRole('spinbutton')).toHaveValue('65', { timeout: 60000 });
-  await expect(page.getByTestId('phone-save')).toHaveAttribute('aria-disabled', 'false', { timeout: 60000 });
-  for (const [quality, says] of [['fine', 'has Fine detail print settings'], ['fast', 'has Fast print settings'], ['shapes', 'holds the shapes only, with no print settings']] as const) {
-    await page.evaluate((v) => localStorage.setItem('charm-studio:export-quality', v), quality);
-    await page.reload();
-    await expect(page.getByTestId('phone')).toContainText(says, { timeout: 60000 });
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Bunny', { timeout: 60000 });
+  await expect(size(page)).toHaveValue('65', { timeout: 60000 });
+  await toSave(page);
+  for (const [quality, says] of [['fine', 'Fine detail print settings'], ['fast', 'Fast print settings'], ['shapes', 'Shapes only, with no print settings']] as const) {
+    await page.getByTestId('phone-quality').selectOption(quality);
+    await expect(page.getByTestId('phone')).toContainText(says);
+    // The same choice as on the computer.
+    expect(await page.evaluate(() => localStorage.getItem('charm-studio:export-quality'))).toBe(quality);
   }
 });
 
 test('a picture from the phone', async ({ page }) => {
   await page.goto('/');
   await button(page, 'Use a picture').tap();
+  await page.getByText('A photo of a person, a pet or a cookie?').tap();
   await expect(page.getByTestId('phone')).toContainText('ChatGPT does that, on your computer only');
   expect(await unusable(page)).toEqual([]);
   const input = page.getByTestId('phone-picture');
@@ -296,15 +385,15 @@ test('a picture from the phone', async ({ page }) => {
     return btoa(s);
   });
   await (await chooser).setFiles({ name: 'image.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') });
-  await expect(page.getByRole('heading', { name: 'My picture', level: 2 })).toBeVisible();
-  await in3D(page);
+  await named(page, 'My picture');
+  await made(page);
   expect((await design(page)).stamps).toBe(1);
 
   const bad = async (name: string, mimeType: string, content: Buffer, says: string) => {
-    await button(page, 'Choose another').tap();
+    await button(page, 'Back').tap();
     await input.setInputFiles({ name, mimeType, buffer: content });
     await expect(page.getByTestId('phone-error')).toContainText(says, { timeout: 60000 });
-    await expect(main(page)).toBeDisabled();
+    await expect(next(page)).toBeDisabled();
     // The cookie from before is not shown as if it were this one.
     await expect(page.locator('.phone-view')).toBeHidden();
   };
@@ -317,7 +406,7 @@ test('designs and shapes from Files', async ({ page }) => {
   await page.goto('/');
   await button(page, 'My designs').tap();
   await expect(page.getByTestId('phone')).toContainText('Nothing here yet');
-  await expect(page.getByTestId('phone')).toContainText('on this phone only');
+  await expect(page.getByTestId('phone')).toContainText('Kept on this phone only');
   const input = page.getByTestId('phone-file');
   // An iPhone does not know what a design file is and would not let it be chosen from a list of types.
   expect(await input.getAttribute('accept')).toBeNull();
@@ -336,22 +425,22 @@ test('designs and shapes from Files', async ({ page }) => {
   expect(await unusable(page)).toEqual([]);
 
   await input.setInputFiles({ name: 'Two cookies.wcad', mimeType: '', buffer: Buffer.from(files.design) });
-  await expect(page.getByRole('heading', { name: 'Two cookies', level: 2 })).toBeVisible();
+  await named(page, 'Two cookies');
   await expect(page.getByTestId('phone')).toContainText('To change it, open it on a computer.');
-  await expect(page.getByRole('spinbutton')).toHaveCount(0);
-  await expect(page.getByTestId('phone-save')).toHaveAttribute('aria-disabled', 'false', { timeout: 60000 });
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await toSave(page);
 
-  await button(page, 'Choose another').tap();
+  await menu(page, 'My designs');
   await input.setInputFiles({ name: 'bear.stl', mimeType: 'model/stl', buffer: Buffer.from('solid bear') });
   await expect(page.locator('.toast', { hasText: '3D models open on a computer.' })).toBeVisible();
   await input.setInputFiles({ name: 'letter.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
   await expect(page.locator('.toast', { hasText: 'This file cannot be opened here.' })).toBeVisible();
   await mine.tap();
-  await expect(page.getByRole('heading', { name: 'Square', level: 2 })).toBeVisible();
-  await in3D(page);
-  await button(page, 'Choose another').tap();
+  await named(page, 'Square');
+  await made(page);
+  await button(page, 'Back').tap();
   await input.setInputFiles(goat);
-  await expect(page.getByRole('heading', { name: 'goat', level: 2 })).toBeVisible();
+  await named(page, 'goat');
 });
 
 test('sends the file to the computer with the phone’s own menu', async ({ page }) => {
@@ -371,9 +460,9 @@ test('sends the file to the computer with the phone’s own menu', async ({ page
   });
   await page.goto('/');
   await chosen(page, 'Snowflake');
-  await in3D(page);
+  await toSave(page);
   await page.getByTestId('phone-save').tap();
-  const ready = page.getByTestId('phone-ready'), send = ready.getByRole('button', { name: 'Send to my computer' });
+  const ready = page.getByTestId('phone-ready'), send = button(page, 'Send to my computer');
   await send.tap();
   const toast = page.locator('.toast');
   // The menu was closed again: nothing is wrong.
@@ -383,6 +472,11 @@ test('sends the file to the computer with the phone’s own menu', async ({ page
   await expect(toast).toContainText('The phone could not send it. Use “Keep on this phone”.');
   await expect(ready).toContainText('Find Snowflake-FineDetail-NotSliced.3mf in your Downloads folder');
 
+  // Back and forth: the file is still this cookie's.
+  await button(page, 'Back').tap();
+  await tab(page, 'Style').tap();
+  await page.getByTestId('stamp-mode-emboss').tap();
+  await toSave(page);
   await page.getByText('Other files', { exact: true }).tap();
   await button(page, /^The design itself/).tap();
   await expect(ready).toContainText('Snowflake.wcad');
@@ -394,7 +488,7 @@ test('sends the file to the computer with the phone’s own menu', async ({ page
 test('the 3D view is sharp and quiet at rest, and comes back after the phone took its picture away', async ({ page, browserName }) => {
   await page.goto('/');
   await chosen(page, 'Bunny');
-  await in3D(page);
+  await made(page);
   // A phone that is busy draws slowly while a finger turns the cookie, so the view is less sharp for that long.
   const rest = await page.evaluate(async () => {
     const { viewport: v } = (window as unknown as W).__charmStudio, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -445,7 +539,7 @@ test('phone breakpoint, the remembered computer layout and the way back', async 
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(button(page, 'Phone layout')).toHaveCount(0);
   await page.setViewportSize({ width: 767, height: 900 });
-  await page.getByText('Use the computer layout').tap();
+  await menu(page, 'Computer layout');
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('welcome')).toBeVisible();
@@ -462,7 +556,7 @@ for (const name of ['Mia', 'Emma', 'Bao', 'Ánh', 'Nguyễn']) {
     const start = Date.now();
     await page.getByLabel('Name', { exact: true }).fill(name);
     await button(page, 'Use this name').tap();
-    await in3D(page);
+    await made(page);
     console.log(name, Date.now() - start, 'ms to 3D');
     // Run the pieces panel's check against the actual phone stamp.
     const thin = await page.evaluate(async () => {
@@ -496,4 +590,188 @@ test('chat name cookie is one undo step and retains the warning when growth is b
     if (sizeMm === 65) expect(result.thin).toBe(0);
     else expect(result.thin).toBeGreaterThan(0);
   }
+});
+
+type Node = Record<string, unknown> & { kind: string };
+/** The set as it is in the design, without what is new for every design: its parts, their settings, their sizes and the drawing. */
+const setOf = (page: Page) => page.evaluate(() => {
+  const s = (window as unknown as { __charmStudio: { useApp: { getState(): { project: { nodes: Record<string, Node> }; results: Map<string, { bounds?: { min: number[]; max: number[] } }> } } } }).__charmStudio.useApp.getState();
+  return Object.entries(s.project.nodes).map(([id, n]) => {
+    const { artwork, settings, kind, name, visible } = n as Node & { artwork?: { detail: unknown; silhouette: unknown }; settings: unknown }, b = s.results.get(id)?.bounds;
+    return { kind, name, visible, settings, artwork: artwork && { detail: artwork.detail, silhouette: artwork.silhouette }, size: b?.max.map((v, i) => Math.round((v - b.min[i]!) * 100) / 100) };
+  }).sort((a, b) => a.kind.localeCompare(b.kind));
+});
+
+test('the goat set, changed on the phone, is the set the computer makes with the same choices', async ({ page, browser }) => {
+  await page.goto('/');
+  await button(page, 'Use a picture').tap();
+  await page.getByTestId('phone-picture').setInputFiles(goat);
+  await made(page);
+  const plain = await setOf(page);
+  await tab(page, 'Style').tap();
+  await page.getByTestId('stamp-mode-emboss').tap();
+  await type(page, 'picture-depth', '2.5');
+  await page.getByTestId('stamp-mirror').tap();
+  await page.getByText('More', { exact: true }).tap();
+  await type(page, 'stamp-backingMm', '5');
+  await type(page, 'cutter-heightMm', '16');
+  await tab(page, 'Parts').tap();
+  await page.getByTestId('phone-handle-size-more').tap();
+  await page.getByTestId('phone-with-handle').tap();
+  await page.getByTestId('set-with-duolock').tap();
+  await made(page);
+  const changed = await setOf(page);
+
+  const computer = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false, storageState: { cookies: [], origins: [] } })).newPage();
+  await computer.goto('/');
+  await computer.getByTestId('welcome-picture').click();
+  await computer.getByTestId('import-file').setInputFiles(goat);
+  await expect(computer.getByTestId('import-add')).toBeEnabled({ timeout: 90_000 });
+  await computer.getByTestId('import-add').click();
+  const built = () => computer.waitForFunction(() => { const s = (window as unknown as W).__charmStudio.useApp.getState(); return s.resultsProject === s.project; }, undefined, { timeout: 90_000 });
+  await expect.poll(async () => (await setOf(computer)).length, { timeout: 60_000 }).toBe(2);
+  await built();
+  expect(plain).toEqual(await setOf(computer));
+  // The same commands as the panel of the computer, which has its own tests.
+  await computer.evaluate(async () => {
+    const { commands, docStore } = (window as unknown as { __charmStudio: { commands: typeof import('@charm-studio/document').commands; docStore: import('@charm-studio/document').DocumentStore } }).__charmStudio;
+    const nodes = Object.values(docStore.project.nodes), stamp = nodes.find((n) => n.kind === 'stamp')!, cutter = nodes.find((n) => n.kind === 'cutter')!;
+    if (stamp.kind !== 'stamp') return;
+    commands.setStampSettings(docStore, stamp.id, { mode: 'emboss' });
+    commands.setStampSettings(docStore, stamp.id, { detailMm: 2.5 });
+    commands.setStampSettings(docStore, stamp.id, { mirror: !stamp.settings.mirror });
+    commands.setStampSettings(docStore, stamp.id, { backingMm: 5 });
+    commands.setCutterSettings(docStore, cutter.id, { heightMm: 16 });
+    commands.setSetParts(docStore, stamp.id, { sizeMm: 16 });
+    commands.setSetParts(docStore, stamp.id, { handle: true });
+    commands.setSetParts(docStore, stamp.id, { duoLock: true });
+  });
+  await built();
+  expect(changed).toEqual(await setOf(computer));
+  expect(changed).not.toEqual(plain);
+  await computer.context().close();
+});
+
+test('every choice can be taken back, and words and areas are changed with a finger', async ({ page, browserName }) => {
+  await page.goto('/');
+  await button(page, 'Use a picture').tap();
+  await page.getByTestId('phone-picture').setInputFiles(goat);
+  await made(page);
+  const undo = button(page, 'Undo'), redo = button(page, 'Redo'), first = await setOf(page);
+  // Undo goes back to the cookie as it was made, never to an empty design.
+  await expect(undo).toBeDisabled();
+  await button(page, 'goat, change the name').tap();
+  await page.getByLabel('Name of the design').fill('Billy');
+  await page.getByLabel('Name of the design').press('Enter');
+  await named(page, 'Billy');
+  await undo.tap();
+  await named(page, 'goat');
+
+  await button(page, /Small/).tap();
+  await made(page);
+  const small = await setOf(page);
+  expect(small).not.toEqual(first);
+  await undo.tap();
+  await made(page);
+  expect(await setOf(page)).toEqual(first);
+  await expect(size(page)).toHaveValue('65');
+  await expect(undo).toBeDisabled();
+  await redo.tap();
+  await made(page);
+  expect(await setOf(page)).toEqual(small);
+  await undo.tap();
+  await made(page);
+
+  // Words: on the cookie, moved with a finger, and still there in another size and after the picture was changed.
+  await tab(page, 'Words').tap();
+  await page.getByTestId('phone-words').fill('Mia');
+  await button(page, 'Add').tap();
+  const stage = page.getByTestId('phone-words-stage'), word = stage.locator('.phone-word');
+  await expect(word).toHaveCount(1);
+  const was = (await word.boundingBox())!;
+  await page.mouse.move(was.x + was.width / 2, was.y + was.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(was.x + was.width / 2, was.y + was.height / 2 - 40, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round(was.y - (await word.boundingBox())!.y)).toBeGreaterThan(25);
+  await button(page, 'Up 1 mm').tap();
+  expect(await unusable(page)).toEqual([]);
+  await scan(page);
+  await made(page);
+  await tab(page, 'Size').tap();
+  await button(page, /Large/).tap();
+  await made(page);
+  await tab(page, 'Picture').tap();
+  expect(await unusable(page)).toEqual([]);
+  await scan(page);
+  await button(page, 'Your picture').tap();
+  await expect(page.getByRole('img', { name: 'Your picture' })).toBeVisible();
+  const ink = async () => (await design(page)).ink, before = await ink();
+  await button(page, 'Take out').tap();
+  const canvas = (await page.getByTestId('import-after').boundingBox())!, x = canvas.x + canvas.width / 2, y = canvas.y + canvas.height * 0.3;
+  await page.mouse.move(x - 40, y - 25);
+  await page.mouse.down();
+  for (const [dx, dy] of [[40, -25], [40, 25], [-40, 25], [-40, -20]] as const) await page.mouse.move(x + dx, y + dy, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(ink, { timeout: 60_000 }).toBeLessThan(before - 5);
+  await made(page);
+  await button(page, 'Last one back').tap();
+  await expect.poll(async () => Math.abs((await ink()) - before), { timeout: 60_000 }).toBeLessThan(1);
+  await made(page);
+  await tab(page, 'Words').tap();
+  await expect(word).toHaveCount(1);
+  await button(page, 'Remove').tap();
+  await expect(word).toHaveCount(0);
+
+  await tab(page, 'Parts').tap();
+  await made(page);
+  await button(page, 'Only a cutter').tap();
+  await made(page);
+  await expect(button(page, 'Stamp')).toHaveCount(0);
+  await toSave(page);
+  await expect(page.getByRole('list', { name: 'In the file' }).getByRole('listitem')).toHaveText(['goat cutter']);
+  await button(page, 'Back').tap();
+  await menu(page, 'Dark theme');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  if (browserName === 'chromium') await scan(page);
+});
+
+test('trying shapes keeps only what was changed in My designs', async ({ page }) => {
+  await page.goto('/');
+  for (const shape of ['Bunny', 'Pumpkin', 'Snowman']) {
+    await chosen(page, shape);
+    await made(page);
+    if (shape === 'Pumpkin') await button(page, /Large/).tap();
+    await made(page);
+    if (shape !== 'Snowman') await button(page, 'Back').tap();
+  }
+  await menu(page, 'My designs');
+  await expect(page.getByTestId('phone-designs').getByRole('button')).toHaveText([/^Snowman/, /^Pumpkin/]);
+});
+
+test('on the Home Screen: a manifest with icons that load, and the steps in the menu until it is there', async ({ page }) => {
+  await page.goto('/');
+  const icons = await page.evaluate(async () => {
+    const link = (rel: string) => document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`)!.href, said = await (await fetch(link('manifest'))).json() as { display: string; icons: { src: string; sizes: string }[] };
+    if (said.display !== 'standalone') throw new Error(said.display);
+    return Promise.all([...said.icons, { src: link('apple-touch-icon'), sizes: '180x180' }].map(async ({ src, sizes }) => {
+      const i = Object.assign(new Image(), { src });
+      await i.decode();
+      return `${i.naturalWidth}x${i.naturalHeight}` === sizes;
+    }));
+  });
+  expect(icons).toEqual([true, true, true, true]);
+  await menu(page, 'Put on Home Screen');
+  const steps = page.getByRole('dialog', { name: 'Put on Home Screen' });
+  await expect(steps).toContainText('designs you made in Safari before do not move along by themselves');
+  expect(await unusable(page)).toEqual([]);
+  await scan(page);
+  await button(page, 'Done').tap();
+  await expect(steps).toHaveCount(0);
+  await expect(page.getByTestId('phone-menu')).toBeFocused();
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await page.reload();
+  await page.getByTestId('phone-menu').tap();
+  await expect(page.getByRole('menu')).toContainText('New cookie');
+  await expect(page.getByRole('menu')).not.toContainText('Home Screen');
 });

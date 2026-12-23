@@ -4,7 +4,7 @@ import { commands, createProject, defaultTextSpec, stampSettingsForMount, type C
 import { docStore } from '../state/app';
 import { designs } from '../state/designs';
 import { useTabs } from '../state/tabs';
-import { asItIs, changeCookie, makeCookie, near, onlyCookie, sorry, source, type Draft } from './cookie';
+import { canUndo, changeCookie, commit, madeFrom, makeCookie, usualReading, wasSaved, near, onlyCookie, sorry, source, type Draft } from './cookie';
 
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class { update() {} } }));
 vi.stubGlobal('cancelAnimationFrame', () => undefined);
@@ -23,11 +23,15 @@ it('makes a cookie in a design with its name', () => {
   expect(parts('cutter')).toHaveLength(1);
 });
 
-it('leaves one design open: the one before is in My designs', async () => {
-  makeCookie('Bunny', drawing(30));
+it('leaves one design open: the one before is in My designs, unless nobody changed or saved it', async () => {
+  makeCookie('Pumpkin', drawing(30));
+  makeCookie('Snowman', drawing(30));
+  wasSaved();
+  const id = makeCookie('Bunny', drawing(30));
+  commands.setColor(docStore, [id], '#123456');
   makeCookie('Dinosaur', drawing(30));
   await vi.waitFor(() => expect(useTabs.getState().tabs.map((t) => t.name)).toEqual(['Dinosaur']));
-  expect((await designs.list()).map((d) => d.name)).toContain('Bunny');
+  await vi.waitFor(async () => expect((await designs.list()).map((d) => d.name).sort()).toEqual(['Bunny', 'Snowman']));
 });
 
 it('gives the same cookie another size in the same design, with its cutter, its colour and its name', () => {
@@ -55,7 +59,7 @@ it('goes back to a design exactly as it was opened', () => {
   const id = makeCookie('Bunny', drawing(30)), was = onlyCookie(docStore.project)!;
   changeCookie(id, { ...drawing(40), changed: { backing: { ...was.settings.backing, sizing: 'manual', widthMm: 80, heightMm: 80 } } });
   expect(onlyCookie(docStore.project)!.settings.backing).not.toEqual(was.settings.backing);
-  changeCookie(id, asItIs(was));
+  changeCookie(id, { artwork: was.artwork, settings: was.settings, changed: { backing: was.settings.backing, recess: was.settings.recess }, notes: [], thin: [] });
   expect(onlyCookie(docStore.project)).toEqual(was);
 });
 
@@ -81,4 +85,29 @@ it('says in plain words why a cookie cannot be made', () => {
   expect(sorry(source({ name: 'a', picture }), new TypeError('x is undefined'))).toMatch(/^Something went wrong/);
   expect(sorry(source({ name: '☃' }), new Error('Try a name with letters or numbers.'))).toBe('Try a name with letters or numbers.');
   expect(sorry(source({ name: 'Mia' }), new TypeError('x is undefined'))).toMatch(/shorter name/);
+});
+
+it('takes back every change, but not the making of the cookie', () => {
+  const id = makeCookie('Bunny', drawing(30));
+  expect(canUndo()).toBe(false);
+  commands.setStampSettings(docStore, id, { mirror: false });
+  expect(canUndo()).toBe(true);
+  docStore.undo();
+  expect(canUndo()).toBe(false);
+});
+
+it('knows what a drawing was made from, also after Undo and after another command changed it', () => {
+  const from = source({ name: 'Bunny', picture: async () => new File([], 'a') }), now = () => onlyCookie(docStore.project)!, want = { from, mm: 65, reading: usualReading() };
+  commit(want, drawing(30), null);
+  expect(madeFrom(now())).toMatchObject({ from, mm: 65 });
+  commit({ ...want, mm: 80 }, drawing(40), now());
+  expect(madeFrom(now())?.mm).toBe(80);
+  docStore.undo();
+  expect(madeFrom(now())?.mm).toBe(65);
+  // A drawing that nobody told this page about: the picture it came from is still the same.
+  commands.replaceStampArtwork(docStore, now().id, { detail: [square(12)], silhouette: [square(30)], source: null });
+  expect(madeFrom(now())?.from).toBe(from);
+  docStore.load(createProject());
+  makeCookie('Other', drawing(20));
+  expect(madeFrom(now())).toBeUndefined();
 });
