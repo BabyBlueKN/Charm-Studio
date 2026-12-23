@@ -63,7 +63,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     }
     setInks({ noSupport: to === 'none' });
   };
-  const opening = phase !== 'open' || !health, off = !!busy || opening;
+  const opening = phase !== 'open' || !health, fixed = saving || opening, off = !!busy || fixed;
   const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : opening || !catalog ? 'Getting the model ready…' : !printer ? 'Choose your printer first.' : found?.failed ? 'The colours could not be read.' : !plan ? 'Looking at the colours…' : plan.length <= left.length ? 'Choose a filament for one colour at least.' : plates.problem ? 'Something needs fixing first, see above.' : busy ?? null;
   const save = async (): Promise<void> => {
     setSaving(true);
@@ -77,7 +77,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name;
   return (
-    <PrintPage name={s.name} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer ? null : opening ? 'Getting the model ready…' : plates.working ? 'Working on the plates…' : null}
+    <PrintPage name={s.name} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
       saving={{ wait: saving ? null : wait, busy: saving, save: () => void save(), said: said && `Saved. ${said}` }}>
       {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}</Problem></div>}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
@@ -88,7 +88,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         <MineSwitch />
         <ul className="print-colour-list">
           {lines.map((c, i) => (
-            <ColourRow key={`${c.key} ${i}`} line={left.includes(c.key) ? { ...c, where: `${c.where} (takes the nearest)` } : c} open={open === c.key} disabled={off} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(spool) => {
+            <ColourRow key={`${c.key} ${i}`} line={left.includes(c.key) ? { ...c, where: `${c.where} (takes the nearest)` } : c} open={open === c.key} disabled={fixed} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(spool) => {
               setInks({ chosen: { ...useInks.getState().chosen, [c.key]: spool }, left: left.filter((h) => h !== c.key) });
               setOpen(null);
             }}>
@@ -97,13 +97,13 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
           ))}
         </ul>
         {!lines.length && <p className="print-hint" role="status">Looking at the colours…</p>}
-        <Pick label="Colour the parts" value={painted ? 'painted' : 'plain'} options={[{ id: 'plain', name: many > 1 ? 'One for each part' : 'One for the model' }, { id: 'painted', name: 'Painted like the model' }]} disabled={off} testId="print-painted" onChoose={(v) => setInks({ painted: v === 'painted' })} />
+        <Pick label="Colour the parts" value={painted ? 'painted' : 'plain'} options={[{ id: 'plain', name: many > 1 ? 'One for each part' : 'One for the model' }, { id: 'painted', name: 'Painted like the model' }]} disabled={fixed} testId="print-painted" onChoose={(v) => setInks({ painted: v === 'painted' })} />
       </Group>
       <Group title="Order and support">
         {several ? (
           <>
-            <Pick label="Print the parts" value={inTurn ? 'normal' : order as 'layers' | 'plates'} options={ORDERS} disabled={off} testId="print-order-choice" onChoose={chooseOrder} />
-            {inTurn && <Pick label="Purge piece" value={order} options={PIECES} disabled={off} testId="print-purge" onChoose={chooseOrder} />}
+            <Pick label="Print the parts" value={inTurn ? 'normal' : order as 'layers' | 'plates'} options={ORDERS} disabled={fixed} testId="print-order-choice" onChoose={chooseOrder} />
+            {inTurn && <Pick label="Purge piece" value={order} options={PIECES} disabled={fixed} testId="print-purge" onChoose={chooseOrder} />}
             {inTurn && <p className="print-hint">{PURGE_WORDS}</p>}
           </>
         ) : many > 1 && <Fact label="Print the parts">By colour, no changes</Fact>}

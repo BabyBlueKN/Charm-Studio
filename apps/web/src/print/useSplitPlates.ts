@@ -17,16 +17,18 @@ useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open'
 const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number } {
-  const { now, pegs, hollow, lay, names, busy, phase, health } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), { last, working } = useLook();
+  const { now, pegs, hollow, lay, names, phase, health } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), { last, working } = useLook();
   const of = [now, pegs, hollow, lay, names, plan, left, painted, noSupport, most, printer, order], fresh = same(of, last?.of);
   useEffect(() => {
-    if (fresh || !catalog || !plan || !printer || busy || phase !== 'open' || !health?.ready) return;
+    if (fresh || !catalog || !plan || !printer || phase !== 'open' || !health?.ready) return;
     let gone = false;
     // Several changes in a row are one.
     const soon = setTimeout(async () => {
-      const job = splitJob(catalog, plan);
-      if (!job) return;
       useLook.setState({ working: true });
+      // Another job first. What follows says itself what it is busy with, so that does not start it again.
+      while (!gone && useModel.getState().busy) await new Promise((r) => setTimeout(r, 200));
+      const job = gone ? null : splitJob(catalog, plan);
+      if (!job) return;
       let look: FigureLook, own = 0;
       try {
         const r = await partsToPrint(job);
@@ -39,7 +41,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
       if (!gone) useLook.setState({ last: { of, look, own }, working: false });
     }, 250);
     return () => { gone = true; clearTimeout(soon); useLook.setState({ working: false }); };
-  }, [...of, catalog, busy, phase, health, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...of, catalog, phase, health, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const look = last?.look, plate = plateOf(catalog, printer), shown = useMemo((): PlatesShown | null => look?.ok ? {
     widthMm: plate.widthMm, depthMm: plate.depthMm,
     plates: look.plates.map((filaments, k) => ({
