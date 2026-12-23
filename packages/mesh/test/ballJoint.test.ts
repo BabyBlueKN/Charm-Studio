@@ -175,6 +175,19 @@ describe('where the ball joint goes', () => {
     for (let side = 0; side < 4; side++) expect(tipped(parts, j, 15, side)).toBeLessThan(0.05);
   });
 
+  it('takes no skin away further from the seam than the seam may be opened', () => {
+    const given = halves(engine.Manifold.cylinder(60, 12, 12, 64).translate([0, 0, -30])), { parts, joint: j } = make(given, { openMm: 3, turnDeg: 30 });
+    // At 30 degrees the edge of the rod would swing 6 mm down over the other half.
+    expect(j).toMatchObject({ why: null });
+    expect(j.turnDeg).toBeGreaterThanOrEqual(10);
+    expect(j.turnDeg).toBeLessThan(30);
+    const ring = engine.Manifold.cylinder(60, 13, 13, 64).subtract(engine.Manifold.cylinder(60, 11.8, 11.8, 64)).translate([0, 0, -30]);
+    for (const k of [0, 1]) {
+      const { min, max } = gone(given[k]!, parts[k]!).intersect(ring).boundingBox();
+      if (max[2] > min[2]) expect(Math.max(-min[2], max[2])).toBeLessThan(3 + 1 + 0.8);
+    }
+  });
+
   it('measures how far a part turns before something further out is in its way', () => {
     // An arm with a bar to the side, and a post on the body that the bar meets a quarter of the way round.
     const M = engine.Manifold, body = M.cube([50, 50, 40], true).translate([0, 0, -20]).add(M.cube([20, 40, 10]).translate([-10, 20, -40])).add(M.cube([6, 6, 70]).translate([-3, 50, -40]));
@@ -211,15 +224,25 @@ describe('where no ball joint is made', () => {
   });
 
   it('refuses a seam that is not round where the part stands in a well: it could not turn', () => {
-    const M = engine.Manifold, block = M.cube([40, 40, 23], true).translate([0, 0, -8.5]).subtract(M.cube([14, 14, 4], true).translate([0, 0, 2]));
-    const square = cutMiddle(block.add(M.cube([12, 12, 31], true).translate([0, 0, 14.5])));
-    const { joint: j } = make(square);
+    const M = engine.Manifold, block = (deep: number): Manifold => M.cube([40, 40, 20 + deep], true).translate([0, 0, deep / 2 - 10]).subtract(M.cube([14, 14, deep + 1], true).translate([0, 0, (deep + 1) / 2]));
+    const { joint: j } = make(cutMiddle(block(3).add(M.cube([12, 12, 31], true).translate([0, 0, 14.5]))));
     expect(j).toMatchObject({ why: 'no-turn', made: null });
     expect(j.text).toMatch(/not round and flat enough/);
-    // A round stud in the same well turns, and does not tip: the walls of the well are in its way.
-    const round = cutMiddle(block.add(M.cylinder(31, 6, 6, 64).translate([0, 0, -1]))), { parts, joint: r } = make(round);
-    expect(r).toMatchObject({ why: null, turnDeg: 0, twistDeg: [180, 180] });
-    expect(tipped(parts, r, 15, 0)).toBeGreaterThan(0.05);
+    // It says how far the seam would have to be opened: from half a side to half a diagonal, and the room to turn.
+    expect(j.text).toMatch(/reaches 6 mm one way and 8\.\d mm another, so it would have to be opened by about 3 mm where it is narrowest\.$/);
+  });
+
+  it('tips a round stud in a well as far as the walls of the well let it', () => {
+    const M = engine.Manifold, stud = (deep: number): Local[] => cutMiddle(M.cube([40, 40, 20 + deep], true).translate([0, 0, deep / 2 - 10]).subtract(M.cube([14, 14, deep + 1], true).translate([0, 0, (deep + 1) / 2])).add(M.cylinder(31, 6, 6, 64).translate([0, 0, -1])));
+    // A millimetre of room beside it and walls of 3 mm: 20 degrees, and at 25 it meets them.
+    const { parts, joint: low } = make(stud(3));
+    expect(low).toMatchObject({ why: null, turnDeg: 20, twistDeg: [180, 180] });
+    for (const deg of [10, 15, 20]) expect(tipped(parts, low, deg, 0)).toBeLessThan(0.05);
+    expect(tipped(parts, low, 25, 0)).toBeGreaterThan(0.5);
+    // Walls of 8 mm: it only turns on the spot.
+    const { parts: deep, joint: high } = make(stud(8));
+    expect(high).toMatchObject({ why: null, turnDeg: 0, twistDeg: [180, 180] });
+    expect(tipped(deep, high, 10, 0)).toBeGreaterThan(1);
   });
 
   it('refuses where a third part lies under the seam', () => {

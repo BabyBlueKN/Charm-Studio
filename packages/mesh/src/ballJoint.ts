@@ -351,7 +351,7 @@ function against(parts: readonly Local[], trees: (i: number) => TriTree, nearMm:
     const b = boxes(i);
     if ([0, 1, 2].some((k) => m[k]! < b[k]! - nearMm || m[k]! > b[k + 3]! + nearMm)) return false;
     const t = trees(i);
-    return t.idx.length > 0 && t.nearest(m[0], m[1], m[2], nearMm) < nearMm;
+    return t.idx.length > 0 && t.nearest(m[0], m[1], m[2], nearMm, nearMm) < nearMm;
   };
   return (part, m, only) => (only !== undefined ? touches(only, m) : parts.some((_, i) => i !== part && touches(i, m)));
 }
@@ -642,17 +642,18 @@ export function connectWithBall(engine: Engine, given: readonly Local[], sizes: 
 /** The choices by hand for `pegParts` afterwards: no pegs where there is a ball joint. */
 export const ballOver = (joints: readonly BallJoint[], or?: (a: number, b: number) => PegOverride | undefined) => (a: number, b: number): PegOverride | undefined => (joints.some((j) => j.made && j.parts.includes(a) && j.parts.includes(b)) ? { mode: 'off' } : or?.(a, b));
 
-interface Spot { at: Vec3; normal: Vec3; area: number; /** From the seam, as far as `SEAM_MM`; further off it counts as that far. */ far: number }
-/** How far a piece of skin is from the seam is of interest only near it. */
-const SEAM_MM = 3;
-/** The skin of a part in a round column along the joint, in small pieces, each with how far it is from the seam. */
-function skinNear({ positions: p, indices: x, source }: Local, frame: Frame, radius: number, low: number, high: number, seam: readonly Vec3[], lies: (m: Vec3) => boolean): Spot[] {
+interface Spot { at: Vec3; normal: Vec3; area: number; /** From the seam, up to what was asked; further off it counts as that far. */ far: number }
+/**
+ * The skin of a part in a round column along the joint, in small pieces, each with how far it is from the seam, up to `most`. Cut faces
+ * that lie against nothing are skin as well; they are looked at in pieces twice as wide, for most of them lie against another part.
+ */
+function skinNear({ positions: p, indices: x, source }: Local, frame: Frame, radius: number, low: number, high: number, seam: readonly Vec3[], most: number, lies: (m: Vec3) => boolean): Spot[] {
   // The seam in boxes of that size, so that only what is near a piece is looked at.
-  const cells = new Map<number, Vec3[]>(), cell = (v: number): number => Math.floor(v / SEAM_MM) & 0x3ff, key = (i: number, j: number, k: number): number => (i & 0x3ff) | ((j & 0x3ff) << 10) | ((k & 0x3ff) << 20);
+  const cells = new Map<number, Vec3[]>(), cell = (v: number): number => Math.floor(v / most) & 0x3ff, key = (i: number, j: number, k: number): number => (i & 0x3ff) | ((j & 0x3ff) << 10) | ((k & 0x3ff) << 20);
   for (const e of seam) { const at = key(cell(e[0]), cell(e[1]), cell(e[2])), list = cells.get(at); if (list) list.push(e); else cells.set(at, [e]); }
   const fromSeam = (q: Vec3): number => {
     const x = cell(q[0]), y = cell(q[1]), z = cell(q[2]);
-    let least = SEAM_MM ** 2;
+    let least = most ** 2;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
       const list = cells.get(key(x + i, y + j, z + k));
       if (list) for (const e of list) least = Math.min(least, (e[0] - q[0]) ** 2 + (e[1] - q[1]) ** 2 + (e[2] - q[2]) ** 2);
@@ -663,7 +664,7 @@ function skinNear({ positions: p, indices: x, source }: Local, frame: Frame, rad
   source.forEach((s, t) => {
     const [a, b, c] = [0, 1, 2].map((k) => corner(p, x[3 * t + k]!)) as [Vec3, Vec3, Vec3];
     if ([0, 1, 2].some((k) => Math.min(a[k]!, b[k]!, c[k]!) > frame.at[k]! + far || Math.max(a[k]!, b[k]!, c[k]!) < frame.at[k]! - far)) return;
-    const u = along(b, a, -1), v = along(c, a, -1), n = Math.max(1, Math.ceil(Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(...along(u, v, -1))) / PIECE_MM)), up = cross(u, v), area = Math.hypot(...up) / 2 / (n * n), normal = unit(up);
+    const u = along(b, a, -1), v = along(c, a, -1), n = Math.max(1, Math.ceil(Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(...along(u, v, -1))) / (s < 0 ? 2 * PIECE_MM : PIECE_MM))), up = cross(u, v), area = Math.hypot(...up) / 2 / (n * n), normal = unit(up);
     if (!(area > 0)) return;
     for (let i = 0; i < n; i++) for (let j = 0; j < 2 * (n - i) - 1; j++) {
       const over = j & 1, q = along(along(a, u, (i + (over ? 2 : 1) / 3) / n), v, ((j >> 1) + (over ? 2 : 1) / 3) / n);
@@ -728,7 +729,7 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
   const whole = lazily((i: number) => { const list = bodies(i).bodies.map((q) => q.solid()); return list.length === 1 ? list[0]! : own(M.union(list)); }), crop = lazily((i: number) => own(whole(i).intersect(box)));
   const still = parts.map((_, i) => i).filter((i) => i !== limb && !riders.includes(i) && [0, 1, 2].every((k) => { const q = boxOf(parts[i]!); return q[k]! < seam.centre[k]! + reach && q[k + 3]! > seam.centre[k]! - reach; }));
   const keep = (options.keepOff ?? []).map((m) => own(new M(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }))));
-  const lies = against(parts, trees, sizes.nearMm), skin = lazily((i: number) => skinNear(parts[i]!, from, across + 1.5, -deepest, deepest, seam.points, (m) => lies(i, m)));
+  const lies = against(parts, trees, sizes.nearMm), skin = lazily((i: number) => skinNear(parts[i]!, from, across + 1.5, -deepest, deepest, seam.points, groove + 2, (m) => lies(i, m)));
   // The face the parts meet in, seen along the way of the joint.
   const face = outlineOf(engine, seam, from), post = (wider: number, low: number, high: number): Manifold => {
     const flat = new engine.CrossSection(face), more = flat.offset(wider, 'Round', 2, 32), out = own(own(own(more.extrude(high - low)).translate([0, 0, low])).transform(placed(from)));
@@ -754,7 +755,9 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
 
   /** Whether the limb can turn all the way round on the spot with the room there is by the seam: not so where the seam is not round or not flat, whatever the ball. */
   let spins = true;
-  const BLUNT: No = { why: 'no-turn', text: `The seam between these parts is not round and flat enough for a ball joint: to turn on the spot, the part would need more room than a seam that is open by ${mm(groove)} gives.` };
+  const { least, most: widest } = sides[0]!.radius, oval = widest - least + sizes.gapMm;
+  // An oval has to open to a round of its longest side: where that is what is missing, how much is known.
+  const BLUNT: No = { why: 'no-turn', text: `The seam between these parts is not round and flat enough for a ball joint: to turn on the spot, the part would need more room than a seam that is open by ${mm(groove)} gives.${oval > groove + 0.5 ? ` From its middle the seam reaches ${mm(least)} one way and ${mm(widest)} another, so it would have to be opened by about ${mm(Math.ceil(2 * oval) / 2)} where it is narrowest.` : ''}` };
   /** One size on one side, tipping by `turnDeg`, with the top of the cup at `level`: all of it made and checked on the parts near the seam. */
   const tryOne = (side: Side, ballMm: number, turnDeg: number, top: number, lift: boolean): Plan | No => {
     const { f, lying, lip } = lipFor(side, ballMm, sizes, options), shape = shapeOf(ballMm, lip, f.roomMm, turnDeg, sizes), name = NAME(ballMm), { gapMm, wallMm, rimMm, leastMm } = sizes;
