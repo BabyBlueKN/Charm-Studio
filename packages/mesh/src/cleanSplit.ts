@@ -1521,7 +1521,7 @@ function stitch(mesh: Local, caps: boolean): Local {
   }
   if (n === id.length && !gone.includes(1)) return mesh;
   const keep = [...source.keys()].filter((t) => !gone[t]);
-  const made = { positions: Float32Array.from(points), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!) };
+  const made = { positions: Float32Array.from(points), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!), ...(mesh.shown && { shown: Int32Array.from(keep, (t) => mesh.shown![t]!) }) };
   return (caps && uncapped(made)) || made;
 }
 
@@ -1634,6 +1634,15 @@ function hollowsOf(mesh: TriMesh): [number, number] {
  */
 export function sealed(mesh: TriMesh): boolean {
   return !unsealedAt(mesh);
+}
+
+/**
+ * The parts of a cut along an even line, each as it will be saved: without the faces back to back that a triangle of a tenth of a
+ * millimetre beside the line can leave. Null when one is still no closed solid though `from`, what was cut, is one: then the line is not used.
+ */
+export function closedParts<P extends { mesh: Local }>(from: TriMesh, parts: readonly P[]): P[] | null {
+  const strict = sealed(from), made = parts.map((p) => (sealed(p.mesh) ? p : { ...p, mesh: stitch(p.mesh, false) }));
+  return strict && !made.every((p) => sealed(p.mesh)) ? null : made;
 }
 
 /** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */

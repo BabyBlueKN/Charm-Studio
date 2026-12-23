@@ -18,7 +18,7 @@ import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
-import { cutLargeSeat, evenIn, evenSeam, hideSeam, onSkin, ownColours, type HiddenSeam } from '@charm-studio/mesh';
+import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, MeshError, onSkin, ownColours, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -535,9 +535,21 @@ async function evened(mesh: Mesh, on: Uint8Array, end?: Plane): Promise<{ mesh: 
 }
 
 /** The split of `cutOut`, once there is room for it. */
-async function splitPart(engine: Engine, key: string, mesh: Mesh, object: string | string[] | Uint8Array, deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage: ((stage: ObjectStage, attempt: number) => void) | undefined, fix: boolean, even: boolean): Promise<ObjectCutData> {
+async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { mesh: Mesh; /** What is chosen with its edge made even, and the surface divided on it. */ line: { mesh: Mesh; on: Uint8Array } | null }, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage: ((stage: ObjectStage, attempt: number) => void) | undefined, fix: boolean): Promise<ObjectCutData> {
   const skipped: { index: number; why: string }[] = [];
-  const cut = Array.isArray(object) ? { parts: cutColours(engine, mesh, object, onStage, skipped, smoothSeam, fix && smoothSeam ? { ...splitterDefaults.evenSeam, speckMm2: splitterDefaults.seamColour.crumbMm2 } : null), blocked: false } : cutObject(engine, mesh, typeof object === 'string' ? unpackChoice(mesh, object) : object, onStage, deeper);
+  const alongLine = (): ObjectCut | null => {
+    if (!line) return null;
+    try {
+      const made = cutObject(engine, line.mesh, line.on, onStage, deeper), closed = closedParts(whole, made.parts);
+      return closed && { ...made, parts: closed };
+    } catch (e) {
+      if (!(e instanceof MeshError)) throw e;
+      return null;
+    }
+  };
+  // Along the even line, or along the triangles where that cannot be cut or leaves a part open.
+  const straight = alongLine(), mesh = straight ? line!.mesh : whole, even = !!straight;
+  const cut = straight ?? (Array.isArray(object) ? { parts: cutColours(engine, whole, object, onStage, skipped, smoothSeam, fix && smoothSeam ? { ...splitterDefaults.evenSeam, speckMm2: splitterDefaults.seamColour.crumbMm2 } : null), blocked: false } : cutObject(engine, whole, unpackChoice(whole, object), onStage, deeper));
   // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
   const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
   if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
@@ -727,7 +739,7 @@ const api = {
       });
       return Comlink.transfer({ parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: !!even?.even, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
     }
-    return splitPart(engine, key, even?.mesh ?? mesh, even?.on ?? object, deeper, limit, clean, smoothSeam, onStage, fix, !!even?.even);
+    return splitPart(engine, key, even?.even ? { mesh, line: even } : { mesh, line: null }, object, deeper, limit, clean, smoothSeam, onStage, fix);
   },
 
   /**

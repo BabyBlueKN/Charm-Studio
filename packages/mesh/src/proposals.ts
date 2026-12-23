@@ -1,5 +1,5 @@
 import { concat, cutAtPlane, type Local, type Plane } from './cut';
-import { overlapping } from './cleanSplit';
+import { closedParts, overlapping } from './cleanSplit';
 import { cutObject, type ObjectPart, type ObjectStage } from './object';
 import { packChoice, unpackChoice } from './choice';
 import type { Engine } from './engine';
@@ -416,7 +416,8 @@ function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: O
   if (line) {
     const { positions, indices, source: from } = line.mesh, { shown } = mesh;
     try {
-      return cutObject(engine, { positions, indices, source: from.map((t) => mesh.source[t]!), ...(shown && { shown: from.map((t) => shown[t]!) }) } as Local, line.on, stage).parts;
+      const parts = closedParts(mesh, cutObject(engine, { positions, indices, source: from.map((t) => mesh.source[t]!), ...(shown && { shown: from.map((t) => shown[t]!) }) } as Local, line.on, stage).parts);
+      if (parts) return parts;
     } catch (e) {
       if (!(e instanceof MeshError)) throw e;
     }

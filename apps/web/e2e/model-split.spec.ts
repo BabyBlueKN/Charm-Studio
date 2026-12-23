@@ -1555,7 +1555,8 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await expect(parts).toHaveCount(6, { timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // Six parts, as many as allowed in all before: the body can still be split by its colours.
-  const body = parts.filter({ hasText: /\d{3} × \d{3} ×/ });
+  // The body is by far the largest, about 98 mm wide where its limbs came off flat; a limb is about 34 mm.
+  const body = parts.filter({ hasText: /(9\d|\d{3}) × (9\d|\d{3}) ×/ });
   await expect(body).toHaveCount(1);
   await body.click();
   await expect(body).toHaveAttribute('aria-pressed', 'true');

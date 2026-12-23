@@ -4,7 +4,9 @@
  * kept from before has no `seams`, and is made again with its seams as they were cut.
  */
 import { beforeAll, expect, it, vi } from 'vitest';
-import { loadEngine, packChoice, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { unzipSync } from 'fflate';
+import { loadEngine, packChoice, sealed, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
 import { CLEANUP, planTries, readRecipe, withSeams, type CutStep } from './recipe';
@@ -109,6 +111,34 @@ it('does the same for a split by colour, which still loses no colour', async () 
   for (const p of r.parts) {
     const areas = [RED, CREAM, BLUE].map((c) => skin(p, c)).sort((a, b) => b - a);
     expect(areas[1]).toBeLessThan(0.01 * areas[0]!);
+  }
+}, 120_000);
+
+/** A blue ball with a red ball standing out on top and a green one at its side: a triangle a tenth of a millimetre long comes to lie beside the even line. */
+function ballsObj(): string {
+  const m = sphere(1, 80), v: string[] = [], bumps: [Vec3, Vec3][] = [[[0, 0, 1], [0.9, 0.1, 0.1]], [[1, 0, 0], [0.1, 0.7, 0.2]]];
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const d = [...m.positions.subarray(i, i + 3)], r = { far: 50, rgb: [0.2, 0.3, 0.8] as Vec3 };
+    for (const [at, rgb] of bumps) {
+      const to = d.reduce((s, x, k) => s + x * at[k]!, 0), inside = 50 * 50 * (to * to - 1) + 20 * 20, far = inside > 0 && to > 0 ? 50 * to + Math.sqrt(inside) : 0;
+      if (far > r.far) Object.assign(r, { far, rgb });
+    }
+    v.push(`v ${d[0]! * r.far} ${d[2]! * r.far} ${-d[1]! * r.far} ${r.rgb.join(' ')}`);
+  }
+  return [...v, ...Array.from({ length: m.indices.length / 3 }, (_, t) => `f ${[0, 1, 2].map((k) => m.indices[3 * t + k]! + 1).join(' ')}`)].join('\n');
+}
+it('leaves every part a closed solid as it is saved, also where a tiny triangle lies beside the line', async () => {
+  await api.open('balls.obj', new TextEncoder().encode(ballsObj()).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  await api.check();
+  const { groups = [] } = await api.byColour('0', 6);
+  const { parts } = await api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, null, true, undefined, true);
+  const files = Object.values(unzipSync((await api.save(parts.map(({ key }) => ({ key, name: key })), 'balls', false)).bytes));
+  expect(files).toHaveLength(3);
+  for (const file of files) {
+    const v = new DataView(file.buffer, file.byteOffset, file.byteLength), n = v.getUint32(80, true);
+    const positions = Float32Array.from({ length: 9 * n }, (_, i) => v.getFloat32(96 + 50 * Math.floor(i / 9) + 4 * (i % 9), true));
+    expect(sealed({ positions, indices: Uint32Array.from({ length: 3 * n }, (_, i) => i) })).toBe(true);
   }
 }, 120_000);
 
