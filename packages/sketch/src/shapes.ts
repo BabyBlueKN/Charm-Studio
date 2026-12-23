@@ -16,7 +16,9 @@ export interface DrawnShape {
   circle: boolean;
   /** Closed ones: the outline as a polygon, and the holes. */
   polygon: Vec2[];
-  holes: Array<{ ids: ReadonlySet<SketchId>; polygon: Vec2[] }>;
+  holes: Array<Pick<DrawnShape, 'outline' | 'ids' | 'circle' | 'polygon'>>;
+  /** More than two lines meet at a corner. */
+  branching: boolean;
 }
 
 const near = (p: { x: number; y: number }, q: Vec2) => p.x === q[0] && p.y === q[1];
@@ -58,12 +60,12 @@ export function drawnShapes(s: SketchData): DrawnShape[] {
   /** A loop with everything inside it. */
   const within = (l: (typeof loops)[number]) => new Set(loops.filter((o) => o === l || pointInPolygon(o.polygon[0]!, l.polygon)).flatMap((o) => idsOf(o.group)));
   return all.flatMap((group): DrawnShape[] => {
-    const base = { outline: idsOf(group), circle: group.length === 1 && group[0]!.kind === 'circle' };
+    const own = (g: SketchEntity[]) => ({ outline: idsOf(g), circle: g.length === 1 && g[0]!.kind === 'circle' }), base = { ...own(group), branching: false };
     const l = loops.find((o) => o.group === group);
     if (l?.hole) return [];
-    if (l) return [{ ...base, ids: within(l), state: 'closed', polygon: l.polygon, holes: loops.filter((o) => o.hole && o.region === l.region).map((o) => ({ ids: within(o), polygon: o.polygon })) }];
+    if (l) return [{ ...base, ids: within(l), state: 'closed', polygon: l.polygon, holes: loops.filter((o) => o.hole && o.region === l.region).map((o) => ({ ...own(o.group), ids: within(o), polygon: o.polygon })) }];
     const counts = group.flatMap((e) => (e.kind === 'circle' ? [] : [e.a, e.b].map((p) => meets.get(corner.get(p)!)!)));
-    return [{ ...base, ids: new Set(base.outline), state: counts.includes(1) && counts.every((n) => n <= 2) ? 'open' : 'bad', polygon: [], holes: [] }];
+    return [{ ...base, ids: new Set(base.outline), state: counts.includes(1) && counts.every((n) => n <= 2) ? 'open' : 'bad', polygon: [], holes: [], branching: counts.some((n) => n > 2) }];
   });
 }
 
