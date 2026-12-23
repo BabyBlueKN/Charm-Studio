@@ -18,7 +18,7 @@ describe('print settings kept in a 3MF (W-26d)', () => {
     expect(s.objects.get('3')!.parts.get('2')).toEqual({ kind: 'modifier_part', settings: new Map([['sparse_infill_density', '50%']]) });
     expect(s.plates).toEqual([{ settings: new Map([['plater_name', 'A & B']]), items: [{ object: '3', instance: 1 }] }]);
     expect(s.ranges.get(2)).toEqual([{ minZ: 1, maxZ: 2, settings: new Map([['layer_height', '0.1']]) }]);
-    expect(s.events).toEqual([{ plate: 2, z: 3.2, kind: 'pause', code: 'M400' }, { plate: 2, z: 4, kind: 'filament', code: '' }]);
+    expect(s.events).toEqual([{ plate: 2, z: 3.2, kind: 'pause', code: 'M400', filament: 0, message: '' }, { plate: 2, z: 4, kind: 'filament', code: '', filament: 0, message: '' }]);
     expect(s.others).toEqual(['sliced']);
     expect(s.problems).toEqual([]);
   });
@@ -61,5 +61,14 @@ describe('print settings kept in a 3MF (W-26d)', () => {
   it('keeps the settings of a part under its object, whatever order they come in', () => {
     const s = read({ [MODEL]: '<config><part id="9"><metadata key="wall_loops" value="1"/></part><object id="1"/><metadata key="wall_loops" value="7"/></config>' })!;
     expect([...s.objects.get('1')!.settings]).toEqual([]);
+  });
+  it('reads layer heights that follow the shape and brim ears, and names a list it cannot trust', () => {
+    const both = (layers: string, ears: string) => read({ 'Metadata/layer_heights_profile.txt': layers, 'Metadata/brim_ear_points.txt': ears })!;
+    const good = both('object_id=1|0;0.2;4;0.28;9;0.2\nobject_id=3|0;0.1;5;0.1\n', 'brim_points_format_version=1\nobject_id=2|-20 -10 -2.5 8 -1 20 10 -2.5 6 -1\n');
+    expect([...good.layers]).toEqual([[1, [0, 0.2, 4, 0.28, 9, 0.2]], [3, [0, 0.1, 5, 0.1]]]);
+    expect([...good.ears]).toEqual([[2, [[-20, -10, -2.5, 8], [20, 10, -2.5, 6]]]]);
+    expect(good.others).toEqual([]);
+    for (const l of ['object_id=1|0;0.2;4', 'object_id=1|4;0.2;0;0.2', 'object_id=1|0;0;4;0.2', 'object_id=1|0;0.2;4;x', 'object_id=1|0;0.2;1e9;0.2', 'nothing', `object_id=1|${'1;1;'.repeat(30000)}`]) expect([both(l, '').layers.size, both(l, '').others]).toEqual([0, ['layer-profile']]);
+    for (const e of ['object_id=1|1 1 1 1 -1', 'brim_points_format_version=1\nobject_id=1|1 1 1', 'brim_points_format_version=1\nobject_id=1|1 1 NaN 1 -1']) expect([both('', e).ears.size, both('', e).others]).toEqual([0, ['brim-ears']]);
   });
 });
