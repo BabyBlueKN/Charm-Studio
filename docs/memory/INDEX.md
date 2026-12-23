@@ -1,6 +1,6 @@
 # Memory index
 
-Compact entry point to project memory. Last sync: **2026-12-22** at main `6f827ecc` (a Bambu Studio project saved again with nothing lost).
+Compact entry point to project memory. Last sync: **2026-12-23** at main `1aa87048` (a plug for any loop, engine).
 Memory is a navigation layer: it records conclusions and points to the canonical source. When code or a newer owner decision contradicts memory, trust the source and fix the memory.
 
 ## Startup protocol (every session)
