@@ -1,7 +1,8 @@
 /**
  * An open mouth under an upper lip, and a strip under a curved tail, split off by the model worker's own code, run here. With cleanup 8
  * both get what holds them. A split kept before is made again exactly as it was: what it gave then (claude/one-colour-body at d773af4b,
- * with main in it) is told by a number made of every point and triangle of its parts.
+ * with main in it; for cleanup 8, main at 97f51a7f) is told by a number made of every point and triangle of its parts. A new one is made
+ * as with cleanup 8: cleanup 9 changes only claws.
  */
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
@@ -57,9 +58,8 @@ it('makes a split kept with an older cleanup again exactly as it was', async () 
 }, 300_000);
 
 it('gives a new one what holds it: the mouth a seat, the strip two pegs, and the eye what it had', async () => {
-  expect(CLEANUP).toBe(8);
-  const mouth = await split('mouth', 8), off = mouth.data.parts.find((p) => p.chosen)!;
-  expect(mouth.told).toMatch(/^2 parts, seat, /);
+  const mouth = await split('mouth', CLEANUP), off = mouth.data.parts.find((p) => p.chosen)!;
+  expect(mouth.told).toBe('2 parts, seat, 9856900d7b596ea0');
   // It stands on its flat back, and comes out forward and down. The check before printing finds nothing in its way.
   expect(off.clean!.connectors[0]!.areaMm2).toBeGreaterThan(200);
   expect(off.out![1]).toBeLessThan(-0.9);
@@ -67,9 +67,9 @@ it('gives a new one what holds it: the mouth a seat, the strip two pegs, and the
   const faults = await api.checkParts(mouth.data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false);
   expect(faults!.filter((f) => f.kind !== 'thin')).toEqual([]);
 
-  const strip = await split('strip', 8);
-  expect(strip.told).toMatch(/^2 parts, 2peg, /);
+  const strip = await split('strip', CLEANUP);
+  expect(strip.told).toBe('2 parts, 2peg, 5650bebb56cfebee');
   expect((await api.checkParts(strip.data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false))!.filter((f) => f.kind !== 'thin')).toEqual([]);
-  // What comes out the way it faces is the same with both.
-  expect((await split('eye', 8)).told).toBe((await split('eye', 6)).told);
+  // What comes out the way it faces is the same as with cleanup 6.
+  expect((await split('eye', CLEANUP)).told).toBe('2 parts, seat, 33c33a33b86db5fd');
 }, 300_000);

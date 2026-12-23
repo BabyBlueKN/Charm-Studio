@@ -258,6 +258,12 @@ export const splitterDefaults = {
    */
   placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
   /**
+   * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
+   * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
+   * Chosen on two figures and on made-up ones, NOT TESTED in print.
+   */
+  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40 },
+  /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
    * lowest point of the seam, at least `leastFloorMm2`; the piece stands on that floor without support. The seam is followed in steps
@@ -276,6 +282,23 @@ export const splitterDefaults = {
    * carries the peg. NOT TESTED in print.
    */
   curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 },
+  /**
+   * A part cut off along any closed loop on its skin, with a plug that has the outline of the cut (packages/mesh/src/loopPlug.ts, CX-56b).
+   * The plug: `heightMm` out of the face where it is lowest, its wall leaning in by `taperDeg`, over `coverShare` of the cut face; its
+   * corners rounded with `roundMm` at least, never narrower than `leastMm`; an outline whose radius changes by less than `turnMm`
+   * could turn in its hole and gets a flat at `flatAt` of its radius. The hole is wider by `gapMm`, square to the wall, and deeper
+   * by `endGapMm`: the numbers of the pegs (`pegs.gapMm`, `pegs.endGapMm`), and a test keeps them the same. `wallMm` of material
+   * stays round the hole and behind it, or the plug is refused with the largest that fits.
+   * The face: a plane where the loop lies within `flatMm` of one, or `flatShare` of its width (as `seam`); otherwise the most even
+   * face through the loop, of about `nodes` points, that stays `insideMm` under the skin; it may lie outside the part over
+   * `leaveShare` of itself at most. A loop is followed in `mostPoints` points at most and goes round `leastMm2` at least. The tool
+   * that cuts is `slabMm` thick; the seam may lie `nearMm` from the loop (as `curveCut.nearMm`).
+   * The way in: clear for the height of the plug and `clearMm` more, `clearMostMm` at most, but for `clearShare` of the cut face;
+   * where the way straight off the face is not, ways leaning from it by `tiltsDeg` are tried to `ways` sides.
+   * Which of the two has the plug is chosen by the support both need, with the overhang of `wayUp`.
+   * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
+   */
+  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
@@ -347,6 +370,13 @@ export const splitterDefaults = {
    * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
    */
   inlayAstray: 0.05,
+  /**
+   * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
+   * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge
+   * at least `wallMm` of the foot stay, one printed line. The rim is two of them side by side: Bambu Studio leaves one of 0.2 mm out, and
+   * lays two lines over each other on one of 0.5 mm. NOT TESTED in print.
+   */
+  clawSeat: { rimMm: 0.8, floorMm: 0.4, wallMm: 0.42 },
   /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
