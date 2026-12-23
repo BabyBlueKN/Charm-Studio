@@ -4,7 +4,7 @@ export { openStep } from './stepReader';
 export type { StepFile } from './occt/step';
 export * from './types';
 export type { CookiePreviewRegions } from './occt/stampNodes';
-export type { OutlineNote } from './occt/sizing';
+export type { DrawnInside, OutlineNote } from './occt/sizing';
 export { solveSize, type FinishedSize } from './sizing';
 
 export function createStampPreviewWorker() {

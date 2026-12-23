@@ -35,6 +35,7 @@ export function sizeItems(s: SketchData): SizeItem[] {
   const box = sketchExtent(s);
   const middle = box ? ([(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] as const) : undefined;
   const count = { line: 0, circle: 0, arc: 0 };
+  let rounded = 0;
   const spot = (e: SketchEntity, mm: number): Spot => {
     if (e.kind === 'line') return besideLine(P.get(e.a)!, P.get(e.b)!, middle);
     const [x, y] = P.get(e.c)!;
@@ -46,7 +47,8 @@ export function sizeItems(s: SketchData): SizeItem[] {
     return { x: x + (nx * mm) / 2, y: y + (ny * mm) / 2, nx, ny };
   };
   return s.entities.map((e) => {
-    const { mm, typed } = entitySize(s, e.id)!;
+    const { mm, typed, corner } = entitySize(s, e.id)!;
+    if (corner) return { id: e.id, name: `Round corner ${++rounded}`, mm, typed, at: spot(e, 2 * mm) };
     return { id: e.id, name: `${{ line: 'Line', circle: 'Circle', arc: 'Curve' }[e.kind]} ${++count[e.kind]}`, mm, typed, at: spot(e, mm) };
   });
 }
@@ -107,18 +109,21 @@ interface FieldProps {
   draft: string | null;
   /** The line is still being drawn: the pointer goes through the field. */
   live: boolean;
+  /** It is how round a corner is. */
+  round: boolean;
   onDraft: (text: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onBlur: () => void;
 }
 
 /** The size of the chosen line, or of the one being drawn, ready to type. */
-export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeField({ at, stage, L, mm, typed, draft, live, onDraft, onKeyDown, onBlur }, ref) {
+export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeField({ at, stage, L, mm, typed, draft, live, round, onDraft, onKeyDown, onBlur }, ref) {
   return (
-    <span className={`sk-size-field ${typed || draft !== null ? 'typed' : ''} ${live ? 'live' : ''}`} style={place(at, 96, 30, stage)}>
+    <span className={`sk-size-field ${typed || draft !== null ? 'typed' : ''} ${live ? 'live' : ''} ${round ? 'round' : ''}`} style={place(at, round ? 136 : 96, 30, stage)}>
+      {round && <span aria-hidden="true">Round</span>}
       {/* While nothing is typed, undo belongs to the drawing and not to this field. */}
-      <input ref={ref} data-testid="sk-size-field" data-drawing-undo={draft === null ? true : undefined} aria-label={live ? `Length of this line, ${L.unit}` : `Size, ${L.unit}`}
-        title={typed ? 'Type a new size. Empty it to let go of this size' : 'Type a size to keep it'}
+      <input ref={ref} data-testid="sk-size-field" data-drawing-undo={draft === null ? true : undefined} aria-label={live ? `Length of this line, ${L.unit}` : round ? `How round this corner is, ${L.unit}` : `Size, ${L.unit}`}
+        title={round ? 'How round the corner is. 0 makes it sharp again' : typed ? 'Type a new size. Empty it to let go of this size' : 'Type a size to keep it'}
         value={draft ?? L.num(mm, 2)} inputMode="decimal" spellCheck={false} autoComplete="off"
         onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} />
       <span aria-hidden="true">{L.unit}</span>

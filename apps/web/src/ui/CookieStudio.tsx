@@ -144,7 +144,8 @@ export function CookieStudio() {
   const withHole = make === 'cutter+stamp' && hole;
   const mount = mountOf(withHole, lock);
   const shape = pick.kind === 'shape' ? pick.id : pick.kind === 'drawn' ? drawn?.outline ?? null : null;
-  const request = useMemo(() => ({ shape, longest, basis, mount, height, edge, handleSize }), [shape, longest, basis, mount, height, edge, handleSize]);
+  const inside = pick.kind === 'drawn' ? drawn?.inside : undefined;
+  const request = useMemo(() => ({ shape, inside, longest, basis, mount, height, edge, handleSize }), [shape, inside, longest, basis, mount, height, edge, handleSize]);
   type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>> & { notes?: OutlineNote[] };
   const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
   useEffect(() => {
@@ -155,7 +156,7 @@ export function CookieStudio() {
       void solveSize(request.basis, request.longest, async (mm): Promise<Trial | null> => {
         if (!active) return null;
         const profile = { heightMm: request.height, cuttingEdgeMm: request.edge };
-        return typeof id === 'string' ? kernel.shapeTrial(id, mm, request.mount, profile, request.handleSize) : kernel.outlineTrial(id, mm, request.mount, profile, request.handleSize);
+        return typeof id === 'string' ? kernel.shapeTrial(id, mm, request.mount, profile, request.handleSize) : kernel.outlineTrial(id, mm, request.mount, profile, request.handleSize, request.inside);
       },
       ).then((trial) => {
         if (active && trial) setPreview({ request, trial });
@@ -179,7 +180,7 @@ export function CookieStudio() {
   const designOutline = useCookieOutline(designArt, stampSettings);
   if (!open) return null;
 
-  const notes = pick.kind === 'drawn' ? outlineNotes(trial?.notes ?? [], !!drawn?.extra, L.len) : [];
+  const notes = pick.kind === 'drawn' ? outlineNotes(trial?.notes ?? [], !!drawn?.beside, L.len, make !== 'cutter') : [];
   const stopped = notes.some((n) => n.tone === 'stop');
   const label = pick.kind === 'drawn' ? 'My drawing' : pick.kind === 'shape' ? COOKIE_SHAPES.find((x) => x.id === pick.id)!.label : libraryShape(pick.id)!.name;
   const size = pick.kind !== 'library' ? trial?.size : library.ready?.size;
@@ -385,7 +386,7 @@ export function CookieStudio() {
               ? 'Only the cutter is exported. Its outline is kept as a hidden stamp in the object list.'
               : pick.kind === 'library'
                 ? 'The stamp presses the drawing into the dough. Every size can be changed after adding.'
-                : `The stamp presses a ${L.len(studioDefaults.borderWidthMm)} rim ${L.len(studioDefaults.borderInsetMm)} inside the edge. Add your own artwork later by importing a picture.`}
+                : `The stamp presses a ${L.len(studioDefaults.borderWidthMm)} rim ${L.len(studioDefaults.borderInsetMm)} inside the edge${pick.kind === 'drawn' && (inside?.rings.length || inside?.lines.length) ? ', and what you drew inside it.' : '. Add your own artwork later by importing a picture.'}`}
           </p>
         </fieldset>
       </div>
