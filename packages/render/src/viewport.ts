@@ -9,7 +9,8 @@ import type { Vec3 } from '@charm-studio/core';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
 import { FINISHES, type MaterialFinish } from './materials';
-import { ProgressiveRenderer, type PhotorealSettings } from './photoreal';
+import { PHOTO_EXPOSURE, PHOTO_TONE, ProgressiveRenderer, type PhotorealSettings } from './photoreal';
+import { decoratePhoto, type PrintLayers } from './photoSurface';
 import { buildCookie } from './cookieMesh';
 import { defaultDetail, type DetailFlags, type DetailKey } from './detail';
 import { dimensionLines } from './dimensions';
@@ -314,6 +315,7 @@ export class Viewport {
   /** Photorealistic mode shows the working view until a picture is asked for. */
   private pictureOn = false;
   private pictureAt: string | null = null;
+  private printLayers: ReadonlyMap<string, PrintLayers> = new Map();
   private get look(): RenderMode {
     return this.renderMode === 'photoreal' && !this.pictureOn ? 'quality' : this.renderMode;
   }
@@ -324,8 +326,8 @@ export class Viewport {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMapping = PHOTO_TONE;
+    this.renderer.toneMappingExposure = PHOTO_EXPOSURE;
     this.renderer.domElement.className = 'viewport-canvas';
     this.renderer.domElement.tabIndex = 0;
     container.appendChild(this.renderer.domElement);
@@ -484,9 +486,15 @@ export class Viewport {
     this.restyle();
   }
 
-  /** Make the photorealistic picture of the view as it is now. Only in photorealistic mode. */
-  takePicture(): void {
+  /**
+   * Make the photorealistic picture of the view as it is now. Only in photorealistic mode. `layers`
+   * has the layer heights each part is printed with; a part without them shows no layer lines.
+   */
+  takePicture(layers: ReadonlyMap<string, PrintLayers> = new Map()): void {
     if (this.renderMode !== 'photoreal') return;
+    // A picture that is still up was made with the layers of its own time.
+    if (this.pictureOn) this.setPicture(false);
+    this.printLayers = layers;
     this.pictureAt = null;
     this.photo.reset();
     this.setPicture(true);
@@ -533,9 +541,12 @@ export class Viewport {
     }
     this.scene.environment = mode === 'performance' ? null : this.envMap;
     this.scene.environmentIntensity = photo ? 0.4 : CAD_LIGHT.environment;
-    // Film-style tone mapping is for the photorealistic picture only: it washes colours out, and in
-    // the working view a surface must show the colour that was chosen.
-    const tone = photo ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    // The room is modelled with Y up. In the picture its ceiling lights belong above the plate, or the
+    // fronts of the parts reflect the dark floor.
+    this.scene.environmentRotation.set(photo ? Math.PI / 2 : 0, 0, 0);
+    // The picture's lights go past white, so it needs a tone curve. The working view has none: there
+    // a surface shows exactly the colour that was chosen.
+    const tone = photo ? PHOTO_TONE : THREE.NoToneMapping;
     if (this.renderer.toneMapping !== tone) {
       this.renderer.toneMapping = tone;
       this.scene.traverse((o) => {
@@ -1251,7 +1262,12 @@ export class Viewport {
 
   private makeMaterial(item: ViewItem, geometry: THREE.BufferGeometry) {
     const material = this.baseMaterial(item);
-    if (item.role !== 'hole' && geometry.boundingBox) decorateSpool(material, geometry.boundingBox, item.pattern, item.finish);
+    const box = geometry.boundingBox;
+    if (item.role === 'hole' || !box) return material;
+    if (this.look === 'photoreal') {
+      decorateSpool(material, box, item.pattern);
+      decoratePhoto(material, item.finish, this.printLayers.get(item.id), box.clone().applyMatrix4(new THREE.Matrix4().fromArray(item.matrix)).min.z);
+    } else decorateSpool(material, box, item.pattern, item.finish);
     return material;
   }
 

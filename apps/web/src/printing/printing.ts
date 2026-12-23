@@ -30,6 +30,7 @@ import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
+import type { PrintLayers } from '@charm-studio/render';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, sideInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
@@ -276,6 +277,14 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
     }
   }
   return plan;
+}
+
+/** The layer heights every part would be printed with now, for the picture; the normal height where there is no plan. */
+export function layersFor(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): Map<NodeId, PrintLayers> {
+  const out = new Map<NodeId, PrintLayers>(p.rootIds.map((id) => [id, { heightMm: handlePrintDefaults.normalLayerMm, ranges: [] }]));
+  const plan = planFor(p, results, cat);
+  if (plan?.ok) for (const o of plan.plan.objects) out.set(o.id, { heightMm: o.layerHeightMm, ranges: o.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, heightMm: r.layerHeightMm })) });
+  return out;
 }
 
 /**

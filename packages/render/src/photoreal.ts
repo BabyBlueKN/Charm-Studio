@@ -18,6 +18,15 @@ export interface PhotorealSettings {
 
 export const DEFAULT_PHOTOREAL: PhotorealSettings = { background: 'studio-light', samples: 256 };
 
+/**
+ * Khronos PBR Neutral: colours up to about three quarters of white pass unchanged but for the few
+ * percent of white light every plastic reflects, which it takes off again. Only brighter light is
+ * compressed. A film curve instead shifts and washes out the colour of the filament.
+ */
+export const PHOTO_TONE = THREE.NeutralToneMapping;
+/** Set on a grey card alone (#757575 facing up), never on a colour. */
+export const PHOTO_EXPOSURE = 0.72;
+
 /** Radical inverse in base b (Halton sequence), for well-spread sample positions. */
 export function halton(i: number, b: number): number {
   let f = 1, r = 0;
