@@ -55,6 +55,9 @@ export const splitterDefaults = {
   lookAfterMs: 40,
   /** Fully apart: how far the parts of a cut go each way, as a share of the size of what was cut. */
   apartShare: 0.25,
+  /** A long part goes at least this share of its own length, at most this share of what it was cut from: a turtle's tail stayed under its shell. */
+  apartOwn: 0.7,
+  apartMost: 0.35,
   /** Where the Together-Apart slider goes after the first cut. */
   apartAfterCut: 0.25,
   /** Colour over what is chosen to be split off: one that figures seldom have. */
@@ -73,8 +76,8 @@ export const splitterDefaults = {
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
   partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
-  /** Colours of the parts, light enough for the shape to show. */
-  partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
+  /** Colours of the parts, light enough for the shape to show. As many as a figure usually has parts: with eight, a tail and the shell it sits on were the same green. */
+  partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642', '#7d8fe8', '#c98a5b', '#b3d15c', '#c56fd6', '#8fa3ad', '#f2c94c', '#f29a8e', '#7fd0ee'] as const,
   /**
    * Loose square pegs, with a hole for them in both parts: the cut faces stay flat and print without support, and a peg prints lying down.
    * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
@@ -266,6 +269,23 @@ export const splitterDefaults = {
    * carries the peg. NOT TESTED in print.
    */
   curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 },
+  /**
+   * A part cut off along any closed loop on its skin, with a plug that has the outline of the cut (packages/mesh/src/loopPlug.ts, CX-56b).
+   * The plug: `heightMm` out of the face where it is lowest, its wall leaning in by `taperDeg`, over `coverShare` of the cut face; its
+   * corners rounded with `roundMm` at least, never narrower than `leastMm`; an outline whose radius changes by less than `turnMm`
+   * could turn in its hole and gets a flat at `flatAt` of its radius. The hole is wider by `gapMm`, square to the wall, and deeper
+   * by `endGapMm`: the numbers of the pegs (`pegs.gapMm`, `pegs.endGapMm`), and a test keeps them the same. `wallMm` of material
+   * stays round the hole and behind it, or the plug is refused with the largest that fits.
+   * The face: a plane where the loop lies within `flatMm` of one, or `flatShare` of its width (as `seam`); otherwise the most even
+   * face through the loop, of about `nodes` points, that stays `insideMm` under the skin; it may lie outside the part over
+   * `leaveShare` of itself at most. A loop is followed in `mostPoints` points at most and goes round `leastMm2` at least. The tool
+   * that cuts is `slabMm` thick; the seam may lie `nearMm` from the loop (as `curveCut.nearMm`).
+   * The way in: clear for the height of the plug and `clearMm` more, `clearMostMm` at most, but for `clearShare` of the cut face;
+   * where the way straight off the face is not, ways leaning from it by `tiltsDeg` are tried to `ways` sides.
+   * Which of the two has the plug is chosen by the support both need, with the overhang of `wayUp`.
+   * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
+   */
+  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.

@@ -12,6 +12,8 @@ const common = { viewport: { width: 1600, height: 900 } };
 
 export default defineConfig({
   testDir: './e2e',
+  // Needs the built app and its own server (playwright.preview.config.ts).
+  testIgnore: 'shared-folder.spec.ts',
   timeout: 90_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

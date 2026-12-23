@@ -11,6 +11,15 @@ import { withDetails } from './wording';
 
 export const designs = new DesignLibrary();
 
+/** The folder on the owner's computer, when there is one (`sharedDesigns.ts`): fetch a design from it before it is opened, and hear that one was kept. */
+export const outside: { bring: (id: string) => Promise<void>; kept: () => void } = { bring: async () => undefined, kept: () => undefined };
+
+/** Open a design of the list, wherever it is. */
+export async function readDesign(id: string): ReturnType<DesignLibrary['open']> {
+  await outside.bring(id);
+  return designs.open(id);
+}
+
 /** A document that is open in a tab: its entry, and the state of it that is safe in the library. */
 export interface KeptState { epoch: number; link: KeptLink | null; safe: Project | null; told: boolean }
 /** That of the document on screen (by load epoch). */
@@ -90,6 +99,13 @@ function pictureOf(p: Project, { results, meshes }: Shapes): DesignPicture | nul
 /** One at a time, so a write always knows the version before it. */
 let queue: Promise<unknown> = Promise.resolve();
 
+/** Between two writes, never during one. */
+export function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.then(work);
+  queue = next.catch(() => undefined);
+  return next;
+}
+
 /** When everything that is being kept now has been written, so a list read after it is complete. */
 export const allKept = (): Promise<unknown> => queue;
 
@@ -118,6 +134,7 @@ async function keepNow(at: KeptState, project: Project, shapes: Shapes): Promise
     at.link = link;
     at.safe = project;
     if (open === at && docStore.loadEpoch === at.epoch) void storage.setKept(link, project.id);
+    outside.kept();
     if (apart) toast('You also changed this design in another window. Both are in My designs.', 'info', 7000);
     return true;
   } catch (e) {
