@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 11;
+export const CLEANUP = 12;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -97,6 +97,12 @@ export const placedIn = (cleanup: number | undefined): boolean => (cleanup ?? CL
 export const levelIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 9;
 /** Cleanup 11 (2026-12-23): the claws of a foot come off together, as one piece joined by a strip under the foot (`cutRow`). A claw by itself is cut as with cleanup 9. (10 is not used here: another change took that number.) */
 export const rowsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 11;
+/**
+ * Cleanup 12 (2026-12-23): the edge of what is chosen is made one even line and the surface divided on it before the cut (`evenSeam`), the
+ * colour beside the seam is put right after it (`ownColours`), a belly gets the tapered seat of an eye (`cutLargeSeat`), and an area can
+ * end at a plane where its colour goes on. Nothing in this file changes with it; the app does it.
+ */
+export const evenIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 12;
 /**
  * Why an object has no connector: it is too small, there is no room behind it, it is held from all around or something is in its way,
  * none was asked for, or the connectors did not pass the checks and were left out (`unsafe`).
@@ -1515,7 +1521,7 @@ function stitch(mesh: Local, caps: boolean): Local {
   }
   if (n === id.length && !gone.includes(1)) return mesh;
   const keep = [...source.keys()].filter((t) => !gone[t]);
-  const made = { positions: Float32Array.from(points), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!) };
+  const made = { positions: Float32Array.from(points), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!), ...(mesh.shown && { shown: Int32Array.from(keep, (t) => mesh.shown![t]!) }) };
   return (caps && uncapped(made)) || made;
 }
 
@@ -1628,6 +1634,20 @@ function hollowsOf(mesh: TriMesh): [number, number] {
  */
 export function sealed(mesh: TriMesh): boolean {
   return !unsealedAt(mesh);
+}
+
+/**
+ * The parts of a cut along an even line, each as it will be saved: without the faces back to back that a triangle of a tenth of a
+ * millimetre beside the line can leave. Null when one is still no closed solid though `from`, what was cut, is one: then the line is not used.
+ * Where `from` is none itself, a part that this does not close stays as it was cut.
+ */
+export function closedParts<P extends { mesh: Local }>(from: TriMesh, parts: readonly P[]): P[] | null {
+  const strict = sealed(from), made = parts.map((p) => {
+    if (sealed(p.mesh)) return p;
+    const mesh = stitch(p.mesh, false);
+    return sealed(mesh) ? { ...p, mesh } : null;
+  });
+  return strict && made.includes(null) ? null : made.map((p, i) => p ?? parts[i]!);
 }
 
 /** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */

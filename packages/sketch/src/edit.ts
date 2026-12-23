@@ -47,6 +47,7 @@ export function addConstraint(s0: SketchData, c: DistributiveOmit<Constraint, 'i
   return { sketch: s, id };
 }
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
+export type NewConstraint = DistributiveOmit<Constraint, 'id'>;
 
 /** Axis-aligned rectangle from two corners: four lines, horizontal and vertical constraints. */
 export function addRectangle(s0: SketchData, x0: number, y0: number, x1: number, y1: number): SketchData {
@@ -90,13 +91,22 @@ export function removeItems(s0: SketchData, ids: Iterable<SketchId>): SketchData
   // Points no longer used by any entity are dropped too (unless constrained on their own).
   s.constraints = s.constraints.filter((c) => !gone.has(c.id) && !refsOf(c).some((r) => gone.has(r)));
   const used = new Set(s.entities.flatMap((e) => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' ? [e.c, e.a, e.b] : [e.c])));
-  const orphan = s.points.filter((p) => !used.has(p.id)).map((p) => p.id);
+  // The sharp corner of a rounded one lies on both lines without ending them: it stays.
+  const lying = (id: SketchId) => s.constraints.filter((c) => (c.kind === 'pointOnLine' || c.kind === 'pointOnCircle') && c.point === id).length;
+  const orphan = s.points.filter((p) => !used.has(p.id) && lying(p.id) < 2).map((p) => p.id);
   if (orphan.length) {
     const o = new Set(orphan);
     s.points = s.points.filter((p) => !o.has(p.id));
     s.constraints = s.constraints.filter((c) => !refsOf(c).some((r) => o.has(r)));
   }
   return s;
+}
+
+/** Take away points that nothing uses, of those given: what is left of a line or circle that was begun and not drawn. */
+export function dropUnused(s: SketchData, ids: Iterable<SketchId>): SketchData {
+  const used = new Set([...s.entities.flatMap((e): SketchId[] => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' ? [e.c, e.a, e.b] : [e.c])), ...s.constraints.flatMap(refsOf)]);
+  const gone = new Set([...ids].filter((id) => !used.has(id) && s.points.some((p) => p.id === id)));
+  return gone.size ? { ...s, points: s.points.filter((p) => !gone.has(p.id)) } : s;
 }
 
 /** Change a dimension's value. */

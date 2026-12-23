@@ -9,7 +9,7 @@ import { featureDefaults } from '@charm-studio/defaults';
 import { commands, type SketchOperation } from '@charm-studio/document';
 import { emptySketch, sketchProfile, type SketchData } from '@charm-studio/sketch';
 import { docStore, toast, useApp } from '../state/app';
-import { beginDrawing, changeDrawing, dropDrawing, isUnfinished, leaveDrawing, redoDrawing, slotFor, undoDrawing, useDrawings, type Drawing, type DrawWork } from '../state/drawings';
+import { beginDrawing, changeDrawing, dropDrawing, finished, isUnfinished, leaveDrawing, letGoOfLine, redoDrawing, slotFor, undoDrawing, useDrawings, type Drawing, type DrawWork } from '../state/drawings';
 import { keyOverrides } from '../state/keyBindings';
 import { resolveKey } from '../state/shortcutRegistry';
 import { useUiMode } from '../state/uiMode';
@@ -52,7 +52,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   // Opened again, what Back said is done with; it would lie over the buttons.
   useEffect(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.text !== KEPT && t.text !== KEPT_PART) })), []);
 
-  const edit = (patch: Partial<DrawWork>, pending?: Pending) => changeDrawing(slot, (h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending));
+  const edit = (patch: Partial<DrawWork>, pending?: Pending, goesOn?: boolean) => changeDrawing(slot, (h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, 0, goesOn));
   const onBusy = useCallback((busy: boolean) => useDrawings.setState({ busy }), []);
   const changed = !sameData(history.now.data, base);
 
@@ -64,11 +64,14 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   };
   /** On to the page that makes the set. The drawing is kept until the cookie is made, to come back to. */
   const toCookie = () => {
+    const { sketch } = finished(drawing);
+    letGoOfLine(slot);
     const o = cookieOutline(sketch);
     if ('problem' in o) return setError(o.problem);
     showDrawnCookie(sketch, o, slot);
   };
   const save = () => {
+    const { sketch } = finished(drawing);
     const p = closedProblem(sketch, 'The shape');
     if (p) return setError(p);
     if (op.kind === 'revolve') {
@@ -88,7 +91,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   };
   /** Escape lets go of one thing at a time, and closes the page only when nothing is drawn. */
   const escape = () => {
-    if (history.now.pending.at.length) changeDrawing(slot, (h) => hold(h, NOTHING_PENDING));
+    if (history.now.pending.at.length) letGoOfLine(slot);
     else if (!isUnfinished(slot, drawing)) leaveDrawing();
   };
 
@@ -124,13 +127,14 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
       <div ref={windowRef} tabIndex={-1} aria-modal="false" className="modal modal-wide simple draw" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') escape(); }}>
         <SketchCanvas
           value={sketch}
-          onChange={(s: SketchData, p) => edit({ sketch: s }, p)}
+          onChange={(s: SketchData, p, goesOn) => edit({ sketch: s }, p, goesOn)}
           pending={history.now.pending}
-          onPending={(p) => changeDrawing(slot, (h) => hold(h, p))}
+          onPending={(p) => (p.at.length ? changeDrawing(slot, (h) => hold(h, p)) : letGoOfLine(slot))}
           onBusy={onBusy}
           axis={!cookie && op.kind === 'revolve' ? 'revolve' : null}
           page={{
             sizes: !cookie,
+            cookie,
             error,
             head: (
               <>
@@ -141,7 +145,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
             side: cookie ? (
               <section className="section">
                 <h3 className="draw-heading">The edge of your cookie</h3>
-                <p className="hint">Draw one closed shape. Its line is where the cutter cuts. The size does not have to be right yet: you choose it on the next page.</p>
+                <p className="hint">Draw one closed shape. Its line is where the cutter cuts. What you draw inside it, like eyes or a smile, is pressed by the stamp. You choose the size on the next page.</p>
                 {again}
               </section>
             ) : (

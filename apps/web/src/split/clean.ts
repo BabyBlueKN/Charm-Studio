@@ -1,6 +1,6 @@
 /** Filling and connecting after a split, in words for the screen: the toast after it, and the line under each part. */
 import type { ConnectorChoice } from './recipe';
-import type { PartClean } from './worker';
+import type { PartClean, Seams } from './worker';
 
 /** The words for what a cut made: a plug and a seat are both a taper on the screen (owner, 2026-12-23: too many kinds). */
 export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Taper', bars: 'Raised bars', peg: 'Peg', seat: 'Taper', none: 'None' };
@@ -116,4 +116,12 @@ export function unitsOf(count: number, plan?: ColourPlan): ColourUnit[] {
  */
 export function cutUnits<G extends ShownColour>(groups: readonly G[], plan?: ColourPlan): { members: number[]; colours: G[] }[] {
   return unitsOf(groups.length, plan).filter((u) => !u.left).map((u) => ({ members: u.members, colours: u.members.map((i) => groups[i]!) }));
+}
+
+/** The seams of two cuts together. */
+export const joinSeams = (a: Seams | undefined, b: Seams | undefined): Seams | undefined => (a && b ? { even: a.even || b.even, fixedMm2: a.fixedMm2 + b.fixedMm2 } : a ?? b);
+/** What was done to the seams, in words; nothing when there is nothing to see of it. */
+export function seamWords(seams: Seams | undefined): string {
+  const fixed = !!seams && seams.fixedMm2 >= 0.5;
+  return seams?.even ? `Seams made smooth${fixed ? ', colour fixed along them' : ''}.` : fixed ? 'Colour fixed along the seam.' : '';
 }
