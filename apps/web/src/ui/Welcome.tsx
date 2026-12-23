@@ -16,6 +16,7 @@ import { openImport, openPage, usePage } from '../state/pages';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
+import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
 import { openAddPanel } from './Library';
 import { DesignPictureView, useDesigns } from './MyDesigns';
@@ -243,7 +244,7 @@ export function Welcome() {
         <div className="welcome-in">
           <header>
             <h1 id="welcome-title">What cookie would you like to make?</h1>
-            <p>Choose how to start. You get a cookie cutter and a matching stamp to print on your 3D printer.</p>
+            <p>Choose how to start. You get a cookie cutter and a matching stamp to print on your 3D printer. <LearnButton /></p>
           </header>
 
           <div className="welcome-starts">
