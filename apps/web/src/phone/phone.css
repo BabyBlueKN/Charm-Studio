@@ -217,6 +217,9 @@
 
 /* Very large letters: the name gets a line of its own. */
 @container phone (width < 18rem) {
+  /* Very large letters: one way in each row, so that no word is wider than its button in any font. */
+  .phone .phone-ways { grid-template-columns: minmax(0, 1fr); }
+  .phone .phone-ways button { flex-direction: row; min-height: 2.75rem; }
   .phone header { flex-wrap: wrap; justify-content: space-between; }
   .phone h1:has(button, input) { flex: 1 0 100%; order: 9; }
 }

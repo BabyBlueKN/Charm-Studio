@@ -263,7 +263,8 @@ test('the keyboard of an upright phone leaves little height: still one column', 
   expect(await unusable(page)).toEqual([]);
 });
 
-for (const [what, css] of [['twice as large', 'html { font-size: 200% !important; }'], ['in a wide font', '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }']] as const) {
+for (const [what, css] of [['twice as large', 'html { font-size: 200% !important; }'], ['in a wide font', '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }'],
+  ['twice as large in a wide font', 'html { font-size: 200% !important; } * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }']] as const) {
   test('letters ' + what + ': nothing is cut off or outside the page', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto('/');
