@@ -449,7 +449,7 @@ export function ViewportPanel() {
     >
       <PlateBar />
       {picture && !splitter && view === '3d' && (
-        <div role="toolbar" aria-label="Picture tools" style={{ position: 'absolute', left: 'calc((100% - var(--over, 0px)) / 2)', transform: 'translateX(-50%)', top: 8, display: 'flex', gap: 4, zIndex: 2 }}>
+        <div role="toolbar" aria-label="Picture tools" className="picture-bar" style={{ position: 'absolute', left: 'calc((100% - var(--over, 0px)) / 2)', transform: 'translateX(-50%)', top: 8, display: 'flex', gap: 4, zIndex: 2 }}>
           <PictureActions stamp={picture} />
         </div>
       )}

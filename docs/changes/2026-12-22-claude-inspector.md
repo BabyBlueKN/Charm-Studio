@@ -10,6 +10,7 @@
 - The height of a piece is no longer also a number box in the bar over the 2D drawing.
 - The way back above a piece's name is no longer half covered by the heading.
 - The project format, the cookie standard and all defaults are unchanged.
+- **The AI button steps aside for the bar over a chosen stamp** (Edit, Replace, Sizes). In a window about 1024 px wide it lay on top of "Sizes", which could then not be clicked.
 
 ## Test results
 
@@ -22,3 +23,4 @@ Windows, Chrome, port 5198, two workers, on a PC shared with four other workers.
 - Playwright, related specs: 130 passed, 10 skipped, 0 failed over the picture, text, cookie, menu, lessons, assistant, accessibility, visual and workspace specs. That run was before the tint of the chosen side was added.
 - `sizes`: 3 of 4 fail. The round AI button lies over the Sizes button at that window size. The one that was tried without this change fails in the same way.
 - NOT RUN: Firefox and Safari, a real touch screen, slicing and printing. A side can be chosen with the pointer only.
+- `sizes.spec.ts` failed on Windows at 1024 px with the AI button over "Sizes" and passed on GitHub, where the letters are narrower. A new test there measures both at five widths from 900 to 1440 px.
