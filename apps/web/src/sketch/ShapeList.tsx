@@ -9,11 +9,19 @@ export function ShapeList({ shapes, cookie, chosen, onLight, onChoose }: {
 }) {
   const names = shapeNames(shapes);
   const rows = cookie?.rows ?? shapes.map((shape, i) => ({ shape, name: names[i]!, look: shape.state !== 'closed', note: shape.holes.length ? (shape.holes.length === 1 ? 'with a hole' : `with ${shape.holes.length} holes`) : null }));
+  /** The arrows go from row to row, as in every list. */
+  const onKeyDown = (e: React.KeyboardEvent<HTMLUListElement>) => {
+    const all = [...e.currentTarget.querySelectorAll('button')], i = all.indexOf(e.target as HTMLButtonElement);
+    const to = { ArrowDown: Math.min(i + 1, all.length - 1), ArrowUp: Math.max(i - 1, 0), Home: 0, End: all.length - 1 }[e.key];
+    if (i < 0 || to === undefined) return;
+    e.preventDefault();
+    all[to]!.focus();
+  };
   return (
     <section className="section" aria-labelledby="your-shapes">
       <h3 id="your-shapes" className="draw-heading">Your shapes</h3>
       {!shapes.length && <p className="hint">Each shape you draw gets a row here.</p>}
-      <ul className="shape-list" data-testid="sk-shapes" onPointerLeave={() => onLight(null)}>
+      <ul className="shape-list" data-testid="sk-shapes" onKeyDown={onKeyDown} onPointerLeave={() => onLight(null)}>
         {rows.map(({ shape: s, name, note, look }) => {
           const Icon = look ? TriangleAlert : s.state !== 'closed' ? Minus : s.circle ? Circle : Square;
           return (
