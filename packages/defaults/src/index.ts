@@ -314,6 +314,13 @@ export const splitterDefaults = {
    */
   inlayAstray: 0.05,
   /**
+   * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
+   * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge
+   * at least `wallMm` of the foot stay, one printed line. The rim is two of them side by side: Bambu Studio leaves one of 0.2 mm out, and
+   * lays two lines over each other on one of 0.5 mm. NOT TESTED in print.
+   */
+  clawSeat: { rimMm: 0.8, floorMm: 0.4, wallMm: 0.42 },
+  /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
    * straight back by the first of `deepsMm` that the body has room for. The finer waves of the outline fade (`waves`), the plug is

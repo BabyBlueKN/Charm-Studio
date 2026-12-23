@@ -40,9 +40,8 @@ function pegOf(part: TriMesh): { at: [number, number]; wide: number; top: number
 const skin = (m: Local): number => { let sum = 0; for (let t = 0; t < m.source.length; t++) if (m.source[t]! >= 0) sum += triangleArea(m.positions, m.indices, t); return sum; };
 
 describe('a peg where the rest has room', () => {
-  it('came with cleanup 8, the newest: 7 is the number of a cut along drawn dots, and is not one of these', () => {
-    expect(CLEANUP).toBe(8);
-    expect([5, 6, 7, 8, undefined].map(placedIn)).toEqual([false, false, false, true, true]);
+  it('came with cleanup 8: 7 is the number of a cut along drawn dots, and is not one of these', () => {
+    expect([5, 6, 7, 8, CLEANUP, undefined].map(placedIn)).toEqual([false, false, false, true, true, true]);
   });
 
   it('a sole with the leg behind its heel gets one, under the leg: before, it had no connector for want of room', () => {
