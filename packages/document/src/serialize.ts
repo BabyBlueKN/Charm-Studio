@@ -7,7 +7,7 @@ import { fitCoupon, fitTestSteps, isLockPart, stampDefaults } from '@charm-studi
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION, hasFixedPrintPart, rootOf } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
-import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
+import { defaultOptimisation, defaultPrintingSettings, validateFilePart, validatePrintingSettings, type PrintingSettings } from './printing';
 import { brimFixed, fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
 import { hasOverhangChamfer, validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
@@ -204,6 +204,8 @@ export const migrations: Record<number, Migration> = {
   24: (raw) => ({ ...raw, schemaVersion: 25 }),
   // Exact solids opened from STEP files ('imported', W-26b). Older projects have none and stay as they are.
   25: (raw) => ({ ...raw, schemaVersion: 26 }),
+  // Print settings from an opened 3MF (`printing.fromFile`, `filePrint`, W-26d). Older projects have none.
+  26: (raw) => ({ ...raw, schemaVersion: 27 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -340,6 +342,10 @@ export function validateProject(raw: unknown): Project {
     if (node.ironing !== undefined && !['off', 'topmost', 'top'].includes(node.ironing)) fail('Invalid part ironing');
     if (node.seam !== undefined && !['aligned', 'nearest', 'back', 'random'].includes(node.seam)) fail('Invalid part seam');
     if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
+    if (node.filePrint !== undefined) {
+      const e = validateFilePart(node.filePrint);
+      if (e || fixedPrintPart(node.kind)) fail(e ?? 'Settings from a file on a cookie part');
+    }
     // Cookie parts keep the standard's shape: no overhang chamfer on them or anywhere in a
     // top-level group that holds one, the same rule as the commands (schema 25).
     if (hasOverhangChamfer(node.features) && hasFixedPrintPart(raw as unknown as Project, rootOf(raw as unknown as Project, id)))

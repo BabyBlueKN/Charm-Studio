@@ -89,6 +89,7 @@ A **Project** holds a scene tree of **Nodes**, project settings, and (later) pri
       SweepNode     { kind:'sweep', profile, path }
       ImportedNode  { kind:'imported', shape, scale, source:{fileName, unit} }   // schema 26, exact solid from a STEP file
       every node: features?: Feature[]   // fillet, chamfer, shell, linearPattern, circularPattern; each can be suppressed
+      every node: filePrint?: FilePartSettings   // schema 27, with printing.fromFile: print settings of an opened 3MF, only when the user chose them
 
     Transform { position: Vec3 (mm), rotation: Vec3 (deg, XYZ intrinsic), scale: Vec3 }
 

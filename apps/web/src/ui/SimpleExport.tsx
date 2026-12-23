@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-react';
 import { handleRevision, sideOf, type NodeId, type PrintSide, type Project, type SceneNode } from '@charm-studio/document';
-import { STRATEGIES } from '@charm-studio/printopt';
+import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { flatHandle, handlePrintDefaults, isGluedMount, printOptDefaults } from '@charm-studio/defaults';
 import { fineStampProblem, stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { useApp } from '../state/app';
@@ -130,10 +130,11 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
 
   const printer = project.printing.printer;
   const nozzles = printer ? [...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ') : '';
-  const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
+  const file = fileInUse(project);
+  const strategy = file ? { name: `As in ${file.name}` } : STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const chosen = [
     ...(project.printing.filaments.length ? [plural(project.printing.filaments.length, 'filament')] : []),
-    ...(project.printing.optimisation.strategy !== printOptDefaults.strategy ? [`print quality “${strategy.name}”`] : []),
+    ...(file || project.printing.optimisation.strategy !== printOptDefaults.strategy ? [`print quality “${strategy.name}”`] : []),
   ];
   const settled = new Set(plateHandlesOf(project));
   const inZip = ['X2D', 'A1', 'A1-Handles', 'Other'].flatMap((g) => {

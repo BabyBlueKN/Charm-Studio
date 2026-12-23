@@ -3,7 +3,7 @@ import type { Vec3 } from '@charm-studio/core';
 import type { ProfileRegion, ProfileSource } from './profile';
 import type { CutterSettings, HandleSettings, StampArtwork, StampSettings } from './stamp';
 import type { TextNote, TextSpec } from './text';
-import type { PrintingSettings } from './printing';
+import type { FilePartSettings, PrintingSettings } from './printing';
 import type { Feature, LoftSection, SketchOperation } from './features';
 import type { SketchData } from '@charm-studio/sketch';
 
@@ -57,6 +57,8 @@ interface NodeBase {
   seam?: PartSeam;
   /** Schema 23. Absent: as the slicer decides. */
   ironing?: PartIroning;
+  /** Schema 27. Print settings of this part in the 3MF file it was opened from, when the user chose to use them. */
+  filePrint?: FilePartSettings;
   id: NodeId;
   name: string;
   parentId: NodeId | null;

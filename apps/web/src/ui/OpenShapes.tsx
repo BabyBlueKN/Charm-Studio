@@ -5,13 +5,17 @@ import { openExactShapes, openShapes } from '../state/actions';
 import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
 import { openStep, type StepFile } from '@charm-studio/kernel/browser';
-import type { Preview, Reply } from '../state/shape.worker';
+import type { Choice, Preview, Reply } from '../state/shape.worker';
+import { FileSettings, FileSettingsChoice } from './FileSettings';
 
 export function OpenShapes() {
   const dialog = useRef<HTMLDialogElement>(null);
   const worker = useRef<Worker | null>(null);
   const [preview, show] = useState<Preview>();
   const [unit, choose] = useState(1);
+  /** Use the print settings of the file, and which of its code. Off until the user says so. */
+  const [use, setUse] = useState(false);
+  const [code, setCode] = useState<ReadonlySet<string>>(new Set());
   /** A STEP file: exact solids, read by the geometry kernel in a worker of their own. */
   const exactJob = useRef<{ stop: () => void } | null>(null);
   const [exact, showExact] = useState<{ name: string; file: StepFile }>();
@@ -57,6 +61,8 @@ export function OpenShapes() {
         if ('preview' in data) {
           choose(data.preview.unit);
           show(data.preview);
+          // The repaired copy of a large file is opened the way the original was.
+          if (!data.preview.followup) { setUse(false); setCode(new Set()); }
           pending = data.preview.pending;
           if (data.preview.followup) dialog.current?.showModal();
         } else if ('project' in data) {
@@ -94,9 +100,9 @@ export function OpenShapes() {
   }, []);
   function open(fix: boolean) {
     show(undefined);
-    worker.current?.postMessage({ unit, fix });
+    worker.current?.postMessage({ unit, fix, settings: use ? { code: [...code] } : null } satisfies Choice);
   }
-  return <dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className="shape-open">
+  return <dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className={`shape-open${preview?.settings ? ' has-settings' : ''}`}>
     <h2 id="shape-title">Open 3D shapes</h2>
     {exact ? <ExactPreview {...exact.file} /> : !preview ? <p role="status">Reading shapes…</p> : <>
       <p>{preview.count} {preview.count === 1 ? 'part' : 'parts'} · Longest side {Number((preview.width*unit).toPrecision(6))} mm</p>
@@ -108,9 +114,11 @@ export function OpenShapes() {
       {preview.pending && <p>We’ll check the mesh while you work.</p>}
       {!!preview.repairs && <p>We repaired {preview.repairs} {preview.repairs === 1 ? 'part' : 'parts'}. You can keep the original instead.</p>}
       {!!preview.broken && <p>We couldn’t repair {preview.broken} {preview.broken === 1 ? 'part' : 'parts'}. The shape may not print well.</p>}
+      {preview.settings && <FileSettings view={preview.settings} use={use} code={code}
+        onCode={(id, on) => setCode((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; })} />}
       {preview.ignored && <p>Some colours and print settings may be left out. For OBJ, select the MTL file and any pictures with the model.</p>}
     </>}
-    <footer><button className="btn" onClick={stop}>{preview?.followup ? 'Keep original' : 'Cancel'}</button>
+    <footer>{preview?.settings?.usable && <FileSettingsChoice use={use} onUse={setUse} />}<button className="btn" onClick={stop}>{preview?.followup ? 'Keep original' : 'Cancel'}</button>
       {!!preview?.repairs && !preview.followup && <button className="btn" onClick={() => open(false)}>Keep original</button>}
       {exact && <button className="btn btn-primary" data-testid="open-shapes" onClick={() => { stop(); openExactShapes(exact.name, exact.file.parts); }}>Open</button>}
       {preview && <button className="btn btn-primary" data-testid="open-shapes" onClick={() => open(!!preview.repairs)}>{preview.followup ? 'Open repaired copy' : preview.repairs ? 'Open repaired' : 'Open'}</button>}
