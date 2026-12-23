@@ -18,10 +18,10 @@ import type { PegOverride, PegShape } from '@charm-studio/mesh';
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
-import { cutInlay, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
+import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
-import { cutStanding, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cutStanding, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -75,7 +75,7 @@ export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'dro
 /** Filling and connecting after a split, as asked for (`cleanSplit`). */
 export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /** Which cleanup (`CLEANUP`): the one kept with the split. */ cleanup: number; /** A flat seat this thick for objects that lie in the surface; missing: none. */ seatMm?: number; /** The plug of an eye or a mouth, as chosen by hand. */ plug?: { share: number; deepMm: number }; /** Of a claw in front of a foot: which way it comes off, and above which height. */ stand?: Stand }
 /** What filling and connecting did to one part. `supportMm3`: what it needs standing on its connector, or lying on its flat seat, an estimate; null without either. */
-export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
+export interface PartClean { filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
@@ -417,13 +417,25 @@ function plugSizes(by?: { share: number; deepMm: number }): PlugSizes {
  * What is chosen cut straight back as an inlay (`cutInlay`), with what it needs printed face up on its flat back. Null when it is not
  * small, does not lie in the surface or has no room behind it: then it is cut along its own edge as before.
  */
-function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, stand?: Stand): (InlayCut & { clean: PartClean }) | null {
+function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand): (InlayCut & { clean: PartClean }) | null {
   if (!smallOn(mesh, on)) return null;
-  const D = splitterDefaults, sizes = { ...D.inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm };
-  try {
-    const cut = stand ? cutStanding(engine, mesh, on, sizes, plug, stand) : cutInlay(engine, mesh, on, sizes, plug), down = cut.way.map((v) => -v) as Vec3;
-    const connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share };
+  const D = splitterDefaults, sizes = { ...D.inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm }, mostAstray = D.inlayAstray;
+  const seated = (cut: InlayCut): InlayCut & { clean: PartClean } => {
+    const down = cut.way.map((v) => -v) as Vec3, connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share };
     return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, D.wayUp).supportMm3, down } };
+  };
+  try {
+    // A claw in front of a foot comes off level, above its shelf.
+    if (stand) return seated(cutStanding(engine, mesh, on, sizes, plug, stand));
+    // From cleanup 8 an inlay is looked over for skin that is not its own; one kept before is cut again as it was.
+    return seated(cutInlay(engine, mesh, on, { ...sizes, ...(placedIn(cleanup) && { mostAstray }) }, plug));
+  } catch (e) {
+    if (isFatal(e)) throw e;
+  }
+  // From cleanup 8, what cannot come out the way it faces is cut along a way that it can: the inside of a mouth, under the upper jaw.
+  if (stand || !placedIn(cleanup)) return null;
+  try {
+    return seated(cutInlayAlong(engine, mesh, on, { ...sizes, mostAstray }, D.inlayWay));
   } catch (e) {
     if (isFatal(e)) throw e;
     return null;
@@ -462,7 +474,7 @@ function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c
     parts.set(name, p.mesh);
     return {
       ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh),
-      ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share }) => ({ kind, areaMm2, depthMm, holeMm, share })), why: done.why, supportMm3: done.supportMm3, down: done.down, ...(done.seat && { seat: true }) } }),
+      ...(done && { clean: { filled: done.filled, connectors: done.connectors.map(({ kind, areaMm2, depthMm, holeMm, share, placed }) => ({ kind, areaMm2, depthMm, holeMm, share, ...(placed && { placed }) })), why: done.why, supportMm3: done.supportMm3, down: done.down, ...(done.seat && { seat: true }) } }),
     };
   });
 }
@@ -647,7 +659,7 @@ const api = {
     // Something small that lies in the surface, an eye or a mouth, is cut straight back to a flat back with a tapered seat (owner,
     // 2026-12-21): it prints face up on that back. Only for Automatic; whatever cannot be cut so is cut as before.
     // Only for a split made with cleanup 3 or later: one kept before is made again as it was then.
-    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, mesh, unpackChoice(mesh, object), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.plug) : null, clean.stand) : null;
+    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, mesh, unpackChoice(mesh, object), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.plug) : null, clean.cleanup, clean.stand) : null;
     if (inlay) {
       onStage?.('checking', 1);
       const made = inlay.parts.map((p, i) => {

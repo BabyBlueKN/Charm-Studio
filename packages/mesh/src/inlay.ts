@@ -41,6 +41,14 @@ export interface InlaySizes {
   endGapMm: number;
   /** The plug is at most this many times as high as its face is wide: what stands out further is no plug. */
   mostHigh: number;
+  /**
+   * How much skin that was not chosen may come with it, and how much of what was chosen may stay on the body: each as a share of the
+   * area chosen. More, and the shape is not cut: it reached through the body to other skin, or left a piece standing. Missing: not
+   * looked at, as before cleanup 8.
+   */
+  mostAstray?: number;
+  /** How much of what was chosen may stay on the body, where that is more than `mostAstray`: a thing cut along another way than it faces leaves what is hidden along that way. */
+  mostLeft?: number;
 }
 /** A plug behind what is cut out (cleanup 6). */
 export interface PlugSizes {
@@ -66,6 +74,11 @@ export interface InlayCut extends ObjectCut {
 const OUT_MM = 0.05;
 /** Between two points of the outline the wall of the hole runs straight, inside the round it follows, by up to this: the gap is cut that much wider, so that it is nowhere less than was asked for, mm. */
 const CHORD_MM = 0.01;
+/** A piece thinner than this on the whole is a film of rounding, mm. */
+const FILM_MM = 0.02;
+const real = (solid: Manifold): boolean => solid.volume() > 0 && 2 * solid.volume() > FILM_MM * solid.surfaceArea();
+/** A crumb smaller than this that the room around a plug cuts loose, mm3, goes with that room: about a millimetre of one printed line. */
+const CRUMB_MM3 = 0.1;
 /** The room beside the slant and the room under the middle of the back lie over each other by this much, mm. */
 const OVER_MM = 0.3;
 
@@ -127,10 +140,11 @@ function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): V
 /**
  * Cuts what is chosen out as a plug (see the top of this file). Throws when it is no thing that lies in the surface (it faces every
  * way, or stands out too far), when the body has no room behind it, or when a part would fail its checks: then nothing is cut.
- * `chosen`: 1 for each triangle of `mesh` that the plug is to have. `way`: the way it comes out, for a thing that stands out as a claw
- * does; without it, the way its skin faces, and it has to lie in the surface.
+ * `chosen`: 1 for each triangle of `mesh` that the plug is to have. `along`: the way it comes out, for a thing that stands out as a
+ * claw does; without it, the way its skin faces, and it has to lie in the surface. With an outline as well, it is cut along that, as it
+ * is seen along the way out, and not along its own edge (`cutInlayAlong`).
  */
-export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, way?: Vec3): InlayCut {
+export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, along: { way: Vec3; outline?: Vec3[] } | null = null): InlayCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), { positions: p, indices: x } = model;
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
@@ -143,7 +157,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
     for (let k = 0; k < 3; k++) sum[k]! += n[k]! / 2;
     all += Math.hypot(...n) / 2;
   }
-  const facing = Math.hypot(...sum), raw = outlineOf(model, mine);
+  const facing = Math.hypot(...sum), way = along?.way, seen = !!along?.outline, raw = along?.outline ?? outlineOf(model, mine);
   if ((!way && !(facing > 0.3 * all)) || !raw) throw new MeshError('bad-pick', 'What was chosen faces every way: it does not lie in the surface, so it cannot be cut straight back.');
   const w: Vec3 = way ?? [sum[0] / facing, sum[1] / facing, sum[2] / facing], e: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c: Vec3 = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], lc = Math.hypot(...c);
   const u: Vec3 = [c[0] / lc, c[1] / lc, c[2] / lc], v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
@@ -207,18 +221,52 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number }): InlayCut | null => {
         const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
         if (!taken.length || !has(taken[0]!.mesh)) return null;
-        const piece = taken[0]!, rest = own(whole.subtract(piece.solid)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).filter((q) => q.mesh.indices.length).sort((a, b) => volume(b.mesh) - volume(a.mesh));
+        // It has to be what was chosen, and no more: a narrow plug goes deep, and its shape can come out through skin beside it, the jaw
+        // over a mouth, or stop short of what stands up from it, the claws of a sole.
+        if (sizes.mostAstray !== undefined) {
+          const q = taken[0]!.mesh;
+          let kept = 0, others = 0;
+          for (let t = 0; t < q.source.length; t++) {
+            if (q.source[t]! < 0) continue;
+            if (mine[q.source[t]!]) kept += triangleArea(q.positions, q.indices, t);
+            else others += triangleArea(q.positions, q.indices, t);
+          }
+          if (others > sizes.mostAstray * all || all - kept > (sizes.mostLeft ?? sizes.mostAstray) * all) {
+            last = new MeshError('cut-failed', 'Cut straight back, it would take skin with it that was not chosen, or leave some of what was chosen on the body.');
+            return null;
+          }
+        }
+        const piece = taken[0]!;
+        // Along another way than it faces, nothing else of the body may lie in the shape: it would lie in front of the flat back, in the way.
+        if (seen && taken.slice(1).some((q) => real(q.solid))) {
+          last = new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
+          return null;
+        }
+        // The rest is then what the shape leaves, not what the piece leaves: along such a way a wall can run along the skin, and taking
+        // the piece away again would leave faces lying on each other there.
+        const rest = own(whole.subtract(seen ? shape : piece.solid)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).filter((q) => q.mesh.indices.length).sort((a, b) => volume(b.mesh) - volume(a.mesh));
         if (!rest.length) return null;
-        const others = bodies.filter((_, i) => i !== home).map((o) => o.part);
+        // Where a wall runs along the skin it shaves a film off the body: that is checked with the rest and then left out. Anything
+        // more than a film that would come loose is a fault.
+        if (seen && rest.slice(1).some((q) => real(q.solid))) {
+          last = new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
+          return null;
+        }
+        const others = bodies.filter((_, i) => i !== home).map((o) => o.part), films = seen ? [...taken.slice(1), ...rest.slice(1)] : rest.slice(1);
         // First as the two fit exactly, which is checked like any cut; then the hole is made deeper than the plug, and wider beside its walls.
-        const exact = [{ mesh: piece.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...rest.slice(1).map((q) => ({ mesh: q.mesh, chosen: false }))];
+        const exact = [{ mesh: piece.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...films.map((q) => ({ mesh: q.mesh, chosen: false }))];
         const gates = checkCut(model, exact.map((q) => q.mesh), null, false);
         if (!gates.passed) {
           last = new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}).`);
           return null;
         }
         const rooms = roomBeside().filter((m): m is Manifold => !!m), room = rooms.length ? own(engine.Manifold.union(rooms)) : null;
-        const body = room ? read(own(rest[0]!.solid.subtract(room)), originalId) : rest[0]!.mesh;
+        const holed = room ? own(rest[0]!.solid.subtract(room)).decompose().map(own).filter((q) => !seen || (real(q) && q.volume() > CRUMB_MM3)).sort((a, b) => b.volume() - a.volume()) : [];
+        if (room && holed.length !== 1 && seen) {
+          last = new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
+          return null;
+        }
+        const body = room ? (seen ? read(holed[0]!, originalId) : read(own(rest[0]!.solid.subtract(room)), originalId)) : rest[0]!.mesh;
         if (room && !checkMesh(engine, body).ready) {
           last = new MeshError('cut-failed', 'The hole for the plug did not pass its checks.');
           return null;
@@ -229,7 +277,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         for (let t = 0; t < q.source.length; t++) if (q.source[t]! < 0 && [0, 1, 2].every((k) => { const i = 3 * q.indices[3 * t + k]!; return Math.abs(q.positions[i]! * w[0] + q.positions[i + 1]! * w[1] + q.positions[i + 2]! * w[2] - floor) < 0.01; })) areaMm2 += triangleArea(q.positions, q.indices, t);
         const source = mesh.source;
         return {
-          parts: exact.map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
+          parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
           gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
         };
       };
@@ -300,5 +348,5 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
 export function cutStanding(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null, stand: Stand): InlayCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), { mesh: scored, from } = scoredAt(model, stand.at), { positions: p, indices: x } = scored;
   const above = Uint8Array.from(from, (t, k) => (chosen[model.source[t]!] && p[3 * x[3 * k]! + 2]! + p[3 * x[3 * k + 1]! + 2]! + p[3 * x[3 * k + 2]! + 2]! > 3 * stand.at ? 1 : 0));
-  return cutInlay(engine, { ...scored, source: Int32Array.from(from, (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!)) }, above, sizes, plug, stand.way);
+  return cutInlay(engine, { ...scored, source: Int32Array.from(from, (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!)) }, above, sizes, plug, { way: stand.way });
 }

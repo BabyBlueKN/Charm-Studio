@@ -306,12 +306,33 @@ export const splitterDefaults = {
    */
   inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4, /** The plan suggests an inlay for what rises and falls by less than this times the size of its face. */ flat: 0.5 },
   /**
+   * From cleanup 8 an inlay may take skin that was not chosen with it, and leave skin that was chosen on the body, by this share of the
+   * area at most. Its smoothed outline does both by under a hundredth on the eyes and the mouth of real models; a plug that reached
+   * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
+   */
+  inlayAstray: 0.05,
+  /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
    * straight back by the first of `deepsMm` that the body has room for. The finer waves of the outline fade (`waves`), the plug is
    * `leastMm` wide at least and begins `faceMm` under the lowest skin. Room as for `inlay`. NOT TESTED in print.
    */
   inlayPlug: { shares: [0.7, 0.8, 0.88] as readonly number[], deepsMm: [1.5, 1] as readonly number[], waves: 2.5, leastMm: 2, faceMm: 0.8 },
+  /**
+   * An inlay that cannot come out the way it faces (cleanup 8): the inside of an open mouth under the upper jaw. The way out is leaned
+   * from the way it faces, over its long side and over its short side, in steps of `stepDeg` up to `mostTiltDeg`, and how much of it
+   * has something else in front of it is compared from `points` places on it; something counts up to its own length along the way and
+   * `beyondMm` more. Ways that leave no more than the best by `sameLeft` of its area are as good, and the middle one of them is
+   * taken. Along that way it is looked at from places `spaceMm` apart, and its outline has its points that far apart: what it covers,
+   * less what the body hides of it, and less what is narrower than `thinMm`. Where the body hangs over it, further off than
+   * `nearMm`, the outline keeps clear of what that hides, by the first of `clearsMm` with which the cut passes its checks; what is
+   * nearer is the skin right beside it, and a hairline hidden by that does not count. What lies outside that outline stays on the body:
+   * at most `mostLeft` of its area, else it is no inlay. `mostHigh`: as for `inlay`, for a thing seen from where it is narrower; the
+   * mouth of a real model is 1.1 to 1.4 times as long as the root of its face there. Skin that was not chosen may come with the part
+   * within `rimMm` of what was chosen, where the outline is made smooth, and no more than `mostFarMm2` of it further off: that would be
+   * a hole through the body. NOT TESTED in print.
+   */
+  inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
