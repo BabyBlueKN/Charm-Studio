@@ -75,6 +75,36 @@ describe('the assembly sheet as a page', () => {
   });
 });
 
+describe('magnets on the assembly sheet', () => {
+  const magnet = { diameterMm: 5, thickMm: 2 }, held: Hold = { kind: 'magnets', magnet, count: 2, turns: false }, shotOf = (part: string) => ({ part, seen: [true, false], picture: shot });
+  const sheet = (more: Partial<SheetContent> = {}): string => sheetHtml({ ...content, pegs: [], magnets: { buy: [{ magnet, count: 4, src: shot.src }], joints: [{ between: ['b', 'a'], faces: [shotOf('b'), { ...shotOf('a'), seen: [false] }] }], glued: [`${EVIL} is glued`] }, steps: [{ joins: [{ ...content.steps[0]!.joins[0]!, holds: [held] }], picture: shot }], ...more });
+  const words = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  it('tells what to buy, the danger, which way round they go, and that they are glued in, once', () => {
+    const html = sheet(), text = words(html);
+    expect(text).toContain('Round magnets, 5 × 2 mm 5 mm across, 2 mm thick How many: 4 To buy: they are not printed.');
+    expect(text).toContain('3 parts and 4 magnets to buy');
+    expect(html.match(/data-warning/g)).toHaveLength(1);
+    expect(text).toMatch(/dangerous if swallowed\..*can kill/);
+    expect(text).toMatch(/US Consumer Product Safety Commission.*https:\/\/www\.cpsc\.gov/);
+    expect(text).toContain('always on the same side.');
+    expect(text).toContain('one mark seen, one hidden');
+    expect(text).toMatch(/Body \(1\)\s*: mark hidden/);
+    // Names are only words here too, and nothing is loaded.
+    expect(html).not.toContain(EVIL);
+    expect([...html.matchAll(/(?:src|href)="([^"]*)"/g)].every((m) => m[1]!.startsWith('data:'))).toBe(true);
+  });
+  it('puts no glue on the faces, so that the parts come apart, and only one end of a peg', () => {
+    const text = words(sheet());
+    expect(text).toContain('Two magnets in each part, 5 × 2 mm.');
+    expect(text).toContain('None on the faces: the magnets hold');
+    expect(glueWords([held, { kind: 'pegs', pegs: [peg] }])).toContain('Glue the peg into one part only.');
+    expect(holdWords({ ...held, count: 1, turns: true }, 'a', 'b', (k) => k)).toBe('One magnet in each part, 5 × 2 mm. The parts can turn on each other: turn the part until its edges meet.');
+  });
+  it('says nothing of magnets when there are none', () => {
+    expect(words(sheetHtml(content))).not.toMatch(/magnet/i);
+  });
+});
+
 describe('what the sheet is made of', () => {
   it('keeps labels in order, apart, and on the picture', () => {
     expect(spread([50, 52, 300], 40, 0, 400)).toEqual([50, 90, 300]);

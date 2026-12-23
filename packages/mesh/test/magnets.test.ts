@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, connectParts, cutAtPlane, loadEngine, magnetChoices, magnetHold, magnetMeshes, magnetParts, magnetsToBuy, magnetTestPiece, pegMesh, pegParts, volume, type Engine, type Magnet, type MagnetAsk, type MagnetJoint, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, connectParts, cutAtPlane, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, magnetsToBuy, magnetTestPiece, pegMesh, pegParts, volume, type Engine, type Magnet, type MagnetAsk, type MagnetJoint, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
 const sizes = magnetDefaults, pegs = splitterDefaults.pegs, five: Magnet = { diameterMm: 5, thickMm: 2 };
@@ -324,6 +324,21 @@ describe('magnet pockets', () => {
     // Held by something else than a peg, said by hand; and nothing said is as before.
     expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }, [], { joints: (a, b) => (a + b < 3 ? { mode: 'off' } : undefined) }).joints)).toBe('01 off, 02 off, 12 1');
     expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }, [], { joints: (a, b) => (a + b < 3 ? { mode: 'off' } : undefined), held: [[0, 1], [2, 0]] }).joints)).toBe('01 off, 02 off, 12 held');
+  });
+
+  it('marks the magnets whose pen mark is seen in the pocket, on the side toward the other part', () => {
+    const { parts, joints: [j] } = make(block(40, 20)), marks = magnetMarks(engine, j!, 0.35), pockets = j!.pairs.flatMap((p) => p.pockets);
+    expect(marks.map((m) => !!m)).toEqual(pockets.map((p) => p.mark === 'seen'));
+    expect(marks.filter(Boolean)).toHaveLength(2);
+    marks.forEach((m, i) => {
+      if (!m) return;
+      const b = solidOf(m).boundingBox(), { at, way } = pockets[i]!, heights = [b.min[2], b.max[2]].map((z) => (z - at[2]) * way[2]);
+      // On the magnet, below the face, and in the open: it is not in the part.
+      expect(Math.max(...heights)).toBeCloseTo(sizes.belowMm, 3);
+      expect(Math.min(...heights)).toBeGreaterThan(0);
+      expect(b.max[0] - b.min[0]).toBeCloseTo(0.35 * 5, 1);
+      for (const p of parts) expect(shared(solidOf(m), solidOf(p))).toBeLessThan(1e-6);
+    });
   });
 
   it('makes a test piece with a pocket for each room, marked with dots', () => {

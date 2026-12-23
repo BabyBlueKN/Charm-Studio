@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CLEANUP as CLEANUP_OF_MESH, footsIn, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
+import { CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -333,6 +333,25 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
   expect(readRecipe(structuredClone(before))).toEqual(before);
   for (const layout of [0, PEG_LAYOUT + 1, 1.5, '2']) expect(readRecipe({ ...r, pegs: { ...r.pegs, layout } })).toBeNull();
   expect(readRecipe({ ...r, version: 3 })).toBeNull();
+});
+
+// CX-47: magnets are kept as a mode that builds before refuse (they know 'on' and 'off' only), with the number of their layout beside them.
+it('keeps the magnets of a joint, and refuses what it does not know of them', () => {
+  expect(MAGNET_LAYOUT).toBe(MAGNET_LAYOUT_OF_MESH);
+  const magnets = { layout: 1, roomMm: 0.1 }, joint = { mode: 'magnet', magnet: { diameterMm: 5, thickMm: 2 } } as const, pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints: { 'a|b': joint, 'a|c': { ...joint, hold: 'peg' as const }, 'b|c': { mode: 'off' as const } }, magnets };
+  const r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs }, read = (p: unknown) => readRecipe(structuredClone({ ...r, pegs: p }) as unknown);
+  expect(recipeVersion(pegs)).toBe(2);
+  expect(read(pegs)).toEqual(r);
+  expect(Object.values(read(pegs)!.pegs!.joints!).map(isMagnet)).toEqual([true, true, false]);
+  // Typed sizes, and what else is written there goes no further.
+  expect(read({ ...pegs, joints: { 'a|b': { mode: 'magnet', magnet: { diameterMm: 7.5, thickMm: 1.5, x: 1 }, widthMm: 9 } } })!.pegs!.joints).toEqual({ 'a|b': { mode: 'magnet', magnet: { diameterMm: 7.5, thickMm: 1.5 } } });
+  // A room alone, before any joint has a magnet.
+  expect(read({ on: true, gapMm: 0.15, layout: PEG_LAYOUT, magnets: { layout: 1, roomMm: 0.2 } })!.pegs!.magnets).toEqual({ layout: 1, roomMm: 0.2 });
+  for (const bad of [{ mode: 'magnet' }, { mode: 'magnet', magnet: null }, { mode: 'magnet', magnet: { diameterMm: 5 } }, { mode: 'magnet', magnet: { diameterMm: 1, thickMm: 2 } }, { mode: 'magnet', magnet: { diameterMm: 5, thickMm: 21 } }, { mode: 'magnet', magnet: { diameterMm: '5', thickMm: 2 } }, { ...joint, hold: 'three' }]) expect(read({ ...pegs, joints: { 'a|b': bad } }), JSON.stringify(bad)).toBeNull();
+  for (const bad of [undefined, null, {}, { layout: 1 }, { roomMm: 0.1 }, { layout: 0, roomMm: 0.1 }, { layout: MAGNET_LAYOUT + 1, roomMm: 0.1 }, { layout: 1.5, roomMm: 0.1 }, { layout: 1, roomMm: -0.1 }, { layout: 1, roomMm: 9 }, { layout: 1, roomMm: '0.1' }]) expect(read({ ...pegs, magnets: bad }), JSON.stringify(bad)).toBeNull();
+  // A split kept before has none, and gets none.
+  const before = { ...r, pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT, shape: 'hex', joints: { 'a|b': { widthMm: 8 }, 'a|c': { mode: 'on', depthMm: 4 } } } };
+  expect(readRecipe(structuredClone(before))).toEqual(before);
 });
 
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.

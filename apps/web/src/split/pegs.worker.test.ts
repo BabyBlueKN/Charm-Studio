@@ -4,8 +4,8 @@
  */
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { splitterDefaults } from '@charm-studio/defaults';
-import { connect, cutAtPlane, loadEngine, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { connect, cutAtPlane, loadEngine, volume, type Engine, type Magnet, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PegWorkerApi } from './pegs.worker';
 
 let api!: PegWorkerApi;
@@ -46,5 +46,50 @@ describe('a split saved before there were magnets', () => {
       usual: '51245bd1541e0ca2 1,1,1,1,held,held,held,held 4', layout1: '7ae07544e85f2bfe 1,1,2,2,held,held,held,held 6', layout3: '51245bd1541e0ca2 1,1,1,1,held,held,held,held 4',
       byHand: 'c8b7914d4e350b2d off,1,1,1,seated,no-room,no-room,seated 3', hollow: '492afb8b4622b5ec 1,1,1,1,held,held,held,held 4', noPegs: '3d855bd4a4dd5d0e  0',
     });
+  }, 60_000);
+});
+
+describe('magnets in the parts', () => {
+  const pegs = splitterDefaults.pegs, room = magnetDefaults.roomMm, five: Magnet = { diameterMm: 5, thickMm: 2 }, wide: Magnet = { diameterMm: 30, thickMm: 3 };
+  const by = (magnet: Magnet) => ({ mode: 'magnet' as const, magnet }), sorted = (n: readonly number[]): number[] => [...n].sort((a, b) => a - b);
+  it('get their pockets, with no peg there, and pegs stay in the other joints', async () => {
+    const r = await api.make(parts, pegs, solid(), [], { joints: [[1, 0, by(five)]], layout: 4 });
+    expect(r.magnets).toHaveLength(1);
+    expect(r.magnets[0]).toMatchObject({ hold: 'two', why: null });
+    expect(sorted(r.magnets[0]!.parts)).toEqual([0, 1]);
+    expect(r.joints.find((j) => j.parts.includes(0) && j.parts.includes(1))?.pegs).toEqual([]);
+    expect(r.joints.filter((j) => j.pegs.length)).toHaveLength(3);
+    // Two pockets in the head, as large as drawn.
+    const pocket = r.magnets[0]!.pairs[0]!.pockets[0];
+    expect(volume(parts[1]!) - volume(r.holed[1]!)).toBeCloseTo(2 * Math.PI * (pocket.diameterMm / 2) ** 2 * pocket.depthMm, -1);
+    expect(r.pulls[0]).toBeGreaterThan(1);
+    // Four magnets to show, two in each part, each pair with one mark that is seen or two. Not one of them is a peg or a part.
+    expect(sorted(r.discs.map((d) => d.part))).toEqual([0, 0, 1, 1]);
+    expect(r.discs.filter((d) => d.mark)).toHaveLength(2);
+    expect(r.shapes).toHaveLength(3);
+    expect(r.parts).toHaveLength(parts.length);
+  }, 60_000);
+  it('a size that does not fit gives the joint its glued peg back, with the reason and the largest that does', async () => {
+    const r = await api.make(parts, pegs, solid(), [], { joints: [[0, 2, by(wide)]], layout: 4 }), plain = await api.make(parts, pegs, solid(), [], { joints: [], layout: 4 });
+    expect(r.magnets[0]).toMatchObject({ hold: null, pairs: [] });
+    expect(r.magnets[0]!.text).not.toBe('');
+    expect(r.magnets[0]!.largest).toBeDefined();
+    expect(print(r.parts)).toBe(print(plain.parts));
+    expect(r.discs).toEqual([]);
+  }, 60_000);
+  it('work in a hollow part and beside a part in its seat', async () => {
+    const r = await api.make(parts, pegs, parts.map((_, i) => (i === 0 ? { ...splitterDefaults.hollow } : null)), [3], { joints: [[0, 1, by(five)], [0, 3, { ...by(five), hold: 'one' as const }]], layout: 4 });
+    expect(r.roomsMm3[0]).toBeGreaterThan(0);
+    expect(sorted(r.magnets.map((m) => m.pairs.length))).toEqual([1, 2]);
+    expect(volume(r.parts[0]!)).toBeLessThan(volume(r.holed[0]!));
+  }, 60_000);
+  it('are measured for each common size, and tried for many joints without making anything', async () => {
+    const fits = await api.fits([parts[0]!, parts[1]!], pegs, room);
+    expect(fits.map((f) => f.magnet)).toEqual(magnetDefaults.common.map((m) => ({ ...m })));
+    expect(fits[0]!.fit).toBe(2);
+    const tries = await api.tries(parts, pegs, room, [[0, 1, { magnet: five }], [0, 2, { magnet: wide }]]);
+    expect(tries).toHaveLength(2);
+    expect(tries.find((t) => t.parts.includes(1))).toMatchObject({ hold: 'two' });
+    expect(tries.find((t) => t.parts.includes(2))).toMatchObject({ hold: null });
   }, 60_000);
 });

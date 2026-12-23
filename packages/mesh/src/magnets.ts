@@ -552,8 +552,15 @@ export function magnetMeshes(engine: Engine, { pairs }: MagnetJoint): TriMesh[] 
   return withSolids((own) => pairs.flatMap(({ magnet: { diameterMm, thickMm }, pockets }) => pockets.map(({ magnetAt, way }) => meshOf(own(roundOf(engine, magnetAt, way, sideOf(way), diameterMm / 2, -thickMm / 2, thickMm / 2))))));
 }
 
+/** A pen mark on each magnet that has it on the side that is seen in its pocket, in the order of `magnetMeshes`; null for the others. `share`: how wide it is, of the magnet. */
+export function magnetMarks(engine: Engine, { pairs }: MagnetJoint, share: number): (TriMesh | null)[] {
+  return withSolids((own) => pairs.flatMap(({ magnet: { diameterMm, thickMm }, pockets }) => pockets.map(({ magnetAt, way, mark }) => (mark === 'seen' ? meshOf(own(roundOf(engine, magnetAt, way, sideOf(way), (share * diameterMm) / 2, -thickMm / 2 - MARK_MM, -thickMm / 2))) : null))));
+}
+/** Thick enough to be told from the magnet in a picture. It is only shown. */
+const MARK_MM = 0.05;
+
 /** How many magnets to buy of each size, the largest first. */
-export function magnetsToBuy(joints: readonly MagnetJoint[]): { magnet: Magnet; count: number }[] {
+export function magnetsToBuy(joints: readonly Pick<MagnetJoint, 'pairs'>[]): { magnet: Magnet; count: number }[] {
   const out = new Map<string, { magnet: Magnet; count: number }>();
   for (const { pairs } of joints) for (const { magnet } of pairs) {
     const had = out.get(magnetName(magnet));

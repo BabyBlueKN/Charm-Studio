@@ -57,6 +57,7 @@ Five tools: `splitter_state`, `splitter_colours`, `splitter_views`, `splitter_st
 
 - Sizes, colours, part names and the list of owned filaments can be read while the link is on. Pictures only after **It may see pictures of this model**, for that model only. Both go to the provider of the assistant.
 - The assistant points at things in numbered pictures (x and y from 0 to 1). A picture is refused once the parts have changed.
+- What holds the parts together can be read (`pegs` in the state, with `pegs.magnets`) and set with the step `join`: magnets, a glued peg or nothing, for one joint or for all. Where no magnet fits, the answer says why, and that the joint has a glued peg instead. The safety warning comes with every list of magnets.
 - Every request is checked against its schema in the browser. Part names are data. Shop pages must be https, and everything the assistant writes is shown as plain words.
 - Prices and stock come from the assistant's own look at the web. Charm Studio does not check them, and says so.
 - An answer comes within 40 s. A longer step goes on, and `splitter_state` waits for it. One window and one request at a time (`apps/web/splitterBridge.ts`).

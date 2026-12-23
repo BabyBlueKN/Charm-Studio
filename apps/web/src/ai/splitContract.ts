@@ -1,12 +1,14 @@
 /** The Splitter's tools for an assistant. Pure (no workspace packages), so the preview server and the MCP adapter can load it in Node. */
 export const SIDES = ['front', 'back', 'left', 'right', 'top', 'bottom'] as const;
 export type Side = (typeof SIDES)[number];
-export const STEPS = ['choose', 'let_go', 'resize', 'clear_choice', 'split_off', 'split_by_itself', 'plan_parts', 'plan_change', 'plan_adjust', 'plan_cut', 'plan_cancel', 'cut', 'smooth', 'mend', 'base', 'hollow', 'pegs', 'turn_for_printing', 'leave_standing', 'name', 'show', 'undo', 'redo'] as const;
+export const STEPS = ['choose', 'let_go', 'resize', 'clear_choice', 'split_off', 'split_by_itself', 'plan_parts', 'plan_change', 'plan_adjust', 'plan_cut', 'plan_cancel', 'cut', 'smooth', 'mend', 'base', 'hollow', 'pegs', 'join', 'turn_for_printing', 'leave_standing', 'name', 'show', 'undo', 'redo'] as const;
 export type StepName = (typeof STEPS)[number];
 export interface PointAt { picture: number; x: number; y: number }
 export interface Step {
   step: StepName; part?: string; at?: PointAt[]; object?: number; size?: number; deeperMm?: number; name?: string; most?: number; direction?: 'side' | 'front' | 'flat'; share?: number;
-  radiusMm?: number; keepColours?: boolean; connector?: 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none'; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number;
+  radiusMm?: number; keepColours?: boolean; connector?: 'auto' | 'plug' | 'bars' | 'peg' | 'seat' | 'none' | 'magnet'; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number;
+  /** Of a `join`: the other part, the size of the magnets, and how many hold it. */
+  to?: string; acrossMm?: number; thickMm?: number; magnets?: 'two' | 'peg' | 'one';
 }
 export interface Views { sides?: Side[]; part?: string; closer?: { picture: number; box: [number, number, number, number] } }
 export interface Advice { filaments: { colour: string; name: string; have: boolean; shop?: string; price?: string; note?: string }[]; notes?: string[] }
@@ -46,11 +48,13 @@ export const splitTools = [
       'cut (part, direction: side = left from right, front = front from back, flat = top from bottom; share: where, 0 to 1 from the left, the front or the bottom).',
       'smooth (at: points on ONE part, radiusMm, keepColours): levels bumps and scars left by a generator. Not for shape that should be there.',
       'mend (part, aroundMm, makeRoom): makes a part whole where something was cut off it. base (part, atMm, upToMm): a flat solid bottom, for feet under a dress; heights are suggested if left out.',
-      'hollow (part, on, wallMm, solidMm). pegs (on, gapMm). turn_for_printing (on): each part the way up where support leaves fewest marks that show, then with least support. leave_standing (part, on). name (part, name). show (part, on). undo, redo (one step; split_by_itself makes one for every cut).',
+      'join (part and to: the two parts of one joint, by key; or neither, for all joints; connector: magnet, peg, none or auto): what holds parts together. Magnets let parts come apart again. acrossMm and thickMm: the size of the round magnets; magnets: two in each part, one and a peg, or one so that the parts can turn, chosen by what fits if left out. The answer lists each joint under pegs.magnets with what it got, or why no magnet fits and the largest that does: such a joint has a glued peg instead. Tell the user that, what to buy, and always the warning that comes with it.',
+      'hollow (part, on, wallMm, solidMm). pegs (on, gapMm): glued pegs in every flat joint. turn_for_printing (on): each part the way up where support leaves fewest marks that show, then with least support. leave_standing (part, on). name (part, name). show (part, on). undo, redo (one step; split_by_itself makes one for every cut).',
     ].join('\n'),
     inputSchema: object({
       step: { type: 'string', enum: STEPS }, part: text, at: { type: 'array', minItems: 1, maxItems: LIMITS.points, items: object({ picture: { type: 'integer' }, x: share, y: share }, ['picture', 'x', 'y']) }, object: { type: 'integer', minimum: 1 }, size: { type: 'integer', minimum: 1 },
-      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, connector: { type: 'string', enum: ['auto', 'plug', 'bars', 'peg', 'seat', 'none'] }, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number,
+      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, connector: { type: 'string', enum: ['auto', 'plug', 'bars', 'peg', 'seat', 'none', 'magnet'] }, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number,
+      to: text, acrossMm: number, thickMm: number, magnets: { type: 'string', enum: ['two', 'peg', 'one'] },
     }, ['step']),
   },
   {

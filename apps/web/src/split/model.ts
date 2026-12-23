@@ -5,7 +5,7 @@
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
-import { splitterDefaults } from '@charm-studio/defaults';
+import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import type { FilamentSlot } from '@charm-studio/document';
 import { downloadBytes, MODEL_LIMITS, modelFormat, safeFileName } from '@charm-studio/io';
@@ -13,8 +13,9 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { cleanAsk, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
-import type { LightenStage, MeshIssueKind, NoPeg, PegOverride, PartsCheckStage, PegShape } from '@charm-studio/mesh';
+import { cleanAsk, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HollowChoice, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
+import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PegOverride, PartsCheckStage, PegShape, TriMesh } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -48,12 +49,16 @@ export interface Joined {
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
   /** `peg`: the first of its pegs, as it was made. `smaller`: what was asked for by hand and did not fit. */
   joints: { between: [string, string]; pegs: number; why: NoPeg | null; peg?: { shape: PegShape; widthMm: number; depthMm: number }; smaller?: { widthMm?: number; depthMm?: number }; /** Where the parts meet, and each of its pegs as it is printed. */ at: Vec3; loose: LoosePeg[] }[];
+  /** The joints that magnets were chosen for, and each magnet as it sits in its part, with the pen marks: only shown, never saved. */
+  magnets: JointMagnets[];
+  discs: ShownMagnet[];
   /** How much of a part is hollow, for parts that should be. 0: no room for it. null: it failed. */
   roomsMm3: Record<string, number | null>;
 }
 /** How the parts in view would stand on the plate. */
 export interface Ways { now: Shown; joined: Joined | null; parts: Record<string, PartWay> }
-interface Shown { parts: ModelPart[]; cuts: CutStep[] }
+/** `choices`, of a step back or forth that is no cut but magnets chosen or taken away: what these joints get when it is taken (null: automatic). */
+interface Shown { parts: ModelPart[]; cuts: CutStep[]; choices?: Record<string, JointChoice | null> }
 
 export interface ModelState {
   /** Nothing open, a file being read, or a model to work on. */
@@ -274,6 +279,8 @@ const fatal = (e: unknown): boolean => e instanceof Lost || (e instanceof Error 
 /** Nothing more can be done after this one. */
 const stops = (e: unknown): boolean => fatal(e) || (e instanceof Error && OUT_OF_MEMORY.test(e.message));
 const words = (e: unknown): string => (e instanceof Error ? (!TOO_LARGE.test(e.message) && OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
+/** For what is chosen beside this file (`magnetActions.ts`): asks the model's worker, and says what went wrong. */
+export const askModel = ask, failWith = (e: unknown): void => fail(e);
 function fail(e: unknown): void {
   // After that the cutting library cannot be used again.
   if (fatal(e) && !(e instanceof Lost)) desk?.end(new Lost(`${words(e)} Close it and open it again.`));
@@ -1366,7 +1373,10 @@ export async function tryParts(): Promise<void> {
       if (stopping === mine && get().joined?.now !== get().now) throw new Error('The pegs or the hollow parts could not be made. Turn them off to check the parts without them.');
     }
     const s = get(), { now, joined } = s, pegs = wanted(s);
-    const faults = stopping === mine ? await ask((a) => a.checkParts(now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key) })), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
+    // The roof of a pocket for a magnet depends on how the part is printed.
+    if (stopping === mine && s.lay.on && hasMagnets(joined?.magnets) && !waysNow(s)) await findWays();
+    if (me !== session) return;
+    const faults = stopping === mine ? await ask((a) => a.checkParts(now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(get(), key) })), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
     if (me !== session) return;
     set({ busy: null, ...(faults && stopping === mine && { tried: { now, joined, faults, shown: null }, ...(faults.length > 0 && { marking: 'parts' as const, places: faults.map((f) => f.place) }) }) });
   } catch (e) {
@@ -1696,16 +1706,23 @@ export function setPegs(change: Partial<PegChoice>): void {
   set((s) => ({ pegs: { ...s.pegs, ...change, layout: PEG_LAYOUT } }));
   keep();
 }
-/** Chooses the pegs of the joint of two parts by hand (as in KitCut), or gives it back to the automatic choice (null). */
+/** Chooses the pegs of the joint of two parts by hand (as in KitCut), or gives it back to the automatic choice (null). In place of magnets, all of it. */
 export function setPegJoint(key: string, change: PegOverride | null): void {
-  set((s) => {
-    const joints = { ...s.pegs.joints }, now = change && { ...joints[key], ...change };
-    for (const k of Object.keys(now ?? {}) as (keyof PegOverride)[]) if (now![k] === undefined) delete now![k];
-    if (now && Object.keys(now).length) joints[key] = now;
-    else delete joints[key];
-    const { joints: _, ...rest } = s.pegs;
-    return { pegs: Object.keys(joints).length ? { ...rest, joints, layout: PEG_LAYOUT } : { ...rest, layout: PEG_LAYOUT } };
-  });
+  const had = get().pegs.joints?.[key], now = change && { ...(isMagnet(had) ? {} : had), ...change };
+  for (const k of Object.keys(now ?? {}) as (keyof PegOverride)[]) if (now![k] === undefined) delete now![k];
+  chooseJoints({ [key]: now && Object.keys(now).length ? now : null });
+}
+/**
+ * Sets what is chosen for these joints, whole (null: automatic). Where magnets come or go it is a step that Undo takes back: they are
+ * chosen for many joints at once, and hold a figure otherwise. Pegs alone are no step, as before.
+ */
+export function chooseJoints(change: Record<string, JointChoice | null>): void {
+  const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }), asStep = [...Object.values(change), ...Object.values(was)].some(isMagnet);
+  if (asStep) {
+    const kept = new Set([s.now, ...s.past].flatMap((q) => q.parts.map((p) => p.key))), gone = s.future.flatMap((q) => q.parts.map((p) => p.key)).filter((k) => !kept.has(k));
+    if (gone.length) ask((a) => a.forget(gone)).catch(() => undefined);
+  }
+  set({ pegs, ...(asStep && { past: [...s.past, { ...s.now, choices: was }], future: [] }) });
   keep();
 }
 /** Shows the pegs of one joint to be chosen by hand, or none. */
@@ -1758,13 +1775,16 @@ function place(): Promise<void> {
   return (placing = (async () => {
     try {
       const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => holdsItself(p.clean)).map((p) => p.key);
-      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1 }));
+      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }) }));
       if (!r || !still()) return;
-      const between = r.joints.map((j) => j.parts.map((i) => keys[i]!) as [string, string]), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
+      const names = (two: readonly number[]): [string, string] => two.map((i) => keys[i]!) as [string, string], between = r.joints.map((j) => names(j.parts)), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
+      const loose = (s: TriMesh): PartShape => ({ ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } });
       set({ pegProblem: null, joined: {
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
-        pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: { ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } } })),
+        pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: loose(s) })),
+        magnets: r.magnets.map(({ parts, centre, peg: _, ...m }, i) => ({ ...m, between: names(parts), parts: m.pairs.map((p) => names(p.pockets.map((q) => q.part))), at: centre, pull: r.pulls[i]!, seat: parts.some((k) => seated.includes(keys[k]!)) })),
+        discs: r.discs.flatMap(({ joint, part, shape, mark }, i) => [shape, ...(mark ? [mark] : [])].map((s, n) => ({ id: `magnet ${i}${n ? ' mark' : ''}`, between: names(r.magnets[joint]!.parts), part: keys[part]!, shape: loose(s), mark: n > 0 }))),
         joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why, at: j.centre, loose: j.pegs.map(({ shape = 'square', widthMm, lengthMm }) => ({ shape, widthMm, lengthMm })), ...(j.pegs[0] && { peg: { shape: j.pegs[0].shape ?? 'square', widthMm: j.pegs[0].widthMm, depthMm: (j.pegs[0].lengthMm - (j.pegs[0].apartMm ?? 0)) / 2 } }), ...(j.smaller && { smaller: j.smaller }) })),
         roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
       } });
@@ -1837,12 +1857,18 @@ export const layOf = (s: ModelState, key: string): Lay | null => {
   const w = waysNow(s)?.parts[key];
   return w ? (s.lay.stay.includes(key) ? w.stands : w.turned) : null;
 };
+/** Which way of a part is down when it is printed, when it is turned for that. */
+const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
+  const w = s.lay.on ? waysNow(s)?.parts[key] : undefined;
+  return w ? { down: (s.lay.stay.includes(key) ? w.now : w.best).down } : {};
+};
 /** The few colours of the model in view. */
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most));
-export async function saveTestPiece(): Promise<void> {
+/** The test piece for pegs, or with `magnet` the one for its pockets. */
+export async function saveTestPiece(magnet?: Magnet): Promise<void> {
   const me = session;
   try {
-    const f = await ask((a) => a.testPiece());
+    const f = await ask((a) => (magnet ? a.magnetTest(magnet) : a.testPiece()));
     if (me !== session) return;
     downloadBytes(f.bytes, f.name);
     toast(`Saved ${f.name}. Print it as it lies, without supports.`, 'success');
@@ -1859,6 +1885,14 @@ function step(from: 'past' | 'future', anyway = false): void {
   clearTimeout(looking);
   const past = [...s.past], future = [...s.future];
   const to = from === 'past' ? past.pop()! : future.pop()!;
+  if (to.choices) {
+    // Magnets chosen or taken away: the parts and their cuts stay as they are.
+    const { pegs, was } = withJoints(s.pegs, to.choices, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
+    (from === 'past' ? future : past).push({ ...s.now, choices: was });
+    set({ pegs, past, future });
+    keep();
+    return;
+  }
   (from === 'past' ? future : past).push(s.now);
   asked++;
   set({ ...IDLE, choosing: s.choosing, now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
@@ -1887,7 +1921,7 @@ const recipeNow = (): Recipe => {
     const { made: _now, ...plain } = c;
     return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
   });
-  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
+  return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'pointIn' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
@@ -1971,7 +2005,7 @@ export async function saveParts(only?: string): Promise<void> {
     if (me !== session) return;
     set({ busy: null });
     downloadBytes(f.bytes, f.name);
-    toast(`Saved ${f.name}. Open it in your printing program.${pegs && list.length === 1 && get().joined?.shapes[list[0]!.key] ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
+    toast(`Saved ${f.name}. Open it in your printing program.${pegs ? saveNote(get().joined?.magnets) : ''}${pegs && list.length === 1 && get().joined?.pegs.some((p) => p.between.includes(list[0]!.key)) ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
   } catch (e) {
     if (me === session) fail(e);
   }
@@ -1985,12 +2019,14 @@ export async function sheetInput(): Promise<SheetInput | null> {
   if (me !== session) return null;
   if (s.pegs.on && !joined) throw new Error('The pegs could not be made. Turn them off to save the sheet without them.');
   const joints = joined?.joints ?? [], jointOf = new Map(joints.map((j) => [jointKey(...j.between), j])), sizes = joints.flatMap((j) => j.loose);
-  const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why }) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
+  const magnets = joined?.magnets ?? [], magnetsOf = new Map(magnets.filter((m) => m.pairs.length).map((m) => [jointKey(...m.between), m])), withMagnets = (two: [string, string]): { magnets?: JointMagnets } => { const m = magnetsOf.get(jointKey(...two)); return m ? { magnets: m } : {}; };
+  const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why }), ...withMagnets(l.between) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
   return {
     title: s.name, tallMm: s.tallMm, cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
     parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: p.max.map((v, k) => v - p.min[k]!) as Vec3, way: p.way, shape: joined?.shapes[p.key] ?? p.shape, tint: splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!, pieces: pieces[i]! })),
     pegs: (joined?.pegs ?? []).map((p, i) => ({ ...p, peg: sizes[i]! })),
-    meetings: [...met, ...joints.filter((j) => !known.has(jointKey(...j.between))).map((j) => ({ between: j.between, at: j.at, pegs: j.loose, why: j.why }))],
+    magnets, discs: joined?.discs ?? [],
+    meetings: [...met, ...joints.filter((j) => !known.has(jointKey(...j.between))).map((j) => ({ between: j.between, at: j.at, pegs: j.loose, why: j.why, ...withMagnets(j.between) }))],
     then: [...s.past, now].flatMap((q) => q.parts.map(({ key, way, clean }) => ({ key, way, ...(clean && { clean }) }))),
   };
 }
@@ -2007,7 +2043,7 @@ export async function saveSheet(): Promise<void> {
     set({ busy: null });
     const name = safeFileName(`${s.name} assembly sheet`, '.html');
     downloadBytes(new TextEncoder().encode(html), name, 'text/html');
-    toast(`Saved ${name}. It opens in any browser, also on a phone, and can be printed.`, 'success');
+    toast(`Saved ${name}. It opens in any browser, also on a phone, and can be printed.${hasMagnets(input.magnets) ? ` ${magnetDefaults.warning.short}` : ''}`, 'success');
   } catch (e) {
     if (me === session) fail(e);
   }
@@ -2032,7 +2068,7 @@ export async function saveProject(job: { catalog: BambuCatalog; printerId: strin
     set({ busy: null });
     const name = safeFileName(s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     downloadBytes(f.bytes, name);
-    toast(`Saved ${name}. Open it in Bambu Studio and slice it there.`, 'success');
+    toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${r.pegs ? saveNote(get().joined?.magnets) : ''}`, 'success');
     return [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
       mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
@@ -2176,7 +2212,7 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   if (!plan || !item || plan.edit) return;
   if (change.connector && flatCut(item)) {
     if (change.connector !== 'auto' && change.connector !== 'peg' && change.connector !== 'none') throw new Error('A flat cut is joined by pegs or by nothing: choose peg or none.');
-    if (change.connector === 'none' && get().pegs.on) throw new Error('Pegs are on for every flat joint of this model. Turn pegs off under Pegs first.');
+    if (change.connector === 'none' && get().pegs.on) throw new Error('Pegs are on for every flat joint of this model. Turn pegs off under Pegs and magnets first.');
     const pegs = change.connector !== 'none';
     set({ plan: { ...plan, pegs, items: plan.items.map((it) => (flatCut(it) ? { ...it, connector: change.connector! } : it)) } });
   }

@@ -3,11 +3,13 @@
  * the steps (`assembly.ts`) as one file (`sheetHtml.ts`). It draws beside the 3D view, so nothing the person has set up there changes.
  */
 import type { Vec3 } from '@charm-studio/core';
-import { splitterDefaults } from '@charm-studio/defaults';
+import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { magnetsToBuy } from '@charm-studio/mesh';
 import { innermost, PartPictures, type PartShape, type PictureAsk, type PicturePlace } from '@charm-studio/render';
 import { assemble, pegList, type AssemblyPart, type Joining, type LoosePeg, type Meeting, type PartThen } from './assembly';
+import { gluedThrough, gluedWords, type JointMagnets, type ShownMagnet } from './magnets';
 import type { CutStep } from './recipe';
-import { sheetHtml, type SheetFilament, type SheetPart, type SheetPicture } from './sheetHtml';
+import { sheetHtml, type SheetFilament, type SheetMagnets, type SheetPart, type SheetPicture } from './sheetHtml';
 
 export interface SheetInput {
   title: string;
@@ -15,6 +17,9 @@ export interface SheetInput {
   /** `named`: the person or the plan gave it a name. `way`: where it goes when the parts are fully apart. */
   parts: (AssemblyPart & { number: number; name: string; named: boolean; min: Vec3; max: Vec3; shape: PartShape; tint: string; pieces: number })[];
   pegs: { id: string; between: [string, string]; shape: PartShape; peg: LoosePeg }[];
+  /** The joints with magnets, and each magnet as it sits in its part, with its pen mark. */
+  magnets: JointMagnets[];
+  discs: ShownMagnet[];
   meetings: Meeting[];
   cuts: CutStep[];
   /** Parts as they were after each step, by their name. */
@@ -53,7 +58,7 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
   const order = [...new Set([first, ...steps.flat().flatMap((j) => [j.onto, j.part])])], number = new Map(parts.map((p) => [p.key, parts.every((q) => q.named) ? order.indexOf(p.key) + 1 : p.number]));
   const all: PicturePlace[] = parts.map((p) => ({ id: p.key })), whole = Math.hypot(...sizeOf({ min: [0, 1, 2].map((k) => Math.min(...parts.map((p) => p.min[k]!))) as Vec3, max: [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.max[k]!))) as Vec3 }));
   const px = (n: number): number => Math.round(n * share), tag = (key: string): Tag => ({ number: number.get(key)!, name: of.get(key)!.name });
-  const pictures = new PartPictures([...parts.map((p) => ({ id: p.key, shape: p.shape, tint: p.tint })), ...input.pegs.map((p) => ({ id: p.id, shape: p.shape, tint: splitterDefaults.pegs.colour }))], input.picture);
+  const pictures = new PartPictures([...parts.map((p) => ({ id: p.key, shape: p.shape, tint: p.tint })), ...input.pegs.map((p) => ({ id: p.id, shape: p.shape, tint: splitterDefaults.pegs.colour })), ...input.discs.map((d) => ({ id: d.id, shape: d.shape, tint: d.mark ? magnetDefaults.mark.colour : magnetDefaults.colour }))], input.picture);
   try {
     /* The whole figure, and with the parts moved apart: from the front, and from behind when some parts only show there. */
     const { canvas } = pictures.take({ show: all, way: FRONT, width: px(800), height: px(800) });
@@ -77,12 +82,15 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
       await breath();
     }
 
+    /* The magnets of each joint in their pockets, seen from the other part: which way round each goes. */
+    const magnets = await magnetsShown(input, pictures, new Map(input.then.map((p) => [p.key, p])), (key) => of.get(key)!.name, px);
+
     /* The steps: what is there already faint, what is new in its colours with a line around it, and an arrow to its place. */
     const wide = px(800), high = px(640), stepShots: { joins: Joining[]; picture: SheetPicture }[] = [];
     const start = pictures.take({ show: [{ id: first, line: LINE }], way: FRONT, width: wide, height: high, margin: [px(60), px(24)] });
     mark(start.canvas, start.seen, [{ at: 0, ...tag(first), strong: true }], [], share);
     for (const joins of split(steps, pictures, of, whole)) {
-      const { shown, news, pegsShown } = laidOut(joins, input, of, whole), way = bestWay(pictures, shown, news.map((n) => n.id), joins.map((j) => j.out), pegsShown.map((q) => q.id));
+      const { shown, news, pegsShown, waiting } = laidOut(joins, input, of, whole), way = bestWay(pictures, shown, news.map((n) => n.id), joins.map((j) => j.out), [...pegsShown.map((q) => q.id), ...waiting]);
       const { canvas: c, seen } = pictures.take({ show: shown, way, width: wide, height: high, margin: [px(46), px(36)], frame: { show: [...news, ...news.map(({ id }) => ({ id })), ...pegsShown], least: 0.5 } });
       const at = (id: string): number => shown.findIndex((q) => q.id === id), offset = (id: string): Vec3 => news.find((n) => n.id === id)!.offset!, main = joins.map((j) => j.part);
       mark(c, seen, [...[...main, ...joins.flatMap((j) => j.along)].map((id) => ({ at: at(id), ...tag(id), strong: true })), ...[...new Set(joins.flatMap((j) => [j.onto, ...j.also.map((o) => o.onto)]))].map((id) => ({ at: at(id), ...tag(id), strong: false }))], joins.flatMap((j) => [j, ...j.also].flatMap((o) => (o.at ? [{ from: add(o.at, offset(j.part)), to: o.at }] : []))), share);
@@ -97,7 +105,7 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
     });
     return sheetHtml({
       title: input.title, tallMm: input.tallMm, whole: wholeShot, apart: apartShots, parts: sheetParts,
-      pegs,
+      pegs, ...(magnets && { magnets }),
       pegFilament: input.filaments?.pegs ?? null, painted: !!input.filaments?.painted,
       first: { key: first, picture: { src: jpeg(start.canvas), width: wide, height: high, about: `${of.get(first)!.name}, the part to start with` } }, steps: stepShots,
     });
@@ -107,6 +115,35 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
 }
 
 const sameSize = (a: LoosePeg, b: LoosePeg): boolean => a.shape === b.shape && Math.abs(a.widthMm - b.widthMm) < 0.06 && Math.abs(a.lengthMm - b.lengthMm) < 0.06;
+/** What to buy, and for each joint with magnets the two faces, a little from the side. Null without magnets. */
+async function magnetsShown(input: SheetInput, pictures: PartPictures, then: ReadonlyMap<string, PartThen>, name: (key: string) => string, px: (n: number) => number): Promise<SheetMagnets | null> {
+  const made = input.magnets.filter((m) => m.pairs.length), side = Math.max(200, px(360));
+  if (!made.length) return null;
+  const discsIn = (m: JointMagnets, part: string): PicturePlace[] => input.discs.filter((d) => d.part === part && d.between[0] === m.between[0] && d.between[1] === m.between[1]).map(({ id }) => ({ id }));
+  const joints: SheetMagnets['joints'] = [];
+  for (const m of made) {
+    const faces: SheetMagnets['joints'][number]['faces'] = [];
+    for (const part of m.between) {
+      const pockets = m.pairs.map((p, i) => p.pockets[m.parts[i]!.indexOf(part)]!), discs = discsIn(m, part);
+      const { canvas } = pictures.take({ show: [{ id: part }, ...discs], way: pocketWay(pockets[0]!.way), width: side, height: side, margin: [12, 12], frame: { show: discs, least: 0.35 } });
+      faces.push({ part, seen: pockets.map((p) => p.mark === 'seen'), picture: { src: jpeg(canvas), width: side, height: side, about: `${name(part)}, with its magnets toward ${name(m.between.find((k) => k !== part)!)}` } });
+      await breath();
+    }
+    joints.push({ between: m.between, faces });
+  }
+  const buy = magnetsToBuy(made).map((b) => {
+    // One that has its mark on the side that is seen.
+    const disc = input.discs.find((d) => d.mark && made.some((m) => m.magnet.diameterMm === b.magnet.diameterMm && m.magnet.thickMm === b.magnet.thickMm && m.between.join() === d.between.join()))!, id = disc.id.replace(/ mark$/, ''), m = made.find((q) => q.between.join() === disc.between.join())!;
+    return { ...b, src: jpeg(pictures.take({ show: [{ id }, { id: disc.id }], way: pocketWay(m.pairs.flatMap((p, i) => p.pockets.filter((_, k) => m.parts[i]![k] === disc.part))[0]!.way, 0.9), width: 224, height: 224, margin: [40, 40] }).canvas) };
+  });
+  const glued = gluedThrough(input.meetings.map((q) => ({ between: [...q.between], pegs: q.pegs?.length ?? 0, why: q.why ?? null })), made, input.cuts, then).map((g) => gluedWords(g, name));
+  return { buy, joints, glued };
+}
+/** To the eye out of a pocket, turned to one side and up by a little, so that its depth shows. */
+function pocketWay(into: Vec3, tilt = 0.35): Vec3 {
+  const out = into.map((v) => -v) as Vec3, side: Vec3 = Math.abs(out[2]) > 0.8 ? [0.3, -1, 0] : unit([-out[1], out[0], 0]);
+  return unit(add(add(out, side, 0.7 * tilt), [0, 0, 1], Math.abs(out[2]) > 0.8 ? 0 : tilt));
+}
 const jpeg = (c: HTMLCanvasElement): string => c.toDataURL('image/jpeg', 0.85);
 const pegsOf = (input: SheetInput, a: string, b: string): SheetInput['pegs'] => input.pegs.filter(({ between: [x, y] }) => (x === a && y === b) || (x === b && y === a));
 /** To the eye from the side of a part that goes in: a little from one side and above, so that a plug or a hole shows its depth. */
@@ -133,6 +170,7 @@ function farEnough(pictures: PartPictures, input: SheetInput): { show: PicturePl
     const at = new Map(parts.map((p) => [p.key, p.way.map((v) => v * far) as Vec3])), show: PicturePlace[] = [
       ...parts.map((p) => ({ id: p.key, offset: at.get(p.key)! })),
       ...input.pegs.map(({ id, between: [a, b] }) => ({ id, offset: at.get(a)!.map((v, k) => (v + at.get(b)![k]!) / 2) as Vec3 })),
+      ...input.discs.map((d) => ({ id: d.id, offset: at.get(d.part)! })),
     ], seen = [FRONT, BEHIND].map((way) => shares(pictures, { show, way, width: 200, height: 200 }, parts.map((p) => p.key)));
     const least = Math.min(...parts.map((_, i) => Math.max(seen[0]![i]!, seen[1]![i]!))), hidden = parts.filter((_, i) => seen[0]![i]! < 0.45).map((p) => p.key);
     if (!best || least > best.least + 0.05) best = { show, hidden, least };
@@ -154,17 +192,25 @@ function split(steps: readonly Joining[][], pictures: PartPictures, of: Readonly
   return out;
 }
 
-/** The parts of a step as they are drawn: what they go on faint, the new ones, with all that is on them, a little way off, and their loose pegs between. */
-function laidOut(joins: readonly Joining[], input: SheetInput | null, of: ReadonlyMap<string, SheetInput['parts'][number]>, whole: number): { shown: PicturePlace[]; news: PicturePlace[]; pegsShown: PicturePlace[] } {
-  const news: PicturePlace[] = [], pegsShown: PicturePlace[] = [];
+/**
+ * The parts of a step as they are drawn: what they go on faint, the new ones, with all that is on them, a little way off, and their loose pegs between.
+ * The magnets of the step sit in their pockets on both sides; `waiting`: those in what stays.
+ */
+function laidOut(joins: readonly Joining[], input: SheetInput | null, of: ReadonlyMap<string, SheetInput['parts'][number]>, whole: number): { shown: PicturePlace[]; news: PicturePlace[]; pegsShown: PicturePlace[]; waiting: string[] } {
+  const news: PicturePlace[] = [], pegsShown: PicturePlace[] = [], discs: PicturePlace[] = [], waiting: string[] = [];
   for (const j of joins) {
     const { size } = of.get(j.part)!, deep = Math.max(0, ...[j, ...j.also].flatMap((o) => o.holds).flatMap((h) => (h.kind === 'pegs' ? h.pegs.map((p) => p.lengthMm) : [])));
     // Clear of the hole and of its peg, and far enough to see that it is on its way.
     const by = 1.15 * deep + Math.max(0.09 * whole, 0.22 * Math.abs(dot(size, j.out.map(Math.abs) as Vec3)));
     for (const id of [j.part, ...j.along]) news.push({ id, offset: j.out.map((v) => v * by) as Vec3, line: LINE });
     if (input) for (const p of [j, ...j.also].flatMap((o) => pegsOf(input, o.part, o.onto))) pegsShown.push({ id: p.id, offset: j.out.map((v) => (v * by) / 2) as Vec3, line: LINE });
+    if (input) for (const { part, onto } of [j, ...j.also]) for (const d of input.discs) if (d.between.includes(part) && d.between.includes(onto)) {
+      const moves = d.part === part;
+      discs.push({ id: d.id, ...(moves && { offset: j.out.map((v) => v * by) as Vec3 }) });
+      if (!moves && !d.mark) waiting.push(d.id);
+    }
   }
-  return { shown: [...joins[0]!.base.map((id) => ({ id, faint: true })), ...news, ...pegsShown], news, pegsShown };
+  return { shown: [...joins[0]!.base.map((id) => ({ id, faint: true })), ...news, ...pegsShown, ...discs], news, pegsShown, waiting };
 }
 
 /** Sides to look from: all around, from a little above, from higher up, and three from below. */

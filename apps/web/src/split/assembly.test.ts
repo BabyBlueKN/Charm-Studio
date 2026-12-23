@@ -54,6 +54,19 @@ describe('the order of assembly', () => {
     expect(places(bare[0]!.holds)).toBe(false);
     expect(places(bare[1]!.holds)).toBe(true);
   });
+  it('magnets hold parts as pegs do, and are told with their size and number', () => {
+    const magnet = { diameterMm: 5, thickMm: 2 }, held = (hold: 'two' | 'one' | null, seat = false) => ({ hold, seat, magnet, pairs: Array.from({ length: hold === 'two' ? 2 : hold ? 1 : 0 }) }) as unknown as NonNullable<Meeting['magnets']>;
+    const of = (magnets: Meeting['magnets'], pegs: LoosePeg[] = []) => make(meetings.map((m) => (m.between[0] === arm ? { ...m, pegs, why: 'off' as const, magnets: magnets! } : m))).steps.flat().find((j) => j.part === arm)!.holds;
+    expect(of(held('two'))).toEqual([{ kind: 'magnets', magnet, count: 2, turns: false }, { kind: 'recess', on: arm }]);
+    expect(of(held('one'))[0]).toMatchObject({ count: 1, turns: true });
+    expect(of(held('one', true))[0]).toMatchObject({ turns: false });
+    expect(places([{ kind: 'magnets', magnet, count: 2, turns: false }])).toBe(true);
+    // None fit: the peg that took its place is told, and no magnets.
+    expect(of(held(null), [peg]).map((h) => h.kind)).toEqual(['pegs', 'recess']);
+    // A second joint of the same step by magnets is shown too.
+    const both = make([...meetings.filter((m) => m.between[0] !== arm), { between: [arm, body], at: [1, 0, 0], pegs: [], magnets: held('two') }, { between: [arm, head], at: [1, 0, 1], pegs: [], magnets: held('one') }]).steps.flat();
+    expect(both.find((j) => j.part === arm)!.also.map((o) => [o.onto, o.holds.map((h) => h.kind)])).toEqual([[head, ['magnets']]]);
+  });
   it('an object without a connector, and several connectors of one kind', () => {
     const with_ = (clean: PartClean) => assemble(parts, meetings, cuts, new Map(then.map((t) => [t.key, t.key === eyeL ? { ...t, clean } : t])), middle).steps.flat().find((j) => j.part === eyeL)!.holds;
     expect(with_(got())).toEqual([{ kind: 'none' }]);

@@ -3,7 +3,8 @@
  * from what the split keeps (its steps, the connector each part got, the pegs), never from looks. Plain functions, for the assembly sheet.
  */
 import type { Vec3 } from '@charm-studio/core';
-import type { NoPeg, PegShape } from '@charm-studio/mesh';
+import type { Magnet, NoPeg, PegShape } from '@charm-studio/mesh';
+import type { JointMagnets } from './magnets';
 import type { CutStep } from './recipe';
 import type { PartClean } from './worker';
 
@@ -11,8 +12,8 @@ import type { PartClean } from './worker';
 export interface PartThen { key: string; way: Vec3; clean?: PartClean }
 export interface AssemblyPart extends PartThen { volumeMm3: number; size: Vec3 }
 export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number }
-/** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. */
-export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: readonly LoosePeg[]; why?: NoPeg | null }
+/** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. `magnets`: where there are some. */
+export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: readonly LoosePeg[]; why?: NoPeg | null; magnets?: JointMagnets }
 
 /**
  * What holds two parts. `on`: the part the connector is on; the other one has the hole for it. `recess`: a cut along a line, whose piece
@@ -20,9 +21,13 @@ export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: 
  */
 export type Hold =
   | { kind: 'pegs'; pegs: readonly LoosePeg[] }
+  /** `count`: in each part. `turns`: nothing keeps the parts from turning on each other. */
+  | { kind: 'magnets'; magnet: Magnet; count: number; turns: boolean }
   | { kind: 'plug' | 'bars' | 'peg' | 'seat'; on: string; count: number }
   | { kind: 'recess'; on: string }
   | { kind: 'flat' | 'none' };
+/** Whether loose pegs or magnets hold two parts. */
+const loosely = (m: Meeting): boolean => !!m.pegs?.length || !!m.magnets?.hold;
 /** Whether a joint has something that puts the part in its place. */
 export const places = (holds: readonly Hold[]): boolean => holds.some((h) => h.kind !== 'flat' && h.kind !== 'none');
 
@@ -39,7 +44,7 @@ export interface Joining {
   out: Vec3;
   /** Where the two meet; null when that is not known. */
   at: Vec3 | null;
-  /** Other places where pegs hold the two sides, at the same time. */
+  /** Other places where pegs or magnets hold the two sides, at the same time. */
   also: { part: string; onto: string; holds: Hold[]; at: Vec3 }[];
   /** The two were found to touch. False: only told by which cut parted them, or by how near they are. */
   sure: boolean;
@@ -67,13 +72,14 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
   const largest = Math.max(...volume.values());
   // Eyes and other small things do not count: they would make the head the middle of a figure.
   // Nor does it count that two only touch, as an arm does the shell it reaches past: the pegs show what carries what.
-  const count = (key: string, pegged: boolean): number => meetings.filter((m) => m.between.includes(key) && (!pegged || !!m.pegs?.length) && m.between.every((k) => volume.get(k)! >= 0.05 * largest)).length;
+  const count = (key: string, pegged: boolean): number => meetings.filter((m) => m.between.includes(key) && (!pegged || loosely(m)) && m.between.every((k) => volume.get(k)! >= 0.05 * largest)).length;
   // The middle of the figure: of the large parts (at least 0.6 of the largest), the one most others are pegged to, then the one most touch.
   const central = parts.filter((p) => p.volumeMm3 >= 0.6 * largest).sort((a, b) => count(b.key, true) - count(a.key, true) || count(b.key, false) - count(a.key, false) || b.volumeMm3 - a.volumeMm3)[0]!.key;
 
   /** What holds `part` on `onto`. */
   const holdsOf = (part: string, onto: string): Hold[] => {
     const m = meet(part, onto), by = partedBy(part, onto, cuts), step = by && cuts[by.step], holds: Hold[] = [];
+    if (m?.magnets?.hold) holds.push({ kind: 'magnets', magnet: m.magnets.magnet, count: m.magnets.pairs.length, turns: m.magnets.hold === 'one' && !m.magnets.seat });
     if (m?.pegs?.length) holds.push({ kind: 'pegs', pegs: m.pegs });
     if (by && step) {
       const mine = then.get(by.a)?.clean, theirs = then.get(by.b)?.clean, on = mine?.connectors.length ? part : theirs?.connectors.length ? onto : null, made = on === part ? mine : theirs;
@@ -107,7 +113,7 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
       const part = top?.part ?? [...moving].sort((a, b) => volume.get(b)! - volume.get(a)!)[0]!, onto = top?.onto ?? [...base].sort((a, b) => far(a, part) - far(b, part))[0]!;
       order.push({
         part, onto, along: moving.filter((k) => k !== part), base, holds: top?.holds ?? holdsOf(part, onto), out: outOf(part, onto), at: top?.m.at ?? null, sure: !!top,
-        also: pairs.slice(1).flatMap((o) => (o.m.pegs?.length ? [{ part: o.part, onto: o.onto, holds: o.holds.filter((h) => h.kind === 'pegs'), at: o.m.at }] : [])),
+        also: pairs.slice(1).flatMap((o) => (loosely(o.m) ? [{ part: o.part, onto: o.onto, holds: o.holds.filter((h) => h.kind === 'pegs' || h.kind === 'magnets'), at: o.m.at }] : [])),
       });
       base = [...base, ...moving];
     }
