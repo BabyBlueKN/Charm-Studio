@@ -11,6 +11,7 @@ import type { XY } from '../state/artworkFrame';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
+import { COMPANION_FILE, EDITOR_ACCEPT, SHAPE_FILE } from '../state/fileKinds';
 import { openImport, openPage, usePage } from '../state/pages';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
@@ -67,14 +68,14 @@ export function useOpenProject(testId: string): [React.ReactNode, () => void] {
       key="open-project"
       ref={input}
       type="file"
-      accept={editor ? '.wcad,application/json,.stl,.obj,.glb,.mtl,.png,.jpg,.jpeg,.webp,.3mf' : '.wcad,application/json'}
+      accept={editor ? EDITOR_ACCEPT : '.wcad,application/json'}
       hidden
       multiple={editor}
       data-testid={testId}
       onChange={(e) => {
         const files = Array.from(e.target.files ?? []);
-        const f = files.find(x => /\.(wcad|json|glb|obj|3mf|stl)$/i.test(x.name)) ?? files[0];
-        if (editor && f && /\.(stl|obj|glb|mtl|png|jpe?g|webp|3mf)$/i.test(f.name)) window.dispatchEvent(new CustomEvent('open-shapes', { detail: files }));
+        const f = files.find(x => SHAPE_FILE.test(x.name) || /\.(wcad|json)$/i.test(x.name)) ?? files[0];
+        if (editor && f && (SHAPE_FILE.test(f.name) || COMPANION_FILE.test(f.name))) window.dispatchEvent(new CustomEvent('open-shapes', { detail: files }));
         else if (f) void A.openProjectFile(f);
         e.target.value = '';
       }}

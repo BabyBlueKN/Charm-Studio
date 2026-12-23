@@ -2,7 +2,9 @@ import { buildFitCoupon } from './fitCoupon';
 import { lockPart } from './duolock';
 import { duolockParts } from './duolockParts';
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
+import { boxOf, countFaces, exactBounds } from './bounds';
 import { importedDisplay } from './importedDisplay';
+import { loadImported } from './step';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { faceAxes, hasOverhangChamfer, localUp, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
@@ -253,26 +255,21 @@ const BOUNDS_MEMO_MAX = 2000;
 type Checkpoint = () => Promise<void>;
 const noCheckpoint: Checkpoint = async () => undefined;
 
-/**
- * Exact bounds (BRepBndLib::AddOptimal on the B-rep, not the mesh). OCCT can enlarge boxes by
- * its 1e-7 mm modelling tolerance; values are rounded to 1e-6 mm (1 nm), far below the 0.01 mm
- * manufacturing tolerance, so a box on the plate reports min Z = 0 rather than -1e-7.
- */
-function boundsOf(shape: Shape3D): Aabb {
-  const bb = shape.boundingBox;
-  const [min, max] = bb.bounds as [[number, number, number], [number, number, number]];
-  bb.delete();
-  const r = (v: number) => cleanNumber(v, 6);
-  return { min: [r(min[0]), r(min[1]), r(min[2])], max: [r(max[0]), r(max[1]), r(max[2])] };
-}
+const boundsOf = (shape: Shape3D): Aabb => exactBounds(shape.wrapped);
 
 /** Display tessellation for a part of the given size (adaptive; see modelingDefaults). */
-export function displayTessellationFor(quality: 'performance' | 'quality', bounds: Aabb | null): { tolerance: number; angularTolerance: number } {
+export function displayTessellationFor(quality: 'performance' | 'quality', bounds: Aabb | null, detailed = false): { tolerance: number; angularTolerance: number } {
   const d = modelingDefaults.displayTessellation[quality];
   const diag = bounds ? Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) : 0;
   const t = Math.min(d.maxTolerance, Math.max(d.minTolerance, diag * d.relative));
   // Round to 0.0005 mm so tiny size changes keep the same tessellation settings.
-  return { tolerance: Math.round(t * 2000) / 2000, angularTolerance: d.angularTolerance };
+  return { tolerance: Math.round(t * 2000) / 2000, angularTolerance: detailed ? Math.max(d.angularTolerance, modelingDefaults.displayTessellation.detailed.angularTolerance) : d.angularTolerance };
+}
+
+/** Whether a part is, or is made with, a solid opened from a file. */
+function holdsImported(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
+  const n = nodes[id];
+  return n?.kind === 'imported' || (n?.kind === 'group' && n.childIds.some((c) => holdsImported(nodes, c)));
 }
 
 /** Faces that meet at less than this are one surface to the eye; `polyMesh` uses the same angle. */
@@ -382,6 +379,8 @@ export class Evaluator {
   private meshes = new Map<string, MeshData>();
   /** Imported mesh parts: the key of the triangle strings they had last time. */
   private meshKeys = new Map<NodeId, { p: string; i: string; key: string }>();
+  /** The same for solids opened from a STEP file. */
+  private importedKeys = new Map<NodeId, { shape: string; key: string }>();
   /** World bounds of rotated/mirrored placements, keyed by geometry key + transform chain. */
   private boundsMemo = new Map<string, Aabb>();
   private latestGeneration = -1;
@@ -411,6 +410,11 @@ export class Evaluator {
     if (n) {
       if (n.kind === 'primitive') {
         key = 'p' + hashString(stableStringify({ k: n.primitive, p: n.params, fit: n.fitStep }));
+      } else if (n.kind === 'imported') {
+        const seen = this.importedKeys.get(id);
+        const solid = seen?.shape === n.shape ? seen.key : hashString(n.shape);
+        this.importedKeys.set(id, { shape: n.shape, key: solid });
+        key = 'i' + solid + ':' + n.scale;
       } else if (n.kind === 'profile') {
         key = 'o' + regionsHash(n.regions) + ':' + n.height;
       } else if (n.kind === 'stamp') {
@@ -494,6 +498,12 @@ export class Evaluator {
       let shape!: Shape3D;
       if (n.kind === 'primitive') {
         shape = n.fitStep === undefined ? buildPrimitive(n.primitive, n.params) : buildFitCoupon(n.fitStep);
+      } else if (n.kind === 'imported') {
+        await cp();
+        shape = await loadImported(n);
+        // Its own size, before anything done to it, for the size fields.
+        const { min, max } = boundsOf(shape);
+        extra = { info: { widthMm: max[0] - min[0], depthMm: max[1] - min[1], heightMm: max[2] - min[2] } };
       } else if (n.kind === 'profile') {
         shape = buildProfile(n.regions, n.height);
       } else if (n.kind === 'text') {
@@ -719,7 +729,7 @@ export class Evaluator {
       if (isRoot && hasShape(entry) && result.meshKey) {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
-          const tess = displayTessellationFor(req.quality, entry.localBounds);
+          const tess = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces);
           mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, n.kind === 'group');
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
@@ -748,6 +758,7 @@ export class Evaluator {
     this.shapes.retain(live);
     for (const k of this.meshes.keys()) if (!live.has(k.slice(0, k.lastIndexOf(':')))) this.meshes.delete(k);
     for (const id of this.drafts.keys()) if (!memo.has(id)) this.drafts.delete(id);
+    for (const id of this.importedKeys.keys()) if (!memo.has(id)) this.importedKeys.delete(id);
     return { generation: req.generation, results, timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits } };
   }
 
@@ -907,10 +918,9 @@ export class Evaluator {
     for (const face of entry.shape.faces) {
       let keep = false;
       try {
-        const bb = face.boundingBox;
-        const [mn, mx] = bb.bounds;
-        bb.delete();
-        if (p.some((v, i) => v < mn[i]! - slack || v > mx[i]! + slack)) continue;
+        // The quick box is never smaller than the face: at worst a face too many is looked at.
+        const box = boxOf(face.wrapped, false);
+        if (!box || p.some((v, i) => v < box[i]! - slack || v > box[i + 3]! + slack)) continue;
         // uvCoordinates returns raw surface parameters; pointOnSurface expects them normalised
         // to the face's UV bounds (replicad 1.2), so convert before projecting back.
         const [u, v] = face.uvCoordinates(p);
@@ -1023,6 +1033,7 @@ export class Evaluator {
   /** Release all cached OCCT memory. */
   reset(): void {
     this.drafts.clear();
+    this.importedKeys.clear();
     this.shapes.clear();
     this.meshes.clear();
     this.boundsMemo.clear();

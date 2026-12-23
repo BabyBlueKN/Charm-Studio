@@ -32,6 +32,7 @@ import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { PartHead } from './PartHead';
 import { partPicture } from './PartPicture';
 import { PictureLooks } from './PictureLooks';
+import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, holeNote } from './handleWords';
 import { HandleChoices } from './HandleChoice';
@@ -372,6 +373,7 @@ function OtherPart({ n }: { n: SceneNode }) {
           <NumberField key={d.key} label={d.label} value={n.params[d.key]!} unit={d.unit} min={d.min} max={d.max} step={d.unit === 'count' ? 1 : 0.5} integer={d.integer} slider={sliderEnds(d.min, d.max, n.params[d.key]!)} disabled={locked} testId={`param-${d.key}`}
             onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))} />
         ))}
+        {n.kind === 'imported' && <ImportedSize n={n} result={result} locked={locked} />}
         {n.kind === 'profile' && (() => {
           const [w, d] = profileSize(n.regions, n.height);
           const foot = (from: number) => (v: number) => tryCommit(() => commands.resize(docStore, n.id, [v / from, v / from, 1]));
@@ -399,7 +401,7 @@ function OtherPart({ n }: { n: SceneNode }) {
       <Changed n={n} />
       <HistorySection n={n} locked={locked} />
       <Colour ids={[n.id]} />
-      <Foot numbers={n.kind === 'primitive' || n.kind === 'profile' || n.kind === 'text'} />
+      <Foot numbers={n.kind === 'primitive' || n.kind === 'imported' || n.kind === 'profile' || n.kind === 'text'} />
     </Panel>
   );
 }
