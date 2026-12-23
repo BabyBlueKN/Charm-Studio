@@ -338,7 +338,7 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(6);
+  expect(CLEANUP).toBe(8);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -443,9 +443,10 @@ it('reads a cut along drawn dots and a cut with a foot in one model, each judged
   const raw = (cuts: unknown[]) => ({ version: 1, tallMm: 100, turns: 0, cuts, names: {} });
   expect(recipeProblem(raw([drawn, footed]))).toBeNull();
   expect(readRecipe(raw([drawn, footed]))!.cuts).toEqual([drawn, footed]);
-  // The number of the one is not known for the other.
-  expect(recipeProblem(raw([drawn, { ...footed, cleanup: DRAWN_CLEANUP }]))).toContain(`knows up to ${CLEANUP}`);
+  // The number of the one is not known for the other: each is held to the newest of its own kind (8 and 7, since cleanup 8).
+  expect(recipeProblem(raw([drawn, { ...footed, cleanup: CLEANUP + 1 }]))).toContain(`knows up to ${CLEANUP}`);
   expect(recipeProblem(raw([{ ...drawn, cleanup: DRAWN_CLEANUP + 1 }, footed]))).toContain(`knows up to ${DRAWN_CLEANUP}`);
+  expect(recipeProblem(raw([{ ...drawn, cleanup: CLEANUP }, footed]))).toContain(`knows up to ${DRAWN_CLEANUP}`);
   expect(readRecipe(raw([{ ...drawn, cleanup: FOOT_CLEANUP }, footed]))).toBeNull();
 });
 
@@ -469,14 +470,16 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
   for (const step of planTries('0', 'BQo=', 'auto', 0.15)) expect(readRecipe({ version: 2, tallMm: 100, turns: 0, cuts: [step], names: {}, pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT } })).not.toBeNull();
 });
 
-// CX-43: an eye with a plug came with cleanup 6. A split kept before keeps its number, and so its slanted edge.
-it('keeps a new split with cleanup 6, and reads one kept with 4 or 5 back with its own number', () => {
+// CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
+// dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
+it('keeps a new split with cleanup 8, and reads one kept with 4, 5 or 6 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6]) {
+  for (const cleanup of [4, 5, 6, 8]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
-  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 6 });
+  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 8 });
+  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 9 }] })).toBeNull();
   // A plug chosen by hand goes with the automatic connector only, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
