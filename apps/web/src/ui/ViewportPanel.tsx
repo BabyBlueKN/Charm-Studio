@@ -267,7 +267,7 @@ export function ViewportPanel() {
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
-    if (face?.project === project) return vp.setHighlight(face.loops);
+    if (face?.project === project) return vp.setHighlight(face.loops, false, face.fill);
     const stamp = pieceSel.stampId ? project.nodes[pieceSel.stampId] : undefined;
     const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
     if (!stamp || stamp.kind !== 'stamp' || !d || !stamp.visible) return vp.setHighlight(null);

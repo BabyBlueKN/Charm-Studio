@@ -15,8 +15,9 @@ import { useUiMode } from './uiMode';
 export interface ChosenFace extends ExactSide {
   id: NodeId;
   words: SideWords;
-  /** The outline drawn on the part (from the display mesh; never measured). */
+  /** The outline and tint drawn on the part (from the display mesh; never measured). */
   loops: Vec3[][];
+  fill: Float32Array | null;
   project: Project;
 }
 
@@ -41,13 +42,13 @@ export function clickMeansFace(id: NodeId): boolean {
 export async function chooseFace(hit: PickHit): Promise<void> {
   const mine = ++asked;
   const project = docStore.project, id = rootOf(project, hit.id);
-  const loops = viewportRef.current?.faceOf(hit)?.loops ?? [];
+  const loops = viewportRef.current?.faceOf(hit)?.loops ?? [], fill = viewportRef.current?.faceTriangles(hit) ?? null;
   const exact = await kernel.resolveFace({ nodes: project.nodes, rootIds: project.rootIds, id, point: hit.point, normal: hit.normal, describe: true }).catch(() => null);
   if (mine !== asked || docStore.project !== project || !exact?.face) return;
   // Without results for this very design the part's own top and bottom are not known.
   const known = resultsAreCurrent();
   const at: ExactSide = { point: exact.point, normal: exact.normal, face: exact.face };
-  useFace.setState({ face: { ...at, id, project, loops, words: sideWords(at, project.nodes[id]!.transform, known ? localBoundsOf(id) : undefined, known ? boundsOf(id) : undefined) } });
+  useFace.setState({ face: { ...at, id, project, loops, fill, words: sideWords(at, project.nodes[id]!.transform, known ? localBoundsOf(id) : undefined, known ? boundsOf(id) : undefined) } });
 }
 
 useApp.subscribe((s, o) => { if (s.selection !== o.selection || s.project !== o.project || s.tool !== o.tool) clearFace(); });
