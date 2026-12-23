@@ -41,6 +41,8 @@ import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
 import { CookieStudio } from './ui/CookieStudio';
 import * as P from './printing/printing';
+import { LearnPanel } from './lessons/LearnPanel';
+import { LessonCard } from './lessons/LessonCard';
 import { Phone, usePhone } from './phone/Phone';
 
 // Button-based radio groups need the same arrow keys as native radio inputs.
@@ -186,7 +188,7 @@ export function App() {
       <main className="center">
         <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
-      {propsOpen && (
+      {propsOpen && !model && (
         <aside className="sidebar props-window" aria-label="Properties" onKeyDown={backToList}>
           <Divider pref="rightWidth" className="edge-left" label="Resize the properties" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: document.querySelector('.props-window')!.getBoundingClientRect().right - x })} />
           <div className="props"><Inspector /></div>
@@ -204,6 +206,8 @@ export function App() {
       <Toasts />
       <ContextMenu />
       <ShortcutsPanel />
+      <LearnPanel />
+      <LessonCard />
       <CookieStudio />
       <ImportArtworkDialog />
       <TextEditorDialog />

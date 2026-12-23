@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { FINISHES, finishFromFilament } from './materials';
-import { cosineHemisphere, halton } from './photoreal';
+import * as THREE from 'three';
+import { cosineHemisphere, halton, PHOTO_TONE } from './photoreal';
+import { decoratePhoto, layerBands } from './photoSurface';
+import { decorateSpool } from './spool';
 
 describe('filament finishes', () => {
   it('maps Bambu product names to surface finishes', () => {
@@ -52,5 +55,49 @@ describe('progressive sampling', () => {
       zSum += d.z;
     }
     expect(zSum / n).toBeCloseTo(2 / 3, 2);
+  });
+});
+
+describe('photo surface', () => {
+  /** The physical material's shader after everything the photo view adds to it. */
+  const shaderOf = (m: THREE.Material) => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader, fragmentShader };
+    m.onBeforeCompile(shader as never, undefined as never);
+    return shader;
+  };
+  const layers = { heightMm: 0.12, ranges: [{ minZ: 3.8, maxZ: 7, heightMm: 0.06 }] };
+
+  it('uses the neutral tone curve', () => expect(PHOTO_TONE).toBe(THREE.NeutralToneMapping));
+
+  it('draws lines at the layer heights of the part, bands included', () => {
+    const m = new THREE.MeshPhysicalMaterial();
+    decoratePhoto(m, 'matte', layers, 2);
+    const { uniforms, vertexShader, fragmentShader } = shaderOf(m);
+    expect(uniforms.photoLayer!.value).toBe(0.12);
+    expect(uniforms.photoBottom!.value).toBe(2);
+    expect(uniforms.photoBands!.value).toEqual([new THREE.Vector3(3.8, 7, 0.06)]);
+    // Both places in Three.js's shader are still there to add to.
+    expect(vertexShader).toContain('photoZ = ');
+    expect(fragmentShader).toContain('photoLean');
+    expect(fragmentShader).not.toContain('photoFlakes');
+  });
+
+  it('leaves out bands without a height, and limits their number', () => {
+    expect(layerBands({ heightMm: 0.2, ranges: [{ minZ: 1, maxZ: 1, heightMm: 0.1 }, { minZ: 1, maxZ: 2, heightMm: 0 }, { minZ: 2, maxZ: 3, heightMm: 0.1 }] })).toEqual([[2, 3, 0.1]]);
+    expect(layerBands({ heightMm: 0.2, ranges: Array.from({ length: 40 }, (_, i) => ({ minZ: i, maxZ: i + 1, heightMm: 0.1 })) })).toHaveLength(12);
+  });
+
+  it('adds flakes to sparkle filaments only, and keeps the colours of a mixed spool', () => {
+    const m = new THREE.MeshPhysicalMaterial();
+    decorateSpool(m, new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1)), { kind: 'gradient', hex: ['#ff0000', '#0000ff'] });
+    decoratePhoto(m, 'sparkle', undefined, 0);
+    const { fragmentShader } = shaderOf(m);
+    expect(fragmentShader).toContain('spoolColours[0]');
+    for (const part of ['vec4 photoFlake =', 'roughnessFactor = mix', 'photoFlake.xyz']) expect(fragmentShader).toContain(part);
+    const plain = new THREE.MeshPhysicalMaterial(), key = plain.customProgramCacheKey();
+    decoratePhoto(plain, 'basic', undefined, 0);
+    expect(plain.customProgramCacheKey()).toBe(key);
+    expect(m.customProgramCacheKey()).not.toBe(key);
   });
 });

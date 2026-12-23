@@ -3,6 +3,7 @@ import { FolderOpen } from 'lucide-react';
 import * as A from '../state/actions';
 import { openPage } from '../state/pages';
 import { KeptModels, OpenModel, useModelDrop } from '../split/OpenModel';
+import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
 import { DesignPictureView, useDesigns } from './MyDesigns';
 import { useOpenProject } from './Welcome';
@@ -18,7 +19,7 @@ export function SplitStart() {
       <div className="welcome-in split-start">
         <header>
           <h1 id="split-title">What would you like to cut?</h1>
-          <p>Open a 3D model, choose where to cut, and save the parts for printing.</p>
+          <p>Open a 3D model, choose where to cut, and save the parts for printing. <LearnButton /></p>
         </header>
         <OpenModel />
         <KeptModels />

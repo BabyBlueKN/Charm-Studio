@@ -34,7 +34,8 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
+import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
+import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
@@ -50,6 +51,7 @@ import type {
   CutterNode,
   GroupNode,
   HandleNode,
+  ImportedNode,
   LockPartNode,
   StampNode,
   GroupOp,
@@ -431,6 +433,33 @@ export const commands = {
       d.rootIds.push(node.id);
     });
     return node.id;
+  },
+
+  /** Add the solids of an opened STEP file, all in one undo step. Returns their ids in the file's order. */
+  addImported(store: DocumentStore, parts: readonly ImportedPart[], label = 'Open 3D file'): NodeId[] {
+    if (!parts.length) throw new Error('There is no solid part in this file.');
+    const p = store.project, used = new Set(Object.values(p.nodes).map((n) => n.name));
+    const count = Object.keys(p.nodes).length;
+    const nodes = parts.map((part, i): ImportedNode => {
+      const base = part.name.trim().slice(0, 120) || 'Part';
+      let name = base;
+      for (let k = 2; used.has(name); k++) name = `${base} ${k}`;
+      used.add(name);
+      const node: ImportedNode = {
+        id: newId(), kind: 'imported', name, parentId: null, transform: { position: fixVec(part.position), rotation: [0, 0, 0], mirror: [false, false, false] },
+        visible: true, locked: false, role: 'solid', color: PALETTE[(count + i) % PALETTE.length]!, shape: part.shape, scale: 1, source: { ...part.source },
+      };
+      const err = validateImported(node);
+      if (err) throw new Error(err);
+      return node;
+    });
+    store.transact(label, (d) => {
+      for (const n of nodes) {
+        d.nodes[n.id] = n;
+        d.rootIds.push(n.id);
+      }
+    });
+    return nodes.map((n) => n.id);
   },
 
   /**
@@ -958,6 +987,20 @@ export const commands = {
           if (regions !== n.regions) dn.regions = regions;
           dn.height = height;
         }
+      });
+      return;
+    }
+    if (n?.kind === 'imported') {
+      assertEditable(store.project, [id]);
+      const [x, y, z] = factors.map((v) => Math.abs(v)) as Vec3;
+      // One factor for all directions: stretched, a round hole would no longer be an exact circle.
+      if (Math.abs(x - y) > 1e-9 * x || Math.abs(x - z) > 1e-9 * x) throw new Error('This part keeps its proportions: width, depth and height change together.');
+      const scale = cleanNumber(n.scale * x, 12);
+      if (!(scale >= IMPORT_SCALE.min && scale <= IMPORT_SCALE.max)) throw new Error('This size is too far from the size in the file.');
+      if (scale === n.scale) return;
+      store.transact(`Resize ${n.name}`, (d) => {
+        const dn = d.nodes[id];
+        if (dn?.kind === 'imported') dn.scale = scale;
       });
       return;
     }

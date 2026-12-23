@@ -12,6 +12,7 @@ import {
   actionOf, alsoUsedBy, chordLabel, chordOf, conflictOf, CONTEXT_LABELS, GESTURES, keysFor, refuseChord, SHORTCUTS,
   type ActionId, type KeyOverrides, type ShortcutAction,
 } from '../state/shortcutRegistry';
+import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
 import { dialogFocus, trapTab } from './dialogFocus';
 
@@ -47,6 +48,7 @@ function Guide() {
           <h2 id="help-title">Help</h2>
           <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={close}><X size={18} /></button>
         </div>
+        <LearnButton />
         <h3 className="panel-title">From idea to cookie</h3>
         <ol className="help-steps">{STEPS.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ol>
         <div className="help-columns">
@@ -228,6 +230,7 @@ function Panel() {
         {!query.trim() && (
           <section aria-label="Good to know">
             <h3 className="panel-title">Good to know</h3>
+            <LearnButton />
             <p className="hint">
               All dimensions are millimetres. Geometry is computed with an exact solid-modelling kernel (OpenCascade); the
               measured sizes in the inspector come from that exact geometry, not from the display mesh. Groups combine their

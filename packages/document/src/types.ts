@@ -176,7 +176,18 @@ export interface MeshNode extends NodeBase {
   paint?: { of: string; colours: { hex: string; filamentId: string | null }[] };
 }
 
-export type SceneNode = MeshNode | PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;
+/** An exact solid opened from a STEP file (schema 26). It is edited like our own shapes; the file is not needed again. */
+export interface ImportedNode extends NodeBase {
+  kind: 'imported';
+  /** The solid in millimetres with its origin in the middle of its base: OpenCascade's binary B-rep, deflated, as base64. */
+  shape: string;
+  /** Size compared with the file; 1 is the size in the file. All directions alike, so round stays round and exact. */
+  scale: number;
+  /** `unit`: what the file was drawn in, in words; null when it did not say. */
+  source: { fileName: string; unit: string | null };
+}
+
+export type SceneNode = ImportedNode | MeshNode | PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

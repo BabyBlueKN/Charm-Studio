@@ -2,7 +2,7 @@ import { objectsChosen } from './workspace';
 import { closePages } from './pages';
 import { keyLabel } from './keyBindings';
 import { leaveModel } from '../split/model';
-import { planArrange, tellUnplaced } from '../printing/printing';
+import { layersFor, loadCatalog, planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
@@ -24,9 +24,11 @@ import {
   type PrimitiveKind,
   type Role,
   type Workplane,
+  createProject,
   defaultFeature,
   FEATURE_LABELS,
   type FeatureKind,
+  type ImportedPart,
 } from '@charm-studio/document';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
@@ -627,6 +629,18 @@ export function openShapes(p: Project): void {
   void fitWhenReady();
 }
 
+/** The parts of a STEP file, in a tab of their own. Opening them is one undo step. */
+export function openExactShapes(fileName: string, parts: readonly ImportedPart[]): void {
+  closePages();
+  leaveModel();
+  roomForDesign();
+  docStore.load(createProject(fileName.replace(/\.[^.]*$/, '').trim().slice(0, 200) || undefined));
+  openedDesign(null, false);
+  const ids = commands.addImported(docStore, parts);
+  useApp.setState({ selection: ids.length === 1 ? ids : [], fileName: null });
+  void fitWhenReady();
+}
+
 // Decoding and validating millions of packed coordinates must not block the editor.
 function readLargeProject(file: File): Promise<Project> {
   return new Promise((resolve, reject) => {
@@ -776,9 +790,9 @@ export function setRenderMode(mode: RenderMode): void {
 
 /** Make the photorealistic picture of the view as it is now, once the finest shapes are there. */
 export async function takePicture(): Promise<void> {
-  await kernel.whenIdle();
+  const [catalog] = await Promise.all([loadCatalog(), kernel.whenIdle()]);
   await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-  viewportRef.current?.takePicture();
+  viewportRef.current?.takePicture(layersFor(project(), useApp.getState().results, catalog));
 }
 
 /** Download the current view as a PNG (the photorealistic image when that mode is on). */
