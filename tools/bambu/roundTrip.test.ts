@@ -215,6 +215,56 @@ describe('what belongs to heights and plates', () => {
   });
 });
 
+describe('what is easy to miss', () => {
+  it('layer heights hold for all parts of an object, not for some of them', async () => {
+    const { project } = open('layers-follow'), dome = node(project, 'Dome');
+    project.printing.fromFile!.objects![dome.filePrint!.source!]!.parts = 2;
+    const saved = await save(project);
+    expect(saved.layers).toBe('');
+    expect(saved.said).toContain('the layer heights that follow the shape of “Dome”');
+  });
+  it('a copy painted in another way is an object of its own', async () => {
+    const { project } = open('together'), items = async () => (await save(project)).main.match(/<item objectid="\d+"/g)!;
+    expect(new Set(await items()).size).toBe(2);
+    const pairs = Object.values(project.nodes).filter((n) => n.name === 'Pair');
+    expect(pairs).toHaveLength(2);
+    delete pairs[1]!.filePrint!.marks!.seam;
+    expect(new Set(await items()).size).toBe(3);
+  });
+  it('the long name of a build plate in the catalogue is not written: Bambu Studio takes a Cool Plate for it', async () => {
+    const { project } = open('plate-types');
+    Object.values(project.printing.fromFile!.plates!)[1]!.bed = 'Smooth PEI Plate / High Temp Plate';
+    expect(values((await save(project)).model, 'bed_type')).toEqual([]);
+    project.printing.printer!.bedType = 'Smooth PEI Plate / High Temp Plate';
+    expect((await save(project)).cfg.curr_bed_type).toBe('High Temp Plate');
+  });
+  it('with another printer, code at a height stays behind and a pause goes along', async () => {
+    const { project } = open('code-at-height'), plate = Object.values(project.printing.fromFile!.plates!)[0]!;
+    plate.events!.push({ z: 5, kind: 'pause' });
+    project.printing.fromFile!.machine = 'Bambu Lab P1S 0.4 nozzle';
+    const saved = await save(project);
+    expect(saved.events).not.toContain('M117');
+    expect(saved.events).toContain('top_z="5" type="1"');
+  });
+  it('painting that a repair replaced is named', async () => {
+    const { project } = open('support-painted');
+    node(project, 'Asked').filePrint!.marksLost = true;
+    expect((await save(project)).said).toContain('some of the painting on “Asked”, which was repaired when it was opened');
+  });
+  it('flush amounts are numbers, or they are not written', async () => {
+    const { project } = open('flushing');
+    project.printing.fromFile!.flush!.matrix[1] = '1;evil';
+    expect((await save(project)).cfg.flush_volumes_matrix).toBeUndefined();
+  });
+  it('an order that names a filament that is gone is left out and named', async () => {
+    const { project } = open('first-layer-order'), store = new DocumentStore(project);
+    commands.removeFilament(store, project.printing.filaments[1]!.id);
+    const saved = await save(store.project);
+    expect(values(saved.model, 'first_layer_print_sequence')).toEqual([]);
+    expect(saved.said).toContain('the order of the filaments on Plate 1, because one of them is gone');
+  });
+});
+
 describe('the project file', () => {
   it('holds all of it, and refuses values that are no such thing', () => {
     for (const c of CASES) { const p = open(c.name).project; expect(parseProject(serializeProject(p))).toEqual(p); }

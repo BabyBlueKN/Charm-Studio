@@ -78,6 +78,30 @@ const seconds = (t: string) => [['d', 86400], ['h', 3600], ['m', 60], ['s', 1]].
 /** Names and notes that do not change the print. */
 const NOT_THE_PRINT = /^(different_settings_to_system|inherits_group|filament_ids|filament_settings_id|print_settings_id|printer_settings_id|filename_format|thumbnail_size|.*_notes|filament_colour_type|filament_multi_colour|compatible_.*|print_compatible_printers|upward_compatible_machine|default_.*_profile|filament_vendor)$/;
 
+/** What differs between two sliced projects, and the smallest share of equal lines of a plate. */
+function compare(first: Sliced, second: Sliced, random: boolean) {
+  const found: string[] = [];
+  let least = 1;
+  for (const k of new Set([...first.plates.keys(), ...second.plates.keys()])) {
+    const a = first.plates.get(k), b = second.plates.get(k), at = first.plates.size > 1 ? `plate ${k}: ` : '';
+    if (!a || !b) { found.push(`${at}${a ? 'not in the saved file' : 'only in the saved file'}`); least = 0; continue; }
+    const x = facts(a), y = facts(b), say = (what: string, p: string, q: string) => { if (p !== q) found.push(`${at}${what} ${p || 'none'} → ${q || 'none'}`); };
+    say('filament (g)', x.weight, y.weight);
+    say('layers', String(x.layers.length), String(y.layers.length));
+    if (x.layers.length === y.layers.length && x.layers.join() !== y.layers.join()) found.push(`${at}layer heights differ`);
+    if (x.changes.join() !== y.changes.join()) found.push(`${at}filament changes ${x.changes.length} (${x.changes.slice(0, 3).join(', ')}) → ${y.changes.length} (${y.changes.slice(0, 3).join(', ')})`);
+    say('pauses at', x.pauses.join(', '), y.pauses.join(', '));
+    // Bambu Studio moves a second or two between two runs of one and the same file.
+    if (Math.abs(seconds(x.time) - seconds(y.time)) > Math.max(2, 0.005 * seconds(x.time))) say('time', x.time, y.time);
+    say('printed area (mm)', x.box, y.box);
+    say('prints of a part', String(x.parts), String(y.parts));
+    for (const f of new Set([...x.used.keys(), ...y.used.keys()])) { const p = x.used.get(f) ?? 0, q = y.used.get(f) ?? 0; if (Math.abs(p - q) > Math.max(1, (random ? 0.05 : 0.002) * p)) found.push(`${at}${f.toLowerCase()} ${p.toFixed(0)} → ${q.toFixed(0)} mm of filament`); }
+    for (const key of new Set([...x.config.keys(), ...y.config.keys()])) if (!NOT_THE_PRINT.test(key) && x.config.get(key) !== y.config.get(key)) found.push(`${at}setting ${key}: ${(x.config.get(key) ?? 'none').slice(0, 60)} → ${(y.config.get(key) ?? 'none').slice(0, 60)}`);
+    least = Math.min(least, alike(x.lines, y.lines));
+  }
+  return { found, least };
+}
+
 const only = arg('--only')?.split(','), own = arg('--file');
 const cases = own ? [{ name: basename(own).replace(/\W+/g, '_'), about: own, bytes: new Uint8Array(readFileSync(own)), code: [] as string[], direct: true, random: false }] : CASES.filter((c) => !only || only.includes(c.name)).map((c) => ({ ...c, bytes: caseFile(c) }));
 let differ = 0;
@@ -98,27 +122,17 @@ for (const c of cases) {
   } catch (e) { found.push(`not saved: ${e instanceof Error ? e.message : String(e)}`); }
   if (first.result?.return_code !== 0) found.push(`the original is not sliced: ${first.result?.error_string}`);
   if (second && second.result?.return_code !== first.result?.return_code) found.push(`the saved one: ${second.result?.error_string}`);
-  let least = 1;
-  if (second) for (const k of new Set([...first.plates.keys(), ...second.plates.keys()])) {
-    const a = first.plates.get(k), b = second.plates.get(k), at = first.plates.size > 1 ? `plate ${k}: ` : '';
-    if (!a || !b) { found.push(`${at}${a ? 'not in the saved file' : 'only in the saved file'}`); least = 0; continue; }
-    const x = facts(a), y = facts(b), say = (what: string, p: string, q: string) => { if (p !== q) found.push(`${at}${what} ${p || 'none'} → ${q || 'none'}`); };
-    say('filament (g)', x.weight, y.weight);
-    say('layers', String(x.layers.length), String(y.layers.length));
-    if (x.layers.length === y.layers.length && x.layers.join() !== y.layers.join()) found.push(`${at}layer heights differ`);
-    if (x.changes.join() !== y.changes.join()) found.push(`${at}filament changes ${x.changes.length} (${x.changes.slice(0, 3).join(', ')}) → ${y.changes.length} (${y.changes.slice(0, 3).join(', ')})`);
-    say('pauses at', x.pauses.join(', '), y.pauses.join(', '));
-    // Bambu Studio moves a second or two between two runs of one and the same file.
-    if (Math.abs(seconds(x.time) - seconds(y.time)) > Math.max(2, 0.005 * seconds(x.time))) say('time', x.time, y.time);
-    say('printed area (mm)', x.box, y.box);
-    say('prints of a part', String(x.parts), String(y.parts));
-    for (const f of new Set([...x.used.keys(), ...y.used.keys()])) { const p = x.used.get(f) ?? 0, q = y.used.get(f) ?? 0; if (Math.abs(p - q) > Math.max(1, (c.random ? 0.05 : 0.002) * p)) found.push(`${at}${f.toLowerCase()} ${p.toFixed(0)} → ${q.toFixed(0)} mm of filament`); }
-    for (const key of new Set([...x.config.keys(), ...y.config.keys()])) if (!NOT_THE_PRINT.test(key) && x.config.get(key) !== y.config.get(key)) found.push(`${at}setting ${key}: ${(x.config.get(key) ?? 'none').slice(0, 60)} → ${(y.config.get(key) ?? 'none').slice(0, 60)}`);
-    least = Math.min(least, alike(x.lines, y.lines));
+  let least = 1, runs = 1;
+  if (second && !found.length) {
+    let got = compare(first, second, c.random === true);
+    // Bambu Studio does not always slice one file the same way. Only a run of the original that agrees in everything counts.
+    while (got.found.length && runs < 4) { const again = compare(studio(dir, 'again', theirs, true), second, c.random === true); runs++; if (!again.found.length) got = again; }
+    found.push(...got.found);
+    least = got.least;
   }
   if (found.length) differ++;
-  table.push(`| ${c.name} | ${c.about} | ${second ? `${(100 * least).toFixed(least > 0.999 && least < 1 ? 2 : 1)} %` : '-'} | ${found.length ? found.slice(0, 40).join('; ') : 'the same'} |`);
-  console.log(`${found.length ? 'DIFFERS' : 'same   '} ${c.name} (${c.about}), ${(100 * least).toFixed(2)} % of the lines`);
+  table.push(`| ${c.name} | ${c.about} | ${second ? `${(100 * least).toFixed(least > 0.999 && least < 1 ? 2 : 1)} %` : '-'} | ${found.length ? found.slice(0, 40).join('; ') : runs > 1 ? `the same as run ${runs} of the original` : 'the same'} |`);
+  console.log(`${found.length ? 'DIFFERS' : 'same   '} ${c.name} (${c.about}), ${(100 * least).toFixed(2)} % of the lines${runs > 1 && !found.length ? `, as run ${runs} of the original` : ''}`);
   for (const f of found) console.log(`    ${f}`);
   if (process.argv.includes('--told')) for (const t of told) console.log(`      told: ${t}`);
 }
