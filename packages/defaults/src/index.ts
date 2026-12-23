@@ -242,6 +242,12 @@ export const splitterDefaults = {
    */
   placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
   /**
+   * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
+   * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
+   * Chosen on two figures and on made-up ones, NOT TESTED in print.
+   */
+  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40 },
+  /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
    * lowest point of the seam, at least `leastFloorMm2`; the piece stands on that floor without support. The seam is followed in steps
@@ -331,6 +337,13 @@ export const splitterDefaults = {
    * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
    */
   inlayAstray: 0.05,
+  /**
+   * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
+   * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge
+   * at least `wallMm` of the foot stay, one printed line. The rim is two of them side by side: Bambu Studio leaves one of 0.2 mm out, and
+   * lays two lines over each other on one of 0.5 mm. NOT TESTED in print.
+   */
+  clawSeat: { rimMm: 0.8, floorMm: 0.4, wallMm: 0.42 },
   /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes

@@ -16,11 +16,10 @@
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
-import { concat, prepare, read, type Local } from './cut';
+import { concat, prepare, read, type Local, type Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut } from './gates';
 import type { ObjectCut } from './object';
-import { scoredAt, type Stand } from './oneBody';
 import { neighboursOf } from './regions';
 import { connect, triangleArea, volume } from './topology';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -69,6 +68,33 @@ export interface InlayCut extends ObjectCut {
   depthMm: number;
   share: number;
 }
+/** What a thing with a shape of its own is cut with (`along.shapes`): places are given as (across, across, out), out being the way it comes out. */
+export interface Shaping {
+  engine: Engine;
+  own: Own;
+  /** Has a section deleted in the end. */
+  keep: (section: CrossSection) => CrossSection;
+  /** The edge of what was chosen, in order; how far in and how far out its skin goes. */
+  edge: readonly Vec3[];
+  low: number;
+  top: number;
+  /** The body it is cut from, where it is. */
+  whole: Manifold;
+  /** Room beside the walls and behind the back, mm. */
+  gap: number;
+  end: number;
+  /** A section drawn from one height to another. */
+  block: (from: number, to: number, of: CrossSection) => Manifold;
+  /** All round a line: between one of its points and the next a hull of two sections, each given as (how far from there along `way`, how high). */
+  swept: (profile: (i: number) => [number, number][], way: readonly [number, number][], line: readonly Vec3[]) => Manifold | null;
+}
+/** One shape to try: what comes off, the room that its hole has beside it, how high its flat back lies, and how far its plug goes straight back, mm. */
+export interface Shape {
+  solid: Manifold;
+  rooms: () => (Manifold | null)[];
+  floor: number;
+  plugMm: number;
+}
 
 /** The wall of the slant passes this far outside the outline, so that nothing is left standing beside it, mm. */
 const OUT_MM = 0.05;
@@ -94,7 +120,7 @@ function upTo(section: [number, number][], top: number): [number, number][] {
 }
 
 /** The outline made smaller and rounder about its middle, point for point: a sum of waves round it, of which the finer ones fade. */
-function rounded(ring: readonly Vec3[], share: number, waves: number): [number, number][] {
+export function rounded(ring: readonly Vec3[], share: number, waves: number): [number, number][] {
   const n = ring.length, most = Math.min(8, Math.floor(n / 3)), out = ring.map((): [number, number] => [0, 0]);
   for (let k = -most; k <= most; k++) {
     let re = 0, im = 0;
@@ -142,9 +168,9 @@ function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Array): V
  * way, or stands out too far), when the body has no room behind it, or when a part would fail its checks: then nothing is cut.
  * `chosen`: 1 for each triangle of `mesh` that the plug is to have. `along`: the way it comes out, for a thing that stands out as a
  * claw does; without it, the way its skin faces, and it has to lie in the surface. With an outline as well, it is cut along that, as it
- * is seen along the way out, and not along its own edge (`cutInlayAlong`).
+ * is seen along the way out, and not along its own edge (`cutInlayAlong`). With `shapes` it is cut as one of these (`cutStanding`).
  */
-export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, along: { way: Vec3; outline?: Vec3[] } | null = null): InlayCut {
+export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null = null, along: { way: Vec3; outline?: Vec3[]; shapes?: (tools: Shaping) => Iterable<Shape> } | null = null): InlayCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), { positions: p, indices: x } = model;
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   // The way it faces, taken over all of it.
@@ -157,7 +183,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
     for (let k = 0; k < 3; k++) sum[k]! += n[k]! / 2;
     all += Math.hypot(...n) / 2;
   }
-  const facing = Math.hypot(...sum), way = along?.way, seen = !!along?.outline, raw = along?.outline ?? outlineOf(model, mine);
+  const facing = Math.hypot(...sum), way = along?.way, shapes = along?.shapes, seen = !!along?.outline || !!shapes, raw = along?.outline ?? outlineOf(model, mine);
   if ((!way && !(facing > 0.3 * all)) || !raw) throw new MeshError('bad-pick', 'What was chosen faces every way: it does not lie in the surface, so it cannot be cut straight back.');
   const w: Vec3 = way ?? [sum[0] / facing, sum[1] / facing, sum[2] / facing], e: Vec3 = Math.abs(w[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c: Vec3 = [w[1] * e[2] - w[2] * e[1], w[2] * e[0] - w[0] * e[2], w[0] * e[1] - w[1] * e[0]], lc = Math.hypot(...c);
   const u: Vec3 = [c[0] / lc, c[1] / lc, c[2] / lc], v: Vec3 = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]];
@@ -199,10 +225,10 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       // Never less room under the back than beside it.
       const gap = sizes.gapMm > 0 ? sizes.gapMm + CHORD_MM : 0, end = Math.max(sizes.endGapMm, sizes.gapMm, 0);
       // Pieces between one point of the outline and the next, each a hull of two sections given as (how far in from the outline, how high).
-      const swept = (profile: (i: number) => [number, number][], way: readonly [number, number][] = into): Manifold | null => {
-        const pieces: Manifold[] = [], at = (i: number): Vec3[] => profile(i).map(([by, h]) => world(ring[i]![0] + by * way[i]![0], ring[i]![1] + by * way[i]![1], h));
-        for (let i = 0; i < count; i++) {
-          const a = at(i), b = at((i + 1) % count);
+      const swept = (profile: (i: number) => [number, number][], way: readonly [number, number][] = into, line: readonly Vec3[] = ring): Manifold | null => {
+        const pieces: Manifold[] = [], at = (i: number): Vec3[] => profile(i).map(([by, h]) => world(line[i]![0] + by * way[i]![0], line[i]![1] + by * way[i]![1], h));
+        for (let i = 0; i < line.length; i++) {
+          const a = at(i), b = at((i + 1) % line.length);
           if (!a.length || !b.length) continue;
           try {
             const piece = own(engine.Manifold.hull([...a, ...b]));
@@ -238,7 +264,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         }
         const piece = taken[0]!;
         // Along another way than it faces, nothing else of the body may lie in the shape: it would lie in front of the flat back, in the way.
-        if (seen && taken.slice(1).some((q) => real(q.solid))) {
+        const matters = (m: Manifold): boolean => real(m) && (!shapes || m.volume() > CRUMB_MM3);
+        if (seen && taken.slice(1).some((q) => matters(q.solid))) {
           last = new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
           return null;
         }
@@ -248,7 +275,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         if (!rest.length) return null;
         // Where a wall runs along the skin it shaves a film off the body: that is checked with the rest and then left out. Anything
         // more than a film that would come loose is a fault.
-        if (seen && rest.slice(1).some((q) => real(q.solid))) {
+        if (seen && rest.slice(1).some((q) => matters(q.solid))) {
           last = new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
           return null;
         }
@@ -281,6 +308,14 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
         };
       };
+      if (shapes) {
+        const keep = (s: CrossSection): CrossSection => { sections.push(s); return s; };
+        for (const { solid, rooms, floor, plugMm } of shapes({ engine, own, keep, edge: flat, low, top, whole, gap, end, block, swept })) {
+          const cut = settle(solid, rooms, floor, { depthMm: low - floor, plugMm });
+          if (cut) return cut;
+        }
+        throw last;
+      }
       // The way in as the outline runs over a longer stretch: one small tooth in it, as eyes of real models have, does not turn it round.
       const wide = Math.max(1, Math.round(KINK_MM / sizes.stepMm)), inward = ring.map((_, i): [number, number] => {
         const a = ring[(i + count - wide) % count]!, b = ring[(i + wide) % count]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
@@ -338,15 +373,4 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       for (const s of sections) s.delete();
     }
   });
-}
-
-/**
- * Cuts off a thing that stands on the ground in front of a sole, a claw of a foot (owner, 2026-12-22), as `cutInlay` does: level, the way
- * `stand` says, and only what is above its height, where the model is first given a straight edge. The foot keeps the rest as a shelf
- * under it. A narrower plug finds room in a small toe where its whole width does not. It prints standing on its flat back, its tip up.
- */
-export function cutStanding(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes, plug: PlugSizes | null, stand: Stand): InlayCut {
-  const model = connect({ positions: mesh.positions, indices: mesh.indices }), { mesh: scored, from } = scoredAt(model, stand.at), { positions: p, indices: x } = scored;
-  const above = Uint8Array.from(from, (t, k) => (chosen[model.source[t]!] && p[3 * x[3 * k]! + 2]! + p[3 * x[3 * k + 1]! + 2]! + p[3 * x[3 * k + 2]! + 2]! > 3 * stand.at ? 1 : 0));
-  return cutInlay(engine, { ...scored, source: Int32Array.from(from, (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!)) }, above, sizes, plug, { way: stand.way });
 }
