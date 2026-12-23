@@ -319,6 +319,11 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .sketch-canvas .sk-axis { stroke: var(--art-outline); stroke-width: 1px; }
 .sketch-canvas .sk-revolve-axis { stroke: var(--guide); stroke-width: 1.5px; stroke-dasharray: 6 4; }
 .sketch-canvas .sk-fill { fill: var(--accent); fill-opacity: 0.12; stroke: none; }
+.sketch-canvas .sk-pressed { fill: var(--sk-pressed); fill-opacity: 0.55; stroke: none; }
+.sketch-canvas .sk-pressed-line { fill: none; stroke: var(--sk-pressed); stroke-opacity: 0.55; stroke-width: 7px; stroke-linecap: round; stroke-linejoin: round; }
+.sketch-canvas, .sk-legend { --sk-pressed: var(--cookie-line); }
+.sk-legend { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
+.sk-legend > i.key-press { flex: none; background: var(--sk-pressed); width: 14px; height: 14px; border-radius: 3px; }
 .sketch-canvas .sk-ent { fill: none; stroke: var(--text); stroke-width: 2px; }
 .sketch-canvas .sk-ent.construction { stroke: var(--text-3); stroke-dasharray: 5 4; }
 .sketch-canvas .sk-ent.sel { stroke: var(--accent); stroke-width: 3px; }
@@ -338,6 +343,16 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .app .sk-size-field input:focus-visible { outline: none; border: none; box-shadow: none; }
 .sk-size-field.typed { color: var(--accent); font-weight: 600; }
 .sk-size-field.live { pointer-events: none; }
+.sk-size-field.round { width: 136px; }
+.sketch-canvas .sk-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 2.5px; pointer-events: none; }
+.sketch-canvas .sk-pt.sharp:not(.sel) { fill: none; stroke: var(--text-2); stroke-dasharray: 2 2; }
+.sketch-canvas.over-handle { cursor: grab; }
+.alert-soft { background: var(--panel-2); color: var(--text); }
+.sketch-stage > .ready-panel { position: absolute; left: var(--sp-2); top: var(--sp-2); z-index: 2; width: min(408px, calc(100% - 2 * var(--sp-2))); max-height: calc(100% - 2 * var(--sp-2)); overflow: auto; padding: var(--sp-2); border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); }
+.sketch-stage > .ready-panel > .shape-grid { grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); }
+.sketch-stage > .ready-panel .shape-item svg { width: 44px; height: 44px; }
+.sketch-stage > .ready-panel .shape-item svg > path { fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 1.5; stroke-linejoin: round; }
+.sketch-stage > .ready-panel .shape-item { font-size: var(--fs-sm); }
 .sk-message { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0; }
 .sk-message .btn { flex: none; }
 .sketch-canvas .sk-pt { fill: var(--panel); stroke: var(--text); stroke-width: 1.5px; }
@@ -355,8 +370,8 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .draw-page > .modal-head > .draw-back { padding-left: 6px; }
 .draw-zoom { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .draw-body { position: relative; flex: 1 1 0; display: grid; grid-template-columns: auto minmax(0, 1fr) 280px; min-height: 0; margin: 0 calc(-1 * var(--sp-4)); overflow: hidden; }
-.draw-tools { display: flex; flex-direction: column; gap: 4px; width: 116px; padding: var(--sp-2); overflow: visible; border-right: 1px solid var(--border); }
-.draw-tools > .btn, .draw-tools .snap-menu > .btn { justify-content: flex-start; width: 100%; min-height: 36px; padding: 0 10px; border-color: transparent; background: transparent; }
+.draw-tools { display: flex; flex-direction: column; gap: 4px; width: max-content; min-width: 128px; padding: var(--sp-2); overflow: visible; border-right: 1px solid var(--border); }
+.draw-tools > .btn, .draw-tools .snap-menu > .btn { white-space: nowrap; justify-content: flex-start; width: 100%; min-height: 36px; padding: 0 10px; border-color: transparent; background: transparent; }
 .draw-tools > .btn:hover:not(:disabled), .draw-tools .snap-menu > .btn:hover { background: var(--hover); }
 .draw-tools > .btn.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); }
 .draw-line { flex: none; height: 1px; margin: 4px 0; background: var(--border); }
@@ -379,7 +394,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .shape-row small { margin-left: auto; color: var(--text-2); font-size: var(--fs-sm); }
 .shape-row:hover, .shape-row:focus-visible { background: var(--hover); }
 .shape-row[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-2); }
-.shape-row:not(.closed), .shape-row:not(.closed) > svg { color: var(--warn-text); }
+.shape-row.look, .shape-row.look > svg { color: var(--warn-text); }
 .sketch-canvas .sk-lit { fill: var(--accent); fill-opacity: 0.22; stroke: none; }
 .sketch-canvas.over-shape { cursor: move; }
 .sketch-canvas.can-slide { cursor: grab; }

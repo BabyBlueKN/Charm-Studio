@@ -5,28 +5,41 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Circle, Minus, MousePointer2, PanelRight, Plus, Slash, Spline, Square, Trash2 } from 'lucide-react';
-import { featureDefaults, workspaceDefaults } from '@charm-studio/defaults';
+import { Circle, Heart, Minus, MousePointer2, PanelRight, Plus, Slash, Spline, Square, Trash2 } from 'lucide-react';
+import { featureDefaults, studioDefaults, workspaceDefaults } from '@charm-studio/defaults';
 import {
   addConstraint,
   addEntity,
+  addReadyShape,
   addRectangle,
   changeSize,
   closeShapes,
+  cornerAt,
+  cornerOfArc,
   DIMENSION_KINDS,
+  distanceToEntity,
   drawnShapes,
+  entitySize,
   isRound,
   letGo,
   measure,
+  middleOf,
   openLines,
   pointAt,
+  pointsWith,
   removeItems,
   resizeShape,
+  roundCorner,
+  roundedCorners,
+  roundingPoints,
   sampleSegment,
+  setCorner,
   setEntitySize,
   shapeAt,
+  sharpEnds,
   sketchExtent,
   sketchProfile,
+  solveDrawing,
   solveSketch,
   wholeShape,
   writtenSize,
@@ -44,25 +57,28 @@ import { NumberField } from '../ui/NumberField';
 import { toShown, toStored, useLengths } from '../state/units';
 import { evaluateExpression } from '../ui/expr';
 import { snapSketchPoint } from '../state/sketchSnap';
-import { NO_GUIDES, NOTHING_HELD, type SnapGuides } from '../state/snapping';
+import { gridPoint, gridValue, NO_GUIDES, NOTHING_HELD, type SnapGuides } from '../state/snapping';
 import { useWorkspace } from '../state/workspace';
 import { SnapSettings } from '../ui/SnapSettings';
 import { NOTHING_PENDING, type Pending } from './drawingHistory';
+import { cookieOutline, cookieShapes, describeCookie } from './cookieOutline';
+import { ReadyShapes, roomFor } from './ReadyShapes';
 import { ShapeSize, SizeField, SizeLabels, besideLine, sizeItems, type Stage } from './SizeOnLine';
 import { ShapeList } from './ShapeList';
 import { ownUndo } from './ready';
 import { clashText, describeSketch, freedomWords, RULE_WORDS } from './words';
 
-type Tool = 'select' | 'line' | 'rect' | 'circle' | 'arc';
+type Tool = 'select' | 'line' | 'rect' | 'circle' | 'arc' | 'ready';
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
 type NewConstraint = DistributiveOmit<Constraint, 'id'>;
 
 const TOOLS: Array<{ id: Tool; label: string; icon: typeof Slash; hint: string }> = [
-  { id: 'select', label: 'Change', icon: MousePointer2, hint: 'Click a line or a circle and type its size. Drag a point, a line or a whole shape to move it. Hold Shift to choose more.' },
+  { id: 'select', label: 'Change', icon: MousePointer2, hint: 'Click a line or a corner and type its size. Pull the dot in the middle of a line to bend it. Drag anything else to move it.' },
   { id: 'line', label: 'Line', icon: Slash, hint: 'Click to put down corners, or type a length and press Enter. Escape ends the line.' },
   { id: 'rect', label: 'Box', icon: Square, hint: 'Click one corner, then the opposite one.' },
   { id: 'circle', label: 'Circle', icon: Circle, hint: 'Click the middle, then a point on the edge.' },
   { id: 'arc', label: 'Curve', icon: Spline, hint: 'Click the middle of the circle the curve belongs to, then where the curve starts, then where it ends. It turns to the left.' },
+  { id: 'ready', label: 'Ready-made', icon: Heart, hint: 'Choose a shape. It is put down as lines and curves that you can change.' },
 ];
 
 /** Whether More was left open, for the next drawing of this visit. */
@@ -86,11 +102,11 @@ export interface SketchCanvasProps {
   /** Where Wide and High go; without it they are not offered. */
   panel?: HTMLElement | null;
   /** The whole window (`DrawPage`) instead of a part of a window: what goes above, beside and below the drawing. */
-  page?: { head: React.ReactNode; side: React.ReactNode; foot: React.ReactNode; error: string | null; /** Wide and High; a cookie gets its size on the next page. */ sizes: boolean };
+  page?: { /** The drawing becomes a cookie: what is inside its edge is pressed. */ cookie: boolean; head: React.ReactNode; side: React.ReactNode; foot: React.ReactNode; error: string | null; /** Wide and High; a cookie gets its size on the next page. */ sizes: boolean };
 }
 
 /** What went wrong, and the way out of it. */
-interface Message { text: string; go?: { label: string; size: string; run: () => void } }
+interface Message { text: string; /** It worked, but there is something to know. */ soft?: boolean; go?: { label: string; size: string; run: () => void } }
 /** Largest size that can be typed, mm. */
 const MAX_MM = 10000;
 
@@ -98,6 +114,10 @@ const MAX_MM = 10000;
 interface Drag {
   point: string;
   base: SketchData;
+  /** A line that is bent. */
+  bend?: string;
+  /** A corner that is rounded, by pulling from `from` (mm along `inward`). */
+  round?: { point: string; r: number; from: number; inward: readonly [number, number]; reach: number; most: number };
   move?: { ids: string[]; whole: boolean; from: [number, number]; /** From the pointer to the point. */ off: [number, number]; /** The rest of the drawing, to line up with. */ rest: SketchData };
 }
 
@@ -111,7 +131,7 @@ const solvedSketches = new WeakMap<SketchData, SolveResult>();
  * an earlier gesture are ignored, and no new drag starts while one is finishing. If the final
  * position cannot be solved, the gesture's last good preview is committed.
  */
-function useDragSolver(onPreview: (s: SketchData) => void, onFinal: (s: SketchData | null) => void) {
+function useDragSolver(onPreview: (s: SketchData) => void, onFinal: (s: SketchData | null, lost?: ConstraintKind[]) => void) {
   const st = useRef({
     worker: null as Worker | null,
     busy: false,
@@ -126,10 +146,10 @@ function useDragSolver(onPreview: (s: SketchData) => void, onFinal: (s: SketchDa
   const cb = useRef({ onPreview, onFinal });
   cb.current = { onPreview, onFinal };
   useEffect(() => () => st.worker?.terminate(), [st]);
-  const settle = (sk: SketchData | null) => {
+  const settle = (sk: SketchData | null, lost?: ConstraintKind[]) => {
     st.finishing = false;
     st.final = null;
-    cb.current.onFinal(sk ?? st.lastGood);
+    cb.current.onFinal(sk ?? st.lastGood, lost);
   };
   const pump = () => {
     const w = st.worker;
@@ -152,7 +172,7 @@ function useDragSolver(onPreview: (s: SketchData) => void, onFinal: (s: SketchDa
       if (r.gesture === st.gesture) {
         if (r.final) {
           if (r.sketch && r.result) solvedSketches.set(r.sketch, { ...r.result, sketch: r.sketch });
-          settle(r.sketch);
+          settle(r.sketch, r.lost);
         } else if (r.sketch) {
           st.lastGood = r.sketch;
           cb.current.onPreview(r.sketch);
@@ -244,6 +264,9 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   const [over, setOver] = useState<string | null>(null);
   /** The pointer is in a shape that can be dragged. */
   const [inside, setInside] = useState(false);
+  /** The pointer is on a handle that bends or rounds. */
+  const [pull, setPull] = useState(false);
+  const onKnob = useRef(false);
   const [sideOpen, setSideOpen] = useState(false);
   /** The last place the pointer gave, for a length typed in its direction. */
   const aim = useRef<[number, number] | null>(null);
@@ -275,25 +298,49 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   // Full analysis (status, failing and redundant constraints) for the committed sketch only: a
   // drag's live preview is already solved, in the worker (review 2026-12-11).
   const solved = useMemo(() => solvedSketches.get(value) ?? solveSketch(value), [value]);
-  const shapes = useMemo(() => drawnShapes(value), [value]);
+  const plainShapes = useMemo(() => drawnShapes(value), [value]);
+  const isCookie = !!page?.cookie;
+  /** The drawing as a cookie, on the page that makes one. It follows a drag. */
+  const cookie = useMemo(() => {
+    if (!isCookie) return null;
+    const o = live ? cookieOutline(live, { status: 'ok', sketch: live }) : cookieOutline(value, solved, plainShapes);
+    return { o, parts: 'problem' in o ? null : cookieShapes(value, plainShapes) };
+  }, [isCookie, live, value, solved, plainShapes]);
+  const shapes = cookie?.parts?.shapes ?? plainShapes;
   /** The shape whose row is pointed at. */
   const [lit, setLit] = useState<DrawnShape | null>(null);
-  const status = drag ? { text: 'Moving…', tone: 'none' as const, open: false } : describeSketch(value, solved, axis === 'path');
+  const status = drag ? { text: 'Moving…', tone: 'none' as const, open: false } : cookie ? describeCookie(value, solved, cookie.o) : describeSketch(value, solved, axis === 'path');
   const closing = useMemo(() => (status.open ? closeShapes(value) : null), [status.open, value]);
   const loose = useMemo(() => new Set(status.open ? openLines(value).flatMap((o) => o.ends.map((p) => p.id)) : []), [status.open, value]);
-  const [more, setMore] = useState(() => moreOpen || value.constraints.some((c) => DIMENSION_KINDS.has(c.kind)));
-  const preview = useDragSolver(setLive, (final) => {
-    if (final) change(final);
+  const [more, setMore] = useState(() => moreOpen || value.constraints.some((c) => DIMENSION_KINDS.has(c.kind) && !ofCurve(value, c)));
+  const preview = useDragSolver(setLive, (final, lost) => {
+    if (final) {
+      change(final);
+      if (lost?.length) told.current = `A curve cannot keep “${RULE_WORDS[lost[0]!]}”, so that rule was taken away. Undo brings it back.`;
+    } else if (dragRef.current?.bend) setMessage('This line cannot bend: a size or a rule holds it. The rules are under More.');
     else if (dragRef.current?.move) setMessage('This is pinned, or tied to something that is. The rules are under More.');
     setLive(null);
     setDrag(null);
   });
+  /** Said once the drawing has changed; a change takes other messages away. */
+  const told = useRef<string | null>(null);
   const P = useMemo(() => new Map(s.points.map((p) => [p.id, p])), [s]);
+  const rounded = useMemo(() => roundedCorners(s), [s]);
+  /** Points nobody put there: where a rounding begins and ends, and the middles of curves, unless theirs is chosen. */
+  const hidden = useMemo(() => {
+    const out = roundingPoints(rounded), ends = new Set(s.entities.flatMap((e) => (e.kind === 'circle' ? [e.c] : [e.a, e.b])));
+    for (const e of s.entities) if (e.kind === 'arc' && !ends.has(e.c) && !(selected.length === 1 && [e.id, e.c].includes(selected[0]!)) && !drawing.at.includes(e.c)) out.add(e.c);
+    for (const c of rounded) out.add(c.centre);
+    return out;
+  }, [s, rounded, selected, drawing]);
+  /** What a point can snap to. */
+  const seen = useMemo<SketchData>(() => ({ ...value, points: value.points.filter((p) => !hidden.has(p.id)) }), [value, hidden]);
 
   // Undo can take away what was chosen; a message is about the drawing it was said of.
   useEffect(() => {
     setSelected((cur) => cur.filter((id) => [value.points, value.entities, value.constraints].some((l) => l.some((x) => x.id === id))));
-    setProblem(null);
+    setProblem(told.current === null ? null : { text: told.current, soft: true });
+    told.current = null;
     setDraft(null);
     setLit(null);
   }, [value]);
@@ -312,7 +359,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   /** Where the pointer puts a point, with the snapping of the 2D view (state/sketchSnap); Alt turns it off. */
   const snapped = (e: { clientX: number; clientY: number; altKey: boolean }): [number, number] => {
     const d = dragRef.current, m = toMm(e);
-    const { at, guides } = snapSketchPoint(d?.move?.rest ?? value, d?.point ?? null, d?.move ? [m[0] + d.move.off[0], m[1] + d.move.off[1]] : m, {
+    const { at, guides } = snapSketchPoint(d?.move?.rest ?? seen, d?.point ?? null, d?.move ? [m[0] + d.move.off[0], m[1] + d.move.off[1]] : m, {
       kinds: snapKinds, gridMm: snapEnabled ? snapMm : null, insetMm: 0, off: e.altKey, held: guidesRef.current.held ?? NOTHING_HELD,
       toleranceMm: workspaceDefaults.guideSnapPx / svgRef.current!.getScreenCTM()!.a,
     });
@@ -323,7 +370,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
 
   /** Commit a change: solve, refuse conflicts, keep the solved positions. */
   const commit = (next: SketchData, what = 'That change', at: string[] = []): boolean => {
-    const r = solveSketch(next);
+    const r = solveDrawing(next);
     if (r.status !== 'ok') {
       setMessage(r.status === 'invalid' ? `${what}: ${r.message}` : `${what}: this does not go with the sizes and rules already there. Nothing was changed.`);
       return false;
@@ -333,13 +380,17 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     return true;
   };
 
+  const keepInView = (sk: SketchData) => {
+    const e = sketchExtent(sk), w = area.w / 2 / stage.scale, h = area.h / 2 / stage.scale;
+    if (e && (e.min[0] < view.cx - w || e.max[0] > view.cx + w || e.min[1] < view.cy - h || e.max[1] > view.cy + h)) setView(fitView(sk));
+  };
+
   /** Give the drawing a size. One that does not fit changes nothing, and says what is in the way. */
   const give = (op: (s: SketchData) => Sized, asked: string, otherwise?: () => string | null) => {
     const take = (sk: SketchData) => {
       if (sk !== value && !commit(sk, 'That size')) return;
       setDraft(null);
-      const e = sketchExtent(sk), w = area.w / 2 / stage.scale, h = area.h / 2 / stage.scale;
-      if (e && (e.min[0] < view.cx - w || e.max[0] > view.cx + w || e.min[1] < view.cy - h || e.max[1] > view.cy + h)) setView(fitView(sk));
+      keepInView(sk);
     };
     const r = op(value);
     if (r.ok) {
@@ -348,6 +399,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     }
     setDraft(null);
     setRefused((n) => n + 1);
+    if (r.most !== undefined) return setMessage(r.most < 0.1 ? 'There is no room to round this corner.' : `This corner can be at most ${L.len(Math.floor(r.most * 10) / 10)} round. Nothing was changed.`);
     const c = value.constraints.find((k) => k.id === r.clash);
     const size = c && (c.kind === 'angle' ? `${writtenSize(c)}°` : L.len(writtenSize(c), 2));
     setProblem({
@@ -424,6 +476,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     let best: string | null = null;
     let bd = r;
     for (const p of s.points) {
+      if (hidden.has(p.id)) continue;
       const d = Math.hypot(p.x - m[0], p.y - m[1]);
       if (d <= bd) { bd = d; best = p.id; }
     }
@@ -449,6 +502,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
 
   const onClick = (e: React.MouseEvent) => {
     if (drag || dragRef.current) return;
+    if (tool === 'ready') return pick('select');
     if (slid.current) {
       slid.current = false;
       return;
@@ -456,6 +510,8 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     const raw = toMm(e);
     const m = snapped(e);
     if (tool === 'select') {
+      // Pressed without pulling: the corner stays chosen.
+      if (onKnob.current) return;
       const hit = hitTest(raw);
       if (!hit) return setSelected([...(shapeAt(shapes, raw) ?? [])]);
       if (!e.shiftKey && !P.has(hit)) return choose(hit);
@@ -553,13 +609,51 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       window.removeEventListener('blur', off);
     };
   }, []);
+  /** The handles are taken from this far, px. */
+  const HANDLE_PX = 9;
+  const isAt = (at: readonly [number, number] | null | undefined, m: [number, number], px = HANDLE_PX) => !!at && Math.hypot(at[0] - m[0], at[1] - m[1]) <= px * pxMm();
+  /** Pull a line in its middle to bend it; near the ends, and on a very short line, it is moved. */
+  const bendUnder = (id: string, m: [number, number]) => {
+    const e = s.entities.find((x) => x.id === id), mm = e && e.kind !== 'circle' && !cornerOfArc(s, id) ? Math.hypot(P.get(e.a)!.x - P.get(e.b)!.x, P.get(e.a)!.y - P.get(e.b)!.y) : 0;
+    return mm > 0 && isAt(middleOf(s, id), m, Math.min(HANDLE_PX, mm / pxMm() / 6));
+  };
+  const startDrag = (e: React.PointerEvent, d: Drag, ids: string[]) => {
+    const { pointerId } = e;
+    grip.current = () => {
+      svgRef.current!.setPointerCapture(pointerId);
+      preview.begin(value);
+      guidesRef.current = NO_GUIDES;
+      setGuides(NO_GUIDES);
+      setDrag(d);
+      setSelected(ids);
+      setDraft(null);
+      setOver(null);
+    };
+    pressed.current = { x: e.clientX, y: e.clientY };
+  };
+  /** Bend the line under the pointer. A curve with a typed size keeps its bend. */
+  const takeMiddle = (id: string, e: React.PointerEvent) => {
+    const size = value.entities.find((x) => x.id === id)?.kind === 'arc' ? entitySize(value, id)! : null;
+    if (!size?.typed) return startDrag(e, { point: '', base: value, bend: id }, [id]);
+    const typed = size.typed, text = L.len(size.mm, 2);
+    grip.current = () => {
+      setSelected([id]);
+      setProblem({ text: `You typed ${text} for this curve, so it cannot bend.`, go: { label: `Let go of ${text}`, size: typed, run: () => { commit(letGo(value, typed), 'That size'); toDrawing(); } } });
+    };
+    pressed.current = { x: e.clientX, y: e.clientY };
+  };
+  /** Round a corner by pulling, from its handle or from the rounding itself. */
+  const takeCorner = (c: NonNullable<ReturnType<typeof cornerAt>>, e: React.PointerEvent) => {
+    const m = toMm(e);
+    startDrag(e, { point: '', base: value, round: { ...c, from: (m[0] - c.at[0]) * c.inward[0] + (m[1] - c.at[1]) * c.inward[1] } }, [c.point]);
+  };
   /** Take hold of a line (`whole` off) or of a shape; the point of it nearest to the pointer is the one that snaps. */
   const take = (ids: string[], whole: boolean, e: React.PointerEvent) => {
     const { pointerId } = e, m = toMm(e), mine = new Set(ids);
     grip.current = () => {
-      const own = value.entities.filter((x) => mine.has(x.id)), held = new Set(own.flatMap((x) => (x.kind === 'line' ? [x.a, x.b] : x.kind === 'arc' ? [x.c, x.a, x.b] : [x.c])));
-      const p = value.points.filter((q) => held.has(q.id)).sort((a, b) => Math.hypot(a.x - m[0], a.y - m[1]) - Math.hypot(b.x - m[0], b.y - m[1]))[0]!;
-      const rest = { points: value.points.filter((q) => !held.has(q.id)), entities: value.entities.filter((x) => x.kind === 'line' && !held.has(x.a) && !held.has(x.b)), constraints: [] };
+      const own = value.entities.filter((x) => mine.has(x.id)), held = whole ? pointsWith(value, mine) : new Set(own.flatMap((x) => (x.kind === 'circle' ? [x.c] : Object.values(sharpEnds(x, rounded)))));
+      const p = value.points.filter((q) => held.has(q.id) && !hidden.has(q.id)).sort((a, b) => Math.hypot(a.x - m[0], a.y - m[1]) - Math.hypot(b.x - m[0], b.y - m[1]))[0]!;
+      const rest = { points: seen.points.filter((q) => !held.has(q.id)), entities: value.entities.filter((x) => x.kind === 'line' && !held.has(x.a) && !held.has(x.b)), constraints: [] };
       svgRef.current!.setPointerCapture(pointerId);
       preview.begin(value);
       guidesRef.current = NO_GUIDES;
@@ -570,10 +664,25 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     };
     pressed.current = { x: e.clientX, y: e.clientY };
   };
+  /** Where the drag is now. Bending and rounding keep to the grid only. */
+  const dragTo = (d: Drag, e: React.PointerEvent): DragTarget => {
+    const m = toMm(e), free = e.altKey || !snapEnabled;
+    if (d.bend) {
+      const [x, y] = free ? m : gridPoint(m, snapMm);
+      return { bend: d.bend, x, y, flat: e.altKey ? 0 : 5 * pxMm() };
+    }
+    if (d.round) {
+      const { point, r, from, inward, reach, most } = d.round, c = d.base.points.find((p) => p.id === point)!;
+      const pulled = (m[0] - c.x) * inward[0] + (m[1] - c.y) * inward[1] - from, to = Math.max(0, r + pulled / Math.max(reach, 0.15));
+      return { round: point, r: Math.min(most, free ? to : gridValue(to, Math.min(snapMm, 0.5))) };
+    }
+    return targetOf(d, snapped(e));
+  };
   const targetOf = (d: Drag, at: [number, number]): DragTarget => (d.move ? { ids: d.move.ids, whole: d.move.whole, dx: at[0] - d.move.from[0], dy: at[1] - d.move.from[1] } : { point: d.point, x: at[0], y: at[1] });
   const onPointerDown = (e: React.PointerEvent) => {
     grip.current = null;
     slid.current = false;
+    onKnob.current = false;
     if ((e.button || spaceRef.current) && !dragRef.current) {
       svgRef.current!.setPointerCapture(e.pointerId);
       slide.current = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy };
@@ -588,7 +697,14 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       return;
     }
     if (tool !== 'select' || e.button !== 0 || dragRef.current || preview.finishing) return;
-    const hit = hitTest(toMm(e));
+    // The field with the size can lie in the way of the pull.
+    svgRef.current!.setPointerCapture(e.pointerId);
+    const m = toMm(e), round = !e.shiftKey && corner && isAt(knob, m);
+    if (round) {
+      onKnob.current = true;
+      return takeCorner(corner, e);
+    }
+    const hit = hitTest(m);
     if (hit && P.has(hit)) {
       (e.target as Element).setPointerCapture?.(e.pointerId);
       preview.begin(value);
@@ -597,6 +713,9 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       setSelected([hit]);
       pressed.current = { x: e.clientX, y: e.clientY };
     } else if (!e.shiftKey) {
+      const rounding = hit && cornerOfArc(value, hit), at = rounding && cornerAt(value, rounding);
+      if (at) return takeCorner(at, e);
+      if (hit && bendUnder(hit, m)) return takeMiddle(hit, e);
       const ids = hit ? [hit] : [...(shapeAt(shapes, toMm(e)) ?? [])];
       if (ids.length) take(ids, !hit, e);
     }
@@ -611,19 +730,23 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       grip.current();
       grip.current = null;
     }
-    const g = snapped(e);
-    setHover(g);
-    aim.current = g;
+    const own = dragRef.current?.bend || dragRef.current?.round;
+    if (!own) {
+      const g = snapped(e);
+      setHover(g);
+      aim.current = g;
+    }
     if (!dragRef.current) {
       const line = e.altKey ? null : lineUnder(toMm(e));
       setOver(line);
+      setPull(tool === 'select' && (isAt(knob, toMm(e)) || (!!line && bendUnder(line, toMm(e)))));
       setInside(tool === 'select' && !line && !!shapeAt(shapes, toMm(e)));
     }
     const d = dragRef.current;
     if (!d) return;
     if (pressed.current && Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) < 3) return;
     pressed.current = null;
-    preview.move(targetOf(d, g));
+    preview.move(dragTo(d, e));
   };
   const onPointerUp = (e: React.PointerEvent) => {
     grip.current = null;
@@ -636,8 +759,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     if (!d || preview.finishing) return;
     if (pressed.current) return onPointerCancel();
     // The release position is solved in full in the worker and committed when it answers.
-    const g = snapped(e);
-    preview.end(targetOf(d, g));
+    preview.end(dragTo(d, e));
   };
   const onPointerCancel = () => {
     grip.current = null;
@@ -659,7 +781,19 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     zoom(f, m);
   };
   const items = useMemo(() => sizeItems(s), [s]);
-  const chosen = tool === 'select' && selected.length === 1 ? (items.find((i) => i.id === selected[0]) ?? null) : null;
+  /** The corner that is chosen, by its point or by its rounding. */
+  const corner = useMemo(() => (tool === 'select' && selected.length === 1 ? cornerAt(s, cornerOfArc(s, selected[0]!) ?? (s.points.some((p) => p.id === selected[0]) ? selected[0]! : '')) : null), [s, tool, selected]);
+  /** Where its handle is: in the middle of the rounding, or a little inside a sharp corner. */
+  const knob = ((): readonly [number, number] | null => {
+    if (!corner || corner.most < 0.1) return null;
+    const arc = rounded.find((c) => c.point === corner.point)?.arc, mm = 22 * pxMm();
+    return arc ? middleOf(s, arc) : [corner.at[0] + corner.inward[0] * mm, corner.at[1] + corner.inward[1] * mm];
+  })();
+  const chosen = corner ? { id: corner.point, mm: corner.r, typed: null, at: { x: corner.at[0], y: corner.at[1], nx: -corner.inward[0], ny: -corner.inward[1] } }
+    : tool === 'select' && selected.length === 1 ? (items.find((i) => i.id === selected[0]) ?? null) : null;
+  /** The line that shows the handle to bend it. */
+  const bends = tool === 'select' && !drag?.move && !drag?.round ? (drag?.bend ?? (selected.length === 1 && s.entities.some((e) => e.id === selected[0]) ? selected[0]! : over)) : null;
+  const bow = bends && !cornerOfArc(s, bends) ? middleOf(s, bends) : null;
   const from = tool === 'line' && pending.length ? P.get(pending[pending.length - 1]!) : undefined;
   const towards = from ? (hover ?? (draft !== null ? aim.current : null)) : null;
   /** The end of the line being drawn: at the pointer, or at the typed length towards it. */
@@ -679,10 +813,11 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     if (draft === null || !target) return;
     if (target.id === null) return putCorner(draft, towards);
     const { id, typed } = target;
+    if (corner && (!draft.trim() || evaluateExpression(draft, toShown(target.mm, L.unit)) === 0)) return give((sk) => setCorner(sk, id, 0), L.len(0));
     if (!draft.trim() && typed) return void commit(letGo(value, typed), 'That size');
     const mm = readLength(draft, target.mm);
     if (mm === null) setDraft(null);
-    else give((sk) => setEntitySize(sk, id, mm), L.len(mm));
+    else give((sk) => (corner ? setCorner(sk, id, mm) : setEntitySize(sk, id, mm)), L.len(mm));
   };
   const onSizeKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Tab') return;
@@ -715,7 +850,10 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   const [onChoose] = useState(() => (id: string) => chooseRef.current(id));
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape' && pending.length) {
+    if (e.key === 'Escape' && tool === 'ready') {
+      e.stopPropagation();
+      pick('select', true);
+    } else if (e.key === 'Escape' && pending.length) {
       e.stopPropagation();
       setPending([]);
     } else if (e.key === 'Escape' && selected.length && !(e.target instanceof HTMLInputElement)) {
@@ -731,9 +869,18 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     }
   };
   const deleteSelected = () => {
+    // The rounding of a corner goes, not the lines beside it.
+    if (corner?.r) return give((sk) => setCorner(sk, corner.point, 0), L.len(0));
     const cons = selected.filter((id) => value.constraints.some((c) => c.id === id));
     const items = selected.filter((id) => !cons.includes(id));
-    const next = removeItems({ ...value, constraints: value.constraints.filter((c) => !cons.includes(c.id)) }, items);
+    let base: SketchData = { ...value, constraints: value.constraints.filter((c) => !cons.includes(c.id)) };
+    // Without one of its lines there is no corner to round.
+    for (const c of roundedCorners(value)) {
+      const sharp = c.on.some((q) => items.includes(q)) && !c.on.every((q) => items.includes(q)) && roundCorner(base, c.point, 0);
+      if (sharp && sharp.ok) base = sharp.sketch;
+    }
+    const all = new Set(items);
+    const next = removeItems(base, [...items, ...roundedCorners(base).filter((c) => c.on.every((q) => all.has(q))).map((c) => c.arc)]);
     commit(next, 'Delete');
     setSelected([]);
   };
@@ -816,6 +963,17 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     // After a click the space bar slides the picture; with the keyboard the focus stays on the button.
     if (byMouse) toDrawing();
   };
+  /** Put down a ready-made shape, chosen, so it can be dragged to its place. */
+  const putReady = (id: string) => {
+    const { x, y, size } = roomFor(value, shapes, { x: view.cx, y: view.cy }, studioDefaults.stampFootprintMm, snapEnabled ? snapMm : 0.5);
+    const r = addReadyShape(value, id, x, y, size);
+    pick('select', true);
+    if (!r) return setMessage('This drawing is full. Delete something first.');
+    if (!commit(r.sketch, 'Ready-made shape')) return;
+    setSelected(r.ids);
+    if (value.entities.length) keepInView(r.sketch);
+    else setView(fitView(r.sketch));
+  };
   const tools = TOOLS.map((t) => (
     <button key={t.id} type="button" className={`btn ${tool === t.id ? 'on' : ''}`} aria-pressed={tool === t.id} title={t.hint} data-testid={`sk-tool-${t.id}`} onClick={(e) => pick(t.id, e.detail > 0)}>
       {page && <t.icon size={18} aria-hidden />}{t.label}
@@ -839,7 +997,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     <div className="sketch-stage">
     <svg
       ref={svgRef}
-      className={`sketch-canvas tool-${tool} ${over ? 'over-size' : inside && tool === 'select' ? 'over-shape' : ''} ${sliding ? 'sliding' : space ? 'can-slide' : ''}`}
+      className={`sketch-canvas tool-${tool} ${pull ? 'over-handle' : over ? 'over-size' : inside && tool === 'select' ? 'over-shape' : ''} ${sliding ? 'sliding' : space ? 'can-slide' : ''}`}
       viewBox={vb}
       preserveAspectRatio="xMidYMid meet"
       tabIndex={0}
@@ -850,7 +1008,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
-      onPointerLeave={() => { setHover(null); setOver(null); setInside(false); }}
+      onPointerLeave={() => { setHover(null); setOver(null); setInside(false); setPull(false); }}
       onWheel={onWheel}
       onContextMenu={(e) => e.preventDefault()}
       onDoubleClick={() => setPending([])}
@@ -858,7 +1016,13 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
       <g>
         {gridLines}
         {axis === 'revolve' && <line x1={0} x2={0} y1={-(view.cy + h)} y2={-(view.cy - h)} className="sk-revolve-axis" />}
-        {sketchProfile(live ?? (solved.status === 'ok' ? solved.sketch : s)).regions.map((r, i) => (
+        {cookie && !('problem' in cookie.o) ? (
+          <>
+            <path className="sk-fill" d={outlinePath(cookie.o.outline[0]!.outer)} />
+            {cookie.o.inside.rings.length > 0 && <path className="sk-pressed" data-testid="sk-pressed" fillRule="evenodd" d={cookie.o.inside.rings.map(outlinePath).join('')} />}
+            {cookie.o.inside.lines.map((l, i) => <polyline key={i} className="sk-pressed-line" data-testid="sk-pressed-line" points={l.map(([x, y]) => `${x},${-y}`).join(' ')} />)}
+          </>
+        ) : sketchProfile(live ?? (solved.status === 'ok' ? solved.sketch : s)).regions.map((r, i) => (
           <path key={i} className="sk-fill" fillRule="evenodd" d={[r.outer, ...r.holes].map((l) => outlinePath(l.polygon)).join('')} />
         ))}
         {lit?.state === 'closed' && !drag && <path className="sk-lit" data-testid="sk-lit" fillRule="evenodd" d={[lit.polygon, ...lit.holes.map((q) => q.polygon)].map(outlinePath).join('')} />}
@@ -879,25 +1043,31 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         {linesUp('x', show.guideX) && <path className="art-guide" data-testid="sk-guide-x" d={`M${show.guideX} ${-view.cy - view.span}V${-view.cy + view.span}`} />}
         {linesUp('y', show.guideY) && <path className="art-guide" data-testid="sk-guide-y" d={`M${view.cx - view.span} ${-show.guideY!}H${view.cx + view.span}`} />}
         {pendingPreview}
-        {s.points.map((p) => (
-          <circle key={p.id} cx={p.x} cy={-p.y} r={unit * (selected.includes(p.id) ? 5 : 3.5)} className={`sk-pt ${selected.includes(p.id) ? 'sel' : ''} ${pending.includes(p.id) ? 'pending' : !pending.length && loose.has(p.id) ? 'loose' : ''}`} data-id={p.id} />
+        {s.points.filter((p) => !hidden.has(p.id)).map((p) => (
+          <circle key={p.id} cx={p.x} cy={-p.y} r={unit * (selected.includes(p.id) ? 5 : 3.5)} className={`sk-pt ${selected.includes(p.id) ? 'sel' : ''} ${pending.includes(p.id) ? 'pending' : !pending.length && loose.has(p.id) ? 'loose' : rounded.some((c) => c.point === p.id) ? 'sharp' : ''}`} data-id={p.id} />
         ))}
+        {bow && <circle className="sk-handle" data-testid="sk-bend" cx={bow[0]} cy={-bow[1]} r={unit * 5} />}
+        {knob && !drag?.move && !(drag && !drag.round) && <circle className="sk-handle" data-testid="sk-round" cx={knob[0]} cy={-knob[1]} r={unit * 5} />}
         {show.point && linesUp('x', show.point[0]) && linesUp('y', show.point[1]) && <circle className="art-snap-point" data-testid="sk-snap-point" cx={show.point[0]} cy={-show.point[1]} r={unit * 7} />}
         {hover && !over && tool !== 'select' && <circle cx={(tip ?? hover)[0]} cy={-(tip ?? hover)[1]} r={unit * 2.5} className="sk-cursor" />}
       </g>
     </svg>
     {area.w > 0 && <SizeLabels items={items} stage={stage} L={L} chosen={chosen?.id ?? null} over={over} clash={message?.go?.size ?? null} through={pending.length > 0 || !!drag} onChoose={onChoose} />}
-    {area.w > 0 && target && !drag && <SizeField key={target.id ?? 'live'} ref={sizeRef} at={target.at} stage={stage} L={L} mm={target.mm} typed={!!target.typed} draft={draft} live={!!drawn} onDraft={setDraft} onKeyDown={onSizeKey} onBlur={onSizeBlur} />}
+    {area.w > 0 && target && !drag && <SizeField key={target.id ?? 'live'} ref={sizeRef} at={target.at} stage={stage} L={L} mm={target.mm} typed={!!target.typed} draft={draft} live={!!drawn} round={!!corner} onDraft={setDraft} onKeyDown={onSizeKey} onBlur={onSizeBlur} />}
+    {tool === 'ready' && <ReadyShapes onPick={putReady} />}
     {page && tool === 'line' && !value.points.length && <p className="draw-start" data-testid="sk-start">Click to put down corners.<br />Click the first one again to finish.</p>}
     {page?.error && !message && <div className="alert alert-error sk-message" role="alert" data-testid="sketch-error">{page.error}</div>}
     {message && (
-      <div className="alert alert-error sk-message" role="alert" data-testid="sk-message">
+      <div className={`alert ${message.soft ? 'alert-soft' : 'alert-error'} sk-message`} role={message.soft ? 'status' : 'alert'} data-testid="sk-message">
         <span>{message.text}</span>
         {message.go && <button type="button" className="btn" data-testid="sk-let-go" onClick={message.go.run}>{message.go.label}</button>}
       </div>
     )}
     </div>
   );
+  /** The rules that make a rounding are not for taking away one by one. */
+  const roundings = roundedCorners(value), ofRounding = new Set(value.constraints.filter((c) => roundings.some((r) => ((c.kind === 'pointOnLine' || c.kind === 'pointOnCircle') && c.point === r.point) || ((c.kind === 'tangent' || c.kind === 'radius') && c.entity === r.arc))).map((c) => c.id));
+  const ruleWord = (c: Constraint) => (ofCurve(value, c) && c.kind !== 'radius' ? RULE_WORDS[c.kind === 'distanceY' ? 'horizontal' : 'vertical'] : RULE_WORDS[c.kind]);
   const morePart = (
     <details className="disclosure" open={more} onToggle={(e) => { moreOpen = e.currentTarget.open; setMore(e.currentTarget.open); }}>
       <summary data-testid="sk-more">More: exact sizes and rules</summary>
@@ -911,10 +1081,10 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
         <button type="button" className="btn small" disabled={!selEnts.length} onClick={toggleConstruction} title="A helper line is there to draw by. It does not become part of the shape" data-testid="sk-construction">Helper line</button>
       </div>
       <ul className="constraint-list" data-testid="sk-constraints">
-        {value.constraints.map((c) => (
+        {value.constraints.filter((c) => !ofRounding.has(c.id)).map((c) => (
           <li key={c.id} className={`${failing.has(c.id) ? 'bad' : ''} ${solved.redundant.includes(c.id) ? 'redundant' : ''} ${selected.includes(c.id) ? 'sel' : ''}`} onClick={() => setSelected([c.id])}>
-            <span>{RULE_WORDS[c.kind]}</span>
-            {DIMENSION_KINDS.has(c.kind) && 'value' in c && (
+            <span>{ruleWord(c)}</span>
+            {DIMENSION_KINDS.has(c.kind) && 'value' in c && !ofCurve(value, c) && (
               <NumberField
                 key={refused}
                 label=""
@@ -926,7 +1096,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
               />
             )}
             {solved.redundant.includes(c.id) && <span className="tag" title="The other rules already make it so">not needed</span>}
-            <button type="button" className="icon-btn tiny" aria-label={`Take away: ${RULE_WORDS[c.kind]}`} onClick={(e) => { e.stopPropagation(); commit({ ...value, constraints: value.constraints.filter((k) => k.id !== c.id) }, 'Remove'); }}>×</button>
+            <button type="button" className="icon-btn tiny" aria-label={`Take away: ${ruleWord(c)}`} onClick={(e) => { e.stopPropagation(); commit({ ...value, constraints: value.constraints.filter((k) => k.id !== c.id) }, 'Remove'); }}>×</button>
           </li>
         ))}
       </ul>
@@ -962,7 +1132,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
             {stagePart}
           </div>
           <div className={`draw-side ${sideOpen ? 'open' : ''}`} id="draw-side">
-            <ShapeList shapes={shapes} chosen={selected} onLight={setLit} onChoose={(d) => { pick('select'); setSelected([...d.ids]); }} />
+            <ShapeList shapes={shapes} cookie={cookie?.parts ?? null} chosen={selected} onLight={setLit} onChoose={(d) => { pick('select'); setSelected([...d.ids]); }} />
             {page.sizes && sizes}
             {page.side}
             {morePart}
@@ -997,19 +1167,13 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   );
 }
 
-const outlinePath = (p: readonly (readonly [number, number])[]) => p.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${-y}`).join('') + 'Z';
-
-function distanceToEntity(e: SketchEntity, m: [number, number], P: Map<string, { x: number; y: number }>): number {
-  if (e.kind === 'line') {
-    const a = P.get(e.a)!, b = P.get(e.b)!;
-    const dx = b.x - a.x, dy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((m[0] - a.x) * dx + (m[1] - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(a.x + t * dx - m[0], a.y + t * dy - m[1]);
-  }
-  const c = P.get(e.c)!;
-  const r = e.kind === 'circle' ? e.r : Math.hypot(P.get(e.a)!.x - c.x, P.get(e.a)!.y - c.y);
-  return Math.abs(Math.hypot(m[0] - c.x, m[1] - c.y) - r);
+/** A size that nobody typed: how round a corner is, or that the ends of a bent line are level or upright. */
+function ofCurve(s: SketchData, c: Constraint): boolean {
+  if (c.kind === 'radius') return !!cornerOfArc(s, c.entity);
+  return (c.kind === 'distanceX' || c.kind === 'distanceY') && c.value === 0 && s.entities.some((e) => e.kind === 'arc' && ((e.a === c.a && e.b === c.b) || (e.a === c.b && e.b === c.a)));
 }
+
+const outlinePath = (p: readonly (readonly [number, number])[]) => p.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${-y}`).join('') + 'Z';
 
 function gridStep(span: number): number {
   const target = span / 25;
@@ -1018,13 +1182,9 @@ function gridStep(span: number): number {
 }
 
 export function fitView(s: SketchData): { cx: number; cy: number; span: number } {
-  const pts = s.points.map((p) => [p.x, p.y] as const);
-  for (const e of s.entities) {
-    if (e.kind === 'circle') {
-      const c = s.points.find((p) => p.id === e.c);
-      if (c) pts.push([c.x - e.r, c.y - e.r], [c.x + e.r, c.y + e.r]);
-    }
-  }
+  // The middle of a flat curve can lie far away from what is drawn.
+  const middles = new Set(s.entities.flatMap((e) => (e.kind === 'arc' ? [e.c] : []))), all = sketchExtent(s);
+  const pts = [...s.points.filter((p) => !middles.has(p.id)).map((p) => [p.x, p.y] as const), ...(all ? [all.min, all.max] : [])];
   if (!pts.length) return { cx: 20, cy: 10, span: 80 };
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);

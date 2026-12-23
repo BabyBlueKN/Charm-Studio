@@ -16,7 +16,9 @@ export interface DrawnShape {
   circle: boolean;
   /** Closed ones: the outline as a polygon, and the holes. */
   polygon: Vec2[];
-  holes: Array<{ ids: ReadonlySet<SketchId>; polygon: Vec2[] }>;
+  holes: Array<Pick<DrawnShape, 'outline' | 'ids' | 'circle' | 'polygon'>>;
+  /** More than two lines meet at a corner. */
+  branching: boolean;
 }
 
 const near = (p: { x: number; y: number }, q: Vec2) => p.x === q[0] && p.y === q[1];
@@ -58,12 +60,12 @@ export function drawnShapes(s: SketchData): DrawnShape[] {
   /** A loop with everything inside it. */
   const within = (l: (typeof loops)[number]) => new Set(loops.filter((o) => o === l || pointInPolygon(o.polygon[0]!, l.polygon)).flatMap((o) => idsOf(o.group)));
   return all.flatMap((group): DrawnShape[] => {
-    const base = { outline: idsOf(group), circle: group.length === 1 && group[0]!.kind === 'circle' };
+    const own = (g: SketchEntity[]) => ({ outline: idsOf(g), circle: g.length === 1 && g[0]!.kind === 'circle' }), base = { ...own(group), branching: false };
     const l = loops.find((o) => o.group === group);
     if (l?.hole) return [];
-    if (l) return [{ ...base, ids: within(l), state: 'closed', polygon: l.polygon, holes: loops.filter((o) => o.hole && o.region === l.region).map((o) => ({ ids: within(o), polygon: o.polygon })) }];
+    if (l) return [{ ...base, ids: within(l), state: 'closed', polygon: l.polygon, holes: loops.filter((o) => o.hole && o.region === l.region).map((o) => ({ ...own(o.group), ids: within(o), polygon: o.polygon })) }];
     const counts = group.flatMap((e) => (e.kind === 'circle' ? [] : [e.a, e.b].map((p) => meets.get(corner.get(p)!)!)));
-    return [{ ...base, ids: new Set(base.outline), state: counts.includes(1) && counts.every((n) => n <= 2) ? 'open' : 'bad', polygon: [], holes: [] }];
+    return [{ ...base, ids: new Set(base.outline), state: counts.includes(1) && counts.every((n) => n <= 2) ? 'open' : 'bad', polygon: [], holes: [], branching: counts.some((n) => n > 2) }];
   });
 }
 
@@ -84,4 +86,22 @@ export function wholeShape(s: SketchData, chosen: Iterable<SketchId>, shapes: re
   const ids = shapeOf(s, chosen);
   for (const d of shapes) if (d.outline.some((id) => ids.has(id))) for (const id of d.ids) ids.add(id);
   return ids;
+}
+
+/** How far a place is from what is drawn of a line, circle or curve, mm. */
+export function distanceToEntity(e: SketchEntity, m: Vec2, P: ReadonlyMap<SketchId, { x: number; y: number }>): number {
+  if (e.kind === 'line') {
+    const a = P.get(e.a)!, b = P.get(e.b)!;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((m[0] - a.x) * dx + (m[1] - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(a.x + t * dx - m[0], a.y + t * dy - m[1]);
+  }
+  const c = P.get(e.c)!;
+  if (e.kind === 'arc') {
+    // Beside the curve, on the rest of its circle, nothing is drawn.
+    const a = P.get(e.a)!, b = P.get(e.b)!, turn = (p: { x: number; y: number }) => { const t = Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(a.y - c.y, a.x - c.x); return t < 0 ? t + 2 * Math.PI : t; };
+    if (turn({ x: m[0], y: m[1] }) > (turn(b) || 2 * Math.PI)) return Math.min(Math.hypot(a.x - m[0], a.y - m[1]), Math.hypot(b.x - m[0], b.y - m[1]));
+  }
+  const r = e.kind === 'circle' ? e.r : Math.hypot(P.get(e.a)!.x - c.x, P.get(e.a)!.y - c.y);
+  return Math.abs(Math.hypot(m[0] - c.x, m[1] - c.y) - r);
 }
