@@ -24,9 +24,8 @@ import { SetParts } from './SetParts';
 import { CookieLegend, CookiePicture, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions, regionsPath } from './StartParts';
 import { plainError } from './plainIssues';
 import { useLengths } from '../state/units';
-import { forgetDrawnCookie, useDrawnCookie } from '../sketch/drawnCookie';
+import { changeDrawnCookie, forgetDrawnCookie, useDrawnCookie } from '../sketch/drawnCookie';
 import { outlineNotes } from '../sketch/cookieOutline';
-import { openCookieDrawing } from '../sketch/SketchDialog';
 import type { OutlineNote } from '@charm-studio/kernel/browser';
 
 type Make = 'cutter' | 'cutter+stamp';
@@ -132,13 +131,14 @@ export function CookieStudio() {
 
   // A drawing handed over is chosen, in the size it was drawn.
   useEffect(() => {
-    const d = useDrawnCookie.getState().drawn;
-    if (!shown || !d) return;
+    if (!shown || !drawn) return;
     const [min, max] = studioDefaults.shapeLongestRangeMm;
     setPick({ kind: 'drawn' });
     setBasis('stamp');
-    setLongest(Math.min(max, Math.max(min, Math.round(d.longestMm * 10) / 10)));
-  }, [shown]);
+    setLongest(Math.min(max, Math.max(min, Math.round(drawn.longestMm * 10) / 10)));
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps -- each time one is handed over, not when its tab is shown again
+  // Another tab has no such drawing.
+  useEffect(() => { if (!drawn) setPick((p) => (p.kind === 'drawn' ? { kind: 'shape', id: 'circle' } : p)); }, [drawn]);
 
   const withHandle = make === 'cutter+stamp' && handle;
   const withHole = make === 'cutter+stamp' && hole;
@@ -314,7 +314,7 @@ export function CookieStudio() {
   const ofDrawing = pick.kind === 'drawn' && (
     <div className="drawn-notes">
       <PlainNotes notes={notes} details={[]} testId="drawn-notes" />
-      <p className="hint" data-testid="drawn-kept">Once the cookie cutter is made, you cannot go back to this drawing. <button type="button" className="link-btn" data-testid="drawn-change" onClick={() => { close(); openCookieDrawing(); }}>Change the drawing</button></p>
+      <p className="hint" data-testid="drawn-kept">Once the cookie cutter is made, you cannot go back to this drawing. <button type="button" className="link-btn" data-testid="drawn-change" onClick={() => { close(); changeDrawnCookie(); }}>Change the drawing</button></p>
     </div>
   );
 

@@ -1,7 +1,8 @@
-/** Sketch, opened from the tools of the 3D Editor (W-20a): a start page for the drawing tools that exist today. The full sketch workspace comes later. */
+/** Sketch, opened from the tools of the 3D Editor (W-20a): the ways to draw a solid. A shape is drawn in the whole window; the other two have a window of their own. */
 import { useEffect, useRef } from 'react';
 import { docStore, useApp } from '../state/app';
 import { openSketchDialog } from '../sketch/SketchDialog';
+import { GO_ON, useWaiting } from '../state/drawings';
 import { goToTab } from './AppTabs';
 import { usePageKeys } from './pageKeys';
 
@@ -28,9 +29,10 @@ export function SketchStart() {
   const parts = useApp((s) => s.project.rootIds.length);
   const name = useApp((s) => s.project.name);
   const dialog = useApp((s) => s.sketchDialog);
+  const waiting = useWaiting('new');
   const opened = useRef<number | null>(null);
 
-  // What was made is a solid: show it where solids are worked on.
+  // What was made is a solid: show it where solids are worked on. The drawing page does the same.
   useEffect(() => {
     if (dialog) {
       opened.current ??= docStore.revision;
@@ -54,7 +56,7 @@ export function SketchStart() {
           {WAYS.map((w) => (
             <button key={w.id} type="button" className="welcome-start" data-testid={`sketch-${w.id}`} onClick={() => openSketchDialog(w.id)}>
               <span className="welcome-art"><svg viewBox="0 0 200 110" aria-hidden="true">{w.art}</svg></span>
-              <strong>{w.title}</strong>
+              <strong>{w.id === 'sketch' && waiting ? GO_ON : w.title}</strong>
               <span>{w.text}</span>
             </button>
           ))}
@@ -66,7 +68,6 @@ export function SketchStart() {
             </p>
           )}
           {parts === 0 && <p><button type="button" className="link-btn" onClick={() => goToTab('editor')}>Back to the 3D Editor</button></p>}
-          <p>For now each tool opens in its own window. A full drawing workspace comes later.</p>
         </div>
       </div>
     </section>

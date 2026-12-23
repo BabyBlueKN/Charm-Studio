@@ -37,7 +37,7 @@ export function FacePanel({ n, face }: { n: SceneNode; face: ChosenFace }) {
       </header>
       <Section kind="more" title="Do with this side" id="face-actions">
         <div className="face-actions">
-          <Do id="face-sketch" icon={<PencilRuler aria-hidden />} label="Sketch on it" help="Draw a new part that starts on this side" why={flat} onClick={() => { A.buildOnSide(face); openSketchDialog('sketch'); }} />
+          <Do id="face-sketch" icon={<PencilRuler aria-hidden />} label="Sketch on it" help="Draw a new part that starts on this side" why={flat} onClick={() => { A.buildOnSide(face); openSketchDialog('sketch', null, true); }} />
           <Do id="face-measure" icon={<Ruler aria-hidden />} label="Measure from here" help="Then click a second spot" onClick={() => A.measureFrom(face)} />
           {!cookie && n.parentId === null && <Do id="face-plate" icon={<ArrowDownToLine aria-hidden />} label="Put it on the plate" help="Turn the part so that this side lies on the plate" why={flat ?? (words.onPlate ? 'This side is on the plate already.' : null)} onClick={() => void A.layOnPlate(n.id, face)} />}
           {!cookie && <Do id="face-round" icon={<SquareRoundCorner aria-hidden />} label="Round its edges" help="Round the edges around this side" why={ends} onClick={() => A.addFeature('fillet', words.end!)} />}

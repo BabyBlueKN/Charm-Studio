@@ -1,5 +1,6 @@
 /** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter, 3D Editor, 3D Splitter. Each has its own row of open designs (`DocTabs`). */
 import { useLayoutEffect, useRef } from 'react';
+import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { enterWorkspace, goToPlace } from '../state/tabs';
 import { APP_TABS, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
@@ -8,6 +9,8 @@ import { APP_TABS, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '.
 export function goToTab(tab: AppTab): void {
   const from = useUiMode.getState().tab;
   if (from === tab) return;
+  // To another workspace the drawing page goes along with its tab; to another place it is closed.
+  if (workspaceOf(from) === workspaceOf(tab)) leaveDrawing();
   closePages();
   goToPlace(tab);
   if (workspaceOf(from) !== workspaceOf(tab)) enterWorkspace(workspaceOf(tab));

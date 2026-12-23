@@ -12,6 +12,7 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { COMPANION_FILE, EDITOR_ACCEPT, SHAPE_FILE } from '../state/fileKinds';
+import { GO_ON, useWaiting } from '../state/drawings';
 import { openImport, openPage, usePage } from '../state/pages';
 import { openCookieDrawing } from '../sketch/SketchDialog';
 import { useAppTab, useSimple } from '../state/uiMode';
@@ -191,6 +192,7 @@ export function Welcome() {
   const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
   const cards = useDesigns(booted);
+  const waiting = useWaiting('cookie'), titleOf = (s: (typeof STARTS)[number]) => (s.id === 'draw' && waiting ? GO_ON : s.title);
 
   // With all tools the 3D view takes drops, so the card is out of the way during any drag.
   useEffect(() => {
@@ -220,7 +222,7 @@ export function Welcome() {
           {STARTS.map((s) => (
             <button key={s.id} type="button" className="welcome-mini" data-testid={`welcome-${s.id}`} onClick={s.run}>
               <svg viewBox="0 0 200 110" aria-hidden="true">{ART[s.id]}</svg>
-              <span>{s.title}</span>
+              <span>{titleOf(s)}</span>
             </button>
           ))}
         </div>
@@ -260,7 +262,7 @@ export function Welcome() {
             {STARTS.map((s) => (
               <button key={s.id} type="button" className="welcome-start" data-testid={`welcome-${s.id}`} onClick={s.run}>
                 <span className="welcome-art"><svg viewBox="0 0 200 110" aria-hidden="true">{ART[s.id]}</svg></span>
-                <strong>{s.title}</strong>
+                <strong>{titleOf(s)}</strong>
                 <span>{s.text}</span>
               </button>
             ))}

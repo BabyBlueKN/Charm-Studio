@@ -127,8 +127,8 @@ export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeF
 });
 
 /** Wide and High of the chosen shape, or of the whole drawing. */
-export function ShapeSize({ sketch, ids, round, even, onEven, onSize }: {
-  sketch: SketchData; ids: ReadonlySet<string> | undefined; round: boolean; even: boolean; onEven: (on: boolean) => void; onSize: (side: 'wide' | 'high', mm: number) => void;
+export function ShapeSize({ sketch, title, ids, round, even, onEven, onSize }: {
+  sketch: SketchData; title: string; ids: ReadonlySet<string> | undefined; round: boolean; even: boolean; onEven: (on: boolean) => void; onSize: (side: 'wide' | 'high', mm: number) => void;
 }) {
   const box = useMemo(() => sketchExtent(sketch, ids), [sketch, ids]);
   if (!box) return null;
@@ -136,7 +136,7 @@ export function ShapeSize({ sketch, ids, round, even, onEven, onSize }: {
   if (!sides.some((k) => k.mm > 0)) return null;
   return (
     <fieldset className="section" data-testid="sk-shape-size">
-      <legend>{ids ? 'The chosen shape' : 'The whole drawing'}</legend>
+      <legend>{title}</legend>
       {sides.map(({ side, label, mm }) => <NumberField key={side} label={label} value={mm} decimals={mm % 1 ? 2 : undefined} min={0.001} max={10000} disabled={!mm} testId={`sk-${side}`} onCommit={(v) => onSize(side, v)} />)}
       <label className="check" title={round ? 'Circles and curves stay round, so this shape always keeps its proportions' : undefined}>
         <input type="checkbox" checked={even || round} disabled={round} onChange={(e) => onEven(e.target.checked)} data-testid="sk-even" />
