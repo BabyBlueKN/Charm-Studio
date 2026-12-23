@@ -74,7 +74,7 @@ test('a line is bent by its middle and pulled straight again; elsewhere it is mo
   await id(page, 'sk-c-equal').click();
   await page.keyboard.press('Escape');
   await drag(page, [15, 20], [15, 26]);
-  await expect(id(page, 'sk-message')).toContainText('A curve cannot keep “Same size”');
+  await expect(id(page, 'sk-message')).toContainText('A curve cannot keep “Same length”');
   await id(page, 'sk-size-field').fill('40');
   await id(page, 'sk-size-field').press('Enter');
   const [x, y] = await handle(page, 'sk-bend') as [number, number];

@@ -1,5 +1,5 @@
 /** Bending a line into a curve and back (W-63, slice 6). */
-import { cornerAt, cornerOfArc, roundCorner, roundedCorners } from './corners';
+import { cornerAt, cornerOfArc, roundCorner, roundedCorners, sharpEnds } from './corners';
 import { addPoint, refsOf } from './edit';
 import { pointsOf, solveDrawing, solveHeld } from './size';
 import type { ArcEntity, Constraint, ConstraintKind, LineEntity, SketchData, SketchId } from './types';
@@ -21,6 +21,29 @@ export function middleOf(s: SketchData, id: SketchId): [number, number] | null {
   if (to <= from) to += 2 * Math.PI;
   const r = Math.hypot(a.x - c.x, a.y - c.y), mid = (from + to) / 2;
   return [c.x + r * Math.cos(mid), c.y + r * Math.sin(mid)];
+}
+
+/** The straight way of a line or curve between its (sharp) ends: its middle, and square to it the direction of `out`. */
+function straightWay(s: SketchData, id: SketchId, out: readonly [number, number]): { x: number; y: number; n: [number, number] } | null {
+  const e = s.entities.find((x) => x.id === id);
+  if (!e || e.kind === 'circle' || cornerOfArc(s, id)) return null;
+  const ends = sharpEnds(e, roundedCorners(s)), a = s.points.find((p) => p.id === ends.a)!, b = s.points.find((p) => p.id === ends.b)!;
+  const dx = b.x - a.x, dy = b.y - a.y, k = (Math.hypot(dx, dy) || 1) * (-dy * out[0] + dx * out[1] < 0 ? -1 : 1);
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, n: [-dy / k, dx / k] };
+}
+
+/** How far a curve goes away from the straight way between its ends, mm; below 0 against `out`, and 0 for a line. */
+export function bendOf(s: SketchData, id: SketchId, out: readonly [number, number]): number | null {
+  const w = straightWay(s, id, out), e = s.entities.find((x) => x.id === id);
+  if (!w || !e || e.kind !== 'arc') return w ? 0 : null;
+  const c = s.points.find((p) => p.id === e.c)!, a = s.points.find((p) => p.id === e.a)!, m = middleOf(s, id)!, r = Math.hypot(a.x - c.x, a.y - c.y);
+  return (c.x - w.x) * w.n[0] + (c.y - w.y) * w.n[1] + ((m[0] - c.x) * w.n[0] + (m[1] - c.y) * w.n[1] < 0 ? -r : r);
+}
+
+/** Bend a line or curve so far; 0 makes it straight. Null when a typed size or a rule does not allow it. */
+export function bendBy(s: SketchData, id: SketchId, mm: number, out: readonly [number, number]): Bent | null {
+  const w = straightWay(s, id, out);
+  return w && bendThrough(s, id, [w.x + w.n[0] * mm, w.y + w.n[1] * mm], 0);
 }
 
 /** A level or upright line keeps that as a curve: its ends stay at one height, or above each other. */
