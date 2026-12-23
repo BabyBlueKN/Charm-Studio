@@ -98,12 +98,31 @@ describe('a part cut off along a loop, with a plug that has the outline of the c
     const model = post(12), plan = planOf(model, around(model, [0, 0, 6], (a) => 3 * Math.cos(2 * a), 90));
     expect(plan.flat).toBe(false);
     expect(plan.unevenMm).toBeGreaterThan(2.5);
+    // The most even face between those heights is known for a circle: it leans to no side, and the middle is level with the mean of the loop.
+    const shown = plugPreview(plan, null);
+    if (!shown.ok) throw new Error(shown.why.message);
+    const p = shown.face.positions;
+    let off = 0;
+    for (let i = 0; i < p.length; i += 3) off = Math.max(off, Math.abs(p[i + 2]! - 6 - 3 * (Math.hypot(p[i]!, p[i + 1]!) / 12) ** 2 * Math.cos(2 * Math.atan2(p[i + 1]!, p[i]!))));
+    expect(off).toBeLessThan(0.25);
     for (const [plug, on] of [[null, undefined], [PLUG, 'part'], [PLUG, 'body']] as const) {
       const cut = cutOf(plan, plug, on);
       expect(cut.seamOffMm).toBeLessThan(0.3);
       sound(model, cut);
       asShown(cut);
     }
+  });
+
+  it('takes a loop with a sharp corner in it', () => {
+    // One dot 3 mm further out than those beside it, on level skin: round it the loop turns back on itself.
+    const model = meshOf(engine.Manifold.cube([60, 60, 20], true).refineToLength(3)), loop = Array.from({ length: 80 }, (_, i): Vec3 => { const a = (2 * Math.PI * i) / 80, r = i === 13 ? 15 : 12; return [r * Math.cos(a + (i === 13 ? 0.05 : 0)), r * Math.sin(a + (i === 13 ? 0.05 : 0)), 10]; }), plan = loopPlan(model, loop, SIZES);
+    // On level skin the face is held under the skin, so a thin lid comes off.
+    if (!plan.ok) throw new Error(plan.why.message);
+    const lid = cutOf(plan, null);
+    sound(model, lid);
+    expect(lid.parts[0].volumeMm3).toBeLessThan(SIZES.insideMm * plan.areaMm2);
+    const rod = post(12), spiked = around(rod, [0, 0, 6], (a) => 3 * Math.cos(2 * a) + (Math.abs(a - 2 * Math.PI * (20 / 90)) < 1e-6 ? 2.5 : 0), 90), cut = cutOf(planOf(rod, spiked), PLUG);
+    sound(rod, cut);
   });
 
   it('gives a long thin cut a long thin plug', () => {

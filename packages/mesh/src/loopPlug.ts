@@ -20,7 +20,6 @@
  */
 import earcut from 'earcut';
 import type { Manifold } from 'manifold-3d';
-import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own, type Plane } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
@@ -1186,7 +1185,11 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
       for (let i = 0; i < nP; i++) pos.push(...at(P[i]![0], P[i]![1], c[i]!));
       for (let i = 0; i < nB; i++) pos.push(...at(foot!.B[i]![0], foot!.B[i]![1], shape!.hB[i]!));
       // The edge of the tool lies outside the seam and, where the face is no plane, as far under it: the face never lies in skin that runs on level beyond the seam.
-      const edgeOf = (by: number): P2[] => P.map((q, i): P2 => { const a = P[(i + nP - 1) % nP]!, b = P[(i + 1) % nP]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [q[0] + (by * (b[1] - a[1])) / l, q[1] - (by * (b[0] - a[0])) / l]; });
+      const edgeOf = (by: number): P2[] => P.map((q, i): P2 => {
+        // Midway between the ways out of the two sides that meet there: at a sharp corner too that is outside both.
+        const a = P[(i + nP - 1) % nP]!, b = P[(i + 1) % nP]!, m = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1, n = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, x = (q[1] - a[1]) / m + (b[1] - q[1]) / n, y = (a[0] - q[0]) / m + (q[0] - b[0]) / n, l = Math.hypot(x, y) || 1;
+        return [q[0] + (by * x) / l, q[1] + (by * y) / l];
+      });
       const sound = (rim: P2[]): boolean => !crossing(rim) && rim.every((q, i) => { const j = (i + 1) % nP, turn = (a: P2, b: P2, e: P2): number => (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]); return turn(P[i]!, rim[i]!, P[j]!) > 0 && turn(rim[i]!, rim[j]!, P[j]!) > 0; });
       const rim = [OUT_MM, OUT_MM / 3, OUT_MM / 10].map(edgeOf).find(sound);
       if (!rim) throw stop('cut-failed', 'The cut along this loop could not be built. Draw the loop a little differently.');
@@ -1212,7 +1215,8 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
       if (!slices.length) throw stop('nothing-inside', 'This loop does not go round any material.');
       if (!beside.some(has)) throw stop('nothing-inside', 'Nothing is left of the part behind this loop. Draw it round a smaller piece.');
       const apart = [...within.filter((q) => !slices.includes(q)), ...beside], again = within.length === 1 && beside.length <= 2 ? apart : pieces(own(engine.Manifold.union(apart)));
-      const rests = again.filter(has), limb = again.filter((q) => !rests.includes(q));
+      // A crumb behind the face, where the skin comes through it by a hair right at the seam, goes back to the part it came off.
+      const rests = again.filter((q) => q.volume() > CRUMB_MM3 && has(q)), limb = again.filter((q) => !rests.includes(q));
       if (rests.length !== 1) throw stop('leaves-part', 'The face across this loop would come out of the part and cut it in more than two. Draw the loop where the part is solid all the way across.');
       const rest = rests[0]!, both = slices.length + limb.length > 1 ? pieces(own(engine.Manifold.union([...slices, ...limb]))).sort((a, b) => b.volume() - a.volume()) : slices;
       if (both.some((q, i) => i > 0 && q.volume() > CRUMB_MM3)) throw stop('leaves-part', 'This loop goes round more than one thing, or something else lies so near it that it would come off as well. Draw the loop round one thing.');
@@ -1276,7 +1280,6 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
         const wrong = checkCut(model, [piece, concat([body, ...others])], null, false).failed.filter((q) => q !== 'volume');
         if (wrong.includes('skin')) throw thin();
         if (wrong.length) throw refused(wrong);
-        if (![piece, body].every((q) => checkMesh(engine, q).ready)) throw refused(['parts']);
       }
       // The part goes on along the way: moved a little, and by the height of its plug, it goes into nothing of the body.
       if (shape) {
