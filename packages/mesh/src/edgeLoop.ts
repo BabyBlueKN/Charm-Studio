@@ -168,7 +168,7 @@ export function wayOffLoop(mesh: TriMesh, loop: Pick<EdgeLoop, 'points' | 'acros
 }
 
 /** The area with all that lies within `mm` of its edge on the skin around it; under 0, without what lies that near its edge inside it. From middle to middle of the triangles. Never from or into `gone`. */
-function grown({ positions: p, indices: x }: TriMesh, on: Uint8Array, mm: number, near: Int32Array, gone: Uint8Array | null): Uint8Array {
+export function grown({ positions: p, indices: x }: TriMesh, on: Uint8Array, mm: number, near: Int32Array, gone: Uint8Array | null): Uint8Array {
   const n = x.length / 3, inside = mm < 0 ? 0 : 1, reach = Math.abs(mm), out = on.slice(), far = new Float32Array(n).fill(Infinity);
   const mid = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
   const apart = (a: number, b: number): number => Math.hypot(mid(a, 0) - mid(b, 0), mid(a, 1) - mid(b, 1), mid(a, 2) - mid(b, 2));

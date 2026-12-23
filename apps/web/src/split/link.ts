@@ -100,7 +100,7 @@ async function state(): Promise<object> {
       return {
         key: p.key, name: partNamed(s, p), from: p.min.map((v) => round(v)), to: p.max.map((v) => round(v)), volumeCm3: round(p.volumeMm3 / 1000), ...(s.hidden.includes(p.key) && { hidden: true }),
         ...(h.on && { hollow: { wallMm: h.wallMm, solidMm: h.solidMm, ...(s.joined?.roomsMm3[p.key] !== undefined && { roomCm3: round((s.joined.roomsMm3[p.key] ?? 0) / 1000) }) } }),
-        ...(w && { supportCm3: { asItStands: round(w.now.supportMm3 / 1000), bestWayUp: round(w.best.supportMm3 / 1000) }, staysAsItStands: stays, onPlateMm: size!.map((v) => round(v)), fitsPrinter: fitsHow(size!, plate) !== null }),
+        ...(w && { supportCm3: { asItStands: round(w.now.supportMm3 / 1000), bestWayUp: round(w.best.supportMm3 / 1000) }, supportOnWhatShowsCm2: { asItStands: round(w.now.skinTouchedMm2 / 100), bestWayUp: round(w.best.skinTouchedMm2 / 100) }, staysAsItStands: stays, onPlateMm: size!.map((v) => round(v)), fitsPrinter: fitsHow(size!, plate) !== null }),
       };
     }),
     printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.pegProblem && { problem: s.pegProblem }) },

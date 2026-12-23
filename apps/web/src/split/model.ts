@@ -24,6 +24,7 @@ import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown } from './worker';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PlaceData, SeamData } from './worker';
+import { cm2, HARDLY_MM2 } from './layWords';
 import { checkStage } from './beforePrint';
 
 export interface ModelPart {
@@ -854,9 +855,10 @@ export async function keepPlanLine(): Promise<void> {
   for (let i = 0; i < seam.line.length; i += 3) line.push([seam.line[i]!, seam.line[i + 1]!, seam.line[i + 2]!]);
   // The part comes off to the same side as before.
   const plane = { normal: (dot(seam.plane.normal, was) < 0 ? seam.plane.normal.map((v) => -v) : seam.plane.normal) as Vec3, point: seam.plane.point };
-  const { edge, line: _, shell: _s, standsMm3: _m, turned: _t, lies: _l, notFlat: _n, ...rest } = item;
+  const { edge, line: _, shell: _s, standsMm3: _m, touchesMm2: _u, turned: _t, lies: _l, notFlat: _n, ...rest } = item;
   // A cut that followed an edge goes on doing so. One that was flat stays flat while the line does.
-  const cut = edge ? { seam: 'edge' as const, plane, edge: { ...edge, loop: line, flat: plane } } : seam.flat ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
+  const { marks: _k, groove: _g, ...follows } = edge ?? {};
+  const cut = edge ? { seam: 'edge' as const, plane, edge: { ...follows, offMm: edge.offMm, way: edge.way, loop: line, flat: plane } } : seam.flat ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
   asked++;
   drag = null;
   set({ dots: null, dotEdit: null, problem: null, plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...rest, ...cut, drawn: { points: d.points, groove: d.groove } } : it)) } });
@@ -2063,14 +2065,15 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
 function edgeWords(i: PlanItemData & Pick<PlanItem, 'drawn'>): string | null {
   if (i.seam !== 'edge' || !i.edge) return null;
   if (i.drawn) return 'cut along the line you changed, with a flat face behind it that takes one large peg. Cut flat instead if it does not come free there';
-  const behind = 'behind the seam the cut runs inward to a flat face that takes one large peg, so support is only needed where it is hidden';
+  const behind = 'behind the seam the cut runs inward to a flat face that takes one large peg, so support for the joint is only needed where it is hidden';
+  if (i.edge.marks) return `cut along its rim, the seam on the line where the rim is widest. So it can print lying on its opening with the back up, and support touches about ${cm2(i.edge.marks.afterMm2)} that shows; with the seam in the groove it would be ${cm2(i.edge.marks.beforeMm2)}. Behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. If it does not come free there it is cut in the groove instead, or flat`;
   return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
 function flatWords(i: PlanItemData & Pick<PlanItem, 'drawn'>): string | null {
   if (i.drawn && i.seam === 'flat') return 'cut flat along the line you changed';
   if (i.seam !== 'flat' || i.standsMm3 === undefined) return null;
-  const needs = i.standsMm3 < splitterDefaults.wayUp.leastMm3 ? 'without support' : `with about ${(i.standsMm3 / 1000).toFixed(1)} cm³ of support`;
+  const needs = i.standsMm3 < splitterDefaults.wayUp.leastMm3 ? 'without support' : `with about ${(i.standsMm3 / 1000).toFixed(1)} cm³ of support${i.touchesMm2 === undefined ? '' : i.touchesMm2 < HARDLY_MM2 ? ' that hardly touches what shows' : `, touching ${cm2(i.touchesMm2)} that shows`}`;
   if (i.shell) return `cut flat by one plane, to print on that face with the dome up, ${needs}${i.shell.unevenMm > 1 ? `. Its edge is not flat (up to ${Math.round(i.shell.unevenMm)} mm off), so the seam lies ${Math.round(i.shell.offMm)} mm from it on average and ${(i.shell.biteMm2 / 100).toFixed(0)} cm² of the body comes off with it` : ''}`;
   // In the line the model has there, when the seam is within a millimetre and a half of it on average.
   const where = i.line && i.line.offMm <= 1.5 ? ' in the line where it joins the body' : i.turned ? ', turned at the joint' : ' at the joint';
@@ -2259,7 +2262,7 @@ export async function cutPlan(most?: number): Promise<void> {
   if (!items.length) return;
   cutting = me;
   set({ ...IDLE, busy: 'Cutting…', splitting: 'on' });
-  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], over: string[] = [], flatInstead: string[] = [];
+  const gapMm = s.pegs.gapMm, made: string[] = [], skipped: string[] = [], over: string[] = [], flatInstead: string[] = [], grooveInstead: string[] = [];
   let pegged = false;
   const goesOn = (): boolean => me === session && get().splitting === 'on';
   // The planned part and what comes of it, and not what is already cut off from it.
@@ -2306,17 +2309,20 @@ export async function cutPlan(most?: number): Promise<void> {
           const was = new Set(get().now.parts.map((p) => p.key));
           // A limb where it goes into another colour, or a shell along its rim: along that edge, with a flat floor behind it.
           let along = false;
-          if (item.edge) {
+          // A shell on the line where its rim is widest, or else in the groove beside it.
+          for (const line of item.edge ? [item.edge, ...(item.edge.groove ? [{ ...item.edge, ...item.edge.groove }] : [])] : []) {
             try {
-              await make(loopStep(at, item.edge), 0);
+              await make(loopStep(at, line), 0);
               if (me !== session) return;
               along = true;
+              if (line !== item.edge) grooveInstead.push(name);
+              break;
             } catch (e) {
               if (me !== session) return;
               if (stops(e)) throw e;
-              flatInstead.push(name);
             }
           }
+          if (item.edge && !along) flatInstead.push(name);
           if (!along) {
             // A limb or a shell: flat along its plane, through that place only, so that its edge is clean and it stands on that face to print. Pegs join it again.
             const plane = item.edge ? item.edge.flat : item.plane, place = await ask((a) => a.limbPlace(at, plane));
@@ -2396,7 +2402,7 @@ export async function cutPlan(most?: number): Promise<void> {
     keep();
     const parts = get().now.parts.length, cutOff = parts - s.now.parts.length;
     const big = get().now.parts.filter((p) => !fitsSomeWay(p.max.map((v, k) => v - p.min[k]!) as Vec3, plan.plate));
-    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
+    toast(`Cut it into ${cutOff + 1} parts; now there are ${parts}.${smoothed ? ` ${smoothed} rough ${smoothed === 1 ? 'place' : 'places'} along the seams made smooth.` : ''}${grooveInstead.length ? ` Cut in the groove, as it does not come free on its widest line: ${grooveInstead.join(', ')}.` : ''}${flatInstead.length ? ` Cut flat, as ${flatInstead.length === 1 ? 'it does' : 'they do'} not come free along ${flatInstead.length === 1 ? 'its' : 'their'} own edge: ${flatInstead.join(', ')}.` : ''}${skipped.length ? ` Could not cut ${skipped.join(', ')}: ${skipped.length === 1 ? 'it stays' : 'they stay'} on.` : ''}${over.length ? ` Not cut, as there would be more parts than allowed: ${over.join(', ')}.` : ''}${big.length ? ' Some part is still too big for the printer: Cut straight to fit the printer next.' : ''}`, skipped.length || over.length || big.length ? 'warning' : 'success', 10000);
   } catch (e) {
     if (me === session) fail(e);
   } finally {

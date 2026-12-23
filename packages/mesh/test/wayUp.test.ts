@@ -78,3 +78,30 @@ describe('laying a part down', () => {
     expect(layDown(box.positions, DOWN).turn).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((r) => r.map((v) => expect.closeTo(v, 9))));
   });
 });
+
+describe('the best way up for a part of a split, whose cut faces are hidden once it is glued', () => {
+  // A plate standing on edge with a shelf out of its front, 30 mm above the plate: 20 x 40 of its underside hang in the air. Lying on its
+  // back the shelf stands up straight, but the back (a cut face here) is not flat: a pad of 10 x 40 in the middle holds it 6 mm up.
+  const part = (): { mesh: TriMesh; hidden: Uint8Array } => {
+    const M = engine.Manifold, mesh = meshOf(M.union([M.cube([6, 40, 60]), M.cube([26, 40, 4]).translate([0, 0, 30]), M.cube([7, 40, 10]).translate([-6, 0, 25])])), { positions: p, indices: x } = mesh;
+    return { mesh, hidden: Uint8Array.from({ length: x.length / 3 }, (_, t) => Number([0, 1, 2].every((k) => p[3 * x[3 * t + k]!]! < 0.01))) };
+  };
+  const layWay = { ...sizes, visibleTimes: 20, supportShare: 0.05, perMm: 100 };
+  it('tells what shows from what is hidden, for a way that is given', () => {
+    const { mesh, hidden } = part(), back = wayOf(mesh, [-1, 0, 0], layWay, 1, hidden), up = wayOf(mesh, DOWN, layWay, 1, hidden);
+    expect(back.touchedMm2).toBeGreaterThan(1800);
+    expect(back.skinTouchedMm2).toBe(0);
+    expect(up.skinTouchedMm2).toBeGreaterThan(700);
+    expect(wayOf(mesh, [-1, 0, 0], layWay).skinTouchedMm2).toBe(back.touchedMm2);
+  });
+  it('lies on the hidden side though it needs no less support there, and does not stand on end to save a small mark', () => {
+    const { mesh, hidden } = part(), { best } = bestWayUp(mesh, layWay, 1, hidden);
+    expect(best.skinTouchedMm2).toBeLessThan(25);
+    expect(best.heightMm).toBeLessThan(41);
+    // A bar with a shallow groove along each of its four sides: lying, 1.5 x 100 of it is marked; stood on end it is 100 high.
+    const M = engine.Manifold, groove = M.cube([1.5, 102, 2], true).translate([0, 0, 6]), bar = meshOf(M.cube([12, 100, 12], true).subtract(M.union([0, 90, 180, 270].map((a) => groove.rotate([0, a, 0])))));
+    const high = (perMm: number): number => bestWayUp(bar, { ...layWay, perMm }).best.heightMm;
+    expect(high(0)).toBeCloseTo(100, 1);
+    expect(high(100)).toBeLessThan(20);
+  });
+});
