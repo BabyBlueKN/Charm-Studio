@@ -29,14 +29,26 @@ function leftHand(p: Project, id: NodeId): boolean {
   return left;
 }
 
+/**
+ * What becomes of each field of a part: kept as it is, made new for the place it goes to, or left behind with the design it was in.
+ * Every field has to be named here: a new one on a stamp, a cutter or a handle does not compile until it is, so none is lost unseen.
+ */
+const FIELDS: Record<keyof StampNode | keyof CutterNode | keyof HandleNode, 'kept' | 'new' | 'left'> = {
+  name: 'kept', kind: 'kept', color: 'kept', artwork: 'kept', settings: 'kept', features: 'kept', support: 'kept', brim: 'kept', seam: 'kept', ironing: 'kept',
+  id: 'new', parentId: 'new', transform: 'new', visible: 'new', locked: 'new', role: 'new', stampId: 'new',
+  // A filament of the design it was in, and the settings of a file opened there (never on a part of a cookie).
+  filamentId: 'left', filePrint: 'left',
+};
+const KEPT = Object.entries(FIELDS).flatMap(([k, what]) => (what === 'kept' ? [k] : []));
+
 /** Only the fields a part of a cookie has, whatever else came with it, free of the design it was in. */
 function plain<T extends Part>(n: T, id: NodeId, mirrored: boolean): T {
   const kept: Record<string, unknown> = {
-    id, name: n.name, kind: n.kind, color: n.color, settings: n.settings, parentId: null, visible: true, locked: false, role: 'solid',
+    id, parentId: null, visible: true, locked: false, role: 'solid',
     transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [mirrored, false, false] },
   };
   const more = n as unknown as Record<string, unknown>;
-  for (const k of ['features', 'support', 'brim', 'seam', 'ironing', ...(n.kind === 'stamp' ? ['artwork'] : [])]) if (more[k] !== undefined) kept[k] = more[k];
+  for (const k of KEPT) if (more[k] !== undefined && (k !== 'artwork' || n.kind === 'stamp')) kept[k] = more[k];
   return structuredClone(kept) as unknown as T;
 }
 
