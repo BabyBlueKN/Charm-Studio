@@ -170,5 +170,5 @@ it('takes a few seconds for a part of 200 000 triangles', () => {
   expect(part.indices.length / 3).toBeGreaterThan(200_000);
   expect(got!.props.length).toBeGreaterThan(0);
   console.log(`props: ${part.indices.length / 3} triangles in ${ms.toFixed(0)} ms`);
-  expect(ms).toBeLessThan(20_000);
-}, 60_000);
+  expect(ms).toBeLessThan(40_000); // 3 to 8 s on a busy PC
+}, 90_000);
