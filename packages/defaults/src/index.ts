@@ -433,6 +433,13 @@ export const splitterDefaults = {
    * figures and on made-up ones, NOT TESTED on prints.
    */
   colourLines: { stepMm: 0.2, evenMm: 1.4, mostMm: 0.6, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1, speckMm2: 0, leastEvenMm: 0.3, shadeDeg: 18, shadeLight: 35, dotMm2: 0.5, thinMm: 0.25, blendMm: 1, offLine: 40, clean: 0.12, blurMm: 1.2, toothDeg: 14, toothMm: 0.05, leastMm: 2, lostShare: 0.15 },
+  /**
+   * Get your model ready (packages/mesh/src/ready.ts, mend.ts and loose.ts; CX-62). `mend.gapMm`: open edges this near to each other
+   * were one. `loose`: a body of its own up to `crumbMm` long with up to `crumbShare` of the largest one is a crumb, a closed hollow with
+   * up to `hollowShare` of its body a leftover. `facets`: they show when most edges turn by more than `fromDeg` on a model with at most
+   * `mostTriangles`. A model is worth simplifying from `simplifyFrom` triangles on. `touchMm`: so near to the plate it touches it. The other sizes are those of the tools themselves.
+   */
+  ready: { version: 1, mend: { gapMm: 0.02 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first

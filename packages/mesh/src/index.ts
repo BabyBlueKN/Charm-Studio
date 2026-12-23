@@ -49,7 +49,7 @@ export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, typ
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';
-export { enhance, type Enhanced, type EnhanceSizes } from './enhance';
+export { enhance, facetDeg, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { checkParts, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
@@ -58,3 +58,6 @@ export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING,
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
 export { colourLines, type ColourLines, type ColourLineSizes } from './colourLines';
+export { mend, type Mended, type MendSizes } from './mend';
+export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
+export { lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';

@@ -66,19 +66,10 @@ const far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a
  * `most`: so many filament colours. Null when every line is even and clean already.
  */
 export function colourLines(mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes, onLine?: (done: number, of: number) => void): ColourLines | null {
-  const n = mesh.source.length, model = (s: number): number => Math.max(s, likeOf(s)), own = new Uint8Array(3 * n), blurred = new Uint8Array(n);
-  mesh.source.forEach((s, t) => { if (s !== -1) { own.set(rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t); blurred[t] = s >= 0 && mixed?.[s] ? 1 : 0; } });
-  const palette = paletteOf(mesh, own, most), shades = shadeGroups(palette.colours.map((c) => c.rgb), sizes);
-  const first: Uint8Array = Uint8Array.from(palette.of, (c, t) => (mesh.source[t] === -1 ? NONE : shades.group[c]!));
-  if (new Set(first).size < 2) return null;
-  let paint: Uint8Array = first.slice();
-  const near = neighboursOf(mesh.indices, mesh.positions.length / 3);
-  for (let round = 0; round < 2; round++) shareBlends(mesh, paint, near, own, blurred, shades.rgb, sizes);
-  const before = paint.slice();
-  // Tiny, or thin in every place.
-  withoutSpecks(mesh, paint, sizes.dotMm2, sizes.thinMm);
-  const places: Vec3[] = [], specks = groupsOf(paint.map((c, t) => (c !== before[t] ? 1 : 0)), near, (c) => c === 1);
-  for (const g of specks) places.push(middleOf(mesh, g[0]!));
+  const start = painting(mesh, rgb, mixed, most, sizes);
+  if (!start) return null;
+  const { first, near, own, blurred, colours: clean, specks, places } = start;
+  let { paint } = start;
 
   // Each line between two colours, those of the smallest patches first: an eye before the head. Only the skin around them is gone through.
   const whole: Local = { ...mesh, source: Int32Array.from(mesh.source, (_, t) => t) }, reach = 2 * (2 * sizes.mostMm + 3.5) + 2, band = pieceOf(whole, paint, borderPoints(whole, paint, near, () => true), reach);
@@ -95,9 +86,39 @@ export function colourLines(mesh: Local, rgb: Uint8Array, mixed: Uint8Array | nu
   }
   let now = whole;
   if (lines) ({ mesh: now, paint } = putBack(whole, paint, band, piece, colours));
-  const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, shades.rgb, sizes);
-  if (!lines && !specks.length && repaintedMm2 < sizes.dotMm2) return null;
-  return { mesh: { positions: now.positions, indices: now.indices, source }, lines, specks: specks.length, repaintedMm2, places };
+  const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, clean, sizes);
+  if (!lines && !specks && repaintedMm2 < sizes.dotMm2) return null;
+  return { mesh: { positions: now.positions, indices: now.indices, source }, lines, specks, repaintedMm2, places };
+}
+
+/** How many lines are uneven, and how many specks there are, without changing anything: quick, to say whether there is something to do. */
+export function unevenColours(mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes): { lines: number; specks: number; places: Vec3[] } {
+  const start = painting(mesh, rgb, mixed, most, sizes);
+  if (!start) return { lines: 0, specks: 0, places: [] };
+  const { paint, near, places, specks } = start, piece = pieceOf({ ...mesh, source: Int32Array.from(mesh.source, (_, t) => t) }, paint, borderPoints(mesh, paint, near, () => true), 0), beside = neighboursOf(piece.mesh.indices, piece.mesh.positions.length / 3);
+  let lines = 0;
+  for (const { a, b } of pairsOf(piece.mesh, piece.paint)) {
+    const view: Local = { ...piece.mesh, source: Int32Array.from(piece.paint, (c) => (c === a || c === b ? 0 : -1)) }, p = piece.mesh.positions, corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
+    for (const { corners, closed } of edgesOf(view, Uint8Array.from(piece.paint, (c) => (c === a ? 1 : 0)), beside)) if (toothed(corners.map(corner), closed, sizes)) { lines++; places.push(corner(corners[corners.length >> 1]!)); }
+  }
+  return { lines, specks, places };
+}
+
+interface Painting { first: Uint8Array; paint: Uint8Array; near: Int32Array; own: Uint8Array; blurred: Uint8Array; colours: Vec3[]; specks: number; places: Vec3[] }
+/** Steps 1 and 2: the colour of each triangle, with the blends shared out and the specks gone. Null for a model of one colour. */
+function painting(mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes): Painting | null {
+  const n = mesh.source.length, model = (s: number): number => Math.max(s, likeOf(s)), own = new Uint8Array(3 * n), blurred = new Uint8Array(n);
+  mesh.source.forEach((s, t) => { if (s !== -1) { own.set(rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t); blurred[t] = s >= 0 && mixed?.[s] ? 1 : 0; } });
+  const palette = paletteOf(mesh, own, most), shades = shadeGroups(palette.colours.map((c) => c.rgb), sizes);
+  const first: Uint8Array = Uint8Array.from(palette.of, (c, t) => (mesh.source[t] === -1 ? NONE : shades.group[c]!));
+  if (new Set(first).size < 2) return null;
+  const paint: Uint8Array = first.slice(), near = neighboursOf(mesh.indices, mesh.positions.length / 3);
+  for (let round = 0; round < 2; round++) shareBlends(mesh, paint, near, own, blurred, shades.rgb, sizes);
+  const before = paint.slice();
+  // Tiny, or thin in every place.
+  withoutSpecks(mesh, paint, sizes.dotMm2, sizes.thinMm);
+  const specks = groupsOf(Uint8Array.from(paint, (c, t) => (c !== before[t] ? 1 : 0)), near, (c) => c === 1);
+  return { first, paint, near, own, blurred, colours: shades.rgb, specks: specks.length, places: specks.map((g) => middleOf(mesh, g[0]!)) };
 }
 
 /** Colours that are light and shade of one, as one: the smaller joins the nearest larger one of the same hue. Greys have no hue, and never join a colour. */
