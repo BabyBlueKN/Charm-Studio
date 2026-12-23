@@ -280,11 +280,12 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
       // On a face that looks to the side: an edge down, not a side.
       const rise = d ? along(d, way, -dot(d, way)) : way;
       if (d && Math.hypot(...rise) > 0.6 && Math.abs(dot(d, way)) < sizes.post!.up) {
-        const side = unit(along(unit(rise), unit(cross(way, rise)), 1));
+        const side = unit(along(unit(rise), unit(cross(way, rise)), 1)), was = [a, b].map((i) => [i, holes[i]!.filter((h) => h.peg === peg)] as const);
         drop(peg);
         const all = down(peg.widthMm, turned * peg.widthMm).map((widthMm): Peg => ({ ...peg, side, widthMm })), found = all.find(fits);
         if (found) peg = found;
-        else fits(peg);
+        // It stays as it was, with its holes: a small one was found with less wall than `fits` asks for.
+        else for (const [i, list] of was) holes[i]!.push(...list);
       }
       const post: Post = { on, into, at: along(peg.at, way, -apartMm / 2), way, side: peg.side, widthMm: peg.widthMm, lengthMm: (peg.lengthMm - apartMm) / 2, apartMm };
       holes[on] = holes[on]!.filter((h) => h.peg !== peg);

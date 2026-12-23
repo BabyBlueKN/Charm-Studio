@@ -1,19 +1,19 @@
 /** Sizes that stand on the drawing (W-63, slice 3): blue when typed and kept, grey when only measured. */
-import { forwardRef, memo, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { entitySize, sketchExtent, type SketchData, type SketchEntity } from '@charm-studio/sketch';
 import type { Lengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 
 /** How the picture lies on the screen: its size in pixels, pixels per mm, and the middle in mm. */
-export interface Stage { w: number; h: number; scale: number; cx: number; cy: number }
+export interface Stage { w: number; h: number; scale: number; cx: number; cy: number; /** From the line to what stands beside it, px. */ gap?: number }
 /** Where a size belongs, mm, and the way out of the shape from there. */
-interface Spot { x: number; y: number; nx: number; ny: number }
+export interface Spot { x: number; y: number; nx: number; ny: number }
 
 const GAP = 9;
 
 /** The middle of a box of `w` × `h` px beside a spot, always inside the picture. */
-function place(at: Spot, w: number, h: number, st: Stage): { left: number; top: number } {
-  const off = (Math.abs(at.nx) * w + Math.abs(at.ny) * h) / 2 + GAP;
+export function place(at: Spot, w: number, h: number, st: Stage): { left: number; top: number } {
+  const off = (Math.abs(at.nx) * w + Math.abs(at.ny) * h) / 2 + (st.gap ?? GAP);
   const keep = (v: number, half: number, all: number) => Math.max(half + 2, Math.min(all - half - 2, v));
   return { left: keep(st.w / 2 + (at.x - st.cx) * st.scale + at.nx * off, w / 2, st.w), top: keep(st.h / 2 - (at.y - st.cy) * st.scale - at.ny * off, h / 2, st.h) };
 }
@@ -27,6 +27,15 @@ export function besideLine(a: readonly [number, number], b: readonly [number, nu
   return { x, y, nx, ny };
 }
 
+/** Which way is out of the drawing from a line or curve, square to the straight way between its ends. */
+export function outwards(s: SketchData, id: string): [number, number] {
+  const e = s.entities.find((x) => x.id === id), box = sketchExtent(s);
+  if (!e || e.kind === 'circle' || !box) return [0, 1];
+  const at = (k: string) => { const p = s.points.find((q) => q.id === k)!; return [p.x, p.y] as const; };
+  const { nx, ny } = besideLine(at(e.a), at(e.b), [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2]);
+  return [nx, ny];
+}
+
 export interface SizeItem { id: string; name: string; mm: number; typed: string | null; at: Spot }
 
 /** Every line, circle and curve with its size and the place for it. */
@@ -35,6 +44,7 @@ export function sizeItems(s: SketchData): SizeItem[] {
   const box = sketchExtent(s);
   const middle = box ? ([(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] as const) : undefined;
   const count = { line: 0, circle: 0, arc: 0 };
+  let rounded = 0;
   const spot = (e: SketchEntity, mm: number): Spot => {
     if (e.kind === 'line') return besideLine(P.get(e.a)!, P.get(e.b)!, middle);
     const [x, y] = P.get(e.c)!;
@@ -46,7 +56,8 @@ export function sizeItems(s: SketchData): SizeItem[] {
     return { x: x + (nx * mm) / 2, y: y + (ny * mm) / 2, nx, ny };
   };
   return s.entities.map((e) => {
-    const { mm, typed } = entitySize(s, e.id)!;
+    const { mm, typed, corner } = entitySize(s, e.id)!;
+    if (corner) return { id: e.id, name: `Round corner ${++rounded}`, mm, typed, at: spot(e, 2 * mm) };
     return { id: e.id, name: `${{ line: 'Line', circle: 'Circle', arc: 'Curve' }[e.kind]} ${++count[e.kind]}`, mm, typed, at: spot(e, mm) };
   });
 }
@@ -107,21 +118,34 @@ interface FieldProps {
   draft: string | null;
   /** The line is still being drawn: the pointer goes through the field. */
   live: boolean;
+  /** It is how round a corner is, or how far a line bends. */
+  what: 'Round' | 'Bend' | null;
+  /** The button that chooses one more thing. */
+  more?: React.ReactNode;
   onDraft: (text: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onBlur: () => void;
 }
 
 /** The size of the chosen line, or of the one being drawn, ready to type. */
-export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeField({ at, stage, L, mm, typed, draft, live, onDraft, onKeyDown, onBlur }, ref) {
+export const SizeField = forwardRef<HTMLInputElement, FieldProps>(function SizeField({ at, stage, L, mm, typed, draft, live, what, more, onDraft, onKeyDown, onBlur }, ref) {
+  // As wide as its words are in the font of this computer.
+  const box = useRef<HTMLSpanElement>(null);
+  const [size, setSize] = useState({ w: 96, h: 30 });
+  useLayoutEffect(() => {
+    const w = box.current!.offsetWidth, h = box.current!.offsetHeight;
+    if (w !== size.w || h !== size.h) setSize({ w, h });
+  }, [size.w, size.h, what, live, more]);
   return (
-    <span className={`sk-size-field ${typed || draft !== null ? 'typed' : ''} ${live ? 'live' : ''}`} style={place(at, 96, 30, stage)}>
+    <span ref={box} className={`sk-size-field ${typed || draft !== null ? 'typed' : ''} ${live ? 'live' : ''}`} style={place(at, size.w, size.h, stage)}>
+      {what && <span aria-hidden="true">{what}</span>}
       {/* While nothing is typed, undo belongs to the drawing and not to this field. */}
-      <input ref={ref} data-testid="sk-size-field" data-drawing-undo={draft === null ? true : undefined} aria-label={live ? `Length of this line, ${L.unit}` : `Size, ${L.unit}`}
-        title={typed ? 'Type a new size. Empty it to let go of this size' : 'Type a size to keep it'}
+      <input ref={ref} data-testid="sk-size-field" data-drawing-undo={draft === null ? true : undefined} aria-label={live ? `Length of this line, ${L.unit}` : what === 'Round' ? `How round this corner is, ${L.unit}` : what ? `How far this line bends, ${L.unit}. Below 0 it bends inwards` : `Size, ${L.unit}`}
+        title={what === 'Round' ? 'How round the corner is. 0 makes it sharp again' : what ? 'How far the line bends. 0 makes it straight, and below 0 it bends inwards' : typed ? 'Type a new size. Empty it to let go of this size' : 'Type a size to keep it'}
         value={draft ?? L.num(mm, 2)} inputMode="decimal" spellCheck={false} autoComplete="off"
         onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} />
       <span aria-hidden="true">{L.unit}</span>
+      {more}
     </span>
   );
 });

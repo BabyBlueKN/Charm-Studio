@@ -16,6 +16,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./version": "./src/version.ts",
+    "./layers": "./src/layers.ts",
     "./fine-stamp-rules": "./src/fineStampRules.ts"
   }
 }

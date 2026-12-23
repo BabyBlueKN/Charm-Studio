@@ -1,5 +1,19 @@
 # Session handoff
 
+**Session 2026-12-23, daytime (Claude, lead), smooth seams, the drawing place and the Print tab**
+
+- Merged, all nine checks green on the exact commit: 243 (CX-57, simple connectors, cleanup 10), 244, 245, 246, 247, 249 (W-63, the drawing place, all seven slices), 248 (CX-60, smooth seams and fixed colours, belly and tail, cleanup 12), 250 (CX-63, a figure is planned the same way every time). [V]
+- Owner, about seams: the app smooths every seam and fixes the colour beside it by itself, for every kind of cut, no button. Built in CX-60. Colour lines inside a part (the eyes) follow in CX-61. [O]
+- Owner, about preparing a model: one place before cutting with simplify, smooth and repair, fix colours, and one automatic button (CX-62, `claude/get-ready`). [O]
+- Owner, about connectors: sliders at once for every type, seen through the model by itself when selected, and a tilt (`claude/connector-sliders`). The ball joint is wanted at low priority, under "More options" (`claude/ball-joint`, engine). [O]
+- Owner, about pictures: outlines made from pictures are rough beside the ready-made shapes. Measured: goat outline 5 kinks a centimetre, ready-made heart 0 (W-64, `claude/smooth-pictures`). The owner sees the goat before and after before it is merged. [O][V]
+- Owner, about the phone page: unpolished, with controls missing; compared with the computer on the goat, only the size could be changed (W-27, `claude/phone-polish`). An iPhone app was asked about: first the page on the Home Screen, which is free. [O]
+- Owner, about printing: a place almost like OrcaSlicer. Lead decision: a fourth tab, Print, with the layers from the installed Bambu Studio ([PRINT_WORKSPACE](../design/PRINT_WORKSPACE.md), W-65, PR 251); the part that runs the slicer (`claude/slicer-host`) stays off until the lead has reviewed its security. [O][L]
+- CX-63: a plan asked for right after opening left the smoothing out, because rough places are looked for later. Anything found late must be waited for, never read from the state as it happens to be. Sine and angle functions differ in the last digit between browsers; low priority. [V]
+- `duolock.test.ts` "goat: one closed body, open holes" takes 20 to 29 s on GitHub and once passed its 60 s limit on a slow machine; it passed when run again. [V]
+- More than about seven agents at once fill this computer; times measured then prove nothing. [V]
+- Nothing was printed in this session. [P]
+
 **Session 2026-12-23 (Claude, lead), simple connectors, the shell at 45° and one folder for designs**
 
 - Merged, all nine checks green on the exact commit: 230 (small windows, keyboard), 231, 232 (phone version, second slice), 233 (W-27, designs in one folder), 234 (CX-42, seam of the shell in its groove), 235 (flat claw cuts, cleanup 9; Click a part, engine), 236 (CX-56b, a plug for any loop, engine), 237 (a colour of its own for each part, long parts further apart). [V]

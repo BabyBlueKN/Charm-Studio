@@ -25,14 +25,28 @@ export const startHistory = <T>(data: T): DrawingHistory<T> => ({ now: { data, p
 
 export const sameData = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** Take over a change. One that leaves the drawing as it was is not a step. */
-export function record<T>(h: DrawingHistory<T>, data: T, pending: Pending, place = 0): DrawingHistory<T> {
+/** Take over a change. One that leaves the drawing as it was is not a step, and `goesOn` belongs to the step before (a key that is held down). */
+export function record<T>(h: DrawingHistory<T>, data: T, pending: Pending, place = 0, goesOn = false): DrawingHistory<T> {
   if (sameData(h.now.data, data)) return hold(h, pending);
+  if (goesOn && h.past.length) return { now: { data, pending }, past: h.past, future: [] };
   return { now: { data, pending }, past: [...h.past, { ...h.now, place }].slice(-HISTORY_STEPS), future: [] };
 }
 
 /** Only what is being drawn changed: ended, or the first corner of a box. */
 export const hold = <T>(h: DrawingHistory<T>, pending: Pending): DrawingHistory<T> => ({ ...h, now: { ...h.now, pending } });
+
+/**
+ * What was being drawn is left. `clean` takes away of it what is no part of the drawing (the middle of a
+ * circle that was not drawn), and the steps that only put it there go with it.
+ */
+export function leavePending<T>(h: DrawingHistory<T>, clean: (data: T, at: readonly string[]) => T): DrawingHistory<T> {
+  const { data, pending: { at } } = h.now;
+  const left = at.length ? clean(data, at) : data;
+  if (left === data) return hold(h, NOTHING_PENDING);
+  const past = [...h.past];
+  while (past.length && sameData(clean(past[past.length - 1]!.data, at), left)) past.pop();
+  return { now: { data: left, pending: NOTHING_PENDING }, past, future: [] };
+}
 
 /** The first corner of a box is not part of the drawing yet: undo only lets go of it. */
 const cornerOnly = <T>(h: DrawingHistory<T>) => h.now.pending.tool === 'rect' && h.now.pending.at.length > 0;

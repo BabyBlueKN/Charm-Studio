@@ -61,6 +61,8 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 | Sketch (the window) | Draw a shape, the drawing |
 | Extrude, depth | Pull it up, how high |
 | Revolve | Spin it round |
+| Fillet (of a drawn corner), arc | Round; curve |
+| Artwork inside a drawn edge | Pressed by the stamp |
 | Draft (of a drawing), symmetric | Slanted sides; half up, half down |
 | Constraint, dimension | Rule, size |
 | Horizontal, vertical, equal, perpendicular, tangent | Level, upright, same size, square corner, smooth join |

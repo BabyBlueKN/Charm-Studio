@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { loadEngine, packChoice, type Engine, type Vec3 } from '@charm-studio/mesh';
 import { inMouth, modelOf, mouthHead, pickOn, type Whole } from '../../../../packages/mesh/test/mouth';
-import { CLEANUP, cleanAsk, type ObjectStep } from './recipe';
+import { cleanAsk, type ObjectStep } from './recipe';
 import type { ModelWorkerApi, ObjectCutData } from './worker';
 
 let api!: ModelWorkerApi;
@@ -57,8 +57,8 @@ it('makes a split kept with an older cleanup again exactly as it was', async () 
   });
 }, 300_000);
 
-it('gives a new one what holds it: the mouth a seat, the strip two pegs, and the eye what it had', async () => {
-  const mouth = await split('mouth', CLEANUP), off = mouth.data.parts.find((p) => p.chosen)!;
+it('gives one kept with cleanup 11 what holds it, exactly as it was then: the mouth a seat, the strip two pegs, and the eye what it had', async () => {
+  const mouth = await split('mouth', 11), off = mouth.data.parts.find((p) => p.chosen)!;
   expect(mouth.told).toBe('2 parts, seat, 9856900d7b596ea0');
   // It stands on its flat back, and comes out forward and down. The check before printing finds nothing in its way.
   expect(off.clean!.connectors[0]!.areaMm2).toBeGreaterThan(200);
@@ -67,9 +67,9 @@ it('gives a new one what holds it: the mouth a seat, the strip two pegs, and the
   const faults = await api.checkParts(mouth.data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false);
   expect(faults!.filter((f) => f.kind !== 'thin')).toEqual([]);
 
-  const strip = await split('strip', CLEANUP);
+  const strip = await split('strip', 11);
   expect(strip.told).toBe('2 parts, 2peg, 5650bebb56cfebee');
   expect((await api.checkParts(strip.data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false))!.filter((f) => f.kind !== 'thin')).toEqual([]);
   // What comes out the way it faces is the same as with cleanup 6.
-  expect((await split('eye', CLEANUP)).told).toBe('2 parts, seat, 33c33a33b86db5fd');
+  expect((await split('eye', 11)).told).toBe('2 parts, seat, 33c33a33b86db5fd');
 }, 300_000);

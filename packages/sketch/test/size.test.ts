@@ -60,10 +60,10 @@ describe('a size typed on a line', () => {
     expect(entitySize(free, 'l2')!.mm).toBeCloseTo(20, 6);
   });
 
-  it('a clash with rules only names no size', () => {
+  it('a clash with rules only names the newest rule in the way, and no size', () => {
     let s = box();
     for (const [p, x, y] of [['p1', 2, 3], ['p2', 32, 3]] as const) s = addConstraint(s, { kind: 'fixed', point: p, x, y }).sketch;
-    expect(setEntitySize(s, 'l1', 45)).toEqual({ ok: false, clash: null });
+    expect(setEntitySize(s, 'l1', 45)).toEqual({ ok: false, clash: null, rule: s.constraints.at(-1)!.id });
   });
 
   it('a size the others already give is not kept twice, also when typed as it is shown', () => {
@@ -108,7 +108,7 @@ describe('wide and high', () => {
 
   it('a rule that needs even sides refuses one side only', () => {
     const s = addConstraint(addRectangle(emptySketch(), 0, 0, 20, 20), { kind: 'equal', e1: 'l1', e2: 'l2' }).sketch;
-    expect(resizeShape(s, 'wide', 40, false)).toEqual({ ok: false, clash: null });
+    expect(resizeShape(s, 'wide', 40, false)).toEqual({ ok: false, clash: null, rule: s.constraints.at(-1)!.id });
     expect(sketchExtent(done(resizeShape(s, 'wide', 40, true)))!.max).toEqual(near(40, 40));
   });
 
