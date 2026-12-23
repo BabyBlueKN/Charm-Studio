@@ -14,6 +14,7 @@ import { dialogFocus } from './dialogFocus';
 import { PrinterPicture } from './PrinterPicture';
 import { COMMON_PRINTERS, plateSize, printerShape, setupForModel } from './printerChoice';
 import { Problem } from './Problem';
+import { HandleNozzle } from './save/HandleNotes';
 
 const shortName = (name: string) => name.replace('Bambu Lab ', '');
 
@@ -92,6 +93,7 @@ function Choices({ cat }: { cat: BambuCatalog }) {
       )}
 
       <div className="finish-problems" data-testid="printer-issues">
+        <HandleNozzle />
         {setupIssues.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} />)}
         {check.placement.map((i, k) => <Problem key={`p${k}`} severity="warning" message={i.message} />)}
         {check.placement.length > 0 && <button type="button" className="btn" onClick={() => void arrangeAll()} data-testid="printer-arrange">Arrange for me</button>}

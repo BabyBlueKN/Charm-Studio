@@ -638,9 +638,18 @@ export const charmProcessTargets = {
 } as const;
 
 /**
+ * The same for the 2.50 mm hole of V7.1 (V7.1/STANDARD.md, "Layers of a stamp for two nozzles"): a layer ends at the floor of the hole
+ * and one of 0.20 mm closes it. Only the backing up to 3.60 mm differs. Not sliced with the two-nozzle utility and not printed.
+ */
+const v71StampRanges = [
+  ...([[0, 1.2, 0.24], [1.2, 2.5, 0.26], [2.5, 2.7, 0.2], [2.7, 3.6, 0.225]] as const).map(([minZ, maxZ, layer]) => ({ minZ, maxZ, settings: { ...stampRanges[0]!.settings, layer_height: String(layer) } })),
+  ...stampRanges.filter((r) => r.minZ >= 3.6),
+];
+
+/**
  * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details)
- * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `ranges` is Stamp_source_ranges.xml, kept equal
- * by a test. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
+ * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `rangesFor2mmHole` is Stamp_source_ranges.xml, kept
+ * equal by a test; it was made for the 2.00 mm hole of older handles. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
  * half of them, so the project itself stays on the X2D 0.4 profile. Array settings are written once
  * per process variant of that profile.
  */
@@ -665,7 +674,7 @@ export const fineStampDefaults = {
     filament_nozzle_map: ['2', '1'], filament_map_mode: 'Manual' },
   /** One value for every process variant. */
   variantSettings: { initial_layer_speed: '25', initial_layer_infill_speed: '55', bridge_speed: '18' },
-  ranges: stampRanges,
+  rangesFor2mmHole: stampRanges, ranges: v71StampRanges,
 } as const;
 
 export const charm = {
@@ -777,6 +786,24 @@ export const handlePrintDefaults = {
   filament: { productId: 'GFA10', colourCode: '12107' },
   fineLayerMm: 0.08, normalLayerMm: 0.2, fineTopMm: handleSeatMm, normalProcess: '0.20mm Standard', fineProcess: '0.08mm High Quality',
   settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim', resolution: '0.004', slice_closing_radius: '0.010' },
+} as const;
+/**
+ * R23.5 section 4.1, the A1 recipe for cutters of 17 mm: `ranges` is Cutter_A1_ranges.xml, kept equal by a test. Speeds in mm/s,
+ * acceleration in mm/s². `inner`: inner walls and the solid fill. `wide`: the lines that fill the solid parts are `fillLineMm` wide there. It was written for PETG; for
+ * PLA Tough+ it was accepted because it only prints slower (lead, 2026-12-22). No cutter has been printed with it.
+ */
+export const cutterPrintDefaults = {
+  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56,
+  settings: { bottom_shell_layers: '4', top_shell_layers: '6', top_shell_thickness: '1' },
+  ranges: [
+    { minZ: 0, maxZ: 0.2, layerMm: 0.2, outer: 35, inner: 80, acceleration: 2500, wide: false },
+    { minZ: 0.2, maxZ: 0.5, layerMm: 0.15, outer: 35, inner: 60, acceleration: 2500, wide: false },
+    { minZ: 0.5, maxZ: 3, layerMm: 0.25, outer: 60, inner: 70, acceleration: 2500, wide: true },
+    { minZ: 3, maxZ: 10, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: true },
+    { minZ: 10, maxZ: 12, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: false },
+    { minZ: 12, maxZ: 16.8, layerMm: 0.12, outer: 30, inner: 45, acceleration: 1000, wide: false },
+    { minZ: 16.8, maxZ: 17, layerMm: 0.1, outer: 22, inner: 30, acceleration: 1000, wide: false },
+  ],
 } as const;
 export type HandleTypeId = (typeof handleTypes)[number]['id'];
 export const handleType = (id: HandleTypeId): (typeof handleTypes)[number] => handleTypes.find((t) => t.id === id)!;

@@ -104,6 +104,10 @@ describe('honest wording (manufacturing claims)', () => {
     const full = nextSteps('Cat.3mf', { shapesOnly: false });
     expect(full).toHaveLength(3);
     expect(full[2]!.body).toMatch(/before you print/);
+    // A file with print settings has a handle to glue as well.
+    const withGlue = nextSteps('Cat.3mf', { shapesOnly: false, glue: 'in', handles: true });
+    expect(withGlue).toHaveLength(4);
+    expect(withGlue[3]!.body).toMatch(/glue.*turn it until it stops/);
   });
 
   it('a clean check is not called a print test', () => {

@@ -6,6 +6,7 @@
  * temperatures, and for each part its layers, walls, fill, wall speeds, brim and supports. The asked values are those of
  * reference/charm-cookie-cutter/CURRENT_STANDARD.md and the pages it links. Nothing is sent to a printer, and sliced is not printed.
  *
+ * The recipe for 17 mm cutters (R23.5 section 4.1: Fine detail, A1, 0.4 mm nozzle) has to be in the G-code, or the check fails.
  * "decide" marks a value the standard names and the app leaves otherwise on purpose; it does not fail the check. Everything read back is
  * listed in tools/bambu/out/cookie-set/table.md. The usual run is four sets, about a minute on a free computer; --all is every way to save.
  *
@@ -230,15 +231,18 @@ function compare(c: Case, s: Saved, r: Studio): Row[] {
     say(name, 'walls', '3', walls.toFixed(1), near(walls, 3, node.kind === 'handle' ? 0.5 : 0.25));
     const kept = new RegExp(`<object id="\\d+">(?:(?!</object>)[\\s\\S])*?key="name" value="${name}"[\\s\\S]*?<part `).exec(r.model)?.[0] ?? '', lost = Object.entries(SECTION_4).filter(([k, v]) => { const g = new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? cfg(k); return plain(g) !== plain(v); });
     say(name, 'section 4 kept', 'all', lost.map(([k]) => k).join(', ') || 'all');
-    heights(c, s, part, node, say);
+    const plate = { shares: plateOf.tower, alone: plates.length === 1 && plateOf.parts.length === 1 && node.kind === 'cutter', maxFlow: Number(cfg('filament_max_volumetric_speed').split(',')[tools[0]!]), kept: (k: string) => new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? 'nothing' };
+    heights(c, s, part, node, say, plate);
   }
   return rows;
 }
 const topOf = (m: PartMesh) => { let lo = Infinity, hi = -Infinity; for (let i = 2; i < m.positions.length; i += 3) { lo = Math.min(lo, m.positions[i]!); hi = Math.max(hi, m.positions[i]!); } return hi - lo; };
 
 type Say = (part: string, what: string, asked: string, got: string, ok?: boolean, open?: true) => void;
-function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][string], say: Say) {
-  const on = (z: number) => part.tops.some((t) => near(t, z, 0.0051)), edge = (what: string, z: number, open?: true) => say(node.name, `layer ends at ${what}`, z.toFixed(2), on(z) ? z.toFixed(2) : 'no', on(z), open);
+/** What the plate of a part means for its layers: with several filaments every part has the same (`shares`). `alone`: a file of one cutter. */
+interface OnPlate { shares: boolean; alone: boolean; maxFlow: number; kept: (key: string) => string }
+function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][string], say: Say, on4: OnPlate) {
+  const on = (z: number) => part.tops.some((t) => near(t, z, 0.0051)), edge = (what: string, z: number) => say(node.name, `layer ends at ${what}`, z.toFixed(2), on(z) ? z.toFixed(2) : 'no', on(z));
   const plan = s.plan?.objects.find((o) => o.id === node.id);
   for (const r of plan?.ranges ?? []) {
     const z = part.zone(Math.max(r.minZ, 0.21), r.maxZ);
@@ -247,8 +251,8 @@ function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][stri
     for (const [k, line] of [['outer_wall_speed', 'Outer wall'], ['inner_wall_speed', 'Inner wall']] as const) { const v = speed(k), got = z.speed[line]; if (v !== undefined && got !== undefined) say(node.name, `${line.toLowerCase()} ${r.minZ}-${r.maxZ} mm (mm/s, at most)`, num(v), num(got), got <= v + 1); }
   }
   if (node.kind === 'stamp') {
-    // The height table for two nozzles (R23.5 section 5) was made for a hole of 2.00 mm; that of V7.1 is 2.50 mm deep.
-    if (node.settings.recess.enabled) edge('the floor of the hole', node.settings.recess.depthMm, s.recipe === 'fine stamps' ? true : undefined);
+    // For two nozzles too: the V7.1 supplement has a height table of its own for that depth.
+    if (node.settings.recess.enabled) edge('the floor of the hole', node.settings.recess.depthMm);
     edge('the top of the backing', node.settings.backingMm);
     // For two nozzles the picture has the heights the two-nozzle slicer starts from, not those it prints.
     if (s.recipe !== 'fine stamps') edge('the top of the picture', node.settings.backingMm + node.settings.detailMm);
@@ -259,18 +263,41 @@ function heights(c: Case, s: Saved, part: PartFacts, node: Project['nodes'][stri
     const low = part.zone(4, 12), high = part.zone(12, 17), most = (v: number[]) => Math.max(...v);
     say(node.name, 'last 5 mm finer', `under ${most(low.layersMm)}`, String(most(high.layersMm)), most(high.layersMm) < most(low.layersMm));
     say(node.name, 'last 5 mm slower (outer wall, mm/s)', low.speed['Outer wall']! > CAREFUL ? `under ${num(low.speed['Outer wall'])}` : `at most ${CAREFUL}`, num(high.speed['Outer wall']), high.speed['Outer wall']! < low.speed['Outer wall']! || high.speed['Outer wall']! <= CAREFUL);
-    if (c.printer === 'N2S' && c.nozzle === 0.4 && c.quality === 'fine') for (const [from, to, layer, outer, inner] of CUTTER_RECIPE) {
-      const z = part.zone(from, to);
-      say(node.name, `recipe 4.1, ${from}-${to} mm: layer / outer / inner`, `${layer} / ${outer} / ${inner}`, `${list(z.layersMm)} / ${num(z.speed['Outer wall'])} / ${num(z.speed['Inner wall'])}`, z.layersMm.every((h) => near(h, layer, 0.006)) && (z.speed['Outer wall'] ?? 0) <= outer + 1 && (z.speed['Inner wall'] ?? 0) <= inner + 1, true);
-    }
+    if (c.printer === 'N2S' && c.nozzle === 0.4 && c.quality === 'fine') recipe41(part, node, say, on4);
   }
   if (node.kind === 'handle' && c.nozzle === handlePrintDefaults.nozzleMm) {
     const flat = node.settings.standard === 'V7.1F', low = part.zone(0.21, handleSeatMm), high = part.zone(flat ? 0.21 : handleSeatMm, 99), H = handlePrintDefaults;
-    // With two filaments on the plate Bambu Studio wants one set of layers for every part, so the recipe has no place there: not a fault of the file.
-    const shares = c.filaments.length > 1 && !c.apart ? true : undefined;
-    if (!flat) { edge('the back of the stamp', handleSeatMm); say(node.name, 'recipe V7.1, in the stamp', String(H.fineLayerMm), list(low.layersMm), low.layersMm.every((h) => near(h, H.fineLayerMm, 0.006)), shares); }
-    say(node.name, 'recipe V7.1, above the stamp', String(H.normalLayerMm), list(high.layersMm), high.layersMm.every((h) => near(h, H.normalLayerMm, 0.012)), shares);
+    // The app puts handles on a plate of their own when a set has several filaments, so their recipe holds everywhere.
+    if (!flat) { edge('the back of the stamp', handleSeatMm); say(node.name, 'recipe V7.1, in the stamp', String(H.fineLayerMm), list(low.layersMm), low.layersMm.every((h) => near(h, H.fineLayerMm, 0.006))); }
+    say(node.name, 'recipe V7.1, above the stamp', String(H.normalLayerMm), list(high.layersMm), high.layersMm.every((h) => near(h, H.normalLayerMm, 0.012)));
   }
+}
+
+/** R23.5 section 4.1. With several filaments on the plate the layers are those of the plate; everything else is as asked there too. */
+function recipe41(part: PartFacts, node: Project['nodes'][string], say: Say, { shares, alone, maxFlow, kept }: OnPlate) {
+  const each = (z: ReturnType<PartFacts['zone']>, kinds: string[]) => kinds.map((k) => z.speed[k]).filter((v): v is number => v !== undefined);
+  const layers = shares ? true : undefined, solid = ['Inner wall', 'Internal solid infill', 'Sparse infill'];
+  say(node.name, 'recipe 4.1, number of layers', '91', String(part.tops.length), part.tops.length === 91, layers);
+  say(node.name, 'recipe 4.1, last layer at (mm)', '17.00', part.topMm.toFixed(2));
+  const first = part.zone(0, 0.2);
+  // Section 4.1 also says to keep the first layer of the process, and that one goes by its own speeds.
+  say(node.name, 'recipe 4.1, first layer: outer / solid (mm/s)', '35 / 80', `${num(first.speed['Outer wall'])} / ${num(first.speed['Bottom surface'])}`, undefined, true);
+  for (const [from, to, layer, outer, inner] of CUTTER_RECIPE) {
+    const z = part.zone(from, to), out = Math.max(...each(z, ['Outer wall', 'Top surface'])), fill = each(z, solid);
+    say(node.name, `recipe 4.1, ${from}-${to} mm: layer`, String(layer), list(z.layersMm), z.layersMm.every((h) => near(h, layer, 0.006)), layers);
+    // "Let flow and cooling slow actual motion": a small layer goes slower, so that it can cool. None may go faster.
+    say(node.name, `recipe 4.1, ${from}-${to} mm: outer walls (mm/s)`, `at most ${outer}`, num(out), out <= outer + 1);
+    say(node.name, `recipe 4.1, ${from}-${to} mm: inner walls and solid fill (mm/s)`, `at most ${inner}`, fill.length ? num(Math.max(...fill)) : 'none', fill.every((v) => v <= inner + 1));
+    if (alone) say(node.name, `recipe 4.1, ${from}-${to} mm: outer wall acceleration`, '1000', list(z.push['Outer wall'] ?? []));
+  }
+  say(node.name, 'recipe 4.1, width of the fill, 0.5-10 mm', '0.56', list(part.zone(0.5, 10).widths['Sparse infill'] ?? [], 2));
+  for (const [k, v] of [['bottom_shell_layers', '4'], ['top_shell_layers', '6'], ['top_shell_thickness', '1']] as const) say(node.name, `recipe 4.1, ${k}`, v, kept(k));
+  const all = part.zone(0, 17), tip = part.zone(16.8, 17), blade = part.zone(12, 17), thin = Math.min(...Object.values(tip.widths).flat());
+  say(node.name, 'recipe 4.1, plastic in a second', `at most ${maxFlow} mm³`, all.flow.toFixed(1), all.flow <= maxFlow + 0.05);
+  const more = Object.entries(blade.length).filter(([k]) => k !== 'Outer wall').reduce((n, [, mm]) => n + mm, 0) / (blade.length['Outer wall'] ?? 1);
+  // An edge of 0.50 mm has room for one line of the 0.4 mm nozzle: more would be forced thinner than 0.4 mm. Below it, a sharp corner of the picture can be wide enough for a few mm of inner wall.
+  say(node.name, 'recipe 4.1, lines in the cutting edge', 'outer wall only, 0.4 mm or wider', `${Object.keys(tip.widths).join(', ').toLowerCase()} only, ${thin.toFixed(2)} mm or wider`, Object.keys(tip.widths).every((k) => k === 'Outer wall') && thin >= 0.4);
+  say(node.name, 'recipe 4.1, other lines than outer walls in the last 5 mm', 'under 1 %', `${(100 * more).toFixed(1)} %`, more < 0.01);
 }
 
 // ---------------------------------------------------------------- run
@@ -289,8 +316,8 @@ async function run({ c, s }: (typeof jobs)[number]) {
   const label = `${c.name}/${s.file}`, dir = join(out, label.replace('/', '_')), r = await slice(dir, s.bytes), rows = compare(c, s, r);
   const bad = rows.filter((x) => !x.ok && !x.open), later = rows.filter((x) => x.open);
   wrong += bad.length; open += later.length;
-  const f = r.plates[0] ? plateFacts(r.plates[0]) : null;
-  console.log(`${bad.length ? 'FAIL' : 'pass'} ${label}: ${rows.length - bad.length - later.length} of ${rows.length} as asked${later.length ? `, ${later.length} for a decision` : ''}${f ? `; ${r.plates.length} plate, ${f.minutes} min, ${f.grams} g, ${f.changes} changes of filament${f.tower ? ', prime tower' : ''}` : ''}`);
+  const all = r.plates.map(plateFacts), sum = (v: (q: (typeof all)[number]) => number) => Number(all.reduce((n, q) => n + v(q), 0).toFixed(2));
+  console.log(`${bad.length ? 'FAIL' : 'pass'} ${label}: ${rows.length - bad.length - later.length} of ${rows.length} as asked${later.length ? `, ${later.length} for a decision` : ''}${all.length ? `; ${all.length} plate${all.length > 1 ? 's' : ''}, ${sum((q) => q.minutes)} min, ${sum((q) => q.grams)} g, ${sum((q) => q.changes)} changes of filament${all.some((q) => q.tower) ? ', prime tower' : ''}` : ''}`);
   for (const x of [...bad, ...later]) console.log(`    ${x.open ? 'decide' : 'WRONG '} ${x.part}: ${x.what}: asked ${x.asked}, G-code ${x.got}`);
   for (const x of rows) table.push(`| ${label} | ${x.part} | ${x.what} | ${x.asked} | ${x.got} | ${x.ok ? 'same' : x.open ? 'decide' : 'NOT THE SAME'} |`);
 }
