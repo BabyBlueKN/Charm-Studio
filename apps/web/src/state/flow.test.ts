@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { commands, createProject, DocumentStore, type NodeId } from '@charm-studio/document';
+import { lockParts } from '@charm-studio/defaults';
 import type { NodeResult } from '@charm-studio/kernel/browser';
-import { cookieFlow, flowIssues } from './flow';
+import { cookieFlow, flowIssues, looseParts } from './flow';
 
 const square = (x0: number, y0: number, x1: number, y1: number) => ({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][], holes: [] });
 const art = () => ({ detail: [square(0, 0, 4, 4), square(6, 0, 9, 3)], silhouette: [square(-10, -10, 20, 20)], source: null });
@@ -87,13 +88,37 @@ describe('cookie flow', () => {
     expect(f.steps[2]!.hint).toBe('Stamp only');
   });
 
+  it('a design of only handles has no picture and no cutter step', () => {
+    const s = new DocumentStore(createProject());
+    expect(looseParts(s.project)).toBeNull();
+    const ids = commands.addHandles(s, [{ revision: 'V7.1', at: [0, 0] }, { revision: 'V7.1F', at: [30, 0] }]);
+    expect(looseParts(s.project)).toBe('handles');
+    const f = cookieFlow(s.project, [], new Map(ids.map((id) => ok(id))), true);
+    expect(f.steps.map((x) => `${x.id} ${x.state}`)).toEqual(['start done', 'check done', 'export todo']);
+    expect(f.steps[0]!.label).toBe('Handles');
+    expect(f.steps[2]!.hint).toBe('Ready');
+    expect(states(cookieFlow(s.project, [], new Map([ok(ids[0]!), ok(ids[1]!, { error: 'No' })]), true))).toBe('done error todo');
+    commands.addLockParts(s, [{ part: lockParts[0]!.id, at: [60, 0] }]);
+    expect(looseParts(s.project)).toBe('handles and locks');
+    // A handle that belongs to a stamp is part of a set.
+    commands.addCookieSet(s, { name: 'A', artwork: art() });
+    expect(looseParts(s.project)).toBeNull();
+  });
+
   it('does not pick a set for the user when there are two', () => {
     const s = new DocumentStore(createProject());
     const a = commands.addCookieSet(s, { name: 'A', artwork: art() });
     const b = commands.addCookieSet(s, { name: 'B', artwork: art() });
-    const none = cookieFlow(s.project, [], new Map(), true);
+    const ids = [a, b].flatMap((x) => [x.stampId, x.cutterId!, x.handleId!]);
+    const none = cookieFlow(s.project, [], new Map(ids.map((id) => ok(id))), true);
     expect(none.stamp).toBeNull();
-    expect(states(none)).toBe('done todo todo todo todo');
+    // No set is chosen, but all of them are made: the steps do not go back to the picture.
+    expect(states(none)).toBe('done done done done todo');
+    expect(none.steps[4]!.hint).toBe('Ready');
+    expect(states(cookieFlow(s.project, [], new Map(), false))).toBe('done busy busy busy todo');
+    const bad = cookieFlow(s.project, [], new Map(ids.map((id) => ok(id, id === b.cutterId ? { error: 'No' } : {}))), true);
+    expect(states(bad)).toBe('done done error error todo');
+    expect(bad.issues.map((i) => i.nodeId)).toEqual([b.cutterId]);
     expect(none.steps[1]!.hint).toBe('Choose a set');
     expect(cookieFlow(s.project, [b.cutterId!], new Map(), true).stamp?.id).toBe(b.stampId);
     expect(cookieFlow(s.project, [a.stampId], new Map(), true).cutterId).toBe(a.cutterId);

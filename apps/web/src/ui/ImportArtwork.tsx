@@ -464,6 +464,7 @@ function ImportArtworkBody() {
         return;
       }
       if (s.create !== 'outline') {
+        A.roomForSet();
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
         A.setSelection([ids.stampId]);
