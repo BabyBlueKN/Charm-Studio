@@ -38,15 +38,17 @@ export const rateWay = (mesh: TriMesh, hidden: Uint8Array | null, way: WaySizes)
 /** Whether a way up costs little more than the one it has. */
 export const fairWay = (w: WayUp, now: WayUp, s: StandWaySizes): boolean => w.costMm3 <= now.costMm3 + s.moreMm3 && w.skinTouchedMm2 <= now.skinTouchedMm2 + s.moreSkinMm2 && w.shutInMm3 <= now.shutInMm3 + 1;
 
+/** The rows that turn a part so that `down` points to the plate. */
+export function turnTo(down: Vec3): [Vec3, Vec3, Vec3] {
+  const up = down.map((v) => -v) as Vec3;
+  if (up[2] > 0.999999) return [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const k = Math.abs(up[0]) < 0.6 ? 0 : 1, e: Vec3 = k ? [0, 1, 0] : [1, 0, 0], l = Math.hypot(...e.map((v, i) => v - up[k]! * up[i]!)), a = e.map((v, i) => (v - up[k]! * up[i]!) / l) as Vec3;
+  return [a, [up[1] * a[2] - up[2] * a[1], up[2] * a[0] - up[0] * a[2], up[0] * a[1] - up[1] * a[0]], up];
+}
 /** The part turned so that `down` points to the plate, its lowest point on it. */
 export function turnedTo(mesh: TriMesh, down: Vec3): TriMesh {
-  const up = down.map((v) => -v) as Vec3, p = mesh.positions, positions = new Float32Array(p.length);
-  if (up[2] > 0.999999) positions.set(p);
-  else {
-    const k = Math.abs(up[0]) < 0.6 ? 0 : 1, e: Vec3 = k ? [0, 1, 0] : [1, 0, 0], l = Math.hypot(...e.map((v, i) => v - up[k]! * up[i]!)), a = e.map((v, i) => (v - up[k]! * up[i]!) / l) as Vec3;
-    const b: Vec3 = [up[1] * a[2] - up[2] * a[1], up[2] * a[0] - up[0] * a[2], up[0] * a[1] - up[1] * a[0]];
-    for (let i = 0; i < p.length; i += 3) for (const [j, w] of [a, b, up].entries()) positions[i + j] = p[i]! * w[0] + p[i + 1]! * w[1] + p[i + 2]! * w[2];
-  }
+  const p = mesh.positions, positions = new Float32Array(p.length), rows = turnTo(down);
+  for (let i = 0; i < p.length; i += 3) for (const [j, w] of rows.entries()) positions[i + j] = p[i]! * w[0] + p[i + 1]! * w[1] + p[i + 2]! * w[2];
   let low = Infinity;
   for (let i = 2; i < positions.length; i += 3) if (positions[i]! < low) low = positions[i]!;
   for (let i = 2; i < positions.length; i += 3) positions[i] = positions[i]! - low;
