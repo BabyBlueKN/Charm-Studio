@@ -107,6 +107,7 @@ export function bambuPlateOrigin(index: number, count: number, widthMm: number, 
 }
 
 const HELPER_KINDS = { modifier: 'modifier_part', negative: 'negative_part', blocker: 'support_blocker', enforcer: 'support_enforcer' } as const;
+const FLOW = 'filament_max_volumetric_speed';
 const BED_TEMP_KEYS = ['cool_plate_temp', 'eng_plate_temp', 'hot_plate_temp', 'textured_plate_temp', 'supertack_plate_temp'];
 
 function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: VendorPresetData | null, machinePreset: string, slot: FilamentSlot, issues: ExportIssue[]): { input: FilamentInput; use: Omit<FilamentUse, 'slot'> } | null {
@@ -140,7 +141,7 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
   overrides.filament_vendor = [slot.vendor];
   overrides.filament_type = [slot.type];
   overrides.filament_density = [String(c.densityGcm3)];
-  overrides.filament_max_volumetric_speed = [String(c.maxVolumetricSpeedMm3S)];
+  overrides[FLOW] = [String(c.maxVolumetricSpeedMm3S)];
   overrides.nozzle_temperature_range_low = [String(c.nozzleTempC.min)];
   overrides.nozzle_temperature_range_high = [String(c.nozzleTempC.max)];
   overrides.nozzle_temperature = [String(mid)];
@@ -207,6 +208,8 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     if (r) {
       // What an opened file changed in this filament goes on top of the filament's own settings.
       Object.assign(r.input.overrides, plan.fromFile?.filaments[s.id]);
+      const most = plan.maxFlow?.[s.id], own = [r.input.overrides[FLOW] ?? r.input.preset[FLOW] ?? []].flat();
+      if (most !== undefined && own.some((v) => Number(v) > most)) r.input.overrides[FLOW] = own.map((v) => String(Math.min(Number(v), most)));
       fil.push(r.input);
       uses.push({ slot: fil.length, ...r.use });
     }

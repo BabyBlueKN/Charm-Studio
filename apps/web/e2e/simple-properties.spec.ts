@@ -139,6 +139,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(size).toHaveValue('40');
     await expect(page.getByTestId('design-thin')).toBeVisible();
     expect((await slider.boundingBox())!.y).toBeCloseTo(place.y, 0);
+    // The Check step and the status bar never say that all is well beside it.
+    await expect(page.getByTestId('flow-check')).toContainText('1 thing to look at');
+    await expect(page.getByTestId('problems')).toHaveText('1 thing to look at');
     await page.keyboard.press('Escape');
     await idle(page);
     const track = (await page.getByTestId('cookie-size-slider').boundingBox())!;
@@ -150,6 +153,8 @@ for (const theme of ['light', 'dark'] as const) {
     await idle(page);
     expect(Number(await size.inputValue())).toBeGreaterThan(80);
     expect(await undoSteps(page)).toBe(steps + 1);
+    await expect(page.getByTestId('design-thin')).toHaveCount(0);
+    await expect(page.getByTestId('problems')).toHaveText('No problems found');
 
     // Colour: its code in three forms, a wrong one, and the picker.
     await page.getByTestId('section-simple-colour').click();

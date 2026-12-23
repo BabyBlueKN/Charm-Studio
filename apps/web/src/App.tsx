@@ -41,6 +41,7 @@ import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
 import { CookieStudio } from './ui/CookieStudio';
+import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
@@ -67,6 +68,7 @@ function radioKeys(e: React.KeyboardEvent) {
 export function App() {
   useShortcuts();
   useTheme();
+  useEffect(keepFocus, []);
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
   const tab = useAppTab();
@@ -173,7 +175,7 @@ export function App() {
         }
       }}
       className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
-      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
+      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `max(${railWidth}px, var(--fs-xs) * ${editor || sketch ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
       <DocTabs />

@@ -7,6 +7,7 @@ import { fineStampDefaults } from '@charm-studio/defaults';
 import { commands, createProject, DocumentStore } from '@charm-studio/document';
 import { rect } from '@charm-studio/contours';
 import { buildFineStampProject, fineStampProblem, stampsOf, type PartMesh } from '../src';
+import { fineStampRanges } from '../src/fineStampRules';
 
 const attrs = (tag: string) => Object.fromEntries([...tag.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
 /** Height ranges of one object in a Bambu layer_config_ranges.xml. */
@@ -36,7 +37,31 @@ describe('stamps for an X2D with 0.2 and 0.4 mm nozzles', () => {
   it('uses exactly the layer recipe of the R23.5 standard', () => {
     const ref = perObject(readFileSync('reference/charm-cookie-cutter/R23.5/Stamp_source_ranges.xml', 'utf8'));
     expect(ref.length).toBeGreaterThan(0);
-    for (const r of ref) expect(fineStampDefaults.ranges).toEqual(r);
+    for (const r of ref) expect(fineStampDefaults.rangesFor2mmHole).toEqual(r);
+  });
+
+  it('has its own table for the 2.50 mm hole of V7.1, with whole layers the 0.4 mm nozzle can print', () => {
+    const text = readFileSync('reference/charm-cookie-cutter/V7.1/STANDARD.md', 'utf8').split('## Layers of a stamp for two nozzles')[1]!.split('\n## ')[0]!;
+    const table = [...text.matchAll(/^\| ([\d.]+)–([\d.]+) \| ([\d.]+) \|/gm)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+    const backing = fineStampDefaults.ranges.filter((r) => r.maxZ <= 4);
+    expect(backing.map((r) => [r.minZ, r.maxZ, Number(r.settings.layer_height)])).toEqual(table);
+    for (const [from, to, h] of table as [number, number, number][]) {
+      expect((to - from) / h).toBeCloseTo(Math.round((to - from) / h), 6);
+      expect(h).toBeGreaterThanOrEqual(0.08);
+      expect(h).toBeLessThanOrEqual(0.28);
+    }
+    // A layer ends at the floor of the hole, and one layer of 0.20 mm closes it.
+    expect(table).toContainEqual([2.5, 2.7, 0.2]);
+    // The picture and the last 0.40 mm of the backing are those of R23.5.
+    expect(fineStampDefaults.ranges.filter((r) => r.minZ >= 3.6)).toEqual(fineStampDefaults.rangesFor2mmHole.filter((r) => r.minZ >= 3.6));
+  });
+
+  it('gives an older stamp with a 2.00 mm hole the table of R23.5, and refuses both on one plate', () => {
+    const t = sets(2), depth = (id: string, depthMm: number) => { const n = t.s.project.nodes[id]!; if (n.kind !== 'stamp') throw new Error('not a stamp'); return { ...n, settings: { ...n.settings, recess: { ...n.settings.recess, enabled: true, depthMm } } }; };
+    const [a, b] = t.stamps as [string, string], with2 = (x: number, y: number) => ({ ...t.s.project, nodes: { ...t.s.project.nodes, [a]: depth(a, x), [b]: depth(b, y) } });
+    expect(fineStampRanges(with2(2.5, 2.5), t.stamps)).toBe(fineStampDefaults.ranges);
+    expect(fineStampRanges(with2(2, 2), t.stamps)).toBe(fineStampDefaults.rangesFor2mmHole);
+    expect(fineStampRanges(with2(2, 2.5), t.stamps)).toBeNull();
   });
 
   it('writes the project the two-nozzle slicer accepts', () => {

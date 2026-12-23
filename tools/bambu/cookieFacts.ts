@@ -1,10 +1,10 @@
 /** What a sliced plate says about each part of a cookie set: read from Bambu Studio's G-code for `check-cookie-set.ts`. */
 
-export interface ZoneFacts { fromMm: number; toMm: number; /** Thickness of each layer that lies in the zone, without repeats. */ layersMm: number[]; count: number; /** The fastest move of each kind of line, mm/s. */ speed: Record<string, number>; /** Millimetres of each kind of line. */ length: Record<string, number> }
+export interface ZoneFacts { fromMm: number; toMm: number; /** Thickness of each layer that lies in the zone, without repeats. */ layersMm: number[]; count: number; /** The fastest move of each kind of line, mm/s. */ speed: Record<string, number>; /** Millimetres of each kind of line. */ length: Record<string, number>; /** Accelerations used for each kind of line, mm/s². */ push: Record<string, number[]>; /** Widths of the lines of each kind, mm. */ widths: Record<string, number[]>; /** The most plastic in a second, mm³. */ flow: number }
 export interface PartFacts { id: string; box: [number, number, number, number]; topMm: number; /** Plastic pushed out, mm³. */ volumeMm3: number; /** Heights a layer of this part ends on. */ tops: number[]; kinds: Set<string>; filaments: Set<number>; nozzleC: Set<number>; zone(from: number, to: number): ZoneFacts }
 export interface PlateFacts { config: Map<string, string>; parts: PartFacts[]; bedC: number[]; changes: number; tower: boolean; brimOf: Set<string>; support: boolean; minutes: number; grams: number }
 
-interface Line { z: number; kind: string; mm: number; speed: number }
+interface Line { z: number; kind: string; mm: number; speed: number; push: number; width: number; flow: number }
 const AREA = Math.PI * (1.75 / 2) ** 2;
 const seconds = (t: string) => [['d', 86400], ['h', 3600], ['m', 60], ['s', 1]].reduce((n, [u, f]) => n + Number(new RegExp(`(\\d+)${u}`).exec(t)?.[1] ?? 0) * Number(f), 0);
 
@@ -13,7 +13,7 @@ export function plateFacts(code: string): PlateFacts {
   const config = new Map([...code.slice(code.indexOf('; CONFIG_BLOCK_START'), code.indexOf('; CONFIG_BLOCK_END')).matchAll(/^; ([\w.-]+) = (.*)$/gm)].map((m) => [m[1]!, m[2]!.trim()]));
   const found = new Map<string, { lines: Line[]; box: [number, number, number, number]; e: number; filaments: Set<number>; nozzleC: Set<number> }>();
   const beds = new Set<number>(), brimOf = new Set<string>();
-  let x = 0, y = 0, z = 0, f = 0, kind = '', part = '', tool = 0, changes = 0, tower = false, support = false, hot = 0;
+  let x = 0, y = 0, z = 0, f = 0, kind = '', part = '', tool = 0, changes = 0, tower = false, support = false, hot = 0, push = 0, width = 0;
   // Bambu Studio marks where a part starts and stops only when there are several on the plate.
   const alone = !code.includes('\n; start printing object');
   for (const raw of code.slice(code.indexOf('; EXECUTABLE_BLOCK_START')).split(/\r?\n/)) {
@@ -21,6 +21,7 @@ export function plateFacts(code: string): PlateFacts {
     if (raw.startsWith(';')) {
       if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(raw))) z = Number(m[1]);
       else if ((m = /^; FEATURE: (.*)/.exec(raw))) kind = m[1]!.trim();
+      else if ((m = /^; LINE_WIDTH: ([\d.]+)/.exec(raw))) width = Number(m[1]);
       else if ((m = /^; start printing object, unique label id: (\d+)/.exec(raw))) part = m[1]!;
       else if (raw.startsWith('; stop printing object')) part = '';
       else if (alone && (m = /^; OBJECT_ID: (\d+)/.exec(raw))) part = m[1]!;
@@ -31,6 +32,7 @@ export function plateFacts(code: string): PlateFacts {
     if ((m = /^M1[49]0 S(\d+)/.exec(line))) { beds.add(Number(m[1])); continue; }
     // The nozzle that waits is cooled and warmed again while the other one prints: that is not this part's temperature.
     if ((m = /^M10[49] (?:M |T\d+ )?S(\d+)/.exec(line))) { if (!/pre (cooling|heating)/.test(raw)) hot = Number(m[1]); continue; }
+    if ((m = /^M204 (?:P\d+ )?S(\d+)/.exec(line))) { push = Number(m[1]); continue; }
     if (!(m = /^G([0123]) /.exec(line))) continue;
     const at = (axis: string) => { const v = new RegExp(`${axis}(-?[\\d.]+)`).exec(line); return v ? Number(v[1]) : undefined; };
     const nx = at('X') ?? x, ny = at('Y') ?? y, e = at('E') ?? 0;
@@ -55,18 +57,22 @@ export function plateFacts(code: string): PlateFacts {
     p.filaments.add(tool);
     p.nozzleC.add(hot);
     const last = p.lines.at(-1);
-    if (last && last.z === z && last.kind === kind && last.speed === f) last.mm += mm;
-    else p.lines.push({ z, kind, mm, speed: f });
+    const flow = (e * AREA * f) / 60 / mm;
+    if (last && last.z === z && last.kind === kind && last.speed === f && last.push === push && last.width === width) { last.mm += mm; if (mm > 0.5) last.flow = Math.max(last.flow, flow); }
+    // Very short moves are rounded too coarsely to tell their flow.
+    else p.lines.push({ z, kind, mm, speed: f, push, width, flow: mm > 0.5 ? flow : 0 });
   }
   const parts = [...found].map(([id, p]): PartFacts => {
     const tops = [...new Set(p.lines.map((l) => l.z))].sort((a, b) => a - b);
     return {
       id, box: p.box, topMm: tops.at(-1) ?? 0, volumeMm3: p.e * AREA, tops, kinds: new Set(p.lines.map((l) => l.kind)), filaments: p.filaments, nozzleC: p.nozzleC,
       zone(from, to) {
-        const inside = (t: number) => t > from + 1e-4 && t <= to + 1e-4, speed: Record<string, number> = {}, length: Record<string, number> = {};
-        for (const l of p.lines) if (inside(l.z)) { speed[l.kind] = Math.max(speed[l.kind] ?? 0, l.speed / 60); length[l.kind] = (length[l.kind] ?? 0) + l.mm; }
+        const inside = (t: number) => t > from + 1e-4 && t <= to + 1e-4, speed: Record<string, number> = {}, length: Record<string, number> = {}, push: Record<string, Set<number>> = {}, widths: Record<string, Set<number>> = {};
+        let flow = 0;
+        for (const l of p.lines) if (inside(l.z)) { speed[l.kind] = Math.max(speed[l.kind] ?? 0, l.speed / 60); length[l.kind] = (length[l.kind] ?? 0) + l.mm; (push[l.kind] ??= new Set()).add(l.push); (widths[l.kind] ??= new Set()).add(l.width); flow = Math.max(flow, l.flow); }
+        const sorted = (r: Record<string, Set<number>>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
         const heights = tops.flatMap((t, i) => (inside(t) ? [Math.round((t - (tops[i - 1] ?? 0)) * 1000) / 1000] : []));
-        return { fromMm: from, toMm: to, layersMm: [...new Set(heights)].sort((a, b) => a - b), count: heights.length, speed, length };
+        return { fromMm: from, toMm: to, layersMm: [...new Set(heights)].sort((a, b) => a - b), count: heights.length, speed, length, push: sorted(push), widths: sorted(widths), flow };
       },
     };
   });

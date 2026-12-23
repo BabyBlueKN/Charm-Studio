@@ -22,6 +22,7 @@ import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
 import { useLengths } from '../state/units';
+import { thinLinesNote } from '../state/wording';
 
 const report = (r: DesignResult): boolean => {
   if (!r.ok) toast(r.message, 'error');
@@ -386,6 +387,9 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   );
 }
 
+/** Pictures whose thin lines cannot grow any more: making them thicker again would do nothing. */
+const noRoom = new WeakSet<StampNode['artwork']>();
+
 /**
  * Pieces thinner than the standard's minimum, checked in the worker once an edit has settled, with
  * the two fixes the app can make. Simple mode checks a picture that is still one block as well,
@@ -418,10 +422,13 @@ export function ThinNotice({ n, picked = [], locked, simple = false }: { n: Stam
       const r = await designChecks().fixThin(thin.design, scope, mode);
       if (docStore.revision !== rev) throw new Error('The design changed while this ran. Try again.');
       if (!r.changed.length && !r.removedMm2) {
+        if (mode === 'thicken' && !scope) noRoom.add(art);
         toast(mode === 'thicken' ? 'These parts cannot grow without touching the pieces beside them. Leave them out, move pieces apart, or make the cookie bigger.' : 'Nothing could be left out.', 'info');
         return;
       }
       if (!report(commitDesign(n.id, r.design, mode === 'thicken' ? 'Thicken thin pieces' : 'Leave out thin parts'))) return;
+      const now = docStore.project.nodes[n.id];
+      if (r.stillThin.length && !scope && now?.kind === 'stamp') noRoom.add(now.artwork);
       if (r.stillThin.length) toast(`${r.stillThin.length} piece${r.stillThin.length === 1 ? ' is' : 's are'} still thin where growing would close a gap. Leave those parts out, move pieces apart, or make the cookie bigger.`, 'info');
       else if (mode === 'remove') toast(`Left out ${r.removedMm2.toFixed(2)} mm² that could not print.`, 'info');
     } catch (e) {
@@ -433,10 +440,10 @@ export function ThinNotice({ n, picked = [], locked, simple = false }: { n: Stam
   return (
     <div className="notice issue issue-warning design-thin" data-testid="design-thin">
       <p>{simple
-        ? `${count === 1 ? 'One piece of the picture has lines' : `${count} pieces of the picture have lines`} too thin to print. Make them thicker, or make the cookie bigger.`
+        ? busy ? 'Working on your picture…' : thinLinesNote(count, noRoom.has(art))
         : `${count} ${scope ? 'selected ' : ''}piece${count === 1 ? ' has' : 's have'} parts thinner than ${L.len(contourDefaults.minFeatureWidthMm)} and may not print.`}</p>
       <div className="row-buttons">
-        <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => void fix('thicken')}>{simple ? 'Make thicker' : 'Thicken'}</button>
+        {!(simple && noRoom.has(art)) && <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => void fix('thicken')}>{simple ? 'Make thicker' : 'Thicken'}</button>}
         <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-remove" title="Remove only the parts that are too thin to print" onClick={() => void fix('remove')}>{simple ? 'Leave them out' : 'Leave out thin parts'}</button>
       </div>
       {simple && <details><summary>Details</summary><p>Thinner than {L.len(contourDefaults.minFeatureWidthMm)}.</p></details>}
