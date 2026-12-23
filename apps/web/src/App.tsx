@@ -175,7 +175,7 @@ export function App() {
         }
       }}
       className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
-      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
+      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `max(${railWidth}px, var(--fs-xs) * ${editor || sketch ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
       <DocTabs />

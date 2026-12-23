@@ -2,6 +2,7 @@
  * W-12: everything on the most used screens can be reached and read in a small window. The faults are looked for by `reach.ts`.
  * SMALL_WINDOWS=all looks at every screen, size, theme and text size (about half an hour); FAULTS=<folder> keeps the list there, and
  * SHOTS=<folder> a picture of every screen that has a fault.
+ * FONT=Verdana shows it in another font: GitHub's machines have a wider one than Windows, and a tablet has its own.
  */
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +30,7 @@ test.beforeEach(async ({ page }) => {
   found.length = errors.length = 0;
   page.on('pageerror', (e) => errors.push(e.message));
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  if (process.env.FONT) await page.addInitScript((font) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontFamily = font; }), process.env.FONT);
   await page.goto('/');
   await expect(id(page, 'kernel-status')).toContainText('Ready', { timeout: 60_000 });
 });

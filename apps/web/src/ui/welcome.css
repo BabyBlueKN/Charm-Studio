@@ -124,7 +124,7 @@
 .tool-rail { padding: 6px 0; gap: 2px; }
 .tool-rail.simple { gap: 1px; }
 .tool-rail.simple .rail-sep { margin: 3px 0; }
-.tool-rail.simple .tb-btn { flex-direction: column; gap: 1px; width: 54px; height: 42px; color: var(--text-2); }
+.tool-rail.simple .tb-btn { flex-direction: column; gap: 1px; width: calc(var(--rail-w) - 2px); height: 42px; color: var(--text-2); }
 .tool-rail.simple .tb-btn.active { color: var(--accent); }
 .tool-rail.simple .tb-btn > .lucide { width: 18px; height: 18px; }
 .tool-rail.simple .tb-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-xs); }
