@@ -17,6 +17,10 @@ for (const [name, theme] of [['light', LIGHT], ['dark', DARK]] as const) for (co
   });
 }
 
+it('in the dark theme the piece pointed at is darker than the chosen one beside it', () => {
+  expect(pieceLook(DARK, '#4f8cff', true).hover).toBe('#6376b0');
+});
+
 it('blends in between', () => {
   expect(blend('#000000', '#ffffff', 0.5)).toBe('#808080');
   expect(blend('#102030', '#102030', 0.3)).toBe('#102030');

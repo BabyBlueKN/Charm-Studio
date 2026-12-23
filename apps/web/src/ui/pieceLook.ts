@@ -14,6 +14,8 @@ export interface PieceLook {
 
 /** Colours nearer to each other than this (CIE76) are not told apart at a glance on a shaded part. */
 const TOO_NEAR = 62;
+/** From here on a blend half way shows beside both. Pale is only for less: next to a chosen piece it would be the louder one. */
+const BLEND = 50;
 
 export function blend(a: string, b: string, t: number): string {
   const of = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -27,7 +29,7 @@ export function pieceLook(theme: PieceTheme, part: string | null, among: boolean
   const quiet = !plain || colourGap(plain, theme.chosen) < TOO_NEAR;
   const ground = quiet && among ? theme.rest : plain;
   // On a stamp in nearly the chosen colour a blend would not show; pale does.
-  const hover = !ground || colourGap(ground, theme.chosen) < TOO_NEAR ? theme.pale : blend(ground, theme.chosen, 0.5);
+  const hover = !ground || colourGap(ground, theme.chosen) < BLEND ? theme.pale : blend(ground, theme.chosen, 0.5);
   const dark = colourGap(ground ?? '#ffffff', '#000000') < 50;
   return { chosen: theme.chosen, hover, line: dark ? '#ffffff' : '#12267a', quiet };
 }

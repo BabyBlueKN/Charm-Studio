@@ -4,7 +4,7 @@ import { useStampPreview } from './useStampPreview';
 import { showStamp } from '../state/artwork';
 import { PictureActions, PieceSliders } from './PieceSliders';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
+import { aabb, quatFromEulerDeg, mat4 } from '@charm-studio/core';
 import { cutPieceOfSet, type StampNode, onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
 import { Viewport, dimensionGap, everythingDetail, finishFromFilament, type DetailFlags, type ViewItem } from '@charm-studio/render';
 import { DetailPanel } from './DetailPanel';
@@ -291,8 +291,6 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     }
     const stamp = splitter ? null : stampOfPieces(project, pieceSel.stampId);
     showPieces(vp, 'chosen', project, stamp, livePieces(stamp, pieceSel), stamp && partColour(rootOf(project, stamp.id)));
-    // The colours are those of the theme.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pieceSel, project, face, theme, partColour, splitter]);
 
   // The piece under the pointer. One that is chosen already stays in its own colour.
@@ -300,7 +298,6 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   useEffect(() => {
     const stamp = pointed?.stamp ?? null;
     if (viewportRef.current) showPieces(viewportRef.current, 'hover', project, stamp, pointed?.ids ?? [], stamp && partColour(rootOf(project, stamp.id)), livePieces(stamp, pieceSel).length > 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointed, project, theme, pieceSel, partColour]);
 
   // Escape lets go of the pieces first and keeps the stamp, as in the 2D view. There, and beside it, the picture's own keys do this.

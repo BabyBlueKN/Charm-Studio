@@ -5,7 +5,7 @@
 import { pointInRing } from '@charm-studio/contours';
 import { mat4, type Vec3 } from '@charm-studio/core';
 import { cutPieceOfSet, rootOf, worldMatrix, type CookieDesign, type DesignEntity, type NodeId, type Project, type StampNode } from '@charm-studio/document';
-import { paintPieces, piecePath, type PickHit, type PieceMask, type PieceTint, type Viewport } from '@charm-studio/render';
+import { paintPieces, piecePath, type PickHit, type PieceMask, type Viewport } from '@charm-studio/render';
 import { docStore } from '../state/app';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { piecesBounds, piecesRegions } from '../state/design';
