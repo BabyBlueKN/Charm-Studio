@@ -105,7 +105,7 @@ export function PieceSliders({ stamp, ids, x, y }: { stamp: StampNode; ids: read
     style={{ position: 'absolute', zIndex: 3, width: BOX, boxSizing: 'border-box', padding: '4px 10px 6px', borderRadius: 'var(--radius)', background: 'var(--panel)', boxShadow: 'var(--shadow-float)',
       ...at }}>
     <Slider label="Line thickness" value={view?.widthMm ?? 0} min={view?.widthMm ? view.ends[0] : 0} max={view?.widthMm ? view.ends[1] : 1} disabled={still || view.widthMm === null}
-      words={(v) => !view ? 'Measuring…' : view.widthMm === null ? 'No line' : `${view.about ? 'about ' : ''}${L.len(v, 1)}`}
+      words={(v) => !view ? 'Measuring…' : view.widthMm === null ? 'No line' : `${view.about ? 'about ' : ''}${L.seen(v)}`}
       draw={(v) => void previewLines(v === null ? null : { widthMm: v })} commit={(v) => void setLines({ widthMm: v })} />
     <Slider label="Smooth lines" value={Math.round((view?.smooth ?? 0) * 100)} min={0} max={100} step={5} disabled={still} words={(v) => `${v} %`}
       draw={(v) => void previewLines(v === null ? null : { smooth: v / 100 })} commit={(v) => void setLines({ smooth: v / 100 })} />

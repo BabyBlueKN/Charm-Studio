@@ -30,7 +30,7 @@ const WORDS: Record<Inside, [string, string]> = {
 
 export function InsideChoice({ view, disabled, small }: { view: LineView; disabled: boolean; small?: boolean }) {
   return (
-    <div className="segmented" role="group" aria-label="Inside" style={{ margin: 0 }}>
+    <div className={small ? 'segmented' : 'segmented mine-switch'} role="group" aria-label="Inside" style={{ margin: 0 }}>
       {view.choices.map((c) => (
         <button key={c} type="button" className={view.inside === c ? 'on' : ''} aria-pressed={view.inside === c} data-testid={`${small ? 'box' : 'piece'}-inside-${c}`}
           disabled={disabled || (c === 'hollow' && view.tooSmall)} title={c === 'hollow' && view.tooSmall ? 'Too small to be hollow' : WORDS[c][1]}

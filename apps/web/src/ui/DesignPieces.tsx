@@ -212,7 +212,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       ) : sel ? (
         <div className={`design-selection${view === '3d' ? '' : ' compact'}`} data-testid="design-selection">
           <p className="hint" data-testid="design-sel-size">
-            {live.length} selected · {L.size([sel.max[0] - sel.min[0], sel.max[1] - sel.min[1]])}{' '}
+            {live.length} selected · {L.seen(sel.max[0] - sel.min[0], sel.max[1] - sel.min[1])}{' '}
             <button type="button" className="link-btn" onClick={() => setPicked([])} data-testid="design-select-none">Clear</button>
           </p>
           {saving !== null && (
