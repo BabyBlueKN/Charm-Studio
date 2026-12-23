@@ -405,7 +405,7 @@ const sideOf = (way: Vec3): Vec3 => unit(cross(way, Math.abs(way[2]) < 0.9 ? [0,
 
 /**
  * Makes the pockets, joint by joint in the order of the parts. Every pocket is checked against the exact parts and the pockets made
- * before. `asks`: the joints that get magnets. `pegs`: the sizes of the pegs, where one may stand beside a single magnet; the peg itself
+ * before. `asks`: the joints that get magnets, the lower part number first. `pegs`: the sizes of the pegs, where one may stand beside a single magnet; the peg itself
  * is made by `pegParts` afterwards (see `connectParts`).
  */
 export function magnetParts(engine: Engine, parts: readonly Local[], sizes: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, pegs: PegSizes | null = null): { parts: Local[]; joints: MagnetJoint[] } {
