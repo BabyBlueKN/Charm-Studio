@@ -25,6 +25,7 @@
 - W-27 has had a first phone version since 2026-12-18 (CX-23, `apps/web/src/phone`), which its row in the roadmap did not say. [V]
 - CX-55: the check before printing found that the belly of the one-colour figure could not go in, since a loose peg to a third part locked it. Peg layout 4 leaves such a peg out (PR 215). [V]
 - CX-54 (owner, 2026-12-22): a figure whose limbs have the colour of its body stays in one piece, and only what has a colour of its own comes off, claws at the front only. The rule asks that the colour covers at least half of the trunk: 0.68 on the owner's one-colour figure, 0.16 on the owner's turtle, 0.38 on the made-up turtle of the tests (PR 213). [V]
+- CX-56 (owner, 2026-12-22, night): match the geometric split and the curve split of Aimia on MakerWorld, and its way of using them. The lead tried both in the editor on its own example model; what was seen, what we build and in which order: [SPLIT_TOOLS](../design/SPLIT_TOOLS.md). Ideas only, nothing of theirs is copied. Our engine already does most of it; missing are points to leave out, a plug for any loop, and above all the frame: one tool at a time with the whole window, three steps, and the cut face shown before the cut. [V for what was seen, P for what we build]
 - Waiting on the owner, whenever it suits: print lock plate 29 and say how the click feels; the first real cookie set (C4); test pieces for magnets and props. Nothing was printed in this session. [O]
 
 **Session 2026-12-21/22 (Claude, lead), all sessions under one lead**
