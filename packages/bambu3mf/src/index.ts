@@ -8,3 +8,4 @@ export { fineStampProblem, stampsOf } from './fineStampRules';
 export * from './handles';
 export * from './figure';
 export * from './purge';
+export { buildOrderedProject, type Ordered, type OrderedResult, type PrintOrder } from './order';

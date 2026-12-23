@@ -23,6 +23,7 @@ import { SaveExtras } from './save/SaveExtras';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { filamentWhenNone, plateHandlesOf } from '@charm-studio/bambu3mf';
+import { PrintOrder } from './PrintOrder';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
 
@@ -172,6 +173,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
             ))}
             {picksQuality && !done && parts.length > 0 && <><QualityPicker disabled={exporting} />{!shapesOnly && <CutterNote plan={rep.plan} />}</>}
+            <PrintOrder />
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (

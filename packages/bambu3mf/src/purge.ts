@@ -112,11 +112,24 @@ const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: num
   indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
 
+/** Layers of one height, or with the tops that are given. Numbers of layers are counted from 0, borders from the plate. */
+function layersOf(of: number | readonly number[], topMm: number) {
+  if (typeof of === 'number') {
+    const count = Math.max(1, Math.round(topMm / of));
+    // What ends on the border of two layers belongs to the lower one.
+    return { count, least: of, border: (k: number) => k * of, middle: (k: number) => (k + 0.5) * of, below: (z: number) => Math.ceil(z / of - 1e-6) - 1, above: (z: number) => Math.floor(z / of + 1e-6) };
+  }
+  const border = (k: number): number => (k ? of[k - 1]! : 0);
+  /** Borders at or below `z`, the plate not counted. */
+  const upTo = (z: number): number => { let a = 0, b = of.length; while (a < b) { const m = (a + b) >> 1; if (of[m]! <= z) a = m + 1; else b = m; } return a; };
+  return { count: of.length, least: Math.min(...of.map((z, k) => z - border(k))), border, middle: (k: number) => (border(k) + border(k + 1)) / 2, below: (z: number) => upTo(z - 1e-6), above: (z: number) => upTo(z + 1e-6) };
+}
+
 /**
- * The purge piece for a part that stands on z = 0, or null when it never changes filament. `layerMm`: the layer height it is printed with.
+ * The purge piece for a part that stands on z = 0, or null when it never changes filament. `layerMm`: the layer height it is printed with, or the top of every layer.
  * Every filament of a layer has a place of its own in the piece, and only on layers where the part uses it too, so the piece adds no change.
  */
-export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r: PurgeRules): PurgePiece | null {
+export function purgePiece(part: Mesh & { filament: number }, layerMm: number | readonly number[], r: PurgeRules): PurgePiece | null {
   const { positions: p, indices: t, paint } = part, n = t.length / 3;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
   for (let i = 0; i < p.length; i += 3) {
@@ -124,11 +137,10 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
     y0 = Math.min(y0, p[i + 1]!); y1 = Math.max(y1, p[i + 1]!);
     top = Math.max(top, p[i + 2]!);
   }
-  const layers = Math.max(1, Math.round(top / layerMm)), uses = Array.from({ length: layers }, () => new Set<number>()), crossing: number[][] = Array.from({ length: layers }, () => []), flat = Math.cos((r.flatDeg * Math.PI) / 180);
+  const L = layersOf(layerMm, top), layers = L.count, uses = Array.from({ length: layers }, () => new Set<number>()), crossing: number[][] = Array.from({ length: layers }, () => []), flat = Math.cos((r.flatDeg * Math.PI) / 180);
   for (let q = 0; q < n; q++) {
     const z = [0, 1, 2].map((k) => p[3 * t[3 * q + k]! + 2]!), lo = Math.min(...z), hi = Math.max(...z), f = paint?.[q] || part.filament;
-    // What ends on the border of two layers belongs to the lower one.
-    const b = Math.min(layers - 1, Math.max(0, Math.ceil(hi / layerMm - 1e-6) - 1)), a = Math.min(b, Math.max(0, Math.floor(lo / layerMm + 1e-6)));
+    const b = Math.min(layers - 1, Math.max(0, L.below(hi))), a = Math.min(b, Math.max(0, L.above(lo)));
     for (let k = a; k <= b; k++) crossing[k]!.push(q);
     const u = [0, 1, 2].map((k) => p[3 * t[3 * q + 1]! + k]! - p[3 * t[3 * q]! + k]!), v = [0, 1, 2].map((k) => p[3 * t[3 * q + 2]! + k]! - p[3 * t[3 * q]! + k]!);
     const up = u[0]! * v[1]! - u[1]! * v[0]!, long = Math.hypot(up, u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!) || 1;
@@ -143,7 +155,7 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
   let back = y1 + r.roomMm, left = x0 - r.roomMm, right = x1 + r.roomMm, front = -Infinity;
   for (let k = 0; k <= last; k++) {
     if (uses[k]!.size < 2) continue;
-    const areas = areasAt((k + 0.5) * layerMm, p, t, crossing[k]!);
+    const areas = areasAt(L.middle(k), p, t, crossing[k]!);
     if (areas.length === 1) front = Math.max(front, areas[0]![2]![1]);
     if (areas.length < 2 || areas.length > MOST_AREAS) continue;
     const step = Math.max(...SPOTS.map((_, s) => longestStep(areas.map((a) => a[s]!)))) + r.beyondMm;
@@ -180,7 +192,7 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
   }
 
   // Never so thin that a tall one tips over.
-  const wide = Math.max(r.volumeMm3 / layerMm / r.deepMm, ((last + 1) * layerMm) / r.slender / count), width = count * wide, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + r.deepMm);
+  const wide = Math.max(r.volumeMm3 / L.least / r.deepMm, L.border(last + 1) / r.slender / count), width = count * wide, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + r.deepMm);
   // A rim around the first layers, in a filament the part uses there too.
   const F = r.foot.wideMm, foot = Math.min(r.foot.layers, last + 1), base: { from: number; to: number; filament: number }[] = [];
   for (let k = 0; k < foot; k++) {
@@ -194,10 +206,10 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number, r
     { x: right, y: end - r.deepMm, w: right + width - x0, d: end - Math.min(y0, end - r.deepMm) },
   ].sort((a, b) => a.w * a.d - b.w * b.d), at = ways[0]!;
   const ring = (from: number, to: number): Mesh[] => [[-F, -F, width + F, 0], [-F, r.deepMm, width + F, r.deepMm + F], [-F, 0, 0, r.deepMm], [width, 0, width + F, r.deepMm]]
-    .map(([a, b, c, d]) => box(at.x + a!, at.y + b!, from * layerMm, at.x + c!, at.y + d!, to * layerMm));
+    .map(([a, b, c, d]) => box(at.x + a!, at.y + b!, L.border(from), at.x + c!, at.y + d!, L.border(to)));
   return {
-    parts: [...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))), ...cells.map((c) => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: box(at.x + across.indexOf(c.c) * wide, at.y, c.from * layerMm, at.x + (across.indexOf(c.c) + 1) * wide, at.y + r.deepMm, c.to * layerMm) }))],
-    x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + r.deepMm + F, topMm: (last + 1) * layerMm, changes,
+    parts: [...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))), ...cells.map((c) => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: box(at.x + across.indexOf(c.c) * wide, at.y, L.border(c.from), at.x + (across.indexOf(c.c) + 1) * wide, at.y + r.deepMm, L.border(c.to)) }))],
+    x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + r.deepMm + F, topMm: L.border(last + 1), changes,
   };
 }
 

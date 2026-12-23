@@ -1,0 +1,221 @@
+/**
+ * The print order of parts that change filament: all together, one on each plate, or one after another with a purge piece next to each. Lays the
+ * parts on plates for it. Used for the parts of a figure (`buildFigureProject`) and for the parts of a design (`buildOrderedProject`).
+ */
+import { arrange, printerById, resolvePreset, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
+import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
+import type { FilamentSlot } from '@charm-studio/document';
+import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
+import { inTurns, purgePiece, type HeadRoom, type PurgePiece, type PurgeRules } from './purge';
+import type { PartInput } from './writer';
+
+export interface OrderPart extends PartMesh {
+  name: string;
+  /** Its filament, counted from 1. `paint` has those of single triangles. */
+  filament: number;
+}
+/** How parts with several filaments are printed. */
+export interface PrintOrder {
+  /** One after another ("by object"), each with a purge piece in place of the prime tower. */
+  inTurn?: boolean;
+  /** Each on a plate, with a prime tower of its own. */
+  alone?: boolean;
+  /** Plastic of each filament that goes into the purge piece after a change, mm³. */
+  purgeMm3?: number;
+}
+export interface Ordered {
+  /** The filaments of each plate, counted from 1. */
+  plates: number[][];
+  /** Plates printed one part after another, and the plastic in their purge pieces. */
+  turns: { plates: number; pieces: number; purgeMm3: number };
+}
+
+type Area = { x0: number; y0: number; x1: number; y1: number };
+/** The largest straight area beside the places the printer keeps clear, with a margin. */
+function clearOf(area: Area, excluded: readonly Area[], margin: number): Area {
+  let a = area;
+  for (const e of excluded) {
+    if (e.x0 >= a.x1 || e.x1 <= a.x0 || e.y0 >= a.y1 || e.y1 <= a.y0) continue;
+    a = [{ ...a, x0: e.x1 }, { ...a, x1: e.x0 }, { ...a, y0: e.y1 }, { ...a, y1: e.y0 }].sort((p, q) => (q.x1 - q.x0) * (q.y1 - q.y0) - (p.x1 - p.x0) * (p.y1 - p.y0))[0]!;
+  }
+  return { x0: a.x0 + margin, y0: a.y0 + margin, x1: a.x1 - margin, y1: a.y1 - margin };
+}
+/** Of a straight box, from its corners. */
+function volumeOf(p: ArrayLike<number>): number {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3]!, p[i]!);
+    hi[i % 3] = Math.max(hi[i % 3]!, p[i]!);
+  }
+  return hi.reduce((v, h, k) => v * (h - lo[k]!), 1);
+}
+
+/** The filaments a part is printed with, counted from 1. */
+export function filamentsIn(p: OrderPart): number[] {
+  const used = new Set<number>(), n = p.indices.length / 3;
+  for (let t = 0; t < n; t++) used.add(p.paint?.[t] || p.filament);
+  return [...used].sort((a, b) => a - b);
+}
+export function boxOf(id: string, positions: ArrayLike<number>, extruders: number[]): PartFootprint {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity], max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < positions.length; k++) {
+    const a = k % 3, v = positions[k]!;
+    if (v < min[a]!) min[a] = v;
+    if (v > max[a]!) max[a] = v;
+  }
+  return { id, min, max, extruders };
+}
+/** The head passes over finished parts when they are printed one after another: what it needs is in the printer's preset. */
+export function headRoom(presets: PresetData, machinePreset: string): HeadRoom {
+  const head = resolvePreset(presets, 'machine', machinePreset), mm = (key: string): number => Number.parseFloat(String(head[key]));
+  return { aroundMm: Math.max(mm('extruder_clearance_max_radius'), mm('extruder_clearance_dist_to_rod') || 0) + 1, underRodMm: mm('extruder_clearance_height_to_rod'), underLidMm: mm('extruder_clearance_height_to_lid') };
+}
+/** Plates called after their colour. `plates`: the filaments of each, counted from 1. */
+export const platesNamed = (plates: readonly number[][], slots: readonly Pick<FilamentSlot, 'colourName'>[]): { id: string; name: string }[] =>
+  plates.map((list, k) => ({ id: `plate-${k + 1}`, name: list.length === 1 ? slots[list[0]! - 1]!.colourName : `${list.length} colours` }));
+
+export interface LayOutInput {
+  parts: readonly OrderPart[];
+  /** Of each part, as it lies. */
+  boxes: readonly PartFootprint[];
+  usedBy: readonly number[][];
+  geometry: PlateGeometry;
+  /** The number a filament has in the file. */
+  numberOf: (filament: number) => number;
+  room: HeadRoom;
+  rules: PurgeRules & { carryShare: number };
+  /** The layers part `i` is printed with: one height, or the top of each. */
+  layersOf: (i: number) => number | readonly number[];
+  rulesOf?: (i: number) => Partial<PurgeRules>;
+  inTurn: boolean;
+  alone: boolean;
+}
+export type LaidOut =
+  | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
+  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns'] };
+
+/** The parts of one colour by colour, then those with several, which share plates or (`alone`) have one each. */
+export function layOut({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone }: LayOutInput): LaidOut {
+  const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
+  if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
+  /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
+  const pieces = new Map<number, PurgePiece>();
+  if (inTurn) parts.forEach((p, i) => {
+    if (usedBy[i]!.length < 2) return;
+    const { min } = boxes[i]!, piece = purgePiece({ positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }, layersOf(i), { ...rules, ...rulesOf?.(i) });
+    if (piece) pieces.set(i, piece);
+  });
+  const groups = new Map<string, number[]>();
+  parts.forEach((_, i) => {
+    const key = usedBy[i]!.length === 1 ? String(usedBy[i]![0]) : alone ? `part ${i}` : 'several';
+    groups.set(key, [...(groups.get(key) ?? []), i]);
+  });
+  const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [];
+  const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
+  for (const [key, list] of groups) {
+    if (inTurn && key === 'several') {
+      const area = clearOf(usableArea(geometry, boxes[list[0]!]!.extruders).area, geometry.excluded, printingDefaults.arrangeEdgeMarginMm), first = plates.length;
+      // With its piece, from the part's own lowest corner.
+      const sizes = list.map((i) => {
+        const { min, max } = boxes[i]!, q = pieces.get(i), x0 = Math.min(0, q?.x0 ?? 0), y0 = Math.min(0, q?.y0 ?? 0);
+        return { id: boxes[i]!.id, i, x0, y0, w: Math.max(max[0] - min[0], q?.x1 ?? 0) - x0, d: Math.max(max[1] - min[1], q?.y1 ?? 0) - y0, h: max[2] - min[2] };
+      });
+      const placed = inTurns(sizes, area.x1 - area.x0, area.y1 - area.y0, room);
+      if (!placed) return no('piece', sizes.filter((s) => s.w > area.x1 - area.x0 || s.d > area.y1 - area.y0).map((s) => parts[s.i]!.name));
+      // A part alone on its plate prints by layer anyway: Bambu Studio's own tower wastes less there, when it finds room.
+      const lone = (k: number): boolean => placed.filter((m) => m.plate === k).length === 1, tower = TOWER_RESERVE_MM + 2 * TOWER_CLEARANCE_MM + 8;
+      for (const m of placed) {
+        const s = sizes.find((v) => v.id === m.id)!, p = parts[s.i]!, k = first + m.plate, { min, max } = boxes[s.i]!, own = lone(m.plate) && (max[1] - min[1] + tower <= area.y1 - area.y0 || max[0] - min[0] + tower <= area.x1 - area.x0);
+        if (own) {
+          const [x, y] = toWorld(geometry, k, area.x0, area.y0), to = [x - min[0], y - min[1], 0];
+          plateOf.set(m.id, k);
+          order.push(m.id);
+          plates[k] = usedBy[s.i]!;
+          meshes.set(m.id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => v + to[j % 3]!), ...painted(p) });
+          pieces.delete(s.i);
+          continue;
+        }
+        const [wx, wy] = toWorld(geometry, k, area.x0 + m.x - s.x0, area.y0 + m.y - s.y0), by = [wx - min[0], wy - min[1], 0];
+        plateOf.set(m.id, k);
+        turns.add(k);
+        order.push(m.id);
+        plates[k] = [...new Set([...(plates[k] ?? []), ...usedBy[s.i]!])].sort((a, b) => a - b);
+        meshes.set(m.id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => v + by[j % 3]!), ...painted(p) });
+        const piece = pieces.get(s.i);
+        if (piece) extra.set(m.id, piece.parts.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => v + [wx, wy, min[2]][j % 3]!) } })));
+      }
+      continue;
+    }
+    const r = arrange(geometry, list.map((i) => boxes[i]!), [], { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, maxPlates: printingDefaults.maxPlates, plateCount: 1 });
+    const out = [...r.tooLarge, ...r.noRoom].map((id) => parts[boxes.findIndex((b) => b.id === id)]!.name);
+    if (out.length) return no('plate', out);
+    const first = plates.length;
+    for (const m of r.moves) {
+      const i = boxes.findIndex((b) => b.id === m.id), p = parts[i]!, k = first + m.plate;
+      plateOf.set(m.id, k);
+      plates[k] = [...new Set([...(plates[k] ?? []), ...usedBy[i]!])].sort((a, b) => a - b);
+      // `moves` are for plates side by side, as `buildBambuProject` expects them: later groups start further on.
+      meshes.set(m.id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => (j % 3 === 0 ? v + m.dx + first * geometry.pitchMm : j % 3 === 1 ? v + m.dy : v)), ...painted(p) });
+      order.push(m.id);
+    }
+  }
+  if (plates.length > printingDefaults.maxPlates) return no('plates');
+  const purgeMm3 = [...pieces.values()].reduce((n, q) => n + q.parts.reduce((m, e) => m + volumeOf(e.mesh.positions) * (e.settings === rules.full ? 1 : rules.carryShare), 0), 0);
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: extra.size, purgeMm3 } };
+}
+
+/* ------------------------------------------------------------------ the parts of a design */
+
+export type OrderedResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered);
+
+/** The top of every layer Bambu Studio makes for a part of this height, from the plan. */
+function layerTops(first: number, normal: number, ranges: readonly { minZ: number; maxZ: number; height: number }[], heightMm: number): number[] {
+  const tops = [first];
+  for (let z = first; ;) {
+    const h = ranges.find((v) => z >= v.minZ - 1e-6 && z < v.maxZ - 1e-6)?.height ?? normal;
+    // A layer is there when the part reaches its middle.
+    if (!(h > 0) || z + h / 2 > heightMm) break;
+    tops.push(z += h);
+  }
+  return tops;
+}
+
+/**
+ * The parts of a design as `buildBambuProject` saves them, but laid on plates anew for this print order. Parts of one colour lie on plates of
+ * their own colour. The plan is made without shared layers: no plate has a prime tower for several parts.
+ */
+export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purgeMm3 }: PrintOrder): OrderedResult {
+  const { project, geometry, plan, presets } = inp, slots = project.printing.filaments, name = printerById(inp.catalog, project.printing.printer?.modelId ?? '')?.name ?? 'printer';
+  const fail = (message: string): OrderedResult => ({ ok: false, issues: [{ severity: 'error', message }] });
+  const ids = project.rootIds.filter((id) => project.nodes[id] && inp.meshes.has(id));
+  const parts = ids.map((id): OrderPart => ({ ...inp.meshes.get(id)!, name: project.nodes[id]!.name, filament: Math.max(0, slots.findIndex((f) => f.id === project.nodes[id]!.filamentId)) + 1 }));
+  const usedBy = parts.map(filamentsIn), all = geometry.extruders.map((_, i) => i), sizeOf = (i: number): number => { const { area: a } = geometry.extruders[i]!; return (a.x1 - a.x0) * (a.y1 - a.y0); };
+  // One filament prints from its own nozzle, or from the one that reaches furthest.
+  const reach = (used: readonly number[]): number[] => { const own = slots[used[0]! - 1]?.extruder ?? 'auto'; return used.length > 1 ? all : [own === 'auto' ? [...all].sort((a, b) => sizeOf(b) - sizeOf(a))[0]! : own]; };
+  const boxes = parts.map((p, i) => boxOf(ids[i]!, p.positions, reach(usedBy[i]!)));
+  const process = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.globalSettings }, D = splitterDefaults.purge, planOf = new Map(plan.objects.map((o) => [o.id, o]));
+  const number = (v: unknown, or: number): number => { const n = Number.parseFloat(String(v)); return Number.isFinite(n) ? n : or; };
+  const layers = boxes.map((b) => {
+    const q = planOf.get(b.id), normal = number(q?.settings.layer_height ?? process.layer_height, plan.structuralLayerMm);
+    return layerTops(number(process.initial_layer_print_height, normal), normal, (q?.ranges ?? []).map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, height: number(r.settings.layer_height, normal) })), b.max[2] - b.min[2]);
+  });
+  /** Thinner layers have more solid ones below a flat face. */
+  const shells = (i: number): PurgeRules['shells'] => {
+    const own = { ...process, ...planOf.get(ids[i]!)?.settings }, thin = Math.min(...layers[i]!.map((z, k, t) => z - (t[k - 1] ?? 0)));
+    const count = (side: 'top' | 'bottom'): number => Math.max(D.shells[side], number(own[`${side}_shell_layers`], 0), Math.ceil(number(own[`${side}_shell_thickness`], 0) / thin - 1e-6));
+    return { top: count('top'), bottom: count('bottom') };
+  };
+  const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room: headRoom(presets, plan.machinePreset.name), rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shells(i) }), inTurn: !!inTurn, alone: !!alone && !inTurn });
+  if (!laid.ok) {
+    const { names } = laid, one = names.length === 1, which = `${names.map((n) => `"${n}"`).join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${name}`;
+    if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${name} needs between parts. Choose another print order.`);
+    if (laid.why === 'plates') return fail(`The parts need more than ${printingDefaults.maxPlates} plates in this print order. Choose another one.`);
+    return fail(laid.why === 'piece' ? `${which} together with the purge piece. Choose another print order, or make ${one ? 'it' : 'them'} smaller.` : `${which}. Make ${one ? 'it' : 'them'} smaller first.`);
+  }
+  const { plateOf, meshes, extra, plates, turns, order, info } = laid;
+  const r = buildBambuProject({
+    ...inp, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
+    project: { ...project, rootIds: inTurn ? order : ids, printing: { ...project.printing, plates: platesNamed(plates, slots) } },
+  });
+  return r.ok ? { ...r, plates, turns: info } : r;
+}
