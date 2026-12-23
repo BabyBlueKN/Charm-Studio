@@ -5,8 +5,8 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { joinColours, leaveColour, splitOff, useModel, workerForTest, type ModelPart } from './model';
-import type { ObjectCutData, PartData } from './worker';
+import { joinColours, leaveColour, plannedWays, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, workerForTest, type ModelPart } from './model';
+import type { ObjectCutData, PartData, PartsFault } from './worker';
 
 const data = (key: string): PartData => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], picture: {} as PartData['picture'] });
 // Blue is the body; then red, green, black, and the eyes (shown white).
@@ -62,5 +62,97 @@ describe('a split by colour, as reviewed, when a colour cannot be cut out', () =
     expect(said).toContain('The green part could not be cut out');
     expect(said).toContain('The part of small things of several colours could not be cut out');
     expect(said).not.toContain('One colour');
+  });
+});
+
+describe('check before printing', () => {
+  const part = (key: string, way: [number, number, number] = [0, 0, 0]): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way, number: 1 });
+  const fault = (id: number, on: string): PartsFault => ({ kind: 'thin', part: on, on, mm: 0.3, look: [0, -1, 0], place: { id, centre: [0, 0, 0], areaMm2: 9, reachMm: 3, positions: new Float32Array(9), indices: new Uint32Array(3) } });
+  /** A worker whose check gives what `answer` does; what it was asked is kept. */
+  const checker = (answer: (stage?: (s: unknown) => void) => Promise<PartsFault[] | null>) => {
+    const asked: { list: unknown; pegs: boolean }[] = [], said = { stopped: 0 };
+    workerForTest({ checkParts: (list: unknown, pegs: boolean, stage: (s: unknown) => void) => { asked.push({ list, pegs }); return answer(stage); }, noCheck: async () => { said.stopped++; }, noLighten: async () => undefined, noPegs: async () => undefined } as never);
+    return { asked, said };
+  };
+  beforeEach(() => {
+    vi.stubGlobal('window', globalThis);
+    vi.useFakeTimers();
+    // The eye went off first, then the head off the body: that moved the head, not the eye.
+    const first = { parts: [part('0')], cuts: [] }, second = { parts: [part('0.1'), part('0.2', [0, -10, 0])], cuts: [] };
+    useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, problem: null, now: { parts: [part('0.1.1'), part('0.1.2', [0, 0, 8]), part('0.2', [0, -10, 0])], cuts: [] }, past: [first, second], future: [], selected: null, hidden: ['0.1.2'], choice: null, tried: null, joined: null, pegs: { ...useModel.getState().pegs, on: false }, health: { ready: true, bodies: 1, issues: [] } });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('knows the ways out as each cut planned them, not where the parts end up when they are moved apart', () => {
+    const at = { past: [{ parts: [part('0')], cuts: [] }, { parts: [part('0.1', [3, 0, 0]), part('0.2', [0, -10, 0])], cuts: [] }], now: { parts: [part('0.1', [3, 0, 0]), part('0.2.1', [0, -10, 0]), part('0.2.2', [0, -10, 6])], cuts: [] } };
+    expect(plannedWays(at, '0.2.2')).toEqual([[0, 0, 6], [0, -10, 0]]);
+    expect(plannedWays(at, '0.2.1')).toEqual([[0, -10, 0]]);
+    expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
+  });
+  it('asks for all parts with those ways, marks what was found, and turns to one on a click', async () => {
+    const { asked } = checker(async () => [fault(0, '0.1.2'), fault(1, '0.2')]);
+    await tryParts();
+    expect(asked).toEqual([{ list: [{ key: '0.1.1', ways: [] }, { key: '0.1.2', ways: [[0, 0, 8]] }, { key: '0.2', ways: [[0, -10, 0]] }], pegs: false }]);
+    expect(useModel.getState()).toMatchObject({ busy: null, stoppable: false, marking: 'parts', kept: [], tried: { shown: null } });
+    expect(useModel.getState().places).toHaveLength(2);
+    // Its part is chosen and in view again; the other place stands back.
+    showFault(0);
+    expect(useModel.getState()).toMatchObject({ selected: '0.1.2', hidden: [], marking: 'parts', kept: [1], tried: { shown: 0 } });
+    // Also by a click on its place.
+    togglePlace(1);
+    expect(useModel.getState()).toMatchObject({ selected: '0.2', kept: [0], tried: { shown: 1 } });
+    showFault(null);
+    expect(useModel.getState()).toMatchObject({ marking: null, places: null });
+    expect(triedNow(useModel.getState())?.faults).toHaveLength(2);
+  });
+  it('keeps the answer while the parts are the same, and lets it go when they are not', async () => {
+    checker(async () => []);
+    await tryParts();
+    expect(triedNow(useModel.getState())).toMatchObject({ faults: [], shown: null });
+    expect(useModel.getState().marking).toBeNull();
+    selectPart('0.2');
+    expect(triedNow(useModel.getState())).not.toBeNull();
+    useModel.setState((s) => ({ now: { ...s.now } }));
+    expect(triedNow(useModel.getState())).toBeNull();
+  });
+  it('says how far it is, and leaves everything as it was when it is stopped', async () => {
+    let end!: (v: null) => void, tell!: (s: unknown) => void;
+    const { said } = checker((stage) => { tell = stage!; return new Promise((go) => { end = go; }); });
+    const done = tryParts();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useModel.getState()).toMatchObject({ stoppable: true });
+    tell({ what: 'thin', done: 0.5, of: 1 });
+    expect(useModel.getState().busy).toBe('Looking for thin walls… 50 %');
+    stopStep();
+    expect(said.stopped).toBe(1);
+    tell({ what: 'thin', done: 0.6, of: 1 });
+    expect(useModel.getState().busy).toBe('Stopping…');
+    end(null);
+    await done;
+    expect(useModel.getState()).toMatchObject({ busy: null, stoppable: false, problem: null, tried: null, marking: null });
+  });
+  it('does not wait for the pegs any longer once it is stopped', async () => {
+    const { asked } = checker(async () => []);
+    // Pegs that never get ready.
+    workerForTest({ pegs: () => new Promise(() => undefined), noCheck: async () => undefined, noLighten: async () => undefined, noPegs: async () => undefined } as never);
+    useModel.setState((s) => ({ pegs: { ...s.pegs, on: true } }));
+    const done = tryParts();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useModel.getState()).toMatchObject({ busy: 'Working out the pegs and hollow parts first…', stoppable: true });
+    stopStep();
+    await done;
+    expect(useModel.getState()).toMatchObject({ busy: null, stoppable: false, problem: null, tried: null });
+    expect(asked).toEqual([]);
+  });
+  it('says so when the check fails, and checks nothing before there are two parts', async () => {
+    const { asked } = checker(async () => { throw new Error('This part is no longer there.'); });
+    await tryParts();
+    expect(useModel.getState()).toMatchObject({ busy: null, stoppable: false, problem: 'This part is no longer there.', tried: null });
+    useModel.setState({ now: { parts: [part('0')], cuts: [] } });
+    await tryParts();
+    expect(asked).toHaveLength(1);
   });
 });

@@ -1,0 +1,45 @@
+/**
+ * "Check before printing" (CX-49): one button looks at all parts for walls too thin to print, parts that run into each other and parts
+ * that cannot be pushed into place. Every finding is marked in red on the model; a click on it chooses its part and turns the view there.
+ */
+import { ClipboardCheck, Eye, EyeOff } from 'lucide-react';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { useLengths } from '../state/units';
+import { Section } from '../ui/Section';
+import { ESTIMATE, faultWords, lookedFor, verdictWords } from './beforePrint';
+import { partNamed, showFault, triedNow, tryParts, useModel } from './model';
+
+export function BeforePrintSection() {
+  const s = useModel(), L = useLengths(), { now, busy, health, marking } = s, tried = triedNow(s), { nozzleMm } = splitterDefaults.project;
+  if (now.parts.length < 2 || (health && !health.ready)) return null;
+  const name = (key: string): string => { const p = now.parts.find((o) => o.key === key); return p ? partNamed(s, p) : 'another part'; };
+  const verdict = tried && verdictWords(tried.faults, now.parts.length), marked = marking === 'parts';
+  return (
+    <Section kind="shape" icon={ClipboardCheck} title="Check before printing" id="model-before-print">
+      <div className="parts-check">
+        <p className="hint">Looks at all parts for thin walls, and whether they go together. It takes a few seconds and changes nothing.</p>
+        <button type="button" className={tried ? 'btn' : 'btn btn-primary btn-main'} disabled={!!busy} data-testid="before-print-go" onClick={() => void tryParts()}><ClipboardCheck aria-hidden /> {tried ? 'Check again' : 'Check the parts'}</button>
+        {verdict && <p role="status" className={`check-verdict ${verdict.tone}`} data-testid="before-print-verdict">{verdict.text}</p>}
+        {tried && (tried.faults.length > 0 ? (
+          <ol className="check-issues" data-testid="before-print-list">
+            {tried.faults.map((f, i) => {
+              const w = faultWords(f, name, L.len, nozzleMm), on = marked && tried.shown === i;
+              return (
+                <li key={i} className={on ? 'check-issue on' : 'check-issue'} data-testid="before-print-fault" data-kind={f.kind}>
+                  <div className="check-issue-head">
+                    <span className={`tag tag-${w.tone}`}>{w.tag}</span>
+                    <button type="button" className="btn small" disabled={!!busy} aria-pressed={on} aria-label={`${on ? 'Hide' : 'Show me'}: ${w.title}, ${w.tag}`} data-testid="before-print-show" onClick={() => showFault(on ? null : i)}>{on ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {on ? 'Hide' : 'Show me'}</button>
+                  </div>
+                  <strong>{w.title}</strong>
+                  <span>{w.what}</span>
+                  <p className="hint">{w.fix}</p>
+                </li>
+              );
+            })}
+          </ol>
+        ) : <p className="hint" data-testid="before-print-none">{lookedFor(nozzleMm)}</p>)}
+        {tried && <p className="hint" data-testid="before-print-estimate">{ESTIMATE}</p>}
+      </div>
+    </Section>
+  );
+}

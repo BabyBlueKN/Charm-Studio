@@ -1,0 +1,45 @@
+/**
+ * "Check before printing" in the 3D Splitter (CX-49): what the check of the parts found, in plain words. Pure, so it is tested without a
+ * browser; the check itself runs in the model's worker. Its findings are estimates from the shape: nothing here says that a figure will
+ * print well, also not when nothing was found.
+ */
+import type { PartsCheckStage } from '@charm-studio/mesh';
+import { plural } from '../state/wording';
+import type { PartsFault } from './worker';
+
+/** How far it is, for the line under the model. */
+export function checkStage({ what, done, of }: PartsCheckStage): string {
+  return what === 'thin' ? `Looking for thin walls… ${Math.floor((100 * done) / (of || 1))} %` : what === 'overlap' ? 'Looking for parts that run into each other…' : 'Trying to put the parts together…';
+}
+
+export interface Verdict { tone: 'ok' | 'warn' | 'fail'; text: string }
+/** Never more than that nothing was found: the check cannot know that it will print well. */
+export function verdictWords(faults: readonly Pick<PartsFault, 'kind'>[], parts: number): Verdict {
+  if (!faults.length) return { tone: 'ok', text: `Nothing found in ${plural(parts, 'part')}` };
+  return { tone: faults.some((f) => f.kind !== 'thin') ? 'fail' : 'warn', text: `${plural(faults.length, 'place')} to look at` };
+}
+
+/** What was looked for: said when nothing was found, so that it is clear what that covers. */
+export const lookedFor = (nozzleMm: number): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, and parts that cannot be pushed into place.`;
+export const ESTIMATE = 'These are estimates from the shape, not a test print. Parts are only tried in a straight line, so a part may still go in at an angle. How tight they fit, how strong they are and the support they need are not checked.';
+
+export interface FaultWords { tag: string; tone: 'error' | 'warn'; title: string; what: string; fix: string }
+/** `name`: of a part, by its key. `len`: a length as it is shown on screen. The nozzle stays in mm, as nozzles are sold. */
+export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
+  const part = name(f.part), other = f.other === undefined ? 'another part' : name(f.other);
+  if (f.kind === 'thin') {
+    return {
+      tag: 'Too thin to print', tone: 'warn', title: part, what: `The wall here is ${f.mm < 0.05 ? `thinner than ${len(0.05, 2)}` : `about ${len(f.mm, 2)} thick`}. A ${nozzleMm} mm nozzle may leave it out.`,
+      fix: 'Try: a taller figure, or another connector for this part.',
+    };
+  }
+  if (f.kind === 'overlap') {
+    return { tag: 'In each other', tone: 'error', title: `${part} and ${other}`, what: `They run into each other by about ${len(f.mm, 1)}, so they do not fit together.`, fix: 'Try: undo this cut and make it again, or choose another connector.' };
+  }
+  if (f.pegs) return { tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`, what: `${part} cannot be pushed into ${other}: its pegs do not all point the same way.`, fix: 'Try: turn off one of its pegs under “Pegs”.' };
+  return {
+    tag: 'Does not go in', tone: 'error', title: `${part} into ${other}`,
+    what: `${part} cannot be pushed straight into ${other}: ${f.blocker === undefined ? `the shape of ${other}` : name(f.blocker)} is in the way.`,
+    fix: 'Try: undo this cut and leave the two in one piece, or cut along another line.',
+  };
+}
