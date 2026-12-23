@@ -106,4 +106,24 @@ describe('writeBambu3mf', () => {
   it('escapes XML special characters', () => {
     expect(xmlEscape(`<a href="x">&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;');
   });
+
+  it('writes what an opened project holds for its objects, and refuses what a slicer does not know (W-26e)', () => {
+    const mesh = weld(cube(10).positions, cube(10).indices), one = (over: Partial<ObjectInput>, rest: Partial<ProjectInput> = {}) => project({ objects: [obj('X', over)], plates: [{ name: 'P', objects: [0] }], ...rest });
+    const refused = (over: Partial<ObjectInput>, why: RegExp) => expect(() => writeBambu3mf(one(over))).toThrow(why);
+    refused({ mesh: { ...mesh, marks: new Map([['onload', new Map([[0, '4']])]]) } }, /painting that cannot be written/);
+    refused({ mesh: { ...mesh, marks: new Map([['paint_seam', new Map([[0, '4" x="']])]]) } }, /painting that cannot be written/);
+    refused({ mesh: { ...mesh, marks: new Map([['paint_seam', new Map([[12, '4']])]]) } }, /painting that cannot be written/);
+    refused({ extra: [{ name: 'Y', mesh, filament: 1, settings: {}, kind: 'evil"' }] }, /unknown kind/);
+    refused({ copyOf: 0 }, /copy of a missing object/);
+    const z = files(project({
+      objects: [obj('A', { layers: '0;0.2;10;0.1', ears: [[1, 2, 0, 5]], extra: [{ name: 'Helper', mesh, filament: 0, settings: {}, kind: 'support_blocker' }] }), obj('A', { copyOf: 0, position: [150, 120, 0] }), obj('B', { mesh: { ...mesh, mirrored: true, marks: new Map([['paint_supports', new Map([[3, '8']])]]) }, ears: [[0, 0, 0, 4]] })],
+      plates: [{ name: 'P', objects: [0, 1, 2], events: [{ z: 2, type: 4, filament: 1, colour: '', extra: 'a\n<b>', code: 'a\n<b>' }] }],
+    }));
+    expect(z['3D/3dmodel.model']!.match(/<item objectid="(\d+)"/g)).toEqual(['<item objectid="2"', '<item objectid="2"', '<item objectid="6"']);
+    expect(z['3D/3dmodel.model']).toContain('transform="-1 0 0 0 1 0 0 0 1 0 0 0"');
+    expect(z['Metadata/model_settings.config']).toMatch(/subtype="support_blocker"/);
+    // A copy is no object of its own, so B is the second.
+    expect(z['Metadata/brim_ear_points.txt']!.split('\n').slice(1, 3).map((l) => l.split('|')[0])).toEqual(['object_id=1', 'object_id=2']);
+    expect(z['Metadata/custom_gcode_per_layer.xml']).toContain('gcode="a&#10;&lt;b&gt;"');
+  });
 });

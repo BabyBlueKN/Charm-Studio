@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
-import { catalogFor, makeSetup, mergeVendors, plateGeometry, plateRect, printerById, slotFor } from '@charm-studio/catalog';
+import { catalogFor, makeSetup, mergeVendors, plateGeometry, plateRect, PLATE_TYPES, printerById, slotFor } from '@charm-studio/catalog';
 import { vendorData } from '@charm-studio/catalog/vendors';
 import { vendorPresets } from '@charm-studio/catalog/vendor-presets';
 import { commands, createProject, DocumentStore, type FilamentSlot } from '@charm-studio/document';
@@ -103,6 +103,18 @@ describe('Bambu Studio project export', () => {
     expect(cfg.filament_colour).toEqual(['#FFFFFF', '#2255CC']);
     expect(settings).toContain('<metadata key="extruder" value="2"/>');
     expect(r.issues.some((i) => i.severity === 'info' && i.message.includes('custom'))).toBe(true);
+  });
+
+  it('names every build plate by a word Bambu Studio knows: any other it takes for a Cool Plate without saying so', () => {
+    const knows = ['Cool Plate', 'Engineering Plate', 'High Temp Plate', 'Textured PEI Plate'];
+    for (const t of PLATE_TYPES) {
+      const { s: store, run } = setup();
+      commands.setPrinter(store, { ...makeSetup(a1, 0.2), bedType: t.name });
+      const r = run();
+      if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+      expect(knows).toContain(unzip(r.bytes).cfg.curr_bed_type);
+      expect(unzip(r.bytes).cfg.curr_bed_type).toBe(t.temp === 'smoothPei' ? 'High Temp Plate' : t.name);
+    }
   });
 
   it('refuses a part that is on no plate', () => {
