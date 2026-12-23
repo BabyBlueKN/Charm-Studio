@@ -5,3 +5,7 @@ export * from './edit';
 export * from './size';
 export * from './shapes';
 export * from './move';
+export * from './corners';
+export * from './bend';
+export * from './readyMade';
+export * from './suggest';

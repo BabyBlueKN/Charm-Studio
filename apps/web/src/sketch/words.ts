@@ -1,5 +1,5 @@
 /** What the drawing window says, in plain words (docs/design/FRIENDLY_UI.md, SKETCH_WORKSPACE.md). */
-import { sketchProfile, solveSketch, type ConstraintKind, type DrawnShape, type SketchData, type SolveResult } from '@charm-studio/sketch';
+import { drawnRules, sketchProfile, solveSketch, type Constraint, type ConstraintKind, type DrawnShape, type RuleName, type SketchData, type SolveResult } from '@charm-studio/sketch';
 
 export const RULE_WORDS: Record<ConstraintKind, string> = {
   coincident: 'Join the points',
@@ -11,7 +11,7 @@ export const RULE_WORDS: Record<ConstraintKind, string> = {
   distanceY: 'Distance up',
   radius: 'Radius',
   equal: 'Same size',
-  parallel: 'Same direction',
+  parallel: 'Side by side',
   perpendicular: 'Square corner',
   angle: 'Angle',
   pointOnLine: 'Point on the line',
@@ -19,11 +19,37 @@ export const RULE_WORDS: Record<ConstraintKind, string> = {
   tangent: 'Smooth join',
 };
 
+/** The same rules by what they do to what is chosen. */
+export const RULE_NAMES: Record<RuleName, string> = {
+  sameLength: 'Same length',
+  sameSize: RULE_WORDS.equal,
+  sideBySide: RULE_WORDS.parallel,
+  squareCorner: RULE_WORDS.perpendicular,
+  level: RULE_WORDS.horizontal,
+  upright: RULE_WORDS.vertical,
+  sameMiddle: 'Same middle',
+  mirror: 'Mirror image',
+  smooth: RULE_WORDS.tangent,
+  onLine: RULE_WORDS.pointOnLine,
+  onCircle: RULE_WORDS.pointOnCircle,
+  join: RULE_WORDS.coincident,
+  pin: 'Pinned here',
+};
+
+/** What a rule of the drawing is called. */
+export function ruleName(s: SketchData, c: Constraint): string {
+  if (c.kind === 'equal') return s.entities.find((e) => e.id === c.e1)?.kind === 'line' ? RULE_NAMES.sameLength : RULE_NAMES.sameSize;
+  const r = drawnRules(s).find((k) => k.ids.length === 1 && k.ids[0] === c.id);
+  return r ? RULE_NAMES[r.name] : c.kind === 'distanceY' && !c.value ? RULE_NAMES.level : c.kind === 'distanceX' && !c.value ? RULE_NAMES.upright : RULE_WORDS[c.kind];
+}
+
 export const CLASH = 'The sizes and rules do not go together. Take one away under More.';
 
-/** Why a typed size was not taken. `other` is the typed size in the way; `way` another way out. */
-export const clashText = (asked: string, other: string | null, way: string | null = null): string =>
-  other ? `${asked} does not go with the ${other} you typed. Nothing was changed.` : `${asked} does not go with the rules of this drawing. Nothing was changed. ${way ?? 'The rules are under More.'}`;
+/** Why a size or rule was not taken. `other` is the typed size in the way, `rule` the rule; `way` another way out. */
+export const clashText = (asked: string, other: string | null, way: string | null = null, rule: string | null = null): string =>
+  other ? `${asked} does not go with the ${other} you typed. Nothing was changed.`
+    : rule ? `${asked} does not go with the rule “${rule}”. Nothing was changed.`
+      : `${asked} does not go with the rules of this drawing. Nothing was changed. ${way ?? 'The rules are under More.'}`;
 
 /** A problem of the profile, as someone who draws would say it. */
 export function plainProblem(issue: string): string {

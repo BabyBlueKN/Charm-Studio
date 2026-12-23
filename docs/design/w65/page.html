@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>Print workspace, drawings (W-65)</title>
+<!-- Drawings of a page that is not built. The figures in the 3D views are made-up shapes, sliced by Bambu Studio and drawn from its G-code by our reader (tools/bambu/layers-draw.mjs). Open with #1, #2 or #3. -->
+<style>
+:root{--bg:#f3f1ee;--panel:#fff;--panel-2:#f7f5f2;--border:#e7e3dd;--strong:#d3cdc4;--text:#1a1f27;--text-2:#586273;--accent:#3157e0;--accent-2:#e9efff;--warn-bg:#fff6e5;--warn:#8a5a00;--ok:#1d6831;--ok-bg:#eaf7ec}
+*{box-sizing:border-box}body{margin:0;width:1400px;height:900px;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",system-ui,sans-serif;display:grid;grid-template:52px 1fr/168px 1fr 372px;overflow:hidden}
+section{display:none}body[data-p="1"] .p1,body[data-p="2"] .p2,body[data-p="3"] .p3{display:block}
+header{grid-column:1/-1;background:var(--panel);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;padding:0 16px}header b{margin-right:18px}
+.tab{padding:7px 14px;border-radius:8px;color:var(--text-2);font-weight:500}.tab.on{background:var(--accent-2);color:var(--accent)}header .btn{margin-left:auto}
+.btn{display:inline-block;border:1px solid var(--strong);border-radius:8px;background:var(--panel);padding:6px 12px;font-weight:500}.main{background:var(--accent);border-color:var(--accent);color:#fff;font-size:16px;padding:11px;text-align:center;border-radius:10px;font-weight:600}
+aside{background:var(--panel);padding:14px;overflow:hidden}.left{border-right:1px solid var(--border)}.right{border-left:1px solid var(--border);display:flex;flex-direction:column}.right section{flex:1}.foot{display:grid;gap:8px}
+h2{font-size:14px;margin:0 0 8px}h2:not(:first-child){margin-top:17px}.s{color:var(--text-2);font-size:12.5px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.card{border:1px solid var(--strong);border-radius:10px;padding:8px 9px;font-size:12.5px;line-height:1.32;color:var(--text-2)}.card b{display:block;color:var(--text);font-size:13.5px}.card.on,.plate.on{border-color:var(--accent);background:var(--accent-2);box-shadow:0 0 0 1px var(--accent)}
+.plate{border:1px solid var(--strong);border-radius:10px;padding:8px;margin-bottom:8px;font-size:12.5px}.plate i{display:block;height:62px;border-radius:6px;background:#fafbfc url(view-plate.png) 50% 62%/170px;margin-bottom:5px}.plate:nth-of-type(2) i{background:var(--panel-2)}
+main{position:relative;background:#fafbfc 50% 40%/1120px no-repeat}body[data-p="1"] main{background-image:url(view-plate.png)}body[data-p="2"] main{background-image:url(view-layers.png)}body[data-p="3"] main{background-image:url(view-in-turn.png);background-position:50% 40%;background-size:1300px}
+.row{display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid var(--border)}.row:last-child{border:0}.row>:last-child:not(.dot){margin-left:auto}.dot{width:18px;height:18px;border-radius:50%;border:1px solid var(--strong);flex:none}
+.seg{display:flex;border:1px solid var(--strong);border-radius:8px;overflow:hidden;margin-bottom:6px}.seg span{flex:1;text-align:center;padding:5px;font-size:13px}.seg .on{background:var(--accent-2);color:var(--accent);font-weight:600}
+.note{border-radius:10px;padding:9px 11px;font-size:13px;background:var(--warn-bg);color:var(--warn);margin-top:8px}.note.ok{background:var(--ok-bg);color:var(--ok)}.note u{float:right;margin-left:8px}
+.tag{position:absolute;background:#fff;border:1px solid var(--strong);border-radius:8px;padding:5px 10px;font-size:13px;box-shadow:0 4px 16px rgba(40,30,16,.1)}
+.slide{position:absolute;left:28px;right:28px;bottom:24px;background:#fff;border-radius:12px;padding:12px 18px;box-shadow:0 4px 16px rgba(40,30,16,.14)}.bar{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) 42%,var(--strong) 42%);margin:12px 0 4px;position:relative}.bar:after{content:"";position:absolute;left:42%;top:-7px;width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid var(--accent);margin-left:-10px}
+.nums{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.nums div{background:var(--panel-2);border-radius:10px;padding:8px 10px;font-size:12.5px;color:var(--text-2)}.nums b{display:block;font-size:19px;color:var(--text)}
+</style>
+<header><b>Charm Studio</b><span class="tab">Cookie Cutter</span><span class="tab">3D Editor</span><span class="tab">3D Splitter</span><span class="tab on">Print</span><span class="btn">Save now</span></header>
+<aside class="left"><h2>Plates</h2><div class="plate on"><i></i><b>Plate 1</b><br>3 parts, 3 colours</div><div class="plate"><i></i><b>Plate 2</b><br>empty</div></aside>
+<main>
+<section class="p2"><div class="tag" style="left:28px;top:20px">Colour by &nbsp;<b style="color:var(--accent)">Kind of line</b> &nbsp;|&nbsp; Filament</div><div class="slide"><b>Layer 142 of 340</b> &nbsp;28.4 mm above the plate<div class="bar"></div><span class="s">Drag, or use the arrow keys</span></div></section>
+<section class="p3"><div class="tag" style="left:300px;top:120px">Purge piece: throw it away afterwards</div><div class="tag" style="left:28px;bottom:24px">Printed in this order: small, large, middle</div></section>
+</main>
+<aside class="right">
+<section class="p1">
+<h2>How should it print?</h2><div class="cards"><div class="card"><b>Fast</b>Thicker layers, you see them more</div><div class="card on"><b>Balanced</b>Good for most things</div><div class="card"><b>Fine</b>Thin layers, takes much longer</div></div>
+<h2>How should the parts lie?</h2><div class="cards"><div class="card on"><b>Best looking</b>Marks where nobody looks</div><div class="card"><b>Simple</b>Least support to take off</div><div class="card"><b>Strong</b>Layers along the pull</div></div>
+<h2>Colours</h2><div class="seg"><span class="on">My filaments</span><span>All brands</span></div>
+<div class="row"><span class="dot" style="background:#f2b04a"></span>Body<span class="btn">PLA, yellow</span></div><div class="row"><span class="dot" style="background:#3b6fd1"></span>Feet and tips<span class="btn">PLA, blue</span></div><div class="row"><span class="dot" style="background:#f6ead6"></span>Belly<span class="btn">PLA, cream</span></div>
+<h2>Order and support</h2><div class="row">Print the parts<span class="btn">All together ▾</span></div><div class="row">Support<span class="btn">From Bambu Studio ▾</span></div><div class="row"><b>More</b><span>▸</span></div>
+</section>
+<section class="p2">
+<div class="nums"><div><b>12 h 9 min</b>on the A1</div><div><b>126 g</b>filament in all</div><div><b>85 g</b>of it flushed at colour changes</div><div><b>439</b>colour changes</div></div>
+<h2>What you see</h2>
+<div class="row"><span class="dot" style="background:#ed8c33"></span>Outside wall</div><div class="row"><span class="dot" style="background:#facc59"></span>Inside wall</div><div class="row"><span class="dot" style="background:#bf7359"></span>Filling</div><div class="row"><span class="dot" style="background:#4db366"></span>Support</div><div class="row"><span class="dot" style="background:#b3b399"></span>Tower for colour changes</div><div class="row"><span class="dot" style="background:#339999"></span>Brim, holds it on the plate</div>
+<h2>Look at these</h2><div class="note"><u>Show me</u><b>Support touches the belly</b><br>It leaves marks there. Turn the part, or keep it.</div><div class="note"><u>Show me</u><b>Two thirds of the filament is flushed</b><br>Split by colour, so that each part needs fewer changes.</div>
+</section>
+<section class="p3">
+<h2>Print the parts</h2><div class="card">All together<br>One tower for all. Least filament.</div><br><div class="card on"><b>One after another</b>If one fails, the finished ones are good. Each part with several colours gets its own purge piece, by itself.</div><br><div class="card">One on each plate</div>
+<h2>Purge piece</h2><div class="seg"><span class="on">Normal</span><span>Medium</span><span>Small</span></div>
+<h2>What it costs here</h2><div class="nums"><div><b>126 g, 12 h</b>all together</div><div><b>246 g, 20 h</b>one after another</div></div>
+<div class="note">Twice the filament. A small purge piece takes 186 g; whether its colours come out clean is not tested.</div><div class="note ok">The head has room to pass between the parts.</div>
+</section>
+<div class="foot"><section class="p1"><div class="main">Show the layers</div></section><section class="p2"><div class="main">Save for Bambu Studio</div></section><section class="p3"><div class="main">Show the layers</div></section></div>
+</aside>
+<script>document.body.dataset.p = location.hash.slice(1) || '1';</script>
