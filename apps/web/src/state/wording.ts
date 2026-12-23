@@ -124,6 +124,9 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 
 // ---------------------------------------------------------------- the Check step
 
+/** The note of the stamp's panel and of the check, for a picture with such lines. `full`: they were made thicker, and there is no room for more. */
+export const thinLinesNote = (pieces: number, full = false): string => `${pieces === 1 ? 'One piece of the picture has lines' : `${pieces} pieces of the picture have lines`} too thin to print${full ? ', and there is no room to make them thicker. Leave them out' : '. Make them thicker'}, or make the cookie bigger.`;
+
 /** One line for the check: errors must be fixed, warnings are worth a look. */
 export function checkSummary(s: { building: boolean; errors: number; warnings: number }): string {
   if (s.building) return 'Working…';

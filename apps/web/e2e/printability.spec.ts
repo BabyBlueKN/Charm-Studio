@@ -26,3 +26,34 @@ test('the pieces panel finds parts too thin to print and leaves them out', async
   await page.getByTestId('undo').click();
   await expect(notice).toBeVisible({ timeout: 60_000 });
 });
+
+type Ring = [number, number][];
+type W = { __charmStudio: { kernel: unknown; docStore: unknown; actions: { setSelection: (ids: string[]) => void }; commands: { addCookieSet: (s: unknown, o: unknown) => { stampId: string } } } };
+
+test.describe('in simple mode', () => {
+  test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+
+  test('a thin line with no room to grow: the note says so once it was tried, and the Check step agrees with it', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => !!(window as unknown as W).__charmStudio?.kernel);
+    await page.evaluate(() => {
+      const cs = (window as unknown as W).__charmStudio;
+      const box = (x0: number, x1: number, y = 6): { outer: Ring; holes: Ring[] } => ({ outer: [[x0, -y], [x1, -y], [x1, y], [x0, y]], holes: [] });
+      // 0.3 mm wide with 0.45 mm on both sides: it can grow to 0.4 mm, and 0.5 mm is needed.
+      const r = cs.commands.addCookieSet(cs.docStore, { name: 'Bars', artwork: { detail: [box(-12, -0.6), box(-0.15, 0.15), box(0.6, 12)], silhouette: [box(-16, 16, 10)], source: null } });
+      cs.actions.setSelection([r.stampId]);
+    });
+    const note = page.getByTestId('design-thin'), check = page.getByTestId('flow-check'), bar = page.getByTestId('problems');
+    await expect(note).toContainText('One piece of the picture has lines too thin to print. Make them thicker, or make the cookie bigger.', { timeout: 60_000 });
+    await expect(check).toContainText('1 thing to look at');
+    await expect(bar).toHaveText('1 thing to look at');
+    await page.getByTestId('design-fix-thicken').click();
+    await expect(note).toContainText('there is no room to make them thicker. Leave them out, or make the cookie bigger.', { timeout: 60_000 });
+    await expect(page.getByTestId('design-fix-thicken')).toHaveCount(0);
+    await expect(check).toContainText('1 thing to look at');
+    await page.getByTestId('design-fix-remove').click();
+    await expect(note).toHaveCount(0, { timeout: 60_000 });
+    await expect(check).toContainText('No problems found');
+    await expect(bar).toHaveText('No problems found');
+  });
+});

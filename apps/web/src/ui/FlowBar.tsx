@@ -13,6 +13,7 @@ import * as A from '../state/actions';
 import { cookieFlow, type FlowIssue, type FlowState, type FlowStepId } from '../state/flow';
 import { showStamp } from '../state/artwork';
 import { closePages, openPage, usePage } from '../state/pages';
+import { useThinLines } from '../state/thinLines';
 import { useSimple } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { handleNote } from './handleWords';
@@ -59,7 +60,8 @@ export function FlowBar() {
   const empty = project.rootIds.length === 0;
   const [checking, setChecking] = useState(false);
   const host = useRef<HTMLElement>(null);
-  const flow = useMemo(() => cookieFlow(project, selection, results, current), [project, selection, results, current]);
+  const thin = useThinLines();
+  const flow = useMemo(() => cookieFlow(project, selection, results, current, thin), [project, selection, results, current, thin]);
 
   // The check list closes on a click elsewhere or Escape.
   useEffect(() => {
