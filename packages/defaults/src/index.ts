@@ -172,10 +172,11 @@ export const splitterDefaults = {
    * The best way up for a part of a split (CX-42), whose cut faces are hidden once it is glued: what shows comes first. In mm3 of support:
    * each mm2 of finished surface that rests on support counts `visibleTimes`, of a hidden face 1; the space under overhangs counts
    * `supportShare`, since tree support fills little of it; each mm of height `perMm`, for the time it takes and so that a thin part is not
-   * stood on end to save a small mark. Compared on two 150 mm figures with what Bambu Studio 2 makes of them (docs/changes, 2026-12-22):
+   * stood on end to save a small mark; and standing on support alone counts `standTimes` as much as in `wayUp`, so that a heavy body
+   * stands on its own feet unless that costs much. Compared on two 150 mm figures with what Bambu Studio 2 makes of them (docs/changes, 2026-12-22):
    * a head's marks went from 426 to 28 mm2 and it printed 6 minutes sooner. NOT TESTED in print.
    */
-  layWay: { visibleTimes: 20, supportShare: 0.05, perMm: 100 },
+  layWay: { visibleTimes: 20, supportShare: 0.05, perMm: 100, standTimes: 3 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */

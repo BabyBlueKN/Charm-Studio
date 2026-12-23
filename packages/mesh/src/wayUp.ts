@@ -14,8 +14,10 @@ export interface WaySizes {
   supportShare?: number;
   /** What each mm of height counts, in mm3 of support: a tall part takes longer to print and stands less firmly. Missing: 0. */
   perMm?: number;
+  /** How much more it counts that hardly anything holds the part on the plate. Missing: 1. */
+  standTimes?: number;
 }
-type Counts = Pick<WaySizes, 'visibleTimes' | 'supportShare' | 'perMm'>;
+type Counts = Pick<WaySizes, 'visibleTimes' | 'supportShare' | 'perMm' | 'standTimes'>;
 export interface WayUp {
   /** What points down to the plate, in the part as it is. */
   down: Vec3;
@@ -140,7 +142,7 @@ function look({ p, x, n, inner, hidden, cell }: Ready, down: Vec3, overhangDeg: 
 }
 
 /** Support, a rough surface, support that stays inside, and hardly anything that holds the part on the plate, worse the taller it is: in mm3 of support. */
-const cost = (w: Seen, { visibleTimes = 1, supportShare = 1, perMm = 0 }: Counts = {}): number => supportShare * w.supportMm3 + perMm * w.heightMm + w.touchedMm2 + (visibleTimes - 1) * w.skinTouchedMm2 + 20 * w.shutInMm3 + (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
+const cost = (w: Seen, { visibleTimes = 1, supportShare = 1, perMm = 0, standTimes = 1 }: Counts = {}): number => supportShare * w.supportMm3 + perMm * w.heightMm + w.touchedMm2 + (visibleTimes - 1) * w.skinTouchedMm2 + 20 * w.shutInMm3 + standTimes * (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
 
 /** What a part needs when a side of it points down. `care` and `hidden` as for `bestWayUp`. */
 export function wayOf(mesh: TriMesh, down: Vec3, sizes: Pick<WaySizes, 'overhangDeg'> & Counts, care = 1, hidden: Uint8Array | null = null): WayUp {
