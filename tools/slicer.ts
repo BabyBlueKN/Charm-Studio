@@ -24,9 +24,11 @@ const MB = 2 ** 20;
 export const LIMITS = {
   /** The project as it is sent, bytes, and what is in it. */
   file: 64 * MB,
-  project: { unpacked: 400 * MB, files: 6000, plates: 36, items: 2000, parts: 6000 } as ProjectLimits,
+  project: { unpacked: 400 * MB, settings: 4 * MB, words: 32 * MB, files: 6000, plates: 36, items: 2000, parts: 6000 } as ProjectLimits,
   /** G-code of one plate, and all that the program writes, bytes. */
   plate: 600 * MB, folder: 3000 * MB,
+  /** What the program may have in memory, bytes. It takes about 1 GB for a large figure; very thin layers took all there was. */
+  memory: 4096 * MB,
   /** Opening the project, slicing it, and how long the result is kept for the page (ms). */
   checkMs: 60_000, sliceMs: 10 * 60_000, keepMs: 10 * 60_000,
   /** One that is sliced and one that waits. */
@@ -64,6 +66,17 @@ const ask = (file: string, args: string[], env: NodeJS.ProcessEnv = {}): Promise
 async function stopTree(pid: number): Promise<void> {
   if (process.platform === 'win32') await ask('taskkill.exe', ['/PID', String(pid), '/T', '/F']);
   else try { process.kill(-pid, 'SIGKILL'); } catch { /* it has ended */ }
+}
+
+/**
+ * Watches the memory of one program, four times a second, for as long as it runs. Windows only, where the slicer is. `over` is called when it
+ * has more than `most`, or when it cannot be watched: then it may not run.
+ */
+function watchMemory(pid: number, most: number, over: (why: Why) => void): void {
+  if (process.platform !== 'win32') return;
+  execFile(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell\\v1.0\\powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command',
+    'try { $p = [Diagnostics.Process]::GetProcessById([int]$env:CHARM_SLICER_PID) } catch { exit 0 }; while (-not $p.WaitForExit(250)) { $p.Refresh(); if ($p.PrivateMemorySize64 -gt [long]$env:CHARM_SLICER_MOST) { exit 9 } }; exit 0'],
+  { windowsHide: true, env: { SystemRoot: process.env.SystemRoot, CHARM_SLICER_PID: String(pid), CHARM_SLICER_MOST: String(most) } }, (e) => { if (e) over(e.code === 9 ? 'too-big' : 'failed'); });
 }
 
 export interface SlicerParts {
@@ -105,7 +118,8 @@ export class Slicer {
       // Only a program that was started on this very folder, never the owner's own window.
       const pids = await ask('WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
         'Get-CimInstance Win32_Process -Filter "Name=\'bambu-studio.exe\'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:CHARM_SLICER_LEFT) } | ForEach-Object { $_.ProcessId }'], { CHARM_SLICER_LEFT: root + sep });
-      for (const pid of pids.match(/\d+/g) ?? []) await stopTree(Number(pid));
+      // Whole lines only: a warning of PowerShell comes the same way, and a number in it is no program.
+      for (const pid of pids.match(/^\d+(?=\r?$)/gm) ?? []) await stopTree(Number(pid));
     }
     for (const name of left) await this.remove(join(root, name));
     this.root = root;
@@ -239,6 +253,7 @@ export class Slicer {
     const timer = setTimeout(() => stop('too-long'), limits.sliceMs), onStop = () => stop('failed');
     job.stop.signal.addEventListener('abort', onStop, { once: true });
     if (job.stop.signal.aborted) onStop();
+    if (child.pid !== undefined) watchMemory(child.pid, limits.memory, stop);
     let watching = false, turn = 0;
     const watch = setInterval(() => {
       // It did not go: once more, every five seconds. No other job starts before it has gone.

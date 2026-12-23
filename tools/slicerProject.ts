@@ -9,7 +9,7 @@ import { crc32, inflateRawSync } from 'node:zlib';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { zipSync } from 'fflate';
 
-export interface ProjectLimits { /** Of all that is in it, bytes. */ unpacked: number; files: number; plates: number; items: number; parts: number }
+export interface ProjectLimits { /** Of all that is in it, bytes. */ unpacked: number; /** Of the settings, and of each other file that is no mesh. */ settings: number; words: number; files: number; plates: number; items: number; parts: number }
 export type ProjectWord = 'not-a-project' | 'starts-programs' | 'too-big';
 export class ProjectRefused extends Error {
   readonly word: ProjectWord;
@@ -21,8 +21,9 @@ const OBJECT = /^3D\/Objects\/object_[1-9]\d{0,5}\.model$/;
 const NAMES = new Set(['[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model', '3D/_rels/3dmodel.model.rels', 'Metadata/model_settings.config', 'Metadata/project_settings.config', 'Metadata/slice_info.config',
   'Metadata/layer_config_ranges.xml', 'Metadata/layer_heights_profile.txt', 'Metadata/brim_ear_points.txt', 'Metadata/custom_gcode_per_layer.xml']);
 
+const SETTINGS = 'Metadata/project_settings.config';
 /** The files in the zip, each unpacked no further than what is left of the limit. Only plain files: no links, folders, passwords or parts. */
-export function unpack(zip: Uint8Array, limits: Pick<ProjectLimits, 'unpacked' | 'files'>): Map<string, Buffer> {
+export function unpack(zip: Uint8Array, limits: Pick<ProjectLimits, 'unpacked' | 'settings' | 'words' | 'files'>): Map<string, Buffer> {
   const b = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength), end = b.length - 22, out = new Map<string, Buffer>();
   // The list of contents ends the file, without a comment behind it: then there is only one way to read it.
   if (end < 0 || b.readUInt32LE(0) !== 0x04034b50 || b.readUInt32LE(end) !== 0x06054b50 || b.readUInt32LE(end + 4) !== 0 || b.readUInt16LE(end + 20) !== 0) return no();
@@ -42,7 +43,8 @@ export function unpack(zip: Uint8Array, limits: Pick<ProjectLimits, 'unpacked' |
     if (from + 30 > b.length || b.readUInt32LE(from) !== 0x04034b50 || b.toString('latin1', from + 30, from + 30 + b.readUInt16LE(from + 26)) !== name) return no();
     const start = from + 30 + b.readUInt16LE(from + 26) + b.readUInt16LE(from + 28), raw = b.subarray(start, start + packed);
     if (raw.length !== packed) return no();
-    if (size > left) return no('too-big');
+    // Reading settings of 400 MB took 18 GB of memory, and nothing can stop it halfway: node stops a thread only between steps of its own.
+    if (size > left || (!OBJECT.test(name) && size > (name === SETTINGS ? limits.settings : limits.words))) return no('too-big');
     let data: Buffer;
     try {
       // The size it says is not believed: unpacking stops at one byte more than that.
@@ -64,10 +66,16 @@ const textOf = (b: Uint8Array): string => {
 
 /** Elements and what may stand in them. An element with `text: true` may hold words. */
 type Allowed = Readonly<Record<string, { attributes?: string; text?: true }>>;
-const NUMBER = String.raw`-?\d+(?:\.\d+)?(?:e[-+]?\d+)?`;
+/** No part is larger than a kilometre, and the slicer is given no number that it could not hold. */
+const NUMBER = String.raw`-?\d{1,6}(?:\.\d+)?(?:e-\d{1,2})?`;
 const VERTEX = new RegExp(String.raw`\s*<vertex x="${NUMBER}" y="${NUMBER}" z="${NUMBER}"/>`, 'y');
 const TRIANGLE = /\s*<triangle v1="(\d{1,9})" v2="(\d{1,9})" v3="(\d{1,9})"((?: paint_(?:color|supports|seam|fuzzy_skin)="[0-9A-Fa-f]+")*)\/>/y;
 const TAG = /\s*<(\/?)([A-Za-z_]+)((?:\s+[\w:]+="[^"<]*")*)\s*(\/?)>([^<]*)/y;
+const some = (n: number): RegExp => new RegExp(String.raw`^${NUMBER}(?: ${NUMBER}){${n - 1}}$`);
+/** How a value must look, whatever element it stands in: the slicer reads these as numbers, and bad ones made it crash. */
+const FORMS: Readonly<Record<string, RegExp>> = { id: /^\d{1,9}$/, objectid: /^\d{1,9}$/, face_count: /^\d{1,9}$/, extruder: /^\d{1,3}$/, printable: /^[01]$/, transform: some(12), min_z: some(1), max_z: some(1), top_z: some(1), type: /^\w{1,20}$/, subtype: /^\w{1,30}$/, 'p:UUID': /^[\da-fA-F-]{1,40}$/ };
+/** Deeper than this our writer never goes. */
+const DEEPEST = 8;
 /** What `&` may begin. No others: each would need a list in the file that says what it means, and there is none. */
 const WORDS: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#9': '\t', '#10': '\n', '#13': '\r' };
 const plain = (t: string): string => {
@@ -98,10 +106,11 @@ function readXml(xml: string, root: string, allowed: Allowed, found: (name: stri
       if (open.length === 0 && name !== root) return no();
       for (const a of inside.matchAll(/([\w:]+)="([^"]*)"/g)) {
         if (a[1]! in attributes || !` ${may.attributes ?? ''} `.includes(` ${a[1]!} `)) return no();
-        attributes[a[1]!] = plain(a[2]!);
+        const value = attributes[a[1]!] = plain(a[2]!);
+        if (Object.hasOwn(FORMS, a[1]!) && !FORMS[a[1]!]!.test(value)) return no();
       }
       if (text.trim() && (!may.text || empty)) return no();
-      if (!empty) open.push(name);
+      if (!empty && open.push(name) > DEEPEST) return no();
       found(name, attributes, plain(text));
     }
     done = open.length === 0;
@@ -117,6 +126,11 @@ const ABOUT = new Set(['Application', 'BambuStudio:3mfVersion', 'CreationDate', 
 const PARTS_FILE: Allowed = { config: {}, object: { attributes: 'id' }, metadata: { attributes: 'key value face_count' }, part: { attributes: 'id subtype' }, plate: {}, model_instance: {} };
 /** Words for a part or a plate that are not settings. The names are only shown. */
 const ABOUT_PARTS = new Set(['name', 'extruder', 'matrix', 'plater_id', 'plater_name', 'locked', 'filament_map_mode', 'filament_maps', 'print_sequence', 'bed_type', 'spiral_mode', 'first_layer_print_sequence', 'other_layers_print_sequence', 'other_layers_print_sequence_nums', 'object_id', 'instance_id']);
+const WORD = /^[\w ,.()+-]{0,1000}$/;
+/** How those must look that are not a name. */
+const PART_FORMS: Readonly<Record<string, RegExp>> = { extruder: /^\d{1,3}$/, matrix: some(16), plater_id: /^[1-9]\d?$/, filament_maps: /^[\d ]{0,1000}$/, object_id: /^\d{1,9}$/, instance_id: /^\d{1,9}$/, locked: WORD, filament_map_mode: WORD, print_sequence: WORD, bed_type: WORD, spiral_mode: WORD, first_layer_print_sequence: WORD, other_layers_print_sequence: WORD, other_layers_print_sequence_nums: WORD };
+/** Not a number, without end, or larger than the slicer can hold: such a height of a layer made it crash. */
+const NO_NUMBER = /(?:^|[\s,;:x%])[-+]?(?:nan|inf(?:inity)?|\d{10,}(?:\.\d*)?|[\d.]+e\+?\d{2,})(?=$|[\s,;:x%])/i;
 const RANGES_FILE: Allowed = { objects: {}, object: { attributes: 'id' }, range: { attributes: 'min_z max_z' }, option: { attributes: 'opt_key', text: true } };
 const EVENTS_FILE: Allowed = { custom_gcodes_per_layer: {}, plate: {}, plate_info: { attributes: 'id' }, layer: { attributes: 'top_z type extruder color extra gcode' }, mode: { attributes: 'value' } };
 const INFO_FILE: Allowed = { config: {}, header: {}, header_item: { attributes: 'key value' } };
@@ -142,14 +156,14 @@ export function checkProject(zip: Uint8Array, settings: ReadonlySet<string>, lim
       if (typeof v !== 'string') return no();
       // Code for the printer may hold anything: it is only copied. Elsewhere nothing may look like a path or an address, as names of profiles are used to find files.
       // eslint-disable-next-line no-control-regex
-      if (!key.endsWith('_gcode') && (/[\\\u0000-\u001f]|:\/|\.\.|^\s*\//.test(v) || (/^(filename_format|printer_model)$/.test(key) && v.includes('/')))) return no();
+      if (!key.endsWith('_gcode') && (NO_NUMBER.test(v) || /[\\\u0000-\u001f]|:\/|\.\.|^\s*\//.test(v) || (/^(filename_format|printer_model)$/.test(key) && v.includes('/')))) return no();
     }
     return true;
   };
 
-  const raw: unknown = (() => { try { return JSON.parse(take('Metadata/project_settings.config')) as unknown; } catch (e) { if (e instanceof ProjectRefused) throw e; return no(); } })();
+  const raw: unknown = (() => { try { return JSON.parse(take(SETTINGS)) as unknown; } catch (e) { if (e instanceof ProjectRefused) throw e; return no(); } })();
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return no();
-  out['Metadata/project_settings.config'] = Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(raw).filter(([k, v]) => setting(k, v))), null, 4));
+  out[SETTINGS] = Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(raw).filter(([k, v]) => setting(k, v))), null, 4));
 
   const objects = [...files.keys()].filter((n) => OBJECT.test(n));
   for (const name of objects) readXml(take(name), 'model', MESH_FILE, (n, a) => { if (n === 'metadata' && !ABOUT.has(a.name!)) no(); });
@@ -163,6 +177,7 @@ export function checkProject(zip: Uint8Array, settings: ReadonlySet<string>, lim
     if (n === 'plate' && ++plates > limits.plates) no('too-big');
     if (n !== 'metadata' || a.face_count !== undefined) return;
     // An empty one that would be left out is refused here: this file goes on as it is.
+    if (a.key !== undefined && Object.hasOwn(PART_FORMS, a.key) && !PART_FORMS[a.key]!.test(a.value ?? '')) no();
     if (a.key === undefined || a.value === undefined || (!ABOUT_PARTS.has(a.key) && !setting(a.key, a.value))) no();
   });
   if (!plates || !objects.length) return no();

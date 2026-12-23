@@ -33,6 +33,7 @@ if (mode === 'hang') {
   spawn(process.execPath, ['-e', beat], { stdio: 'ignore' });
   setInterval(() => {}, 1000);
 } else if (mode === 'fail') process.exit(3);
+else if (mode === 'memory') { globalThis.kept = Buffer.alloc(400 * 2 ** 20, 1); setInterval(() => {}, 1000); }
 else if (mode === 'big') { writeFileSync(join(out, 'plate_1.gcode'), Buffer.alloc(5000)); setInterval(() => {}, 1000); }
 else if (mode !== 'nothing') {
   writeFileSync(join(out, 'plate_1.gcode'), '<script>alert(1)</script>');
@@ -305,6 +306,35 @@ describe('the project is opened first', () => {
     expect(await many.run()).toMatchObject({ why: 'too-big' });
   });
 
+  it('takes no large settings: reading them took all the memory, and could not be stopped', async () => {
+    const { run } = await serve(), t = performance.now();
+    // 0.1 MB as it is sent. With 390 MB of it, it was 18 GB, and the time for opening it did not end it.
+    for (const more of [{ [CFG]: '['.repeat(100 * 2 ** 20) }, { [PARTS]: ' '.repeat(33 * 2 ** 20) }]) expect(await run(changed(more))).toMatchObject({ state: 'failed', why: 'too-big' });
+    expect(performance.now() - t).toBeLessThan(15_000);
+    // Elements in each other without end.
+    expect(await run(changed({ [MESH]: (x) => x.replace('<build/>', '<object>'.repeat(50) + '</object>'.repeat(50) + '<build/>') }))).toMatchObject({ why: 'not-a-project' });
+  });
+
+  it('refuses numbers that are none, or that no slicer can hold', async () => {
+    const { run } = await serve(), main = (a: RegExp, b: string) => changed({ [MAIN]: (x) => x.replace(a, b) }), parts = (a: string, b: string) => changed({ [PARTS]: (x) => x.replace(a, b) }), mesh = (a: string, b: string) => changed({ [MESH]: (x) => x.replace(a, b) }), nan = (n: number) => Array(n).fill('nan').join(' ');
+    // The first of these made Bambu Studio 02.09.02.65 crash (0xC0000005).
+    const wicked = [withSettings({ layer_height: 'nan' }), ...['-inf', '0,infinity', '1e99', '9'.repeat(12), 'NaN%'].map((v) => withSettings({ wall_loops: v })), withSettings({ nozzle_diameter: ['0.4', 'nan'] }),
+      main(/(<item [^>]*transform=")[^"]*/, `$1${nan(12)}`), main(/(<item [^>]*transform=")[^"]*/, '$11 0 0 0 1 0 0 0 1 1e30 0 0'), main(/(<component [^>]*transform=")[^"]*/, '$11 0 0'), main(/objectid="2"/, 'objectid="-2"'), main(/printable="1"/, 'printable="x"'),
+      parts('key="extruder" value="1"', 'key="extruder" value="-5"'), parts('key="extruder" value="1"', 'key="extruder" value="99999"'), parts('key="plater_id" value="1"', 'key="plater_id" value="2000000000"'), parts('key="matrix" value="1 ', 'key="matrix" value="nan '), parts('key="object_id" value="2"', 'key="object_id" value="99999999999"'),
+      mesh('x="10"', 'x="1e30"'), mesh('x="10"', `x="${'9'.repeat(30)}"`), changed({ 'Metadata/layer_config_ranges.xml': (x) => x.replace('max_z="2"', 'max_z="inf"') }, fullProject), changed({ 'Metadata/layer_config_ranges.xml': (x) => x.replace('>0.12<', '>nan<') }, fullProject)];
+    for (const [i, p] of wicked.entries()) expect(await run(p), String(i)).toMatchObject({ state: 'failed', why: 'not-a-project' });
+    expect(existsSync(join(root, 'given.json'))).toBe(false);
+  });
+
+  it('takes every value of the profiles in the catalogue', async () => {
+    const { run } = await serve(), all = new Map<string, Set<string>>();
+    // As the export writes them: with these left out or made anew.
+    const not = new Set(['inherits', 'include', 'instantiation', 'type', 'setting_id', 'filament_id', 'description', 'compatible_printers', 'compatible_printers_condition', 'compatible_prints', 'compatible_prints_condition', 'renamed_from']);
+    for (const kind of ['machine', 'process', 'filament'] as const) for (const p of Object.values(bambuPresets[kind])) for (const [k, v] of Object.entries(p as Record<string, string | string[]>)) if (!not.has(k)) for (const x of [v].flat()) all.set(k, (all.get(k) ?? new Set()).add(x));
+    const leads = /^(post_process|bed_custom_|thumbnail|print_?host|host_type)/;
+    expect(await run(withSettings(Object.fromEntries([...all].filter(([k]) => !leads.test(k)).map(([k, v]) => [k, [...v]]))))).toMatchObject({ state: 'done' });
+  });
+
   it('refuses files that are broken or of another kind', async () => {
     const { run } = await serve(), cut = plainProject.slice(0, -30), hurt = Buffer.from(plainProject);
     hurt[200]! ^= 255;
@@ -368,6 +398,14 @@ describe('one program at a time, for a short time', () => {
     await empty();
   });
 
+  it('a program that takes too much memory is stopped', async () => {
+    mode('memory');
+    // Watched on Windows only, where Bambu Studio is; elsewhere its time ends it.
+    const { run } = await serve({ memory: 300 * 2 ** 20, sliceMs: 15_000 });
+    expect(await run()).toMatchObject({ state: 'failed', why: process.platform === 'win32' ? 'too-big' : 'too-long' });
+    await empty();
+  }, 30_000);
+
   it('opening a project has its time too', async () => {
     const { run } = await serve({ checkMs: 1 });
     expect(await run()).toMatchObject({ state: 'failed', why: 'too-long' });
@@ -392,8 +430,12 @@ describe('one program at a time, for a short time', () => {
     mkdirSync(join(base, 'old', 'out'), { recursive: true });
     writeFileSync(join(base, 'old', 'in.3mf'), 'x');
     writeFileSync(join(root, 'mine.txt'), 'x');
+    // Links in it go, and what they lead to stays.
+    mkdirSync(join(root, 'elsewhere'));
+    writeFileSync(join(root, 'elsewhere', 'mine.txt'), 'x');
+    for (const at of [join(base, 'link'), join(base, 'old', 'out', 'link')]) symlinkSync(join(root, 'elsewhere'), at, 'junction');
     const { run } = await serve(), { id } = await run();
-    expect([left(), existsSync(join(root, 'mine.txt'))]).toEqual([[id], true]);
+    expect([left(), existsSync(join(root, 'mine.txt')), readdirSync(join(root, 'elsewhere'))]).toEqual([[id], true, ['mine.txt']]);
   });
 
   it('nothing is done in a folder that is a link to somewhere else', async () => {

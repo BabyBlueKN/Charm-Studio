@@ -80,7 +80,7 @@ export function appServer({ files, rules }, designs = null, slicer = null) {
     if (slicer && (path === '/__charm_slicer' || path.startsWith('/__charm_slicer/'))) return void slicer.answer(req, res, path);
     if (req.method !== 'GET' && req.method !== 'HEAD') return end(405, { Allow: 'GET, HEAD' });
     // The app asks if its AI helper is here. An empty answer is a no, without an error in the browser's log.
-    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }) }));
+    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }) }));
     const file = files.get(path);
     if (!file) return end(404, { 'Content-Type': TYPES['.txt'], 'Cache-Control': 'no-store' }, 'Not found');
     // The rules go with the page only: a worker takes them from its own file, and the geometry kernel's needs to make functions from text.
