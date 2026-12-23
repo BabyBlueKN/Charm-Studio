@@ -487,7 +487,7 @@ const middleOf = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0,
  */
 export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec3 | null, mixed: ((source: number) => boolean) | null, sizes: SeamColourSizes, choice: CutChoice | null = null): SeamColours {
   const reach = sizes.sliverMm + sizes.lookMm, model = (s: number): number => Math.max(s, likeOf(s));
-  interface Side { mesh: Local; near: Int32Array; /** How far from the seam the middle of a triangle lies, mm; missing beyond `reach`. */ off: Map<number, number>; tree: TriTree | null; deep: number[]; /** The middles of those, by the 2 mm they lie in. */ cells: Map<string, { at: Vec3; rgb: Vec3 }[]> }
+  interface Side { mesh: Local; near: Int32Array; /** How far from the seam the middle of a triangle lies, mm; missing beyond `reach`. */ off: Map<number, number>; tree: TriTree | null; deep: number[]; /** The middles of those, by the 2 mm they lie in. */ cells: Map<string, { at: Vec3; rgb: Vec3 }[]>; /** All its triangles within `reach`, in such cells. */ skin: Map<string, number[]> }
   const sides = parts.map((mesh): Side => {
     const { indices: x, source, positions: p } = mesh, near = neighboursOf(x, p.length / 3), off = new Map<number, number>(), wall: number[] = [], todo: number[] = [], met = new Uint8Array(source.length);
     for (let t = 0; t < source.length; t++) if (source[t] !== -1) for (let k = 0; k < 3; k++) {
@@ -508,7 +508,9 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
     const all = [...off].filter(([t, d]) => d > sizes.sliverMm && rgb(model(source[t]!))).map(([t]) => t), plain = mixed ? all.filter((t) => !mixed(model(source[t]!))) : all, deep = plain.length ? plain : all;
     const cells = new Map<string, { at: Vec3; rgb: Vec3 }[]>();
     for (const t of deep) { const at = middleOf(mesh, t), key = at.map((v) => Math.floor(v / CELL_MM)).join(), list = cells.get(key), one = { at, rgb: rgb(model(source[t]!))! }; if (list) list.push(one); else cells.set(key, [one]); }
-    return { mesh, near, off, deep, cells, tree: deep.length ? new TriTree(p, Uint32Array.from(deep.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]))) : null };
+    const beside = new Map<string, number[]>();
+    for (const t of off.keys()) if (rgb(model(source[t]!))) { const key = middleOf(mesh, t).map((v) => Math.floor(v / CELL_MM)).join(), list = beside.get(key); if (list) list.push(t); else beside.set(key, [t]); }
+    return { mesh, near, off, deep, cells, skin: beside, tree: deep.length ? new TriTree(p, Uint32Array.from(deep.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!]))) : null };
   });
   /** The colour of a side beside a place, and the triangle it is from. */
   const colourOf = (side: Side, q: Vec3): { t: number; rgb: Vec3; far: number } | null => {
@@ -525,9 +527,25 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
     return false;
   };
   const taken = choice?.rest.includes(true) && choice.on.includes(1) ? new TriTree(choice.mesh.positions, choice.mesh.indices.filter((_, i) => choice.on[Math.floor(i / 3)])) : null;
+  /**
+   * The triangle that lends its colour to a sliver: the nearest of this side whose colour is as far from the other side's as this side's own is, but
+   * for the tint a blurred edge may have. That is the white of an eye right beside it, not the black further in.
+   */
+  const lender = ({ mesh, skin }: Side, wrong: ReadonlyMap<number, unknown>, q: Vec3, other: Vec3, least: number): number | null => {
+    const c = q.map((v) => Math.floor(v / CELL_MM)) as Vec3;
+    let best = null, near = Infinity;
+    for (let ring = 0; ring <= Math.ceil(reach / CELL_MM) && near > (ring - 1) * CELL_MM; ring++) for (let u = -ring; u <= ring; u++) for (let v = -ring; v <= ring; v++) for (let w = -ring; w <= ring; w++) {
+      if (Math.max(Math.abs(u), Math.abs(v), Math.abs(w)) !== ring) continue;
+      for (const t of skin.get(`${c[0] + u},${c[1] + v},${c[2] + w}`) ?? []) {
+        const d = far(middleOf(mesh, t), q);
+        if (d < near && !wrong.has(t) && far(rgb(model(mesh.source[t]!))!, other) >= least) [best, near] = [t, d];
+      }
+    }
+    return best;
+  };
   let recolouredMm2 = 0;
   const sources = sides.map((side, me) => {
-    const { mesh: { positions: p, indices: x, source }, near, off } = side, wrong = new Map<number, { to: number; own: Vec3; is: Vec3 }>(), odd = new Map<number, { to: number; is: Vec3 }>(), stay = new Set<number>();
+    const { mesh: { positions: p, indices: x, source }, near, off } = side, wrong = new Map<number, { to: number; own: Vec3; is: Vec3; other: Vec3 }>(), odd = new Map<number, { to: number; is: Vec3; own: Vec3; other: Vec3 }>(), stay = new Set<number>();
     for (const [t, d] of off) {
       const is = d <= sizes.sliverMm ? rgb(model(source[t]!)) : null;
       if (!is) continue;
@@ -538,11 +556,13 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
       const way = sub(other.rgb, own.rgb), long = Math.hypot(...way);
       if (long < sizes.leastDiffers) continue;
       const v = sub(is, own.rgb), s = dot(v, way) / (long * long), aside = Math.hypot(v[0] - s * way[0], v[1] - s * way[1], v[2] - s * way[2]);
-      if (s > (mixed?.(model(source[t]!)) ? sizes.share / 2 : sizes.share) && aside < sizes.offLine) {
+      // A triangle with several colours counts sooner, as it may lie across the edge; but black and white on one are grey, which leans to every colour.
+      const several = !!mixed?.(model(source[t]!));
+      if (s > (several ? sizes.share / 2 : sizes.share) && aside < (several ? Math.min(sizes.offLine, (s * long) / 2) : sizes.offLine)) {
         if (meets(side, q, is, own.rgb, own.far + sizes.sliverMm / 2)) stay.add(t);
-        else if (!(taken && choice!.rest[me]! && taken.nearest(...q, SAME_MM) <= SAME_MM)) wrong.set(t, { to: source[own.t]!, own: own.rgb, is });
+        else if (!(taken && choice!.rest[me]! && taken.nearest(...q, SAME_MM) <= SAME_MM)) wrong.set(t, { to: source[own.t]!, own: own.rgb, is, other: other.rgb });
       }
-      else if (Math.hypot(...v) > sizes.leastDiffers) odd.set(t, { to: source[own.t]!, is });
+      else if (Math.hypot(...v) > sizes.leastDiffers) odd.set(t, { to: source[own.t]!, is, own: own.rgb, other: other.rgb });
     }
     // A patch is changed whole or not at all: what hangs on one that stays, by enough of its border, stays with it.
     const met = new Set<number>();
@@ -578,8 +598,8 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
       }
       todo = next;
     }
-    const out = source.slice(), take = (t: number, to: number): void => { out[t] = to; recolouredMm2 += triangleArea(p, x, t); };
-    for (const [t, { to }] of wrong) if (!kept.has(t)) take(t, to);
+    const out = source.slice(), take = (t: number, { to, own, other }: { to: number; own: Vec3; other: Vec3 }): void => { const from = lender(side, wrong, middle(t), other, (1 - sizes.share) * far(own, other)); out[t] = from === null ? to : source[from]!; recolouredMm2 += triangleArea(p, x, t); };
+    for (const [t, w] of wrong) if (!kept.has(t)) take(t, w);
     // What is left between them, smaller than one dot of the nozzle and with nothing of its colour beside it, goes along.
     const seen = new Set<number>();
     for (const first of odd.keys()) {
@@ -598,7 +618,7 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
           else { const c = rgb(model(source[o]!)); if (c && far(c, odd.get(t)!.is) < sizes.leastDiffers) goesOn = true; }
         }
       }
-      if (beside && !goesOn && area <= sizes.crumbMm2) for (const t of crumb) take(t, odd.get(t)!.to);
+      if (beside && !goesOn && area <= sizes.crumbMm2) for (const t of crumb) take(t, odd.get(t)!);
     }
     return out;
   });

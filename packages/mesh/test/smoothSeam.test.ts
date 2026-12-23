@@ -126,6 +126,21 @@ describe('the colour beside a seam', () => {
     expect(recolouredMm2).toBe(0);
   });
 
+  it('lends a sliver the colour right beside it: the thin white edge of an eye, not the black further in', () => {
+    const WHITE: Vec3 = [235, 235, 235], { body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.6 ? BLACK : turnOf(c) < 0.635 ? WHITE : RED)), { sources } = ownColours([piece, body], rgb, null, D.seamColour);
+    const red = shown(piece, piece.source, rgb, RED), black = shown(piece, piece.source, rgb, BLACK), white = shown(piece, piece.source, rgb, WHITE);
+    expect(red).toBeGreaterThan(15);
+    expect(shown(piece, sources[0]!, rgb, RED)).toBeLessThan(0.05 * red);
+    expect(shown(piece, sources[0]!, rgb, BLACK) - black).toBeLessThan(0.05 * red);
+    expect(shown(piece, sources[0]!, rgb, WHITE) - white).toBeGreaterThan(0.9 * red);
+  });
+
+  it('leaves the grey between black and white on one triangle, which is no tint of the other side', () => {
+    const ORANGE: Vec3 = [224, 118, 56], GREY: Vec3 = [60, 60, 60], { body, piece, rgb } = cutOf((c) => (turnOf(c) < 0.63 ? BLACK : turnOf(c) < 0.7 ? GREY : ORANGE)), grey = shown(piece, piece.source, rgb, GREY);
+    expect(grey).toBeGreaterThan(15);
+    expect(shown(piece, ownColours([piece, body], rgb, (t) => like(rgb(t), GREY), D.seamColour).sources[0]!, rgb, GREY)).toBeCloseTo(grey, 5);
+  });
+
   it('leaves two colours that meet across the seam as they are', () => {
     const half = (c: Vec3): Vec3 => (c[2] - 0.4 * c[0] > 6 ? CREAM : RED), { body, piece, rgb } = cutOf(half);
     expect(shown(piece, piece.source, rgb, RED)).toBeGreaterThan(50);
