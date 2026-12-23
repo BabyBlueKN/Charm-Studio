@@ -39,6 +39,7 @@ import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, s
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
 import { handPlaced } from '../state/placement';
+import { orderFor, orderSaid, usePrintOrder } from './printOrder';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
 import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, type ExportQuality } from './exportQuality';
@@ -260,7 +261,8 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const file = fileInUse(p);
   if (file) return withFileParts(planFromFile(cat, p, file, features, checkPlates(p, results, cat).plateOf), p);
   const o = p.printing.optimisation;
-  const shared = sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
+  // In a print order of their own, parts with several filaments never share a prime tower.
+  const shared = orderFor(p) ? [] : sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
   const q = usePrinting.getState().exportQuality;
   if (!requiresGeometryOnly(p) || q === 'shapes') return withPartSupports(planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared), p);
   // Cookie parts: the chosen quality, with the standard's settings on every part (R23.5 section 4).
@@ -487,6 +489,7 @@ export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
     toast(didNotWork('Saving for printing', rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.'), 'error', 8000);
     return null;
   }
+  const order = orderFor(p), chosen = usePrintOrder.getState().order;
   usePrinting.setState({ exporting: true });
   try {
     const check = checkProject(p, results, cat);
@@ -498,7 +501,7 @@ export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
       const m = byId.get(q.id);
       if (m) meshes.push([q.id, m]);
     }
-    const r = await buildInWorker({ project: p, catalog: catalogFor(cat, p.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
+    const r = await buildInWorker({ project: p, catalog: catalogFor(cat, p.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes, ...(order && { order }) });
     if (!r.ok) {
       toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
       return null;
@@ -506,6 +509,7 @@ export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
     const file = safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality) : ''), '.3mf');
     downloadBytes(r.bytes, file, 'model/3mf');
     usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });
+    usePrintOrder.setState({ said: r.plates && r.turns ? { project: p, order: chosen, text: orderSaid({ plates: r.plates, turns: r.turns }) } : null });
     toast(`Saved ${file} for Bambu Studio with ${plural(r.summary.objects, 'part')} on ${plural(r.summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');
     return [file];
   } catch (e) {

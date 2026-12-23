@@ -1,7 +1,7 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
 import type { BambuExportResult, FigureInput, FigureResult } from '@charm-studio/bambu3mf';
-import type { ExportJob, ExportWorkerApi } from './worker';
+import type { BuildResult, ExportJob, ExportWorkerApi } from './worker';
 
 let api: Comlink.Remote<ExportWorkerApi> | null = null;
 
@@ -30,7 +30,7 @@ export function fineStampsInWorker(project: ExportJob['project'], catalog: Expor
   return exportWorker().fineStamps(project, catalog, meshes);
 }
 
-export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {
+export function buildInWorker(job: ExportJob): Promise<BuildResult> {
   const buffers = job.meshes.flatMap(([, m]) => [(m.positions as Float32Array).buffer, (m.indices as Uint32Array).buffer]) as ArrayBuffer[];
   return exportWorker().build(Comlink.transfer(job, buffers));
 }
