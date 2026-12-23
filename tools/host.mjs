@@ -7,6 +7,8 @@
  * Only finished files, only for reading: no assistant, no MCP, no keys. It listens on this PC only; `tailscale serve` passes on
  * requests from devices signed in to the owner's private network and names who asks. A request that comes by any other name
  * without that is refused, so the app does not become public if someone turns on Tailscale Funnel by mistake.
+ *
+ * Only when it is switched on (CHARM_DESIGNS_..., docs/DEPLOYMENT.md) it also keeps designs in one folder: tools/designFolder.ts.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -58,22 +60,24 @@ function allowed(headers) {
   return (!passedOn && LOCAL.has(nameOf(headers.host))) || !!headers['tailscale-user-login'];
 }
 
-export function appServer({ files, rules }) {
+/** `designs`: the folder for designs (tools/designFolder.ts), when it is switched on. */
+export function appServer({ files, rules }, designs = null) {
   return createServer((req, res) => {
     const end = (code, headers = {}, body = '') => {
       res.writeHead(code, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     if (!allowed(req.headers)) return end(403, { 'Content-Type': TYPES['.txt'] }, 'Sign in to Tailscale to open Charm Studio.');
-    if (req.method !== 'GET' && req.method !== 'HEAD') return end(405, { Allow: 'GET, HEAD' });
     let path;
     try {
       path = decodeURIComponent((req.url ?? '/').split('?')[0]);
     } catch {
       return end(400);
     }
+    if (designs && (path === '/__charm_designs' || path.startsWith('/__charm_designs/'))) return void designs.answer(req, res, path);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return end(405, { Allow: 'GET, HEAD' });
     // The app asks if its AI helper is here. An empty answer is a no, without an error in the browser's log.
-    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' }, '{}');
+    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store' }, designs?.isOwner(req) ? '{"designs":true}' : '{}');
     const file = files.get(path);
     if (!file) return end(404, { 'Content-Type': TYPES['.txt'], 'Cache-Control': 'no-store' }, 'Not found');
     // The rules go with the page only: a worker takes them from its own file, and the geometry kernel's needs to make functions from text.
@@ -93,7 +97,24 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(h
     console.error(e.message);
     process.exit(1);
   });
-  appServer(app).listen(port, '127.0.0.1', () => console.info(`Charm Studio is ready on this PC: http://127.0.0.1:${port}`)).on('error', (e) => {
+  // A mistake in these settings leaves the folder off; the app itself still opens. The message never holds a path.
+  let designs = null;
+  if (process.env.CHARM_DESIGNS_FOLDER || process.env.CHARM_DESIGNS_LOGIN || process.env.CHARM_DESIGNS_SITE) {
+    try {
+      // It checks designs with the app's own reader, which is TypeScript.
+      const { tsImport } = await import('tsx/esm/api'), { designRequests, designSettings } = await tsImport('./designFolder.ts', import.meta.url);
+      let settings;
+      try {
+        settings = designSettings(process.env);
+      } catch (e) {
+        console.error(`Designs are NOT kept in a folder: ${e.message}.`);
+      }
+      if (settings) designs = await designRequests(settings);
+    } catch {
+      console.error('Designs are NOT kept in a folder: the folder could not be opened. The folder above it must exist, and it may not be a link.');
+    }
+  }
+  appServer(app, designs).listen(port, '127.0.0.1', () => console.info(`Charm Studio is ready on this PC: http://127.0.0.1:${port}${designs ? '. Designs are kept in the folder that was set.' : ''}`)).on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Port ${port} is already in use. Is Charm Studio already running?` : e.message);
     process.exit(1);
   });

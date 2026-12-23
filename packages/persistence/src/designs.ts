@@ -28,6 +28,8 @@ export interface DesignCard {
   /** For example "3 stamps, 1 cutter". */
   about: string;
   picture: DesignPicture | null;
+  /** The version that was last known to be in the folder on the owner's computer as well (W-27). The same as `version`: it is copied. */
+  copied?: string;
 }
 
 interface DesignsDB extends DBSchema {
@@ -71,7 +73,7 @@ export class DesignLibrary {
     const apart = !!link && !!now && now.version !== link.version;
     const next: KeptLink = { id: link && !apart ? link.id : newId(), version: newId() };
     await Promise.all([
-      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString() }),
+      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }) }),
       tx.objectStore('data').put({ id: next.id, text }),
       tx.done,
     ]);
@@ -95,11 +97,61 @@ export class DesignLibrary {
     const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);
     if (!card || !data) return tx.done;
     const next = newId();
+    delete card.copied;
     await Promise.all([
       tx.objectStore('cards').put({ ...card, id: next, version: newId(), name, savedAt: new Date().toISOString() }),
       tx.objectStore('data').put({ id: next, text: serializeProject({ ...parseProject(data.text), id: newId(), name }) }),
       tx.done,
     ]);
+  }
+
+  // ---------------------------------------------------------------- with the folder on the computer (W-27)
+
+  /** A design as it is stored, to copy it. */
+  async read(id: string): Promise<{ card: DesignCard; text: string } | null> {
+    const tx = (await this.db()).transaction(['cards', 'data']);
+    const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);
+    await tx.done;
+    return card && data ? { card, text: data.text } : null;
+  }
+
+  /** The folder has this version now. */
+  async setCopied(id: string, version: string): Promise<void> {
+    const tx = (await this.db()).transaction('cards', 'readwrite'), card = await tx.store.get(id);
+    if (card) await tx.store.put({ ...card, copied: version });
+    await tx.done;
+  }
+
+  /** A design from the folder, checked first. One that has changes here that were not copied yet stays as it is. */
+  async take(card: DesignCard, text: string): Promise<void> {
+    const clean = serializeProject(parseProject(text));
+    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), now = await tx.objectStore('cards').get(card.id);
+    if (!now || now.version === now.copied) await Promise.all([
+      tx.objectStore('cards').put({ ...card, copied: card.version }),
+      tx.objectStore('data').put({ id: card.id, text: clean }),
+    ]);
+    await tx.done;
+  }
+
+  /** The folder has another version of this design, so this one goes on as a design of its own. Null when it was changed here meanwhile. */
+  async moveApart(at: KeptLink, name: string): Promise<KeptLink | null> {
+    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), cards = tx.objectStore('cards'), data = tx.objectStore('data');
+    const [card, was] = await Promise.all([cards.get(at.id), data.get(at.id)]);
+    if (!card || !was || card.version !== at.version) return tx.done.then(() => null);
+    const next: KeptLink = { id: newId(), version: newId() };
+    delete card.copied;
+    await Promise.all([
+      cards.put({ ...card, ...next, name }), data.put({ id: next.id, text: serializeProject({ ...parseProject(was.text), id: newId(), name }) }),
+      cards.delete(at.id), data.delete(at.id), tx.done,
+    ]);
+    return next;
+  }
+
+  /** Deleted on the other device: gone here too, unless it has changes that were never copied. */
+  async removeCopied(id: string): Promise<void> {
+    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), card = await tx.objectStore('cards').get(id);
+    if (card && card.version === card.copied) await Promise.all([tx.objectStore('cards').delete(id), tx.objectStore('data').delete(id)]);
+    await tx.done;
   }
 
   async remove(id: string): Promise<void> {
