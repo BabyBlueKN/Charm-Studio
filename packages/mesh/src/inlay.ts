@@ -77,6 +77,8 @@ const CHORD_MM = 0.01;
 /** A piece thinner than this on the whole is a film of rounding, mm. */
 const FILM_MM = 0.02;
 const real = (solid: Manifold): boolean => solid.volume() > 0 && 2 * solid.volume() > FILM_MM * solid.surfaceArea();
+/** A crumb smaller than this that the room around a plug cuts loose, mm3, goes with that room: about a millimetre of one printed line. */
+const CRUMB_MM3 = 0.1;
 /** The room beside the slant and the room under the middle of the back lie over each other by this much, mm. */
 const OVER_MM = 0.3;
 
@@ -259,7 +261,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           return null;
         }
         const rooms = roomBeside().filter((m): m is Manifold => !!m), room = rooms.length ? own(engine.Manifold.union(rooms)) : null;
-        const holed = room ? own(rest[0]!.solid.subtract(room)).decompose().map(own).filter((q) => !seen || real(q)).sort((a, b) => b.volume() - a.volume()) : [];
+        const holed = room ? own(rest[0]!.solid.subtract(room)).decompose().map(own).filter((q) => !seen || (real(q) && q.volume() > CRUMB_MM3)).sort((a, b) => b.volume() - a.volume()) : [];
         if (room && holed.length !== 1 && seen) {
           last = new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
           return null;

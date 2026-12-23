@@ -16,6 +16,12 @@ describe('words for a clean split', () => {
     expect(connectorLine({ ...bars, supportMm3: 3 })).toBe('Rectangles · needs next to no support, under 0.01 cm³');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: null })).toBe('No connector: no room behind it');
     expect(connectorLine({ filled: false, connectors: [], why: 'held', supportMm3: null })).toBe('No connector: held from all around');
+    // Pegs put where the body has room: how many, and never that it stands on them.
+    const peg = { kind: 'peg' as const, areaMm2: 65, depthMm: 4, holeMm: 4.4, share: 0.03 };
+    expect(connectorLine({ filled: true, connectors: [{ ...peg, placed: 2 }], why: null, supportMm3: null })).toBe('2 pegs to hold it in place · support not estimated');
+    expect(connectorLine({ filled: true, connectors: [{ ...peg, placed: 1 }], why: null, supportMm3: null })).toBe('Peg to hold it in place · support not estimated');
+    expect(cleanWords([{ filled: false, connectors: [{ ...peg, placed: 2 }], why: null, supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got 2 pegs to hold it in place.');
+    expect(cleanWords([{ filled: false, connectors: [{ ...peg, placed: 1 }], why: null, supportMm3: null }, plug], false, true, 0, null)).toBe('Split off. Both objects got a connector.');
     // A flat seat is said after the rest, and only when one was made.
     expect(connectorLine({ ...plug, supportMm3: 0, seat: true })).toBe('Plug · stands on it with no support · flat seat');
     expect(connectorLine({ ...plug, supportMm3: 0, seat: false })).toBe('Plug · stands on it with no support');

@@ -4,10 +4,12 @@ import type { PartClean } from './worker';
 
 export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
+const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (k.placed ?? 0), 0);
 /** The second line of a part that was split off with a connector, or why it has none. */
 export function connectorLine(c: PartClean): string {
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
-  const names = [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and '), cm3 = (c.supportMm3 ?? 0) / 1000;
+  // Pegs put where the body has room hold it in its place: it is not made to stand on them.
+  const pegs = placedPegs(c), names = pegs ? `${pegs === 1 ? 'Peg' : `${pegs} pegs`} to hold it in place` : [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and '), cm3 = (c.supportMm3 ?? 0) / 1000;
   // Only an estimate of nothing is called no support; a little is said as a little, and none known as that.
   return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}${c.seat ? ' · flat seat' : ''}`;
 }
@@ -73,10 +75,10 @@ const CONNECTOR_WORDS = { plug: 'a plug', bars: 'rectangles', peg: 'a peg', seat
 export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null, seated = 0): string {
   if (failed) return `Split off, but it could not be filled and connected: ${failed}`;
   const joined = objects.filter((o) => o?.connectors.length), filled = fill && objects.some((o) => o?.filled), one = objects.length === 1;
-  const kinds = [...new Set(joined.flatMap((o) => o!.connectors.map((c) => c.kind)))];
+  const kinds = [...new Set(joined.flatMap((o) => o!.connectors.map((c) => c.kind)))], pegs = joined.map((o) => placedPegs(o!)), first = pegs[0] ?? 0;
   const got = !connect ? '' : !joined.length ? (one ? `the object got no connector: ${NO_CONNECTOR[objects[0]?.why ?? 'small']}` : 'no object got a connector') : one
-    ? `the object got ${CONNECTOR_WORDS[kinds[0]!]} to stand on`
-    : `${joined.length === objects.length ? (objects.length === 2 ? 'both' : `all ${objects.length}`) : `${joined.length} of ${objects.length}`} objects got a connector to stand on`;
+    ? `the object got ${first ? `${first === 1 ? 'a peg' : `${first} pegs`} to hold it in place` : `${CONNECTOR_WORDS[kinds[0]!]} to stand on`}`
+    : `${joined.length === objects.length ? (objects.length === 2 ? 'both' : `all ${objects.length}`) : `${joined.length} of ${objects.length}`} objects got a connector${pegs.some((n) => n) ? '' : ' to stand on'}`;
   const what = filled && got ? `The hidden sides are filled and ${got}.` : filled ? 'The hidden sides are filled.' : got ? `${got[0]!.toUpperCase()}${got.slice(1)}.` : '';
   // An object in the surface that got a seat was not left as cut. "It" only when it is the one thing that came off.
   const seats = Math.max(0, seated), still = Math.max(0, unfilled - seats);

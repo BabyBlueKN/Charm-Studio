@@ -312,13 +312,14 @@ export const splitterDefaults = {
    * `beyondMm` more. Ways that leave no more than the best by `sameLeft` of its area are as good, and the middle one of them is
    * taken. Along that way it is looked at from places `spaceMm` apart, and its outline has its points that far apart: what it covers,
    * less what the body hides of it, and less what is narrower than `thinMm`. Where the body hangs over it, further off than
-   * `nearMm`, the outline keeps `clearMm` from what that hides; what is nearer is the skin right beside it, and a hairline hidden by
-   * that does not count. What lies outside that outline stays on the body: at most `mostLeft` of its area, else it is no inlay. `mostHigh`: as for `inlay`, for a thing
-   * seen from where it is narrower; the mouth of a real model is 1.1 to 1.4 times as long as the root of its face there. Skin that
-   * was not chosen may come with the part within `rimMm` of what was chosen, where the outline is made smooth, and no more than
-   * `mostFarMm2` of it further off: that would be a hole through the body. NOT TESTED in print.
+   * `nearMm`, the outline keeps clear of what that hides, by the first of `clearsMm` with which the cut passes its checks; what is
+   * nearer is the skin right beside it, and a hairline hidden by that does not count. What lies outside that outline stays on the body:
+   * at most `mostLeft` of its area, else it is no inlay. `mostHigh`: as for `inlay`, for a thing seen from where it is narrower; the
+   * mouth of a real model is 1.1 to 1.4 times as long as the root of its face there. Skin that was not chosen may come with the part
+   * within `rimMm` of what was chosen, where the outline is made smooth, and no more than `mostFarMm2` of it further off: that would be
+   * a hole through the body. NOT TESTED in print.
    */
-  inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearMm: 0.5, thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 1, mostFarMm2: 0.5 },
+  inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
