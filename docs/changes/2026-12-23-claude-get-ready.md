@@ -1,0 +1,21 @@
+## Changelog
+
+### 2026-12-23 - Get your model ready: one step before cutting (CX-61, CX-62)
+
+- **One button, Do it all for me.** It looks at the model and does only what that model needs, always in the same order: faults put right, loose bits taken away, rough places made smooth, colour lines made even, and fewer triangles last. Then it checks again and says in a short list what was done and what was not needed. Before and After can be looked at with one button, one undo takes all of it back, and it can be stopped.
+- **A button for each job as well,** each with its state and its own undo: Smooth and repair, Fix colours, Simplify, Remove loose bits (shown before they go) and Stand it flat (only offered when the model does not stand by itself).
+- **Lines where two colours meet inside a part are even now.** The jagged edge between iris, black and white becomes one smooth line. Specks take the colour around them and blurred edge colours go to one side. Corners, thin stripes, pupils and highlights stay.
+- **The tools of five sections are in one place.** Check the model, Enhance, Make lighter, Smooth a spot and Flat solid base are in this step or under its More. A model that needs nothing says so in one line.
+- **Split it for me works with and without it.** When a model is in bad shape it offers this step first, in one sentence.
+- **A cut works on a repainted or simplified model as on the model it was.** Such skin was taken for the face of an earlier cut, so a shell was not found to come free along its rim; and a kept choice did not name those triangles, so a cut could get other ones than were planned. Both hold for new cuts only.
+- **Splits kept before open exactly as they were.** One made with this step is refused by a version from before.
+
+## Test results
+
+### 2026-12-23 - Get your model ready (CX-61, CX-62)
+
+- New tests on made-up shapes: a jagged border becomes even while the area of each colour stays nearly the same and the solid stays closed; corner, stripe, pupil and highlight stay; no splinters are left beside the line; holes, doubled skin, wrong facing and bodies that share space are put right; the jobs come in one order, only where needed, and a second press finds nothing to do; pressed at once or later the parts are the same.
+- Two real figures in Chrome, with Do it all for me first and then Split it for me, against the same without the step: 9 parts and 9, 11 parts and 11, the same parts and the same kind of cut for each, within 2 mm in size, and nothing found by the check before printing in either. 28 and 46 colour lines were made even, 434 and 1,449 specks cleaned, and the figures have 25 % and 21 % fewer triangles, with nothing moved more than 0.02 mm.
+- A first version was worse than no step: claws came off one by one, a shell and a tail were cut flat. Three causes, each with a test now: repainted skin read as the face of an earlier cut, a kept choice that left those triangles out, and a plan that went by the changed triangles. The plan is now made on the model as it was before its colours were fixed and it was made lighter.
+- Time: the step took 40 s and 114 s. From opening to the finished check it was 403 s against 295 s, and 814 s against 554 s, on a computer that did other work at the same time, so these are rough.
+- Not tested: a real print. A surface that passes through itself is shown and can be cut, but not repaired. A stripe thinner than about one and a half triangles stays as it was.
