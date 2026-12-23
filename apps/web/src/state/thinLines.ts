@@ -24,18 +24,24 @@ export function useThinLines(): (n: StampNode) => number {
   const simple = useSimple();
   const of = useCounter((s) => s.of);
   useEffect(() => {
-    const t = setTimeout(() => {
+    let live = true;
+    const t = setTimeout(async () => {
+      // One after the other: handing over many detailed pictures at once would hold up the page.
       for (const n of Object.values(nodes)) {
+        if (!live) return;
         if (n.kind !== 'stamp' || asked.has(n.artwork) || !(simple || n.artwork.design)) continue;
         const art = n.artwork;
         asked.add(art);
-        designChecks().thinPieces(designOf(n)).then((ids) => {
-          found.set(art, ids.length);
-          if (ids.length) useCounter.setState({ of: counter() });
-        }, () => asked.delete(art));
+        try {
+          const pieces = (await designChecks().thinPieces(designOf(n))).length;
+          found.set(art, pieces);
+          if (pieces) useCounter.setState({ of: counter() });
+        } catch {
+          asked.delete(art);
+        }
       }
     }, 300);
-    return () => clearTimeout(t);
+    return () => { live = false; clearTimeout(t); };
   }, [nodes, simple]);
   return useCallback((n) => (simple || n.artwork.design ? of(n) : 0), [of, simple]);
 }
