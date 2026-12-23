@@ -10,7 +10,7 @@
  * `ownColours`, after any cut: a thin sliver in the colour of the other side, up to `sliverMm` from the seam, takes the colour of its
  * own side. What reaches further from the seam is a detail that the cut runs through, a stripe or a spot, and stays as it was painted;
  * so does what has a colour of its own, such as the rim of an eye. And so does what the seam does not run along the edge of: skin that was
- * chosen to come off but that the cut left behind, the inside of a lip, and a colour that goes on across the seam between two others.
+ * chosen to come off but that the cut left behind, the inside of a lip, and what hangs on a patch where two colours meet across the seam.
  */
 import type { Local } from './cut';
 import { neighboursOf } from './regions';
@@ -46,6 +46,8 @@ export interface SeamColourSizes {
   /** A colour belongs to the other side when it lies this share of the way there, and no further than `offLine` from the way between the two. */
   share: number;
   offLine: number;
+  /** What looks like a sliver belongs to a patch that stays when more than this share of its border on the skin lies against it. */
+  hangs: number;
 }
 
 /** One stretch of the edge that was made even: closed, or between two places where it meets a face made by an earlier cut. */
@@ -481,8 +483,7 @@ const middleOf = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0,
  * The colour beside the seams put right (see the top of this file). `parts`: the parts of one cut. `rgb`: the colour of a triangle of
  * the model as `source` names it, null where it has none; `mixed`: whether several colours lie on one. Nothing but what a triangle is
  * shown as changes. `choice`: what was chosen, for a cut that follows a choice. Its seam runs along the edge of the colour, but where the
- * piece could not come out with all of it, the cut left that edge: chosen skin that stayed on the rest keeps its colour. A cut without a
- * choice, straight or along a line, may cross a colour: where both sides have both colours beside the seam, they meet across it and stay.
+ * piece could not come out with all of it, the cut left that edge: chosen skin that stayed on the rest keeps its colour.
  */
 export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec3 | null, mixed: ((source: number) => boolean) | null, sizes: SeamColourSizes, choice: CutChoice | null = null): SeamColours {
   const reach = sizes.sliverMm + sizes.lookMm, model = (s: number): number => Math.max(s, likeOf(s));
@@ -526,22 +527,39 @@ export function ownColours(parts: readonly Local[], rgb: (source: number) => Vec
   const taken = choice?.rest.includes(true) && choice.on.includes(1) ? new TriTree(choice.mesh.positions, choice.mesh.indices.filter((_, i) => choice.on[Math.floor(i / 3)])) : null;
   let recolouredMm2 = 0;
   const sources = sides.map((side, me) => {
-    const { mesh: { positions: p, indices: x, source }, near, off } = side, wrong = new Map<number, { to: number; own: Vec3; is: Vec3 }>(), odd = new Map<number, { to: number; is: Vec3 }>();
+    const { mesh: { positions: p, indices: x, source }, near, off } = side, wrong = new Map<number, { to: number; own: Vec3; is: Vec3 }>(), odd = new Map<number, { to: number; is: Vec3 }>(), stay = new Set<number>();
     for (const [t, d] of off) {
       const is = d <= sizes.sliverMm ? rgb(model(source[t]!)) : null;
       if (!is) continue;
       const q = middleOf(side.mesh, t), own = colourOf(side, q);
       if (!own) continue;
-      const other = sides.reduce<{ rgb: Vec3; far: number; side: Side } | null>((best, o, i) => { const c = i === me ? null : colourOf(o, q); return c && (!best || c.far < best.far) ? { ...c, side: o } : best; }, null);
+      const other = sides.reduce<{ rgb: Vec3; far: number } | null>((best, o, i) => { const c = i === me ? null : colourOf(o, q); return c && (!best || c.far < best.far) ? c : best; }, null);
       if (!other) continue;
       const way = sub(other.rgb, own.rgb), long = Math.hypot(...way);
       if (long < sizes.leastDiffers) continue;
       const v = sub(is, own.rgb), s = dot(v, way) / (long * long), aside = Math.hypot(v[0] - s * way[0], v[1] - s * way[1], v[2] - s * way[2]);
       if (s > (mixed?.(model(source[t]!)) ? sizes.share / 2 : sizes.share) && aside < sizes.offLine) {
-        const stays = meets(side, q, is, own.rgb, own.far + sizes.sliverMm / 2) || (choice ? !!taken && choice.rest[me]! && taken.nearest(...q, SAME_MM) <= SAME_MM : meets(other.side, q, own.rgb, other.rgb, reach));
-        if (!stays) wrong.set(t, { to: source[own.t]!, own: own.rgb, is });
+        if (meets(side, q, is, own.rgb, own.far + sizes.sliverMm / 2)) stay.add(t);
+        else if (!(taken && choice!.rest[me]! && taken.nearest(...q, SAME_MM) <= SAME_MM)) wrong.set(t, { to: source[own.t]!, own: own.rgb, is });
       }
       else if (Math.hypot(...v) > sizes.leastDiffers) odd.set(t, { to: source[own.t]!, is });
+    }
+    // A patch is changed whole or not at all: what hangs on one that stays, by enough of its border, stays with it.
+    const met = new Set<number>();
+    for (const first of stay.size ? [...wrong.keys()] : []) {
+      if (met.has(first)) continue;
+      const piece = [first];
+      let beside = 0, border = 0;
+      met.add(first);
+      for (let i = 0; i < piece.length; i++) for (let k = 0; k < 3; k++) {
+        const t = piece[i]!, o = near[3 * t + k]!;
+        if (o < 0 || source[o] === -1) continue;
+        if (wrong.has(o)) { if (!met.has(o)) { met.add(o); piece.push(o); } continue; }
+        const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!, long = Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
+        border += long;
+        if (stay.has(o)) beside += long;
+      }
+      if (beside > sizes.hangs * border) for (const t of piece) wrong.delete(t);
     }
     // A detail that goes on beyond the sliver keeps its colour, up to where it meets the seam.
     const middle = (t: number): Vec3 => middleOf(side.mesh, t), kept = new Map<number, number>();

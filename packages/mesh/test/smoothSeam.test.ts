@@ -114,9 +114,10 @@ describe('the colour beside a seam', () => {
     expect(shown(body, ownColours([piece, body], rgb, null, D.seamColour, { mesh, on, rest: [false, true] }).sources[1]!, rgb, RED)).toBeCloseTo(strip, 5);
   });
 
-  it('leaves a band that goes on across a straight cut, up to a fold close behind it', () => {
-    // A bar with a cream band along it, cut across 1 mm before it widens into a red head: cream meets cream there, and red meets red beside it.
-    const M = engine.Manifold, bar = M.cube([20, 10, 10], true).translate([-10, 0, 0]).add(M.cube([12, 20, 20], true).translate([6, 0, 0])), paint = (c: Vec3): Vec3 => (c[0] < 0.001 && c[2] > 4.99 && c[2] < 5.01 && Math.abs(c[1]) < 2.5 ? CREAM : RED);
+  it('changes a patch of colour whole or not at all where it goes on across a straight cut', () => {
+    // A bar with a cream band along it, cut across 1 mm before it widens into a red head, where the band goes on only in its middle: that
+    // middle is no sliver, and its two ends belong to it.
+    const M = engine.Manifold, bar = M.cube([20, 10, 10], true).translate([-10, 0, 0]).add(M.cube([12, 20, 20], true).translate([6, 0, 0])), paint = (c: Vec3): Vec3 => (c[0] < 0.001 && c[2] > 4.99 && c[2] < 5.01 && Math.abs(c[1]) < 4 ? CREAM : Math.abs(c[0]) < 0.001 && c[2] > 5 && c[2] < 7 && Math.abs(c[1]) < 2 ? CREAM : RED);
     const colours: Vec3[] = [], half = (m: ReturnType<typeof M.cube>): Local => { const g = m.refineToLength(0.5).getMesh(), out = connect({ positions: g.vertProperties, indices: g.triVerts }); return { ...out, source: Int32Array.from(out.source, (_, t) => { const c = middle(out, t); if (Math.abs(c[0] + 1) < 1e-4) return -1; colours.push(paint(c)); return colours.length - 1; }) }; };
     const [head, tail] = bar.splitByPlane([1, 0, 0], -1).map(half) as [Local, Local], rgb = (t: number): Vec3 => colours[t]!, was = shown(head, head.source, rgb, CREAM);
     expect(was).toBeGreaterThan(4);
