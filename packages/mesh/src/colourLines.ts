@@ -16,6 +16,7 @@ import type { Local } from './cut';
 import { paletteOf, withoutSpecks } from './palette';
 import { labOf, neighboursOf } from './regions';
 import { edgesOf, evenSeam, type EvenSeamSizes } from './smoothSeam';
+import { withoutSplinters } from './splinters';
 import { triangleArea } from './topology';
 import { likeOf, madeLike, type Vec3 } from './types';
 
@@ -40,6 +41,8 @@ export interface ColourLineSizes extends EvenSeamSizes {
   leastMm: number;
   /** A line that would change the size of a patch beside it by more than this share stays as it was. */
   lostShare: number;
+  /** A side shorter than this that the lines made goes, and a triangle half as high (splinters.ts), mm. */
+  splinterMm: number;
 }
 export interface ColourLines {
   /** The same surface, divided on the lines. `source`: as the mesh that came in has it, or `madeLike` what a triangle is shown as now. */
@@ -88,7 +91,8 @@ export function colourLines(mesh: Local, rgb: Uint8Array, mixed: Uint8Array | nu
   if (lines) ({ mesh: now, paint } = putBack(whole, paint, band, piece, colours));
   const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, clean, sizes);
   if (!lines && !specks && repaintedMm2 < sizes.dotMm2) return null;
-  return { mesh: { positions: now.positions, indices: now.indices, source }, lines, specks, repaintedMm2, places };
+  const made: Local = { positions: now.positions, indices: now.indices, source };
+  return { mesh: lines ? withoutSplinters(made, mesh.positions, sizes.splinterMm) : made, lines, specks, repaintedMm2, places };
 }
 
 /** How many lines are uneven, and how many specks there are, without changing anything: quick, to say whether there is something to do. */

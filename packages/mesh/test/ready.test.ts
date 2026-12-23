@@ -87,7 +87,7 @@ describe('loose bits', () => {
 
 it('tells whether a model stands by itself', () => {
   expect(standsFlat(box(10, 10, 40), D.touchMm)).toBe(true);
-  expect(standsFlat(sphere(20, 72), D.touchMm)).toBe(false);
+  for (const n of [32, 72, 200]) expect(standsFlat(sphere(20, n), D.touchMm)).toBe(false);
   // On two feet, and on one with the body beside it.
   expect(standsFlat(join(box(4, 8, 5, -8, 0, 0), box(4, 8, 5, 8, 0, 0), box(30, 10, 20, 0, 0, 5)), D.touchMm)).toBe(true);
   expect(standsFlat(join(box(4, 8, 5, -12, 0, 0), box(30, 10, 20, 0, 0, 5)), D.touchMm)).toBe(false);

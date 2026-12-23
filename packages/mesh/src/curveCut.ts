@@ -48,6 +48,11 @@ import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface CurveCutSizes {
+  /**
+   * Skin that was repainted, simplified or repaired (`madeLike`) counts as skin, not as the face of an earlier cut. Without it, as
+   * before CX-61, a rim is not found on such a model: the way its groove opens is read from the skin. Only cuts saved without it leave it out.
+   */
+  madeIsSkin?: boolean;
   /** The flat floor lies this far below the lowest point of the loop, mm. */
   marginMm: number;
   /** The wall from the loop to the floor leans this far from upright, degrees: 45 prints without support. Steeper where the floor would else be too small. */
@@ -535,7 +540,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
   const kept = (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0), points = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);
   if (toward && !(Math.hypot(...toward) > 0)) throw new MeshError('bad-pick', 'The way the piece comes off has no direction.');
   // The face of an earlier cut is no skin: a loop may go across it (the hollow a limb sat in, on the rim of a shell), and no seam is seen there.
-  const model = connect(mesh), shown = (triangle: number): boolean => model.source[triangle]! >= 0, normal = toward && exact ? unit(toward) : unit(byHand?.across ?? planeOf(points).plane.normal);
+  const model = connect(mesh), shown = (triangle: number): boolean => (sizes.madeIsSkin ? model.source[triangle] !== -1 : model.source[triangle]! >= 0), normal = toward && exact ? unit(toward) : unit(byHand?.across ?? planeOf(points).plane.normal);
   return withSolids((own) => {
     const { originalId, bodies } = prepare(engine, model, own);
     // The body the loop lies on: the one whose skin is nearest to it.

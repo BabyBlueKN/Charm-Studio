@@ -22,7 +22,7 @@ import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
-import type { ReadyDone, ReadyJob, ReadyPaint } from '@charm-studio/mesh';
+import { liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -248,6 +248,8 @@ async function paintOf(): Promise<{ paint: ReadyPaint | null; lost: boolean }> {
   const rgb = await (triangleColours ??= coloursByTriangle());
   return { paint: rgb && !missing ? { rgb, mixed: mixedTriangles } : null, lost: missing || (!!look && !rgb) };
 }
+/** Models whose colours were fixed: a plan goes by the colours as they came (`liesUpon`). */
+const fixed = new WeakSet<Mesh>();
 /** Where the check found each kind of fault, as it was opened. */
 let found = new Map<MeshIssueKind, Vec3[]>();
 interface Objects { mesh: Mesh; tree: RegionTree; /** Regions with their edge made smooth, as they were asked for. */ tidy: Map<number, Uint8Array> }
@@ -886,6 +888,7 @@ const api = {
     if (r.other || (done && !r.mesh)) throw new Error('Made ready again, the model did not come out exactly as it was saved, so the steps after it would land in other places.');
     const all = [...left, ...(r.done.left ?? [])], said = { ...r.done, ...(all.length && { left: all }) }, h = r.health, health = { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count, shown: 0 })) };
     if (!r.mesh) return { part: null, done: said, health };
+    if (r.done.colours || fixed.has(mesh)) fixed.add(r.mesh as Mesh);
     parts.set(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, done: said, health }, buffersOf(d));
@@ -997,7 +1000,7 @@ const api = {
   async seamCut(key: string, dots: Vec3[], groove: boolean, corners: boolean, toward?: Vec3, fix = false): Promise<SeamCutData> {
     const engine = await ready(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }), ...(corners ? {} : { cornerDeg: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, true, sizes);
     if (!seam.closed) throw new Error('Close the loop first: it needs at least three dots.');
-    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, toward, false, null, null, null, corners && seam.plane ? { corners: seam.corners, across: seam.plane.normal } : null);
+    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix }, toward, false, null, null, null, corners && seam.plane ? { corners: seam.corners, across: seam.plane.normal } : null);
     dropCutter();
     const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -1013,7 +1016,7 @@ const api = {
    * with the piece. The new parts are named as after any cut.
    */
   async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null, fix = false): Promise<SeamCutData> {
-    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut }, way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
+    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix }, way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
     dropCutter();
     const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -1032,6 +1035,7 @@ const api = {
     for (const t of triangles ?? []) chosen![t] = 1;
     // A drawn loop is given as it is: the surface is made finer first and chosen again under the loop, so it stays inside it.
     const r = chosen ? smoothArea(engine, mesh, { chosen, keepColours }, colours) : area ? smoothArea(engine, mesh, { loop: area, keepColours }, colours) : smoothSpots(engine, mesh, { spots, keepColours }, colours);
+    if (fixed.has(mesh)) fixed.add(r.mesh);
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));
@@ -1114,10 +1118,11 @@ const api = {
     dropCutter(); // its memory is needed
     const D = splitterDefaults, n = mesh.indices.length / 3;
     let paint: Uint8Array | null = null, colours: [number, number, number][] = [];
+    const lies = placed && fixed.has(mesh) ? liesUpon(mesh, placed) : mesh.source;
     if (rgb && placed) {
       const { of, colours: c } = paletteOf(placed, rgb, D.filaments.most);
       colours = c.map((q) => q.rgb);
-      paint = Uint8Array.from(mesh.source, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; });
+      paint = Uint8Array.from(lies, (s) => { const f = Math.max(s, likeOf(s)); return f < 0 ? 255 : of[f]!; });
       // As the saved project has them: patches too small to print take the colour around them.
       paint = withoutSpecks(mesh, paint, D.project.leastPatchMm2);
     }
@@ -1126,7 +1131,7 @@ const api = {
     const candidates: PartCandidate[] = [];
     const sizes = { ...D.wayUp, ...D.autoSplit, ...D.partPlan, leastPatchMm2: D.project.leastPatchMm2 };
     // The colour of each triangle as in the file, for the rim of small areas such as the silver edge of an eye.
-    const own = (t: number): [number, number, number] | null => { const s = mesh.source[t]!, f = Math.max(s, likeOf(s)); return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
+    const own = (t: number): [number, number, number] | null => { const s = lies[t]!, f = Math.max(s, likeOf(s)); return rgb && f >= 0 ? [rgb[3 * f]!, rgb[3 * f + 1]!, rgb[3 * f + 2]!] : null; };
     if (paint) candidates.push(...colourCandidates(mesh, paint, sizes, own));
     // Which way the figure faces: from its eyes where there is a pair, else from its shape (lead review of CX-37, finding 4).
     const eyesFront = paint ? frontFromEyes(mesh, candidates.filter((c) => c.kind === 'colour'), total) : undefined;

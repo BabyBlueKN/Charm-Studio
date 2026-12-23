@@ -1,7 +1,7 @@
 /** The lines between two colours inside a part (CX-61), on balls painted triangle by triangle. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkMesh, colourLines, connect, likeOf, loadEngine, triangleArea, volume, type ColourLines, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { checkMesh, colourLines, connect, likeOf, liesUpon, loadEngine, triangleArea, volume, type ColourLines, type Engine, type TriMesh, type Vec3 } from '../src/index';
 import { neighboursOf } from '../src/regions';
 import { sphere } from './shapes';
 
@@ -42,6 +42,31 @@ describe('lines where two colours meet inside a part', () => {
     expect(volume(made.mesh)).toBeCloseTo(volume(ball), 1);
     // Every triangle lies on or looks like one of the original.
     expect([...made.mesh.source].every((s) => Math.max(s, likeOf(s)) >= 0 && Math.max(s, likeOf(s)) < ball.source.length)).toBe(true);
+  });
+
+  it('leaves no splinters beside the line: what it made is about as coarse as what was there', () => {
+    const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), { mesh } = lines(ball, rgb)!, { positions: p, indices: x } = mesh;
+    let short = Infinity, low = Infinity;
+    for (let t = 0; t < mesh.source.length; t++) {
+      const sides = [0, 1, 2].map((k) => { const [a, b] = [3 * x[3 * t + k]!, 3 * x[3 * t + ((k + 1) % 3)]!]; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); });
+      short = Math.min(short, ...sides);
+      low = Math.min(low, (2 * triangleArea(p, x, t)) / Math.max(...sides));
+    }
+    // Without it: 0.007 and 0.0055. A side that cannot go without folding the surface stays, so not all of them reach the size asked for.
+    expect(short).toBeGreaterThan(D.splinterMm / 2);
+    expect(low).toBeGreaterThan(D.splinterMm / 3);
+  });
+
+  it('still knows which triangle of the model as it was opened each one lies on', () => {
+    const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), { mesh } = lines(ball, rgb)!, on = liesUpon(mesh, ball);
+    let changed = 0;
+    on.forEach((s, t) => {
+      expect(s).toBeGreaterThanOrEqual(0);
+      expect(Math.hypot(...middle(mesh, t).map((v, k) => v - middle(ball, s)[k]!))).toBeLessThan(1.5);
+      if (rgb[3 * s] !== rgb[3 * Math.max(mesh.source[t]!, likeOf(mesh.source[t]!))]) changed++;
+    });
+    // Along the teeth it looks like the other side now, and the plan of the parts still sees what was there.
+    expect(changed).toBeGreaterThan(0);
   });
 
   it('finds nothing to do on what it made, on one colour, and on a ball without colours that differ', () => {

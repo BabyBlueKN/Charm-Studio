@@ -60,4 +60,4 @@ export { shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellW
 export { colourLines, unevenColours, type ColourLines, type ColourLineSizes } from './colourLines';
 export { mend, type Mended, type MendSizes } from './mend';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
-export { lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';
+export { liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';

@@ -15,13 +15,14 @@
  * over. The hole follows it, deeper and wider by the same room. Where there is no place for that, it is cut as above.
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
+import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut } from './gates';
 import type { ObjectCut } from './object';
 import { neighboursOf } from './regions';
-import { connect, triangleArea, volume } from './topology';
+import { connect, edges, triangleArea, volume } from './topology';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface InlaySizes {
@@ -283,7 +284,9 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         // First as the two fit exactly, which is checked like any cut; then the hole is made deeper than the plug, and wider beside its walls.
         const exact = [{ mesh: piece.mesh, chosen: true }, { mesh: concat([rest[0]!.mesh, ...others]), chosen: false }, ...films.map((q) => ({ mesh: q.mesh, chosen: false }))];
         const gates = checkCut(model, exact.map((q) => q.mesh), null, false);
-        if (!gates.passed) {
+        // A film can be too thin to be a body at all. It is left out, so that is no fault as long as the two parts have none.
+        const thin = (m: Local): number => findBodies(m, edges(m.indices)).flat.length, onlyFilms = !!seen && gates.failed.join() === 'thickness' && !thin(exact[0]!.mesh) && !thin(exact[1]!.mesh);
+        if (!gates.passed && !onlyFilms) {
           last = new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}).`);
           return null;
         }

@@ -15,6 +15,7 @@ import { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose'
 import { mend, type MendSizes } from './mend';
 import { smoothArea } from './repair';
 import { findRough } from './rough';
+import { TriTree } from './tree';
 import { likeOf, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
 /** In the order they are done. */
@@ -106,15 +107,17 @@ export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, 
 
 /**
  * Whether a model stands by itself as it is turned: its middle lies over the points it touches the plate with (within `touchMm` of the
- * lowest one), and those are more than a line. A figure on two flat feet stands; one on its toes or with a round bottom does not.
+ * lowest one), those are more than a line, and it can lean by `LEAST_TIP_DEG` before it falls over. A figure on two flat feet stands; one on its toes or with a round bottom does not.
  */
 export function standsFlat({ positions: p }: TriMesh, touchMm: number): boolean {
   let low = Infinity;
   for (let i = 2; i < p.length; i += 3) low = Math.min(low, p[i]!);
-  const at: [number, number][] = [], middle = [0, 0];
+  const at: [number, number][] = [], middle = [0, 0], count = p.length / 3;
+  let high = 0;
   for (let i = 0; i < p.length; i += 3) {
-    middle[0]! += p[i]! / (p.length / 3);
-    middle[1]! += p[i + 1]! / (p.length / 3);
+    middle[0]! += p[i]! / count;
+    middle[1]! += p[i + 1]! / count;
+    high += (p[i + 2]! - low) / count;
     if (p[i + 2]! <= low + touchMm) at.push([p[i]!, p[i + 1]!]);
   }
   // Around the points: every one on the left.
@@ -123,9 +126,24 @@ export function standsFlat({ positions: p }: TriMesh, touchMm: number): boolean 
   const hull = [...half(at), ...half([...at].reverse())];
   let area = 0;
   hull.forEach((a, i) => { const b = hull[(i + 1) % hull.length]!; area += (a[0] * b[1] - b[0] * a[1]) / 2; });
-  return area >= LEAST_STAND_MM2 && hull.every((a, i) => turn(a, hull[(i + 1) % hull.length]!, middle) >= 0);
+  const least = high * Math.tan((LEAST_TIP_DEG * Math.PI) / 180);
+  return area >= LEAST_STAND_MM2 && hull.every((a, i) => { const b = hull[(i + 1) % hull.length]!; return turn(a, b, middle) >= least * Math.hypot(b[0] - a[0], b[1] - a[1]); });
 }
-const LEAST_STAND_MM2 = 4;
+const LEAST_STAND_MM2 = 4, LEAST_TIP_DEG = 10;
+
+/**
+ * Which triangle of the model as it was opened each one of now lies on, for a model whose colours were fixed: `source` says what it looks
+ * like, and that may be a triangle beside it. A plan of the parts is made with the colours as they came, so that a cleaned line, which can
+ * join two claws or part a mouth in two, does not give other parts than without it.
+ */
+export function liesUpon({ positions: p, indices: x, source }: Local, opened: TriMesh): Int32Array {
+  const tree = new TriTree(opened.positions, opened.indices);
+  return source.map((s, t) => {
+    if (s >= -1) return s;
+    const [a, b, c] = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3, on = tree.nearestTriangle(a, b, c);
+    return on < 0 ? likeOf(s) : on;
+  });
+}
 
 function mended(engine: Engine, mesh: Local, sizes: ReadySizes): ReturnType<typeof mend> {
   try {
