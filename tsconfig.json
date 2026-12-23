@@ -10,6 +10,7 @@
     "apps/web/src",
     "apps/web/assistantServer.ts",
     "tools/validate/*.ts",
+    "tools/designFolder.ts",
     "vitest.config.ts"
   ]
 }

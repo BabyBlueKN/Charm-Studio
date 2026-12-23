@@ -2,6 +2,7 @@
  * The model open in the 3D Splitter: the file as it came, how it was sized, and the cuts made in it, as a list of steps. The parts
  * are what those steps give, so a model is kept as its file and its steps, and opening it again makes the cuts again.
  */
+import { goFor, partTints } from './apart';
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
@@ -1525,7 +1526,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     const base = parts.find((p) => !p.chosen)!;
     made = parts.map((d) => {
       const away = mid(d).map((v, k) => v - mid(base)[k]!) as Vec3, far = Math.hypot(...away) || 1, out = (d.chosen && d.out) || (away.map((v) => v / far) as Vec3);
-      const p = partOf(d, d === base ? old.way : (old.way.map((w, k) => w + go * out[k]!) as Vec3), ++next);
+      const p = partOf(d, d === base ? old.way : (old.way.map((w, k) => w + goFor(d, out, go, whole) * out[k]!) as Vec3), ++next);
       return d.chosen && d.clean ? { ...p, clean: d.clean } : p;
     });
   } else if ('base' in step) {
@@ -1570,14 +1571,14 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     if (me !== session) return null;
     stored = step;
     // The piece moves out along its floor, the rest stays.
-    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + go * n[k]!) as Vec3) : old.way, ++next));
+    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the loop. The piece stands on a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
   } else if ('loop' in step) {
     const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null)), n = r.plane.normal;
     if (me !== session) return null;
     stored = step;
     // The piece moves out along its floor, the rest stays.
-    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + go * n[k]!) as Vec3) : old.way, ++next));
+    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the edge. The piece has a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
   } else if ('repair' in step) {
     const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
@@ -2081,12 +2082,12 @@ export async function sheetInput(): Promise<SheetInput | null> {
   const [links, pieces] = await ask((a) => Promise.all([a.links(keys), a.pieces(keys)])), joined = get().joined?.now === now ? get().joined : null;
   if (me !== session) return null;
   if (s.pegs.on && !joined) throw new Error('The pegs could not be made. Turn them off to save the sheet without them.');
-  const joints = joined?.joints ?? [], jointOf = new Map(joints.map((j) => [jointKey(...j.between), j])), sizes = joints.flatMap((j) => j.loose);
+  const tints = partTints(now.parts), joints = joined?.joints ?? [], jointOf = new Map(joints.map((j) => [jointKey(...j.between), j])), sizes = joints.flatMap((j) => j.loose);
   const magnets = joined?.magnets ?? [], magnetsOf = new Map(magnets.filter((m) => m.pairs.length).map((m) => [jointKey(...m.between), m])), withMagnets = (two: [string, string]): { magnets?: JointMagnets } => { const m = magnetsOf.get(jointKey(...two)); return m ? { magnets: m } : {}; };
   const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why, ...(j.built && { built: j.built }) }), ...withMagnets(l.between) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
   return {
     title: s.name, tallMm: s.tallMm, cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
-    parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: p.max.map((v, k) => v - p.min[k]!) as Vec3, way: p.way, shape: joined?.shapes[p.key] ?? p.shape, tint: splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!, pieces: pieces[i]! })),
+    parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: p.max.map((v, k) => v - p.min[k]!) as Vec3, way: p.way, shape: joined?.shapes[p.key] ?? p.shape, tint: tints.get(p.key)!, pieces: pieces[i]! })),
     pegs: (joined?.pegs ?? []).map((p, i) => ({ ...p, peg: sizes[i]! })),
     magnets, discs: joined?.discs ?? [],
     meetings: [...met, ...joints.filter((j) => !known.has(jointKey(...j.between))).map((j) => ({ between: j.between, at: j.at, pegs: j.loose, why: j.why, ...(j.built && { built: j.built }), ...withMagnets(j.between) }))],

@@ -9,10 +9,11 @@ import type { ShapeCard } from '@charm-studio/persistence';
 import { docStore, toast } from '../state/app';
 import { featuredShapes, findShapes, libraryFile, libraryGroups, libraryShapes, libraryUrl, mineId } from '../state/cookieLibrary';
 import { keepDesign, openDesignId } from '../state/designs';
+import { copyDesigns, useShared } from '../state/sharedDesigns';
 import { openCookieShape, refreshShapes, shapeProblem, shapesFromFile, useShapeLibrary } from '../state/shapeLibrary';
 import { plural } from '../state/wording';
 import { fonts } from '../text/fonts';
-import { DesignPictureView, useDesigns, whenKept } from '../ui/MyDesigns';
+import { DesignPictureView, onlyHere, useDesigns, whenKept } from '../ui/MyDesigns';
 import { ShapePicture } from '../ui/MyShapes';
 import { newDesign, openFile, openMine, source, type Source } from './cookie';
 import { kindOf, pictureName, readPicture } from './picture';
@@ -115,10 +116,10 @@ function Name({ onChoose }: Chosen) {
 
 function Mine({ onChoose, onOpened }: Chosen) {
   const [turn, setTurn] = useState(0), [all, setAll] = useState(false), [busy, setBusy] = useState(false);
-  const designs = useDesigns(turn), shapes = useShapeLibrary((s) => s.cards), problem = useShapeLibrary((s) => s.problem);
+  const designs = useDesigns(turn), shapes = useShapeLibrary((s) => s.cards), problem = useShapeLibrary((s) => s.problem), shared = useShared((s) => s.offered), away = useShared((s) => s.away);
   useEffect(() => {
     // The open design as it is now, too.
-    void keepDesign().then(() => setTurn((t) => t + 1));
+    void keepDesign().then(() => { setTurn((t) => t + 1); void copyDesigns(); });
     void refreshShapes();
   }, []);
   const act = (work: () => Promise<void>) => {
@@ -157,7 +158,7 @@ function Mine({ onChoose, onOpened }: Chosen) {
     {designs && !designs.length && !shapes?.length && <p>Nothing here yet. Every cookie you make on this phone is kept here by itself.</p>}
     {!!designs?.length && <div className="phone-mine" data-testid="phone-designs">
       {first(designs).map((c) => <button key={c.id} type="button" disabled={busy} onClick={() => openDesign(c.id)}>
-        <span className="design-picture"><DesignPictureView card={c} /></span>{c.name}<small>{c.id === open ? 'Open now' : whenKept(c.savedAt)}</small>
+        <span className="design-picture"><DesignPictureView card={c} /></span>{c.name}<small>{c.id === open ? 'Open now' : whenKept(c.savedAt)}</small>{shared && c.waiting && <small>{onlyHere()}</small>}
       </button>)}
     </div>}
     {!!shapes?.length && <>
@@ -170,6 +171,8 @@ function Mine({ onChoose, onOpened }: Chosen) {
     {more && !all && <button type="button" onClick={() => setAll(true)}>Show all</button>}
     {/* No list of types: an iPhone would grey out the design files, whose type it does not know. */}
     <FileButton testId="phone-file" onFile={chosen}><FolderOpen aria-hidden />Open a file</FileButton>
-    <p>These are kept in this browser, on this phone only. If you do not come back here for a week, the phone may delete them. Send the ones you want to keep to your computer.</p>
+    {shared && <p>Your designs are the same here and on your computer.{away ? ' It cannot be reached now; this is tried again by itself.' : ''}</p>}
+    {!shared ? <p>These are kept in this browser, on this phone only. If you do not come back here for a week, the phone may delete them. Send the ones you want to keep to your computer.</p>
+      : (designs?.some((c) => c.waiting) || !!shapes?.length) && <p>{[designs?.some((c) => c.waiting) && `Designs marked “${onlyHere()}”`, shapes?.length && 'My shapes'].filter(Boolean).join(' and ')} are kept on this phone only. If you do not come back here for a week, the phone may delete them.</p>}
   </>;
 }

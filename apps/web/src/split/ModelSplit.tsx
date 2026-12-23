@@ -28,9 +28,9 @@ import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import type { MeshIssueKind } from '@charm-studio/mesh';
 import { colourName, connectorLine, groupWords, lighterWords } from './clean';
+import { partTints } from './apart';
 import './split.css';
 
-const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
 const two = (v: number): number => Math.round(v * 100) / 100;
 
 export function ModelSplit() {
@@ -104,9 +104,9 @@ function View() {
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
   const items = useMemo(() => {
-    const mine = joined?.now === now ? joined : null, part = (key: string): ModelPart => now.parts.find((p) => p.key === key)!;
+    const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), part = (key: string): ModelPart => now.parts.find((p) => p.key === key)!;
     return [
-      ...now.parts.map((p) => ({ id: p.key, shape: mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: colourOf(p) })),
+      ...now.parts.map((p) => ({ id: p.key, shape: mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
       // A peg stays halfway between its two parts.
       // The pegs of the joint being chosen by hand stand out.
       ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
@@ -706,7 +706,7 @@ function HollowSection() {
 }
 function PartsSection() {
   const L = useLengths(), s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
-  const { parts } = s.now;
+  const { parts } = s.now, tints = partTints(parts);
   if (parts.length < 2) return null;
   return (
     <Section kind="parts" title={`${parts.length} parts`} id="model-parts">
@@ -725,7 +725,7 @@ function PartsSection() {
                 }} />
               ) : (
                 <button type="button" className="model-part" aria-pressed={p.key === s.selected} data-testid="model-part" onClick={() => selectPart(p.key)}>
-                  <i style={{ background: colourOf(p) }} aria-hidden="true" />
+                  <i style={{ background: tints.get(p.key) }} aria-hidden="true" />
                   <span>{name}</span>
                   <small>{L.size([p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]], 0)}</small>
                   {p.clean && <small data-testid="part-connector">{connectorLine(p.clean)}</small>}

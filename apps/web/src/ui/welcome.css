@@ -263,6 +263,7 @@
 .designs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
 .design-card { position: relative; min-width: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s; }
 .design-card:hover { border-color: var(--accent); box-shadow: var(--shadow-float); }
+.design-open .design-waiting { font-weight: 600; }
 .design-card.on { border-color: var(--accent); }
 .design-open { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0 0 var(--sp-3); border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .design-open > :not(.design-picture) { max-width: 100%; padding: 0 var(--sp-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
