@@ -7,6 +7,7 @@ import { toast, useApp } from '../state/app';
 import { setPiecesHeight, widenLines } from '../state/artwork';
 import { openPage } from '../state/pages';
 import { editPicture } from './stampActions';
+import { placeIn, useViewRoom } from './viewRoom';
 
 export function PictureActions({ stamp, select }: { stamp: StampNode; select?: () => void }) {
   const locked = useApp((s) => isEffectivelyLocked(s.project, stamp.id));
@@ -54,18 +55,25 @@ function Slider({ label, value, min, max, disabled, commit }: {
   </label>;
 }
 
+/** The box with the two sliders, px. */
+const BOX = 270, TALL = 76;
+
 export function PieceSliders({ stamp, ids, x, y }: { stamp: StampNode; ids: readonly string[]; x: number; y: number }) {
   const simple = useSimple();
   const [busy, setBusy] = useState(false);
+  const host = useRef<HTMLDivElement>(null), room = useViewRoom(host);
   const locked = useApp((s) => isEffectivelyLocked(s.project, stamp.id));
   const d = stamp.artwork.design!;
   const pieces = d.entities.filter(e => ids.includes(e.id));
   const height = d.treatments.find(t => t.id === pieces[0]?.treatmentId)?.heightMm;
   if (height === undefined) return null;
   const disabled = busy || locked || pieces.some(e => e.locked);
-  return <div role="group" aria-label="Change selected pieces" data-testid="piece-sliders" data-count={pieces.length}
-    style={{ position: 'absolute', zIndex: 3, width: 270, maxWidth: '95%', padding: '4px 10px', borderRadius: 'var(--radius)', background: 'var(--panel)', boxShadow: 'var(--shadow-float)',
-      left: 'clamp(4px, ' + (x - 135) + 'px, 100% - 274px)', top: 'clamp(44px, ' + y + 'px, 100% - 106px)' }}>
+  // Where it would lie on other controls it stays away: the properties of the piece have the same two settings.
+  const at = room && placeIn(room, x - BOX / 2, Math.min(Math.max(44, y), room.bottom - 106), BOX, TALL);
+  if (!at) return <div ref={host} hidden />;
+  return <div ref={host} role="group" aria-label="Change selected pieces" data-testid="piece-sliders" data-count={pieces.length}
+    style={{ position: 'absolute', zIndex: 3, width: BOX, padding: '4px 10px', borderRadius: 'var(--radius)', background: 'var(--panel)', boxShadow: 'var(--shadow-float)',
+      ...at }}>
     <Slider label="Line thickness &plusmn;" value={0} min={-1} max={1} disabled={disabled} commit={(delta) => {
       if (!delta) return;
       setBusy(true);

@@ -307,7 +307,7 @@ export class Viewport {
   private lastFrame = 0;
   private renderMode: RenderMode = 'quality';
   private readonly cadLights = new THREE.Group();
-  private readonly envMap: THREE.Texture;
+  private envMap: THREE.Texture;
   private readonly photo: ProgressiveRenderer;
   /** Quality mode lowers the pixel ratio while frames are slow, and restores it when idle. */
   private reducedRatio = false;
@@ -389,11 +389,14 @@ export class Viewport {
     this.camera.add(this.headLight);
     this.cadLights.add(hemi, key, fill);
     this.scene.add(this.cadLights, this.depthCamera, this.flatCamera, this.objects, this.cookies);
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.envMap = pmrem.fromScene(room, 0.04).texture;
-    room.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-    pmrem.dispose();
+    this.envMap = this.roomLight();
+    // A phone takes the graphics memory back while another app is open. The view is drawn again after that.
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.envMap.dispose();
+      this.envMap = this.roomLight();
+      this.applyLighting();
+      this.requestRender();
+    });
     this.photo = new ProgressiveRenderer(this.renderer);
     this.scene.add(this.photo.lights);
 
@@ -464,20 +467,22 @@ export class Viewport {
         } else {
           this.lastFrame = 0;
         }
-      } else if (this.needsRender) {
-        this.needsRender = false;
-        this.scaleAxisArrows();
-        this.renderer.render(this.scene, this.camera);
-        this.updateLabels();
-        record();
-        this.adaptPixelRatio();
       } else {
-        this.lastFrame = 0;
         // Idle: render once more at full resolution if motion lowered it.
-        if (this.reducedRatio && performance.now() - this.lastRequest > 300) {
+        if (!this.needsRender && this.reducedRatio && performance.now() - this.lastRequest > 300) {
           this.reducedRatio = false;
           this.applyPixelRatio();
         }
+        if (this.needsRender) {
+          // Only a view that moves can be too slow: the one sharp frame at rest must not lower it again.
+          // Before drawing, because another resolution empties the canvas.
+          if (this.lastFrame) this.adaptPixelRatio();
+          this.needsRender = false;
+          this.scaleAxisArrows();
+          this.renderer.render(this.scene, this.camera);
+          this.updateLabels();
+          record();
+        } else this.lastFrame = 0;
       }
       requestAnimationFrame(loop);
     };
@@ -572,6 +577,15 @@ export class Viewport {
     for (const e of this.entries.values()) this.styleEntry(e);
     this.updateLabels();
     this.applyPixelRatio();
+  }
+
+  /** The soft light of a room, worked out on the graphics card. */
+  private roomLight(): THREE.Texture {
+    const pmrem = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
+    const light = pmrem.fromScene(room, 0.04).texture;
+    room.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    pmrem.dispose();
+    return light;
   }
 
   /** Lights, environment and shadows for the current mode. */
@@ -1839,6 +1853,32 @@ export class Viewport {
     const dist = (radius / Math.sin(THREE.MathUtils.degToRad(FOV_DEG / 2))) * 1.1;
     this.controls.target.copy(c);
     this.frame(dir, halfHeightAt(dist, FOV_DEG));
+  }
+
+  /**
+   * Everything that is drawn, with the cookies beside the parts, as large as this view can show it. `fit`
+   * leaves room for any direction in a wide window; in the narrow view of a phone the parts get tiny.
+   */
+  fitShown(): void {
+    const boxes = [this.objects, this.cookies].flatMap((g) => g.children).filter((o) => o.visible).map((o) => new THREE.Box3().setFromObject(o)).filter((b) => !b.isEmpty());
+    if (!boxes.length) return this.fit(null);
+    const all = boxes.reduce((a, b) => a.union(b), new THREE.Box3());
+    this.fit({ min: all.min.toArray(), max: all.max.toArray() });
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const aspect = this.container.clientWidth / Math.max(1, this.container.clientHeight);
+    // Coming closer, near corners grow faster than far ones: a few rounds settle it.
+    for (let round = 0; round < 4; round++) {
+      this.camera.updateMatrixWorld();
+      const seen = new THREE.Box2(), corner = new THREE.Vector3();
+      for (const { min, max } of boxes) for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).project(this.camera);
+        seen.expandByPoint(new THREE.Vector2(corner.x, corner.y));
+      }
+      const half = this.halfHeight(), middle = seen.getCenter(new THREE.Vector2()), size = seen.getSize(new THREE.Vector2());
+      const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+      this.controls.target.addScaledVector(right, middle.x * half * aspect).addScaledVector(up, middle.y * half);
+      this.frame(dir, half * (Math.max(size.x, size.y) / 2) * 1.06);
+    }
   }
 
   get flat(): boolean {

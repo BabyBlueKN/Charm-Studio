@@ -1,35 +1,92 @@
-.phone { height: 100%; overflow: auto; font-size: 16px; line-height: 1.45; scroll-padding-top: 76px; }
-.phone header, .phone h2, .phone-row, .phone label { display: flex; align-items: center; gap: 8px; }
-.phone header { position: sticky; top: 0; background: var(--panel); z-index: 5; padding: 10px 16px; border-bottom: 1px solid var(--border); color: var(--accent); }
-.phone h1 { flex: 1; margin: 0; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.phone main { counter-reset: step; padding: 14px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.phone section { padding: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; }
-.phone h2 { font-size: 19px; margin: 0 0 14px; }
-.phone main h2::before { counter-increment: step; content: counter(step); background: var(--accent-2); color: var(--accent); font-size: 15px; text-align: center; line-height: 30px; width: 30px; border-radius: 50%; }
-.phone p, .phone footer { font-size: 15px; color: var(--text-2); margin: 12px 0 0; }
-.phone :is(button,input) { min-height: 46px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--field); padding: 8px; font-size: 16px; width: 100%; min-width: 0; }
-.phone button { font-weight: 600; cursor: pointer; }
-.phone button:disabled { opacity: .55; }
-.phone button[aria-pressed=true] { color: var(--accent); background: var(--accent-2); border-color: currentColor; }
-.phone .phone-primary, .phone header button { background: var(--accent); color: var(--on-accent); border: none; }
-.phone header button { width: auto; padding-inline: 20px; }
-.phone section > button, .phone-row + label { margin-top: 12px; }
-.phone-row { align-items: stretch; flex-wrap: wrap; }
-.phone-row button { flex: 1 0 28%; font-size: 14px; }
-.phone-row img, .phone-row svg { display: block; width: 48px; height: 48px; margin: 0 auto 6px; }
-.phone-row img { background: #fff; border-radius: 8px; padding: 3px; }
-.phone label { justify-content: space-between; }
-.phone input[type=number] { width: 96px; text-align: center; }
-.phone input[type=range] { padding: 0; margin: 6px 0; accent-color: var(--accent); }
-.phone input[type=range]::-webkit-slider-thumb { transform: scale(1.6); }
-.phone-picture { display: grid; place-items: center; min-height: 150px; background: var(--panel-2); padding: 12px; border-radius: 12px; text-align: center; }
-.phone-picture .cookie-picture { width: 100%; height: 170px; }
-.phone-view { position: relative; height: 45dvh; margin-inline: -16px; }
+/* The phone page (W-27). Tokens only. What is touched is at least 44 px high; what is typed in has 16 px letters, or an iPhone zooms in on it. */
+.phone { height: 100%; overflow: auto; overscroll-behavior: contain; font-size: 16px; line-height: 1.45; scroll-padding-top: 72px; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.phone [hidden] { display: none; }
+.phone header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--panel); color: var(--accent); }
+.phone h1 { flex: 1; margin: 0; overflow: hidden; color: var(--text); font-size: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.phone main { counter-reset: step; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px 14px 28px; }
+.phone section { padding: 16px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel); }
+.phone h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; }
+/* Only told to a screen reader: nobody can move to a heading. */
+.phone h2:focus { outline: none; }
+.phone h2::before { counter-increment: step; content: counter(step); flex: none; width: 30px; border-radius: 50%; background: var(--accent-2); color: var(--accent); font-size: 15px; line-height: 30px; text-align: center; }
+.phone h3 { margin: 20px 0 0; font-size: 16px; }
+.phone :is(p, footer, summary) { margin: 12px 0 0; color: var(--text-2); font-size: 15px; }
+.phone p:empty { display: none; }
+
+.phone :is(button, input, select) { width: 100%; min-width: 0; min-height: 46px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 12px; background-color: var(--field); color: var(--text); font-size: 16px; }
+.phone button { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.phone :is(button, input):disabled { opacity: 0.55; }
+.phone button[aria-pressed='true'] { border-color: currentColor; background: var(--accent-2); color: var(--accent); }
+.phone :is(.phone-primary, .btn-primary) { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.phone button small { color: var(--text-2); font-size: 14px; font-weight: 400; }
+.phone button[aria-pressed='true'] small { color: inherit; }
+.phone button > .lucide { flex: none; width: 20px; height: 20px; }
+/* One distance between the rows of a step. */
+.phone :is(section, .phone-rest, form, details) > * + :is(button, .phone-ways, .phone-find, .phone-shapes, .phone-mine, .phone-sizes, .plain-notes, .problem) { margin-top: 12px; }
+.phone select { padding-right: 26px; }
+.phone label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.phone form label input { flex: 1; }
+.phone input[type='number'] { width: 96px; text-align: center; }
+.phone input[type='range'] { margin: 6px 0; padding: 0; border: none; background: none; accent-color: var(--accent); }
+.phone input[type='range']::-webkit-slider-thumb { transform: scale(1.6); }
+.phone summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
+.phone details > button { flex-direction: column; gap: 0; }
+
+.phone-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.phone-ways button { flex-direction: column; gap: 4px; min-height: 72px; font-size: 15px; }
+.phone-ways button > .lucide { width: 24px; height: 24px; }
+.phone-find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 8px; }
+.phone-shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.phone-shapes button { flex-direction: column; justify-content: flex-start; gap: 6px; padding: 8px 4px; font-size: 14px; line-height: 1.25; }
+/* The drawings are black lines, so their paper is white in both themes. */
+.phone-shapes img { width: 64px; height: 64px; padding: 3px; border-radius: 8px; background: var(--on-mark); }
+.phone-mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.phone-mine button { flex-direction: column; gap: 2px; padding: 8px; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+.phone-mine :is(.design-picture, .mine-picture) { width: 100%; height: 84px; margin-bottom: 4px; }
+.phone-chosen { display: flex; align-items: center; gap: 12px; }
+.phone-chosen h2 { flex: 1; min-width: 0; margin: 0; }
+.phone-chosen button { flex: none; width: auto; }
+
+/* The line under the picture keeps its place when it is empty: nothing moves away under a finger. */
+.phone-picture { display: grid; grid-template-rows: minmax(0, 1fr) 24px; place-items: center; height: clamp(150px, 28svh, 216px); padding: 8px; border-radius: 12px; background: var(--panel-2); color: var(--text-2); font-size: 15px; text-align: center; }
+.phone-picture[aria-busy='true'] :is(.cookie-picture, img) { opacity: 0.55; }
+/* The library is drawn in black. A picture of one's own (blob:) keeps its colours. */
+[data-theme='dark'] :is(.phone-shapes img, .phone-picture img:not([src^='blob:'])) { background: none; filter: invert(0.9); }
+.phone-picture :is(.cookie-picture, img) { width: 100%; height: 100%; object-fit: contain; }
+.phone-picture > [role='status'] { grid-row: 2; }
+.phone-thin { fill: none; stroke: var(--ink-thin); stroke-width: 0.6; }
+.phone-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.phone-sizes button { flex-direction: column; gap: 0; padding: 8px 2px; }
+.phone :is(.plain-note, .problem, .problem-details, .toast) { font-size: 15px; }
+.phone .problem-details summary { min-height: 44px; }
+
+/* The page scrolls beside and below the 3D view; on the view itself, fingers turn the cookie. */
+.phone-view { position: relative; height: 50svh; margin-inline: -16px; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .phone-view .viewport > :not(canvas) { display: none; }
-.phone footer { padding: 0 12px 20px; text-align: center; }
-.phone footer button { background: none; border: none; color: var(--accent); text-decoration: underline; }
-.phone .toasts { width: 94vw; bottom: 14px; }
-.phone .toast, .phone .problem, .phone .problem-details { font-size: 15px; }
-.phone .toast .icon-btn { width: 46px; }
-.phone .problem-details summary { min-height: 44px; padding-block: 10px; }
+.phone-view > button { position: absolute; right: 10px; bottom: 10px; width: auto; min-height: 44px; font-size: 15px; }
+.phone-view > [role='status']:not(:empty) { position: absolute; top: 10px; left: 10px; padding: 6px 12px; border-radius: 12px; background: var(--panel); color: var(--text-2); font-size: 15px; pointer-events: none; }
+.phone-files { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.phone-files li { display: flex; align-items: center; gap: 8px; font-weight: 600; overflow-wrap: anywhere; }
+.phone-files .lucide { color: var(--accent); }
+.phone ol { display: grid; gap: 12px; margin: 12px 0 0; padding-left: 22px; }
+.phone ol p { margin: 2px 0 0; }
+.phone footer { padding: 0 12px; text-align: center; }
+.phone footer button { border: none; background: none; color: var(--accent); text-decoration: underline; }
+.phone .toasts { bottom: 14px; width: 94vw; }
+.phone .toast .icon-btn { width: 46px; border: none; }
+.phone .toast .toast-action { width: auto; min-height: 44px; }
 .phone .modal-actions { flex-wrap: wrap; }
+
+/* On its side: the rest of a step goes beside its picture or 3D view, where a thumb can scroll. Not on an upright phone whose keyboard leaves little height. */
+@media (height < 500px) and (width >= 540px) {
+  .phone { scroll-padding-top: 8px; }
+  .phone header { position: static; min-height: 48px; }
+  .phone-ways { grid-template-columns: repeat(4, 1fr); }
+  .phone-beside { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 16px; align-items: start; }
+  .phone-beside > h2 { grid-column: 1 / -1; }
+  .phone-rest > :first-child { margin-top: 0; }
+  .phone :is(.phone-picture, .phone-view) { position: sticky; top: 8px; height: calc(100svh - 84px); margin: 0; }
+}
+
+/* In the computer layout on a small screen: the way back. */
+.to-phone { position: fixed; bottom: 34px; left: 50%; z-index: 60; min-height: 44px; transform: translateX(-50%); box-shadow: var(--shadow-pop); }

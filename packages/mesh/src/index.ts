@@ -36,6 +36,7 @@ export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type C
 export { edgeLoop, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 export { cutStanding, type ClawSizes } from './claw';
+export { clearRim, type ClearRim, type ClearRimSizes } from './clearRim';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';

@@ -14,25 +14,30 @@ import { flowIssues } from '../state/flow';
 import { openPage } from '../state/pages';
 import { showAllTools } from '../state/tabs';
 import { useLengths } from '../state/units';
-import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
-import { arrangeAll, checkProject, exportBambu, exportFineStamps, requiresGeometryOnly, savesHandles, savesShapesOnly, slotOf, usePrinting, type ExportReport } from '../printing/printing';
+import { GATES, HANDLES_NOT_TESTED, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, filamentWords, madeFor, nextSteps, plural } from '../state/wording';
+import { arrangeAll, checkProject, exportBambu, exportFineStamps, requiresGeometryOnly, savesHandles, savesShapesOnly, slotOf, slotsOf, usePrinting, type ExportReport } from '../printing/printing';
 import { QualityPicker } from './save/QualityPicker';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
 import { SaveExtras } from './save/SaveExtras';
+import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
 import { Problem } from './Problem';
-import { plateHandlesOf } from '@charm-studio/bambu3mf';
+import { filamentWhenNone, plateHandlesOf } from '@charm-studio/bambu3mf';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
 
 const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', lockPart: 'Lock part', text: 'Text', group: 'Group' };
 
 /** How a handle goes on the stamps in this file, and whether the file has handles. */
-function glueStep(p: Project): { glue?: 'in' | 'on' | 'both'; handles: boolean } {
+export function glueStep(p: Project): { glue?: 'in' | 'on' | 'both'; handles: boolean } {
   const nodes = Object.values(p.nodes).filter((n) => n.visible);
   const kinds = nodes.flatMap((n) => (n.kind === 'handle' ? [n.settings.standard] : n.kind === 'stamp' ? [handleRevision(n.settings.recess.enabled, n.settings.standard)] : [])).filter(isGluedMount);
   return { handles: nodes.some((n) => n.kind === 'handle'), ...(kinds.length ? { glue: kinds.every((k) => k === flatHandle.revision) ? 'on' as const : kinds.includes(flatHandle.revision) ? 'both' as const : 'in' as const } : {}) };
 }
+
+/** The filaments of the file in words; `none` is what it is made for when no filament is chosen. The colour is named only where it tells two apart. */
+const filamentsIn = (p: Project, parts: readonly SceneNode[], none: string): string =>
+  filamentWords(parts.flatMap((n) => slotsOf(p, n.id).map((s) => ({ part: (KIND[n.kind] ?? n.name).toLowerCase(), filament: !s ? none : p.printing.filaments.length > 1 ? `${s.name} ${s.colourName}` : s.name }))));
 
 /** Which of the files in the ZIP holds a part: the same split as packages/bambu3mf/src/geometry.ts. */
 const zipGroup = (n: SceneNode) => (n.kind === 'stamp' || n.kind === 'lockPart' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' ? 'A1' : 'Other');
@@ -131,10 +136,12 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
 
   const printer = project.printing.printer;
   const nozzles = printer ? [...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ') : '';
+  const filament = !shapesOnly && cat && rep.plan?.ok ? filamentsIn(project, parts, filamentWhenNone(cat, rep.plan.plan).name) : '';
+  const made = printer && filament ? { made: madeFor({ printer: printer.modelName, nozzle: nozzles, plate: printer.bedType, filament }) } : {};
   const file = fileInUse(project);
   const strategy = file ? { name: `As in ${file.name}` } : STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const chosen = [
-    ...(project.printing.filaments.length ? [plural(project.printing.filaments.length, 'filament')] : []),
+    ...(shapesOnly && project.printing.filaments.length ? [plural(project.printing.filaments.length, 'filament')] : []),
     ...(file || project.printing.optimisation.strategy !== printOptDefaults.strategy ? [`print quality “${strategy.name}”`] : []),
   ];
   const settled = new Set(plateHandlesOf(project));
@@ -164,7 +171,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             ) : (
               <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
             ))}
-            {picksQuality && !done && parts.length > 0 && <QualityPicker disabled={exporting} />}
+            {picksQuality && !done && parts.length > 0 && <><QualityPicker disabled={exporting} />{!shapesOnly && <CutterNote plan={rep.plan} />}</>}
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (
@@ -179,10 +186,11 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 </>
               )}
               {parts.length > 0 && other.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} />)}
+              {!done && <><SidesTogether /><HandleNozzle /><HandlesTogether /></>}
             </div>
             {done ? (
               <ol className="finish-steps" data-testid="export-next-steps">
-                {nextSteps(done, { ...(apart ? { apart: files! } : {}), shapesOnly, handlesOnly, ...glueStep(project), files: inZip }).map((s) => (
+                {nextSteps(done, { ...(apart ? { apart: files! } : {}), shapesOnly, handlesOnly, ...glueStep(project), files: inZip, ...made }).map((s) => (
                   <li key={s.title}><div><strong>{s.title}</strong><p>{s.body}</p></div></li>
                 ))}
               </ol>
@@ -243,7 +251,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 <button type="button" className="btn" onClick={() => openPage('printing')} data-testid="export-change-printer">{printer ? 'Change' : 'Choose'}</button>
               </div>
               {parts.length > 0 && <p className="hint">
-                {handlesOnly ? HANDLE_SETTINGS : shapesOnly ? SHAPES_ONLY : 'The file is made for this printer.'}
+                {handlesOnly ? HANDLE_SETTINGS : shapesOnly ? SHAPES_ONLY : `The file is made for this printer${printer && filament ? ` with the ${printer.bedType}. Filament: ${filament}` : ''}.`}
               </p>}
               {chosen.length > 0 && (
                 <p className="hint" data-testid="export-hidden-values">
@@ -253,9 +261,9 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               )}
             </section>
             {parts.length > 0 && <section className="finish-card finish-untested" data-testid="export-untested">
-              <h4><FlaskConical size={16} aria-hidden="true" /> {shapesOnly ? NOT_TESTED.title : NOT_SLICED.title}</h4>
-              <p>{shapesOnly ? `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}` : NOT_SLICED.body}</p>
-              {shapesOnly && (
+              <h4><FlaskConical size={16} aria-hidden="true" /> {handlesOnly ? HANDLES_NOT_TESTED.title : shapesOnly ? NOT_TESTED.title : NOT_SLICED.title}</h4>
+              <p>{handlesOnly ? HANDLES_NOT_TESTED.body : shapesOnly ? `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}` : NOT_SLICED.body}</p>
+              {shapesOnly && !handlesOnly && (
                 <ul className="gate-list" data-testid="export-gates">
                   {GATES.map((g, i) => {
                     const bad = i === 0 && failed.length > 0;

@@ -70,7 +70,7 @@ function SimpleToolbar() {
   const welcome = useWelcome();
   const shows = useAppTab() === 'cookie', splitter = useAppTab() === 'splitter';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome} ${shows} ${model} ${several} ${changed}`);
+  const [ref, step] = useFit<HTMLElement>(4, `${empty} ${welcome} ${shows} ${model} ${several} ${changed}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -137,7 +137,7 @@ function FullToolbar() {
   const rightOpen = useWorkspace((s) => s.rightOpen);
   const theme = useWorkspace((s) => s.theme);
   const dark = resolveTheme(theme, useSystemDark()) === 'dark';
-  const [ref, step] = useFit<HTMLElement>(3, `${editor}`);
+  const [ref, step] = useFit<HTMLElement>(4, `${editor}`);
 
   return (
     <header className={`toolbar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>

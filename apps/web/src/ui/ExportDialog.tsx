@@ -12,6 +12,7 @@ import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
 import { QualityPicker } from './save/QualityPicker';
+import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
 import { useSimple } from '../state/uiMode';
 import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
@@ -128,6 +129,7 @@ export function ExportDialog() {
               </tbody>
             </table>
             {picksQuality && <QualityPicker disabled={exporting} />}
+            <CutterNote plan={rep.plan} />
             {current && !errors.length && <SaveExtras />}
             <p className="hint">Exact geometry, tessellated to 0.005 mm. Checked by loading and slicing exports in Bambu Studio {BAMBU_STUDIO_VERSION}.</p>
           </div>
@@ -138,6 +140,9 @@ export function ExportDialog() {
               {rep.issues.map((i, k) => (
                 <Problem key={k} severity={i.severity} message={i.message} />
               ))}
+              <SidesTogether />
+              <HandleNozzle />
+              <HandlesTogether />
             </div>
             {last && (
               <div className="section" data-testid="export-done">

@@ -104,7 +104,7 @@ Unless a cell has its own link, the sources are the links for that tool in 3.1. 
 | Several cutters joined in a grid | **Missing** | Cookiecad (paid) |
 | Plates arranged for the printer | **Have** | BakePress (paid), Blender add-on |
 | File with print settings for Bambu Studio | **Have** for ordinary parts; cookie sets save shapes only until testing is done | Obloid |
-| Works on a phone | **Planned** (W-27) | Cookiecad, BakePress, RAW |
+| Works on a phone | **Have** (W-27); not yet tried on a real phone | Cookiecad, BakePress, RAW |
 
 ### 3.3 What bakers and sellers say
 
