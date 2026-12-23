@@ -24,10 +24,43 @@ test('saves a piece as a custom shape, adds it to the design, keeps it after a r
   await expect(list).toHaveCount(count + 1);
   // Added at its saved size.
   await expect(page.getByTestId('design-sel-width')).toHaveValue(w);
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('charm.shapeLibrary.v1') ?? '[]').map((s: { name: string }) => s.name));
-  expect(stored).toEqual(['My cow']);
+  // Kept after a reload, and shown in the Add panel too.
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  expect(await page.evaluate(() => localStorage.getItem('charm.shapeLibrary.v1'))).toContain('My cow');
-  await page.evaluate(() => localStorage.removeItem('charm.shapeLibrary.v1'));
+  await page.getByTestId('tree-cow-face stamp').click();
+  await page.getByTestId('design-add-shape-kind').selectOption('my:My cow');
+  await page.getByTestId('design-delete-saved-shape').click();
+  await expect(page.getByTestId('design-add-shape-kind')).toHaveValue('heart');
+  await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
+  await expect(page.getByTestId('design-add-shape-kind').locator('option', { hasText: 'My cow' })).toHaveCount(1);
+  if (!(await page.getByTestId('add-panel').isVisible())) await page.getByTestId('add-panel-open').click();
+  await expect(page.getByTestId('mine-add')).toHaveText(['My cow']);
+});
+
+test('shapes saved by an earlier version are taken over once and still work', async ({ page }) => {
+  const heart = { name: 'Old square', savedAt: 1_700_000_000_000, regions: [{ outer: [[-6, -4], [6, -4], [6, 4], [-6, 4]], holes: [[[-2, 2], [2, 2], [2, -2], [-2, -2]]] }] };
+  await page.addInitScript((v) => {
+    if (sessionStorage.getItem('put')) return;
+    sessionStorage.setItem('put', '1');
+    localStorage.setItem('charm.shapeLibrary.v1', v);
+  }, JSON.stringify([heart]));
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('add-panel-open').click();
+  await expect(page.getByTestId('mine-add')).toHaveText(['Old square']);
+  expect(await page.evaluate(() => localStorage.getItem('charm.shapeLibrary.v1'))).toBeNull();
+  await page.reload();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('add-panel-open').click();
+  await expect(page.getByTestId('mine-add')).toHaveText(['Old square']);
+  // In an empty design it becomes a cookie, the way a ready-made shape does.
+  await page.getByTestId('mine-add').click();
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId('import-add').click();
+  await expect(page.getByTestId('tree-Old square stamp')).toBeVisible();
+  // And on that stamp it is a piece, at its own size.
+  await page.getByTestId('design-make-pieces').click();
+  await page.getByTestId('design-add-shape-kind').selectOption('my:Old square');
+  await page.getByTestId('design-add-shape').click();
+  await expect(page.getByTestId('design-sel-width')).toHaveValue(/^12(\.0+)?$/);
 });
