@@ -11,6 +11,7 @@ Owner: "in the 3D view, it's kinda hard to know what is being selected, as the w
 - Sizes written in the 3D and the 2D view have one decimal, two below a millimetre (an inch one more). Only the writing is rounded.
 - The box with the sliders goes beside the picture when there is room, instead of over it.
 - A second click on the only chosen piece, or Escape, lets it go and keeps the stamp chosen. In the 3D view Escape used to let go of the stamp as well.
+- In the full 3D view Delete, the arrows and Ctrl+D act on the chosen piece. They acted on its whole stamp, so Delete took the stamp away. The arrows move the piece as it is seen, although the stamp is the mirrored picture.
 - How: `packages/render/src/pieceTint.ts` paints the pieces flat into a small picture and draws the part's own triangles once more where that picture says so. No solid is rebuilt and no triangle is sorted. Colours in `ui/pieceLook.ts`, pointing and choosing in `ui/pieceView.ts`.
 
 ## Test results

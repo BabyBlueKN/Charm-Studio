@@ -136,3 +136,36 @@ test('an engraved piece is chosen by its recess, and its place on the cookie is 
   await page.evaluate(() => (window as unknown as { __charmStudio: Hook }).__charmStudio.useApp.setState({ cookiePreview: true }));
   await expect.poll(async () => (await tint(page, 'chosen'))?.cookies).toBeGreaterThan(0);
 });
+
+test('keys act on the chosen piece, not on its stamp: arrows as it is seen, Delete and Undo', async ({ page }) => {
+  const id = await setup(page);
+  const here = () => page.evaluate((id) => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio, n = cs.docStore.project.nodes[id] as unknown as { transform: { position: Vec } } | undefined;
+    return n ? n.transform.position : null;
+  }, id);
+  const pieces = () => page.evaluate((id) => ((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes[id] as unknown as { artwork: { design: { entities: unknown[] } } }).artwork.design.entities.length, id);
+  const stood = await here(), x = async () => (await page.getByTestId('dimension-x').boundingBox())?.x ?? NaN; // not there for a moment while the stamp is made anew
+  await tap(page, await at(page, id, 12, 0, 3));
+  await expect.poll(() => tint(page, 'chosen')).toMatchObject({ id });
+  await expect(page.getByTestId('dimension-x')).toHaveText('10 mm');
+  let before = NaN;
+  await expect.poll(async () => { const was = before; before = await x(); return Math.abs(before - was); }).toBeLessThan(0.5);
+  // Right is right as it is seen, though the stamp is the mirrored picture. Ten steps, away from where it was at the left.
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(x).toBeGreaterThan(before + 5);
+  expect(await here()).toEqual(stood);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => Math.abs((await x()) - before)).toBeLessThan(2);
+  expect(await pieces()).toBe(2);
+  await page.keyboard.press('Delete');
+  await expect.poll(() => tint(page, 'chosen')).toBeNull();
+  expect(await pieces()).toBe(1);
+  expect(await here()).toEqual(stood);
+  // The other piece is still there to be chosen; without a chosen piece Delete means the stamp again.
+  await tap(page, await at(page, id, -12, 0, 3));
+  await expect.poll(() => tint(page, 'chosen')).toMatchObject({ id });
+  await page.keyboard.press('Escape');
+  await expect.poll(() => tint(page, 'chosen')).toBeNull();
+  await page.keyboard.press('Delete');
+  await expect.poll(here).toBeNull();
+});
