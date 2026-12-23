@@ -9,7 +9,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, wayOf, type Engine, type InlayCut, type PartsFinding, type TriMesh, type Vec3 } from '../src';
 import { inMouth, middleOf, modelOf, mouthHead, onLip, onTooth, pickOn, type Whole } from './mouth';
 
-const D = splitterDefaults, { mostAstray, ...inlay } = D.inlay, before = { ...inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray }, P = D.inlayPlug, W = D.inlayWay;
+const D = splitterDefaults, before = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray: D.inlayAstray }, P = D.inlayPlug, W = D.inlayWay;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: m.positions, triVerts: m.indices }));
@@ -68,7 +68,11 @@ describe('an inlay cut along the way it comes out', () => {
   });
 
   it('keeps clear of what hangs over it by the first of the clearances that works, and gives the same cut every time', () => {
-    const m = modelOf(mouthHead(engine)), mouth = pickOn(m, inMouth), by = (...clearsMm: number[]): string => made(cutInlayAlong(engine, m, mouth, sizes, { ...W, clearsMm })), one = by(0.5);
+    // Under this lip a piece of the head would come loose with 0.3 mm, the first of the defaults: it is cut with the next.
+    const m = modelOf(mouthHead(engine, 25)), mouth = pickOn(m, inMouth), by = (...clearsMm: readonly number[]): string => made(cutInlayAlong(engine, m, mouth, sizes, { ...W, clearsMm })), one = by(0.5);
+    expect(W.clearsMm).toEqual([0.3, 0.5, 0.8]);
+    expect(() => by(0.3)).toThrow(MeshError);
+    expect(by(...W.clearsMm)).toBe(one);
     // 60 mm clear of the lip nothing is left of the mouth, and it goes on to the next.
     expect(by(60, 0.5)).toBe(one);
     expect(by(0.5, 0.8)).toBe(one);

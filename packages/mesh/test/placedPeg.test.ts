@@ -139,7 +139,7 @@ describe('a peg where the rest has room', () => {
     // One on each side of the middle, further apart than three times their width, both in the middle of the strip across.
     const pegs = pegsOf(now, was);
     expect(pegs).toHaveLength(2);
-    expect(Math.max(...pegs.map((q) => q[1])) - Math.min(...pegs.map((q) => q[1]))).toBeGreaterThan(18);
+    expect(Math.max(...pegs.map((q) => q[1])) - Math.min(...pegs.map((q) => q[1]))).toBeGreaterThan(3 * 5);
     for (const q of pegs) expect(Math.abs(q[0])).toBeLessThan(1);
     // No skin is touched, and it comes straight out.
     expect(skin(part.mesh) + skin(rest.mesh)).toBeCloseTo(skin(was.parts[0]!.mesh) + skin(was.parts[1]!.mesh), 1);

@@ -419,7 +419,7 @@ function plugSizes(by?: { share: number; deepMm: number }): PlugSizes {
  */
 function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand): (InlayCut & { clean: PartClean }) | null {
   if (!smallOn(mesh, on)) return null;
-  const D = splitterDefaults, { mostAstray, ...inlay } = D.inlay, sizes = { ...inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm };
+  const D = splitterDefaults, sizes = { ...D.inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm }, mostAstray = D.inlayAstray;
   const seated = (cut: InlayCut): InlayCut & { clean: PartClean } => {
     const down = cut.way.map((v) => -v) as Vec3, connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share };
     return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, D.wayUp).supportMm3, down } };

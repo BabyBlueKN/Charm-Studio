@@ -302,11 +302,15 @@ export const splitterDefaults = {
    * its face is no inlay. The hole is always deeper than the plug (owner, 2026-12-21; the plug is glued in): its floor lies
    * `endGapMm` under the back of the plug (the number of the pegs, `pegs.endGapMm`; a test keeps them the same), `behindMm` of the
    * body stays behind that floor, and the slant of the hole stands back from that of the plug by the gap of the pegs as well.
-   * `mostAstray` (cleanup 8): an inlay may take skin that was not chosen with it, and leave skin that was chosen on the body, by this
-   * share of the area at most; its smoothed outline does both by under a hundredth on the eyes and the mouth of real models, and a
-   * plug that reached through to a jaw or left claws behind did by a quarter and more. NOT TESTED in print.
+   * NOT TESTED in print.
    */
-  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4, /** The plan suggests an inlay for what rises and falls by less than this times the size of its face. */ flat: 0.5, mostAstray: 0.05 },
+  inlay: { depthsMm: [3, 2, 1.2] as readonly number[], taperMm: 0.8, stepMm: 0.5, behindMm: 0.8, mostHigh: 0.6, endGapMm: 0.4, /** The plan suggests an inlay for what rises and falls by less than this times the size of its face. */ flat: 0.5 },
+  /**
+   * From cleanup 8 an inlay may take skin that was not chosen with it, and leave skin that was chosen on the body, by this share of the
+   * area at most. Its smoothed outline does both by under a hundredth on the eyes and the mouth of real models; a plug that reached
+   * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
+   */
+  inlayAstray: 0.05,
   /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes

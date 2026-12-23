@@ -87,7 +87,7 @@ export const plugsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 /**
  * Cleanup 8 (2026-12-22): a part that finds no room for a connector as large as its face, or in the middle of it, gets a square peg, or
  * two when it is long, where the rest does lie behind it: a sole, which has the leg behind its heel and nothing behind its claws, or a
- * curved strip under a tail. And a part that only a splinter of it holds in the rest gives that up (`freedFrom`). One kept before has
+ * curved strip under a tail. If then only a splinter of it holds it in the rest, it gives that up (`freedFrom`). One kept before has
  * no connector there. The app also has an inlay looked over from it for skin that is not its own (`InlaySizes.mostAstray`), and cuts
  * one that cannot come out the way it faces along a way that it can (`cutInlayAlong`). (7 is not used here: it is the number of a cut
  * along drawn dots in the app.)
@@ -689,8 +689,8 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       // It has to go in: pulled straight out, it may meet nothing of the rest anywhere on the way. An object on a flat seat sits in
       // walls and can leave no other way: all the way out. Any other, as before: twice as far as it and its connector are long.
       if (heldIn(engine, made, after, [u, v, w], o.seat ? null : 2 * span)) {
-        // Held by a splinter only, as along an edge beside an earlier cut: that much the object gives up (cleanup 8).
-        const free = placedIn(sizes.cleanup) && !o.seat ? freedFrom(engine, own, made, after, [u, v, w], 2 * span, (m) => read(m, o.tag), (m) => !strict || sealed(stitched(read(tidy(m), o.tag)))) : null;
+        // On placed pegs, and held by a splinter only, as along an edge beside an earlier cut: that much the object gives up.
+        const free = posts ? freedFrom(engine, own, made, after, [u, v, w], 2 * span, (m) => read(m, o.tag), (m) => !strict || sealed(stitched(read(tidy(m), o.tag)))) : null;
         if (!free) return { connector: null, why: 'held', supportMm3: null };
         made = free;
       }
@@ -1278,8 +1278,8 @@ interface Post { section: CrossSection; low: number; high: number }
 const PLACE_MM = 0.5, PLACE_MOST = 400;
 /** Where a ray into the rest starts, under the face, mm: clear of the face itself. */
 const UNDER_MM = 0.01;
-/** Two pegs stand at least this many times their width apart. */
-const APART = 2;
+/** Two pegs stand at least this many times their width apart, and this much room to spare all round is enough for each, mm. */
+const APART = 2, SPARE_MM = 1;
 /**
  * Where a face has room behind it for square pegs, the best first: for each width, two of them where the face is long (`LONG`), else one.
  * `outlines`, `heights`: the triangles of the face seen along the way out, and how high their corners lie. `deg`: the pegs are turned so.
@@ -1287,7 +1287,8 @@ const APART = 2;
  *
  * A peg has room where the face covers it with a wall all around, rises and falls there by no more than half its width, and has the
  * rest under it down to the floor of the hole and a wall more. One stands as far from the edge of all such places as it can: in the
- * middle of a leg over a sole. Two stand in the first and in the last third of them, each as far from that edge as it can there.
+ * middle of a leg over a sole. Two stand in the first and in the last third of them, each in the middle of what is `SPARE_MM` clear of
+ * that edge there: far apart they hold better than each at its very best place, which would be next to the other.
  */
 function placesFor(outlines: readonly [number, number][][], heights: readonly number[][], deg: number, widthsMm: readonly number[], deepOf: (width: number) => number, wallMm: number, behind: (at: [number, number], h: number, far: number) => number): { widthMm: number; places: { at: [number, number]; low: number; high: number }[] }[] {
   const turn = (deg * Math.PI) / 180, [c, s] = [Math.cos(turn), Math.sin(turn)], turned = outlines.map((q) => q.map(([a, b]): [number, number] => [c * a + s * b, c * b - s * a]));
@@ -1333,14 +1334,14 @@ function placesFor(outlines: readonly [number, number][][], heights: readonly nu
     const all = [...room.keys()].filter((n) => room[n]! > 0);
     if (!all.length) continue;
     // Of places as far inside as each other, the one nearest to the middle of them.
-    const best = (list: readonly number[]): { at: [number, number]; low: number; high: number } => {
-      const most = Math.max(...list.map((n) => room[n]!)), top = list.filter((n) => room[n]! > most - 0.5), mx = top.reduce((a, n) => a + (n % nx), 0) / top.length, my = top.reduce((a, n) => a + Math.floor(n / nx), 0) / top.length;
+    const best = (list: readonly number[], enough = Infinity): { at: [number, number]; low: number; high: number } => {
+      const most = Math.min(enough / step, list.reduce((m, n) => Math.max(m, room[n]!), 0)), top = list.filter((n) => room[n]! > most - 0.5), mx = top.reduce((a, n) => a + (n % nx), 0) / top.length, my = top.reduce((a, n) => a + Math.floor(n / nx), 0) / top.length;
       const n = top.reduce((a, b) => (Math.hypot((b % nx) - mx, Math.floor(b / nx) - my) < Math.hypot((a % nx) - mx, Math.floor(a / nx) - my) ? b : a)), [low, high_] = span(n)!;
       return { at: place(n), low, high: high_ };
     };
     ones.push({ widthMm, places: [best(all)] });
-    const from = Math.min(...all.map((n) => n % nx)), to = Math.max(...all.map((n) => n % nx)), third = (to - from) / 3;
-    if (long >= LONG * wide && third * step >= APART * widthMm) out.push({ widthMm, places: [best(all.filter((n) => n % nx <= from + third)), best(all.filter((n) => n % nx >= to - third))] });
+    const [from, to] = all.reduce(([a, b], n) => [Math.min(a, n % nx), Math.max(b, n % nx)], [nx, 0]), third = (to - from) / 3;
+    if (long >= LONG * wide && third * step >= APART * widthMm) out.push({ widthMm, places: [best(all.filter((n) => n % nx <= from + third), SPARE_MM), best(all.filter((n) => n % nx >= to - third), SPARE_MM)] });
   }
   return [...out, ...ones];
 }

@@ -682,7 +682,7 @@ function BaseSection() {
   );
 }
 
-const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together', seated: 'it has a tapered seat or pegs of its own', off: 'you took its peg away' } as const;
+const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together', seated: 'it has a connector of its own', off: 'you took its peg away' } as const;
 /** The shapes a peg can have, in plain words, with what each is good for. */
 const PEG_SHAPE_LIST: { shape: PegShape; name: string; about: string }[] = [
   { shape: 'square', name: 'Square', about: 'Holds well and cannot turn. The usual one.' },
@@ -797,7 +797,7 @@ function PegJointPanel({ joint: j, jointKey: key }: { joint: NonNullable<ReturnT
       )}
       {!j.peg ? (
         <>
-          <p className="hint">{j.why === 'seated' ? 'It sits in a tapered seat, as an eye does, or on pegs of its own, and needs no loose peg.' : j.why === 'no-room' && hand?.widthMm ? 'No peg fits here, not even a small one.' : `No peg here: ${NO_PEG[j.why ?? 'no-room']}.`}</p>
+          <p className="hint">{j.why === 'seated' ? 'It has a connector of its own, as an eye has its tapered seat, and needs no loose peg.' : j.why === 'no-room' && hand?.widthMm ? 'No peg fits here, not even a small one.' : `No peg here: ${NO_PEG[j.why ?? 'no-room']}.`}</p>
           {canAdd && <button type="button" className="btn" disabled={blocked} data-testid="peg-add" onClick={() => change({ mode: 'on' })}><Plus aria-hidden /> Add a peg here</button>}
         </>
       ) : (

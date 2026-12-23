@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutInlay, loadEngine, MeshError, triangleArea, type Engine, type InlayCut, type TriMesh } from '../src';
 
-const D = splitterDefaults, { mostAstray, ...inlay } = D.inlay, before = { ...inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray }, P = D.inlayPlug;
+const D = splitterDefaults, before = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray: D.inlayAstray }, P = D.inlayPlug;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 const partOf = (m: Manifold) => { const g = m.refineToLength(1).getMesh(), c = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }); return { ...c, source: Int32Array.from({ length: c.indices.length / 3 }, (_, t) => t) }; };
