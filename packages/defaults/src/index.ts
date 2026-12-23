@@ -1021,6 +1021,48 @@ export const fitTestLabel = (step: number) => step === 0 ? '0' : (step > 0 ? '+'
 export const fitCoupon = { width: 20, depth: 26, height: 3.5, pitch: 30, seatY: 3, engraving: 0.6, stroke: 0.8 };
 
 /**
+ * Whether a part stands by itself while it prints (CX-51, packages/mesh/src/stand.ts, where each number is explained). Values from
+ * sources, chosen on the careful side; NOTHING HERE HAS BEEN TESTED IN PRINT:
+ * - `pushN`, `knockN`: 10 and 65 grams of force, what the stability check of PrusaSlicer 2.8 counts for an extruder that touches the
+ *   part now and then, and for one that runs into curled edges (its published constants).
+ * - `gripMPa`: that check takes 0.02 for PLA (it calls this careful) and 0.3 for PETG. Measured (Spitaels et al., ESAFORM 2024): a
+ *   20 mm cube of PLA on glass at 60 °C came off at 20.8 N pushed at its top, which is 0.156 at the far side of its foot. Taken here:
+ *   a third of that for PLA, and as for PLA times two for PETG, far less than PrusaSlicer takes.
+ * - `stiffMPa`: Prusament data sheets, printed pieces: PLA 2300, PETG 1500.
+ * - `shakeMmS2`: the usual acceleration for travel of a Bambu Lab A1, whose plate moves. 0 for a printer whose plate only goes down.
+ * - `curlDeg`, `curlMm`, `sure`, `margin`, `alone`, `bendMm` (half a line of a 0.4 mm nozzle), `filled` (walls and 15 % infill): lead defaults.
+ */
+export const standDefaults = {
+  sizes: { firstLayerMm: 0.2, cellMm: 0.4, cells: 300, curlDeg: 50, curlMm2: 1, curlMm: 2, pushN: 0.1, knockN: 0.64, shakeMmS2: 10000, filled: 0.4, sure: 2, margin: 0.1, alone: 4, bendMm: 0.2 },
+  filaments: {
+    PLA: { gripMPa: 0.05, stiffMPa: 2300, gramsPerCm3: 1.24 },
+    PETG: { gripMPa: 0.1, stiffMPa: 1500, gramsPerCm3: 1.27 },
+  },
+} as const;
+
+/**
+ * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting
+ * values, NOTHING HERE HAS BEEN PRINTED:
+ * - Fins 1.2 mm thick, the gap (one layer for PLA, two for PETG) and the room beside (0.4 to 0.8 mm) are those collected in
+ *   docs/research/SUPPORT_FREE_PRINTING.md, section 2, from guides and forums.
+ * - Necks: no source found. One to two lines of a 0.4 mm nozzle, so that the slicer still prints them; smaller on the finished skin, and
+ *   for PETG, which holds on harder. Bambu Studio prints them wider than drawn (tools/bambu/prop-check.ts): 0.5 as about 0.7, 0.8 as
+ *   about 0.9 mm. The test piece has to find the right one. `neckMPa`: half of the strength between layers that the Prusament data sheets give (PLA 17).
+ * - `brimCountsMm`: of a brim 5 mm wide only the inner 2 mm are counted, since one layer bends up; and in the test of Spitaels et al. a cube with a
+ *   brim of 8 mm came off sooner than one without. So a brim is something to try, not something to rely on.
+ * - The rest are lead defaults, chosen on two real figures. `test`: what the test piece tries.
+ */
+export const propDefaults = {
+  way: { tries: 10, flatDeg: 3, nearMm: 0.15, leastMm2: 4, moreMm3: 600, moreSkinMm2: 40 },
+  sizes: { layerMm: 0.2, rootMm: 1.2, intoMm: 0.4, clearMm: 0.5, keepMm: 1, thickMm: 1.2, topMm: 2.4, padMm: 0.6, widthsMm: [8, 10, 13, 17, 22, 30] as readonly number[], leastMm: 2, most: 3, points: 240, neckMPa: 8, brimMm: 5, brimCountsMm: 2 },
+  filaments: {
+    PLA: { neckMm: 0.8, skinNeckMm: 0.6, gapLayers: 1, sideGapMm: 0.4 },
+    PETG: { neckMm: 0.7, skinNeckMm: 0.5, gapLayers: 2, sideGapMm: 0.6 },
+  },
+  test: { necksMm: [0.5, 0.6, 0.8, 1, 1.2] as readonly number[], gapLayers: [1, 2, 3] as readonly number[] },
+} as const;
+
+/**
  * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet
  * connector as well"). Both parts get a round pocket with straight walls, on one line. NOT TESTED: nothing has been printed with these
  * numbers, and the room has to be found for each filament with the test piece.
