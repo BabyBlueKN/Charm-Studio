@@ -240,6 +240,8 @@ class SegmentGrid {
    */
   nearestOther(q: Vec2, self: number, maxR: number): number {
     const cell = this.cell, qx = q[0], qy = q[1];
+    // The rings would never end for a point or a radius that is not a number.
+    if (!Number.isFinite(qx) || !Number.isFinite(qy) || !Number.isFinite(maxR)) return maxR;
     const cx = Math.floor(qx / cell), cy = Math.floor(qy / cell);
     // After ring k every segment within k · cell + edge of q has been seen.
     const edge = Math.min(qx - cx * cell, (cx + 1) * cell - qx, qy - cy * cell, (cy + 1) * cell - qy) - 1e-9;

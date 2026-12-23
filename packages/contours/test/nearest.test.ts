@@ -53,3 +53,9 @@ it('a cutter is the same, face for face, as one made with a look at every wall',
     expect(made, name).toEqual(slow);
   }
 });
+
+it('a point that is no number ends the search at once', () => {
+  const grid = boundaryGrid([wavy(0, 0, 20, 30)], 1);
+  for (const q of [[NaN, 0], [0, Infinity]] as P[]) expect(grid.nearestOther(q, -1, 6)).toBe(6);
+  expect(grid.nearestOther([0, 0], -1, Infinity)).toBe(Infinity);
+});
