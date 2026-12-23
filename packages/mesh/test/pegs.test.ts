@@ -187,9 +187,34 @@ describe('pegs', () => {
     expect(seated.joints.filter((j) => j.parts.includes(2)).every((j) => j.why === 'seated' && !j.pegs.length)).toBe(true);
     expect(ring(seated)).toBe(1);
   });
+  // CX-55: the belly of a figure on its plug, and the yellow strip under its tail, which touches belly and body. A loose peg from the
+  // belly to the strip went another way than the plug, and the belly could not be put in.
+  it('gives a part on its own plug no loose peg to a third part joined to the same body, and from layout 4 on only', () => {
+    const box = (from: number[], to: number[]): Manifold => engine.Manifold.cube([0, 1, 2].map((k) => to[k]! - from[k]!) as [number, number, number]).translate(from as [number, number, number]);
+    const local = (s: Manifold): Local => { const m = meshOf(s); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; };
+    const g = 0.15, body = local(box([0, 0, 0], [40, 60, 60]).subtract(box([5 - g, -1, 8 - g], [35 + g, 10.4, 52 + g])));
+    const belly = local(box([0, -14, 0], [40, 0, 60]).add(box([5, -0.01, 8], [35, 10, 52]))), strip = local(box([0, -14, -16], [40, 60, 0]));
+    const between = (r: { joints: PegJoint[] }, a: number, b: number): PegJoint => r.joints.find((j) => j.parts.includes(a) && j.parts.includes(b))!;
+    for (const [parts, at] of [[[body, belly, strip], [0, 1, 2]], [[strip, belly, body], [2, 1, 0]]] as const) {
+      const [b, f, s] = at, before = pegParts(engine, parts, sizes, [], { layout: 3 }), now = pegParts(engine, parts, sizes);
+      expect(between(before, f, s).pegs.length).toBeGreaterThan(0);
+      expect(between(now, f, s)).toMatchObject({ pegs: [], why: 'held' });
+      expect(between(now, b, f)).toMatchObject({ pegs: [], why: 'seated' });
+      expect(between(now, b, s).pegs).toEqual(between(before, b, s).pegs);
+      expect(between(now, b, s).pegs.length).toBeGreaterThan(0);
+      // The joints come in the order they came in, the largest first.
+      expect(now.joints.map((j) => j.parts)).toEqual(before.joints.map((j) => j.parts));
+      // And the plug goes in: 3 mm out along its way it meets nothing.
+      const out = solidOf(now.parts[f]!).translate([0, -3, 0]);
+      expect(out.intersect(solidOf(now.parts[b]!)).volume()).toBeLessThan(1e-3);
+      expect(out.intersect(solidOf(now.parts[s]!)).volume()).toBeLessThan(1e-3);
+      // A peg wanted there by hand is still made.
+      expect(between(pegParts(engine, parts, sizes, [], { joints: (x, y) => ((x === f && y === s) || (x === s && y === f) ? { mode: 'on' } : undefined) }), f, s).why).not.toBe('held');
+    }
+  });
   // Lead review of CX-37, finding 2: the large peg and pegs in rings changed the pegs of every model kept before, with nothing to say so.
   it('lays out pegs as before for a model kept before layout 2: small pegs on a flat face, none in a ring that holds', () => {
-    expect(PEG_LAYOUT).toBe(3);
+    expect(PEG_LAYOUT).toBe(4);
     const flat = halves(engine.Manifold.cube([40, 20, 40], true), 2), before = pegParts(engine, flat, sizes, [], { layout: 1 }), now = pegParts(engine, flat, sizes, [], { layout: 2 });
     // As `small` gives them, the pegs of before.
     expect(before.joints[0]!.pegs.map((p) => p.widthMm)).toEqual(pegged(flat, small).joints[0]!.pegs.map((p) => p.widthMm));
