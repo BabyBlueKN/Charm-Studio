@@ -98,6 +98,62 @@ export interface FilePrintSettings {
   order?: Record<string, 'by layer' | 'by object'>;
   /** Code and scripts the user turned on after seeing them. Absent: none. */
   code?: FileValues;
+  /** Schema 28. Names in `settings` that the file holds without marking them as changed, and that no profile has. */
+  standard?: string[];
+  /** Schema 28. What the file says about one plate, by plate id. */
+  plates?: Record<string, FilePlate>;
+  /** Schema 28. How much is flushed between two filaments. Right only for these filaments, in this order. */
+  flush?: { filaments: FileFilament[]; matrix: string[]; multiplier?: string[] };
+  /** Schema 28. What belongs to a whole object of the file, by `FilePartSettings.source`. */
+  objects?: Record<string, FileObject>;
+  /** Schema 28. Short names of what the file holds and this app cannot keep, to say so again before saving. */
+  left?: string[];
+}
+
+/** A filament as it was when the file was opened. */
+export interface FileFilament { id: string; hex: string; type: string }
+
+/** Something that happens when a height is reached. `code` is only there when the user turned it on. */
+export type FileEvent = { z: number } & ({ kind: 'pause' } | { kind: 'filament'; filamentId: string } | { kind: 'code'; code: string });
+
+export interface FilePlate {
+  /** Kind of build plate, where it is not the design's own. */
+  bed?: string;
+  /** Printed as a vase: one wall that climbs all the time. */
+  vase?: true;
+  /** Front left corner of the prime tower, mm from the front left corner of the plate. */
+  tower?: [number, number];
+  /** How Bambu Studio shares the filaments between two nozzles, and the nozzle (from 1) of each filament. */
+  nozzles?: { mode: string; of: { filamentId: string; nozzle: number }[] };
+  /** Order of the filaments, chosen by hand: on the first layer, and from one layer to another. */
+  first?: string[];
+  later?: { from: number; to: number; order: string[] }[];
+  events?: FileEvent[];
+}
+
+export interface FileObject {
+  /** How many of its parts are printed. */
+  parts: number;
+  /** Layer heights that follow the shape: height and thickness in turn, mm, with ";" between them. */
+  layers?: string;
+  /** Brim ears placed by hand: x, y, z and radius, mm, from the middle of the object. */
+  ears?: [number, number, number, number][];
+}
+
+/** A shape that is not printed but changes the part it stands in. */
+export type FileHelper = 'modifier' | 'negative' | 'blocker' | 'enforcer';
+
+/**
+ * Places of a part that were painted in the slicer (schema 28), packed: only the triangles that have a mark, as text,
+ * deflated, as base64. In `colour`, 1 is the first of the part's painted colours (`MeshNode.paint`).
+ */
+export interface PaintedMarks {
+  colour?: string;
+  support?: string;
+  seam?: string;
+  fuzzy?: string;
+  /** The marks belong to the three points of each triangle in the other order. */
+  mirrored?: true;
 }
 
 /** What a file says about one part only (schema 27). Used while `printing.fromFile` is. */
@@ -116,6 +172,18 @@ export interface FilePartSettings {
   partSettings?: FileValues;
   /** For a range of heights, measured from the bottom of the object, mm. */
   ranges?: { minZ: number; maxZ: number; settings: FileValues }[];
+  /** Schema 28. Objects with the same value are copies of one object in the file. */
+  source?: string;
+  /** Schema 28. Where the part's own origin stands in its object, measured from the middle of the object in the file, mm. */
+  at?: [number, number, number];
+  /** Schema 28. Plate it stood on, and where the middle of its object was, mm from the front left corner of that plate. */
+  plate?: { id: string; x: number; y: number };
+  /** Schema 28. Not printed: a helper shape. */
+  helper?: FileHelper;
+  /** Schema 28. */
+  marks?: PaintedMarks;
+  /** Schema 28. The part was repaired when it was opened, and painting inside its triangles was lost. */
+  marksLost?: true;
 }
 
 /** Printing setup of a project: kept apart from geometry settings (AGENTS rule 6). */
@@ -198,7 +266,7 @@ export function validateFilamentSlot(s: unknown): string | null {
 /** G-code of the printer or a filament, or programs the slicer starts. */
 export const isCodeKey = (key: string): boolean => key.endsWith('_gcode') || key === 'post_process';
 export const hasFileCode = (f: FilePrintSettings): boolean =>
-  Object.keys(f.code ?? {}).length > 0 || Object.values(f.filaments ?? {}).some((v) => Object.keys(v).some(isCodeKey));
+  Object.keys(f.code ?? {}).length > 0 || Object.values(f.plates ?? {}).some((p) => p.events?.some((e) => e.kind === 'code')) || Object.values(f.filaments ?? {}).some((v) => Object.keys(v).some(isCodeKey));
 
 /** Longest code of a file's own that a project keeps, characters. */
 export const MAX_FILE_CODE = 200_000;
@@ -207,10 +275,36 @@ const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 const fileValues = (v: unknown, max = 200): boolean =>
   isRecord(v) && Object.keys(v).length <= 500 && Object.entries(v).every(([k, x]) => SETTING_KEY.test(k) && (Array.isArray(x) ? x.length <= 64 && x.every((y) => text(y, max)) : text(x, max)));
 
+/** Most characters of the packed painting of one part, and of the layer heights of one object. */
+const MAX_MARKS = 80_000_000, MAX_LAYERS = 400_000;
+/** Checked in one go, however long the text is. */
+const LAYERS = /^\d{1,5}(\.\d{1,9})?(;\d{1,5}(\.\d{1,9})?)*$/;
+const near = (x: unknown): x is number => finite(x) && Math.abs(x) <= 100_000;
+const some = (x: unknown, most: number, ok: (v: unknown) => boolean): boolean => Array.isArray(x) && x.length <= most && x.every(ok);
+const id = (x: unknown): boolean => text(x, 64) && x !== '';
+
+const fileEvent = (e: unknown): boolean => isRecord(e) && near(e.z) && e.z >= 0 &&
+  (e.kind === 'pause' || (e.kind === 'filament' && id(e.filamentId)) || (e.kind === 'code' && text(e.code, MAX_FILE_CODE)));
+const filePlate = (p: unknown): boolean => isRecord(p) && (p.bed === undefined || text(p.bed, 80)) && (p.vase === undefined || p.vase === true) &&
+  (p.tower === undefined || (some(p.tower, 2, near) && (p.tower as unknown[]).length === 2)) &&
+  (p.nozzles === undefined || (isRecord(p.nozzles) && text(p.nozzles.mode, 40) && some(p.nozzles.of, 64, (n) => isRecord(n) && id(n.filamentId) && Number.isInteger(n.nozzle) && (n.nozzle as number) >= 1 && (n.nozzle as number) <= 8))) &&
+  (p.first === undefined || some(p.first, 64, id)) &&
+  (p.later === undefined || some(p.later, 200, (l) => isRecord(l) && Number.isInteger(l.from) && Number.isInteger(l.to) && some(l.order, 64, id))) &&
+  (p.events === undefined || some(p.events, 5000, fileEvent));
+const fileObject = (o: unknown): boolean => isRecord(o) && Number.isInteger(o.parts) && (o.parts as number) >= 0 &&
+  (o.layers === undefined || (text(o.layers, MAX_LAYERS) && LAYERS.test(o.layers))) &&
+  (o.ears === undefined || some(o.ears, 5000, (e) => some(e, 4, near) && (e as unknown[]).length === 4));
+const marks = (m: unknown): boolean => isRecord(m) && (m.mirrored === undefined || m.mirrored === true) &&
+  [m.colour, m.support, m.seam, m.fuzzy].every((x) => x === undefined || (text(x, MAX_MARKS) && x.length > 0 && /^[\w+/]*={0,2}$/.test(x)));
+
 export function validateFilePart(s: unknown): string | null {
   const bad = 'Settings from a file: invalid part';
   if (!isRecord(s) || !text(s.object, 64) || !s.object || !Number.isInteger(s.part) || (s.part as number) < 0 || !finite(s.tallMm) || s.tallMm < 0 || !finite(s.aboveMm) || s.aboveMm < 0) return bad;
   for (const v of [s.settings, s.partSettings]) if (v !== undefined && !fileValues(v)) return bad;
+  if ((s.source !== undefined && !id(s.source)) || (s.at !== undefined && !(some(s.at, 3, near) && (s.at as unknown[]).length === 3))) return bad;
+  if (s.plate !== undefined && !(isRecord(s.plate) && id(s.plate.id) && near(s.plate.x) && near(s.plate.y))) return bad;
+  if (s.helper !== undefined && !['modifier', 'negative', 'blocker', 'enforcer'].includes(s.helper as string)) return bad;
+  if ((s.marks !== undefined && !marks(s.marks)) || (s.marksLost !== undefined && s.marksLost !== true)) return bad;
   if (s.ranges === undefined) return null;
   if (!Array.isArray(s.ranges) || s.ranges.length > 1000) return bad;
   return s.ranges.every((r: unknown) => isRecord(r) && finite(r.minZ) && finite(r.maxZ) && r.maxZ > r.minZ && fileValues(r.settings)) ? null : bad;
@@ -223,6 +317,12 @@ function validateFromFile(s: unknown): string | null {
   if (!fileValues(s.settings) || (s.code !== undefined && !fileValues(s.code, MAX_FILE_CODE))) return bad;
   if (s.filaments !== undefined && !(isRecord(s.filaments) && Object.keys(s.filaments).length <= 64 && Object.values(s.filaments).every((v) => fileValues(v, MAX_FILE_CODE)))) return bad;
   if (s.order !== undefined && !(isRecord(s.order) && Object.values(s.order).every((v) => v === 'by layer' || v === 'by object'))) return bad;
+  if (s.standard !== undefined && !some(s.standard, 500, (k) => text(k, 80))) return bad;
+  if (s.left !== undefined && !some(s.left, 500, (k) => text(k, 300))) return bad;
+  if (s.plates !== undefined && !(isRecord(s.plates) && Object.values(s.plates).every(filePlate))) return bad;
+  if (s.objects !== undefined && !(isRecord(s.objects) && Object.values(s.objects).every(fileObject))) return bad;
+  if (s.flush !== undefined && !(isRecord(s.flush) && some(s.flush.filaments, 64, (f) => isRecord(f) && id(f.id) && text(f.hex, 9) && text(f.type, 40)) &&
+    some(s.flush.matrix, 8 * 64 * 64, (v) => text(v, 40)) && (s.flush.multiplier === undefined || some(s.flush.multiplier, 8, (v) => text(v, 40))))) return bad;
   return null;
 }
 

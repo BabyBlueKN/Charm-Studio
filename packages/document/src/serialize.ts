@@ -206,6 +206,8 @@ export const migrations: Record<number, Migration> = {
   25: (raw) => ({ ...raw, schemaVersion: 26 }),
   // Print settings from an opened 3MF (`printing.fromFile`, `filePrint`, W-26d). Older projects have none.
   26: (raw) => ({ ...raw, schemaVersion: 27 }),
+  // More of an opened 3MF: painting, helper shapes, what happens at a height, plates (W-26e). Older projects have none.
+  27: (raw) => ({ ...raw, schemaVersion: 28 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -344,7 +346,7 @@ export function validateProject(raw: unknown): Project {
     if (node.support !== undefined && (!['off', 'normal', 'tree'].includes(node.support) || (fixedPrintPart(node.kind) && node.support !== 'off'))) fail('Invalid part support');
     if (node.filePrint !== undefined) {
       const e = validateFilePart(node.filePrint);
-      if (e || fixedPrintPart(node.kind)) fail(e ?? 'Settings from a file on a cookie part');
+      if (e || fixedPrintPart(node.kind) || (node.filePrint.marks && node.kind !== 'mesh')) fail(e ?? 'Settings from a file on a cookie part');
     }
     // Cookie parts keep the standard's shape: no overhang chamfer on them or anywhere in a
     // top-level group that holds one, the same rule as the commands (schema 25).
