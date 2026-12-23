@@ -37,7 +37,7 @@ import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type P
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import type { KeptLink } from '@charm-studio/persistence';
-import { designs, keepBeforeLeaving, openedDesign } from './designs';
+import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
 import { fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
@@ -553,7 +553,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
     if (stopped()) return;
     const list: Project[] = [];
     for (const id of ids) {
-      const d = await designs.open(id);
+      const d = await readDesign(id);
       if (!d) throw new Error('One of these designs is not here any more.');
       list.push(d.project);
     }
@@ -724,7 +724,7 @@ export async function openDesign(id: string): Promise<void> {
     closePages();
     leaveModel();
     if (await showDesign(id)) return;
-    const d = await designs.open(id);
+    const d = await readDesign(id);
     if (!d) throw new Error('This design is not here any more.');
     if (docStore.loadEpoch !== epoch) return;
     roomForDesign();

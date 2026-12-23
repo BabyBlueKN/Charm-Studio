@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
+import { commands, createProject, DocumentStore, serializeProject, type Project } from '@charm-studio/document';
 import { describe, expect, it } from 'vitest';
 import { DesignLibrary } from '../src/index';
 
@@ -43,6 +43,34 @@ describe('my designs', () => {
     const a = await l.keep(box(10), { ...card('A'), picture }, null);
     await l.keep(box(11), card('A'), a.link);
     expect((await l.list())[0]!.picture).toEqual(picture);
+  });
+
+  it('knows what the folder on the computer has, through changes, copies and a design that went apart', async () => {
+    const l = library(), at = async (id: string) => (await l.list()).find((c) => c.id === id);
+    const a = (await l.keep(box(10), card('A'), null)).link;
+    expect((await at(a.id))!.copied).toBeUndefined();
+    await l.setCopied(a.id, a.version);
+    const a2 = (await l.keep(box(11), card('A'), a)).link;
+    expect(await at(a.id)).toMatchObject({ version: a2.version, copied: a.version });
+    // Changes that were not copied yet are neither replaced by the folder's version nor deleted with it.
+    const theirs = { ...(await at(a.id))!, version: 'v9', name: 'Theirs' }, text = serializeProject(box(99, 'Theirs'));
+    await l.take(theirs, text);
+    await l.removeCopied(a.id);
+    expect(width((await l.open(a.id))!.project)).toBe(11);
+    await l.copy(a.id, 'A copy');
+    expect((await l.list()).find((c) => c.name === 'A copy')!.copied).toBeUndefined();
+
+    expect(await l.moveApart(a, 'old')).toBeNull(); // changed since
+    const apart = (await l.moveApart(a2, 'A (from the phone)'))!;
+    expect(await at(a.id)).toBeUndefined();
+    expect((await at(apart.id))!.copied).toBeUndefined();
+    expect((await l.open(apart.id))!.project).toMatchObject({ name: 'A (from the phone)' });
+    await l.take(theirs, text);
+    expect(await at(a.id)).toMatchObject({ name: 'Theirs', version: 'v9', copied: 'v9' });
+    await expect(l.take({ ...theirs, version: 'v10' }, 'not a design')).rejects.toThrow();
+    expect((await at(a.id))!.version).toBe('v9');
+    await l.removeCopied(a.id);
+    expect(await at(a.id)).toBeUndefined();
   });
 
   it('copies and deletes, and an open design that was deleted elsewhere is kept again', async () => {
