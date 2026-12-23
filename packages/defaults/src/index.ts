@@ -441,6 +441,12 @@ export const splitterDefaults = {
    */
   largeSeat: { walls: [{ deg: 20, marginMm: 1 }, { deg: 45, marginMm: 0.5 }, { deg: 45, marginMm: 1.5 }] as readonly { deg: number; marginMm: number }[], facesShare: 0.5, mostAstray: 0.05, mostSteps: 400 },
   /**
+   * What the smallest built-in peg (3 mm, `pegs.post.small`) needs of the part it stands on: half its corners' width with the room, the mouth
+   * and the wall round it, and the depth of its root with the wall behind it. A tapered seat that would take it gets a step there
+   * (packages/mesh/src/footRoom.ts), where the piece stays `leastMm` thick in its middle. NOT TESTED in print.
+   */
+  footRoom: { radiusMm: 3.6, deepMm: 2.4, leastMm: 1 },
+  /**
    * An inlay that cannot come out the way it faces (cleanup 8): the inside of an open mouth under the upper jaw. The way out is leaned
    * from the way it faces, over its long side and over its short side, in steps of `stepDeg` up to `mostTiltDeg`, and how much of it
    * has something else in front of it is compared from `points` places on it; something counts up to its own length along the way and

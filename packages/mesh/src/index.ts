@@ -37,6 +37,7 @@ export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type C
 export { cutLoopPlug, loopPlan, plugPreview, type LoopPlan, type LoopPlugCode, type LoopPlugCut, type LoopPlugFailed, type LoopPlugPart, type LoopPlugSizes, type LoopPlugWhy, type PlugPreview, type PlugShape, type PlugSide } from './loopPlug';
 export { cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
 export { hideSeam, type HiddenSeam, type HideSizes } from './hideSeam';
+export { keepFeet, type FootRoomSizes } from './footRoom';
 export { evenSeam, ownColours, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type SeamColours, type SeamColourSizes } from './smoothSeam';
 export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 export { cutStanding, type ClawSizes } from './claw';

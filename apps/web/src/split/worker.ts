@@ -19,7 +19,7 @@ import { taperFace, taperShow, type PegShape, type TaperFace, type TaperShape } 
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
-import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, MeshError, onSkin, ownColours, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -455,17 +455,18 @@ function plugSizes(by?: { share: number; deepMm: number }): PlugSizes {
  * What is chosen cut straight back as an inlay (`cutInlay`), with what it needs printed face up on its flat back. Null when it is not
  * small, does not lie in the surface or has no room behind it: then it is cut along its own edge as before.
  */
-function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand, ended = false): (InlayCut & { clean: PartClean }) | null {
+function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand, end?: Plane): (InlayCut & { clean: PartClean }) | null {
   const D = splitterDefaults, small = smallOn(mesh, on), sizes = { ...D.inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm }, mostAstray = D.inlayAstray;
   const seated = (cut: InlayCut): InlayCut & { clean: PartClean } => {
     const down = cut.way.map((v) => -v) as Vec3, connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share };
     return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, D.wayUp).supportMm3, down } };
   };
-  if (!small || ended) {
+  if (!small || end) {
     // From cleanup 12 a large area that faces one way, a belly, has the tapered seat as well, and so has the strip that goes on from it.
     if (stand || !evenIn(cleanup)) return null;
     try {
-      return seated(cutLargeSeat(engine, mesh, on, { ...D.curveCut, ...D.largeSeat, gapMm }));
+      const cut = cutLargeSeat(engine, mesh, on, { ...D.curveCut, ...D.largeSeat, gapMm }), [piece, rest] = keepFeet(engine, mesh, on, [cut.parts[0]!, cut.parts[1]!], cut.way, { ...D.footRoom, gapMm }, end);
+      return seated({ ...cut, parts: [piece, rest] });
     } catch (e) {
       if (isFatal(e)) throw e;
       return null;
@@ -758,7 +759,7 @@ const api = {
     // Only for a split made with cleanup 3 or later: one kept before is made again as it was then.
     // From cleanup 12 along one even line through its edge. A claw has a shelf of its own under it, and no line all round.
     const fix = seamsToo || (!!clean && evenIn(clean.cleanup)), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, unpackChoice(mesh, object), clean?.end) : null;
-    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? unpackChoice(mesh, object), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.plug) : null, clean.cleanup, clean.stand, !!clean.end) : null;
+    const inlay = clean?.kind === 'auto' && inlaysIn(clean.cleanup) && !Array.isArray(object) && !deeper ? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? unpackChoice(mesh, object), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
     if (inlay) {
       onStage?.('checking', 1);
       const own = fix ? await ownSides(inlay.parts.map((p) => p.mesh as Mesh)) : null, made = inlay.parts.map((p, i) => {
