@@ -1,11 +1,15 @@
 /**
- * The 2D snapping engine (W-08): where a moved or resized box goes when it comes close to
- * something worth lining up with. Pure maths in millimetres, with no knowledge of the artwork
- * document, the screen or React, so the 2D view, the 3D gizmo and the sketch editor can share it.
+ * The snapping engine (W-08): where a moved or resized box goes when it comes close to something
+ * worth lining up with. Pure maths in millimetres, with no knowledge of the document, the screen
+ * or React, so the 2D view, the 3D handles and the sketch editor share it.
  *
- * The caller builds a `SnapScene` once per gesture and asks for a result on every pointer move.
+ * The caller builds a scene once per gesture and asks for a result on every pointer move.
  * Nothing moves further than `toleranceMm` (a few screen pixels) from where the pointer put it.
- * The nearest snap wins; the grid is used only on an axis where nothing else is in reach.
+ * The nearest snap wins; the grid is used only on an axis where nothing else is in reach. A caller
+ * that passes back what was `held` gets no flicker between two targets that are close together.
+ *
+ * `snapMove` and `snapScale` are for the plane (2D view, sketch), `snapPart`, `snapTurn` and
+ * `snapSize` for the handles of the 3D view.
  */
 export type XY = [number, number];
 export interface Box {
@@ -13,6 +17,11 @@ export interface Box {
   max: XY;
 }
 type Axis = 0 | 1;
+/** A box in the plane or in space. */
+interface AnyBox {
+  min: readonly number[];
+  max: readonly number[];
+}
 
 /** What pieces snap to besides the grid. */
 export interface SnapKinds {
@@ -47,7 +56,17 @@ export interface SnapOptions {
   toleranceMm: number;
   /** Snapping suspended (Alt held): the gesture is returned unchanged. */
   off?: boolean;
+  /** What the result before this one in the same gesture held on to (`NOTHING_HELD` at first). */
+  held?: Held;
 }
+
+/**
+ * Where the last result put the low side of the box on each axis, if a target held it there. A new
+ * target must be nearer than the held one by a share of the reach, so a hand that shakes between
+ * two of them, or at the end of the reach, does not make the piece jump.
+ */
+export type Held = readonly (number | null | undefined)[];
+export const NOTHING_HELD: Held = [];
 
 /** One of the equal gaps: from `from` to `to` along `axis`, drawn at `at` on the other axis. */
 export interface SnapGap {
@@ -68,6 +87,8 @@ export interface SnapGuides {
   gaps: SnapGap[];
   /** True when a side rests on the outline margin. */
   inset: boolean;
+  /** What holds the box now, for the next call. */
+  held?: Held;
 }
 export interface MoveSnap extends SnapGuides {
   dx: number;
@@ -83,8 +104,18 @@ export const NO_GUIDES: SnapGuides = { guideX: null, guideY: null, point: null, 
 const EPS = 1e-9;
 /** Gaps that agree to this are shown as equal, mm. */
 const SAME_GAP = 1e-6;
+/** How much further away than the held target a new one counts, as a share of the reach. */
+const HOLD = 0.25;
 
-const mid = (b: Box, axis: Axis) => (b.min[axis] + b.max[axis]) / 2;
+/** How far a target at `to` counts as being, `gap` away from where the pointer put the box. */
+const counted = (gap: number, to: number, held: Held | undefined, axis: number, tol: number): number => {
+  const h = held?.[axis];
+  return !held || (h !== null && h !== undefined && Math.abs(h - to) <= SAME_GAP) ? gap : gap + HOLD * tol;
+};
+/** Leaves out what holds nothing. */
+const holding = (held: Held): { held?: Held } => (held.some((h) => h !== null) ? { held } : {});
+
+const mid = (b: AnyBox, axis: number) => (b.min[axis]! + b.max[axis]!) / 2;
 const shift = (b: Box, dx: number, dy: number): Box => ({ min: [b.min[0] + dx, b.min[1] + dy], max: [b.max[0] + dx, b.max[1] + dy] });
 const other = (axis: Axis): Axis => (axis === 0 ? 1 : 0);
 
@@ -136,20 +167,21 @@ export function featurePoints(path: readonly (readonly [number, number])[], clos
 
 type Span = [number, number];
 
+const overlap = (a: AnyBox, b: AnyBox, axis: number) => a.min[axis]! < b.max[axis]! - EPS && a.max[axis]! > b.min[axis]! + EPS;
+
 /**
  * The pieces in line with `box` along `axis`, as spans in order; overlapping pieces count as one.
  * A piece around `box` is its background, and a piece inside another belongs to that one: neither
  * takes part in the row.
  */
-function rowSpans(box: Box, axis: Axis, boxes: readonly Box[]): Span[] {
-  const c = other(axis);
-  const holds = (a: Box, b: Box) => a.min[0] <= b.min[0] && a.min[1] <= b.min[1] && a.max[0] >= b.max[0] && a.max[1] >= b.max[1];
-  const near = boxes.filter((o) => o.min[c] < box.max[c] - EPS && o.max[c] > box.min[c] + EPS && !holds(o, box));
+function rowSpans(box: AnyBox, axis: number, boxes: readonly AnyBox[]): Span[] {
+  const holds = (a: AnyBox, b: AnyBox) => a.min.every((v, i) => v <= b.min[i]! && a.max[i]! >= b.max[i]!);
+  const near = boxes.filter((o) => o.min.every((_, c) => c === axis || overlap(o, box, c)) && !holds(o, box));
   const spans: Span[] = [];
-  for (const o of near.sort((a, b) => a.min[axis] - b.min[axis])) {
+  for (const o of near.sort((a, b) => a.min[axis]! - b.min[axis]!)) {
     const last = spans.at(-1);
-    if (last && o.min[axis] <= last[1] + EPS) last[1] = Math.max(last[1], o.max[axis]);
-    else spans.push([o.min[axis], o.max[axis]]);
+    if (last && o.min[axis]! <= last[1] + EPS) last[1] = Math.max(last[1], o.max[axis]!);
+    else spans.push([o.min[axis]!, o.max[axis]!]);
   }
   return spans;
 }
@@ -168,11 +200,11 @@ function spacedPositions(spans: readonly Span[], size: number): number[] {
 }
 
 /** The run of equal gaps that `box` is part of along `axis` (two gaps or more), else nothing. */
-function equalGaps(box: Box, axis: Axis, boxes: readonly Box[]): SnapGap[] {
-  const spans = rowSpans(box, axis, boxes);
-  if (spans.length < 2 || spans.some((s) => s[0] < box.max[axis] - EPS && s[1] > box.min[axis] + EPS)) return [];
-  const all = [...spans, [box.min[axis], box.max[axis]] as Span].sort((a, b) => a[0] - b[0]);
-  const me = all.findIndex((s) => s[0] === box.min[axis] && s[1] === box.max[axis]);
+function equalRun(box: AnyBox, axis: number, boxes: readonly AnyBox[]): Span[] {
+  const spans = rowSpans(box, axis, boxes), lo = box.min[axis]!, hi = box.max[axis]!;
+  if (spans.length < 2 || spans.some((s) => s[0] < hi - EPS && s[1] > lo + EPS)) return [];
+  const all = [...spans, [lo, hi] as Span].sort((a, b) => a[0] - b[0]);
+  const me = all.findIndex((s) => s[0] === lo && s[1] === hi);
   const gap = (i: number) => all[i + 1]![0] - all[i]![1];
   // Gap i lies between spans i and i + 1; the box touches gaps me - 1 and me.
   for (const start of [me - 1, me]) {
@@ -181,10 +213,11 @@ function equalGaps(box: Box, axis: Axis, boxes: readonly Box[]): SnapGap[] {
     let a = start, b = start;
     while (a > 0 && Math.abs(gap(a - 1) - g) <= SAME_GAP) a--;
     while (b + 2 < all.length && Math.abs(gap(b + 1) - g) <= SAME_GAP) b++;
-    if (b > a) return Array.from({ length: b - a + 1 }, (_, i) => ({ axis, from: all[a + i]![1], to: all[a + i + 1]![0], at: mid(box, other(axis)) }));
+    if (b > a) return Array.from({ length: b - a + 1 }, (_, i): Span => [all[a + i]![1], all[a + i + 1]![0]]);
   }
   return [];
 }
+const equalGaps = (box: Box, axis: Axis, boxes: readonly Box[]): SnapGap[] => equalRun(box, axis, boxes).map(([from, to]) => ({ axis, from, to, at: mid(box, other(axis)) }));
 
 // ---- the outline margin
 
@@ -265,7 +298,7 @@ export const outlineClearance = (b: Box, outline: SnapScene['outline']): number 
 interface Pull {
   /** The move that lands on the target, mm. */
   d: number;
-  /** How far that is from where the pointer put it, mm. */
+  /** How far that counts as being from where the pointer put it, mm (see `counted`). */
   gap: number;
   guide: number | null;
 }
@@ -279,14 +312,15 @@ function alignLines(scene: SnapScene, axis: Axis): number[] {
 
 function pullAxis(box: Box, d: XY, axis: Axis, scene: SnapScene, o: SnapOptions): Pull | null {
   let best: Pull | null = null;
+  const gap = (to: number) => counted(Math.abs(to - d[axis]), box.min[axis] + to, o.held, axis, o.toleranceMm);
   if (o.kinds.edges) {
     const own = [box.min[axis], mid(box, axis), box.max[axis]];
-    for (const t of alignLines(scene, axis)) for (const v of own) best = nearer(best, { d: t - v, gap: Math.abs(v + d[axis] - t), guide: t }, o.toleranceMm);
+    for (const t of alignLines(scene, axis)) for (const v of own) best = nearer(best, { d: t - v, gap: gap(t - v), guide: t }, o.toleranceMm);
   }
   if (o.kinds.spacing) {
     const spans = rowSpans(shift(box, d[0], d[1]), axis, scene.boxes);
     for (const at of spacedPositions(spans, box.max[axis] - box.min[axis])) {
-      best = nearer(best, { d: at - box.min[axis], gap: Math.abs(box.min[axis] + d[axis] - at), guide: null }, o.toleranceMm);
+      best = nearer(best, { d: at - box.min[axis], gap: gap(at - box.min[axis]), guide: null }, o.toleranceMm);
     }
   }
   return best;
@@ -302,7 +336,7 @@ function pullInset(box: Box, d: XY, raw: number, axis: Axis, scene: SnapScene, o
     const stop = marginStop(scene.outline, axis, dir, centre, lo, hi, o.insetMm);
     if (stop === null) continue;
     const side = dir > 0 ? box.max[axis] : box.min[axis];
-    best = nearer(best, { d: stop - side, gap: Math.abs(side + raw - stop), guide: null }, o.toleranceMm);
+    best = nearer(best, { d: stop - side, gap: counted(Math.abs(side + raw - stop), box.min[axis] + stop - side, o.held, axis, o.toleranceMm), guide: null }, o.toleranceMm);
   }
   return best;
 }
@@ -323,7 +357,8 @@ function pullPoint(box: Box, own: readonly XY[], d: XY, scene: SnapScene, o: Sna
       else b = h;
     }
     for (; a < pts.length && pts[a]![0] <= x + reach; a++) {
-      const t = pts[a]!, gap = Math.hypot(t[0] - x, t[1] - y);
+      const t = pts[a]!, far = Math.hypot(t[0] - x, t[1] - y);
+      const gap = Math.max(...([0, 1] as const).map((c) => counted(far, box.min[c] + t[c] - m[c], o.held, c, o.toleranceMm)));
       if (gap <= reach && (!best || gap < best.gap - EPS)) best = { d: [t[0] - m[0], t[1] - m[1]], gap, at: t };
     }
   }
@@ -344,7 +379,7 @@ export function snapMove(box: Box, own: readonly XY[], dx: number, dy: number, s
   // A point fixes both axes; it wins unless aligning both axes separately is a smaller pull.
   const pt = pullPoint(box, own, raw, scene, o);
   if (pt && pt.gap <= Math.hypot(pulls[0]?.gap ?? tol, pulls[1]?.gap ?? tol) + EPS) {
-    return { dx: pt.d[0], dy: pt.d[1], ...NO_GUIDES, point: pt.at, gaps: showGaps(pt.d[0], pt.d[1]) };
+    return { dx: pt.d[0], dy: pt.d[1], ...NO_GUIDES, point: pt.at, gaps: showGaps(pt.d[0], pt.d[1]), held: [box.min[0] + pt.d[0], box.min[1] + pt.d[1]] };
   }
 
   const onGrid = (axis: Axis): number => {
@@ -354,6 +389,7 @@ export function snapMove(box: Box, own: readonly XY[], dx: number, dy: number, s
   };
   const d: XY = [pulls[0]?.d ?? onGrid(0), pulls[1]?.d ?? onGrid(1)];
   const guide: [number | null, number | null] = [pulls[0]?.guide ?? null, pulls[1]?.guide ?? null];
+  const caught = [!!pulls[0], !!pulls[1]];
 
   // The margin depends on where the box is across the outline, so it is worked out last, for the
   // axis with the nearer stop first.
@@ -365,6 +401,7 @@ export function snapMove(box: Box, own: readonly XY[], dx: number, dy: number, s
   if (first) {
     d[first.axis] = first.pull!.d;
     guide[first.axis] = null;
+    caught[first.axis] = true;
     const second = stops[1];
     if (second) {
       // Both sides rest on the margin only where that leaves the first one in place (a corner).
@@ -377,11 +414,12 @@ export function snapMove(box: Box, own: readonly XY[], dx: number, dy: number, s
         if (check && Math.abs(check.d - d[first.axis]) <= EPS * 10) {
           d[second.axis] = again.d;
           guide[second.axis] = null;
+          caught[second.axis] = true;
         }
       }
     }
   }
-  return { dx: d[0], dy: d[1], guideX: guide[0], guideY: guide[1], point: null, gaps: showGaps(d[0], d[1]), inset: !!first };
+  return { dx: d[0], dy: d[1], guideX: guide[0], guideY: guide[1], point: null, gaps: showGaps(d[0], d[1]), inset: !!first, ...holding(caught.map((c, a) => (c ? box.min[a as Axis] + d[a as Axis] : null))) };
 }
 
 // ---- resizing
@@ -407,7 +445,7 @@ export function snapScale(box: Box, anchor: XY, k: number, scene: SnapScene, o: 
 
   let best: { k: number; gap: number; inset: boolean } | null = null;
   const offer = (s: number, inset = false) => {
-    const gap = Math.abs(s - k) * reach;
+    const gap = counted(Math.abs(s - k) * reach, s, o.held, 0, tol);
     if (s > 0 && gap <= tol + EPS && (!best || gap < best.gap - EPS)) best = { k: s, gap, inset };
   };
   const line = (axis: Axis, t: number) => {
@@ -455,11 +493,187 @@ export function snapScale(box: Box, anchor: XY, k: number, scene: SnapScene, o: 
       offer(lo, true);
     }
   }
+  const caught = best as { k: number } | null;
   if (!best && o.gridMm && o.gridMm > 0) for (const axis of [0, 1] as const) line(axis, gridValue(corner[axis], o.gridMm));
 
   const hit = best as { k: number; inset: boolean } | null;
   if (!hit) return { k, ...NO_GUIDES };
   const at = (axis: Axis) => guides[axis].find((t) => arm[axis] !== 0 && Math.abs(anchor[axis] + arm[axis] * hit.k - t) <= EPS) ?? null;
   const placed = sized(hit.k);
-  return { k: hit.k, guideX: at(0), guideY: at(1), point: null, gaps: o.kinds.spacing ? ([0, 1] as const).flatMap((a) => equalGaps(placed, a, scene.boxes)) : [], inset: hit.inset };
+  return { k: hit.k, guideX: at(0), guideY: at(1), point: null, gaps: o.kinds.spacing ? ([0, 1] as const).flatMap((a) => equalGaps(placed, a, scene.boxes)) : [], inset: hit.inset, ...holding([caught?.k ?? null]) };
+}
+
+// ---- the 3D view
+
+export type XYZ = readonly [number, number, number];
+/** The box of a part, z up. */
+export interface PartBox {
+  min: XYZ;
+  max: XYZ;
+}
+export interface PartScene {
+  /** The parts that stay put. */
+  boxes: readonly PartBox[];
+  /** The plates, flat: their edges and middles count like those of a part, and a part stands on them. */
+  plates: readonly PartBox[];
+}
+export interface PartOptions {
+  kinds: SnapKinds;
+  gridMm: number | null;
+  /** What goes on the grid: a point of the moved parts, before the move. */
+  gridFrom: XYZ;
+  /** The directions being dragged. A part never moves in another one. */
+  axes: readonly [boolean, boolean, boolean];
+  /** How far a snap may pull in each direction, mm: a screen-pixel radius, so it differs with the turn of the view. */
+  toleranceMm: XYZ;
+  /** A clean gap beside a neighbour on the plate, mm. Null for none. */
+  gapMm: number | null;
+  /** Only this many parts, the nearest, are lined up with: far ones on a full plate would hold it everywhere. */
+  nearest: number;
+  off?: boolean;
+  held?: Held;
+}
+export interface PartSnap {
+  d: [number, number, number];
+  /** Where it lines up, per direction. */
+  guides: (number | null)[];
+  /** A corner or middle of an edge that lies on one of another part. */
+  point: XYZ | null;
+  /** Equal gaps, and clean gaps beside a neighbour. */
+  gaps: { axis: 0 | 1 | 2; from: number; to: number }[];
+  held?: Held;
+}
+
+const AXES = [0, 1, 2] as const;
+const movedBy = (b: PartBox, d: XYZ): PartBox => ({ min: [b.min[0] + d[0], b.min[1] + d[1], b.min[2] + d[2]], max: [b.max[0] + d[0], b.max[1] + d[1], b.max[2] + d[2]] });
+const linesOf = (b: PartBox, axis: number): XYZ => [b.min[axis]!, mid(b, axis), b.max[axis]!];
+
+/** How far two boxes are apart, squared. */
+export const boxGap2 = (a: PartBox, b: PartBox): number => AXES.reduce<number>((s, i) => s + Math.max(0, a.min[i] - b.max[i], b.min[i] - a.max[i]) ** 2, 0);
+
+/** The `n` boxes nearest to `box`, nearest first. */
+export function nearestBoxes<T extends PartBox>(boxes: readonly T[], box: PartBox, n: number): T[] {
+  return boxes.map((b) => ({ b, far: boxGap2(b, box) })).sort((p, q) => p.far - q.far).slice(0, n).map((x) => x.b);
+}
+
+/** Snap the move `raw` of `box` (one part, or several together). */
+export function snapPart(box: PartBox, raw: XYZ, scene: PartScene, o: PartOptions): PartSnap {
+  if (o.off) return { d: [...raw], guides: [null, null, null], point: null, gaps: [] };
+  const at = movedBy(box, raw), near = nearestBoxes(scene.boxes, at, o.nearest), plate = nearestBoxes(scene.plates, at, 1)[0];
+  const pullTo = (axis: 0 | 1 | 2, d: number, guide: number | null): Pull => ({ d, guide, gap: counted(Math.abs(d - raw[axis]), box.min[axis] + d, o.held, axis, o.toleranceMm[axis]) });
+
+  const pulls = AXES.map((axis): Pull | null => {
+    if (!o.axes[axis]) return null;
+    let best: Pull | null = null;
+    const offer = (d: number, guide: number | null) => { best = nearer(best, pullTo(axis, d, guide), o.toleranceMm[axis]); };
+    const own = linesOf(box, axis);
+    if (o.kinds.edges) {
+      for (const t of near) linesOf(t, axis).forEach((v, j) => own.forEach((w, i) => {
+        // Heights: on top of it, level with it or under it, never with the middle on an edge.
+        if (axis !== 2 || (i === 1) === (j === 1)) offer(v - w, v);
+      }));
+      if (plate) for (const v of new Set(linesOf(plate, axis))) for (const w of axis === 2 ? [own[0]] : own) offer(v - w, v);
+    }
+    if (o.kinds.spacing) {
+      for (const p of spacedPositions(rowSpans(at, axis, scene.boxes), own[2] - own[0])) offer(p - own[0], null);
+      if (o.gapMm !== null && axis !== 2) {
+        for (const t of near) {
+          if (!AXES.every((c) => c === axis || overlap(t, at, c))) continue;
+          for (const d of [t.max[axis] + o.gapMm - own[0], t.min[axis] - o.gapMm - own[2]]) {
+            const there = [...raw] as [number, number, number];
+            there[axis] = d;
+            const placed = movedBy(box, there);
+            if (!near.some((b) => AXES.every((c) => overlap(b, placed, c)))) offer(d, null);
+          }
+        }
+      }
+    }
+    return best;
+  });
+
+  // A corner on a corner has to fit in every direction, also in those that are not dragged.
+  let point: XYZ | null = null;
+  if (o.kinds.points) {
+    let least = Infinity;
+    for (const t of near) {
+      const fit = AXES.map((axis): Pull | null => {
+        let best: Pull | null = null;
+        for (const v of linesOf(t, axis)) for (const w of linesOf(box, axis)) {
+          if (o.axes[axis]) best = nearer(best, pullTo(axis, v - w, v), o.toleranceMm[axis]);
+          else if (Math.abs(v - w) <= SAME_GAP) best = { d: 0, gap: 0, guide: v };
+        }
+        return best;
+      });
+      if (!fit.every((p) => p !== null)) continue;
+      const far = fit.reduce((s, p) => s + p.gap, 0);
+      if (far >= least - EPS || fit.some((p, a) => o.axes[a] && pulls[a] && p.gap > pulls[a]!.gap + EPS)) continue;
+      least = far;
+      point = fit.map((p) => p.guide!) as unknown as XYZ;
+      fit.forEach((p, a) => { if (o.axes[a]) pulls[a] = p; });
+    }
+  }
+
+  const d = AXES.map((axis) => {
+    const p = pulls[axis];
+    if (p) return p.d;
+    if (!o.axes[axis] || !o.gridMm || !(o.gridMm > 0)) return raw[axis];
+    const g = gridValue(o.gridFrom[axis] + raw[axis], o.gridMm) - o.gridFrom[axis];
+    return Math.abs(g - raw[axis]) <= o.toleranceMm[axis] + EPS ? g : raw[axis];
+  }) as [number, number, number];
+
+  const placed = movedBy(box, d);
+  const gaps = !o.kinds.spacing ? [] : AXES.filter((a) => o.axes[a]).flatMap((axis) => {
+    let run = equalRun(placed, axis, scene.boxes);
+    if (!run.length && o.gapMm !== null && axis !== 2) {
+      const lo = placed.min[axis], hi = placed.max[axis];
+      run = rowSpans(placed, axis, near).flatMap((s): Span[] => (Math.abs(lo - s[1] - o.gapMm!) <= SAME_GAP ? [[s[1], lo]] : Math.abs(s[0] - hi - o.gapMm!) <= SAME_GAP ? [[hi, s[0]]] : []));
+    }
+    return run.map(([from, to]) => ({ axis, from, to }));
+  });
+  return { d, guides: pulls.map((p) => p?.guide ?? null), point, gaps, ...holding(pulls.map((p, a) => (p ? box.min[a]! + p.d : null))) };
+}
+
+export interface TurnOptions {
+  /** Even steps from where the turn began, degrees; null for none. */
+  stepDeg: number | null;
+  /** Turns that bring the part parallel to something, degrees; every quarter turn from there counts too. */
+  parallel: readonly number[];
+  /** How far a parallel turn may pull, degrees. Steps always hold: between two of them there is nothing to find. */
+  toleranceDeg: number;
+  off?: boolean;
+  held?: Held;
+}
+/** Snap a turn. `parallel` says which of the parallel turns it is, if one. */
+export function snapTurn(raw: number, o: TurnOptions): { deg: number; parallel: number | null; held?: Held } {
+  if (o.off) return { deg: raw, parallel: null };
+  let best: { deg: number; gap: number; parallel: number | null } | null = null;
+  const offer = (deg: number, parallel: number | null, most: number) => {
+    const gap = counted(Math.abs(deg - raw), deg, o.held, 0, o.toleranceDeg);
+    if (gap <= most + EPS && (!best || gap < best.gap - EPS)) best = { deg, gap, parallel };
+  };
+  o.parallel.forEach((a, i) => offer(a + gridValue(raw - a, 90), i, o.toleranceDeg));
+  if (o.stepDeg && o.stepDeg > 0) {
+    offer(gridValue(raw, o.stepDeg), null, Infinity);
+    const h = o.held?.[0];
+    if (h !== null && h !== undefined && Math.abs(gridValue(h, o.stepDeg) - h) <= SAME_GAP) offer(gridValue(h, o.stepDeg), null, o.stepDeg);
+  }
+  const hit = best as { deg: number; parallel: number | null } | null;
+  return hit ? { deg: hit.deg, parallel: hit.parallel, held: [hit.deg] } : { deg: raw, parallel: null };
+}
+
+/** Snap a size to one of `sizes` (the same size as a neighbour), else to the grid. `same` says which of them. */
+export function snapSize(raw: number, sizes: readonly number[], o: { gridMm: number | null; toleranceMm: number; off?: boolean; held?: Held }): { size: number; same: number | null; held?: Held } {
+  if (o.off) return { size: raw, same: null };
+  let best: { size: number; gap: number; same: number } | null = null;
+  sizes.forEach((size, same) => {
+    const gap = counted(Math.abs(size - raw), size, o.held, 0, o.toleranceMm);
+    if (size > 0 && gap <= o.toleranceMm + EPS && (!best || gap < best.gap - EPS)) best = { size, gap, same };
+  });
+  const hit = best as { size: number; same: number } | null;
+  if (hit) return { ...hit, held: [hit.size] };
+  if (o.gridMm && o.gridMm > 0) {
+    const size = Math.max(o.gridMm, gridValue(raw, o.gridMm));
+    if (Math.abs(size - raw) <= o.toleranceMm + EPS) return { size, same: null };
+  }
+  return { size: raw, same: null };
 }

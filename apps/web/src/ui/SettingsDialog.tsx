@@ -61,9 +61,9 @@ const GROUP_TEXT: Record<RibbonGroup, string> = {
   measure: 'Find out a distance or an angle.',
 };
 const SNAPS: { id: keyof Omit<SnapPrefs, 'insetMm'>; label: string; text: string }[] = [
-  { id: 'edges', label: 'Edges and middles', text: 'Lines a piece up with the edges and middles of other pieces, in the 2D view.' },
-  { id: 'points', label: 'Corners', text: 'Lets a piece land on the corners of other pieces, in the 2D view.' },
-  { id: 'spacing', label: 'Equal gaps', text: 'Keeps the same gap between three or more pieces, in the 2D view.' },
+  { id: 'edges', label: 'Edges and middles', text: 'Lines what you drag up with the edges and middles of what is around it. In 3D it can also stand on another part, turn parallel to it and grow to the same size.' },
+  { id: 'points', label: 'Corners', text: 'Lets a corner land on another corner, or on the middle of a line.' },
+  { id: 'spacing', label: 'Equal gaps', text: 'Keeps the same gap between three or more, and in 3D a clean gap beside a part.' },
   { id: 'inset', label: 'Stay inside the cookie', text: 'Stops a piece a little before the edge of the cookie, in the 2D view.' },
 ];
 
@@ -219,8 +219,8 @@ function useOptions(say: Say): Option[] {
       };
     }),
 
-    { id: 'grid', section: 'snapping', title: 'Snap to the grid', text: 'Moves and turns parts in even steps. The grid is saved with your design.', words: 'snapping steps', control: <Switch id="grid" on={settings.snapEnabled} set={(on) => setGrid({ snapEnabled: on })} /> },
-    { id: 'step', section: 'snapping', title: 'Grid step', text: 'How far a part jumps each time.', words: 'size', control: <NumberField label="Grid step" value={settings.snapMm} min={0.001} max={100} step={0.1} disabled={!settings.snapEnabled} testId="set-step" onCommit={(v) => setGrid({ snapMm: v })} /> },
+    { id: 'grid', section: 'snapping', title: 'Snap to the grid', text: 'Things land on the grid when there is nothing else to line up with, and parts turn in even steps. The grid is saved with your design.', words: 'snapping steps', control: <Switch id="grid" on={settings.snapEnabled} set={(on) => setGrid({ snapEnabled: on })} /> },
+    { id: 'step', section: 'snapping', title: 'Grid step', text: 'How far apart the lines of the grid are.', words: 'size', control: <NumberField label="Grid step" value={settings.snapMm} min={0.001} max={100} step={0.1} disabled={!settings.snapEnabled} testId="set-step" onCommit={(v) => setGrid({ snapMm: v })} /> },
     { id: 'angle', section: 'snapping', title: 'Turning step', text: 'How far a part turns each time.', words: 'rotate angle degrees', control: <NumberField label="Turning step" unit="deg" value={settings.rotationSnapDeg} min={0.1} max={180} disabled={!settings.snapEnabled} testId="set-angle" onCommit={(v) => setGrid({ rotationSnapDeg: v })} /> },
     ...SNAPS.map((s): Option => ({ id: `snap-${s.id}`, section: 'snapping', title: s.label, text: s.text, words: 'artwork', control: <Switch id={`snap-${s.id}`} on={snap[s.id]} set={(on) => setSnap({ [s.id]: on })} /> })),
     { id: 'margin', section: 'snapping', title: 'How far inside', text: 'The distance from the edge that “Stay inside the cookie” keeps.', words: 'margin outline', control: <NumberField label="How far inside" value={snap.insetMm} min={workspaceDefaults.snapInsetRangeMm[0]} max={workspaceDefaults.snapInsetRangeMm[1]} step={0.1} disabled={!snap.inset} testId="set-margin" onCommit={(v) => setSnap({ insetMm: v })} /> },
