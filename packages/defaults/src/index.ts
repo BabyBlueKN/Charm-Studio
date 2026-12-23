@@ -307,6 +307,16 @@ export const splitterDefaults = {
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
    */
   project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
+  /**
+   * The purge piece of a part that changes filament and is printed alone on its turn (CX-52). The
+   * prime towers of Bambu Studio measured in G-code took 10 mm³ of each filament after a change in three colours, 39 mm³ in two. `foot`: a wider start, so that it stands.
+   * Where it stands was checked by slicing; that the colours come out clean is NOT TESTED in print.
+   */
+  purge: {
+    volumeMm3: 45, sizes: { normal: 45, medium: 25, small: 12 }, deepMm: 15, slender: 8, roomMm: 4, beyondMm: 3, spreadLayers: 1, flatDeg: 35, shells: { top: 5, bottom: 3 }, foot: { layers: 3, wideMm: 3 }, gramsPerCm3: 1.24, carryShare: 0.3,
+    full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
+    carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
+  },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /**

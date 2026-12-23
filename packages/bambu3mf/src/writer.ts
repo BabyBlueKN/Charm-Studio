@@ -35,6 +35,16 @@ export interface ObjectInput {
   /** Per-object settings. */
   settings: Config;
   ranges: HeightRange[];
+  /** More parts of the same object, in its frame, each with settings of its own (a purge piece). */
+  extra?: PartInput[];
+}
+
+export interface PartInput {
+  name: string;
+  mesh: Mesh;
+  /** Filament number, 1-based. */
+  filament: number;
+  settings: Config;
 }
 
 export interface PlateInput {
@@ -45,6 +55,8 @@ export interface PlateInput {
   filamentMapMode?: string;
   /** Extruder (1-based) of each filament on this plate. */
   filamentMaps?: number[];
+  /** "by object": each object is printed whole before the next, in their order here. The project's setting when left out. */
+  printSequence?: 'by layer' | 'by object';
 }
 
 export interface ProjectInput {
@@ -100,7 +112,8 @@ export function appendTriangles(out: string[], mesh: Mesh) {
 
 function validate(p: ProjectInput): void {
   if (p.objects.length === 0) throw new Error('Nothing to export: the project has no printable objects.');
-  p.objects.forEach((o, i) => {
+  const parts = p.objects.flatMap((o) => [{ name: o.name, mesh: o.mesh, filament: o.filament, ranges: o.ranges }, ...(o.extra ?? []).map((e) => ({ ...e, ranges: [] }))]);
+  parts.forEach((o, i) => {
     if (o.mesh.positions.length % 3 || o.mesh.indices.length % 3 || o.mesh.indices.length === 0) throw new Error(`Object ${i + 1} ("${o.name}") has no valid mesh.`);
     const nv = o.mesh.positions.length / 3;
     for (let k = 0; k < o.mesh.indices.length; k++) if (!(o.mesh.indices[k]! >= 0 && o.mesh.indices[k]! < nv)) throw new Error(`Object ${i + 1} ("${o.name}") refers to a missing vertex.`);
@@ -135,14 +148,20 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
   const rels: string[] = [];
   const resources: string[] = [];
   const items: string[] = [];
+  // Further parts of an object get the numbers after all objects.
+  let next = 2 * p.objects.length + 1;
+  const extraIds = p.objects.map((o) => (o.extra ?? []).map(() => next++));
   p.objects.forEach((o, i) => {
     const meshId = 2 * i + 1;
     const objId = 2 * i + 2;
-    const path = `/3D/Objects/object_${meshId}.model`;
-    files[path.slice(1)] = strToU8(objectModel(meshId, o.mesh));
-    rels.push(` <Relationship Target="${path}" Id="rel-${i + 1}" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n`);
+    const components = [{ id: meshId, mesh: o.mesh }, ...(o.extra ?? []).map((e, k) => ({ id: extraIds[i]![k]!, mesh: e.mesh }))].map(({ id, mesh }, k) => {
+      const path = `/3D/Objects/object_${id}.model`;
+      files[path.slice(1)] = strToU8(objectModel(id, mesh));
+      rels.push(` <Relationship Target="${path}" Id="rel-${k ? id : i + 1}" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n`);
+      return `    <component p:path="${path}" objectid="${id}" p:UUID="${uuid(id << 16, 1)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n`;
+    });
     resources.push(
-      `  <object id="${objId}" p:UUID="${uuid(objId, 0)}" type="model">\n   <components>\n    <component p:path="${path}" objectid="${meshId}" p:UUID="${uuid(meshId << 16, 1)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n   </components>\n  </object>\n`,
+      `  <object id="${objId}" p:UUID="${uuid(objId, 0)}" type="model">\n   <components>\n${components.join('')}   </components>\n  </object>\n`,
     );
     const [x, y, z] = o.position;
     items.push(`  <item objectid="${objId}" p:UUID="${uuid(objId, 2)}" transform="1 0 0 0 1 0 0 0 1 ${num(x)} ${num(y)} ${num(z)}" printable="1"/>\n`);
@@ -172,11 +191,20 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     ms.push(kv('    ', 'name', o.name));
     ms.push(kv('    ', 'extruder', String(o.filament)));
     for (const [k, v] of Object.entries(o.settings)) ms.push(kv('    ', k, serialize(v)));
-    ms.push(`    <metadata face_count="${o.mesh.indices.length / 3}"/>\n`);
+    ms.push(`    <metadata face_count="${[o, ...(o.extra ?? [])].reduce((n, e) => n + e.mesh.indices.length / 3, 0)}"/>\n`);
     ms.push(`    <part id="${meshId}" subtype="normal_part">\n`);
     ms.push(kv('      ', 'name', o.name));
     ms.push(kv('      ', 'matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'));
-    ms.push(`    </part>\n  </object>\n`);
+    ms.push(`    </part>\n`);
+    (o.extra ?? []).forEach((e, k) => {
+      ms.push(`    <part id="${extraIds[i]![k]!}" subtype="normal_part">\n`);
+      ms.push(kv('      ', 'name', e.name));
+      ms.push(kv('      ', 'matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'));
+      ms.push(kv('      ', 'extruder', String(e.filament)));
+      for (const [key, v] of Object.entries(e.settings)) ms.push(kv('      ', key, serialize(v)));
+      ms.push(`    </part>\n`);
+    });
+    ms.push(`  </object>\n`);
   });
   p.plates.forEach((pl, k) => {
     ms.push('  <plate>\n');
@@ -185,6 +213,7 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     ms.push(kv('    ', 'locked', 'false'));
     if (pl.filamentMapMode) ms.push(kv('    ', 'filament_map_mode', pl.filamentMapMode));
     if (pl.filamentMaps) ms.push(kv('    ', 'filament_maps', pl.filamentMaps.join(' ')));
+    if (pl.printSequence) ms.push(kv('    ', 'print_sequence', pl.printSequence));
     for (const i of pl.objects) {
       ms.push('    <model_instance>\n');
       ms.push(kv('      ', 'object_id', String(2 * i + 2)));
