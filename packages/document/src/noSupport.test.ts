@@ -37,8 +37,8 @@ function axisAndMiddle(s: DocumentStore, id: NodeId): { axis: Vec3; middle: Vec3
 }
 
 describe('schema 25', () => {
-  it('is the current schema, and a schema 24 project opens unchanged', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(25);
+  it('has a migration, and a schema 24 project opens unchanged', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(25);
     expect(migrations[24]).toBeTypeOf('function');
     const s = new DocumentStore(createProject());
     const b = commands.addPrimitive(s, 'box', { params: { width: 31, depth: 12.5, height: 7 } });
@@ -48,7 +48,7 @@ describe('schema 25', () => {
     raw.schemaVersion = 24;
     raw.project.schemaVersion = 24;
     const back = parseProject(JSON.stringify(raw));
-    expect(back.schemaVersion).toBe(25);
+    expect(back.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(back.nodes).toEqual(s.project.nodes);
     expect(back.rootIds).toEqual(s.project.rootIds);
   });

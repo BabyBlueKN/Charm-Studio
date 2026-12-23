@@ -6,6 +6,7 @@ import { initOCCT } from './occt/init';
 import { measureSet, stampSpan, shapeTrial, sharedShapeSize } from './occt/sizing';
 import { Evaluator } from './occt/evaluator';
 import { isWasmFault } from './occt/fault';
+import { readStep } from './occt/step';
 import { cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
 import type { Region } from '@charm-studio/contours';
 import type { StampNode } from '@charm-studio/document';
@@ -79,6 +80,10 @@ const api = {
   /** The shape the cookie should follow so that the dough holds together (2D). */
   widenCookie(stamp: StampNode, clearanceMm: number): Region[] {
     return widenedCookieShape(stamp, clearanceMm);
+  },
+  /** A STEP file as parts for the document (in a worker of its own, see stepReader.ts). */
+  readStep(bytes: ArrayBuffer, fileName: string) {
+    return readStep(new Uint8Array(bytes), fileName);
   },
   reset(): void {
     evaluator.reset();

@@ -1975,9 +1975,10 @@ export async function saveParts(only?: string): Promise<void> {
 
 /**
  * Saves all parts as one Bambu Studio project. `filaments`: what to print with, and `to`: which of them each colour of `inksOfModel(most)` gets,
- * counted from 1. `painted`: with the colours on the surface, else every part in the one it has most of. Returns what to know about the file.
+ * counted from 1. `painted`: with the colours on the surface, else every part in the one it has most of. `purgeMm3`: painted parts are printed one
+ * after another, each with a purge piece that takes this much after a change. `alone`: each painted part gets a plate. Returns what to know about the file.
  */
-export async function saveProject(job: { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean }): Promise<string | null> {
+export async function saveProject(job: { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean }): Promise<string | null> {
   const s = get(), me = session;
   if (s.busy) return null;
   set({ busy: 'Making the project…', ...(s.rest.length ? {} : { problem: null }) });
@@ -1985,7 +1986,7 @@ export async function saveProject(job: { catalog: BambuCatalog; printerId: strin
     const r = await readyToSave();
     if (!r) return null;
     const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted)), { catalog, printerId, filaments } = job;
-    const f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts });
+    const f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts, ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
     if (me !== session) return null;
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
@@ -1995,6 +1996,7 @@ export async function saveProject(job: { catalog: BambuCatalog; printerId: strin
     return [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
       mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
+      ...(f.turns.pieces ? [`${f.turns.plates === 1 ? 'One plate prints its' : `${f.turns.plates} plates print their`} parts one after another, with ${f.turns.pieces === 1 ? 'a purge piece' : `${f.turns.pieces} purge pieces`} of about ${Math.max(1, Math.round((f.turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g in all to throw away.`] : []),
       ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colours, more than one AMS holds.`] : []),
     ].join(' ');
   } catch (e) {

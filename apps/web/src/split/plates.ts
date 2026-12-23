@@ -53,16 +53,26 @@ export function arrange(parts: readonly { id: string; size: Vec3 }[], plate: Pla
 
 /* ------------------------------------------------------------------ the printer */
 
-const KEY = 'charm-studio:splitter-printer';
-const kept = (): string | null => {
+const KEY = 'charm-studio:splitter-printer', ORDER = 'charm-studio:splitter-order';
+const kept = (key: string): string | null => {
   try {
-    return localStorage.getItem(KEY);
+    return localStorage.getItem(key);
   } catch {
     return null; // storage is off in this browser
   }
 };
 /** The printer the parts are for, by its name in the catalogue. A choice of this browser, not of a model. */
-export const useSplitPrinter = create<{ id: string | null }>(() => ({ id: kept() }));
+export const useSplitPrinter = create<{ id: string | null }>(() => ({ id: kept(KEY) }));
+/** Painted parts are printed all together, layer by layer, each on a plate of its own, or one after another with a purge piece of this size. A choice of this browser. */
+export type Order = 'layers' | 'plates' | keyof typeof splitterDefaults.purge.sizes;
+const isOrder = (v: string | null): v is Order => v === 'layers' || v === 'plates' || (!!v && v in splitterDefaults.purge.sizes);
+export const useOrder = create<{ order: Order }>(() => { const v = kept(ORDER); return { order: isOrder(v) ? v : 'layers' }; });
+export function chooseOrder(order: Order): void {
+  useOrder.setState({ order });
+  try {
+    localStorage.setItem(ORDER, order);
+  } catch { /* kept until the page is closed */ }
+}
 export function choosePrinter(id: string | null): void {
   useSplitPrinter.setState({ id });
   try {

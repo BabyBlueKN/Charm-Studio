@@ -1,7 +1,10 @@
 import { useOwned } from '../printing/ownedFilaments';
 import { useEffect, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
-import { openShapes } from '../state/actions';
+import { openExactShapes, openShapes } from '../state/actions';
+import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
+import { isStepFile } from '@charm-studio/io';
+import { openStep, type StepFile } from '@charm-studio/kernel/browser';
 import type { Preview, Reply } from '../state/shape.worker';
 
 export function OpenShapes() {
@@ -9,19 +12,39 @@ export function OpenShapes() {
   const worker = useRef<Worker | null>(null);
   const [preview, show] = useState<Preview>();
   const [unit, choose] = useState(1);
+  /** A STEP file: exact solids, read by the geometry kernel in a worker of their own. */
+  const exactJob = useRef<{ stop: () => void } | null>(null);
+  const [exact, showExact] = useState<{ name: string; file: StepFile }>();
   const stop = () => {
     worker.current?.terminate();
     worker.current = null;
+    exactJob.current?.stop();
+    exactJob.current = null;
     dialog.current?.close();
     show(undefined);
+    showExact(undefined);
   };
   useEffect(() => {
     function start(files: File[]) {
-      const models = files.filter(f => /\.(stl|obj|glb|3mf)$/i.test(f.name));
+      const models = files.filter(f => SHAPE_FILE.test(f.name));
       const file = models[0];
       if (!file || models.length > 1) return toast('Choose one model. For OBJ, select its MTL file with it.', 'warning');
-      const companions = files.filter(f => /\.(mtl|png|jpe?g|webp)$/i.test(f.name));
+      const companions = files.filter(f => COMPANION_FILE.test(f.name));
       stop();
+      if (isStepFile(file.name)) {
+        const job = openStep(file);
+        exactJob.current = job;
+        dialog.current?.showModal();
+        job.result.then(
+          (read) => { if (exactJob.current === job) showExact({ name: file.name, file: read }); },
+          (e: unknown) => {
+            if (exactJob.current !== job) return;
+            stop();
+            toast(e instanceof Error ? e.message : String(e), 'error', 8000);
+          },
+        );
+        return;
+      }
       let epoch = docStore.loadEpoch;
       const job = new Worker(new URL('../state/shape.worker.ts', import.meta.url), { type: 'module' });
       worker.current = job;
@@ -53,7 +76,7 @@ export function OpenShapes() {
     const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
     const drop = (e: DragEvent) => {
       const files = Array.from(e.dataTransfer?.files ?? []);
-      if (!files.some(f => /\.(stl|obj|glb|3mf)$/i.test(f.name))) return;
+      if (!files.some(f => SHAPE_FILE.test(f.name))) return;
       e.preventDefault();
       e.stopPropagation();
       start(files);
@@ -66,6 +89,7 @@ export function OpenShapes() {
       window.removeEventListener('dragover', over, true);
       window.removeEventListener('drop', drop, true);
       worker.current?.terminate();
+      exactJob.current?.stop();
     };
   }, []);
   function open(fix: boolean) {
@@ -74,7 +98,7 @@ export function OpenShapes() {
   }
   return <dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className="shape-open">
     <h2 id="shape-title">Open 3D shapes</h2>
-    {!preview ? <p role="status">Reading shapes…</p> : <>
+    {exact ? <ExactPreview {...exact.file} /> : !preview ? <p role="status">Reading shapes…</p> : <>
       <p>{preview.count} {preview.count === 1 ? 'part' : 'parts'} · Longest side {Number((preview.width*unit).toPrecision(6))} mm</p>
       {!preview.fixed && <>
         <p>This file has no units. We guessed {preview.unit === 1 ? 'millimetres' : preview.unit === 10 ? 'centimetres' : preview.unit === 1000 ? 'metres' : 'inches'}.</p>
@@ -88,7 +112,23 @@ export function OpenShapes() {
     </>}
     <footer><button className="btn" onClick={stop}>{preview?.followup ? 'Keep original' : 'Cancel'}</button>
       {!!preview?.repairs && !preview.followup && <button className="btn" onClick={() => open(false)}>Keep original</button>}
+      {exact && <button className="btn btn-primary" data-testid="open-shapes" onClick={() => { stop(); openExactShapes(exact.name, exact.file.parts); }}>Open</button>}
       {preview && <button className="btn btn-primary" data-testid="open-shapes" onClick={() => open(!!preview.repairs)}>{preview.followup ? 'Open repaired copy' : preview.repairs ? 'Open repaired' : 'Open'}</button>}
     </footer>
   </dialog>;
+}
+
+/** From about this many faces on, building and drawing the parts takes long enough to say so. */
+const MANY_FACES = 1000;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function ExactPreview({ parts, unit, sizeMm, faces, loose, faulty }: StepFile) {
+  return <>
+    <p>{count(parts.length, 'part', 'parts')} · Longest side {Number(Math.max(...sizeMm).toPrecision(6))} mm</p>
+    <p data-testid="step-unit">{unit === null ? 'This file does not say its units, so we took millimetres.' : unit === 'millimetres' ? 'The file is in millimetres.' : `The file is in ${unit}. We show its sizes in millimetres.`}</p>
+    <p>These are exact shapes: you can round, cut and join them like your own.</p>
+    {faces > MANY_FACES && <p>This file has a lot of detail. Showing it can take a minute; you can go on working.</p>}
+    {loose > 0 && <p>{count(loose, 'loose surface is', 'loose surfaces are')} left out. Only solid parts can be opened.</p>}
+    {faulty > 0 && <p>{count(faulty, 'part has', 'parts have')} small faults. Rounding, cutting or joining may not work there.</p>}
+  </>;
 }

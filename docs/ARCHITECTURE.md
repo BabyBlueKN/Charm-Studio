@@ -64,6 +64,8 @@ Dependency direction (enforced by package.json deps and, since Phase 10, by `npm
                           ^
                      apps/web (may import everything)
 
+**Opened STEP files** (W-26b). `packages/kernel/src/stepReader.ts` starts a second geometry worker for one file, so the open design keeps working, Cancel really stops, and a file that breaks the reader or fills its memory touches nothing else. `occt/step.ts` reads the solids with `STEPControl_Reader`, which turns every unit into millimetres. This OpenCascade build has no `STEPCAFControl_Reader`, so `packages/io/src/step.ts` takes names and the unit from the text; a name is matched to its solid through the entity it was made from. Each solid is stored in its node as OpenCascade's own binary B-rep (`BinTools`), deflated, in base64, with its origin in the middle of its base: a part of 1,174 faces takes 146 kB, against 4.7 MB of STEP. Parts have one scale factor, not three, because the build cannot stretch a B-rep in one direction. `occt/bounds.ts` finds exact bounds by asking OpenCascade only for faces that can reach past the corners of a shape; for every face it took 28 s on that part.
+
 **Opened 3D models** (`apps/web/src/split`). A model from a file is not part of a project and changes no project schema. One worker holds one model: the file read by `packages/io`, its parts as meshes, the cutting library. The page keeps only what it draws (`PartsView` in `render`) and a recipe: height, quarter turns, and the cuts as planes with the middle, area and reach of each chosen place. The original file and the recipe are kept in their own browser database (`ModelLibrary`); opening a model again makes its cuts again. Closing a model ends its worker, which frees the memory and drops late answers. While the cut is moved, `outlines` finds its places in well under 0.2 s; the cut finds them again exactly, and asks again when the two differ.
 
 `render` never imports `kernel` internals; it consumes plain mesh buffers. `kernel` never imports React or Three.js.
@@ -85,6 +87,7 @@ A **Project** holds a scene tree of **Nodes**, project settings, and (later) pri
       SketchNode    { kind:'sketch', sketch, operation: extrude{depthMm, draftDeg, symmetric} | revolve{angleDeg} }   // Phase 8
       LoftNode      { kind:'loft', sections:[{sketch, zMm}], ruled }
       SweepNode     { kind:'sweep', profile, path }
+      ImportedNode  { kind:'imported', shape, scale, source:{fileName, unit} }   // schema 26, exact solid from a STEP file
       every node: features?: Feature[]   // fillet, chamfer, shell, linearPattern, circularPattern; each can be suppressed
 
     Transform { position: Vec3 (mm), rotation: Vec3 (deg, XYZ intrinsic), scale: Vec3 }

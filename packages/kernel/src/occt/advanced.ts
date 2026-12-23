@@ -28,6 +28,7 @@ import {
 } from 'replicad';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { FILLET_OVERHANG, type Feature, type LoftNode, type SketchNode, type SweepNode, type EdgeSelector } from '@charm-studio/document';
+import { tightBox } from './bounds';
 import { isWasmFault } from './fault';
 import { reverseLoop, sketchProfile, type Loop, type Segment, type SketchData, type SketchRegion, type Vec2 } from '@charm-studio/sketch';
 
@@ -292,10 +293,8 @@ export function buildSweep(n: SweepNode): Shape3D {
 /* ------------------------------------------------------------------ features */
 
 function boundsZ(shape: Shape3D): { min: V3; max: V3 } {
-  const bb = shape.boundingBox;
-  const [min, max] = bb.bounds as [V3, V3];
-  bb.delete();
-  return { min, max };
+  const { min, max } = tightBox(shape.wrapped);
+  return { min: [...min], max: [...max] };
 }
 
 function edgeFilter(shape: Shape3D, sel: Exclude<EdgeSelector, 'overhang'>) {
