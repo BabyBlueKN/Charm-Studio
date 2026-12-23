@@ -77,7 +77,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const check = useMemo(() => (cat ? checkProject(project, results, cat) : null), [project, results, cat]);
 
   const parts = project.rootIds.map((id) => project.nodes[id]!).filter((n) => n.visible && n.role === 'solid');
-  const hidden = project.rootIds.filter((id) => !project.nodes[id]!.visible).length;
+  // Helper shapes of an opened file are hidden and saved with their part all the same.
+  const hidden = project.rootIds.filter((id) => !project.nodes[id]!.visible && !(fileInUse(project) && project.nodes[id]!.filePrint?.helper)).length;
   const failed = current ? parts.filter((n) => results.get(n.id)?.error) : [];
   // The same conditions as the all-tools page.
   const ready = shapesOnly ? current && !failed.length && parts.length > 0 && parts.length === rep.parts : rep.ready;

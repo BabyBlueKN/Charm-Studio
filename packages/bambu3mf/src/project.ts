@@ -5,7 +5,7 @@
  */
 import { genericFilamentFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import type { FilamentSlot, Project } from '@charm-studio/document';
-import type { PrintPlan } from '@charm-studio/printopt';
+import type { FilePlatePlan, PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
@@ -34,6 +34,13 @@ export interface PartMesh {
   indices: ArrayLike<number>;
   /** The filament each triangle is painted with (1 is the project's first), 0 for the part's own. */
   paint?: ArrayLike<number>;
+  /** For a part of an opened file: the middle of its object, document coordinates. The points are measured from there. */
+  origin?: readonly [number, number, number];
+  /** As in `Mesh` of the writer. */
+  marks?: ReadonlyMap<string, ReadonlyMap<number, string>>;
+  mirrored?: boolean;
+  /** Filaments that `marks` paint with. */
+  within?: readonly number[];
 }
 
 export interface BambuExportInput {
@@ -89,6 +96,7 @@ export function bambuPlateOrigin(index: number, count: number, widthMm: number, 
   return [col * widthMm * 1.2, row === 0 ? 0 : -row * depthMm * 1.2];
 }
 
+const HELPER_KINDS = { modifier: 'modifier_part', negative: 'negative_part', blocker: 'support_blocker', enforcer: 'support_enforcer' } as const;
 const BED_TEMP_KEYS = ['cool_plate_temp', 'eng_plate_temp', 'hot_plate_temp', 'textured_plate_temp', 'supertack_plate_temp'];
 
 function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: VendorPresetData | null, machinePreset: string, slot: FilamentSlot, issues: ExportIssue[]): { input: FilamentInput; use: Omit<FilamentUse, 'slot'> } | null {
@@ -138,11 +146,23 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
   };
 }
 
+/** What an opened file says about a plate, as Bambu Studio writes it. */
+function aboutPlate(p: FilePlatePlan): Record<string, string> {
+  return {
+    ...(p.bed && { bed_type: p.bed }),
+    ...(p.vase && { spiral_mode: 'true' }),
+    ...(p.first && { first_layer_print_sequence: p.first.join(' ') }),
+    ...(p.later && { other_layers_print_sequence: p.later.map((l) => [l.from, l.to, ...l.order].join(' ')).join(' '), other_layers_print_sequence_nums: String(p.later.length) }),
+  };
+}
+
 /** The filaments some objects print with, painted ones too. */
 function filamentsOf(objects: readonly ObjectInput[], joined: ReadonlySet<ObjectInput>): number[] {
   const out = new Set<number>();
   // Parts joined from a file are printed as they are; a purge piece brings no filament of its own.
-  for (const o of objects.flatMap((x): Pick<ObjectInput, 'mesh' | 'filament' | 'ranges'>[] => (joined.has(x) ? [x, ...x.extra!.map((e) => ({ ...e, ranges: [] }))] : [x]))) {
+  // Of the helper shapes, only one that changes the filament inside it counts.
+  for (const o of objects.flatMap((x): Pick<ObjectInput, 'mesh' | 'filament' | 'ranges'>[] => (joined.has(x) ? [x, ...x.extra!.filter((e) => !e.kind || (e.kind === 'modifier_part' && e.filament > 0)).map((e) => ({ ...e, ranges: [] }))] : [x]))) {
+    for (const n of (o.mesh as PartMesh).within ?? []) out.add(n);
     for (const r of o.ranges) if (r.settings.extruder !== undefined && r.settings.extruder !== '0') out.add(Number(r.settings.extruder));
     let own = !o.mesh.paint;
     for (let t = 0; t < (o.mesh.paint?.length ?? 0); t++) {
@@ -190,7 +210,9 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const inTurn = inp.inTurn ?? (file?.inTurn.length ? new Set(file.inTurn) : undefined);
   const noTower = file !== undefined && plan.globalSettings.enable_prime_tower === '0';
   const partOf = new Map((file?.partOf ?? []).filter(([id, main]) => inp.meshes.has(id) && inp.meshes.has(main) && inp.plateOf.get(id) === inp.plateOf.get(main)));
-  const joined = new Set<ObjectInput>();
+  const joined = new Set<ObjectInput>(), copyOf = new Map(file?.copyOf), firsts = new Map<string, number>();
+  /** Filaments that begin at a height, by plate. */
+  const later = (k: number) => (file?.plates[k]?.events ?? []).flatMap((e) => (e.kind === 'filament' ? [e.filament] : []));
   const filamentOf = (id: string): number => {
     const own = project.nodes[id]!.filamentId, i = own ? project.printing.filaments.findIndex((f) => f.id === own) : -1;
     return i >= 0 ? i + 1 : 1;
@@ -210,17 +232,22 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       continue;
     }
     const members = project.rootIds.filter((m) => partOf.get(m) === id);
+    const helpers = mesh.origin ? (file?.helpers ?? []).filter((h) => h.main === id && inp.meshes.has(`${id}/${h.id}`)) : [];
+    const copy = firsts.get(copyOf.get(id) ?? '');
+    const [ox, oy, oz] = mesh.origin ?? [0, 0, 0];
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const { positions } of [mesh, ...members.map((m) => inp.meshes.get(m)!)]) for (let i = 0; i < positions.length / 3; i++) {
-      const x = positions[3 * i]!, y = positions[3 * i + 1]!, z = positions[3 * i + 2]!;
+      const x = positions[3 * i]! + ox, y = positions[3 * i + 1]! + oy, z = positions[3 * i + 2]! + oz;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
       if (y > y1) y1 = y;
       if (z < z0) z0 = z;
     }
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    // An object of an opened file keeps its own frame, so what belongs to places on it still fits.
+    const [cx, cy, cz] = mesh.origin ?? [(x0 + x1) / 2, (y0 + y1) / 2, z0];
     const moved = (positions: ArrayLike<number>) => {
+      if (mesh.origin) return positions;
       const out = new Float64Array(positions.length);
       for (let i = 0; i < positions.length; i += 3) {
         out[i] = positions[i]! - cx;
@@ -230,6 +257,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       return out;
     };
     const local = moved(mesh.positions);
+    const asWritten = (m: PartMesh, positions: ArrayLike<number>) => ({ positions, indices: m.indices, ...(m.paint && { paint: m.paint }), ...(m.marks && { marks: m.marks }), ...(m.within && { within: m.within }), ...(m.mirrored && { mirrored: true }) });
     const [px, py] = toPrinter(geometry, k, cx, cy);
     const [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
     const po = planById.get(id);
@@ -237,36 +265,42 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ...(inp.extra?.get(id) ?? []).map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } })),
       ...members.map((m): PartInput => {
         const own = inp.meshes.get(m)!;
-        return { name: project.nodes[m]!.name, mesh: { positions: moved(own.positions), indices: own.indices, ...(own.paint && { paint: own.paint }) }, filament: filamentOf(m), settings: planById.get(m)?.partSettings ?? {} };
+        return { name: project.nodes[m]!.name, mesh: asWritten(own, moved(own.positions)), filament: filamentOf(m), settings: planById.get(m)?.partSettings ?? {} };
       }),
+      ...helpers.map((h): PartInput => ({ name: project.nodes[h.id]!.name, mesh: asWritten(inp.meshes.get(`${id}/${h.id}`)!, inp.meshes.get(`${id}/${h.id}`)!.positions), filament: h.filament, settings: h.settings, kind: HELPER_KINDS[h.kind] })),
     ];
     if (!po) issues.push({ severity: 'warning', message: `"${node.name}" has no print plan; it uses the project's process settings.` });
     objects.push({
       name: node.name,
-      mesh: { positions: local, indices: mesh.indices, ...(mesh.paint && { paint: mesh.paint }) },
-      position: [px + gx, py + gy, 0],
+      mesh: asWritten(mesh, local),
+      position: [px + gx, py + gy, mesh.origin ? cz : 0],
       filament: filamentOf(id),
       settings: po ? po.settings : {},
       ranges: po ? po.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, settings: r.settings })) : [],
       ...(po?.partSettings && { partSettings: po.partSettings }),
       ...(extra.length && { extra }),
+      ...(copy !== undefined && { copyOf: copy }),
+      ...(mesh.origin && file?.layers[id] && { layers: file.layers[id] }),
+      ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),
     });
-    if (members.length) joined.add(objects.at(-1)!);
+    if (copy === undefined) firsts.set(id, objects.length - 1);
+    if (members.length || helpers.length) joined.add(objects.at(-1)!);
     objectPlate.push(k);
-    footprints.push({ x0: px - (x1 - x0) / 2, y0: py - (y1 - y0) / 2, x1: px + (x1 - x0) / 2, y1: py + (y1 - y0) / 2 });
+    const [mx, my] = mesh.origin ? toPrinter(geometry, k, (x0 + x1) / 2, (y0 + y1) / 2) : [px, py];
+    footprints.push({ x0: mx - (x1 - x0) / 2, y0: my - (y1 - y0) / 2, x1: mx + (x1 - x0) / 2, y1: my + (y1 - y0) / 2 });
     for (const m of [mesh, ...members.map((x) => inp.meshes.get(x)!)]) triangles += m.indices.length / 3;
   }
   // A plate with more than one filament gets a prime tower, and Bambu Studio then refuses to slice
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
-    if (inTurn?.has(k) || filamentsOf(on, joined).length < 2) continue;
+    if (inTurn?.has(k) || new Set([...filamentsOf(on, joined), ...later(k)]).size < 2) continue;
     if (file) {
       // The file may have been sliced like this, so it is saved, and the user is told what to expect. Only heights count: a range may also just have more walls.
       if (noTower) continue;
       const heights = (o: (typeof on)[number]) => {
         const base = Number(o.settings.layer_height ?? plan.structuralLayerMm);
-        return JSON.stringify([base, o.ranges.filter((r) => r.settings.layer_height !== undefined && Number(r.settings.layer_height) !== base).map((r) => [r.minZ, r.maxZ, Number(r.settings.layer_height)])]);
+        return JSON.stringify([o.layers ?? '', base, o.ranges.filter((r) => r.settings.layer_height !== undefined && Number(r.settings.layer_height) !== base).map((r) => [r.minZ, r.maxZ, Number(r.settings.layer_height)])]);
       };
       const other = on.find((o) => heights(o) !== heights(on[0]!));
       if (other) issues.push({ severity: 'warning', message: `${project.printing.plates[k]!.name} uses more than one filament, and "${on[0]!.name}" and "${other.name}" have different layer heights. Bambu Studio may refuse to slice that while it prints a prime tower. Put them on plates of their own if it does.` });
@@ -289,8 +323,9 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const plates: PlateInput[] = project.printing.plates.map((pl, k) => ({
     name: pl.name,
     objects: objectPlate.flatMap((p, i) => (p === k ? [i] : [])),
-    filamentMapMode: autoMap ? 'Auto For Flush' : 'Manual',
-    filamentMaps: fil.map((f) => f.extruder),
+    filamentMapMode: file?.plates[k]?.mapMode ?? (autoMap ? 'Auto For Flush' : 'Manual'),
+    filamentMaps: file?.plates[k]?.maps ?? fil.map((f) => f.extruder),
+    ...(file?.plates[k] && { more: aboutPlate(file.plates[k]) }),
     ...(inTurn && { printSequence: inTurn.has(k) ? 'by object' as const : 'by layer' as const }),
   }));
 
@@ -301,19 +336,32 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     process: processPreset,
     processName: plan.process.name,
     // From an opened file come all its settings; one that is as the profile has it is not a change.
-    processOverrides: file ? Object.fromEntries(Object.entries(plan.globalSettings).filter(([k, v]) => !sameSetting(v, processPreset[k]))) : plan.globalSettings,
+    processOverrides: file ? Object.fromEntries(Object.entries(plan.globalSettings).filter(([k, v]) => !sameSetting(v, processPreset[k]) && String(v) !== `${String(processPreset[k])}%`)) : plan.globalSettings,
     filaments: fil,
     bedType: printer.bedType,
     bambuVersion: BAMBU_STUDIO_VERSION,
   });
   // Code of a file's own, which the user turned on. Listed as a change, so Bambu Studio says so too.
   const changed = projectSettings.different_settings_to_system as string[];
+  if (file?.standard.length) changed[0] = changed[0]!.split(';').filter((k) => !file.standard.includes(k)).join(';');
+  if (file?.flush) {
+    projectSettings.flush_volumes_matrix = file.flush.matrix;
+    if (file.flush.multiplier) projectSettings.flush_multiplier = file.flush.multiplier;
+  }
   for (const [k, v] of Object.entries(file?.code ?? {})) {
     projectSettings[k] = v;
     const at = changed.length - 1;
     changed[at] = [...changed[at]!.split(';').filter(Boolean), k].sort().join(';');
   }
   for (const [k, v] of Object.entries(inp.machineState ?? {})) projectSettings[k] = typeof v === 'string' ? v : [...v];
+  plates.forEach((p, k) => {
+    // The pause is the printer's own, never text of the file.
+    const pause = String(projectSettings.machine_pause_gcode || 'M400 U1');
+    const events = file?.plates[k]?.events?.map((e) => (e.kind === 'pause' ? { z: e.z, type: 1 as const, filament: 1, colour: '', extra: '', code: pause }
+      : e.kind === 'filament' ? { z: e.z, type: 2 as const, filament: e.filament, colour: slots[e.filament - 1]!.hex, extra: '', code: 'tool_change' }
+        : { z: e.z, type: 4 as const, filament: 1, colour: '', extra: e.code, code: e.code }));
+    if (events?.length) p.events = events;
+  });
   // Prime tower position on every plate (Bambu Studio adds one where a plate uses several filaments).
   const str = (k: string) => String(projectSettings[k] ?? '');
   const list = (k: string) => { const v = projectSettings[k]; return Array.isArray(v) ? v : v ? String(v).split(',') : []; };
@@ -324,10 +372,11 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const towerX: string[] = [], towerY: string[] = [];
   for (let k = 0; k < plates.length; k++) {
     const pf = footprints.filter((_, i) => objectPlate[i] === k);
-    const multi = !noTower && !inTurn?.has(k) && filamentsOf(objects.filter((_, i) => objectPlate[i] === k), joined).length > 1;
+    const multi = !noTower && !inTurn?.has(k) && new Set([...filamentsOf(objects.filter((_, i) => objectPlate[i] === k), joined), ...later(k)]).size > 1;
     const def: [number, number] = bed ? [bed.x0 + (fx ?? 0.644) * (bed.x1 - bed.x0), bed.y0 + (fy ?? 0.977) * (bed.y1 - bed.y0)] : [15, 220];
-    let pos: [number, number] | null = def;
-    if (bed) {
+    const own = file?.plates[k]?.tower;
+    let pos: [number, number] | null = own ? [...own] : def;
+    if (bed && !own) {
       // Bambu sizes the tower from the purge volumes and the tallest part; reserve a conservative square.
       const size = { w: Math.max(towerW, TOWER_RESERVE_MM), d: Math.max(towerW, TOWER_RESERVE_MM) };
       pos = placePrimeTower({ bed, excluded: excludedRects(list('bed_exclude_area')), parts: pf, size, margin: (brim >= 0 ? brim : TOWER_AUTO_BRIM_MM) + TOWER_CLEARANCE_MM, preferred: def });

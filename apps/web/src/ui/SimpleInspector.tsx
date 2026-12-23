@@ -29,6 +29,7 @@ import type { NodeResult } from '@charm-studio/kernel/browser';
 import { ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
+import { HelperNote } from './HelperNote';
 import { SaveShapeButton } from './MyShapes';
 import { PartHead } from './PartHead';
 import { partPicture } from './PartPicture';
@@ -115,7 +116,7 @@ function Several({ ids }: { ids: readonly NodeId[] }) {
 
 /* ---------------------------------------------------------------- the top of every part */
 
-const Head = ({ n, locked }: { n: SceneNode; locked: boolean }) => <PartHead n={n} locked={locked} />;
+const Head = ({ n, locked }: { n: SceneNode; locked: boolean }) => <><PartHead n={n} locked={locked} /><HelperNote node={n} /></>;
 
 function Locked({ n }: { n: SceneNode }) {
   return (

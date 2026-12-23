@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 6;
+export const CLEANUP = 8;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -85,6 +85,15 @@ export const footsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 /** Cleanup 6 (2026-12-22, CX-43): an inlay narrows to a rounded plug behind it (`PlugSizes`), where there is room. One kept before has its slanted edge. */
 export const plugsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 6;
 /**
+ * Cleanup 8 (2026-12-22): a part that finds no room for a connector as large as its face, or in the middle of it, gets a square peg, or
+ * two when it is long, where the rest does lie behind it: a sole, which has the leg behind its heel and nothing behind its claws, or a
+ * curved strip under a tail. If then only a splinter of it holds it in the rest, it gives that up (`freedFrom`). One kept before has
+ * no connector there. The app also has an inlay looked over from it for skin that is not its own (`InlaySizes.mostAstray`), and cuts
+ * one that cannot come out the way it faces along a way that it can (`cutInlayAlong`). (7 is not used here: it is the number of a cut
+ * along drawn dots in the app.)
+ */
+export const placedIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 8;
+/**
  * Why an object has no connector: it is too small, there is no room behind it, it is held from all around or something is in its way,
  * none was asked for, or the connectors did not pass the checks and were left out (`unsafe`).
  */
@@ -100,6 +109,8 @@ export interface Connector {
   share: number;
   /** What points down when the object stands on it. */
   down: Vec3;
+  /** Of pegs put where the rest has room (cleanup 8), not in the middle of the face: how many. The object does not print standing on them. */
+  placed?: number;
 }
 export interface CleanPart extends ObjectPart {
   /** The rest was made whole under it; for the rest itself: somewhere. */
@@ -503,7 +514,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     const least = w.map(Math.abs).indexOf(Math.min(...w.map(Math.abs))), e = [0, 1, 2].map((k) => Number(k === least)) as Vec3, cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const n = cross(w, e), l = Math.hypot(...n), u = n.map((v) => v / l) as Vec3, v = cross(w, u), on = (i: number, a: Vec3): number => p[3 * i]! * a[0] + p[3 * i + 1]! * a[1] + p[3 * i + 2]! * a[2];
     // The face it lies against the rest with, seen along the way out.
-    const outlines: [number, number][][] = [];
+    const outlines: [number, number][][] = [], heights: number[][] = [];
     let low = Infinity, high = -Infinity, top = -Infinity;
     for (let i = 0; i < p.length / 3; i++) top = Math.max(top, on(i, w));
     mesh.source.forEach((from, t) => {
@@ -514,7 +525,9 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
         low = Math.min(low, on(i, w));
         high = Math.max(high, on(i, w));
       }
-      if (area) outlines.push(area > 0 ? q : q.reverse());
+      if (!area) return;
+      outlines.push(area > 0 ? q : q.reverse());
+      heights.push(area > 0 ? c.map((i) => on(i, w)) : c.map((i) => on(i, w)).reverse());
     });
     if (!outlines.length) return { connector: null, why: 'small', supportMm3: null };
     // A seat is a plane, and the connector starts on it: at the height it was made at, not at that height as the corners of the face
@@ -527,7 +540,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     const block = (c: CrossSection, from: number, to: number): Manifold => own(own(own(c.extrude(to - from)).translate([0, 0, from])).transform(back));
     // The largest connector that has the rest all around it. Where the skin falls away just outside the face, as beside a lip that was
     // left standing, one as wide as the face would come out through it: then a narrower one is tried.
-    let fitted: { shape: NonNullable<ReturnType<typeof sectionOf>>; depth: number } | null = null, why: NoConnector = 'small';
+    let fitted: { shape: NonNullable<ReturnType<typeof sectionOf>>; depth: number; posts?: Post[] } | null = null, why: NoConnector = 'small';
     for (const inset of sizes.insetsMm) {
       const within = inset ? keep(room.offset(-inset, 'Round')) : room;
       if (within.isEmpty() || within.area() < 1) break;
@@ -551,19 +564,42 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       fitted = { shape, depth };
       break;
     }
+    // A plate such as a sole has the rest behind it under a part of its face only, and the face of a long curved strip rises and falls by
+    // more than a connector is long: nothing as large as the face, or in the middle of it, finds room. Then square pegs go where the
+    // rest is, each from where the face lies there (cleanup 8).
+    if (!fitted && why === 'no-room' && !o.seat && (sizes.kind === 'auto' || sizes.kind === 'peg') && placedIn(sizes.cleanup)) {
+      const deg = turnOf(room), wall = sizes.behindMm, deepOf = (width: number): number => Math.min(width, sizes.mostDeepMm) + end, inBase = read(base), tree = new TriTree(inBase.positions, inBase.indices);
+      const behind = ([a, b]: [number, number], h: number, far: number): number => {
+        let near = far, leaves = true;
+        tree.ray([0, 1, 2].map((k) => a * u[k]! + b * v[k]! + h * w[k]!), w.map((q) => -q), (_, s, side) => { if (s < near) [near, leaves] = [s, side > 0]; }, far);
+        return leaves ? near : 0;
+      };
+      for (const { widthMm, places } of placesFor(outlines, heights, deg, sizes.widthsMm, deepOf, wall, behind)) {
+        const depth = deepOf(widthMm), posts = places.map(({ at, low, high }): Post => ({ section: keep(keep(keep(engine.CrossSection.square([widthMm, widthMm], true)).rotate(deg)).translate(at)), low, high }));
+        // Looked over from place to place until here: now the whole of each hole, with its wall.
+        if (!posts.every((q) => { const b = block(keep(q.section.offset(wall, 'Round')), q.low - depth - wall, q.low); return own(b.subtract(base)).volume() <= Math.max(0.05, 2e-3 * b.volume()); })) continue;
+        fitted = { shape: { kind: 'peg', section: posts.length > 1 ? keep(posts[0]!.section.add(posts[1]!.section)) : posts[0]!.section, widthMm }, depth, posts };
+        break;
+      }
+    }
     if (!fitted) return { connector: null, why, supportMm3: null };
-    const { kind, section } = fitted.shape, depth = fitted.depth, plug = keep(section.offset(-sizes.gapMm, 'Round'));
+    const { kind, section } = fitted.shape, { depth, posts } = fitted, plug = keep(section.offset(-sizes.gapMm, 'Round'));
     if (plug.isEmpty() || plug.area() < 0.5) return { connector: null, why: 'small', supportMm3: null };
     // What of the rest lies in front of the face, such as a lip, stays where it is.
     const lowest = (m: Manifold): number => { const { vertProperties: q, numProp } = m.getMesh(); let d = Infinity; for (let i = 0; i < q.length; i += numProp) d = Math.min(d, q[i]! * w[0] + q[i + 1]! * w[1] + q[i + 2]! * w[2]); return d; };
-    const front = own(base.intersect(block(section, low - 0.5, high))).decompose().map(own).filter((m) => m.volume() > 0.01 && lowest(m) > low - 0.4), without = (b: Manifold): Manifold => front.reduce((m, f) => own(m.subtract(f)), b);
-    const floor = low - depth, straight = without(block(section, floor, high));
+    const inFront = (c: CrossSection, from: number, to: number): Manifold[] => own(base.intersect(block(c, from - 0.5, to))).decompose().map(own).filter((m) => m.volume() > 0.01 && lowest(m) > from - 0.4), less = (b: Manifold, some: readonly Manifold[]): Manifold => some.reduce((m, f) => own(m.subtract(f)), b);
+    const front = posts ? [] : inFront(section, low, high), without = (b: Manifold): Manifold => less(b, front);
+    // Each placed peg goes from where the face lies there, not from the lowest place of the whole face.
+    const stand = posts?.map((q) => { const f = inFront(q.section, q.low, q.high); return { hole: less(block(q.section, q.low - depth, q.high), f), peg: less(block(keep(q.section.offset(-sizes.gapMm, 'Round')), q.low - depth + end, q.high), f) }; });
+    const floor = low - depth, straight = stand ? own(engine.Manifold.union(stand.map((q) => q.hole))) : without(block(section, floor, high));
     // Between the connector and the ledge at the edge of the face both parts are slanted, so that the object rests on nothing but its
     // connector and overhangs by no more than the ledge. On the ledge the two touch; further in the rest stands back by the gap. The
     // slant ends at the ledge: reaching the edge itself, its room would meet the skin there in a wall without thickness.
     const most = depth - end - 0.1, ring = keep(keep(face.offset(-sizes.ledgeMm, 'Round')).subtract(plug));
     let far = Math.min(most, sizes.ledgeMm + sizes.gapMm);
-    if (kind !== 'plug') {
+    // A placed peg has no slant: it stands off the middle of a face too large to rest on it.
+    if (posts) far = 0;
+    else if (kind !== 'plug') {
       // As far as the face reaches beyond the connector.
       let [no, yes] = [far, most];
       if (keep(keep(face.offset(-yes, 'Round')).subtract(plug)).isEmpty()) while (yes - no > 0.1) [no, yes] = keep(keep(face.offset(-(no + yes) / 2, 'Round')).subtract(plug)).isEmpty() ? [no, (no + yes) / 2] : [(no + yes) / 2, yes];
@@ -573,7 +609,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     // a closed solid: over a thin place, or where it would only touch the object along a line, it is made shorter, and at last left out.
     // Under a seat the rest was made again from its saved form (`remade`), so its floor lies where rounding put it: a hair above or
     // below the underside of the object. The connector is cut from the rest: a thin plate across that hair joins it to the object.
-    const cutOut = own(base.intersect(without(block(plug, floor + end, high)))), peg = o.seat ? own(cutOut.add(block(plug, high - SEAT_JOIN_MM, high + SEAT_JOIN_MM))) : cutOut, span = top - low + depth;
+    const cutOut = own(base.intersect(stand ? own(engine.Manifold.union(stand.map((q) => q.peg))) : without(block(plug, floor + end, high)))), peg = o.seat ? own(cutOut.add(block(plug, high - SEAT_JOIN_MM, high + SEAT_JOIN_MM))) : cutOut, span = top - low + depth;
     // Only what was a closed solid as it was cut can be asked to stay one.
     const strict = sealed(stitched(mesh));
     let fit: { hole: Manifold; made: Manifold; after: Manifold | null } | null = null;
@@ -627,7 +663,8 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       if (sound) fit = { hole, made, after };
       else if (!reach) return { connector: null, why: 'unsafe', supportMm3: null };
     }
-    const { hole, made } = fit;
+    const { hole } = fit;
+    let { made } = fit;
     if (!newer) {
       // As it was before cleanup 3: pulled straight out, step by step, it may meet nothing of the rest; the holes are taken out of
       // the rest together, at the end.
@@ -651,7 +688,12 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       if (rooms.some((r) => own(r.intersect(hole)).volume() > 0)) return { connector: null, why: 'no-room', supportMm3: null };
       // It has to go in: pulled straight out, it may meet nothing of the rest anywhere on the way. An object on a flat seat sits in
       // walls and can leave no other way: all the way out. Any other, as before: twice as far as it and its connector are long.
-      if (heldIn(engine, made, after, [u, v, w], o.seat ? null : 2 * span)) return { connector: null, why: 'held', supportMm3: null };
+      if (heldIn(engine, made, after, [u, v, w], o.seat ? null : 2 * span)) {
+        // On placed pegs, and held by a splinter only, as along an edge beside an earlier cut: that much the object gives up.
+        const free = posts ? freedFrom(engine, own, made, after, [u, v, w], 2 * span, (m) => read(m, o.tag), (m) => !strict || sealed(stitched(read(tidy(m), o.tag)))) : null;
+        if (!free) return { connector: null, why: 'held', supportMm3: null };
+        made = free;
+      }
       stays = true;
     } finally {
       // Only one rest is kept at a time: of a large model each is large.
@@ -663,8 +705,9 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     }
     rooms.push(hole);
     o.now = made;
-    const down = w.map((q) => -q) as Vec3;
-    return { connector: { kind, areaMm2: plug.area(), depthMm: depth - end, holeMm: depth, share: plug.area() / face.area(), down }, why: null, supportMm3: wayOf(read(made, o.tag), down, sizes).supportMm3 };
+    const down = w.map((q) => -q) as Vec3, connector: Connector = { kind, areaMm2: plug.area(), depthMm: depth - end, holeMm: depth, share: plug.area() / face.area(), down, ...(posts && { placed: posts.length }) };
+    // It is not made to stand on a placed peg, so what it would need standing on one says nothing.
+    return { connector, why: null, supportMm3: posts ? null : wayOf(read(made, o.tag), down, sizes).supportMm3 };
   });
   if (!newer && rooms.length) holed = own(base.subtract(own(engine.Manifold.union(rooms))));
   if (holed !== base) {
@@ -703,7 +746,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       mesh, chosen: p.chosen, volumeMm3: changed ? volume(mesh) : p.volumeMm3, connectors: list,
       filled: i === rest ? objects.some((o) => o.filled) : mine.some((k) => objects[k]!.filled),
       why: p.chosen && !list.length ? (leave.has(i) ? 'unsafe' : (joined[mine[0]!]?.why ?? 'small')) : null,
-      supportMm3: down ? (list.length === 1 ? joined[mine.find((k) => joined[k]!.connector)!]!.supportMm3 : wayOf(mesh, down, sizes).supportMm3) : null, down,
+      supportMm3: down && !list.some((c) => c.placed) ? (list.length === 1 ? joined[mine.find((k) => joined[k]!.connector)!]!.supportMm3 : wayOf(mesh, down, sizes).supportMm3) : null, down,
       seat: i === rest ? objects.some((o) => o.seat) : mine.some((k) => objects[k]!.seat),
     };
   });
@@ -827,9 +870,10 @@ const WAY_AT_ONCE = 256;
  * as far as the object is pulled, and the object may not lie in what that fills, but for a film where the two touch
  * (`WAY_FILM_MM`). That is all the object could ever meet, since the two do not lie in each other to start with. Only faces over what the object covers, seen along the way out, are looked at:
  * the rest is never cut up for this, however large it is. `reach`: how far the object is pulled, mm; null: all the way, until it
- * has passed everything of the rest.
+ * has passed everything of the rest. `take`: gets the space behind all that is in the way, one lot after another; the search goes on as
+ * long as it says so.
  */
-export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, w]: readonly [Vec3, Vec3, Vec3], reach: number | null): boolean {
+export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, w]: readonly [Vec3, Vec3, Vec3], reach: number | null, take?: (space: Manifold) => boolean): boolean {
   const a = object.getMesh(), b = rest.getMesh();
   if (!a.triVerts.length || !b.triVerts.length) return false;
   // Both in the frame of the way out: along `u`, `v` and `w` for every point.
@@ -883,6 +927,7 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
     blocks.push({ corners, back });
   }
   // The first that are in the way end it; what was made for each lot is freed before the next.
+  let held = false, more = !!take;
   for (let i = 0; i < blocks.length; i += WAY_AT_ONCE) {
     const hit = withSolids((own) => {
       const drawn = (corners: Vec3[], by: number): Manifold | null => {
@@ -907,11 +952,33 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
       const mine = lot.filter((f) => own(f.block.intersect(lies)).volume() > 0).flatMap((f) => { const front = drawn(f.corners, WAY_FRONT_MM); return front ? [{ ...f, front }] : []; });
       if (!mine.length) return false;
       const there = own(own(engine.Manifold.union(mine.map((f) => f.front))).intersect(rest));
-      return !!behind(mine.filter((f) => own(f.front.intersect(there)).volume() > 0.25 * f.front.volume()).map((f) => f.block));
+      const real = mine.filter((f) => own(f.front.intersect(there)).volume() > 0.25 * f.front.volume()).map((f) => f.block);
+      if (!behind(real)) return false;
+      if (take) more = take(own(engine.Manifold.union(real)));
+      return true;
     });
-    if (hit) return true;
+    if (hit && !more) return true;
+    held ||= hit;
   }
-  return false;
+  return held;
+}
+
+/** An object may give up at most this share of itself, and this much of its skin, mm2, to come out of the rest: a splinter, not a part of it. */
+const FREED_SHARE = 0.005, FREED_SKIN_MM2 = 1;
+/**
+ * An object that is held in the rest (`heldIn`) without what holds it: the splinters of it that lie behind something of the rest on the
+ * way out. Null when that is more than a little of it, when it is held still, or when it would no longer be one sound solid.
+ */
+function freedFrom(engine: Engine, own: Own, object: Manifold, rest: Manifold, frame: readonly [Vec3, Vec3, Vec3], reach: number, readIt: (m: Manifold) => Local, sound: (m: Manifold) => boolean): Manifold | null {
+  const least = (1 - FREED_SHARE) * object.volume();
+  let less = object;
+  // Once it has lost too much there is no need to look for the rest of what holds it.
+  if (!heldIn(engine, object, rest, frame, reach, (space) => { less = own(less.subtract(space)); return less.volume() >= least; })) return object;
+  if (less.volume() < least) return null;
+  // The crumbs that come loose with them go too. One with a hollow inside, which counts as a piece of its own, is left alone.
+  const pieces = less.decompose().map(own).sort((a, b) => b.volume() - a.volume()), free = pieces[0];
+  if (!free || pieces.some((q) => q.volume() < -HOLLOW_MM3) || !(free.volume() >= least) || skinMoved(readIt(object), readIt(free)).lostMm2 > FREED_SKIN_MM2) return null;
+  return sound(free) && !heldIn(engine, free, rest, frame, reach) ? free : null;
 }
 
 /**
@@ -1162,19 +1229,7 @@ function slantOf(engine: Engine, own: Own, { positions: p, indices: x, source }:
 function sectionOf(engine: Engine, keep: (c: CrossSection) => CrossSection, room: CrossSection, kind: Exclude<ConnectorKind, 'auto' | 'none'>, { widthsMm }: CleanSizes, auto: boolean): { kind: Exclude<ConnectorKind, 'auto' | 'none'>; section: CrossSection; widthMm: number } | null {
   const plug = { kind: 'plug' as const, section: room, widthMm: 0 };
   if (kind === 'plug') return plug;
-  // Its long axis, from how its outline is spread.
-  const points = room.toPolygons().flat();
-  let mx = 0, my = 0, xx = 0, xy = 0, yy = 0;
-  for (const [a, b] of points) {
-    mx += a / points.length;
-    my += b / points.length;
-  }
-  for (const [a, b] of points) {
-    xx += (a - mx) * (a - mx);
-    xy += (a - mx) * (b - my);
-    yy += (b - my) * (b - my);
-  }
-  const deg = (Math.atan2(2 * xy, xx - yy) / 2) * (180 / Math.PI), turned = keep(room.rotate(-deg)), { min, max } = turned.bounds(), long = max[0]! - min[0]!, wide = max[1]! - min[1]!;
+  const deg = turnOf(room), turned = keep(room.rotate(-deg)), { min, max } = turned.bounds(), long = max[0]! - min[0]!, wide = max[1]! - min[1]!;
   const rect = (w: number, h: number, cx: number, cy: number): CrossSection => keep(keep(engine.CrossSection.square([w, h], true)).translate([cx, cy]));
   if (kind === 'bars') {
     if (auto && long < LONG * wide) return plug;
@@ -1199,6 +1254,96 @@ function sectionOf(engine: Engine, keep: (c: CrossSection) => CrossSection, room
     if (keep(square.subtract(turned)).area() < 1e-3 * width * width) return { kind, section: keep(square.rotate(deg)), widthMm: width };
   }
   return auto ? plug : null;
+}
+
+/** How far the long axis of a shape is turned from x, degrees: from how its outline is spread. */
+function turnOf(room: CrossSection): number {
+  const points = room.toPolygons().flat();
+  let mx = 0, my = 0, xx = 0, xy = 0, yy = 0;
+  for (const [a, b] of points) {
+    mx += a / points.length;
+    my += b / points.length;
+  }
+  for (const [a, b] of points) {
+    xx += (a - mx) * (a - mx);
+    xy += (a - mx) * (b - my);
+    yy += (b - my) * (b - my);
+  }
+  return (Math.atan2(2 * xy, xx - yy) / 2) * (180 / Math.PI);
+}
+
+/** A square peg placed where the rest has room: its section seen along the way out, and the lowest and the highest place of the face over it. */
+interface Post { section: CrossSection; low: number; high: number }
+/** A face is looked at from places this far apart, mm, and from at most so many along a side. */
+const PLACE_MM = 0.5, PLACE_MOST = 400;
+/** Where a ray into the rest starts, under the face, mm: clear of the face itself. */
+const UNDER_MM = 0.01;
+/** Two pegs stand at least this many times their width apart, and this much room to spare all round is enough for each, mm. */
+const APART = 2, SPARE_MM = 1;
+/**
+ * Where a face has room behind it for square pegs, the best first: for each width, two of them where the face is long (`LONG`), else one.
+ * `outlines`, `heights`: the triangles of the face seen along the way out, and how high their corners lie. `deg`: the pegs are turned so.
+ * `deepOf`: how deep the hole of a peg of some width is. `behind`: how far the rest goes on below a place, straight back, up to a limit.
+ *
+ * A peg has room where the face covers it with a wall all around, rises and falls there by no more than half its width, and has the
+ * rest under it down to the floor of the hole and a wall more. One stands as far from the edge of all such places as it can: in the
+ * middle of a leg over a sole. Two stand in the first and in the last third of them, each in the middle of what is `SPARE_MM` clear of
+ * that edge there: far apart they hold better than each at its very best place, which would be next to the other.
+ */
+function placesFor(outlines: readonly [number, number][][], heights: readonly number[][], deg: number, widthsMm: readonly number[], deepOf: (width: number) => number, wallMm: number, behind: (at: [number, number], h: number, far: number) => number): { widthMm: number; places: { at: [number, number]; low: number; high: number }[] }[] {
+  const turn = (deg * Math.PI) / 180, [c, s] = [Math.cos(turn), Math.sin(turn)], turned = outlines.map((q) => q.map(([a, b]): [number, number] => [c * a + s * b, c * b - s * a]));
+  const min = [Infinity, Infinity], max = [-Infinity, -Infinity];
+  for (const q of turned) for (const at of q) for (let k = 0; k < 2; k++) [min[k], max[k]] = [Math.min(min[k]!, at[k]!), Math.max(max[k]!, at[k]!)];
+  const long = max[0]! - min[0]!, wide = max[1]! - min[1]!, step = Math.max(PLACE_MM, long / PLACE_MOST, wide / PLACE_MOST), nx = Math.floor(long / step) + 1, ny = Math.floor(wide / step) + 1;
+  // How high the face lies at each place of a grid: the lowest, where it lies over itself.
+  const high = new Float64Array(nx * ny).fill(Infinity);
+  turned.forEach((q, t) => {
+    const [[ax, ay], [bx, by], [ex, ey]] = q as [[number, number], [number, number], [number, number]], [ha, hb, he] = heights[t] as [number, number, number], d = (bx - ax) * (ey - ay) - (ex - ax) * (by - ay);
+    if (!d) return;
+    const first = (k: number): number => Math.max(0, Math.ceil((Math.min(q[0]![k]!, q[1]![k]!, q[2]![k]!) - min[k]!) / step)), last = (k: number, n: number): number => Math.min(n - 1, Math.floor((Math.max(q[0]![k]!, q[1]![k]!, q[2]![k]!) - min[k]!) / step));
+    for (let j = first(1); j <= last(1, ny); j++) for (let i = first(0); i <= last(0, nx); i++) {
+      const x = min[0]! + i * step, y = min[1]! + j * step, g = ((x - ax) * (ey - ay) - (ex - ax) * (y - ay)) / d, h = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / d;
+      if (g >= -1e-9 && h >= -1e-9 && g + h <= 1 + 1e-9) high[j * nx + i] = Math.min(high[j * nx + i]!, ha + g * (hb - ha) + h * (he - ha));
+    }
+  });
+  const place = (n: number): [number, number] => { const x = min[0]! + (n % nx) * step, y = min[1]! + Math.floor(n / nx) * step; return [c * x - s * y, s * x + c * y]; };
+  // How low the rest goes on under each place, as far as it matters.
+  const far = Math.max(...widthsMm.map((w) => deepOf(w) + wallMm + w / 2)) + 1, under = Float64Array.from(high, (h, n) => (h < Infinity ? h - UNDER_MM - behind(place(n), h - UNDER_MM, far) : Infinity));
+  const out: { widthMm: number; places: { at: [number, number]; low: number; high: number }[] }[] = [], ones: typeof out = [];
+  for (const widthMm of widthsMm) {
+    const r = Math.ceil((widthMm / 2 + wallMm) / step - 1e-9), deep = deepOf(widthMm) + wallMm, room = new Float64Array(nx * ny);
+    // What a peg covers with its wall around it, round at the corners, from its middle. As fine as the grid: the hole itself is looked over later.
+    const cover: [number, number][] = [], beyond = (i: number): number => Math.max(0, Math.abs(i) * step - widthMm / 2);
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(beyond(i), beyond(j)) < wallMm) cover.push([i, j]);
+    const span = (n: number): [number, number] | null => {
+      const x = n % nx, y = Math.floor(n / nx);
+      if (x < r || y < r || x + r >= nx || y + r >= ny) return null;
+      let low = Infinity, top = -Infinity, floor = -Infinity;
+      for (const [i, j] of cover) {
+        const k = (y + j) * nx + x + i;
+        if (high[k] === Infinity) return null;
+        [low, top, floor] = [Math.min(low, high[k]!), Math.max(top, high[k]!), Math.max(floor, under[k]!)];
+      }
+      return top - low <= widthMm / 2 && floor <= low - deep ? [low, top] : null;
+    };
+    // How far each place with room lies from the nearest without: over the grid forth and back.
+    for (let n = 0; n < room.length; n++) room[n] = span(n) ? Infinity : 0;
+    const reach = (n: number, i: number, j: number, by: number): void => { const x = (n % nx) + i, y = Math.floor(n / nx) + j; room[n] = Math.min(room[n]!, (x < 0 || y < 0 || x >= nx || y >= ny ? 0 : room[y * nx + x]!) + by); };
+    for (let n = 0; n < room.length; n++) for (const [i, j, by] of [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2]] as const) reach(n, i, j, by);
+    for (let n = room.length - 1; n >= 0; n--) for (const [i, j, by] of [[1, 0, 1], [0, 1, 1], [1, 1, Math.SQRT2], [-1, 1, Math.SQRT2]] as const) reach(n, i, j, by);
+    const all = [...room.keys()].filter((n) => room[n]! > 0);
+    if (!all.length) continue;
+    // Of places as far inside as each other, the one nearest to the middle of them.
+    const best = (list: readonly number[], enough = Infinity): { at: [number, number]; low: number; high: number } => {
+      const most = Math.min(enough / step, list.reduce((m, n) => Math.max(m, room[n]!), 0)), top = list.filter((n) => room[n]! > most - 0.5), mx = top.reduce((a, n) => a + (n % nx), 0) / top.length, my = top.reduce((a, n) => a + Math.floor(n / nx), 0) / top.length;
+      const n = top.reduce((a, b) => (Math.hypot((b % nx) - mx, Math.floor(b / nx) - my) < Math.hypot((a % nx) - mx, Math.floor(a / nx) - my) ? b : a)), [low, high_] = span(n)!;
+      return { at: place(n), low, high: high_ };
+    };
+    ones.push({ widthMm, places: [best(all)] });
+    const [from, to] = all.reduce(([a, b], n) => [Math.min(a, n % nx), Math.max(b, n % nx)], [nx, 0]), third = (to - from) / 3;
+    if (long >= LONG * wide && third * step >= APART * widthMm) out.push({ widthMm, places: [best(all.filter((n) => n % nx <= from + third), SPARE_MM), best(all.filter((n) => n % nx >= to - third), SPARE_MM)] });
+  }
+  return [...out, ...ones];
 }
 
 /** The middle of a shape across, where a piece of it along x lies. */

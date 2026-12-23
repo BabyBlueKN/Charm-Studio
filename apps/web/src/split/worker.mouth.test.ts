@@ -1,0 +1,75 @@
+/**
+ * An open mouth under an upper lip, and a strip under a curved tail, split off by the model worker's own code, run here. With cleanup 8
+ * both get what holds them. A split kept before is made again exactly as it was: what it gave then (claude/one-colour-body at d773af4b,
+ * with main in it) is told by a number made of every point and triangle of its parts.
+ */
+import { createHash } from 'node:crypto';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { loadEngine, packChoice, type Engine, type Vec3 } from '@charm-studio/mesh';
+import { inMouth, modelOf, mouthHead, pickOn, type Whole } from '../../../../packages/mesh/test/mouth';
+import { CLEANUP, cleanAsk, type ObjectStep } from './recipe';
+import type { ModelWorkerApi, ObjectCutData } from './worker';
+
+let api!: ModelWorkerApi;
+vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+await import('./worker');
+
+let engine: Engine;
+const models = new Map<string, { m: Whole; object: string; bytes: ArrayBuffer }>();
+function add(name: string, m: Whole, on: (c: Vec3) => boolean): void {
+  const lines: string[] = [];
+  for (let i = 0; i < m.positions.length; i += 3) lines.push(`v ${m.positions[i]} ${m.positions[i + 1]} ${m.positions[i + 2]}`);
+  for (let i = 0; i < m.indices.length; i += 3) lines.push(`f ${m.indices[i]! + 1} ${m.indices[i + 1]! + 1} ${m.indices[i + 2]! + 1}`);
+  models.set(name, { m, object: packChoice(m, pickOn(m, on)), bytes: new TextEncoder().encode(lines.join('\n')).buffer as ArrayBuffer });
+}
+beforeAll(async () => {
+  engine = await loadEngine();
+  const M = engine.Manifold;
+  // The head on a body: only what is small on its model is cut as an inlay.
+  const body = M.cube([90, 60, 90]).translate([-45, 0, -89]).refineToLength(6);
+  add('mouth', modelOf(mouthHead(engine).add(body)), inMouth);
+  // A tail 14 thick, bent round a middle 60 above it, that hangs down between its ends.
+  add('strip', modelOf(M.revolve(engine.CrossSection.circle(7, 48).translate([60, 0]), 128, 80).rotate([0, 0, -40]).rotate([0, 90, 0]).refineToLength(1.5)), (c) => Math.hypot(c[1], c[2]) > 60 + 7 * Math.cos(Math.PI / 4));
+  add('eye', modelOf(M.sphere(30, 96).refineToLength(1)), (c) => c[1] < 0 && Math.hypot(c[0], c[2]) < 7);
+}, 120_000);
+
+/** Split off as the app does it for a step kept with this cleanup. */
+async function split(name: string, cleanup: number): Promise<{ data: ObjectCutData; told: string }> {
+  const { object, bytes } = models.get(name)!, step: ObjectStep = { part: '0', object, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup };
+  await api.open(`${name}.obj`, bytes.slice(0));
+  api.settle(1, 0);
+  await api.check();
+  const data = await api.cutOut('0', object, null, undefined, cleanAsk(step), false), h = createHash('sha256');
+  for (const p of data.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max, p.chosen, p.clean])).update(Buffer.from(p.picture.positions.slice().buffer));
+  const { connectors, why } = data.parts.find((p) => p.chosen)!.clean!;
+  return { data, told: `${data.parts.length} parts, ${connectors.map((c) => `${c.placed ?? ''}${c.kind}`).join() || why}, ${h.digest('hex').slice(0, 16)}` };
+}
+
+it('makes a split kept with an older cleanup again exactly as it was', async () => {
+  const told: Record<string, string> = {};
+  for (const name of models.keys()) for (const cleanup of [4, 6]) told[`${name} ${cleanup}`] = (await split(name, cleanup)).told;
+  expect(told).toEqual({
+    'mouth 4': '2 parts, held, 4c676b4ef70a96f0', 'mouth 6': '2 parts, held, 4c676b4ef70a96f0',
+    'strip 4': '2 parts, no-room, 83e3c75b3b0b3d31', 'strip 6': '2 parts, no-room, 83e3c75b3b0b3d31',
+    'eye 4': '2 parts, seat, 464da74bea48fb07', 'eye 6': '2 parts, seat, 33c33a33b86db5fd',
+  });
+}, 300_000);
+
+it('gives a new one what holds it: the mouth a seat, the strip two pegs, and the eye what it had', async () => {
+  expect(CLEANUP).toBe(8);
+  const mouth = await split('mouth', 8), off = mouth.data.parts.find((p) => p.chosen)!;
+  expect(mouth.told).toMatch(/^2 parts, seat, /);
+  // It stands on its flat back, and comes out forward and down. The check before printing finds nothing in its way.
+  expect(off.clean!.connectors[0]!.areaMm2).toBeGreaterThan(200);
+  expect(off.out![1]).toBeLessThan(-0.9);
+  expect(off.out![2]).toBeLessThan(-0.1);
+  const faults = await api.checkParts(mouth.data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false);
+  expect(faults!.filter((f) => f.kind !== 'thin')).toEqual([]);
+
+  const strip = await split('strip', 8);
+  expect(strip.told).toMatch(/^2 parts, 2peg, /);
+  expect((await api.checkParts(strip.data.parts.map((p) => ({ key: p.key, ways: p.chosen ? [p.out!] : [] })), false))!.filter((f) => f.kind !== 'thin')).toEqual([]);
+  // What comes out the way it faces is the same with both.
+  expect((await split('eye', 8)).told).toBe((await split('eye', 6)).told);
+}, 300_000);

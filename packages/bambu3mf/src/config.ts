@@ -4,6 +4,7 @@
  * that say which presets were used and what was changed. Merging rules follow what Bambu Studio
  * 02.09 itself writes for the same presets (checked key by key with tools/bambu/check-export.ts).
  */
+import { plateInFile } from '@charm-studio/catalog';
 import type { Config, ConfigValue } from './writer';
 
 export type Preset = Record<string, ConfigValue>;
@@ -99,7 +100,7 @@ export function projectConfig(p: ProjectConfigInput): Config {
   cfg.filament_colour = p.filaments.map((f) => f.colour);
   cfg.filament_self_index = p.filaments.flatMap((f, i) => filamentValues(f, 'filament_extruder_variant').map(() => String(i + 1)));
   cfg.filament_map = p.filaments.map((f) => String(f.extruder));
-  cfg.curr_bed_type = p.bedType;
+  cfg.curr_bed_type = plateInFile(p.bedType);
   // Which settings differ from the system presets: process, each filament, printer.
   cfg.inherits_group = Array.from({ length: n + 2 }, () => '');
   cfg.different_settings_to_system = [Object.keys(p.processOverrides).sort().join(';'), ...p.filaments.map((f) => Object.keys(f.overrides).sort().join(';')), ''];

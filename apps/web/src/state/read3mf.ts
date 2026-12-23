@@ -1,7 +1,8 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import { Matrix4 } from 'three';
 import type { TriMesh } from '@charm-studio/mesh';
-import { isSlicerSettingsFile, MODEL_LIMITS, readSlicerSettings, SLICER_LIMITS, type SlicerObject } from '@charm-studio/io';
+import { isSlicerSettingsFile, MODEL_LIMITS, PAINT_LIMITS, paintStates, readSlicerSettings, SLICER_LIMITS, type SlicerObject } from '@charm-studio/io';
+import { MOST_MARKS, type MarkKind, type Marks } from './marks';
 
 /** Where a shape was in the file, for the print settings that belong to it. */
 export interface ShapeOrigin {
@@ -18,14 +19,25 @@ export interface ShapeOrigin {
   slot: number;
   /** Filament each triangle is painted with, 0 for the part's own. Left out when nothing is painted. */
   slots?: Uint8Array;
+  /** What the slicer painted on the triangles, as the file writes it. Colours: only triangles that are painted in more than one. */
+  marks?: Partial<Record<MarkKind, Marks>>;
+  /** How the file turns and resizes the object, so copies that look the same can be told from others. */
+  turn: string;
+  /** The same as numbers: where the three axes of the object go. */
+  matrix: readonly number[];
+  /** The file mirrors this part, so the three points of each triangle are in the other order here. */
+  mirrored?: true;
+  /** A repair changed triangles that were painted in pieces, so that painting is gone. */
+  marksLost?: true;
 }
-export interface Shape extends TriMesh { name: string; rgb?: Uint8Array; from?: ShapeOrigin }
+/** `origin`: where the points are measured from, mm. Points far from 0 lose digits, and equal corners stop being equal for a slicer. */
+export interface Shape extends TriMesh { name: string; rgb?: Uint8Array; from?: ShapeOrigin; origin?: readonly [number, number, number] }
 /** Painting that is about printing, not colour. */
 export type PaintedFor = 'support' | 'seam' | 'fuzzy';
 /** A helper shape changes or blocks other parts in the slicer. It is not something to print. */
 export const isHelper = (s: Shape): boolean => !!s.from && s.from.kind !== 'normal_part';
 type Attr = Record<string, string>;
-interface Resource { rgb: number[]; slots: number[]; defaults: Attr; name: string; children: Attr[]; positions: number[]; indices: number[] }
+interface Resource { rgb: number[]; slots: number[]; marks: Partial<Record<MarkKind, Marks>>; defaults: Attr; name: string; children: Attr[]; positions: number[]; indices: number[] }
 const units = new Map(Object.entries({ micron: .001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 }));
 const root = '3d/3dmodel.model';
 
@@ -44,6 +56,8 @@ function rgb(hex?: string): number | undefined {
 function paintSlot(mark: string) {
   return mark === '4' ? 1 : mark === '8' ? 2 : /^[0-9a-d]c$/i.test(mark) ? parseInt(mark[0]!,16)+3 : 0;
 }
+
+const MARKS: readonly [attribute: string, kind: MarkKind][] = [['paint_color', 'colour'], ['paint_supports', 'support'], ['paint_seam', 'seam'], ['paint_fuzzy_skin', 'fuzzy']];
 
 /** Model settings supply the spool of a part, or else of its object, for triangles without paint. */
 function slotOf(objects: ReadonlyMap<string, SlicerObject>, object: string, part: string): number {
@@ -76,7 +90,21 @@ export function read3mf(bytes: Uint8Array) {
   const colours = slicer?.project.get('filament_colour');
   if (Array.isArray(colours)) spools = colours;
   const painted = new Set<PaintedFor>();
-  let finePaint = false, surface = false;
+  let finePaint = false, surface = false, written = 0;
+  /** Kinds of painting with places that cannot be read. */
+  const damaged = new Set<MarkKind>();
+  const known = new Map<string, number[] | null>();
+  /** What the pieces of a painted triangle have, the largest first; null when that cannot be read. */
+  const statesOf = (kind: MarkKind, mark: string): number[] | null => {
+    if ((written += mark.length) > PAINT_LIMITS.all) return null;
+    const key = `${MOST_MARKS[kind]}${mark}`;
+    let s = known.get(key);
+    if (s === undefined) {
+      s = paintStates(mark, MOST_MARKS[kind]);
+      if (mark.length < 100 && known.size < 100000) known.set(key, s);
+    }
+    return s;
+  };
   const models = new Map<string, { scale: number; objects: Map<string, Resource>; items: Attr[] }>();
   for (const [path, data] of Object.entries(files)) {
     if (!path.toLowerCase().endsWith('.model')) continue;
@@ -121,7 +149,7 @@ export function read3mf(bytes: Uint8Array) {
       else if (tag === 'item' && building) items.push(a);
       else if (tag === 'object') {
         if (!a.id || objects.has(a.id)) throw Error('Missing or repeated 3MF object number.');
-        object = { defaults: a, rgb: [], slots: [], name: a.name?.replaceAll('&amp;', '&') || '', positions: [], indices: [], children: [] };
+        object = { defaults: a, rgb: [], slots: [], marks: {}, name: a.name?.replaceAll('&amp;', '&') || '', positions: [], indices: [], children: [] };
         objects.set(a.id, object);
       } else if (tag === 'component') object?.children.push(a);
       else if (tag === 'vertex') object?.positions.push(Number(a.x)*scale, Number(a.y)*scale, Number(a.z)*scale);
@@ -143,15 +171,29 @@ export function read3mf(bytes: Uint8Array) {
         if (pid && colour === undefined) ignored = true;
         if (colour !== undefined) surface = true;
         if (a.paint_color && a.paint_color !== '0') {
-          const slot = paintSlot(a.paint_color), spool = rgb(spools[slot-1]);
-          if (spool === undefined) ignored = true;
-          if (!slot) finePaint = true;
+          let slot = paintSlot(a.paint_color);
+          if (!slot) {
+            // Painted in pieces: shown in the colour that most of it has.
+            const states = statesOf('colour', a.paint_color);
+            if (!states) damaged.add('colour');
+            else if (states.length > 1) finePaint = true;
+            slot = states?.[0] ?? 0;
+          }
+          const spool = rgb(spools[slot-1]);
+          if (slot && spool === undefined) ignored = true;
           colour = spool ?? colour;
           object.slots[t] = slot;
         }
-        if (a.paint_supports) painted.add('support');
-        if (a.paint_seam) painted.add('seam');
-        if (a.paint_fuzzy_skin) painted.add('fuzzy');
+        for (const [attribute, kind] of MARKS) {
+          const mark = a[attribute];
+          if (!mark || mark === '0') continue;
+          const states = statesOf(kind, mark);
+          if (!states) { damaged.add(kind); continue; }
+          if (kind === 'colour') { if (states.length < 2) continue; }
+          else if (states[0] === 0 && states.length === 1) continue;
+          else painted.add(kind);
+          (object.marks[kind] ??= new Map()).set(t, mark.toUpperCase());
+        }
         if (colour !== undefined) object.rgb[t] = colour;
       }
     }
@@ -163,13 +205,13 @@ export function read3mf(bytes: Uint8Array) {
   let ownColours = false;
   const slotsUsed = new Set<number>();
   let triangles = 0, vertices = 0, visits = 0;
-  function visit(a: Attr, path: string, parent: Matrix4, depth: number, from: Pick<ShapeOrigin, 'item' | 'object' | 'copy' | 'printable'>) {
+  function visit(a: Attr, path: string, parent: Matrix4, depth: number, from: Pick<ShapeOrigin, 'item' | 'object' | 'copy' | 'printable' | 'turn' | 'matrix'>, origin: readonly [number, number, number]) {
     if (++visits > 100000 || depth > 64) throw Error('Too many nested 3MF parts.');
     const transform = parent.clone().multiply(matrix(a.transform, models.get(path)!.scale));
     const target = a.path ? new URL(a.path, 'https://package.invalid/' + path).pathname.slice(1).toLowerCase() : path;
     const obj = models.get(target)?.objects.get(a.objectid!);
     if (!obj) throw Error('A 3MF component is missing.');
-    for (const child of obj.children) visit(child, target, transform, depth+1, from);
+    for (const child of obj.children) visit(child, target, transform, depth+1, from, origin);
     if (!obj.indices.length) return;
     if ((vertices += obj.positions.length / 3) > 3 * MODEL_LIMITS.triangles) throw Error('Too many 3MF vertices.');
     if ((triangles += obj.indices.length / 3) > MODEL_LIMITS.triangles || shapes.length >= 10000) throw Error('Too many 3MF parts or triangles.');
@@ -183,13 +225,15 @@ export function read3mf(bytes: Uint8Array) {
     if (reflected) indices.reverse();
     // Bambu Studio and OrcaSlicer keep the names beside the shapes.
     const said = slicer?.objects.get(from.object), named = said?.parts.get(a.objectid!)?.settings.get('name') ?? said?.settings.get('name');
-    const shape: Shape = { name: obj.name || (typeof named === 'string' && named.trim()) || 'Part ' + a.objectid, positions, indices };
+    const shape: Shape = { name: obj.name || (typeof named === 'string' && named.trim()) || 'Part ' + a.objectid, positions, indices, origin };
     const slot = slotOf(slicer?.objects ?? new Map(), from.object, a.objectid!);
     shape.from = { ...from, part: a.objectid!, kind: slicer?.objects.get(from.object)?.parts.get(a.objectid!)?.kind ?? 'normal_part', slot };
     if (obj.slots.some(Boolean)) {
       const slots = shape.from.slots = new Uint8Array(indices.length / 3);
       for (let t = 0; t < slots.length; t++) slots[reflected ? slots.length - 1 - t : t] = obj.slots[t] ?? 0;
     }
+    for (const [kind, marks] of Object.entries(obj.marks) as [MarkKind, Marks][]) (shape.from.marks ??= {})[kind] = reflected ? new Map([...marks].map(([t, m]) => [indices.length / 3 - 1 - t, m])) : marks;
+    if (reflected) shape.from.mirrored = true;
     const fallback = rgb(spools[slot-1]);
     if (obj.rgb.length) ownColours = true;
     slotsUsed.add(slot);
@@ -210,11 +254,14 @@ export function read3mf(bytes: Uint8Array) {
   for (const [i, item] of main.items.entries()) {
     const object = item.objectid!, copy = copies.get(object) ?? 0;
     copies.set(object, copy + 1);
-    visit(item, root, new Matrix4(), 0, { item: i, object, copy, printable: item.printable !== '0' });
+    // The points of an object are measured from its own middle, as in the file.
+    const placed = matrix(item.transform, main.scale).elements, [x, y, z] = placed.slice(12, 15) as [number, number, number];
+    const turned = [...placed.slice(0, 3), ...placed.slice(4, 7), ...placed.slice(8, 11)];
+    visit(item, root, new Matrix4().makeTranslation(-x, -y, -z), 0, { item: i, object, copy, printable: item.printable !== '0', turn: turned.map((v) => v.toFixed(6)).join(' '), matrix: turned }, [x, y, z]);
   }
   // A file in one filament with nothing painted opens as before, without colours.
   if (!ownColours && slotsUsed.size < 2) for (const s of shapes) delete s.rgb;
   /** The package has files with settings, whether or not they could be read. */
   const configured = paths.some((p) => /^metadata\/.*\.(config|json|ini|gcode)$/i.test(p));
-  return { shapes, ignored, configured, slicer, painted, finePaint, ownColours: surface };
+  return { shapes, ignored, configured, slicer, painted, finePaint, damaged, ownColours: surface };
 }

@@ -17,7 +17,16 @@ export interface Mesh {
   indices: ArrayLike<number>;
   /** The filament each triangle is painted with (1 is the first), 0 for the object's own. */
   paint?: ArrayLike<number>;
+  /** Places painted finer than whole triangles or for supports, seams and rough skin: attribute of the triangle and its text, by triangle. */
+  marks?: ReadonlyMap<string, ReadonlyMap<number, string>>;
+  /** Written the wrong way round and turned back when it is placed, so that `marks` meet the corners they were made for. The triangles are listed clockwise seen from outside. */
+  mirrored?: boolean;
 }
+
+/** Attributes of a triangle a slicer keeps painting in. */
+export const MARK_NAMES: ReadonlySet<string> = new Set(['paint_color', 'paint_supports', 'paint_seam', 'paint_fuzzy_skin']);
+/** What a part of an object can be. */
+export const PART_KINDS: ReadonlySet<string> = new Set(['normal_part', 'modifier_part', 'negative_part', 'support_blocker', 'support_enforcer']);
 
 export interface HeightRange {
   minZ: number;
@@ -39,14 +48,22 @@ export interface ObjectInput {
   ranges: HeightRange[];
   /** More parts of the same object, in its frame, each with settings of its own (a purge piece). */
   extra?: PartInput[];
+  /** Another copy of an object before it: only `position` counts. */
+  copyOf?: number;
+  /** Heights and thicknesses in turn, mm, with ";" between them. */
+  layers?: string;
+  /** Brim ears placed by hand: x, y, z and radius in the object's frame, mm. */
+  ears?: readonly (readonly [number, number, number, number])[];
 }
 
 export interface PartInput {
   name: string;
   mesh: Mesh;
-  /** Filament number, 1-based. */
+  /** Filament number, 1-based; 0 for a helper shape that leaves the filament alone. */
   filament: number;
   settings: Config;
+  /** One of `PART_KINDS`; printed when left out. */
+  kind?: string;
 }
 
 export interface PlateInput {
@@ -59,6 +76,10 @@ export interface PlateInput {
   filamentMaps?: number[];
   /** "by object": each object is printed whole before the next, in their order here. The project's setting when left out. */
   printSequence?: 'by layer' | 'by object';
+  /** More about the plate, as Bambu Studio names it. */
+  more?: Readonly<Record<string, string>>;
+  /** What happens when a height is reached: type, filament, colour and text as Bambu Studio writes them. */
+  events?: { z: number; type: 1 | 2 | 4; filament: number; colour: string; extra: string; code: string }[];
 }
 
 export interface ProjectInput {
@@ -103,24 +124,30 @@ function objectModel(id: number, mesh: Mesh): string {
 
 export function appendTriangles(out: string[], mesh: Mesh) {
   const p = mesh.positions;
-  for (let i = 0; i < p.length; i += 3) out.push(`     <vertex x="${num(p[i]!)}" y="${num(p[i + 1]!)}" z="${num(p[i + 2]!)}"/>\n`);
+  const side = mesh.mirrored ? -1 : 1, marks = [...(mesh.marks ?? [])];
+  for (let i = 0; i < p.length; i += 3) out.push(`     <vertex x="${num(side * p[i]!)}" y="${num(p[i + 1]!)}" z="${num(p[i + 2]!)}"/>\n`);
   out.push('    </vertices>\n    <triangles>\n');
   const t = mesh.indices;
   for (let i = 0; i < t.length; i += 3) {
-    const paint = mesh.paint?.[i / 3];
-    out.push(`     <triangle v1="${t[i]}" v2="${t[i + 1]}" v3="${t[i + 2]}"${paint ? ` paint_color="${paintMark(paint)}"` : ''}/>\n`);
+    const paint = mesh.paint?.[i / 3], fine = mesh.marks?.get('paint_color')?.has(i / 3);
+    let more = '';
+    for (const [name, of] of marks) { const m = of.get(i / 3); if (m) more += ` ${name}="${m}"`; }
+    out.push(`     <triangle v1="${t[i]}" v2="${t[i + 1]}" v3="${t[i + 2]}"${paint && !fine ? ` paint_color="${paintMark(paint)}"` : ''}${more}/>\n`);
   }
 }
 
 function validate(p: ProjectInput): void {
   if (p.objects.length === 0) throw new Error('Nothing to export: the project has no printable objects.');
-  const parts = p.objects.flatMap((o) => [{ name: o.name, mesh: o.mesh, filament: o.filament, ranges: o.ranges }, ...(o.extra ?? []).map((e) => ({ ...e, ranges: [] }))]);
+  p.objects.forEach((o, i) => { if (o.copyOf !== undefined && !(o.copyOf >= 0 && o.copyOf < i && p.objects[o.copyOf]!.copyOf === undefined)) throw new Error(`Object ${i + 1} ("${o.name}") is a copy of a missing object.`); });
+  const parts = p.objects.filter((o) => o.copyOf === undefined).flatMap((o): (Pick<ObjectInput, 'name' | 'mesh' | 'filament' | 'ranges'> & { kind?: string })[] => [{ name: o.name, mesh: o.mesh, filament: o.filament, ranges: o.ranges }, ...(o.extra ?? []).map((e) => ({ ...e, ranges: [] }))]);
   parts.forEach((o, i) => {
     if (o.mesh.positions.length % 3 || o.mesh.indices.length % 3 || o.mesh.indices.length === 0) throw new Error(`Object ${i + 1} ("${o.name}") has no valid mesh.`);
     const nv = o.mesh.positions.length / 3;
     for (let k = 0; k < o.mesh.indices.length; k++) if (!(o.mesh.indices[k]! >= 0 && o.mesh.indices[k]! < nv)) throw new Error(`Object ${i + 1} ("${o.name}") refers to a missing vertex.`);
     if (o.mesh.paint && (o.mesh.paint.length !== o.mesh.indices.length / 3 || Array.prototype.some.call(o.mesh.paint, (n: number) => !Number.isInteger(n) || n < 0 || n > MOST_PAINTED))) throw new Error(`Object ${i + 1} ("${o.name}") is painted with a filament that does not exist.`);
-    if (!(o.filament >= 1)) throw new Error(`Object ${i + 1} ("${o.name}") has no filament.`);
+    for (const [name, of] of o.mesh.marks ?? []) if (!MARK_NAMES.has(name) || [...of].some(([t, m]) => !(t >= 0 && t < o.mesh.indices.length / 3) || !/^[0-9A-F]+$/.test(m))) throw new Error(`Object ${i + 1} ("${o.name}") has painting that cannot be written.`);
+    if (o.kind !== undefined && !PART_KINDS.has(o.kind)) throw new Error(`Object ${i + 1} ("${o.name}") is of an unknown kind.`);
+    if (!(o.filament >= 1 || (o.kind && o.kind !== 'normal_part'))) throw new Error(`Object ${i + 1} ("${o.name}") has no filament.`);
     for (const r of o.ranges) if (!(r.maxZ > r.minZ)) throw new Error(`Object ${i + 1} ("${o.name}") has an empty height range.`);
   });
   const placed = p.plates.flatMap((pl) => pl.objects);
@@ -152,21 +179,24 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
   const items: string[] = [];
   // Further parts of an object get the numbers after all objects.
   let next = 2 * p.objects.length + 1;
-  const extraIds = p.objects.map((o) => (o.extra ?? []).map(() => next++));
+  const extraIds = p.objects.map((o) => (o.copyOf === undefined ? o.extra ?? [] : []).map(() => next++));
+  const place = (objId: number, n: number, [x, y, z]: ObjectInput['position']) => items.push(`  <item objectid="${objId}" p:UUID="${uuid(objId, 2 + n)}" transform="1 0 0 0 1 0 0 0 1 ${num(x)} ${num(y)} ${num(z)}" printable="1"/>\n`);
+  /** Which copy of its object each one is, from 0. */
+  const copy = p.objects.map((o, i) => (o.copyOf === undefined ? 0 : p.objects.slice(0, i).filter((x) => x.copyOf === o.copyOf).length + 1));
   p.objects.forEach((o, i) => {
+    if (o.copyOf !== undefined) { place(2 * o.copyOf + 2, copy[i]!, o.position); return; }
     const meshId = 2 * i + 1;
     const objId = 2 * i + 2;
     const components = [{ id: meshId, mesh: o.mesh }, ...(o.extra ?? []).map((e, k) => ({ id: extraIds[i]![k]!, mesh: e.mesh }))].map(({ id, mesh }, k) => {
       const path = `/3D/Objects/object_${id}.model`;
       files[path.slice(1)] = strToU8(objectModel(id, mesh));
       rels.push(` <Relationship Target="${path}" Id="rel-${k ? id : i + 1}" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n`);
-      return `    <component p:path="${path}" objectid="${id}" p:UUID="${uuid(id << 16, 1)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n`;
+      return `    <component p:path="${path}" objectid="${id}" p:UUID="${uuid(id << 16, 1)}" transform="${mesh.mirrored ? '-1' : '1'} 0 0 0 1 0 0 0 1 0 0 0"/>\n`;
     });
     resources.push(
       `  <object id="${objId}" p:UUID="${uuid(objId, 0)}" type="model">\n   <components>\n${components.join('')}   </components>\n  </object>\n`,
     );
-    const [x, y, z] = o.position;
-    items.push(`  <item objectid="${objId}" p:UUID="${uuid(objId, 2)}" transform="1 0 0 0 1 0 0 0 1 ${num(x)} ${num(y)} ${num(z)}" printable="1"/>\n`);
+    place(objId, 0, o.position);
   });
   files['3D/_rels/3dmodel.model.rels'] = strToU8(
     `<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n${rels.join('')}</Relationships>\n`,
@@ -186,7 +216,9 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
   // model_settings.config: names, filaments, settings, plates.
   const ms: string[] = ['<?xml version="1.0" encoding="UTF-8"?>\n<config>\n'];
   const kv = (indent: string, key: string, value: string) => `${indent}<metadata key="${xmlEscape(key)}" value="${xmlEscape(value)}"/>\n`;
+  const matrix = (m: Mesh) => `${m.mirrored ? '-1' : '1'} 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1`;
   p.objects.forEach((o, i) => {
+    if (o.copyOf !== undefined) return;
     const meshId = 2 * i + 1;
     const objId = 2 * i + 2;
     ms.push(`  <object id="${objId}">\n`);
@@ -196,14 +228,14 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     ms.push(`    <metadata face_count="${[o, ...(o.extra ?? [])].reduce((n, e) => n + e.mesh.indices.length / 3, 0)}"/>\n`);
     ms.push(`    <part id="${meshId}" subtype="normal_part">\n`);
     ms.push(kv('      ', 'name', o.name));
-    ms.push(kv('      ', 'matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'));
+    ms.push(kv('      ', 'matrix', matrix(o.mesh)));
     for (const [k, v] of Object.entries(o.partSettings ?? {})) ms.push(kv('      ', k, serialize(v)));
     ms.push(`    </part>\n`);
     (o.extra ?? []).forEach((e, k) => {
-      ms.push(`    <part id="${extraIds[i]![k]!}" subtype="normal_part">\n`);
+      ms.push(`    <part id="${extraIds[i]![k]!}" subtype="${e.kind ?? 'normal_part'}">\n`);
       ms.push(kv('      ', 'name', e.name));
-      ms.push(kv('      ', 'matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'));
-      ms.push(kv('      ', 'extruder', String(e.filament)));
+      ms.push(kv('      ', 'matrix', matrix(e.mesh)));
+      if (e.filament || !e.kind) ms.push(kv('      ', 'extruder', String(e.filament)));
       for (const [key, v] of Object.entries(e.settings)) ms.push(kv('      ', key, serialize(v)));
       ms.push(`    </part>\n`);
     });
@@ -217,10 +249,11 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     if (pl.filamentMapMode) ms.push(kv('    ', 'filament_map_mode', pl.filamentMapMode));
     if (pl.filamentMaps) ms.push(kv('    ', 'filament_maps', pl.filamentMaps.join(' ')));
     if (pl.printSequence) ms.push(kv('    ', 'print_sequence', pl.printSequence));
+    for (const [key, v] of Object.entries(pl.more ?? {})) ms.push(kv('    ', key, v));
     for (const i of pl.objects) {
       ms.push('    <model_instance>\n');
-      ms.push(kv('      ', 'object_id', String(2 * i + 2)));
-      ms.push(kv('      ', 'instance_id', '0'));
+      ms.push(kv('      ', 'object_id', String(2 * (p.objects[i]!.copyOf ?? i) + 2)));
+      ms.push(kv('      ', 'instance_id', String(copy[i])));
       ms.push('    </model_instance>\n');
     }
     ms.push('  </plate>\n');
@@ -228,8 +261,9 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
   ms.push('</config>\n');
   files['Metadata/model_settings.config'] = strToU8(ms.join(''));
 
-  // Height-range settings (1-based object index in file order).
-  const withRanges = p.objects.map((o, i) => ({ o, i })).filter(({ o }) => o.ranges.length > 0);
+  // Height-range settings (1-based object index in file order; a copy is no object of its own).
+  const own = p.objects.filter((o) => o.copyOf === undefined).map((o, i) => ({ o, i }));
+  const withRanges = own.filter(({ o }) => o.ranges.length > 0);
   if (withRanges.length) {
     const lr: string[] = ['<?xml version="1.0" encoding="utf-8"?>\n<objects>\n'];
     for (const { o, i } of withRanges) {
@@ -243,6 +277,17 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     }
     lr.push('</objects>\n');
     files['Metadata/layer_config_ranges.xml'] = strToU8(lr.join(''));
+  }
+
+  const layers = own.filter(({ o }) => o.layers);
+  if (layers.length) files['Metadata/layer_heights_profile.txt'] = strToU8(layers.map(({ o, i }) => `object_id=${i + 1}|${o.layers!}\n`).join(''));
+  const ears = own.filter(({ o }) => o.ears?.length);
+  if (ears.length) files['Metadata/brim_ear_points.txt'] = strToU8('brim_points_format_version=1\n' + ears.map(({ o, i }) => `object_id=${i + 1}|${o.ears!.map((e) => `${e.map((v) => v.toFixed(6)).join(' ')} -1`).join(' ')}\n`).join(''));
+  if (p.plates.some((pl) => pl.events?.length)) {
+    // A new line in an attribute is read as a space unless it is written as a number.
+    const text = (t: string) => xmlEscape(t).replace(/\r?\n/g, '&#10;').replace(/\t/g, '&#9;');
+    files['Metadata/custom_gcode_per_layer.xml'] = strToU8('<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n' + p.plates.map((pl, k) => (!pl.events?.length ? '' :
+      `<plate>\n<plate_info id="${k + 1}"/>\n${pl.events.map((e) => `<layer top_z="${num(e.z)}" type="${e.type}" extruder="${e.filament || 1}" color="${text(e.colour)}" extra="${text(e.extra)}" gcode="${text(e.code)}"/>\n`).join('')}<mode value="MultiAsSingle"/>\n</plate>\n`)).join('') + '</custom_gcodes_per_layer>\n');
   }
 
   files['Metadata/project_settings.config'] = strToU8(JSON.stringify(p.projectSettings, null, 4) + '\n');
