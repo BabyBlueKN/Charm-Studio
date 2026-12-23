@@ -9,15 +9,15 @@ export interface PlacedShape {
   /** The shape as it was read, before any repair. */
   source: Shape;
   node: MeshNode;
-  /** The point of the shape its node stands on. */
+  /** The point its node stands on, where the shape was in the file. */
   middle: number[];
 }
 
 export function bounds(shapes: readonly Shape[]) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (const { positions: p, indices } of shapes) {
+  for (const { positions: p, indices, origin = [0, 0, 0] } of shapes) {
     for (const i of indices) for (let d = 0; d < 3; d++) {
-      const v = p[3*i+d]!;
+      const v = p[3*i+d]! + origin[d]!;
       lo[d] = Math.min(v, lo[d]!);
       hi[d] = Math.max(v, hi[d]!);
     }
@@ -33,10 +33,10 @@ export function addMeshNodes(project: Project, shapes: readonly Shape[], origina
   for (const [i, shape] of shapes.entries()) {
     const id = newId();
     // Place each local origin at its own base, so rotation keeps the part in place.
-    const local = shapes.length === 1 ? origin : bounds([shape]).origin;
+    const local = shapes.length === 1 ? origin : bounds([shape]).origin, own = shape.origin ?? [0, 0, 0], base = local.map((v, d) => v - own[d]!);
     const transform = identityTransform();
     for (let d = 0; d < 3; d++) transform.position[d] = (local[d]! - origin[d]!) * unit;
-    const positions = shape.positions.map((v,j) => (v-local[j%3]!)*unit);
+    const positions = shape.positions.map((v,j) => (v-base[j%3]!)*unit);
     if (!positions.every(Number.isFinite)) throw Error('The shape is too large.');
     const mesh = connect({ positions, indices: shape.indices });
     const data = mesh.indices.length === shape.indices.length ? mesh : { positions, indices: shape.indices };

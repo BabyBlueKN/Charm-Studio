@@ -6,6 +6,7 @@ import { MODEL_LIMITS, readModel, type ModelPicture } from '@charm-studio/io';
 import { checkMesh, connect, loadEngine, volume, type Engine } from '@charm-studio/mesh';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { addMeshNodes, bounds } from './meshNodes';
+import { marksAfterRepair } from './marks';
 import { read3mf, type Shape } from './read3mf';
 import type { FileSettingsView, FoundSettings } from '../printing/fromFile';
 
@@ -105,6 +106,8 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
   try {
     const out = solid.getMesh();
     const fixed: Shape = { name: shape.name, positions: out.vertProperties.slice(), indices: out.triVerts.slice(), ...(shape.from && { from: shape.from }) };
+    if (shape.origin) fixed.origin = shape.origin;
+    if (shape.from?.marks) fixed.from = { ...shape.from, ...marksAfterRepair(shape, fixed, out.faceID) };
     const painted = shape.from?.slots;
     if (painted) {
       const slots = new Uint8Array(fixed.indices.length / 3);
@@ -113,7 +116,7 @@ function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: bo
         if (from === undefined || from >= painted.length) throw Error('Repair lost the original colours.');
         slots[t] = painted[from]!;
       }
-      fixed.from = { ...shape.from!, slots };
+      fixed.from = { ...fixed.from!, slots };
     }
     if (shape.rgb) {
       fixed.rgb = new Uint8Array(fixed.indices.length);

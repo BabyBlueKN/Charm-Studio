@@ -7,6 +7,7 @@ import type { BambuCatalog, PlateGeometry, PresetData, VendorPresetData } from '
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildFigureProject, buildHandlesProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type PartMesh } from '@charm-studio/bambu3mf';
+import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
 
 let presets: Promise<PresetData> | null = null;
@@ -59,7 +60,8 @@ const api = {
   async build(job: ExportJob): Promise<BambuExportResult> {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     paintMeshes(job.project, job.meshes);
-    const result = buildBambuProject({ ...job, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null, plateOf: new Map(job.plateOf), meshes: new Map(job.meshes) });
+    const file = job.plan.fromFile && fileMeshes(job.project, job.plan.fromFile, new Map(job.meshes));
+    const result = buildBambuProject({ ...job, plan: file ? { ...job.plan, fromFile: file.plan } : job.plan, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null, plateOf: new Map(job.plateOf), meshes: file ? file.meshes : new Map(job.meshes) });
     return result.ok ? Comlink.transfer(result, [result.bytes.buffer as ArrayBuffer]) : result;
   },
 };

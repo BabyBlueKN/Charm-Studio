@@ -15,7 +15,9 @@ test('component translation precedes build rotation, with inches and reflected w
     </vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>`));
   expect(ignored).toBe(true);
   expect(shapes[0]?.indices).toEqual(Uint32Array.of(2,1,0));
-  expect(shapes[0]?.positions).toEqual(Float32Array.of(101.6,76.2,50.8, 101.6,50.8,50.8, 76.2,76.2,50.8));
+  // Measured from the place of the object, so the numbers stay short.
+  const { origin, positions } = shapes[0]!;
+  expect(Array.from(positions, (v, i) => Math.round((v + origin![i % 3]!) * 1e4) / 1e4)).toEqual([101.6,76.2,50.8, 101.6,50.8,50.8, 76.2,76.2,50.8]);
 });
 
 test('rejects cycles, missing objects and out-of-range triangle indices', () => {

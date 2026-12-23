@@ -13,6 +13,7 @@ import { printingDefaults } from '@charm-studio/defaults';
 import { createProject, type Project } from '@charm-studio/document';
 import { Evaluator } from '@charm-studio/kernel';
 import { fileInUse, planFromFile, projectFeatures } from '@charm-studio/printopt';
+import { fileMeshes } from '../export/fileMeshes';
 import { paintMeshes } from '../export/paintMeshes';
 import { addMeshNodes } from '../state/meshNodes';
 import { read3mf } from '../state/read3mf';
@@ -47,7 +48,8 @@ export async function planFile(project: Project) {
   const save = () => {
     if (!result.ok) throw new Error(result.error);
     paintMeshes(project, meshes);
-    const r = buildBambuProject({ project, catalog: cat, presets: bambuPresets, vendorPresets, plan: result.plan, geometry: g, plateOf, meshes });
+    const same = fileMeshes(project, result.plan.fromFile!, meshes);
+    const r = buildBambuProject({ project, catalog: cat, presets: bambuPresets, vendorPresets, plan: { ...result.plan, fromFile: same.plan }, geometry: g, plateOf, meshes: same.meshes });
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join(' '));
     const z = unzipSync(r.bytes), text = (k: string) => (z[k] ? strFromU8(z[k]) : '');
     return { bytes: r.bytes, issues: r.issues, cfg: JSON.parse(text('Metadata/project_settings.config')) as Record<string, string | string[]>, model: text('Metadata/model_settings.config'), ranges: text('Metadata/layer_config_ranges.xml') };

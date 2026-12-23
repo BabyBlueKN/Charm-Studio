@@ -13,12 +13,14 @@ import {
 import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
 import { newId } from '@charm-studio/core';
 import {
-  MAX_FILE_CODE, validateCustomFilament, validateFilamentSlot, type CustomFilament, type FilamentSlot, type FileValue, type FileValues, type MeshNode, type PrinterSetup, type Project,
+  MAX_FILE_CODE, triangles, validateCustomFilament, validateFilamentSlot, type CustomFilament, type FileFilament, type FileHelper, type FileObject, type FilamentSlot, type FilePlate, type FileValue, type FileValues, type MeshNode, type PaintedMarks, type PrinterSetup, type Project,
 } from '@charm-studio/document';
-import type { SlicerSettings, SlicerValues } from '@charm-studio/io';
+import { paintStates, renumberPaint, type SlicerSettings, type SlicerValues } from '@charm-studio/io';
 import { allowedFilamentValue, allowedValue, CODE_NAMES, FILAMENT_CODE_NAMES, FILAMENT_SETTINGS, PRINT_SETTINGS, printSetting, settingValueText } from '@charm-studio/printopt';
+import { MOST_MARKS, packMarks, type MarkKind, type Marks } from '../state/marks';
 import { isHelper, type PaintedFor, type Shape } from '../state/read3mf';
 import { fileSupport } from './exportQuality';
+import { HELPS } from './helperShapes';
 
 export interface Line { label: string; text: string }
 export interface FileCode { id: string; title: string; text: string; canUse: boolean; why: string }
@@ -44,7 +46,15 @@ export interface FileSettingsView {
   usable: boolean;
 }
 
-interface PartValues { settings: FileValues; partSettings: FileValues; ranges: { minZ: number; maxZ: number; settings: FileValues }[] }
+interface PartValues { settings: FileValues; partSettings: FileValues; ranges: { minZ: number; maxZ: number; settings: FileValues }[]; helper?: FileHelper }
+/** What the file says about a plate. A filament is a number from 1. */
+interface PlateValues {
+  bed?: string; vase?: true; tower?: [number, number]; nozzles?: { mode: string; of: number[] }; first?: number[]; later?: { from: number; to: number; order: number[] }[];
+  events: { z: number; kind: 'pause' | 'filament' | 'code'; filament: number; code: string; id: string }[];
+}
+const HELPERS: Readonly<Record<string, FileHelper>> = { modifier_part: 'modifier', negative_part: 'negative', support_blocker: 'blocker', support_enforcer: 'enforcer' };
+/** How Bambu Studio can share filaments between two nozzles. */
+const NOZZLE_MODES = new Set(['Auto For Flush', 'Auto For Match', 'Manual']);
 /** Kept in the worker until the user chooses. A filament is a number from 1 here; it gets its slot's id in `applyFileSettings`. */
 export interface FoundSettings {
   view: FileSettingsView;
@@ -62,9 +72,16 @@ export interface FoundSettings {
   parts: Map<Shape, PartValues>;
   /** By id of the code: the key, its value, and the filament it belongs to. */
   code: Map<string, { key: string; value: FileValue; filament: number | null }>;
+  /** Names in `settings` that are not marked as changed and that no profile here has. */
+  standard: string[];
+  plate: PlateValues[];
+  flush: { matrix: string[]; multiplier?: string[] } | null;
+  /** By object of the file. */
+  layers: Map<string, number[]>;
+  ears: Map<string, [number, number, number, number][]>;
 }
 
-export interface FileParts { shapes: readonly Shape[]; painted: ReadonlySet<PaintedFor>; finePaint: boolean; ownColours: boolean }
+export interface FileParts { shapes: readonly Shape[]; painted: ReadonlySet<PaintedFor>; damaged: ReadonlySet<MarkKind>; finePaint: boolean; ownColours: boolean }
 
 /** Names and bookkeeping of a project file. They say nothing about how it prints, or are shown another way. */
 const NOT_SETTINGS = new Set([
@@ -73,9 +90,8 @@ const NOT_SETTINGS = new Set([
   'filament_type', 'filament_vendor', 'filament_self_index', 'filament_extruder_variant', 'print_extruder_id', 'print_extruder_variant', 'printer_extruder_id', 'printer_extruder_variant',
   'compatible_printers', 'compatible_printers_condition', 'compatible_prints', 'compatible_prints_condition', 'print_compatible_printers', 'upward_compatible_machine',
   'printer_model', 'printer_variant', 'nozzle_diameter', 'nozzle_type', 'nozzle_volume_type', 'default_nozzle_volume_type', 'curr_bed_type', 'default_print_profile', 'default_filament_profile',
-  'wipe_tower_x', 'wipe_tower_y', 'filename_format', 'gcode_flavor', 'thumbnail_size', 'thumbnails',
+  'wipe_tower_x', 'wipe_tower_y', 'flush_volumes_matrix', 'flush_multiplier', 'filament_map_mode', 'filename_format', 'gcode_flavor', 'thumbnail_size', 'thumbnails',
 ]);
-/** What a slicer keeps with an object or part that is not a print setting. */
 /** What a slicer keeps with a plate that is shown another way, or is not about printing. */
 const ABOUT_A_PLATE = /^(plater_(id|name)|locked|print_sequence|bed_type|spiral_mode|(first_layer|other_layers)_print_sequence(_nums)?|filament_(map_mode|maps|volume_maps)|(gcode|thumbnail|thumbnail_no_light|top|pick|pattern|pattern_bbox)_file)$/;
 const ABOUT_A_PART = /^(name|extruder|module|matrix|uuid|face_count|volume_type|mesh_shared|text_info|locked)$|^source_/;
@@ -122,6 +138,8 @@ function findPrinter(cat: BambuCatalog, project: SlicerValues): { model: Printer
   return model && mp ? { model, mp } : null;
 }
 
+/** Kinds of plate as Bambu Studio writes them. It turns any other word into another plate without a note. */
+const PLATE_WORDS = new Set(['Cool Plate', 'Engineering Plate', 'High Temp Plate', 'Textured PEI Plate']);
 const PLATE_NAMES: Record<string, string> = { 'High Temp Plate': 'Smooth PEI Plate / High Temp Plate', 'Smooth PEI Plate': 'Smooth PEI Plate / High Temp Plate' };
 
 export function understandSettings(raw: SlicerSettings, file: FileParts, cat: BambuCatalog, presets: PresetData, vendorPresets: VendorPresetData | null): FoundSettings | null {
@@ -185,8 +203,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   }
   const mapped = raw.plates.map((p) => (/^manual/i.test(one(p.settings.get('filament_map_mode'))) ? one(p.settings.get('filament_maps')).split(/\s+/) : []));
   const sameMap = mapped.length > 0 && mapped.every((m) => m.length > 0 && m.join() === mapped[0]!.join());
-  if (known && known.model.extruders.length > 1 && !sameMap && mapped.some((m) => m.length)) left('Which nozzle prints which filament', 'It differs from plate to plate, so Bambu Studio chooses.');
-  for (let i = 0; filaments && i < many; i++) {
+    for (let i = 0; filaments && i < many; i++) {
     const type = clean(types[i] ?? '', 40).toUpperCase(), name = names[i] ?? '', hex = /^#[0-9a-f]{6}/i.test(colours[i] ?? '') ? colours[i]!.slice(0, 7).toUpperCase() : '#CCCCCC';
     const candidates = [name, parents[i + 1] ?? ''].filter(Boolean);
     const fits = (f: FilamentProduct) => !type || f.type.toUpperCase() === type;
@@ -255,8 +272,15 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     filaments.push({ slot, changes });
     view.filaments.push({ hex, text: `${slot.name}${slot.name.toUpperCase().includes(type) ? '' : ` (${type})`}, ${slot.colourName}`, note: [said.length ? `With ${said.join(', ')}.` : '', note].filter(Boolean).join(' ') });
   }
-  if (many > 1) view.quiet.push('Place of the prime tower', 'How much is flushed between two colours');
   const slots = filaments?.length ?? 0;
+  /** How much is flushed between two filaments: a number for every pair, once for each nozzle. */
+  let flush: FoundSettings['flush'] = null;
+  const nozzles = known?.model.extruders.length ?? 1, amounts = list(project.get('flush_volumes_matrix')), times = list(project.get('flush_multiplier'));
+  const amount = (v: string, most: number) => /^\d{1,6}(\.\d{1,9})?$/.test(v) && Number(v) <= most;
+  if (slots > 1 && known && amounts.length) {
+    if (amounts.length === slots * slots * nozzles && amounts.every((v) => amount(v, 10000))) flush = { matrix: amounts, ...(times.length === nozzles && times.every((v) => amount(v, 100)) && { multiplier: times }) };
+    else left('How much is flushed between two colours', 'The numbers do not fit the filaments, so Bambu Studio works them out.');
+  }
 
   // ---- the print profile
   const processName = known ? [one(project.get('print_settings_id')), parents[0] ?? ''].find((n) => cat.processes.some((p) => p.name === n && p.printerPresets.includes(known.mp.name))) ?? null : null;
@@ -272,7 +296,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     if (Array.isArray(was)) return list(a).length === was.length ? list(a) : null;
     return Array.isArray(a) ? (a.length === 1 ? a[0]! : null) : a;
   };
-  const settings: FileValues = {};
+  const settings: FileValues = {}, standard: string[] = [];
   const shownAbove = new Set(['layer_height', 'initial_layer_print_height', 'wall_loops', 'top_shell_layers', 'bottom_shell_layers', 'sparse_infill_density', 'sparse_infill_pattern', 'enable_support', 'support_type', 'brim_type', 'brim_width', 'print_sequence']);
   for (const [key, s] of Object.entries(PRINT_SETTINGS)) {
     const v = project.get(key);
@@ -282,6 +306,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     if (a === null) { left(s.label, `${short(v)}. Charm Studio does not know this value, so the printer's standard one is used.`); continue; }
     if (s.own && base && sameSetting(a, base[key])) continue;
     settings[key] = a;
+    if (told && !changedProcess.has(key) && base && base[key] === undefined) standard.push(key);
     if (!shownAbove.has(key)) (changedProcess.has(key) || (base?.[key] !== undefined ? !sameSetting(a, base[key]) : !told) ? view.more : view.same).push({ label: s.label, text: valueWords(key, a, slots) });
   }
   const others = (mine: ReadonlySet<string>, was: ResolvedPreset | null, prefix: string) => {
@@ -312,14 +337,43 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   const plates = raw.plates.length ? raw.plates.slice(0, printingDefaults.maxPlates).map((p, k) => clean(one(p.settings.get('plater_name')), 120) || `Plate ${k + 1}`) : ['Plate 1'];
   if (raw.plates.length > plates.length) left('Plates', `The file has ${raw.plates.length}; the first ${plates.length} are used.`);
   if (raw.plates.length) view.rows.push({ label: 'Plates', text: plates.length === 1 ? (/^Plate 1$/.test(plates[0]!) ? '1' : `1: ${plates[0]!}`) : `${plates.length}: ${plates.slice(0, 6).join(', ')}${plates.length > 6 ? '…' : ''}` });
-  const order: FoundSettings['order'] = new Map();
+  const order: FoundSettings['order'] = new Map(), plate: PlateValues[] = [];
+  const towerX = list(project.get('wipe_tower_x')).flatMap((v) => v.split(',')), towerY = list(project.get('wipe_tower_y')).flatMap((v) => v.split(','));
+  const plateValues = (p: SlicerSettings['plates'][number], k: number): PlateValues => {
+    const out: PlateValues = { events: [] }, name = plates[k]!, say: string[] = [];
+    const numbers = (key: string) => one(p.settings.get(key)).trim().split(/\s+/).filter(Boolean).slice(0, 5000).map(Number);
+    const isOrder = (o: readonly number[]) => o.length > 0 && o.length <= slots && new Set(o).size === o.length && o.every((n) => Number.isInteger(n) && n >= 1 && n <= slots);
+    const bed = one(p.settings.get('bed_type'));
+    if (bed && bed !== 'Default Plate' && bed !== one(project.get('curr_bed_type'))) {
+      if (printer && known && PLATE_WORDS.has(bed) && !checkSetup(cat, { ...printer, bedType: PLATE_NAMES[bed] ?? bed }).issues.some((i) => i.code === 'plate-type')) { out.bed = bed; say.push(PLATE_NAMES[bed] ?? bed); }
+      else left(`Build plate of ${name}`, `${clean(bed)}. The kind of plate of the whole design is used.`);
+    }
+    if (/^(1|true)$/.test(one(p.settings.get('spiral_mode'))) && settings.spiral_mode !== '1') { out.vase = true; say.push('printed as a vase'); }
+    const x = Number(towerX[k] ?? NaN), y = Number(towerY[k] ?? NaN);
+    if (known && Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) < 5000 && Math.abs(y) < 5000) out.tower = [x, y];
+    const mode = one(p.settings.get('filament_map_mode')), maps = numbers('filament_maps');
+    // Without a list, Bambu Studio has not shared them out yet.
+    if (known && NOZZLE_MODES.has(mode) && (maps.length === slots || (!maps.length && mode !== 'Manual')) && maps.every((n) => Number.isInteger(n) && n >= 1 && n <= nozzles)) out.nozzles = { mode, of: maps };
+    else if (nozzles > 1 && /^manual|^nozzle/i.test(mode)) left(`Which nozzle prints which filament on ${name}`, 'Bambu Studio chooses it.');
+    if (/[1-9]/.test(one(p.settings.get('filament_volume_maps')))) left(`Kind of nozzle for each filament on ${name}`, 'Bambu Studio chooses it.');
+    const first = numbers('first_layer_print_sequence');
+    if (first.some((n) => n !== 0)) {
+      if (isOrder(first)) { out.first = first; say.push(`first layer in the order ${first.map((n) => `filament ${n}`).join(', ')}`); }
+      else left(`Order of the filaments on ${name}`, 'It does not fit the filaments, so Bambu Studio chooses it.');
+    }
+    const other = numbers('other_layers_print_sequence'), blocks = numbers('other_layers_print_sequence_nums')[0] ?? 0;
+    if (blocks > 0 && other.length) {
+      const size = other.length / blocks, later = Array.from({ length: Math.min(blocks, 200) }, (_, b) => other.slice(b * size, (b + 1) * size)).map(([from, to, ...o]) => ({ from: from!, to: to!, order: o }));
+      if (blocks <= 200 && Number.isInteger(size) && later.every((l) => Number.isInteger(l.from) && Number.isInteger(l.to) && l.from >= 2 && l.to >= l.from && l.to < 1e9 && isOrder(l.order))) { out.later = later; say.push('its own order of filaments on the other layers'); }
+      else left(`Order of the filaments on ${name}`, 'It does not fit the filaments, so Bambu Studio chooses it.');
+    }
+    if (say.length) view.parts.push({ label: name, text: say.join(', ') });
+    return out;
+  };
   raw.plates.slice(0, plates.length).forEach((p, k) => {
     const v = one(p.settings.get('print_sequence'));
     if (v === 'by layer' || v === 'by object') order.set(k, v);
-    const bed = one(p.settings.get('bed_type'));
-    if (bed && bed !== 'Default Plate' && bed !== one(project.get('curr_bed_type'))) left(`Build plate of ${plates[k]!}`, `${clean(bed)}. One kind of plate is used for the whole design.`);
-    if (one(p.settings.get('spiral_mode')) === '1' && settings.spiral_mode !== '1') left(`Vase on ${plates[k]!}`, 'It can only be used for the whole design.');
-    for (const key of ['first_layer_print_sequence', 'other_layers_print_sequence']) if (/[1-9]/.test(one(p.settings.get(key)))) left(`Order of the filaments on ${plates[k]!}`, 'Bambu Studio chooses it.');
+    plate.push(plateValues(p, k));
   });
   raw.plates.slice(0, plates.length).forEach((p, k) => {
     for (const [key, v] of p.settings) if (!ABOUT_A_PLATE.test(key) && one(v).trim()) left(`${words(key)} on ${plates[k]!}`, short(v));
@@ -384,9 +438,12 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     }
     if (isHelper(s)) {
       if (f.copy) continue;
-      const kind = { modifier_part: 'changes the settings inside it', negative_part: 'cuts a hole into the part', support_blocker: 'keeps supports away', support_enforcer: 'asks for supports' }[f.kind] ?? 'is not a printed part';
-      const inside = [...(part?.settings ?? [])].filter(([k]) => !ABOUT_A_PART.test(k)).map(([k, v]) => `${lower(printSetting(k)?.label ?? words(k))}: ${short(v)}`);
-      left(`Helper shape “${partName}” in ${name}`, `It ${kind}${inside.length ? ` (${inside.join(', ')})` : ''}. Charm Studio opens it hidden and does not use it.`);
+      const helper = HELPERS[f.kind], label = `Helper shape “${partName}” in ${name}`;
+      if (!helper) { left(label, 'It is of a kind this app does not know, so it is opened hidden and not used.'); continue; }
+      const inside = part ? values(part.settings, label, 'part') : {}, own = one(part?.settings.get('extruder'));
+      if (/^[1-9]\d*$/.test(own) && Number(own) <= slots) inside.extruder = own;
+      for (const x of file.shapes) if (x.from!.object === f.object && x.from!.part === f.part) parts.set(x, { settings: {}, partSettings: inside, ranges: [], helper });
+      view.parts.push({ label, text: [`It ${HELPS[helper]}`, ...Object.entries(inside).map(([k, v]) => say(k, v, slots))].join(', ') });
       continue;
     }
     const partKey = `${f.object}/${f.part}`, seen = cache.has(partKey);
@@ -399,11 +456,19 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
   for (const [item, low] of lowest(file.shapes)) if (low.z < -0.005) left(`“${low.name}” stands ${num(String(-low.z))} mm below the plate`, `The slicer cuts that off.${item >= 0 ? ' With the print settings, the whole object stands on the plate here.' : ''}`);
 
   // ---- what is painted, happens at a height, or is in other files
-  const PAINTED: Record<PaintedFor, string> = { support: 'Supports painted by hand', seam: 'Painted places where layers start', fuzzy: 'Painted rough skin' };
-  for (const p of file.painted) left(PAINTED[p], 'Charm Studio cannot use painting for this yet.');
-  if (file.finePaint) left('Colours painted finer than one triangle', 'Those triangles get the filament of their part.');
+  const PAINTED: Record<MarkKind, string> = { support: 'where supports go', seam: 'where layers start', fuzzy: 'rough skin', colour: 'colours, finer than the triangles of the shape' };
+  const byHand = [...[...file.painted].map((p) => PAINTED[p]), ...(file.finePaint && slots ? [PAINTED.colour] : [])];
+  if (byHand.length) view.more.push({ label: 'Painted by hand', text: byHand.join(', ') });
+  if (file.finePaint && !slots) left('Colours painted finer than one triangle', 'Each triangle gets the colour that most of it has.');
+  for (const p of file.damaged) left(`Painted by hand: ${PAINTED[p]}`, 'A part of it cannot be read and is left out.');
   if (file.ownColours && slots) left('Colours stored on the surface', 'With the filaments of the file, each part prints in its own filament, as it does in Bambu Studio.');
-  const OTHER = { 'layer-profile': ['Layer heights that follow the shape', 'Charm Studio cannot use a layer height that changes along the part.'], 'brim-ears': ['Brim ears placed by hand', 'Charm Studio cannot use them yet.'], sliced: ['A print that is already sliced', 'It is not read. The design has to be sliced again.'], prusa: ['PrusaSlicer settings', 'Charm Studio reads settings from Bambu Studio and OrcaSlicer only.'] } as const;
+  const OTHER = { 'layer-profile': ['Layer heights that follow the shape', 'They are damaged and were not read.'], 'brim-ears': ['Brim ears placed by hand', 'They are damaged, or an older slicer saved them in another way.'], sliced: ['A print that is already sliced', 'It is not read. The design has to be sliced again.'], prusa: ['PrusaSlicer settings', 'Charm Studio reads settings from Bambu Studio and OrcaSlicer only.'] } as const;
+  const layers: FoundSettings['layers'] = new Map(), ears: FoundSettings['ears'] = new Map();
+  for (const [object, n] of place) {
+    const name = clean(one(raw.objects.get(object)?.settings.get('name'))) || `Object ${object}`, l = raw.layers.get(n), e = raw.ears.get(n);
+    if (l) { layers.set(object, l); const thick = l.filter((_, i) => i % 2); view.parts.push({ label: name, text: `layer heights that follow the shape, ${num(String(Math.min(...thick)))} to ${num(String(Math.max(...thick)))} mm` }); }
+    if (e?.length) { ears.set(object, e); view.parts.push({ label: name, text: `${count(e.length, 'brim ear')} placed by hand` }); }
+  }
   for (const o of raw.others) left(...(OTHER[o] as [string, string]));
   for (const p of raw.problems) left('Print settings', p === 'large' ? 'A part of them is too big to be read.' : 'A part of them is damaged and was not read. The shapes are not affected.');
 
@@ -415,6 +480,7 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     const why = key === 'post_process' ? 'This starts programs on the computer that slices the file, so Charm Studio never saves it.'
       : !known ? 'It was written for another printer, so it cannot be turned on.'
       : tooLong ? 'It is too long to be used.'
+      : able && id.startsWith('height/') ? 'Whoever made the file wrote it for this height.'
       : able ? 'It differs from the code Charm Studio knows for this printer. That can be another version of the slicer, or a change by whoever made the file.'
       : 'Charm Studio cannot save this kind of code.';
     view.code.push({ id, title, text: tooLong ? `${text.slice(0, MAX_FILE_CODE)}\n…` : text, canUse, why });
@@ -429,17 +495,31 @@ export function understandSettings(raw: SlicerSettings, file: FileParts, cat: Ba
     const text = codeText(f.text);
     if (text && text !== codeText(f.standard)) add(`${f.key}/${f.i + 1}`, `Filament ${f.i + 1}: ${lower(FILAMENT_CODE_NAMES[f.key]!)}`, f.key, [f.text], text, f.i, filaments !== null);
   }
-  const EVENT: Record<string, string> = { pause: 'A pause', filament: 'A change of filament', template: 'Code', code: 'Code', other: 'Something' };
+  const happens = new Map<number, string[]>();
   raw.events.forEach((e, k) => {
-    const where = `at ${num(String(e.z))} mm${plates.length > 1 ? ` on ${plates[e.plate - 1] ?? `plate ${e.plate}`}` : ''}`;
-    if (k < 50) left(`${EVENT[e.kind]} ${where}`, 'Charm Studio cannot save this yet.');
-    if (e.code && (e.kind === 'code' || e.kind === 'other') && k < 50) add(`height/${k}`, `Code ${where}`, '', e.code, codeText(e.code), null, false);
+    const on = plate[e.plate - 1], name = plates[e.plate - 1] ?? `plate ${e.plate}`, at = `at ${num(String(e.z))} mm`, where = `${at}${plates.length > 1 ? ` on ${name}` : ''}`;
+    const say = (t: string) => happens.set(e.plate, [...(happens.get(e.plate) ?? []), t]);
+    const event = { z: e.z, filament: e.filament, code: '', id: '' }, ok = !!on && e.z > 0 && e.z < 5000;
+    if (e.kind === 'pause' && ok) {
+      on.events.push({ ...event, kind: 'pause' });
+      say(`a pause ${at}`);
+      if (e.message.trim()) left(`Message of the pause ${where}`, short(e.message));
+    } else if (e.kind === 'filament' && ok && e.filament >= 1 && e.filament <= slots) {
+      on.events.push({ ...event, kind: 'filament' });
+      say(`filament ${e.filament} from ${num(String(e.z))} mm`);
+    } else if (e.kind === 'code' || e.kind === 'template' || e.kind === 'other') {
+      if (!e.code.trim()) return;
+      const able = ok && e.kind !== 'other';
+      if (k < 50) add(`height/${k}`, `Code ${where}`, '', e.code, codeText(e.code), null, able);
+      if (k < 50 && able) on.events.push({ ...event, kind: 'code', code: codeText(e.code), id: `height/${k}` });
+      if (k >= 50) left('More code at certain heights', 'Only the first pieces are shown, and the others are left out.');
+    } else left(`${e.kind === 'pause' ? 'A pause' : 'A change of filament'} ${where}`, e.kind === 'colour' ? 'It asks to change the spool by hand, which is not saved.' : 'It does not fit the plates or filaments of the file.');
   });
-  if (raw.events.length > 50) left('More at certain heights', `${raw.events.length - 50} more pauses, changes of filament or code.`);
+  for (const [p, what] of happens) view.parts.push({ label: plates[p - 1]!, text: what.slice(0, 20).join(', ') + (what.length > 20 ? ` and ${what.length - 20} more` : '') });
 
   view.usable = Object.keys(settings).length > 0 || !!printer || !!filaments?.length || view.parts.length > 0;
   if (!view.usable && !view.left.length && !view.code.length) return null;
-  return { view, printer, machine: known?.mp.name ?? null, process: processName, settings, filaments, plates, order, bed, plateOf, parts, code };
+  return { view, printer, machine: known?.mp.name ?? null, process: processName, settings, filaments, plates, order, bed, plateOf, parts, code, standard, plate, flush, layers, ears };
 }
 
 /** Lowest point of what each standing object prints, by place in the build list. */
@@ -448,7 +528,7 @@ function lowest(shapes: readonly Shape[]): Map<number, { name: string; z: number
   for (const s of shapes) {
     if (!s.from || isHelper(s)) continue;
     const low = out.get(s.from.item) ?? { name: clean(s.name) || 'An object', z: Infinity };
-    for (let i = 2; i < s.positions.length; i += 3) low.z = Math.min(low.z, s.positions[i]!);
+    for (let i = 2; i < s.positions.length; i += 3) low.z = Math.min(low.z, s.positions[i]! + (s.origin?.[2] ?? 0));
     out.set(s.from.item, low);
   }
   return out;
@@ -474,16 +554,33 @@ export function applyFileSettings(project: Project, name: string, found: FoundSe
   const named = (values: FileValues): FileValues => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, printSetting(k)?.kind === 'filament' && v !== '0' ? slotIds[Number(v) - 1]! : v]));
   const own: Record<string, FileValues> = {}, code: FileValues = {};
   found.filaments?.forEach((f, i) => { if (Object.keys(f.changes).length) own[slotIds[i]!] = { ...f.changes }; });
-  for (const [id, c] of found.code) if (on.has(id)) {
+  for (const [id, c] of found.code) if (on.has(id) && c.key) {
     if (c.filament === null) code[c.key] = c.value;
     else (own[slotIds[c.filament]!] ??= {})[c.key] = c.value;
   }
+  const left = [...new Set([...found.view.left.map((l) => l.label.slice(0, 300)), ...(found.view.code.some((c) => !on.has(c.id) || !found.code.has(c.id)) ? ['The code in the file, which is off'] : [])])].slice(0, 500);
   p.fromFile = {
     name: name.slice(0, 200), use: true, machine: found.machine, process: found.process, settings: named(found.settings),
     ...(Object.keys(own).length && { filaments: own }),
     ...(found.order.size && { order: Object.fromEntries([...found.order].map(([k, v]) => [p.plates[k]!.id, v])) }),
     ...(Object.keys(code).length && { code }),
+    ...(found.standard.length && { standard: found.standard }),
+    ...(left.length && { left }),
+    ...(found.flush && slotIds.length && { flush: { filaments: p.filaments.map((f): FileFilament => ({ id: f.id, hex: f.hex, type: f.type })), ...found.flush } }),
   };
+  const by = (n: number) => slotIds[n - 1]!, about: Record<string, FilePlate> = {};
+  found.plate.forEach(({ events, nozzles, first, later, ...same }, k) => {
+    const happens = events.filter((e) => e.kind !== 'code' || on.has(e.id)).map((e) => (e.kind === 'filament' ? { z: e.z, kind: e.kind, filamentId: by(e.filament) } : e.kind === 'code' ? { z: e.z, kind: e.kind, code: e.code } : { z: e.z, kind: e.kind }));
+    const mine: FilePlate = {
+      ...same,
+      ...(slotIds.length && nozzles && { nozzles: { mode: nozzles.mode, of: nozzles.of.slice(0, slotIds.length).map((nozzle, i) => ({ filamentId: slotIds[i]!, nozzle })) } }),
+      ...(slotIds.length && first && { first: first.map(by) }),
+      ...(slotIds.length && later && { later: later.map((l) => ({ ...l, order: l.order.map(by) })) }),
+      ...(happens.length && { events: happens }),
+    };
+    if (Object.keys(mine).length) about[p.plates[k]!.id] = mine;
+  });
+  if (Object.keys(about).length) p.fromFile.plates = about;
 
   const d = modelingDefaults.buildPlate, model = p.printer ? printerById(cat, p.printer.modelId) ?? null : null;
   const { pitchMm } = plateGeometry(model, { width: d.width, depth: d.depth, height: d.width }, printingDefaults.plateGapRatio);
@@ -493,10 +590,10 @@ export function applyFileSettings(project: Project, name: string, found: FoundSe
   for (const { shape, middle } of made) {
     if (!shape.from) continue;
     if (!isHelper(shape)) low.set(shape.from.item, Math.min(low.get(shape.from.item) ?? Infinity, middle[2]!));
-    if (found.plateOf.get(shape.from.item) === -1) for (let i = 1; i < shape.positions.length; i += 3) front = Math.min(front, shape.positions[i]!);
+    if (found.plateOf.get(shape.from.item) === -1) for (let i = 1; i < shape.positions.length; i += 3) front = Math.min(front, shape.positions[i]! + (shape.origin?.[1] ?? 0));
   }
   const depth = p.printer ? found.bed.d : d.depth;
-  const objects = new Map<number, string>(), numbers = new Map<number, number>();
+  const objects = new Map<number, string>(), numbers = new Map<number, number>(), sources = new Map<string, string>(), whole: Record<string, FileObject> = {}, firstCopy = new Map<string, number>();
   for (const { shape, source, node, middle } of made) {
     const f = shape.from, v = found.parts.get(source);
     if (!f) continue;
@@ -504,33 +601,66 @@ export function applyFileSettings(project: Project, name: string, found: FoundSe
     node.transform.position = [middle[0]! - ox - found.bed.x - found.bed.w / 2 + k * pitchMm, middle[1]! - oy - found.bed.y - found.bed.d / 2, middle[2]! - (low.get(f.item) ?? middle[2]!)];
     if (plate < 0) node.transform.position[1] = middle[1]! - front + depth / 2 + printingDefaults.arrangeSpacingMm;
     if (!f.printable) node.visible = false;
-    if (slotIds.length) paintWithSlots(node, f, slotIds, p.filaments);
+    const places = slotIds.length ? paintWithSlots(node, f, slotIds, p.filaments) : null;
     if (!v) continue;
     const part = numbers.get(f.item) ?? 0;
     numbers.set(f.item, part + 1);
     if (!objects.has(f.item)) objects.set(f.item, newId('o'));
+    const at = middle.map((c, d) => c - (shape.origin?.[d] ?? 0)) as [number, number, number], origin = shape.origin ?? [0, 0, 0];
     let top = 0;
-    for (let i = 2; i < shape.positions.length; i += 3) top = Math.max(top, shape.positions[i]! - middle[2]!);
+    for (let i = 2; i < shape.positions.length; i += 3) top = Math.max(top, shape.positions[i]! - at[2]);
+    const same = `${f.object} ${f.turn}`;
+    if (!sources.has(same)) sources.set(same, newId('s'));
+    const from = sources.get(same)!;
+    if (!whole[from]) {
+      const l = found.layers.get(f.object), e = found.ears.get(f.object), [a, b, c, d, g, h, m, n, q] = f.matrix as [number, number, number, number, number, number, number, number, number];
+      whole[from] = { parts: 0, ...(l && { layers: l.map((x) => String(Math.round(x * 1e6) / 1e6)).join(';') }), ...(e && { ears: e.map(([x, y, z, r]) => [x * a + y * d + z * m, x * b + y * g + z * n, x * c + y * h + z * q, r]) }) };
+    }
+    if (f.copy === firstCopy.get(from) || !firstCopy.has(from)) { firstCopy.set(from, f.copy); if (!v.helper) whole[from].parts++; }
+    const marks = marksOf(f, places);
     node.filePrint = {
-      object: objects.get(f.item)!, part, tallMm: top, aboveMm: middle[2]! - low.get(f.item)!,
+      object: objects.get(f.item)!, part, tallMm: top, aboveMm: Math.max(0, middle[2]! - (low.get(f.item) ?? middle[2]!)),
       ...(Object.keys(v.settings).length && { settings: named(v.settings) }),
       ...(Object.keys(v.partSettings).length && { partSettings: named(v.partSettings) }),
       ...(v.ranges.length && { ranges: v.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, settings: named(r.settings) })) }),
+      source: from, at, ...(v.helper && { helper: v.helper }), ...(marks && { marks }), ...(f.marksLost && { marksLost: true }),
+      ...(plate >= 0 && { plate: { id: p.plates[k]!.id, x: origin[0] - ox - found.bed.x, y: origin[1] - oy - found.bed.y } }),
     };
+    if (v.helper) { node.visible = false; continue; }
     const support = fileSupport(found.settings, v.settings);
     if (support !== 'off') node.support = support;
   }
+  const kept = Object.entries(whole).filter(([, o]) => o.layers || o.ears);
+  if (kept.length) p.fromFile.objects = Object.fromEntries(kept);
 }
 
-/** The filaments of the file for a part and its painted triangles, instead of the ones matched to its colours. */
-function paintWithSlots(node: MeshNode, f: NonNullable<Shape['from']>, ids: readonly string[], slots: readonly FilamentSlot[]): void {
+/** The filaments of the file for a part and its painted triangles, instead of the ones matched to its colours. Returns the place of each filament of the file in the part's colours, from 1. */
+function paintWithSlots(node: MeshNode, f: NonNullable<Shape['from']>, ids: readonly string[], slots: readonly FilamentSlot[]): Map<number, number> | null {
   const valid = (n: number) => (n >= 1 && n <= ids.length ? n : 1), own = valid(f.slot);
   delete node.paint;
   node.filamentId = ids[own - 1]!;
-  if (!f.slots) return;
-  const used = [own, ...new Set(f.slots)].filter((n, i, all) => n && valid(n) === n && all.indexOf(n) === i);
+  const fine = f.marks?.colour;
+  if (!f.slots && !fine) return null;
+  const all = new Set<number>([own, ...(f.slots ?? [])]);
+  for (const mark of new Set(fine?.values())) for (const n of paintStates(mark, MOST_MARKS.colour) ?? []) all.add(n);
+  const used = [...all].filter((n) => n && valid(n) === n);
   const digit = new Map(used.map((n, i) => [n, '0123456789abcdef'.charCodeAt(i)]));
-  if (used.length < 2 || used.length > 16) return;
-  const of = Uint8Array.from(f.slots, (n) => digit.get(n) ?? digit.get(own)!);
+  if (used.length < 2 || used.length > 16) return null;
+  const of = f.slots ? Uint8Array.from(f.slots, (n) => digit.get(n) ?? digit.get(own)!) : new Uint8Array(triangles(node).indices.length / 3).fill(digit.get(own)!);
   node.paint = { of: new TextDecoder().decode(of), colours: used.map((n) => ({ hex: slots[n - 1]!.hex, filamentId: ids[n - 1]! })) };
+  return new Map(used.map((n, i) => [n, i + 1]));
+}
+
+/** The painted places of a part, for the project. Colours get the numbers of the part's own list, so they follow when a filament is changed. */
+function marksOf(f: NonNullable<Shape['from']>, places: ReadonlyMap<number, number> | null): PaintedMarks | null {
+  const out: PaintedMarks = {};
+  for (const [kind, marks] of Object.entries(f.marks ?? {}) as [MarkKind, Marks][]) {
+    if (!marks.size || (kind === 'colour' && !places)) continue;
+    // A filament the file does not have prints as the part's own.
+    const to = Array.from({ length: MOST_MARKS.colour + 1 }, (_, n) => places?.get(n) ?? 0), known = new Map<string, string>();
+    const renumbered = (m: string) => { let r = known.get(m); if (r === undefined) known.set(m, r = renumberPaint(m, to)); return r; };
+    out[kind] = packMarks(kind === 'colour' ? new Map([...marks].map(([t, m]) => [t, renumbered(m)])) : marks);
+  }
+  if (!Object.keys(out).length) return null;
+  return f.mirrored ? { ...out, mirrored: true } : out;
 }

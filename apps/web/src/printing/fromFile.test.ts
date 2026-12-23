@@ -42,7 +42,8 @@ describe('what a Bambu Studio file says', () => {
     ]);
   });
   it('lists what its maker changed and this app cannot use', () => {
-    expect(found.view.left).toEqual([{ label: 'Prime tower brim width', text: '7' }]);
+    expect(found.view.left).toEqual([]);
+    expect(open({ settings: { slowdown_end_height: ['300'], different_settings_to_system: ['slowdown_end_height', '', '', ''] } }).found.view.left).toEqual([{ label: 'Slowdown end height', text: '300' }]);
   });
   it('shows code as text and leaves it out', () => {
     expect(found.view.code.map((c) => [c.id, c.title, c.canUse])).toEqual([['machine_start_gcode', 'Start-up code (before the print)', true]]);
@@ -74,7 +75,7 @@ describe('every setting ends up used or listed', () => {
     expect(found.settings).not.toHaveProperty('brim_width');
     for (const label of ['Filling pattern: tpmsd', 'Walls: 4; M104 S300', 'Width of the brim: 1e9']) expect(left(found)).toContain(label);
   });
-  it('lists helper shapes, painting, pauses, plate types and other files', () => {
+  it('lists helper shapes, painting and pauses as used, and what is damaged or in other files as not used', () => {
     const { found, shapes } = open({
       topKind: 'modifier_part', triangle: ' paint_supports="4" paint_seam="4"',
       files: {
@@ -82,9 +83,10 @@ describe('every setting ends up used or listed', () => {
         'Metadata/layer_heights_profile.txt': 'object_id=1|0;0.2', 'Metadata/brim_ear_points.txt': 'x', 'Metadata/plate_1.gcode': 'G1',
       },
     });
-    const text = left(found);
-    for (const part of ['Helper shape “Top” in Base: It changes the settings inside it (filling: 50%)', 'Supports painted by hand', 'Painted places where layers start', 'A pause at 3.2 mm on First', 'Code at 4.2 mm on First', 'Layer heights that follow the shape', 'Brim ears placed by hand', 'already sliced']) expect(text).toContain(part);
-    expect(found.view.code.find((c) => c.text === 'M117 hi')!.canUse).toBe(false);
+    const text = left(found), used = [...found.view.parts, ...found.view.more].map((l) => `${l.label}: ${l.text}`).join('\n');
+    for (const part of ['Helper shape “Top” in Base: It changes the settings inside it, 50 % filling, filament 2', 'Painted by hand: where supports go, where layers start', 'First: a pause at 3.2 mm']) expect(used).toContain(part);
+    for (const part of ['Layer heights that follow the shape', 'Brim ears placed by hand', 'already sliced']) expect(text).toContain(part);
+    expect(found.view.code.find((c) => c.text === 'M117 hi')).toMatchObject({ id: 'height/1', canUse: true, title: 'Code at 4.2 mm on First' });
     expect(shapes.filter(isHelper)).toHaveLength(1);
   });
   it('names an object that stands below the plate and one beside the plates', () => {
@@ -106,7 +108,7 @@ describe('other files', () => {
     expect(left(found)).toContain('Extra perimeters on overhangs: 1');
   });
   it('says so when the printer is unknown, and uses only what fits every printer', async () => {
-    const { project, found, made } = chosen({ settings: { printer_model: 'Voron 2.4 350', printer_settings_id: 'Voron 2.4 350 0.4 nozzle', printable_area: ['0x0', '350x0', '350x350', '0x350'], outer_wall_speed: '300', inherits_group: ['', '', '', ''] } }, ['machine_start_gcode']);
+    const { project, found } = chosen({ settings: { printer_model: 'Voron 2.4 350', printer_settings_id: 'Voron 2.4 350 0.4 nozzle', printable_area: ['0x0', '350x0', '350x350', '0x350'], outer_wall_speed: '300', inherits_group: ['', '', '', ''] } }, ['machine_start_gcode']);
     expect(row(found, 'Printer')).toBe('Voron 2.4 350, 0.4 mm nozzle');
     expect(left(found)).toContain('does not know this printer');
     expect(found.view.code.every((c) => !c.canUse)).toBe(true);
@@ -146,12 +148,12 @@ describe('using the settings', () => {
   });
 
   it('writes them into the saved file: whole print, object, part, height range, filament and order', async () => {
-    const { project, made } = chosen();
+    const { project } = chosen();
     const { cfg, model, ranges } = (await planFile(project)).save();
     expect(cfg).toMatchObject({ printer_settings_id: 'Bambu Lab A1 0.4 nozzle', wall_loops: '4', sparse_infill_density: '25%', sparse_infill_pattern: 'gyroid', brim_type: 'outer_only', brim_width: '4', enable_support: '1' });
     expect((cfg.nozzle_temperature as string[]).slice(0, 2)).toEqual(['225', '220']);
     // Only what differs from Bambu Studio's own profile is marked as changed. "support_type" is as the profile has it.
-    expect((cfg.different_settings_to_system as string[])[0]).toBe('brim_type;brim_width;enable_support;sparse_infill_density;sparse_infill_pattern;wall_loops');
+    expect((cfg.different_settings_to_system as string[])[0]).toBe('brim_type;brim_width;enable_support;prime_tower_brim_width;sparse_infill_density;sparse_infill_pattern;wall_loops');
     expect(model.match(/<object id=/g)).toHaveLength(2);
     expect(block(model, 'Base')).toContain('key="wall_loops" value="5"');
     expect(block(model, 'Top')).toContain('key="sparse_infill_density" value="50%"');
@@ -174,7 +176,7 @@ describe('using the settings', () => {
   });
 
   it('writes code only when it was turned on, says so, and can leave it out again', async () => {
-    const { project, made } = chosen({}, ['machine_start_gcode', 'no_such_code']);
+    const { project } = chosen({}, ['machine_start_gcode', 'no_such_code']);
     const on = await planFile(project);
     expect(on.save().cfg.machine_start_gcode).toContain('M104 S999');
     expect(on.result.ok && on.result.plan.fromFile!.warnings.join()).toContain('Start-up code');
@@ -185,7 +187,7 @@ describe('using the settings', () => {
   });
 
   it('shows programs to run after slicing, and never saves them, also when they are asked for or put in by hand', async () => {
-    const { project, found, made } = chosen({ settings: { post_process: ['C:/tools/run.exe --all'] } }, ['post_process']);
+    const { project, found } = chosen({ settings: { post_process: ['C:/tools/run.exe --all'] } }, ['post_process']);
     expect(found.view.code.find((c) => c.id === 'post_process')).toMatchObject({ canUse: false, title: 'Programs to run after slicing', text: 'C:/tools/run.exe --all', why: expect.stringMatching(/starts programs/) as string });
     expect(project.printing.fromFile!.code).toBeUndefined();
     project.printing.fromFile!.code = { post_process: ['C:/tools/run.exe --all'] };
@@ -195,7 +197,7 @@ describe('using the settings', () => {
   });
 
   it('checks a project file again: values and code that were put in by hand do not pass', async () => {
-    const { project, made } = chosen();
+    const { project } = chosen();
     Object.assign(project.printing.fromFile!, { settings: { ...project.printing.fromFile!.settings, wall_loops: '2\nM104', machine_end_gcode: 'M112', layer_height: '0.2' }, code: { evil_gcode: 'M112' } });
     const { cfg } = (await planFile(project)).save();
     expect(cfg.wall_loops).toBe(resolvePreset(bambuPresets, 'process', '0.20mm Standard @BBL A1').wall_loops);
@@ -204,7 +206,7 @@ describe('using the settings', () => {
   });
 
   it('leaves out speeds, filament changes and code after another printer was chosen', async () => {
-    const { project, made } = chosen({ settings: { outer_wall_speed: ['111'] } }, ['machine_start_gcode']);
+    const { project } = chosen({ settings: { outer_wall_speed: ['111'] } }, ['machine_start_gcode']);
     project.printing.printer = makeSetup(printerById(cat, 'C12')!, 0.4);
     const p = await planFile(project);
     expect(p.result.ok && p.result.plan.globalSettings).toMatchObject({ wall_loops: '4' });
