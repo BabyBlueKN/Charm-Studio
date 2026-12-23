@@ -456,12 +456,14 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
   openedHealth = health;
   set({ health, busy: null, rough: null });
   // Rough surface takes longer to find: it comes when it is found, and the model can be used meanwhile.
-  if (health.ready) void ask((a) => a.rough()).then((rough) => { if (me === session && get().health === health) set({ rough }); }, () => { if (me === session && get().health === health) set({ rough: { places: [], triangles: [], roughMm: [], failed: true } }); });
+  roughLooked = !health.ready ? Promise.resolve() : ask((a) => a.rough()).then((rough) => { if (me === session && get().health === health) set({ rough }); }, () => { if (me === session && get().health === health) set({ rough: { places: [], triangles: [], roughMm: [], failed: true } }); });
   return true;
 }
 
 /** The check of the model as it was opened: it counts again when the step that made it ready is undone. */
 let openedHealth: Health | null = null;
+/** Done once the rough places of the model in view are found, or could not be: a plan waits for it (CX-63). */
+let roughLooked: Promise<void> = Promise.resolve();
 /** Set once `settle` starts to change the model in view. */
 let settling = false;
 /** Another size or another way up. Only before the first cut: the cuts belong to the size they were made at. */
@@ -2288,13 +2290,22 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
   try {
     let smoothed = 0;
     // Before: what the check found rough on the model as it was opened is made smooth, keeping its colours.
-    // Of a model that was made ready otherwise only, they are looked for again.
-    const rough = key === '0' ? get().rough : uncut(s) && s.now.cuts.some((c) => 'ready' in c) && !readyDone(s.now.cuts).includes('smooth') ? await ask((a) => a.rough(key)) : null;
+    // Not when there is something to redo, or steps of the recipe still to make: taking the smoothing back must leave them as they were.
+    const first = get().now.parts.length === 1 && !get().future.length && !get().rest.length;
+    // They are looked for after the model has opened. A plan asked for sooner waits for them: else the same model came apart in one
+    // way or in another, by how soon the button was pressed and how busy the computer was (CX-63).
+    if (first && key === '0' && !get().rough) {
+      set({ busy: 'Looking for rough places first…' });
+      await roughLooked;
+      if (me !== session) return;
+    }
+    // Of a model that was made ready, but not smooth, they are looked for again.
+    const again = first && key !== '0' && uncut(s) && s.now.cuts.some((c) => 'ready' in c) && !readyDone(s.now.cuts).includes('smooth');
+    const rough = key === '0' ? get().rough : again ? await ask((a) => a.rough(key)) : null;
     if (me !== session) return;
     const triangles = [...new Set(rough?.triangles.flat() ?? [])].sort((a, b) => a - b);
     let part = key;
-    // Not when there is something to redo, or steps of the recipe still to make: taking the smoothing back must leave them as they were.
-    if (triangles.length && get().now.parts.length === 1 && !get().future.length && !get().rest.length) {
+    if (triangles.length && first) {
       set({ busy: 'Making rough places smooth first…' });
       await make({ part: key, smooth: { spots: [], triangles, keepColours: true } }, 0);
       if (me !== session) return;

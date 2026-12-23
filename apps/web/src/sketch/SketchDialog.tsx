@@ -74,8 +74,8 @@ function SketchDialogBody({ state }: { state: { kind: 'loft' | 'sweep'; id: stri
   const active = Math.min(place, sections.length - 1);
   const sweepTab = place === 1 ? 'path' : 'profile';
 
-  const edit = (patch: Partial<Work>, pending?: Pending) => {
-    setHistory((h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, place));
+  const edit = (patch: Partial<Work>, pending?: Pending, goesOn?: boolean) => {
+    setHistory((h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, place, goesOn));
     setError(null);
   };
   /** What was begun and not drawn goes with it. */
@@ -181,7 +181,7 @@ function SketchDialogBody({ state }: { state: { kind: 'loft' | 'sweep'; id: stri
                     </button>
                   ))}
                 </div>
-                <SketchCanvas key={active} {...canvas} value={sections[active]!.sketch} onChange={(sk, p) => edit({ sections: sections.map((s, i) => (i === active ? { ...s, sketch: sk } : s)) }, p)} />
+                <SketchCanvas key={active} {...canvas} value={sections[active]!.sketch} onChange={(sk, p, goesOn) => edit({ sections: sections.map((s, i) => (i === active ? { ...s, sketch: sk } : s)) }, p, goesOn)} />
               </>
             )}
             {state.kind === 'sweep' && (
@@ -191,9 +191,9 @@ function SketchDialogBody({ state }: { state: { kind: 'loft' | 'sweep'; id: stri
                   <button type="button" role="tab" aria-selected={sweepTab === 'path'} className={`btn ${sweepTab === 'path' ? 'on' : ''}`} onClick={() => show(1)} data-testid="sweep-tab-path">Path</button>
                 </div>
                 {sweepTab === 'profile' ? (
-                  <SketchCanvas key="profile" {...canvas} value={profile} onChange={(s, p) => edit({ profile: s }, p)} />
+                  <SketchCanvas key="profile" {...canvas} value={profile} onChange={(s, p, goesOn) => edit({ profile: s }, p, goesOn)} />
                 ) : (
-                  <SketchCanvas key="path" {...canvas} value={path} onChange={(s, p) => edit({ path: s }, p)} axis="path" />
+                  <SketchCanvas key="path" {...canvas} value={path} onChange={(s, p, goesOn) => edit({ path: s }, p, goesOn)} axis="path" />
                 )}
               </>
             )}

@@ -1,6 +1,6 @@
 /** Bending lines and rounding corners (W-63, slice 6). */
 import { describe, expect, it } from 'vitest';
-import { addConstraint, addEntity, addPoint, addRectangle, bendThrough, cornerAt, distanceToEntity, dropUnused, emptySketch, entitySize, middleOf, moveLines, movePoint, removeItems, resizeShape, roundCorner, roundedCorners, setCorner, setEntitySize, sketchProfile, solveSketch, type ArcEntity, type SketchData } from '../src';
+import { addConstraint, addEntity, addPoint, addRectangle, bendBy, bendOf, bendThrough, cornerAt, distanceToEntity, dropUnused, emptySketch, entitySize, middleOf, moveLines, movePoint, removeItems, resizeShape, roundCorner, roundedCorners, setCorner, setEntitySize, sketchProfile, solveSketch, type ArcEntity, type SketchData } from '../src';
 
 const box = () => addRectangle(emptySketch(), 0, 0, 30, 20);
 const at = (s: SketchData, id: string) => { const p = s.points.find((q) => q.id === id)!; return [p.x, p.y] as const; };
@@ -39,6 +39,24 @@ describe('bending a line', () => {
     expect(Math.sign(middleOf(b.sketch, 'l3')![1] - 20)).toBe(Math.sign(y - 20));
     for (const p of ['p1', 'p2', 'p3', 'p4']) expect(at(b.sketch, p)).toEqual(at(box(), p));
     expect(b.lost).toEqual([]);
+  });
+
+  it.each([6, -3, 0.5, 25])('by a number, %d mm outwards, and it says the same number back', (mm) => {
+    for (const [id, out] of [['l1', [0, -1]], ['l2', [1, 0]], ['l3', [0, 1]], ['l4', [-1, 0]]] as const) {
+      const from = middleOf(box(), id)!, b = bendBy(box(), id, mm, out)!, m = middleOf(b.sketch, id)!;
+      expect([m[0] - from[0], m[1] - from[1]]).toEqual([expect.closeTo(out[0] * mm, 9), expect.closeTo(out[1] * mm, 9)]);
+      expect(bendOf(b.sketch, id, out)).toBeCloseTo(mm, 9);
+      const back = bendBy(b.sketch, id, 0, out)!.sketch;
+      expect(back.entities.find((e) => e.id === id)!.kind).toBe('line');
+      expect(bendOf(back, id, out)).toBe(0);
+    }
+  });
+
+  it('a circle and a rounding have no bend to type', () => {
+    const c = addPoint(emptySketch(), 0, 0), circle = addEntity(c.sketch, { kind: 'circle', c: c.id, r: 5 });
+    expect([bendOf(circle.sketch, circle.id, [0, 1]), bendBy(circle.sketch, circle.id, 3, [0, 1])]).toEqual([null, null]);
+    const r = good(roundCorner(box(), 'p1', 4)).sketch;
+    expect(bendOf(r, roundedCorners(r)[0]!.arc, [0, 1])).toBeNull();
   });
 
   it('pulled straight again it is the line it was, with its rule and its typed size', () => {
