@@ -2,8 +2,8 @@
  * Supports of our own for a part of a split, made with it: a dome printed tilted (CX-58), and props for one that would fall over (CX-51). Pure, with the engine given,
  * so it is tested without a worker; pegs.worker.ts runs it, as it takes seconds. NOTHING HERE HAS BEEN PRINTED.
  */
-import { propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
-import { laid, laidWith, layDown, newFaces, shellLook, shellWay, steady, turnTo, type Engine, type LaidWith, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { braceDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { laid, laidWith, layDown, newFaces, shellLook, shellWay, steady, turnTo, uprightWay, type Engine, type LaidWith, type Standing, type SteadyWhat, type TriMesh, type Vec3, type WayUp } from '@charm-studio/mesh';
 
 type Mesh = TriMesh & { source: Int32Array };
 type Lay = LaidWith['lay'];
@@ -13,7 +13,7 @@ const STAND = { ...standDefaults.sizes, ...standDefaults.filaments[KIND] }, PROP
 
 /** What a way up does to what shows: skin that lies nearly level, where layer lines are widest, and skin that support comes near, mm2. */
 export interface Shows { levelMm2: number; marksMm2: number }
-/** A part tilted, with its own support, or why it is not worth it. */
+/** A part tilted with its own support, or standing on its edge with a brace, or why it is not worth it. */
 export interface Tilted {
   worth: boolean;
   /** It is a dome, so there is something to say when it is not worth it. */
@@ -35,6 +35,9 @@ export interface Tilted {
   /** Some places are not held by it: the support of the slicer stays on. */
   slicerToo?: boolean;
   wobbly?: boolean;
+  /** Of a brace: the lowest edge hangs and comes out a little rough; and pins that sag because it does not reach them. */
+  roughEdge?: boolean;
+  looseSpots?: number;
 }
 
 /** Whether a part stands while it prints as it lies, and what keeps it from falling over. */
@@ -76,6 +79,21 @@ export function tiltPart(engine: Engine, part: Mesh, plain: Mesh | null, usual: 
       worth: true, dome: true, words: r.words, shows: { levelMm2: tilted.flatMm2, marksMm2: made.marks.finishedMm2 }, usual: { levelMm2: now.flatMm2, marksMm2: now.skinMm2 },
       down: tilted.down, lay, support: added, grams: made.grams, hiddenMm2: made.marks.hiddenMm2, plateMm2: made.marks.plateMm2,
       slicerToo: made.leftMm2 > shellWayDefaults.patchMm2, wobbly: made.stands.verdict !== 'stands',
+    },
+    mesh: made.mesh,
+  };
+}
+
+/** As `tiltPart`, for the way a dome stands on its edge and carries itself, with a brace to keep it steady. */
+export function bracePart(engine: Engine, part: Mesh, plain: Mesh | null, usual: Vec3): { data: Tilted; mesh: Mesh | null } {
+  const r = uprightWay(engine, part, STAND, shellWayDefaults, braceDefaults, PROPS, plain && newFaces(part, plain)), { made, look } = r, none: Shows = { levelMm2: 0, marksMm2: 0 };
+  if (!r.worth || !made || !look) return { data: { worth: false, dome: r.tried.length > 0, words: r.words, shows: none, usual: none }, mesh: null };
+  const { lay, added } = laidWith(part, turnTo(look.down), [0, 0], made.mesh, [made.support]), now = shellLook(part, usual, shellWayDefaults, PROPS.layerMm);
+  return {
+    data: {
+      worth: true, dome: true, words: r.words, shows: { levelMm2: look.flatMm2, marksMm2: made.marks.finishedMm2 }, usual: { levelMm2: now.flatMm2, marksMm2: now.skinMm2 },
+      down: look.down, lay, support: added, grams: made.grams, hiddenMm2: made.marks.hiddenMm2, plateMm2: made.marks.plateMm2,
+      slicerToo: !r.carriesItself, wobbly: made.stands.verdict !== 'stands', roughEdge: look.fails.low > 0, looseSpots: made.unreached.length,
     },
     mesh: made.mesh,
   };
