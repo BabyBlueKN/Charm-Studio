@@ -7,6 +7,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { useLengths } from '../state/units';
 import { Section } from '../ui/Section';
 import { ESTIMATE, faultWords, lookedFor, verdictWords } from './beforePrint';
+import { hasMagnets } from './magnets';
 import { partNamed, showFault, triedNow, tryParts, useModel } from './model';
 
 export function BeforePrintSection() {
@@ -37,7 +38,7 @@ export function BeforePrintSection() {
               );
             })}
           </ol>
-        ) : <p className="hint" data-testid="before-print-none">{lookedFor(nozzleMm)}</p>)}
+        ) : <p className="hint" data-testid="before-print-none">{lookedFor(nozzleMm, hasMagnets(s.joined?.magnets))}</p>)}
         {tried && <p className="hint" data-testid="before-print-estimate">{ESTIMATE}</p>}
       </div>
     </Section>

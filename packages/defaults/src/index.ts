@@ -123,11 +123,44 @@ export const splitterDefaults = {
      */
     heldMm2: 400,
     /**
+     * The plain peg (owner, 2026-12-23: "You're making the connector type too complex. It should be a simple peg"), for every joint laid out
+     * from then on; `big` above is for splits kept before. Square, straight to its ends, at most `share` of the narrow way across the
+     * joint: up to then a peg was as wide as fitted (16 and 17 mm in the legs of a 150 mm figure) with a point at both ends, so that it
+     * looked like a many-sided stone. A third leaves a face to glue on all round it, and still looks stout (8 mm in those legs, 10 mm in the
+     * neck). Only its holes go on to a point past its ends, so that their roof needs no support. NOT TESTED in print.
+     */
+    plain: { share: 1 / 3, mostMm: 10, deep: [1, 0.75, 0.5] as readonly number[], mostDeepMm: 10 },
+    /**
+     * The plain peg is part of one of the two parts, with a hole in the other (owner, 2026-12-23: "there could easily be a peg from the tail's end
+     * and a recessed on the fire instead of printing a separate piece of connector"). It goes where it prints best: a face that looks up on the plate
+     * (within 45 degrees), then one that looks to the side, never one that looks down by more than about 20 degrees, which the part may lie on.
+     * On a face to the side it stands on an edge, so that its undersides slope, if one at least 0.7 times as wide fits so. `small`: for a face with
+     * no room for more, as the end of a thin tail; `shortMm`: when a person asks for a peg where these do not fit either. NOT TESTED in print, nor how strong it is.
+     */
+    post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2 } },
+    /**
+     * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
+     * protrude on the top shell"). Short, with a tip that slopes at 45 degrees, so that they also print on a part that lies tilted. The
+     * room round them is that of the pegs (`gapMm`). `wallMm`: more than round a peg, so that no pin comes near the skin. NOT TESTED in print.
+     */
+    pin: { widthsMm: [6, 5, 4, 3] as readonly number[], longMm: [6, 5, 4, 3] as readonly number[], tipMm: 1, rootMm: 1, wallMm: 2, spareMm: 4, apart: 2.5, offLine: 2, flatMm: 0.2, nearMm: 0.45 },
+    /**
+     * A taper on a flat face of parts that are cut already: the outline of the cut, narrower and leaning in. The same numbers to begin with as
+     * `loopPlug`, which makes one together with the cut (a test keeps them equal). What does not fit is made `less` wide and high. NOT TESTED in print.
+     */
+    taper: { heightMm: 4, taperDeg: 8, coverShare: 0.45, less: [1, 0.75, 0.5] as readonly number[], wallMm: 1.2, roundMm: 1, leastMm: 3 },
+    /**
      * Pegs chosen by hand, joint by joint (owner, 2026-12-21: "manual control similar to KitCut to resize the peg or choose different
      * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the
      * largest that does, in steps of 0.5 mm. NOT TESTED in print.
      */
-    hand: { widthMm: [3, 20] as const, depthMm: [2, 15] as const },
+    hand: {
+      widthMm: [3, 20] as const, depthMm: [2, 15] as const,
+      /** The same for round pins: thinner ones break off, longer ones do not print well on a part that lies tilted. */
+      pinWidthMm: [3, 10] as const, pinLongMm: [2, 10] as const,
+      /** The ends of the four sliders of a taper, which typing cannot go past. NOT TESTED in print. */
+      taper: { heightMm: [1.5, 15] as const, taperDeg: [0, 30] as const, coverShare: [0.1, 0.85] as const, gapMm: [0.05, 0.5] as const },
+    },
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
@@ -1188,6 +1221,8 @@ export const magnetDefaults = {
    * pages), makers advise a pocket 0.2 to 0.3 mm wider than the magnet (MakerWorld guides): this is 0.2 mm wider.
    */
   roomMm: 0.1,
+  /** What it can be set to in the Splitter. */
+  roomRangeMm: [0, 0.4],
   /** The rooms of the test piece, on each side. */
   testRoomsMm: [0, 0.05, 0.1, 0.15, 0.2],
   /** Depth for the glue under the magnet. */
@@ -1204,6 +1239,13 @@ export const magnetDefaults = {
   flatMm: 0.2,
   /** Cut faces this near each other still meet: the room a cut leaves under a part (`splitterDefaults.pegs.endGapMm`) and a little more. */
   nearMm: 0.45,
+  /**
+   * For the check before printing. A pocket that opens downward, as in a part that stands on its cut face, has a level roof, printed in
+   * the air from edge to edge: wider than `mostMm` it may sag. `levelDeg`: a roof within this of level counts. (Bambu Studio 2 with
+   * tree supports on, sliced here 2026-12-22: it fills such a pocket with a little support from 5 mm magnets on, none for 3 mm, and none
+   * in pockets that open sideways. So the steps on the assembly sheet say to take it out.)
+   */
+  roof: { mostMm: printCheckDefaults.bridgeWarnMm, levelDeg: 30 },
   /** The peg beside a single magnet that keeps the parts from turning: the widest that fits, and how deep it goes into each part. */
   peg: { widthsMm: [5, 4, 3], depthMm: 4 },
   /**
@@ -1214,13 +1256,19 @@ export const magnetDefaults = {
   remanenceT: 1.17,
   sideways: 0.15,
   colour: '#8d99a6',
+  /** Those of the joint that is being changed: light enough that the pen mark still shows on it. */
+  pickedColour: '#d9c4ff',
+  /** The pen mark on a magnet in the pictures, and how much of the magnet it covers. */
+  mark: { colour: '#d3202a', share: 0.35 },
   /**
-   * Shown wherever magnets are, always. The first three sentences and the last say in short what the US Consumer Product Safety
-   * Commission says on the page named here (read 2026-12-22); that they are not for things for young children is our own rule.
+   * Shown wherever magnets are, always: `short` where they are chosen or saved, all of it with the list of what to buy and on the assembly
+   * sheet. That swallowed magnets can kill, what they do inside, and to get help at once is what the US Consumer Product Safety Commission
+   * says on the page named here (read 2026-12-22). That they are not for children's things at all is our own rule.
    */
   warning: {
     title: 'Magnets are dangerous if swallowed',
-    text: 'Keep small magnets away from children. If two or more are swallowed, they pull together inside the body and can badly hurt the stomach and intestines. Do not use them in anything for a baby or a young child: glue can let go. If a magnet may have been swallowed, get medical help at once.',
+    short: 'Not for children: swallowed magnets can kill.',
+    text: 'Magnets, and small parts with magnets in them, are not for children: glue can let go. Swallowed magnets can kill. Two or more pull together inside the body and can badly hurt the stomach and intestines. If a magnet may have been swallowed, get medical help at once.',
     source: 'US Consumer Product Safety Commission, Magnets',
     url: 'https://www.cpsc.gov/Safety-Education/Safety-Education-Centers/Magnets',
   },
