@@ -422,5 +422,27 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .shape-open { width: min(420px, 94vw); padding: 22px; color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
 .shape-open::backdrop { background: var(--scrim); }
 .shape-open h2 { margin: 0; }
-.shape-open footer, .shape-open [role=group] { display: flex; gap: 8px; flex-wrap: wrap; }
+.shape-open footer, .shape-open [role=group], .shape-open .file-choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .shape-open footer { justify-content: flex-end; margin-top: 20px; }
+.shape-open.has-settings { width: min(640px, 94vw); max-height: 88vh; padding-bottom: 0; }
+.shape-open.has-settings footer { position: sticky; bottom: 0; margin: 12px -22px 0; padding: 14px 22px; background: var(--panel); border-top: 1px solid var(--border); }
+.file-settings { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: var(--fs-sm); line-height: 1.45; }
+.file-settings h3 { margin: 0; font-size: 16px; }
+.file-settings h4 { margin: 14px 0 4px; font-size: var(--fs-sm); }
+.file-settings p { margin: 4px 0; }
+.file-settings .hint { padding: 0; }
+.file-settings .disclosure { margin-top: 8px; }
+.file-lines { margin: 6px 0; }
+.file-lines > div { display: grid; grid-template-columns: minmax(120px, 2fr) 5fr; gap: 12px; padding: 3px 0; }
+.file-lines dt { color: var(--text-2); overflow-wrap: anywhere; }
+.file-lines dd { margin: 0; overflow-wrap: anywhere; }
+.file-filaments { margin: 6px 0; padding: 0; list-style: none; }
+.file-filaments li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; overflow-wrap: anywhere; }
+.file-choice { flex: 1 0 100%; }
+.shape-open .file-choice { flex-wrap: nowrap; }
+.file-choice .strategy { flex: 1; margin: 0; border: 1px solid var(--border); }
+.file-choice .strategy.on { border-color: var(--accent); }
+.file-choice .hint { padding: 0; }
+.file-settings + p { margin-top: 12px; }
+.file-code { padding: 6px 0; }
+.file-code pre { max-height: 220px; margin: 6px 0; padding: 8px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

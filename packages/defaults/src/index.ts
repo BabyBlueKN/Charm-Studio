@@ -171,13 +171,20 @@ export const splitterDefaults = {
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
-  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 12, mostRange: [2, 20] as const },
+  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 16, mostRange: [2, 20] as const },
   /**
    * Planning a split for printing (`planCuts`): a slicer fills `supportShare` of the space under overhangs; support on the finished surface counts `visibleTimes` as much; a change of filament costs
    * `changeMm3` of support (flushed filament and time), counted at `layerMm`; a seam along a colour edge counts `colourSeamShare`. Areas of
    * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean; slivers under `leastPatchMm2` (as the saved project) take the colour around them. At most `mostAreas` areas and `mostTries` plans are judged, to bound time and memory. An area that wraps round a corner (two groups of faces more than `turnDeg` apart, each at least `turnShare` of it) is cut in two where it turns. A small area takes in a rim up to `rimMm` beside it whose hue (colour over brightness, so shading does not count) is more than `rimHue` from the hue around it, such as the silver edge of an eye. With `natural` the parts the figure is made of are always planned (owner, 2026-12-21): every limb, each small area lying at least `inlayShare` on a limb (eyes, a mouth), and one shell: the largest area of its own colour, with at most `shellMainShare` of the main colour, and its other piece if it turns a corner. NOT TESTED in print.
    */
   partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5, leastPatchMm2: 2, mostAreas: 16, mostTries: 300, turnDeg: 60, turnShare: 0.2, rimMm: 2.5, rimHue: 0.05, natural: true, inlayShare: 0.9, shellMainShare: 0.05 },
+  /**
+   * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
+   * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that
+   * stays on the foot. `trunkShare` lies between a figure of one colour with a belly (0.68) and a turtle with a shell (0.16; made up, 0.38).
+   * Chosen on two real figures and on made-up ones, NOT TESTED on prints.
+   */
+  oneBody: { shadeDeg: 9, shadeShare: 0.4, trunkShare: 0.5, soleDeg: 25, soleMm: 0.8, soleShare: 0.5, leastClawMm2: 15, mostClawMm2: 600, leastLevel: 0.5, shelfMm: 0.8, neckTimes: 1.6, endShare: 0.2, endMost: 0.8, tipMm: 3, neckStepMm: 0.5 },
   /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.

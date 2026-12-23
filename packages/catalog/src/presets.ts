@@ -80,3 +80,15 @@ export function genericPresetFor(cat: BambuCatalog, type: string, machinePreset:
   const base = cat.bases.find((b) => b.family.toUpperCase() === want);
   return base?.presets.filter((p) => p.printerPresets.includes(machinePreset)).sort((a, b) => a.name.length - b.name.length)[0] ?? null;
 }
+
+/** Whether two settings say the same: "1.0" is "1", and a list of one is its only value. */
+export function sameSetting(a: PresetValue | undefined, b: PresetValue | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  const one = (v: string) => {
+    const t = v.replace(/\r\n?/g, '\n').trim(), m = /^(-?\d+(?:\.\d+)?)(%?)$/.exec(t);
+    return m ? Number(m[1]) + m[2]! : t;
+  };
+  const list = (v: PresetValue) => (Array.isArray(v) ? v : [v]).map(one);
+  const x = list(a), y = list(b);
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+}
