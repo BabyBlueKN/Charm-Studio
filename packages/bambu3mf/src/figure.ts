@@ -6,7 +6,7 @@ import { makeSetup, plateGeometry, printerById, type BambuCatalog, type PresetDa
 import { modelingDefaults, printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot } from '@charm-studio/document';
 import { planPrint, type ObjectFeatures } from '@charm-studio/printopt';
-import { headRoom, layersOfPart, layOut, platesNamed, type Ordered, type OrderPart } from './order';
+import { headRoom, layersOfPart, layOut, placesOf, platesNamed, type Ordered, type OrderPart } from './order';
 import { buildBambuProject, type BambuExportResult } from './project';
 import { MOST_PAINTED } from './writer';
 
@@ -26,12 +26,14 @@ export interface FigureInput {
   alone?: boolean;
   /** Plastic of each filament that goes into the purge piece after a change, mm³. */
   purgeMm3?: number;
+  /** As in `BambuExportInput`. */
+  layoutOnly?: boolean;
 }
 export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered);
 
 const fail = (message: string): FigureResult => ({ ok: false, issues: [{ severity: 'error', message }] });
 
-export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3 }: FigureInput): FigureResult {
+export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3, layoutOnly }: FigureInput): FigureResult {
   const D = splitterDefaults.project, model = printerById(catalog, printerId);
   if (!model) return fail('Choose your printer first.');
   if (!model.presets.some((p) => p.nozzleMm === D.nozzleMm)) return fail(`${model.name} has no settings for a ${D.nozzleMm} mm nozzle.`);
@@ -89,9 +91,9 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
         printing: { ...defaultPrintingSettings(), printer: setup, filaments: slots, plates: platesNamed(plates.map((l) => l.map(numberOf)), slots) },
       },
-      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
+      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }), ...(layoutOnly && { layoutOnly }),
     });
-    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info } : result;
+    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, ...(layoutOnly && { places: placesOf(parts, boxes, laid, geometry) }) } : result;
   };
   const together = build(!!apart && !inTurn);
   // A plate with several colours also needs room for a prime tower.
