@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutPlan, joinColours, leaveColour, planDrawn, plannedWays, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutPlan, joinColours, leaveColour, planDrawn, plannedWays, planWhy, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -113,6 +113,10 @@ describe('where the seam of a shell lies (CX-42)', () => {
     // Colours are only spoken of where they differ.
     expect(seamOptions({ ...item, widest: { ...item.widest!, bodyColours: [3, 3] } }).map((o) => seamHint(o))[1]).toBe('Support touches about 0.9 cm² that shows.');
     expect(seamHint({ seam: 'rim', name: '', marksMm2: 3, bodyColours: 0 })).toBe('Support hardly touches what shows.');
+    // The reason beside the part says where the seam lies now, and what is done when it cannot be cut there.
+    expect(planWhy(item)).toBe(planWhy(head));
+    expect(planWhy(item)).toMatch(/the seam in the groove where it meets the body;.+Cut flat instead if it does not come free there$/);
+    expect(planWhy({ ...item, shellSeam: 'rim' })).toMatch(/the seam where the rim is widest;.+Cut in the groove instead if it does not come free there, or else flat$/);
   });
   it('draws the plan again with what then comes off', async () => {
     const { drawn } = open();

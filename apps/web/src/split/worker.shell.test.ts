@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { loadEngine, type Vec3 } from '@charm-studio/mesh';
+import { loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { ModelWorkerApi, PlanItemData } from './worker';
 
 let api!: ModelWorkerApi;
@@ -29,21 +29,23 @@ async function figure(): Promise<ArrayBuffer> {
   return new TextEncoder().encode(lines.join('\n')).buffer as ArrayBuffer;
 }
 
-let items: PlanItemData[];
+/** What a cut along each seam gives: its parts, the shell among them, and how that is best laid. */
+type Parts = NonNullable<Awaited<ReturnType<ModelWorkerApi['loopCut']>>['parts']>;
+let items: PlanItemData[], cuts: Record<'groove' | 'rim', { parts: Parts; off: Parts[number]; laid: WayUp }>;
 beforeAll(async () => {
   await api.open('shell.obj', await figure());
   api.settle(1, 0);
   await api.check();
   items = (await api.plan('0', { widthMm: 256, depthMm: 256, heightMm: 256 }, 16)).items;
-}, 120_000);
+  const { edge, widest } = shell(), along = async (loop: Vec3[], way: Vec3) => {
+    const { parts, piece } = await api.loopCut('0', loop, way, true), off = parts!.find((p) => p.key !== piece)!;
+    // Asked at once: the parts of the next cut take the places of these.
+    return { parts: parts!, off, laid: api.ways([off.key], false)[0]!.best };
+  };
+  cuts = { groove: await along(edge!.loop, edge!.way), rim: await along(widest!.loop, widest!.way) };
+}, 180_000);
 
 const shell = (): PlanItemData => items.find((i) => i.name === 'Shell')!;
-
-/** Which piece of a cut along a line is the shell, and how it is best laid. */
-async function laid(loop: Vec3[], way: Vec3) {
-  const cut = await api.loopCut('0', loop, way, true);
-  return api.ways([cut.parts!.find((p) => p.key !== cut.piece)!.key], false)[0]!.best;
-}
 
 it('puts the seam of the shell in the groove, and offers the line where its rim is widest with what differs', () => {
   const { edge, seam, widest, object } = shell();
@@ -62,16 +64,31 @@ it('puts the seam of the shell in the groove, and offers the line where its rim 
   expect(items.filter((i) => i.widest)).toHaveLength(1);
 });
 
-it('lies the shell so that support touches less of what shows with the seam on the rim', async () => {
-  const { edge, widest } = shell(), groove = await laid(edge!.loop, edge!.way), rim = await laid(widest!.loop, widest!.way);
+it('lies the shell so that support touches less of what shows with the seam on the rim', () => {
+  const { groove: { laid: groove }, rim: { laid: rim } } = cuts;
   expect(rim.skinTouchedMm2).toBeLessThan(0.5 * groove.skinTouchedMm2);
   // What it rests on instead is hidden once it is glued.
   expect(rim.touchedMm2 - rim.skinTouchedMm2).toBeGreaterThan(rim.skinTouchedMm2);
 });
 
-it('makes a split kept with its line in the groove again exactly as it was', async () => {
+/** The area of a picture of triangles, in mm2. */
+const area = ({ positions: p, indices: x }: { positions: Float32Array; indices: Uint32Array }): number => {
+  let sum = 0;
+  for (let t = 0; t < x.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => p.subarray(3 * x[t + k]!, 3 * x[t + k]! + 3)) as [Float32Array, Float32Array, Float32Array], u = b.map((v, k) => v - a[k]!), w = c.map((v, k) => v - a[k]!);
+    sum += Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
+  }
+  return sum;
+};
+
+it('colours in the plan what comes off along each of the two seams', async () => {
+  const { widest, object } = shell();
+  // Within two parts in a hundred: the line goes through triangles that the plan colours whole.
+  for (const [seam, own] of [['groove', object!], ['rim', widest!.object]] as const) expect(Math.abs(area(await api.planShow('0', [own])) / area(cuts[seam].off.picture) - 1), seam).toBeLessThan(0.02);
+});
+
+it('makes a split kept with its line in the groove again exactly as it was', () => {
   const { loop, way } = shell().edge!, h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify([loop, way])).digest('hex').slice(0, 16);
-  const cut = await api.loopCut('0', loop, way, true);
-  for (const p of cut.parts!) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
-  expect([line, cut.parts!.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
+  for (const p of cuts.groove.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
+  expect([line, cuts.groove.parts.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
 });

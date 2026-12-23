@@ -1,6 +1,7 @@
 /**
  * Fill and connect after splitting (owner S7, S8): figures made here, never a model file. A dome on a round body is clicked and split off; an
- * eye painted on a ball and a long patch on a belly are split by colour. SHOTS=<folder> saves pictures.
+ * eye painted on a ball and a long patch on a belly are split by colour. The shell of a turtle is cut off along either of two seams (CX-42).
+ * SHOTS=<folder> saves pictures.
  */
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
@@ -43,6 +44,13 @@ const patched = () => {
   return objOf(body().add(body().intersect(engine.Manifold.cube([40, 5, 30], true).translate([20, 0, 0])).translate([1.2, 0, 0])), 1.5, ([x, y, z]) => ((x / 18) ** 2 + (y / 18) ** 2 + (z / 30) ** 2 > 1.004 && x > 0 ? RED : BLUE));
 };
 
+/** A blue body with a head and two legs, on its back a brown dome with a cream bead round it: the bead curls under where it meets the body. */
+const turtle = () => {
+  const M = engine.Manifold, bead = engine.CrossSection.circle(6, 24).translate([31, 0]).revolve(72).rotate([90, 0, 0]).translate([0, 8, 0]), dome = M.sphere(30, 72).scale([1, 0.75, 1]).trimByPlane([0, 1, 0], 0).translate([0, 8, 0]);
+  const legs = [-1, 1].map((k) => M.cylinder(30, 7, 7, 32).rotate([180, 0, 0]).translate([12 * k, -9, -20]));
+  return objOf(M.union([M.sphere(1, 72).scale([29, 22, 32]), M.sphere(18, 64).translate([0, -6, 46]), dome, bead, ...legs]), 3, ([x, y, z]) => (Math.abs(Math.hypot(Math.hypot(x, z) - 31, y - 8) - 6) < 0.2 ? '0.95 0.9 0.7' : y > 8 && Math.hypot(x, z) < 30 && Math.hypot(x, (y - 8) / 0.75, z) > 29 ? '0.55 0.35 0.15' : '0.3 0.55 0.85'));
+};
+
 async function start(page: Page) {
   await page.addInitScript(() => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: 'light' })); });
   await page.goto('/');
@@ -76,6 +84,27 @@ async function clickOn(page: Page, is: (c: [number, number, number]) => boolean)
   await page.mouse.click(box.x + mid[0]!, box.y + mid[1]!);
 }
 const red = ([r, g, b]: [number, number, number]) => r > 1.6 * g && r > 1.6 * b && r > 90;
+/** How much of the 3D view has a colour, whatever the light on it, in pixels, and how wide that reaches. */
+async function coloured(page: Page, colour: [number, number, number]): Promise<{ pixels: number; wide: number }> {
+  const png = await page.screenshot({ clip: (await page.getByTestId('parts-view').boundingBox())! }), all = colour[0] + colour[1] + colour[2];
+  return page.evaluate(async ([src, want]) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!;
+    c.drawImage(i, 0, 0);
+    const { data } = c.getImageData(0, 0, i.width, i.height);
+    let pixels = 0, from = Infinity, to = -Infinity;
+    for (let k = 0; k < data.length; k += 4) {
+      const sum = data[k]! + data[k + 1]! + data[k + 2]!, x = (k / 4) % i.width;
+      if (sum < 120 || want.reduce((d, v, j) => d + Math.abs(data[k + j]! / sum - v), 0) > 0.1) continue;
+      pixels++;
+      from = Math.min(from, x);
+      to = Math.max(to, x);
+    }
+    return { pixels, wide: pixels ? to - from : 0 };
+  }, [`data:image/png;base64,${png.toString('base64')}`, colour.map((v) => v / all)] as const);
+}
 
 /** The STL files of "Save the parts". */
 async function saved(page: Page): Promise<Uint8Array[]> {
@@ -287,4 +316,116 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   await expect(line).toHaveText(connector);
   expect((await saved(page)).map(stlVolume).sort((a, b) => a - b)).toEqual(volumes);
+});
+
+test('the seam of a shell lies in the groove, or on the rim when that is chosen in the plan: read and set by an assistant, cut, undone, redone and opened again (CX-42)', async ({ page }) => {
+  test.setTimeout(400_000);
+  // The assistant's companion, played by this test.
+  let asking: ((job: object) => void) | null = null, answered: ((a: { ok: boolean; text: string }) => void) | null = null, n = 0;
+  await page.route('**/__charm_status', (r) => r.fulfill({ json: { mcp: true } }));
+  await page.route('**/__charm_splitter', async (r) => {
+    const body = r.request().postDataJSON() as { wait?: true; answer: { ok: boolean; text: string } };
+    if (!body.wait) { answered!(body.answer); return r.fulfill({ json: {} }); }
+    await r.fulfill({ json: await new Promise<object>((ok) => { asking = ok; }) }).catch(() => undefined);
+  });
+  const ask = async (name: string, args: object = {}) => {
+    await expect.poll(() => !!asking).toBe(true);
+    const said = new Promise<{ ok: boolean; text: string }>((ok) => { answered = ok; }), go = asking!;
+    asking = null;
+    go({ id: `${++n}`, name, args });
+    return said;
+  };
+  type Planned = { object: number; name: string; shellSeam?: { now: string; choices: { shellSeam: string; means: string }[] } };
+  const planned = async () => (JSON.parse((await ask('splitter_state')).text) as { plan: { parts: Planned[] } }).plan.parts;
+  await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'p'.repeat(40)));
+  await start(page);
+  await open(page, 'turtle.obj', turtle());
+  const parts = page.getByTestId('model-part'), idle = () => expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 }), groove = page.getByTestId('plan-seam-groove'), rim = page.getByTestId('plan-seam-rim');
+  /** The plan with the shell alone taken. */
+  const plan = async () => {
+    await page.getByTestId('auto-plan').click();
+    await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 120_000 });
+    await idle();
+    for (const item of await page.getByTestId('plan-item').all()) await item.getByRole('checkbox').first().setChecked((await item.locator('.plan-name').first().evaluate((e) => (e as HTMLInputElement).value ?? e.textContent)) === 'Shell');
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  };
+  /** The volumes of what is saved: the peg, the shell and the body. */
+  const cut = async () => {
+    await page.getByTestId('plan-cut').click();
+    await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
+    await idle();
+    await expect(parts).toHaveCount(2);
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    const files = await saved(page);
+    expect(files).toHaveLength(3);
+    for (const f of files) expect(closed(f)).toBe(true);
+    return files.map(stlVolume).sort((a, b) => a - b);
+  };
+  const again = async () => {
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByTestId('kept-model').click();
+    await expect(parts).toHaveCount(2, { timeout: 120_000 });
+    await idle();
+    return (await saved(page)).map(stlVolume).sort((a, b) => a - b);
+  };
+  // The first part of a plan is drawn in this colour, and with See inside on the line it is cut along in this one.
+  const tint = () => coloured(page, [230, 75, 60]), line = () => coloured(page, [180, 71, 10]);
+
+  await plan();
+  // One part has the choice, with what differs, and the groove is the usual one.
+  await expect(page.getByTestId('plan-seam')).toHaveCount(1);
+  await expect(groove).toBeChecked();
+  await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main colour\./);
+  await expect(page.getByTestId('plan-seam')).toContainText(/Seam on the rim \(fewest support marks\)Support .+ shows\. The body has 2 main colours\./);
+  await shot(page, 'seam-groove');
+  await fits(page);
+  // The assistant reads it and sets it; the panel and the picture follow, and back again by hand.
+  await page.getByTestId('link-on').click();
+  await expect(page.getByTestId('link-state')).toContainText('Connected');
+  const shell = (await planned()).find((p) => p.shellSeam)!;
+  expect(shell).toMatchObject({ name: 'Shell', shellSeam: { now: 'groove', choices: [{ shellSeam: 'groove' }, { shellSeam: 'rim', means: expect.stringContaining('fewest support marks') }] } });
+  const shown = await tint();
+  expect((await ask('splitter_step', { step: 'plan_change', object: shell.object, shellSeam: 'rim' })).ok).toBe(true);
+  await expect(rim).toBeChecked();
+  expect((await planned()).find((p) => p.shellSeam)!.shellSeam!.now).toBe('rim');
+  // From the front the shell is hidden but for its bead, and the front of that now stays on the body.
+  await expect.poll(async () => (await tint()).pixels).toBeLessThan(0.6 * shown.pixels);
+  const other = (await planned()).find((p) => !p.shellSeam)!;
+  expect(await ask('splitter_step', { step: 'plan_change', object: other.object, shellSeam: 'rim' })).toMatchObject({ ok: false, text: expect.stringContaining('one place only') });
+  await shot(page, 'seam-rim');
+  // See inside draws the line of the seam chosen: round the bead where it is widest, or in the groove within that.
+  await page.getByTestId('see-inside').click();
+  await page.waitForTimeout(400);
+  const onBead = await line();
+  await shot(page, 'seam-rim-inside');
+  await groove.check();
+  await expect(rim).not.toBeChecked();
+  await expect.poll(async () => (await line()).wide).toBeLessThan(onBead.wide - 20);
+  await shot(page, 'seam-groove-inside');
+  await page.getByTestId('see-inside').click();
+  await expect.poll(async () => (await tint()).pixels).toBeGreaterThan(0.98 * shown.pixels);
+  // Cut in the groove; one step back and forward again, and opened another day.
+  const inGroove = await cut();
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(0);
+  await page.getByTestId('redo').click();
+  await expect(parts).toHaveCount(2);
+  await idle();
+  expect((await saved(page)).map(stlVolume).sort((a, b) => a - b)).toEqual(inGroove);
+  expect(await again()).toEqual(inGroove);
+  // And on the rim: the strip that curls under stays on the body, so the shell is smaller.
+  while (await page.getByTestId('undo').isEnabled()) { await page.getByTestId('undo').click(); await idle(); }
+  await plan();
+  await rim.check();
+  const onRim = await cut();
+  expect(onRim[1]!).toBeLessThan(0.97 * inGroove[1]!);
+  expect(onRim[2]!).toBeGreaterThan(inGroove[2]!);
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(0);
+  await page.getByTestId('redo').click();
+  await expect(parts).toHaveCount(2);
+  await idle();
+  expect(await again()).toEqual(onRim);
 });

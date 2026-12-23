@@ -863,7 +863,7 @@ export async function keepPlanLine(): Promise<void> {
   const cut = edge ? { seam: 'edge' as const, plane, edge: { ...edge, loop: line, flat: plane } } : seam.flat ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
   asked++;
   drag = null;
-  set({ dots: null, dotEdit: null, problem: null, plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...rest, ...cut, drawn: { points: d.points, groove: d.groove } } : it)) } });
+  set({ dots: null, dotEdit: null, problem: null, plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...rest, object: seamObject(item), ...cut, drawn: { points: d.points, groove: d.groove } } : it)) } });
 }
 /**
  * Cuts along the closed loop: flat, along the plane it lies on, through the place the loop goes round. The cut is set up as one drawn
@@ -2068,7 +2068,7 @@ function edgeWords(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>): str
   if (i.seam !== 'edge' || !i.edge) return null;
   if (i.drawn) return 'cut along the line you changed, with a flat face behind it that takes one large peg. Cut flat instead if it does not come free there';
   const behind = 'behind the seam the cut runs inward to a flat face that takes one large peg, so support for the joint is only needed where it is hidden';
-  if (i.widest) return `cut along its rim${seamOf(i) === 'rim' ? ', and in the groove instead if it does not come free there' : ''}; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut flat instead if that does not come free either`;
+  if (seamOf(i) === 'rim') return 'cut along its rim, the seam where the rim is widest; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut in the groove instead if it does not come free there, or else flat';
   return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell that takes one large peg, and the body comes out of the shell. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
