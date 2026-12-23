@@ -24,7 +24,7 @@ export function openFile(bytes: Uint8Array) {
   return { shapes: file.shapes, found: found! };
 }
 /** The project the shape worker makes when the user chooses to use the settings. */
-export function useFile(bytes: Uint8Array, code: string[] = []) {
+export function openWithSettings(bytes: Uint8Array, code: string[] = []) {
   const { shapes, found } = openFile(bytes), project = createProject('sample.3mf');
   const made = shapes.map((shape) => {
     const p = shape.positions, axis = (d: number) => Array.from(p).filter((_, i) => i % 3 === d);

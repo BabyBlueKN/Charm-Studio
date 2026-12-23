@@ -8,12 +8,12 @@ import { rect } from '@charm-studio/contours';
 import { commands, DocumentStore, parseProject, serializeProject } from '@charm-studio/document';
 import { allowedValue, FILAMENT_SETTINGS, fileInUse, PRINT_SETTINGS } from '@charm-studio/printopt';
 import { isHelper } from '../state/read3mf';
-import { cat, openFile, planFile, useFile } from './fileSettingsHarness';
+import { cat, openFile, planFile, openWithSettings } from './fileSettingsHarness';
 import type { FoundSettings } from './fromFile';
 import { slicerSample, type SampleOptions } from './slicerSample';
 
 const open = (o: SampleOptions = {}) => openFile(slicerSample(o));
-const chosen = (o: SampleOptions = {}, code: string[] = []) => useFile(slicerSample(o), code);
+const chosen = (o: SampleOptions = {}, code: string[] = []) => openWithSettings(slicerSample(o), code);
 const row = (f: FoundSettings, label: string) => f.view.rows.find((r) => r.label === label)?.text;
 const left = (f: FoundSettings) => f.view.left.map((l) => `${l.label}: ${l.text}`).join('\n');
 const block = (model: string, name: string) => new RegExp(`<(object|part) id="[^>]*>(?:(?!</?(?:object|part)\\b)[\\s\\S])*?key="name" value="${name}"[\\s\\S]*?(?=<part |</part>|</object>)`).exec(model)?.[0] ?? '';

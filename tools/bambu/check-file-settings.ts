@@ -18,7 +18,7 @@ import { resolvePreset } from '@charm-studio/catalog';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { BAMBU_STUDIO_VERSION, projectConfig } from '@charm-studio/bambu3mf';
 import { PRINT_SETTINGS } from '@charm-studio/printopt';
-import { openFile, planFile, useFile } from '../../apps/web/src/printing/fileSettingsHarness';
+import { openFile, planFile, openWithSettings } from '../../apps/web/src/printing/fileSettingsHarness';
 import { slicerSample } from '../../apps/web/src/printing/slicerSample';
 
 const i = process.argv.indexOf('--studio');
@@ -68,7 +68,7 @@ console.log(JSON.stringify(found.view, (k, v: unknown) => (k === 'text' && typeo
 check('the start-up code is noticed', found.view.code.some((c) => c.id === 'machine_start_gcode' && c.text.startsWith('; MARK-OF-THE-FILE')) && found.view.code.length === 1, found.view.code.map((c) => c.id).join());
 check('what cannot be used is listed', found.view.left.some((l) => l.label === 'Prime tower brim width'));
 
-const save = (code: string[]) => { const { project, made } = useFile(theirs, code), p = planFile(project, made); return p.save(); };
+const save = (code: string[]) => { const { project, made } = openWithSettings(theirs, code), p = planFile(project, made); return p.save(); };
 const without = studio('used', save([]).bytes), withCode = studio('used-with-code', save(['machine_start_gcode']).bytes);
 
 // 3. What arrived.
