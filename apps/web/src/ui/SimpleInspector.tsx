@@ -29,6 +29,7 @@ import type { NodeResult } from '@charm-studio/kernel/browser';
 import { ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
+import { SaveShapeButton } from './MyShapes';
 import { PartHead } from './PartHead';
 import { partPicture } from './PartPicture';
 import { PictureLooks } from './PictureLooks';
@@ -206,6 +207,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
             {n.kind === 'stamp' && (n.artwork.text
               ? <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}><Type aria-hidden /> Change the words</button>
               : null)}
+            <SaveShapeButton stampId={stamp.id} />
           </div>
           {n.kind === 'stamp' && <Depth stamp={n} locked={locked} />}
           {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
