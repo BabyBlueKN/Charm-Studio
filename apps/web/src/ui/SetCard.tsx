@@ -7,6 +7,7 @@ import { type CutterNode, type HandleNode, type StampNode, sharedHandleOf } from
 import type { NodeResult } from '@charm-studio/kernel';
 import { Type } from 'lucide-react';
 import { toast, useApp } from '../state/app';
+import { SaveShapeButton } from './MyShapes';
 import { Section } from './Section';
 import { SetParts, type SetPartsValue } from './SetParts';
 import * as A from '../state/actions';
@@ -39,6 +40,7 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
             <Type size={14} aria-hidden /> Edit text…
           </button>
         )}
+        {stamp && <SaveShapeButton stampId={stamp.id} />}
       </div>
       <p className="set-links">
         {n.kind === 'stamp' && cutter && <button type="button" className="link-btn" onClick={() => A.setSelection([cutter.id])}>Cutter: {cutter.name}</button>}

@@ -42,7 +42,8 @@ describe('what a Bambu Studio file says', () => {
     ]);
   });
   it('lists what its maker changed and this app cannot use', () => {
-    expect(found.view.left).toEqual([{ label: 'Prime tower brim width', text: '7' }]);
+    expect(found.view.left).toEqual([]);
+    expect(open({ settings: { slowdown_end_height: ['300'], different_settings_to_system: ['slowdown_end_height', '', '', ''] } }).found.view.left).toEqual([{ label: 'Slowdown end height', text: '300' }]);
   });
   it('shows code as text and leaves it out', () => {
     expect(found.view.code.map((c) => [c.id, c.title, c.canUse])).toEqual([['machine_start_gcode', 'Start-up code (before the print)', true]]);
@@ -74,7 +75,7 @@ describe('every setting ends up used or listed', () => {
     expect(found.settings).not.toHaveProperty('brim_width');
     for (const label of ['Filling pattern: tpmsd', 'Walls: 4; M104 S300', 'Width of the brim: 1e9']) expect(left(found)).toContain(label);
   });
-  it('lists helper shapes, painting, pauses, plate types and other files', () => {
+  it('lists helper shapes, painting and pauses as used, and what is damaged or in other files as not used', () => {
     const { found, shapes } = open({
       topKind: 'modifier_part', triangle: ' paint_supports="4" paint_seam="4"',
       files: {
@@ -82,9 +83,10 @@ describe('every setting ends up used or listed', () => {
         'Metadata/layer_heights_profile.txt': 'object_id=1|0;0.2', 'Metadata/brim_ear_points.txt': 'x', 'Metadata/plate_1.gcode': 'G1',
       },
     });
-    const text = left(found);
-    for (const part of ['Helper shape “Top” in Base: It changes the settings inside it (filling: 50%)', 'Supports painted by hand', 'Painted places where layers start', 'A pause at 3.2 mm on First', 'Code at 4.2 mm on First', 'Layer heights that follow the shape', 'Brim ears placed by hand', 'already sliced']) expect(text).toContain(part);
-    expect(found.view.code.find((c) => c.text === 'M117 hi')!.canUse).toBe(false);
+    const text = left(found), used = [...found.view.parts, ...found.view.more].map((l) => `${l.label}: ${l.text}`).join('\n');
+    for (const part of ['Helper shape “Top” in Base: It changes the settings inside it, 50 % filling, filament 2', 'Painted by hand: where supports go, where layers start', 'First: a pause at 3.2 mm']) expect(used).toContain(part);
+    for (const part of ['Layer heights that follow the shape', 'Brim ears placed by hand', 'already sliced']) expect(text).toContain(part);
+    expect(found.view.code.find((c) => c.text === 'M117 hi')).toMatchObject({ id: 'height/1', canUse: true, title: 'Code at 4.2 mm on First' });
     expect(shapes.filter(isHelper)).toHaveLength(1);
   });
   it('names an object that stands below the plate and one beside the plates', () => {
@@ -105,8 +107,8 @@ describe('other files', () => {
     expect(left(found)).toContain('Where each layer starts: aligned_back');
     expect(left(found)).toContain('Extra perimeters on overhangs: 1');
   });
-  it('says so when the printer is unknown, and uses only what fits every printer', () => {
-    const { project, found, made } = chosen({ settings: { printer_model: 'Voron 2.4 350', printer_settings_id: 'Voron 2.4 350 0.4 nozzle', printable_area: ['0x0', '350x0', '350x350', '0x350'], outer_wall_speed: '300', inherits_group: ['', '', '', ''] } }, ['machine_start_gcode']);
+  it('says so when the printer is unknown, and uses only what fits every printer', async () => {
+    const { project, found } = chosen({ settings: { printer_model: 'Voron 2.4 350', printer_settings_id: 'Voron 2.4 350 0.4 nozzle', printable_area: ['0x0', '350x0', '350x350', '0x350'], outer_wall_speed: '300', inherits_group: ['', '', '', ''] } }, ['machine_start_gcode']);
     expect(row(found, 'Printer')).toBe('Voron 2.4 350, 0.4 mm nozzle');
     expect(left(found)).toContain('does not know this printer');
     expect(found.view.code.every((c) => !c.canUse)).toBe(true);
@@ -115,7 +117,7 @@ describe('other files', () => {
     expect(project.printing.fromFile!.settings).not.toHaveProperty('outer_wall_speed');
     expect(project.printing.fromFile!.code).toBeUndefined();
     // The app's first printer has a 0.2 mm nozzle, which cannot print the 0.2 mm layers of the file: said, not changed.
-    const { result } = planFile(project, made);
+    const { result } = await planFile(project);
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('asks for 0.2') });
   });
   it('finds nothing in a plain 3MF', () => {
@@ -145,13 +147,13 @@ describe('using the settings', () => {
     expect(parseProject(serializeProject(project)).printing.fromFile).toEqual(project.printing.fromFile);
   });
 
-  it('writes them into the saved file: whole print, object, part, height range, filament and order', () => {
-    const { project, made } = chosen();
-    const { cfg, model, ranges } = planFile(project, made).save();
+  it('writes them into the saved file: whole print, object, part, height range, filament and order', async () => {
+    const { project } = chosen();
+    const { cfg, model, ranges } = (await planFile(project)).save();
     expect(cfg).toMatchObject({ printer_settings_id: 'Bambu Lab A1 0.4 nozzle', wall_loops: '4', sparse_infill_density: '25%', sparse_infill_pattern: 'gyroid', brim_type: 'outer_only', brim_width: '4', enable_support: '1' });
     expect((cfg.nozzle_temperature as string[]).slice(0, 2)).toEqual(['225', '220']);
     // Only what differs from Bambu Studio's own profile is marked as changed. "support_type" is as the profile has it.
-    expect((cfg.different_settings_to_system as string[])[0]).toBe('brim_type;brim_width;enable_support;sparse_infill_density;sparse_infill_pattern;wall_loops');
+    expect((cfg.different_settings_to_system as string[])[0]).toBe('brim_type;brim_width;enable_support;prime_tower_brim_width;sparse_infill_density;sparse_infill_pattern;wall_loops');
     expect(model.match(/<object id=/g)).toHaveLength(2);
     expect(block(model, 'Base')).toContain('key="wall_loops" value="5"');
     expect(block(model, 'Top')).toContain('key="sparse_infill_density" value="50%"');
@@ -164,81 +166,81 @@ describe('using the settings', () => {
     expect(JSON.stringify(cfg)).not.toContain('S999');
   });
 
-  it('saves a plate of two filaments and different heights with a warning, and without one when the file has no prime tower', () => {
+  it('saves a plate of two filaments and different heights with a warning, and without one when the file has no prime tower', async () => {
     const model = strFromU8(unzipSync(slicerSample())['Metadata/model_settings.config']!), onOne = { 'Metadata/model_settings.config': model.replace(/<\/plate>\s*<plate>[\s\S]*?(?=<model_instance>)/, ''), '3D/3dmodel.model': strFromU8(unzipSync(slicerSample())['3D/3dmodel.model']!).replace('435.2 128 2', '200 128 2') };
-    const messages = (settings: Record<string, unknown>, files = {}) => { const { project, made } = chosen({ settings, files: { ...onOne, ...files } }); return planFile(project, made).save().issues.map((i) => i.message).join(); };
-    expect(messages({})).toContain('have different layer heights');
-    expect(messages({ enable_prime_tower: '0' })).not.toContain('layer heights');
+    const messages = async (settings: Record<string, unknown>, files = {}) => { const { project } = chosen({ settings, files: { ...onOne, ...files } }); return (await planFile(project)).save().issues.map((i) => i.message).join(); };
+    expect(await messages({})).toContain('have different layer heights');
+    expect(await messages({ enable_prime_tower: '0' })).not.toContain('layer heights');
     // A range with more walls only leaves the layers alike.
-    expect(messages({}, { 'Metadata/layer_config_ranges.xml': '<objects><object id="1"><range min_z="2" max_z="5"><option opt_key="wall_loops">6</option></range></object></objects>' })).not.toContain('layer heights');
+    expect(await messages({}, { 'Metadata/layer_config_ranges.xml': '<objects><object id="1"><range min_z="2" max_z="5"><option opt_key="wall_loops">6</option></range></object></objects>' })).not.toContain('layer heights');
   });
 
-  it('writes code only when it was turned on, says so, and can leave it out again', () => {
-    const { project, made } = chosen({}, ['machine_start_gcode', 'no_such_code']);
-    const on = planFile(project, made);
+  it('writes code only when it was turned on, says so, and can leave it out again', async () => {
+    const { project } = chosen({}, ['machine_start_gcode', 'no_such_code']);
+    const on = await planFile(project);
     expect(on.save().cfg.machine_start_gcode).toContain('M104 S999');
     expect(on.result.ok && on.result.plan.fromFile!.warnings.join()).toContain('Start-up code');
     const store = new DocumentStore(project);
     commands.dropFileCode(store);
     expect(store.project.printing.fromFile!.code).toBeUndefined();
-    expect(JSON.stringify(planFile(store.project, made).save().cfg)).not.toContain('S999');
+    expect(JSON.stringify((await planFile(store.project)).save().cfg)).not.toContain('S999');
   });
 
-  it('shows programs to run after slicing, and never saves them, also when they are asked for or put in by hand', () => {
-    const { project, found, made } = chosen({ settings: { post_process: ['C:/tools/run.exe --all'] } }, ['post_process']);
+  it('shows programs to run after slicing, and never saves them, also when they are asked for or put in by hand', async () => {
+    const { project, found } = chosen({ settings: { post_process: ['C:/tools/run.exe --all'] } }, ['post_process']);
     expect(found.view.code.find((c) => c.id === 'post_process')).toMatchObject({ canUse: false, title: 'Programs to run after slicing', text: 'C:/tools/run.exe --all', why: expect.stringMatching(/starts programs/) as string });
     expect(project.printing.fromFile!.code).toBeUndefined();
     project.printing.fromFile!.code = { post_process: ['C:/tools/run.exe --all'] };
-    const saved = planFile(project, made).save();
+    const saved = (await planFile(project)).save();
     expect(saved.cfg.post_process ?? []).toEqual([]);
     expect(JSON.stringify(saved.cfg)).not.toContain('run.exe');
   });
 
-  it('checks a project file again: values and code that were put in by hand do not pass', () => {
-    const { project, made } = chosen();
+  it('checks a project file again: values and code that were put in by hand do not pass', async () => {
+    const { project } = chosen();
     Object.assign(project.printing.fromFile!, { settings: { ...project.printing.fromFile!.settings, wall_loops: '2\nM104', machine_end_gcode: 'M112', layer_height: '0.2' }, code: { evil_gcode: 'M112' } });
-    const { cfg } = planFile(project, made).save();
+    const { cfg } = (await planFile(project)).save();
     expect(cfg.wall_loops).toBe(resolvePreset(bambuPresets, 'process', '0.20mm Standard @BBL A1').wall_loops);
     expect(cfg.machine_end_gcode).not.toBe('M112');
     expect(cfg).not.toHaveProperty('evil_gcode');
   });
 
-  it('leaves out speeds, filament changes and code after another printer was chosen', () => {
-    const { project, made } = chosen({ settings: { outer_wall_speed: ['111'] } }, ['machine_start_gcode']);
+  it('leaves out speeds, filament changes and code after another printer was chosen', async () => {
+    const { project } = chosen({ settings: { outer_wall_speed: ['111'] } }, ['machine_start_gcode']);
     project.printing.printer = makeSetup(printerById(cat, 'C12')!, 0.4);
-    const p = planFile(project, made);
+    const p = await planFile(project);
     expect(p.result.ok && p.result.plan.globalSettings).toMatchObject({ wall_loops: '4' });
     expect(p.result.ok && p.result.plan.globalSettings).not.toHaveProperty('outer_wall_speed');
     expect(p.result.ok && [p.result.plan.fromFile!.code, p.result.plan.fromFile!.filaments]).toEqual([{}, {}]);
     expect(p.result.ok && p.result.plan.fromFile!.warnings.join()).toContain('were made for Bambu Lab A1');
   });
 
-  it('leaves out height ranges once the part is turned, and says so', () => {
+  it('leaves out height ranges once the part is turned, and says so', async () => {
     const { project, made } = chosen();
     made[0]!.node.transform.rotation[0] = 90;
-    const { result } = planFile(project, made);
+    const { result } = await planFile(project);
     expect(result.ok && result.plan.objects[0]!.ranges).toEqual([]);
     expect(result.ok && result.plan.fromFile!.warnings.join()).toContain('was turned, resized or taken apart');
   });
 
-  it('measures heights from the part that is left when an object is taken apart', () => {
+  it('measures heights from the part that is left when an object is taken apart', async () => {
     const { project, made } = chosen({ files: { 'Metadata/layer_config_ranges.xml': '<objects><object id="1"><range min_z="8" max_z="12"><option opt_key="layer_height">0.12</option></range></object></objects>' } });
-    const ranges = () => { const { result } = planFile(project, made); return result.ok ? result.plan.objects.map((o) => o.ranges.map((r) => [r.minZ, r.maxZ])) : result.error; };
-    expect(ranges()).toEqual([[[8, 12]], [[0, 2]], []]);
+    const ranges = async () => { const { result } = await planFile(project); return result.ok ? result.plan.objects.map((o) => o.ranges.map((r) => [r.minZ, r.maxZ])) : result.error; };
+    expect(await ranges()).toEqual([[[8, 12]], [[0, 2]], []]);
     // "Top" alone on the second plate: 10 to 12 mm of the object are its first 2 mm.
     made[1]!.node.transform.position = [250, 40, 0];
-    expect(ranges()).toEqual([[[8, 12]], [[0, 2]], []]);
-    expect(planFile(project, made).save().ranges).toMatch(/min_z="0" max_z="2"/);
+    expect(await ranges()).toEqual([[[8, 12]], [[0, 2]], []]);
+    expect((await planFile(project)).save().ranges).toMatch(/min_z="0" max_z="2"/);
     // Moved up inside the object: the heights no longer fit.
     made[1]!.node.transform.position = [-28, -8, 11];
-    expect(ranges()).toEqual([[], [[0, 2]], []]);
+    expect(await ranges()).toEqual([[], [[0, 2]], []]);
   });
 
-  it("follows what the user chooses on a part afterwards", () => {
+  it("follows what the user chooses on a part afterwards", async () => {
     const { project, made } = chosen();
     delete made[0]!.node.support;
     delete made[1]!.node.support;
-    expect(block(planFile(project, made).save().model, 'Base')).toContain('key="enable_support" value="0"');
+    expect(block((await planFile(project)).save().model, 'Base')).toContain('key="enable_support" value="0"');
   });
 
   it('is not used with cookie parts, nor after another strategy was chosen', () => {

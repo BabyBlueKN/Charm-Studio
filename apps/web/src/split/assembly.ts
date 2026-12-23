@@ -77,7 +77,7 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
     if (m?.pegs?.length) holds.push({ kind: 'pegs', pegs: m.pegs });
     if (by && step) {
       const mine = then.get(by.a)?.clean, theirs = then.get(by.b)?.clean, on = mine?.connectors.length ? part : theirs?.connectors.length ? onto : null, made = on === part ? mine : theirs;
-      if (on && made) for (const kind of new Set(made.connectors.map((c) => c.kind))) holds.push({ kind, on, count: made.connectors.filter((c) => c.kind === kind).length });
+      if (on && made) for (const kind of new Set(made.connectors.map((c) => c.kind))) holds.push({ kind, on, count: made.connectors.filter((c) => c.kind === kind).reduce((n, c) => n + (c.placed ?? 1), 0) });
       // Of a cut along a line, the piece that came off moved, and the rest stayed where it was.
       if ('loop' in step || 'seam' in step) holds.push({ kind: 'recess', on: String(then.get(by.a)?.way) === String(then.get(step.part)?.way) ? onto : part });
     }

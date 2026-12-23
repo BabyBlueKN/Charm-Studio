@@ -8,13 +8,20 @@ export interface CatalogIssue {
   message: string;
 }
 
-/** Plate types Bambu Studio offers, with the filament bed-temperature field each one uses. */
+/**
+ * Plate types Bambu Studio offers, with the filament bed-temperature field each one uses and the word a project file has for it
+ * (`inFile`). Bambu Studio reads a word it does not know as a Cool Plate and says nothing: `tools/bambu/check-plates.ts` slices one
+ * block on each.
+ */
 export const PLATE_TYPES = [
-  { name: 'Cool Plate', temp: 'coolPlate' },
-  { name: 'Engineering Plate', temp: 'engineeringPlate' },
-  { name: 'Smooth PEI Plate / High Temp Plate', temp: 'smoothPei' },
-  { name: 'Textured PEI Plate', temp: 'texturedPei' },
+  { name: 'Cool Plate', temp: 'coolPlate', inFile: 'Cool Plate' },
+  { name: 'Engineering Plate', temp: 'engineeringPlate', inFile: 'Engineering Plate' },
+  { name: 'Smooth PEI Plate / High Temp Plate', temp: 'smoothPei', inFile: 'High Temp Plate' },
+  { name: 'Textured PEI Plate', temp: 'texturedPei', inFile: 'Textured PEI Plate' },
 ] as const;
+
+/** The word for a plate type in a Bambu Studio project file. */
+export const plateInFile = (name: string): string => PLATE_TYPES.find((p) => p.name === name)?.inFile ?? name;
 
 export const NOZZLE_MATERIAL_NAMES: Record<string, string> = {
   stainless_steel: 'Stainless steel',

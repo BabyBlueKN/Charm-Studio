@@ -15,7 +15,8 @@ import { designChecks, pictureRegions, textRegions } from '../state/artworkSourc
 import { designOf, showStamp } from '../state/artwork';
 import { useWorkspace } from '../state/workspace';
 import { applyLineCut, cancelLineCut, complete, cutSpan, flipCutSide, putCutPoint, startLineCut, type LineCut, type XY } from '../state/lineCut';
-import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
+import { saveShape, shapeProblem, useShapeLibrary } from '../state/shapeLibrary';
+import { deleteMyShape } from './MyShapes';
 import { GroupButtons } from './GroupButtons';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
@@ -217,12 +218,11 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             <form className="row-buttons" data-testid="design-save-shape-form"
               onSubmit={(ev) => {
                 ev.preventDefault();
-                try {
-                  const saved = saveShape(saving, piecesRegions(d, live));
-                  toast(`Saved "${saved.name}" to your shapes.`, 'info');
+                void saveShape(saving, piecesRegions(d, live)).then((saved) => {
+                  toast(`Saved “${saved.name}” to My shapes.`, 'info');
                   setSaving(null);
                   setShape(`my:${saved.name}`);
-                } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+                }, (e: unknown) => toast(shapeProblem('The shape was not saved.', e), 'error', 9000));
               }}>
               <input type="text" value={saving} maxLength={60} onChange={(e) => setSaving(e.target.value)} aria-label="Name of the saved shape" data-testid="design-save-shape-name" autoFocus
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setSaving(null); }} />
@@ -350,11 +350,10 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
           </button>
           {shape.startsWith('my:') && (
             <button type="button" className="icon-btn" data-testid="design-delete-saved-shape" title="Delete this saved shape from your library" aria-label="Delete saved shape"
+              disabled={!library.some((s) => s.id && `my:${s.name}` === shape)}
               onClick={() => {
-                try {
-                  deleteShape(shape.slice(3));
-                  setShape('heart');
-                } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+                const mine = library.find((s) => `my:${s.name}` === shape);
+                if (mine?.id) void deleteMyShape({ id: mine.id, name: mine.name }).then((ok) => { if (ok) setShape('heart'); });
               }}>
               <Trash2 size={14} />
             </button>

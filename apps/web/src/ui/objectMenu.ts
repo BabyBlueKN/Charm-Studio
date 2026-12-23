@@ -3,8 +3,8 @@
  * offer the same actions with the same shortcuts. Every action works on the objects the menu was
  * opened for: they are made the selection again first, and nothing happens if one of them is gone.
  */
-import { AlignCenter, AlignHorizontalSpaceAround, Copy, CopyPlus, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
-import { commands, isPiece, type NodeId } from '@charm-studio/document';
+import { AlignCenter, AlignHorizontalSpaceAround, BookmarkPlus, Copy, CopyPlus, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
+import { commands, isPiece, savedCookieProblem, type NodeId } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
 import * as A from '../state/actions';
@@ -15,6 +15,7 @@ import { keyLabel } from '../state/keyBindings';
 import { openPage } from '../state/pages';
 import { showMenu } from './ContextMenu';
 import { colourEntries, lineUpEntries, mirrorEntries, spaceEntries } from './partMenus';
+import { openSaveShape } from './MyShapes';
 import { editPicture } from './stampActions';
 
 export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?: () => void } = {}): void {
@@ -43,6 +44,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
     { heading: many ? `${ids.length} parts` : n.name },
     stamp && { label: 'Edit the picture', icon: PenLine, testId: 'menu-edit-artwork', run: on(() => editPicture(stamp.id)) },
     stamp && { label: 'More sizes…', hint: 'Small, medium or large of this cookie', icon: Ruler, testId: 'menu-sizes', run: on(() => openPage('sizes', stamp.id)) },
+    stamp && { label: 'Save as my shape…', hint: 'Keep this cookie, to add it to any design', icon: BookmarkPlus, why: savedCookieProblem(p, stamp.id) ?? false, testId: 'menu-save-shape', run: on(() => openSaveShape(stamp.id)) },
     stamp && 'separator',
     opts.rename && !many && { label: 'Rename', icon: TextCursorInput, keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
     { label: 'Copy', icon: Copy, keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
