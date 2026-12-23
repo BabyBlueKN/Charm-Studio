@@ -62,3 +62,27 @@ export function dimensionLines(box: { min: V3; max: V3 }, gap = dimensionGap(box
   }
   return { segments: new Float32Array(seg), labels };
 }
+
+export interface ScreenBox { left: number; right: number; top: number; bottom: number }
+
+/** Places along a line, the middle first and then in turn towards its ends and a little past them. */
+const PLACES = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, 0.95, -0.15, 1.15];
+
+/**
+ * Where the label of a dimension line from `a` to `b` (px) goes: its middle, or the nearest place along it that is in view and clear of
+ * `taken`, and off the `shape` it measures. A line too short on screen for that gets its label beside it. Its middle when nothing is
+ * free; null when that is out of view.
+ */
+export function slideLabel(a: readonly [number, number], b: readonly [number, number], size: readonly [number, number], view: readonly [number, number], taken: readonly ScreenBox[], shape: ScreenBox | null = null): [number, number] | null {
+  const [w, h] = [size[0] / 2 + 2, size[1] / 2 + 2];
+  const inView = ([x, y]: [number, number]) => x >= w && x <= view[0] - w && y >= h && y <= view[1] - h;
+  const clear = (p: [number, number], t: ScreenBox) => p[0] + w <= t.left || p[0] - w >= t.right || p[1] + h <= t.top || p[1] - h >= t.bottom;
+  const free = (p: [number, number]) => inView(p) && taken.every((t) => clear(p, t));
+  const on = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const places = PLACES.map(on);
+  const mid = places[0]!;
+  const beside = [0.6, 1.2, 2].flatMap((k): [number, number][] => [[0, k * size[1]], [k * size[0], 0], [-k * size[0], 0], [0, -k * size[1]], [k * size[0], 1.2 * size[1]], [-k * size[0], 1.2 * size[1]]])
+    .map(([x, y]): [number, number] => [mid[0] + x, mid[1] + y]);
+  const all = [...places, ...beside].filter(free);
+  return (shape && all.find((p) => clear(p, shape))) ?? all[0] ?? (inView(mid) ? mid : null);
+}

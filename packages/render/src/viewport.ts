@@ -13,7 +13,8 @@ import { PHOTO_EXPOSURE, PHOTO_TONE, ProgressiveRenderer, type PhotorealSettings
 import { decoratePhoto, type PrintLayers } from './photoSurface';
 import { buildCookie } from './cookieMesh';
 import { defaultDetail, type DetailFlags, type DetailKey } from './detail';
-import { dimensionLines } from './dimensions';
+import { dimensionLines, slideLabel, type ScreenBox } from './dimensions';
+import { maskTexture, TintMaterial, type PieceTint } from './pieceTint';
 import { faceIndices, meshFace, vertexFaces, type MeshFace } from './meshFace';
 
 // BVH-accelerated picking for large meshes.
@@ -45,6 +46,8 @@ export interface ViewItem {
   role: 'solid' | 'hole';
   selected: boolean;
   locked: boolean;
+  /** Pieces on it are chosen, not the part itself: its edges stay plain, whatever is selected or pointed at. */
+  quiet?: boolean;
   /** Draw an error tint. */
   error: boolean;
   /** Surface finish (from the filament); standard when absent. */
@@ -237,6 +240,8 @@ interface OverlayLabel {
   el: HTMLDivElement;
   at: THREE.Vector3;
   key: LabelKey;
+  /** The line it may slide along, to stay clear of what floats over the view. */
+  along?: [THREE.Vector3, THREE.Vector3];
 }
 
 /** A line or marker overlay drawn over the model (never hidden behind it). */
@@ -326,6 +331,11 @@ export class Viewport {
   private marksObj: THREE.Object3D | null = null;
   private marksKey = '';
   private highlightObj: THREE.Object3D | null = null;
+  /** The size shown is that of chosen pieces: on whatever the detail level. */
+  private pieceSizes = false;
+  private readonly tints = new Map<'chosen' | 'hover', { spec: PieceTint; texture: THREE.Texture; meshes: THREE.Mesh[] }>();
+  /** Kept from one choice to the next. */
+  private readonly tintMaterials = new Map<string, TintMaterial>();
   private hoverObj: THREE.Object3D | null = null;
   private dropObj: THREE.Group | null = null;
   /** The parts of the placement preview that stay while the pointer moves, by what they were made from. */
@@ -576,6 +586,7 @@ export class Viewport {
     this.reducedRatio = false;
     this.applyLighting();
     for (const e of this.entries.values()) this.styleEntry(e);
+    this.syncTints();
     this.updateLabels();
     this.applyPixelRatio();
   }
@@ -733,7 +744,7 @@ export class Viewport {
   private shown(key: LabelKey): boolean {
     if (key === 'placing' || key === 'snapping') return true;
     // Dimensions describe committed geometry: hide them while a drag moves the objects.
-    return this.detail[key] && !(key === 'dimensions' && (this.gizmoStart || this.placing));
+    return (this.detail[key] || (key === 'dimensions' && this.pieceSizes)) && !(key === 'dimensions' && (this.gizmoStart || this.placing));
   }
 
   /** Overlay visibility only (cheap; used around drags). */
@@ -762,19 +773,34 @@ export class Viewport {
     this.requestRender();
   }
 
-  private addLabel(key: LabelKey, text: string, at: Vec3, className: string, testId: string): void {
+  private addLabel(key: LabelKey, text: string, at: Vec3, className: string, testId: string, along?: [Vec3, Vec3]): void {
     const el = document.createElement('div');
     el.className = `vp-label ${className}`;
     el.textContent = text;
     el.dataset.testid = testId;
     el.hidden = true;
     this.labelLayer.appendChild(el);
-    this.labels.push({ el, at: new THREE.Vector3(...at), key });
+    this.labels.push({ el, at: new THREE.Vector3(...at), key, ...(along ? { along: [new THREE.Vector3(...along[0]), new THREE.Vector3(...along[1])] } : {}) });
   }
 
   private removeLabels(key: LabelKey): void {
     for (const l of this.labels) if (l.key === key) l.el.remove();
     this.labels = this.labels.filter((l) => l.key !== key);
+  }
+
+  /** The flat box of the chosen pieces (world corners), whose size is shown. */
+  private pieceCorners: Vec3[] = [];
+  private pieceOnScreen(): ScreenBox | null {
+    const p = this.pieceCorners.map((q) => this.screenPoint(q)), x = p.map((q) => q[0]), y = p.map((q) => q[1]);
+    return p.length ? { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) } : null;
+  }
+
+  /** What floats over the view, for the sizes of chosen pieces to keep clear of. */
+  floating: () => Iterable<Element> = () => [];
+  private covered(): ScreenBox[] {
+    const v = this.container.getBoundingClientRect();
+    return [...this.floating()].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)
+      .map((r) => ({ left: r.left - v.left, right: r.right - v.left, top: r.top - v.top, bottom: r.bottom - v.top }));
   }
 
   /** Place the HTML labels over their world points after a render. */
@@ -785,9 +811,22 @@ export class Viewport {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     const v = new THREE.Vector3();
+    let taken: ScreenBox[] | null = null;
     for (const l of this.labels) {
       if (!this.shown(l.key)) {
         l.el.hidden = true;
+        continue;
+      }
+      if (l.along) {
+        taken ??= this.covered();
+        l.el.hidden = false;
+        const size: [number, number] = [l.el.offsetWidth, l.el.offsetHeight];
+        const [a, b] = l.along.map((q) => this.screenPoint([q.x, q.y, q.z])) as [[number, number], [number, number]];
+        const at = v.copy(l.at).project(this.camera).z > 1 ? null : slideLabel(a, b, size, [w, h], taken, this.pieceOnScreen());
+        l.el.hidden = !at;
+        if (!at) continue;
+        l.el.style.transform = `translate(${at[0]}px, ${at[1]}px) translate(-50%, -50%)`;
+        taken.push({ left: at[0] - size[0] / 2, right: at[0] + size[0] / 2, top: at[1] - size[1] / 2, bottom: at[1] + size[1] / 2 });
         continue;
       }
       v.copy(l.at);
@@ -826,9 +865,11 @@ export class Viewport {
 
   /**
    * Dimension lines for a world box (the selection's exact bounds), or none. `format` turns a
-   * length in mm into label text, so labels match the rest of the app.
+   * length in mm into label text, so labels match the rest of the app. `pieces`: the box is that of the chosen pieces, in the frame of
+   * `matrix` (column-major). Their size is always shown, as in the 2D view, in `colour`.
    */
-  setDimensions(box: { min: Vec3; max: Vec3 } | null, format: (mm: number) => string = formatMm): void {
+  setDimensions(box: { min: Vec3; max: Vec3 } | null, format: (mm: number) => string = formatMm, pieces: { matrix: readonly number[]; colour: string } | null = null): void {
+    this.pieceSizes = !!pieces && !!box;
     if (this.dimensionLinesObj) {
       this.overlays.remove(this.dimensionLinesObj);
       disposeObject(this.dimensionLinesObj);
@@ -836,11 +877,14 @@ export class Viewport {
     }
     this.removeLabels('dimensions');
     if (box) {
-      const d = dimensionLines(box);
+      const d = dimensionLines(box), m = pieces && new THREE.Matrix4().fromArray(pieces.matrix as number[]);
+      const w = (q: Vec3): Vec3 => (m ? new THREE.Vector3(...q).applyMatrix4(m).toArray() : q);
+      this.pieceCorners = pieces ? [box.min[0], box.max[0]].flatMap((x) => [box.min[1], box.max[1]].map((y) => w([x, y, box.max[2]]))) : [];
       if (d.segments.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(d.segments, 3));
-        const obj = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: OVERLAY_COLOR })));
+        if (m) geo.applyMatrix4(m);
+        const obj = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: pieces?.colour ?? OVERLAY_COLOR })));
         obj.renderOrder = 10;
         obj.userData.detail = 'dimensions';
         this.dimensionLinesObj = obj;
@@ -848,7 +892,8 @@ export class Viewport {
       }
       for (const l of d.labels) {
         const axis = AXIS_NAMES[l.axis];
-        this.addLabel('dimensions', format(l.value), l.at, `vp-label-dim vp-axis-${axis}`, `dimension-${axis}`);
+        const end = (sign: number): Vec3 => w(l.at.map((v, i) => (i === l.axis ? v + (sign * l.value) / 2 : v)) as Vec3);
+        this.addLabel('dimensions', format(l.value), w(l.at), pieces ? 'vp-label-measure' : `vp-label-dim vp-axis-${axis}`, `dimension-${axis}`, pieces ? [end(-1), end(1)] : undefined);
       }
     }
     this.applyDetail();
@@ -926,9 +971,10 @@ export class Viewport {
   /**
    * Outlines of the artwork pieces selected in the 2D view, drawn over the model (world-space
    * closed loops; null or empty clears them), or of the chosen side of a part, which `fill` (world
-   * triangles, see `faceTriangles`) also tints. A view aid only.
+   * triangles, see `faceTriangles`) also tints. With `colour` the outlines are those of tinted pieces (`setPieceTint`): in that colour,
+   * and hidden behind other parts like the pieces. A view aid only.
    */
-  setHighlight(loops: readonly (readonly Vec3[])[] | null, hover = false, fill?: Float32Array | null): void {
+  setHighlight(loops: readonly (readonly Vec3[])[] | null, hover = false, fill?: Float32Array | null, colour?: string): void {
     const key = hover ? 'hoverObj' : 'highlightObj';
     if (this[key]) {
       this.overlays.remove(this[key]);
@@ -944,7 +990,8 @@ export class Viewport {
     if (segs.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
-      const line = new THREE.LineSegments(g, overlayMaterial(new THREE.LineBasicMaterial({ color: hover ? '#009eca' : '#ff8a00' })));
+      const plain = new THREE.LineBasicMaterial({ color: colour ?? (hover ? '#009eca' : '#ff8a00') });
+      const line = new THREE.LineSegments(g, colour ? plain : overlayMaterial(plain));
       line.renderOrder = 12;
       line.name = hover ? 'piece-hover' : 'piece-highlight';
       let shown: THREE.Object3D = line;
@@ -960,6 +1007,64 @@ export class Viewport {
       this.overlays.add(shown);
     }
     this.requestRender();
+  }
+
+  /**
+   * Show pieces of a stamp's picture in a colour of their own, top and walls; null puts it back. `hover`: the pieces under the pointer.
+   * Nothing is rebuilt: the part's own triangles are drawn once more (see `pieceTint`).
+   */
+  setPieceTint(which: 'chosen' | 'hover', spec: PieceTint | null): void {
+    const was = this.tints.get(which);
+    if (was) {
+      for (const m of was.meshes) m.removeFromParent();
+      was.texture.dispose();
+      this.tints.delete(which);
+    }
+    if (spec) this.tints.set(which, { spec, texture: maskTexture(spec.mask), meshes: [] });
+    this.syncTints();
+    this.requestRender();
+  }
+
+
+  /** Lay the tints on what is drawn now: a part that was built anew has other triangles. Their geometry stays the part's own. */
+  private syncTints(): void {
+    for (const [which, t] of this.tints) {
+      const { spec } = t;
+      for (const m of t.meshes.splice(0)) m.removeFromParent();
+      if (this.look === 'photoreal') continue;
+      const e = this.entries.get(spec.id);
+      const lay = (on: THREE.Object3D, geometry: THREE.BufferGeometry, s: PieceTint) => {
+        const key = `${which}:${t.meshes.length}`, material = this.tintMaterials.get(key) ?? new TintMaterial();
+        this.tintMaterials.set(key, material);
+        const m = new THREE.Mesh(geometry, material.show(s, t.texture, on !== e?.group));
+        m.name = `pieces-${which}`;
+        m.renderOrder = which === 'hover' ? 2 : 1;
+        m.raycast = () => {};
+        on.add(m);
+        t.meshes.push(m);
+      };
+      if (e && e.item.id !== this.classMap?.id) lay(e.group, e.mesh.geometry, spec);
+      for (const g of this.cookieKeys.values()) {
+        if (!spec.cookies?.ids.includes(g.userData.cookie as string)) continue;
+        const { base, height } = g.userData as { base: number; height: number }, { x, y, z } = g.position;
+        const between: [number, number] = spec.cookies.raised ? [base + 0.02, height + 0.1] : [base - 0.05, height - 0.02];
+        const toArt = new THREE.Matrix4().makeTranslation(-x, -y, -z).toArray();
+        for (const m of [...g.children] as THREE.Mesh[]) if (m.name === 'cookie-dough') lay(g, m.geometry, { ...spec, toArt, between, rest: null });
+      }
+    }
+  }
+
+  /** The pieces now drawn in a colour of their own (for tests): the colour, how much the rest of the part is quietened, and on how many cookie surfaces. */
+  tintDrawn(which: 'chosen' | 'hover'): { id: string; colour: string; rest: number; cookies: number } | null {
+    const t = this.tints.get(which), on = t && this.entries.get(t.spec.id)?.group;
+    if (!t || !t.meshes.length) return null;
+    return { id: t.spec.id, colour: t.spec.colour, rest: t.spec.rest?.opacity ?? 0, cookies: t.meshes.filter((m) => m.parent !== on).length };
+  }
+
+  /** The colour of a part's edges as drawn now (for tests). */
+  edgeColour(id: string): string | null {
+    const e = this.entries.get(id);
+    return e ? `#${(e.edges.material as THREE.LineBasicMaterial).color.getHexString()}` : null;
   }
 
   /** Show where a carried or dragged thing would land; null clears it. */
@@ -1159,6 +1264,7 @@ export class Viewport {
       const e = id ? this.entries.get(id) : undefined;
       if (e) e.mesh.visible = e.item.id !== this.classMap?.id;
     }
+    this.syncTints();
     this.requestRender();
   }
 
@@ -1292,6 +1398,7 @@ export class Viewport {
     }
     for (const id of [...this.entries.keys()]) if (!seen.has(id)) this.removeEntry(id);
     this.updateBounds();
+    this.syncTints();
     this.syncGizmo();
     this.requestRender();
   }
@@ -1323,6 +1430,7 @@ export class Viewport {
       });
     }
     this.cookieKeys = keep;
+    this.syncTints();
     this.requestRender();
   }
 
@@ -1381,8 +1489,8 @@ export class Viewport {
    * selected object is tinted only while outlines are off.
    */
   private tintEntry(e: Entry): void {
-    const tint = e.item.selected && this.look !== 'photoreal' && !this.detail.edges;
-    const pointed = e.item.id === this.pointedId && !e.item.selected;
+    const tint = e.item.selected && !e.item.quiet && this.look !== 'photoreal' && !this.detail.edges;
+    const pointed = e.item.id === this.pointedId && !e.item.selected && !e.item.quiet;
     (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : pointed ? '#16264f' : '#000000');
   }
 
@@ -1426,7 +1534,7 @@ export class Viewport {
     e.edges.visible = !photo && this.detail.edges;
     // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
     this.tintEntry(e);
-    lm.color.copy(item.selected ? SELECT_COLOR : item.id === this.pointedId ? POINTED_COLOR : EDGE_COLOR);
+    lm.color.copy(item.quiet ? EDGE_COLOR : item.selected ? SELECT_COLOR : item.id === this.pointedId ? POINTED_COLOR : EDGE_COLOR);
     lm.linewidth = 1;
     m.needsUpdate = true;
   }
@@ -1987,6 +2095,9 @@ export class Viewport {
   dispose(): void {
     this.disposed = true;
     this.resizeObserver.disconnect();
+    this.setPieceTint('chosen', null);
+    this.setPieceTint('hover', null);
+    for (const m of this.tintMaterials.values()) m.dispose();
     for (const id of [...this.entries.keys()]) this.removeEntry(id);
     this.setClassMap(null);
     window.removeEventListener('keydown', this.onGizmoKey, true);

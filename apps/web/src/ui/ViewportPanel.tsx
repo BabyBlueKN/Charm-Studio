@@ -1,12 +1,12 @@
 import { filamentById } from '@charm-studio/catalog';
 import { useStampPreview } from './useStampPreview';
-import { pointInRing } from '@charm-studio/contours';
+
 import { showStamp } from '../state/artwork';
 import { PictureActions, PieceSliders } from './PieceSliders';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
-import { cutPieceOfSet, worldMatrix, type StampNode, onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
-import { Viewport, everythingDetail, finishFromFilament, type DetailFlags, type ViewItem, type PickHit } from '@charm-studio/render';
+import { cutPieceOfSet, type StampNode, onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
+import { Viewport, dimensionGap, everythingDetail, finishFromFilament, type DetailFlags, type ViewItem } from '@charm-studio/render';
 import { DetailPanel } from './DetailPanel';
 import { useLengths } from '../state/units';
 import { docStore, useApp, viewportRef } from '../state/app';
@@ -15,12 +15,15 @@ import { ViewCube } from './ViewCube';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dragEnd, dragTo, dropAt } from '../state/carry';
+import { openedPage } from '../state/pages';
 import { keyLabel } from '../state/keyBindings';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
-import { piecesBounds, piecesRegions } from '../state/design';
+import { piecesBounds } from '../state/design';
+import { floatingOver, pieceTheme, pieceUnder, piecesSize, showPieces, stampOfPieces, type PointedPiece } from './pieceView';
+import { useShownTheme } from './theme';
 import { chooseFace, clickMeansFace, useFace } from '../state/face';
-import { livePieces, selectPieces, useWorkspace } from '../state/workspace';
+import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
 import { beginPartSnap, snapPartDrag } from '../state/partSnap';
 import { useAppTab, useSimple, useUiMode } from '../state/uiMode';
@@ -47,32 +50,11 @@ const shownMeshKey = new Map<string, string>();
 
 const rightClick = rightClickTracker();
 
-// Cache the outlines while the immutable design stays the same, including expanded strokes.
-const hitBoxes = new WeakMap<object, ReturnType<typeof piecesBounds>>();
-const outlines = new WeakMap<object, ReturnType<typeof piecesRegions>>();
-function pictureHit(hit: PickHit | null) {
-  const p = docStore.project;
-  const target = hit && artworkPointFromWorld(p, hit.id, hit.point);
-  if (!target || !hit) return null;
-  const { stamp, at } = target;
-  const d = stamp.artwork.design;
-  if (!d || stamp.parentId || stamp.locked || useUiMode.getState().tab === 'splitter' || cutPieceOfSet(p, stamp.id)) return null;
-  const z = mat4.transformPoint(mat4.invertRigid(worldMatrix(p, stamp.id)), hit.point)[2] - stamp.settings.backingMm;
-  if (stamp.settings.mode === 'emboss' ? z >= -0.001 : z <= 0.001) return null;
-  for (const e of d.entities) {
-    if (e.excluded) continue;
-    if (!hitBoxes.has(e)) hitBoxes.set(e, piecesBounds({ ...d, entities: [e] }, [e.id]));
-    const box = hitBoxes.get(e);
-    if (!box || at[0] < box.min[0] || at[0] > box.max[0] || at[1] < box.min[1] || at[1] > box.max[1]) continue;
-    let regions = outlines.get(e);
-    if (!regions) {
-      regions = piecesRegions({ ...d, entities: [e] }, [e.id]);
-      outlines.set(e, regions);
-    }
-    if (regions.some(g => pointInRing(at, g.outer) && !g.holes.some(h => pointInRing(at, h)))) return { stamp, id: e.id };
-  }
-  return null;
-}
+/** Escape belongs to what is being typed in, not to the view. A slider is not that. */
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.matches('input:not([type="range"]), textarea, select'));
+
+/** The second press of a double click does not let go of what the first one chose. */
+const DOUBLE_MS = 400;
 
 function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
   const [anchor, setAnchor] = useState<[number, number] | null>(null);
@@ -86,6 +68,9 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
     const levels = d.entities.filter(e => ids.includes(e.id)).map(e => heights.get(e.treatmentId) ?? 0);
     const points = [box.min[0], box.max[0]].flatMap(x => [box.min[1], box.max[1]].flatMap(y =>
       [Math.min(...levels), Math.max(...levels)].map(h => worldPointFromArtwork(docStore.project, stamp, [x, y], stamp.settings.mode === 'emboss' ? -h : h))));
+    // Below the pieces the box goes under their width line too.
+    const size = piecesSize(docStore.project, stamp, ids)!, gap = dimensionGap(size.box.min, size.box.max);
+    const under = [size.box.min[0], size.box.max[0]].map((x) => mat4.transformPoint(size.matrix, [x, size.box.min[1] - gap, size.box.min[2]]));
     const update = () => {
       let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
       for (const point of points) {
@@ -95,6 +80,7 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
         top = Math.min(top, y);
         bottom = Math.max(bottom, y);
       }
+      for (const p of under) bottom = Math.max(bottom, vp.screenPoint(p)[1] + 12);
       setAnchor(points.length ? [(left + right) / 2, top > 132 ? top - 88 : bottom + 16] : null);
     };
     update();
@@ -106,6 +92,8 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
       vp.controls.removeEventListener('change', update);
     };
   }, [stamp, ids]);
+  // The sizes keep clear of the box, so they are placed again once it has moved.
+  useEffect(() => { viewportRef.current?.requestRender(); }, [anchor]);
   return anchor && <PieceSliders stamp={stamp} ids={ids} x={anchor[0]} y={anchor[1]} />;
 }
 
@@ -114,6 +102,7 @@ export interface ViewOnly { parts: ReadonlySet<string>; cookies: boolean; detail
 
 export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const L = useLengths();
+  const theme = useShownTheme();
   /** The view exists: children connect to it only then, since their effects run before this one's. */
   const [ready, setReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
@@ -133,7 +122,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const preview = useStampPreview(project, failed ? null : resultsProject);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
-  const [pointedPiece, setHover] = useState<ReturnType<typeof pictureHit>>(null);
+  const [pointedPiece, setHover] = useState<PointedPiece | null>(null);
   const hover = pointedPiece && project.nodes[pointedPiece.stamp.id] === pointedPiece.stamp ? pointedPiece : null;
   const hoverId = useApp(s => s.hoverId);
   const view = useWorkspace(s => s.view);
@@ -164,6 +153,8 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     vp.renderer.domElement.setAttribute('role', 'img');
     vp.renderer.domElement.setAttribute('aria-label', 'Your design in 3D');
     viewportRef.current = vp;
+    vp.floating = () => floatingOver(host.current!);
+    let chosenAt = -Infinity;
     setReady(true);
     vp.setWorkplane(docStore.project.settings.workplane);
     vp.onPick = (hit, ev) => {
@@ -195,15 +186,23 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
         setSelection([id]);
         return;
       }
-      const piece = pictureHit(hit);
+      const piece = pieceUnder(hit);
+      const pieces = livePieces(piece?.stamp ?? null, useWorkspace.getState().pieceSel);
       if (piece) {
-        selectPieces(piece.stamp, [piece.id], additive);
+        // A second click on the only chosen piece lets it go; the stamp stays chosen.
+        const again = !additive && pieces.length === piece.ids.length && pieces.every((p) => piece.ids.includes(p));
+        if (again) {
+          if (ev.timeStamp - chosenAt > DOUBLE_MS) clearPieces();
+          return;
+        }
+        chosenAt = ev.timeStamp;
+        selectPieces(piece.stamp, piece.ids, additive);
         showStamp(piece.stamp.id);
         return;
       }
       if (additive) toggleSelection(id);
       // A second click goes from the part to the side under the pointer.
-      else if (clickMeansFace(id)) void chooseFace(hit);
+      else if (!useWorkspace.getState().pieceSel.ids.length && clickMeansFace(id)) void chooseFace(hit);
       else setSelection([id]);
     };
     vp.onBoxSelect = (ids, additive) => {
@@ -219,8 +218,8 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     };
     vp.onPicture = (on) => useApp.setState({ photoreal: { samples: 0, total: 0, on } });
     vp.onHover = (hit) => {
-      const next = useApp.getState().tool === 'select' ? pictureHit(hit) : null;
-      setHover(old => old?.stamp === next?.stamp && old?.id === next?.id ? old : next);
+      const next = useApp.getState().tool === 'select' ? pieceUnder(hit) : null;
+      setHover(old => old?.stamp === next?.stamp && old?.ids.join() === next?.ids.join() ? old : next);
       const id = hit ? rootOf(docStore.project, hit.id) : null;
       if (useApp.getState().hoverId !== id) useApp.setState({ hoverId: id });
     };
@@ -249,10 +248,13 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
+    // Chosen pieces: their width and height, the numbers and the unit of the 2D view. They come from the design, so there is nothing to wait for.
+    const pieces = !splitter && picture?.visible && selectedPieces.length ? piecesSize(project, picture, selectedPieces) : null;
+    if (pieces) return vp.setDimensions(pieces.box, (mm) => L.len(mm, simple ? 1 : undefined), { matrix: pieces.matrix, colour: pieceTheme().chosen });
     const current = resultsProject === project;
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
     vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, (mm) => L.len(mm));
-  }, [project, results, resultsProject, selection, L]);
+  }, [project, results, resultsProject, selection, L, picture, selectedPieces, simple, theme, splitter]);
 
   // A line cut in progress (W-09): its points and the part it removes, drawn on the stamp's artwork
   // at the line's top (raised) or on the working face (engraved), the same marks as in 2D.
@@ -271,38 +273,48 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     vp.setMarks(span ? [span.map(w)] : [], cut.pts.filter(complete).map(w));
   }, [project, lineCut, pieceSel, splitLine]);
 
-  // The chosen side of a part, or artwork pieces selected in the 2D view (or the pieces panel): their outlines on the stamp, at
-  // each piece's top, so the same selection shows in 3D.
-  useEffect(() => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    if (face?.project === project) return vp.setHighlight(face.loops, false, face.fill);
-    const stamp = pieceSel.stampId ? project.nodes[pieceSel.stampId] : undefined;
-    const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
-    if (!stamp || stamp.kind !== 'stamp' || !d || !stamp.visible) return vp.setHighlight(null);
-    const height = new Map(d.treatments.map((t) => [t.id, t.heightMm]));
-    const loops: Vec3[][] = [];
-    for (const id of livePieces(stamp, pieceSel)) {
-      const e = d.entities.find((x) => x.id === id);
-      if (!e || e.excluded) continue;
-      const h = height.get(e.treatmentId) ?? 0;
-      for (const g of piecesRegions(d, [id])) for (const ring of [g.outer, ...g.holes]) loops.push(ring.map((q) => worldPointFromArtwork(project, stamp, [q[0], q[1]], stamp.settings.mode === 'emboss' ? -h : h)));
-    }
-    vp.setHighlight(loops);
-  }, [pieceSel, project, face]);
+  /** The one colour a part is drawn in; null when it has several. */
+  const partColour = useCallback((id: string) => {
+    const slot = slotOf(project, id), product = catalog && slot?.productId ? filamentById(catalog, slot.productId) : undefined;
+    const many = product?.colours.some((c) => c.name === slot?.colourName && (!slot.colourCode || c.code === slot.colourCode) && c.hex.length > 1);
+    return many ? null : slot?.hex ?? project.nodes[id]?.color ?? null;
+  }, [project, catalog]);
 
+  // The chosen side of a part, or the chosen pieces of the picture (here, in the 2D view or in the list): the whole of each piece in
+  // the colour of the 2D view.
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
-    if (!hover || tool !== 'select') return vp.setHighlight(null, true);
-    const { stamp, id } = hover;
-    const d = stamp.artwork.design!;
-    const e = d.entities.find(e => e.id === id)!;
-    const h = d.treatments.find(t => t.id === e.treatmentId)?.heightMm ?? 0;
-    const loops = (outlines.get(e) ?? []).flatMap(g => [g.outer, ...g.holes].map(ring =>
-      ring.map(q => worldPointFromArtwork(project, stamp, [q[0], q[1]], stamp.settings.mode === 'emboss' ? -h : h))));
-    vp.setHighlight(loops, true);
-  }, [hover, project, tool]);
+    if (face?.project === project) {
+      vp.setPieceTint('chosen', null);
+      return vp.setHighlight(face.loops, false, face.fill);
+    }
+    const stamp = splitter ? null : stampOfPieces(project, pieceSel.stampId);
+    showPieces(vp, 'chosen', project, stamp, livePieces(stamp, pieceSel), stamp && partColour(rootOf(project, stamp.id)));
+    // The colours are those of the theme.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pieceSel, project, face, theme, partColour, splitter]);
+
+  // The piece under the pointer. One that is chosen already stays in its own colour.
+  const pointed = hover && tool === 'select' && !(pieceSel.stampId === hover.stamp.id && hover.ids.every((id) => pieceSel.ids.includes(id))) ? hover : null;
+  useEffect(() => {
+    const stamp = pointed?.stamp ?? null;
+    if (viewportRef.current) showPieces(viewportRef.current, 'hover', project, stamp, pointed?.ids ?? [], stamp && partColour(rootOf(project, stamp.id)), livePieces(stamp, pieceSel).length > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointed, project, theme, pieceSel, partColour]);
+
+  // Escape lets go of the pieces first and keeps the stamp, as in the 2D view. There, and beside it, the picture's own keys do this.
+  useEffect(() => {
+    if (view !== '3d' || !selectedPieces.length) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || typing(e.target) || openedPage() || useApp.getState().helpOpen || useApp.getState().tool !== 'select' || useWorkspace.getState().lineCut || document.querySelector('[role="menu"], [role="dialog"]')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      clearPieces();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [view, selectedPieces]);
 
   // The row under the pointer in the object list: its part stands out here.
   const pointedRow = useWorkspace((s) => s.pointedRow);
@@ -313,6 +325,10 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     const on = tool === 'measure';
     viewportRef.current?.setMeasure(on ? (measure.a?.point ?? null) : null, on ? (measure.b?.point ?? null) : null, (mm) => L.len(mm));
   }, [measure, tool, L]);
+
+  /** The stamp whose pieces are chosen: they stand out, not the stamp. */
+  const pieceStamp = splitter ? null : stampOfPieces(project, pieceSel.stampId);
+  const quietId = pieceStamp && livePieces(pieceStamp, pieceSel).length ? rootOf(project, pieceStamp.id) : null;
 
   // Sync display items: root objects only (groups display their boolean result).
   useEffect(() => {
@@ -347,11 +363,12 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
         role: n.role,
         selected: selRoots.has(id),
         locked: n.locked,
+        quiet: id === quietId,
         error: !!r?.error,
       });
     }
     vp.setItems(items);
-  }, [project, results, meshes, selection, side, preview, catalog, only]);
+  }, [project, results, meshes, selection, side, preview, catalog, only, quietId]);
 
   // Plates: size from the printer, one per project plate, with excluded zones.
   useEffect(() => {
