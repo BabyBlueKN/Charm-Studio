@@ -101,7 +101,8 @@ export interface ShellWay {
   made: ShellSupport | null;
 }
 
-const RAD = Math.PI / 180, CELL = 0.4, COARSE = 0.8;
+export const RAD = Math.PI / 180, CELL = 0.4;
+const COARSE = 0.8;
 /** Gaps lower than this print by themselves, mm. */
 const LOW_MM = 0.4;
 /** Walls are made of posts this far apart, mm. */
@@ -114,8 +115,8 @@ const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-interface Faces { normal: Float32Array; area: Float32Array }
-function facesOf({ positions: p, indices: x }: TriMesh): Faces {
+export interface Faces { normal: Float32Array; area: Float32Array }
+export function facesOf({ positions: p, indices: x }: TriMesh): Faces {
   const n = x.length / 3, normal = new Float32Array(3 * n), area = new Float32Array(n);
   for (let t = 0; t < n; t++) {
     const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], m = cross([p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!]), l = Math.hypot(...m);
@@ -124,10 +125,10 @@ function facesOf({ positions: p, indices: x }: TriMesh): Faces {
   }
   return { normal, area };
 }
-const normalOf = (f: Faces, t: number): Vec3 => [f.normal[3 * t]!, f.normal[3 * t + 1]!, f.normal[3 * t + 2]!];
+export const normalOf = (f: Faces, t: number): Vec3 => [f.normal[3 * t]!, f.normal[3 * t + 1]!, f.normal[3 * t + 2]!];
 
 /** The lowest underside over each spot of the plate, and the triangle it lies on. */
-class Under {
+export class Under {
   readonly low: Float32Array;
   readonly tri: Int32Array;
   readonly wide: number;
@@ -173,7 +174,7 @@ class Under {
 }
 
 /** The way the opening looks: the mean of the hidden face, and how much of the part it covers when seen straight on; null without one. */
-function opening(mesh: TriMesh, faces: Faces, hidden: Uint8Array): { out: Vec3; share: number; wideMm: number } | null {
+export function opening(mesh: TriMesh, faces: Faces, hidden: Uint8Array): { out: Vec3; share: number; wideMm: number } | null {
   const sum: Vec3 = [0, 0, 0];
   for (let t = 0; t < faces.area.length; t++) if (hidden[t]) for (let k = 0; k < 3; k++) sum[k]! += faces.area[t]! * faces.normal[3 * t + k]!;
   const net = Math.hypot(...sum);
@@ -209,8 +210,8 @@ function look(mesh: TriMesh, faces: Faces, hidden: Uint8Array, down: Vec3, sizes
 }
 
 /** A post of a wall: from `z0` to `z1` over a spot. */
-interface Post { x: number; y: number; z0: number; z1: number }
-interface Wall { skin: boolean; line: { x: number; y: number }[] }
+export interface Post { x: number; y: number; z0: number; z1: number }
+export interface Wall { skin: boolean; line: { x: number; y: number }[] }
 
 /** Cells that have to be held: they lean out too far, or something starts in the air there. */
 function needs(u: Under, faces: Faces, g: Growth, holdDeg: number): Uint8Array {
@@ -235,7 +236,7 @@ function needs(u: Under, faces: Faces, g: Growth, holdDeg: number): Uint8Array {
 }
 
 /** The lines that walls run along; `need` is cleared where a patch is too small to be held. Patch by patch: up the slope under a hidden one, along the crest of the bead under a finished one. */
-function wallsUnder(u: Under, faces: Faces, hidden: Uint8Array, need: Uint8Array, s: ShellWaySizes): Wall[] {
+export function wallsUnder(u: Under, faces: Faces, hidden: Uint8Array, need: Uint8Array, s: ShellWaySizes): Wall[] {
   const seen = new Uint8Array(need.length), out: Wall[] = [];
   for (let from = 0; from < need.length; from++) {
     if (!need[from] || seen[from]) continue;
@@ -297,7 +298,7 @@ function minMax(v: readonly number[]): [number, number] {
 }
 
 /** A wall `thick` wide along posts, broken where one is lower than 0.15 mm. */
-function chain(engine: Engine, posts: readonly Post[], thick: number, own: <S extends Manifold>(m: S) => S): Manifold[] {
+export function chain(engine: Engine, posts: readonly Post[], thick: number, own: <S extends Manifold>(m: S) => S): Manifold[] {
   const h = thick / 2, out: Manifold[] = [], ok = (p: Post | undefined): p is Post => !!p && p.z1 - p.z0 > 0.15;
   posts.forEach((p, i) => {
     const q = posts[i + 1];
@@ -448,18 +449,18 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
     }
   });
 }
-function connected(m: Manifold): Local {
+export function connected(m: Manifold): Local {
   const g = m.getMesh(), indices = Uint32Array.from(g.triVerts);
   return tidy(connect({ positions: Float32Array.from(g.vertProperties), indices }));
 }
 /** Without the shells that rounding to 32 bits left with no room in them. */
-function tidy(m: Local): Local {
+export function tidy(m: Local): Local {
   const { shell, shells } = edges(m.indices);
   if (shells < 2) return m;
   const room = volumes(m, shell, shells), keep = (t: number): boolean => Math.abs(room[shell[t]!]!) > 1e-3;
   return { positions: m.positions, indices: m.indices.filter((_, i) => keep((i / 3) | 0)), source: m.source.filter((_, t) => keep(t)) };
 }
-const volumeGrams = (m: Manifold, s: StandSizes): number => (m.volume() * s.gramsPerCm3 * s.filled) / 1000;
+export const volumeGrams = (m: Manifold, s: StandSizes): number => (m.volume() * s.gramsPerCm3 * s.filled) / 1000;
 
 /** Whether the necks alone could take the push of the nozzle and the shaking of the plate at full height, whichever way it turns over: each at the far side pulls, the nearest one is what it turns over. */
 function carries(necks: readonly { at: Vec3 }[], height: number, grams: number, s: StandSizes, { neckMm, neckMPa }: PropSizes): boolean {
