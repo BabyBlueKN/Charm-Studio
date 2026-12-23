@@ -64,6 +64,19 @@ Read by `packages/io/src/slicerSettings.ts` (texts to names and values, with lim
 - **Parts of one object** are saved as one object again while they stand on one plate, because Bambu Studio drops every object to the plate.
 - **OrcaSlicer** is not installed here. Its different names for the same thing (`rectilinear`, `organic`, single values in place of lists) come from its public documentation and general knowledge, not from a file it saved.
 
+## An opened 3MF saved again (W-26e)
+
+`tools/bambu/check-round-trip.ts` opens a project, saves it with the app's own code, slices both with Bambu Studio's command line and compares them plate by plate. Its 24 projects are made in code (`tools/bambu/roundTripCases.ts`); `--file x.3mf` takes any other. Learned from files the installed 02.09.02.65 saved and from what it sliced; no code copied.
+
+- **Painting** is one text per triangle in `paint_color`, `paint_supports`, `paint_seam` or `paint_fuzzy_skin`: hexadecimal digits, read from the end. A digit says into how many pieces a triangle is split, or what a piece is painted with (1 to 16: a filament; for supports, seams and rough skin 1 asks and 2 forbids). The pieces depend on the order of the corners, so a mirrored part is written mirrored, with a matrix that turns it back.
+- **Coordinates decide where a seam starts.** Moving the origin of an object by a rounding error changed 14 % of the G-code lines of a plain part. Objects of an opened file keep the origin they had, and numbers are written as short as they were.
+- **Copies** are further `<item>` lines of one object. Written as objects of their own, two copies that print by object take another path and another time (4m22 became 5m38).
+- **Helper shapes** are parts with `subtype` `modifier_part`, `negative_part`, `support_blocker` or `support_enforcer`.
+- **Heights:** `layer_heights_profile.txt` (height and thickness in turn, by the place of the object in the build list), `brim_ear_points.txt` (format 1: x, y, z, radius, from the middle of the object, z too), `custom_gcode_per_layer.xml` (type 1 pause, 2 filament, 4 code; a new line has to be written as `&#10;`).
+- **Plates:** `bed_type`, `spiral_mode`, `first_layer_print_sequence`, `other_layers_print_sequence` in `model_settings.config`; the place of the prime tower by plate in `wipe_tower_x/y`.
+- **Names of build plates:** it knows Cool Plate, Engineering Plate, High Temp Plate, Textured PEI Plate and Supertack Plate. Any other word is quietly read as **Cool Plate**. The catalogue's name "Smooth PEI Plate / High Temp Plate" is such a word: a project with it was sliced for a Cool Plate, 35 °C in place of 65 °C for PLA. Every project is now written with the word it knows (`plateInFile` in `packages/catalog`); `tools/bambu/check-plates.ts` slices one block on each plate.
+- **It does not always slice the same way twice.** Rough skin is drawn at random (two runs of one file share two thirds of their lines), and a plate with several filaments can differ in a few per cent of its lines and a second or two.
+
 ## 3MF writer history
 - Phase 6 built the minimal writer used for slicer comparisons; `filament_colour` is required (without it: "The input model file to the slicer can not be parsed"), and without `project_settings.config` the CLI crashes.
 

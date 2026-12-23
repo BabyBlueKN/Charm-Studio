@@ -59,6 +59,7 @@ export const printingCommands = {
     store.transact('Leave out the code from the file', (d) => {
       const file = d.printing.fromFile!;
       delete file.code;
+      for (const p of Object.values(file.plates ?? {})) if (p.events) p.events = p.events.filter((e) => e.kind !== 'code');
       for (const v of Object.values(file.filaments ?? {})) for (const k of Object.keys(v)) if (isCodeKey(k)) delete v[k];
     });
   },
