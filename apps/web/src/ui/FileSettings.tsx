@@ -30,7 +30,7 @@ export function FileSettings({ view, use, code, onCode }: {
           ))}
         </ol>
       )}
-      {view.parts.length > 0 && <><h4>Only for some parts or heights</h4><Lines lines={view.parts} testId="file-settings-parts" /></>}
+      {view.parts.length > 0 && <><h4>Only for some parts, plates or heights</h4><Lines lines={view.parts} testId="file-settings-parts" /></>}
       {view.more.length > 0 && (
         <details className="disclosure" data-testid="file-settings-more"><summary>More settings that differ from the standard ones ({view.more.length})</summary><Lines lines={view.more} /></details>
       )}

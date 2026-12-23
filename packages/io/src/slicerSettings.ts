@@ -18,6 +18,9 @@ export const SLICER_LIMITS = {
   plates: 200,
   ranges: 5000,
   events: 5000,
+  /** Numbers in the layer heights of one object, and brim ears of one object. */
+  layerNumbers: 40000,
+  ears: 5000,
 } as const;
 
 export type SlicerValue = string | string[];
@@ -31,8 +34,8 @@ export interface SlicerPart {
 export interface SlicerObject { settings: SlicerValues; parts: Map<string, SlicerPart> }
 export interface SlicerPlate { settings: SlicerValues; items: { object: string; instance: number }[] }
 export interface SlicerRange { minZ: number; maxZ: number; settings: SlicerValues }
-/** Something that happens at a height: a pause, another filament, code of the maker's own. */
-export interface SlicerEvent { plate: number; z: number; kind: string; code: string }
+/** Something that happens at a height: a pause, another filament, code of the maker's own. `filament`: the one that prints from there. `message`: shown on the printer. */
+export interface SlicerEvent { plate: number; z: number; kind: 'pause' | 'filament' | 'colour' | 'template' | 'code' | 'other'; code: string; filament: number; message: string }
 
 export interface SlicerSettings {
   /** What the file says it was saved with, for example "BambuStudio-02.09.02.65". */
@@ -43,6 +46,10 @@ export interface SlicerSettings {
   /** By place in the build list: 1 is the first object that is placed. */
   ranges: Map<number, SlicerRange[]>;
   events: SlicerEvent[];
+  /** Layer heights that follow the shape: height and thickness in turn, mm. By the same number as `ranges`. */
+  layers: Map<number, number[]>;
+  /** Brim ears placed by hand: x, y, z and radius, mm, from the middle of the object. By the same number. */
+  ears: Map<number, [number, number, number, number][]>;
   /** Files in the package that hold more about printing, which are not read. */
   others: ('layer-profile' | 'brim-ears' | 'sliced' | 'prusa')[];
   problems: ('damaged' | 'large')[];
@@ -53,6 +60,8 @@ const FILES = {
   model: 'metadata/model_settings.config',
   ranges: 'metadata/layer_config_ranges.xml',
   events: 'metadata/custom_gcode_per_layer.xml',
+  layers: 'metadata/layer_heights_profile.txt',
+  ears: 'metadata/brim_ear_points.txt',
 } as const;
 const READ: ReadonlySet<string> = new Set(Object.values(FILES));
 
@@ -61,8 +70,6 @@ export const isSlicerSettingsFile = (path: string): boolean => READ.has(path.toL
 
 export function slicerOther(path: string): SlicerSettings['others'][number] | null {
   const p = path.toLowerCase();
-  if (p === 'metadata/layer_heights_profile.txt') return 'layer-profile';
-  if (p === 'metadata/brim_ear_points.txt') return 'brim-ears';
   if (/^metadata\/plate_\d+\.gcode$/.test(p)) return 'sliced';
   if (p === 'metadata/slic3r_pe.config' || p === 'metadata/slic3r_pe_model.config') return 'prusa';
   return null;
@@ -180,7 +187,7 @@ function rangeValues(xml: string, out: SlicerSettings): void {
   }
 }
 
-const EVENTS: Record<string, string> = { '0': 'filament', '1': 'pause', '2': 'filament', '3': 'template', '4': 'code' };
+const EVENTS: Record<string, SlicerEvent['kind']> = { '0': 'colour', '1': 'pause', '2': 'filament', '3': 'template', '4': 'code' };
 function eventValues(xml: string, out: SlicerSettings): void {
   let plate = 1;
   for (const t of tags(xml)) {
@@ -191,8 +198,42 @@ function eventValues(xml: string, out: SlicerSettings): void {
       if (!Number.isFinite(z)) continue;
       if (out.events.length >= SLICER_LIMITS.events) throw new Damaged();
       const kind = EVENTS[t.at.type ?? ''] ?? 'other';
-      out.events.push({ plate, z, kind, code: kind === 'filament' ? '' : t.at.gcode || t.at.extra || '' });
+      const filament = Number(t.at.extruder);
+      out.events.push({ plate, z, kind, code: kind === 'filament' || kind === 'colour' ? '' : t.at.gcode || t.at.extra || '', filament: Number.isInteger(filament) && filament > 0 ? filament : 0, message: kind === 'pause' ? t.at.extra ?? '' : '' });
     }
+  }
+}
+
+/** Lines of the form "object_id=1|…": the numbers after the bar, by object. Anything that is not a number is damage. */
+function numbersByObject(text: string, between: RegExp, most: number): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim() || line.startsWith('brim_points_format_version')) continue;
+    const m = /^object_id=(\d{1,6})\|/.exec(line);
+    if (!m) throw new Damaged();
+    const list = line.slice(m[0].length).trim().split(between, most + 2).filter(Boolean).map(Number);
+    if (list.length > most || !list.every((n) => Number.isFinite(n) && Math.abs(n) < 100_000)) throw new Damaged();
+    if (list.length) out.set(Number(m[1]), list);
+  }
+  return out;
+}
+
+/** Heights only climb, each layer has a thickness, and the numbers come in pairs. */
+function layerValues(text: string, out: SlicerSettings): void {
+  for (const [id, list] of numbersByObject(text, /;/, SLICER_LIMITS.layerNumbers)) {
+    if (list.length < 4 || list.length % 2 || list.some((n, i) => (i % 2 ? n <= 0 : n < (list[i - 2] ?? 0)))) throw new Damaged();
+    out.layers.set(id, list);
+  }
+}
+
+/** Version 1 only. An older file measures the points in another way. */
+function earValues(text: string, out: SlicerSettings): void {
+  if (!/^brim_points_format_version=1\r?\n/.test(text)) { if (text.trim()) out.others.push('brim-ears'); return; }
+  for (const [id, list] of numbersByObject(text, /\s+/, SLICER_LIMITS.ears * 5)) {
+    if (list.length % 5) throw new Damaged();
+    const ears: [number, number, number, number][] = [];
+    for (let i = 0; i < list.length; i += 5) if (list[i + 3]! > 0) ears.push([list[i]!, list[i + 1]!, list[i + 2]!, list[i + 3]!]);
+    out.ears.set(id, ears);
   }
 }
 
@@ -201,7 +242,7 @@ function eventValues(xml: string, out: SlicerSettings): void {
  * path. `others`: the paths of everything in the package. Null when it says nothing about printing.
  */
 export function readSlicerSettings(files: ReadonlyMap<string, Uint8Array | 'large'>, others: Iterable<string>, app = ''): SlicerSettings | null {
-  const out: SlicerSettings = { app: app.slice(0, 100), project: new Map(), objects: new Map(), plates: [], ranges: new Map(), events: [], others: [], problems: [] };
+  const out: SlicerSettings = { app: app.slice(0, 100), project: new Map(), objects: new Map(), plates: [], ranges: new Map(), events: [], layers: new Map(), ears: new Map(), others: [], problems: [] };
   const problem = (p: SlicerSettings['problems'][number]) => { if (!out.problems.includes(p)) out.problems.push(p); };
   for (const path of others) {
     const o = slicerOther(path);
@@ -226,6 +267,9 @@ export function readSlicerSettings(files: ReadonlyMap<string, Uint8Array | 'larg
   read(FILES.model, (t) => modelValues(t, out), () => { out.objects.clear(); out.plates.length = 0; });
   read(FILES.ranges, (t) => rangeValues(t, out), () => out.ranges.clear());
   read(FILES.events, (t) => eventValues(t, out), () => { out.events.length = 0; });
-  const said = out.project.size || out.objects.size || out.plates.length || out.ranges.size || out.events.length || out.others.length || out.problems.length;
+  // These two are named for what they are when they cannot be read.
+  read(FILES.layers, (t) => layerValues(t, out), () => { out.layers.clear(); out.others.push('layer-profile'); });
+  read(FILES.ears, (t) => earValues(t, out), () => { out.ears.clear(); out.others.push('brim-ears'); });
+  const said = out.layers.size || out.ears.size || out.project.size || out.objects.size || out.plates.length || out.ranges.size || out.events.length || out.others.length || out.problems.length;
   return said ? out : null;
 }

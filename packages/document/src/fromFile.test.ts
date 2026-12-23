@@ -16,6 +16,8 @@ describe('schema 27', () => {
   it('changes nothing but the number in an older project', () => {
     expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(27);
     expect(migrations[26]!({ a: 1, schemaVersion: 26 })).toEqual({ a: 1, schemaVersion: 27 });
+    // Schema 28 only adds fields that may be missing (W-26e).
+    expect(migrations[27]!({ a: 1, schemaVersion: 27 })).toEqual({ a: 1, schemaVersion: 28 });
     const now = createProject('Old'), raw = JSON.parse(serializeProject(now)) as { schemaVersion: number; project: Record<string, unknown> };
     raw.schemaVersion = 26;
     raw.project.schemaVersion = 26;
