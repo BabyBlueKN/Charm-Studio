@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meshFace, vertexFaces } from './meshFace';
+import { faceIndices, meshFace, vertexFaces } from './meshFace';
 
 /** A flat ring (outer 10 mm square, 4 mm square hole) and a wall, as two faces with their own vertices. */
 function ringAndWall() {
@@ -28,6 +28,8 @@ describe('a face of the display mesh', () => {
     expect(wall.normal).toEqual([1, 0, 0]);
     expect(wall.loops).toHaveLength(1);
     expect(wall.loops[0]).toHaveLength(4);
+    expect(faceIndices(m, 9)).toHaveLength(6);
+    expect(faceIndices(m, 9).every((v) => v >= 8)).toBe(true);
   });
 
   it('is curved when its normals differ, and unknown without face ranges', () => {

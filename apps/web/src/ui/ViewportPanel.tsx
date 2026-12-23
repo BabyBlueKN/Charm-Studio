@@ -19,6 +19,7 @@ import { keyLabel } from '../state/keyBindings';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
 import { piecesBounds, piecesRegions } from '../state/design';
+import { chooseFace, clickMeansFace, useFace } from '../state/face';
 import { livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
 import { useAppTab, useSimple, useUiMode } from '../state/uiMode';
@@ -135,6 +136,7 @@ export function ViewportPanel() {
   const chosen = selection.length === 1 ? project.nodes[selection[0]!] : null;
   const picture = chosen?.kind === 'stamp' && !cutPieceOfSet(project, chosen.id) ? chosen : null;
   const pieceSel = useWorkspace((s) => s.pieceSel);
+  const face = useFace((s) => s.face);
   const selectedPieces = useMemo(() => livePieces(picture, pieceSel), [picture, pieceSel]);
   const splitter = useAppTab() === 'splitter';
   const split = useSplit();
@@ -193,6 +195,8 @@ export function ViewportPanel() {
         return;
       }
       if (additive) toggleSelection(id);
+      // A second click goes from the part to the side under the pointer.
+      else if (clickMeansFace(id)) void chooseFace(hit);
       else setSelection([id]);
     };
     vp.onBoxSelect = (ids, additive) => {
@@ -258,11 +262,12 @@ export function ViewportPanel() {
     vp.setMarks(span ? [span.map(w)] : [], cut.pts.filter(complete).map(w));
   }, [project, lineCut, pieceSel, splitLine]);
 
-  // Artwork pieces selected in the 2D view (or the pieces panel): their outlines on the stamp, at
+  // The chosen side of a part, or artwork pieces selected in the 2D view (or the pieces panel): their outlines on the stamp, at
   // each piece's top, so the same selection shows in 3D.
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
+    if (face?.project === project) return vp.setHighlight(face.loops, false, face.fill);
     const stamp = pieceSel.stampId ? project.nodes[pieceSel.stampId] : undefined;
     const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
     if (!stamp || stamp.kind !== 'stamp' || !d || !stamp.visible) return vp.setHighlight(null);
@@ -275,7 +280,7 @@ export function ViewportPanel() {
       for (const g of piecesRegions(d, [id])) for (const ring of [g.outer, ...g.holes]) loops.push(ring.map((q) => worldPointFromArtwork(project, stamp, [q[0], q[1]], stamp.settings.mode === 'emboss' ? -h : h)));
     }
     vp.setHighlight(loops);
-  }, [pieceSel, project]);
+  }, [pieceSel, project, face]);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -444,7 +449,7 @@ export function ViewportPanel() {
     >
       <PlateBar />
       {picture && !splitter && view === '3d' && (
-        <div role="toolbar" aria-label="Picture tools" style={{ position: 'absolute', left: 'calc((100% - var(--over, 0px)) / 2)', transform: 'translateX(-50%)', top: 8, display: 'flex', gap: 4, zIndex: 2 }}>
+        <div role="toolbar" aria-label="Picture tools" className="picture-bar" style={{ position: 'absolute', left: 'calc((100% - var(--over, 0px)) / 2)', transform: 'translateX(-50%)', top: 8, display: 'flex', gap: 4, zIndex: 2 }}>
           <PictureActions stamp={picture} />
         </div>
       )}

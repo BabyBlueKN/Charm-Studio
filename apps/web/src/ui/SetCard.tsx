@@ -5,13 +5,12 @@ import { LockChoices } from './LockChoices';
 import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { type CutterNode, type HandleNode, type StampNode, sharedHandleOf } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
-import { Type } from 'lucide-react';
 import { toast, useApp } from '../state/app';
 import { SaveShapeButton } from './MyShapes';
 import { Section } from './Section';
 import { SetParts, type SetPartsValue } from './SetParts';
 import * as A from '../state/actions';
-import { openPage } from '../state/pages';
+import { TextFields } from './TextFields';
 import { changeSetParts, partsValue } from './setPartsChange';
 import { stampFor } from './stampActions';
 import { useLengths } from '../state/units';
@@ -27,19 +26,13 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
   return (
     <div className="set-card" data-testid="set-card">
       {n.kind === 'stamp' && n.settings.mode === 'emboss' && info?.minRemainingMm !== undefined && !result?.error && <p className="hint" data-testid="stamp-remaining">{L.len(info.minRemainingMm, 2)} left under the engravings</p>}
-      {n.kind === 'stamp' && (
+      {n.kind === 'stamp' && n.artwork.text && <Section kind="picture" title="Text" id="stamp-words"><TextFields n={n} locked={locked} /></Section>}
+      {n.kind === 'stamp' && !n.artwork.text && (
         <p className="set-source">
-          {n.artwork.text
-            ? <>“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {L.len(n.artwork.text.capHeightMm)}</>
-            : n.artwork.source ? <>From {n.artwork.source.fileName}</> : <>Drawn artwork</>}
+          {n.artwork.source ? <>From {n.artwork.source.fileName}</> : <>Drawn artwork</>}
         </p>
       )}
       <div className="set-actions">
-        {n.kind === 'stamp' && n.artwork.text && (
-          <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}>
-            <Type size={14} aria-hidden /> Edit text…
-          </button>
-        )}
         {stamp && <SaveShapeButton stampId={stamp.id} />}
       </div>
       <p className="set-links">
