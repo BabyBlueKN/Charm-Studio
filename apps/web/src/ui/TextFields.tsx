@@ -17,7 +17,8 @@ import { plainNotes } from './plainIssues';
 /** Typing pauses this long before the letters are made. */
 const PAUSE_MS = 600;
 
-export function TextFields({ n, locked }: { n: TextNode | StampNode; locked: boolean }) {
+/** `more`: with the button to the text page, which the phone does not have. */
+export function TextFields({ n, locked, more = true }: { n: TextNode | StampNode; locked: boolean; more?: boolean }) {
   const L = useLengths();
   const t = wordsOf(n)!;
   const busy = useTextEdit((s) => s.busy[n.id] ?? false);
@@ -32,7 +33,7 @@ export function TextFields({ n, locked }: { n: TextNode | StampNode; locked: boo
       <div className="words-fields">
         <p className="readout text-quote">“{t.content}” · {t.fontName}</p>
         <p className="hint">These letters are separate pieces now. Click one to change it. New words start again from the font.</p>
-        {page('Change the words')}
+        {more && page('Change the words')}
       </div>
     );
   }
@@ -53,7 +54,7 @@ export function TextFields({ n, locked }: { n: TextNode | StampNode; locked: boo
           {x.fix === 'thicken' && !t.thicken.enabled && <button type="button" className="btn btn-small" disabled={locked} data-testid="words-thicken" onClick={() => void editText(n.id, { thicken: { ...t.thicken, enabled: true } })}>Make them thicker</button>}
         </div>
       ))}
-      {page('More text settings')}
+      {more && page('More text settings')}
     </div>
   );
 }
