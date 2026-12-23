@@ -10,8 +10,11 @@ import { DIMENSION_KINDS, type Constraint, type SketchData, type SketchEntity, t
 
 export type Sized =
   | { ok: true; sketch: SketchData }
-  /** `clash`: the newest typed size that has to go for this one to be met; null when it is not one size. `most`: a corner can only be rounded so far, mm. */
-  | { ok: false; clash: SketchId | null; most?: number };
+  /**
+   * `clash`: the newest typed size that has to go for this one to be met; null when it is not one size.
+   * `rule`: then the newest rule that has to. `most`: a corner can only be rounded so far, mm.
+   */
+  | { ok: false; clash: SketchId | null; rule?: SketchId; most?: number };
 
 export interface EntitySize {
   mm: number;
@@ -109,12 +112,18 @@ export const isLevelRule = (c: Constraint): boolean => (c.kind === 'distanceX' |
 /** At most this many typed sizes are tried when looking for the one in the way. */
 const TRIES = 24;
 
-/** The newest typed size without which `fits` is true; those the solver could not meet are tried first. */
-function clashing(s: SketchData, own: SketchId | null, failing: readonly SketchId[], fits: (s: SketchData) => boolean): SketchId | null {
-  const off = new Set(failing);
-  const sizes = s.constraints.filter((c) => DIMENSION_KINDS.has(c.kind) && c.id !== own && !isLevelRule(c)).map((c) => c.id).reverse();
-  const order = [...sizes.filter((id) => off.has(id)), ...sizes.filter((id) => !off.has(id))].slice(0, TRIES);
-  return order.find((id) => fits(without(s, id))) ?? null;
+/** The newest typed size without which `fits` is true, else the newest such rule; those the solver could not meet are tried first. */
+export function clashOf(s: SketchData, own: ReadonlySet<SketchId>, failing: readonly SketchId[], fits: (s: SketchData) => boolean): { clash: SketchId | null; rule?: SketchId } {
+  const off = new Set(failing), rounded = roundedCorners(s);
+  // What makes a corner round is no rule of its own.
+  const ofRounding = (c: Constraint) => rounded.some((r) => ('entity' in c && c.entity === r.arc) || ('point' in c && c.point === r.point && c.kind !== 'fixed'));
+  const newest = (list: Constraint[]) => {
+    const ids = list.filter((c) => !own.has(c.id)).map((c) => c.id).reverse();
+    return [...ids.filter((id) => off.has(id)), ...ids.filter((id) => !off.has(id))].slice(0, TRIES).find((id) => fits(without(s, id))) ?? null;
+  };
+  const isSize = (c: Constraint) => DIMENSION_KINDS.has(c.kind) && !isLevelRule(c);
+  const clash = newest(s.constraints.filter((c) => isSize(c) && !ofRounding(c))), rule = clash ? null : newest(s.constraints.filter((c) => !isSize(c) && !ofRounding(c)));
+  return rule ? { clash, rule } : { clash };
 }
 
 /** Change a typed size. */
@@ -122,7 +131,7 @@ export function changeSize(s: SketchData, id: SketchId, value: number): Sized {
   const next = setDimension(s, id, value);
   const r = solveSize(next, id);
   if (r.status === 'ok') return { ok: true, sketch: r.sketch };
-  return { ok: false, clash: clashing(next, id, r.failing, (t) => solveSize(t, id).status === 'ok') };
+  return { ok: false, ...clashOf(next, new Set([id]), r.failing, (t) => solveSize(t, id).status === 'ok') };
 }
 
 /** How round a corner is, by its point; 0 is sharp. */
@@ -257,7 +266,7 @@ export function resizeShape(s: SketchData, side: 'wide' | 'high', mm: number, ev
     return { r, ok: !!got && [0, 1].every((k) => Math.abs(got.max[k]! - got.min[k]! - want[k]!) < 1e-5) };
   };
   const { r, ok } = attempt(s);
-  return ok ? { ok: true, sketch: r.sketch } : { ok: false, clash: clashing(s, null, r.failing, (t) => attempt(t).ok) };
+  return ok ? { ok: true, sketch: r.sketch } : { ok: false, ...clashOf(s, new Set(), r.failing, (t) => attempt(t).ok) };
 }
 
 /** Let go of a typed size. */

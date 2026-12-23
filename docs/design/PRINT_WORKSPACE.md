@@ -71,7 +71,7 @@ Sliced is not printed: nothing on this page is called ready or verified.
 
 ## Security
 
-The page asks the program on the owner's computer (`tools/host.mjs`) to start another program. Built as slice 2 (2026-12-23) in `tools/slicer.ts`, `tools/slicerProject.ts` and `tools/ownerOnly.ts`; each line has its test in `tools/slicer.test.ts`. **It stays off until an independent review.**
+The page asks the program on the owner's computer (`tools/host.mjs`) to start another program. Built as slice 2 (2026-12-23) in `tools/slicer.ts`, `tools/slicerProject.ts` and `tools/ownerOnly.ts`; each line has its test in `tools/slicer.test.ts`. **Reviewed by an agent that did not write it and by the lead, 2026-12-23; what was found is fixed or named below. It is switched on with the page that uses it (slice 3).**
 
 - **Who:** off unless `CHARM_SLICER` and its two companions are set ([DEPLOYMENT](../DEPLOYMENT.md)); the settings of the folder for designs do not switch it on. Only the owner's sign-in, at the app's own address, from the app itself: one code for both, `ownerOnly.ts`. Never through Funnel.
 - **What:** `POST /__charm_slicer` with a project as its body, `GET …/<job>` for how far it is, `GET …/<job>/<plate>`, `POST …/<job>/stop`. Nothing in a request names a file, a program, a printer or an option. The number of a job is 128 random bits made by the host.
@@ -108,7 +108,7 @@ About a day each, each useful alone.
 | | What | Depends on |
 |---|---|---|
 | **1** | The tab: "Print" in the other three sends parts there; printer, quality, colours, order, support and Save in one place, with today's code. The old windows get a link to it | `claude/shell-45-app` merged |
-| **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, off; review open** | nothing |
+| **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, reviewed, off until slice 3** | nothing |
 | **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes | 1, 2 |
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me | 3 |
 | **5** | Fast, Balanced, Fine for split figures too, and More with walls and filling | 1 |

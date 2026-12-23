@@ -107,7 +107,7 @@ Keep the values out of the repository.
 
 ### Slicing with Bambu Studio on this PC
 
-**Off by default, and no page of the app uses it yet.** Switch it on only after the security review in [PRINT_WORKSPACE.md](design/PRINT_WORKSPACE.md). Set all three before `npm run host`:
+**Off by default, and no page of the app uses it yet.** Its security was reviewed on 2026-12-23 ([PRINT_WORKSPACE.md](design/PRINT_WORKSPACE.md)); after switching it on, check that only the owner is told `"slicer":true` by `/__charm_status`. Set all three before `npm run host`:
 
 ```powershell
 $env:CHARM_SLICER       = "on"                             # or the full path of bambu-studio.exe, if it is not in C:\Program Files\Bambu Studio

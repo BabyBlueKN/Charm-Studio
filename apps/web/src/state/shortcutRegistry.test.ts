@@ -48,6 +48,17 @@ describe('shortcut registry', () => {
   });
 });
 
+describe('keys of the drawing page', () => {
+  it('are their own: the same letter means something else on the workplane', () => {
+    expect(resolveKey({}, press('b'), ['sketch'])?.id).toBe('sketchBox');
+    expect(resolveKey({}, press('B', { shiftKey: true }), ['sketch'])).toEqual({ id: 'sketchBend', shift: false });
+    expect(resolveKey({}, press('N', { shiftKey: true }), ['sketch'])).toEqual({ id: 'sketchNext', shift: true });
+    expect(resolveKey({}, press('ArrowUp', { shiftKey: true }), ['sketch'])).toEqual({ id: 'sketchUp', shift: true });
+    expect(resolveKey({}, press('+', { shiftKey: true }), ['sketch'])?.id).toBe('sketchAdd');
+    expect(resolveKey({}, press('z', { ctrlKey: true }), ['sketch'])).toBeNull();
+  });
+});
+
 describe('changing keys', () => {
   it('finds conflicts in the same context only', () => {
     expect(conflictOf({}, 'drop', 'Ctrl+D')).toBe('duplicate');
