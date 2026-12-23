@@ -338,7 +338,7 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(9);
+  expect(CLEANUP).toBe(11);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -472,14 +472,14 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with cleanup 9, and reads one kept with 4, 5, 6 or 8 back with its own number', () => {
+it('keeps a new split with cleanup 11, and reads one kept with 4, 5, 6, 8 or 9 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
-  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 9 });
-  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 10 }] })).toBeNull();
+  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 11 });
+  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 12 }] })).toBeNull();
   // A plug chosen by hand goes with the automatic connector only, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
@@ -496,6 +496,10 @@ it('keeps the way and the height at which a claw is cut, and reads back no other
   expect(planTries('0', 'BQo=', 'peg', 0.15, undefined, stand).some((t) => t.stand)).toBe(false);
   const read = (c: object) => readRecipe(JSON.parse(JSON.stringify({ ...r, cuts: [c] })));
   expect(cleanAsk(read(tries[0]!)!.cuts[0] as ObjectStep)?.stand).toEqual(stand);
+  // Straight down: the claws of a foot as one piece, which came with cleanup 11.
+  const row = { way: [0, 0, -1] as [number, number, number], at: 0.8 }, one = { ...tries[0]!, stand: row };
+  expect(cleanAsk(read(one)!.cuts[0] as ObjectStep)?.stand).toEqual(row);
+  for (const bad of [{ cleanup: 9 }, { stand: { way: [0, 0, 1], at: 0.8 } }]) expect(read({ ...one, ...bad }), JSON.stringify(bad)).toBeNull();
   // Without one, a step says nothing about it: as splits kept before.
   expect('stand' in cleanAsk(read(tries[1]!)!.cuts[0] as ObjectStep)!).toBe(false);
   for (const bad of [{ stand: null }, { stand: { way: [0, 0, 1], at: 0 } }, { stand: { way: [1, 1, 0], at: 0 } }, { stand: { way: [1, 0], at: 0 } }, { stand: { way: [1, 0, 0] } }, { stand: { way: [1, 0, 0], at: '1' } }, { cleanup: 5 }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();

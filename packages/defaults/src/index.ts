@@ -345,6 +345,16 @@ export const splitterDefaults = {
    */
   clawSeat: { rimMm: 0.8, floorMm: 0.4, wallMm: 0.42 },
   /**
+   * From cleanup 11 the claws of one foot come off as one piece (packages/mesh/src/clawRow.ts; owner, 2026-12-23: tiny ones that sit
+   * together are cut out as one). They go together when each has at most `mostMm2` of skin (those of a real figure have about 42; one
+   * as large as 150, some 10 mm long, is easy to hold by itself), when there is at most `apartMm` between one and the next (1.3 there; the strip that
+   * joins them is seen between them, and further apart it would be seen as a thing of its own), and when they point the same way to within
+   * `turnDeg` (24 there). The strip is as high as the shelf of a claw by itself (`oneBody.shelfMm`, four layers) and goes in `backMm` behind
+   * the middle of the claws; the sole keeps an edge of `wallMm` beside it, two printed lines and the gap. Nothing narrower than
+   * `leastMm`, two printed lines, stays on the foot between two claws. NOT TESTED in print.
+   */
+  clawRow: { mostMm2: 150, apartMm: 4, turnDeg: 60, backMm: 3, wallMm: 1.2, leastMm: 0.84 },
+  /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
    * straight back by the first of `deepsMm` that the body has room for. The finer waves of the outline fade (`waves`), the plug is
