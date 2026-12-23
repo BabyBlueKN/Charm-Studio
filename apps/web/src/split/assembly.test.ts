@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import type { Vec3 } from '@charm-studio/core';
+import { assemble, partedBy, pegList, places, type AssemblyPart, type LoosePeg, type Meeting, type PartThen } from './assembly';
+import type { CutStep } from './recipe';
+import type { PartClean } from './worker';
+
+const plane = (part: string): CutStep => ({ part, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }), object = (part: string): CutStep => ({ part, object: 'x' }), loop = (part: string): CutStep => ({ part, loop: { points: [], way: [1, 0, 0] } });
+const got = (...kinds: PartClean['connectors'][number]['kind'][]): PartClean => ({ filled: true, connectors: kinds.map((kind) => ({ kind, areaMm2: 9, depthMm: 2, holeMm: 2.4, share: 0.5 })), why: kinds.length ? null : 'small', supportMm3: null });
+const peg: LoosePeg = { shape: 'square', widthMm: 10, lengthMm: 18 };
+
+/** Two eyes off the whole, an arm off the rest, then the head off the body: as Split it for me does it. The last piece of each cut is the rest. */
+const cuts = [object('0'), object('0.2'), loop('0.2.2'), plane('0.2.2.2')];
+const [eyeL, eyeR, arm, head, body] = ['0.1', '0.2.1', '0.2.2.1', '0.2.2.2.1', '0.2.2.2.2'] as const;
+const then: PartThen[] = [
+  { key: '0', way: [0, 0, 0] }, { key: eyeL, way: [0, -9, 0], clean: got('seat') }, { key: '0.2', way: [0, 0, 0] }, { key: eyeR, way: [0, -9, 0], clean: got('seat') }, { key: '0.2.2', way: [0, 0, 0] },
+  { key: arm, way: [5, 0, 0] }, { key: '0.2.2.2', way: [0, 0, 0] }, { key: head, way: [0, 0, 4] }, { key: body, way: [0, 0, -4] },
+];
+const parts = ([[eyeL, 2, 3], [eyeR, 2.1, 3.1], [arm, 30, 7], [head, 70, 9], [body, 100, 12]] as const).map(([key, volumeMm3, wide]): AssemblyPart => ({ ...then.find((t) => t.key === key)!, volumeMm3, size: [wide, wide, wide] }));
+const meetings: Meeting[] = [{ between: [head, body], at: [0, 0, 1], pegs: [peg] }, { between: [arm, body], at: [1, 0, 0], pegs: [peg, { ...peg, widthMm: 6 }] }, { between: [eyeL, head], at: [0, 0, 2] }, { between: [eyeR, head], at: [0, 0, 3] }];
+const middle = (key: string): Vec3 => ({ [eyeL]: [1, -3, 8], [eyeR]: [-1, -3, 8], [arm]: [6, 0, 2], [head]: [0, 0, 8], [body]: [0, 0, 0] } as unknown as Record<string, Vec3>)[key]!;
+const make = (m: Meeting[] = meetings, p = parts, c = cuts) => assemble(p, m, c, new Map(then.map((t) => [t.key, t])), middle);
+
+describe('the order of assembly', () => {
+  it('goes back through the cuts from the large part most others join, two alike parts together', () => {
+    const a = make();
+    expect(a.first).toBe(body);
+    // The head was cut off last, so it goes on first; the eyes were cut off first, so they come last, on the head.
+    expect(a.steps.map((s) => s.map((j) => j.part))).toEqual([[head], [arm], [eyeR, eyeL]]);
+    expect(a.steps.flat().map((j) => j.onto)).toEqual([body, body, head, head]);
+    expect(a.steps.flat().every((j) => j.sure)).toBe(true);
+  });
+  it('starts with what the others are pegged to, not with what most only touch', () => {
+    // The head is large here and touches everything, but the arm and the head hang on the body.
+    const p = parts.map((q) => (q.key === eyeL ? { ...q, volumeMm3: 8 } : q.key === eyeR ? { ...q, volumeMm3: 8 } : q)), touching: Meeting[] = [...meetings, { between: [arm, head], at: [1, 0, 1], pegs: [] }];
+    expect(make(touching, p).first).toBe(body);
+  });
+  it('tells the way a part came off, also when what it goes on was cut later', () => {
+    const [h, r, e] = make().steps.map((s) => s[0]!);
+    expect([h!.out, r!.out, e!.out]).toEqual([[0, 0, 1], [1, 0, 0], [0, -1, 0]]);
+    // The other way round when the part that moved is the one it goes on.
+    const heavy = make(meetings, parts.map((p) => (p.key === head ? { ...p, volumeMm3: 900 } : p)));
+    expect(heavy.first).toBe(head);
+    expect(heavy.steps[0]![0]).toMatchObject({ part: body, onto: head, out: [0, 0, -1] });
+  });
+  it('tells what holds each part, and on which of the two it is', () => {
+    const [h, r, e] = make().steps.map((s) => s[0]!);
+    expect(h!.holds).toEqual([{ kind: 'pegs', pegs: [peg] }]);
+    expect(r!.holds.map((x) => x.kind)).toEqual(['pegs', 'recess']);
+    expect(r!.holds[1]).toEqual({ kind: 'recess', on: arm });
+    expect(e!.holds).toEqual([{ kind: 'seat', on: eyeR, count: 1 }]);
+    // Without pegs a straight cut is two flat faces, and nothing shows its place.
+    const bare = make(meetings.map(({ between, at }) => ({ between, at }))).steps.flat();
+    expect(bare[0]!.holds).toEqual([{ kind: 'flat' }]);
+    expect(places(bare[0]!.holds)).toBe(false);
+    expect(places(bare[1]!.holds)).toBe(true);
+  });
+  it('an object without a connector, and several connectors of one kind', () => {
+    const with_ = (clean: PartClean) => assemble(parts, meetings, cuts, new Map(then.map((t) => [t.key, t.key === eyeL ? { ...t, clean } : t])), middle).steps.flat().find((j) => j.part === eyeL)!.holds;
+    expect(with_(got())).toEqual([{ kind: 'none' }]);
+    expect(with_(got('bars', 'bars'))).toEqual([{ kind: 'bars', on: eyeL, count: 2 }]);
+  });
+  it('a part that touches nothing in place is put on what it was cut from last, and that is marked as not sure', () => {
+    const a = make(meetings.slice(0, 3)), j = a.steps.flat().find((x) => x.part === eyeR)!;
+    expect(j).toMatchObject({ sure: false, at: null });
+    expect(a.steps.flat()).toHaveLength(4);
+    // Never in one step with another: the picture has no place to point at.
+    expect(a.steps.every((s) => s.length === 1)).toBe(true);
+  });
+  it('a part pegged to two parts in place names both', () => {
+    const a = make([...meetings, { between: [arm, head], at: [1, 0, 1], pegs: [peg] }]).steps.flat().find((j) => j.part === arm)!;
+    expect(a.onto).toBe(body);
+    expect(a.also).toEqual([{ part: arm, onto: head, holds: [{ kind: 'pegs', pegs: [peg] }], at: [1, 0, 1] }]);
+  });
+  it('puts a piece that was cut again together by itself first: with pegs both ways it could not go on in halves', () => {
+    // Cut flat, then the lower half in two: the halves are pegged to each other sideways, and both to the upper one from below.
+    const q = ['0.1', '0.2.1', '0.2.2'] as const, was = new Map<string, PartThen>([['0.1', [0, 0, 5]], ['0.2', [0, 0, -5]], ['0.2.1', [-5, 0, -5]], ['0.2.2', [5, 0, -5]]].map(([key, way]) => [key as string, { key: key as string, way: way as Vec3 }]));
+    const p = q.map((key, i): AssemblyPart => ({ ...was.get(key)!, volumeMm3: [100, 48, 50][i]!, size: [9, 9, 9] })), at: Vec3 = [0, 0, 0];
+    const a = assemble(p, [{ between: ['0.1', '0.2.1'], at, pegs: [peg] }, { between: ['0.1', '0.2.2'], at, pegs: [peg] }, { between: ['0.2.1', '0.2.2'], at, pegs: [peg] }], [plane('0'), plane('0.2')], was, () => at);
+    expect(a.first).toBe('0.2.2');
+    expect(a.steps).toHaveLength(2);
+    expect(a.steps[0]![0]).toMatchObject({ part: '0.2.1', onto: '0.2.2', along: [], base: ['0.2.2'], out: [-1, 0, 0] });
+    expect(a.steps[1]![0]).toMatchObject({ onto: '0.1', base: ['0.1'], out: [0, 0, -1] });
+    expect([a.steps[1]![0]!.part, ...a.steps[1]![0]!.along].sort()).toEqual(['0.2.1', '0.2.2']);
+    expect(a.steps[1]![0]!.also).toHaveLength(1);
+    expect(pegList(a.steps)).toEqual([{ ...peg, count: 3, steps: [1, 2] }]);
+  });
+  it('makes two steps of two parts that are not alike', () => {
+    expect(make(meetings, parts.map((p) => (p.key === eyeR ? { ...p, size: [3, 3, 6] } : p))).steps.map((s) => s.length)).toEqual([1, 1, 1, 1]);
+  });
+  it('finds the step that parted two parts by their names', () => {
+    expect(partedBy(eyeL, body, cuts)).toEqual({ step: 0, a: '0.1', b: '0.2' });
+    expect(partedBy(head, arm, cuts)).toEqual({ step: 2, a: '0.2.2.2', b: '0.2.2.1' });
+    expect(partedBy('0.10', '0.1', [object('0')])).toEqual({ step: 0, a: '0.10', b: '0.1' });
+    expect(partedBy('0.1', '0.1.1', cuts)).toBeNull();
+  });
+  it('lists the loose pegs by size, with the steps they are for', () => {
+    expect(pegList(make().steps)).toEqual([{ ...peg, count: 2, steps: [1, 2] }, { ...peg, widthMm: 6, count: 1, steps: [2] }]);
+  });
+});
