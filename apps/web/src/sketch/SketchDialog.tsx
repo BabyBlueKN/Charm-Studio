@@ -16,6 +16,8 @@ import { keyOverrides, useKeyLabels } from '../state/keyBindings';
 import { resolveKey } from '../state/shortcutRegistry';
 import { canUndo, hold, record, redo, sameData, startHistory, undo, type Pending } from './drawingHistory';
 import { CLASH, plainProblem } from './words';
+import { cookieOutline } from './cookieOutline';
+import { showDrawnCookie, useDrawnCookie } from './drawnCookie';
 
 const square = (w: number) => addRectangle(emptySketch(), -w / 2, -w / 2, w / 2, w / 2);
 
@@ -53,7 +55,7 @@ const textField = (t: EventTarget | null) => t instanceof HTMLInputElement && ![
 export function SketchDialog() {
   const state = useApp((s) => s.sketchDialog);
   if (!state) return null;
-  return <SketchDialogBody key={`${state.kind}:${state.id ?? 'new'}`} />;
+  return <SketchDialogBody key={`${state.kind}:${state.id ?? 'new'}:${state.cookie ? 'cookie' : ''}`} />;
 }
 
 function SketchDialogBody() {
@@ -62,6 +64,7 @@ function SketchDialogBody() {
   const node = state.id ? docStore.project.nodes[state.id] : undefined;
   const { tip } = useKeyLabels();
   const close = () => useApp.setState({ sketchDialog: null });
+  const cookie = !!state.cookie;
   const [asking, setAsking] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +72,7 @@ function SketchDialogBody() {
   const [moving, setMoving] = useState(false);
 
   const [first] = useState<Work>(() => ({
-    sketch: node?.kind === 'sketch' ? node.sketch : emptySketch(),
+    sketch: node?.kind === 'sketch' ? node.sketch : (cookie && useDrawnCookie.getState().drawn?.sketch) || emptySketch(),
     op: node?.kind === 'sketch' ? node.operation : { kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false },
     sections: node?.kind === 'loft' ? node.sections : [{ zMm: 0, sketch: square(30) }, { zMm: featureDefaults.loftHeightMm, sketch: square(15) }],
     ruled: node?.kind === 'loft' ? node.ruled : false,
@@ -98,6 +101,13 @@ function SketchDialogBody() {
     setHistory(r.history);
     if (r.place !== null) setPlace(r.place);
     setError(null);
+  };
+  /** On to the page that makes the set. The drawing is kept until the cookie is made, to come back to. */
+  const toCookie = () => {
+    const o = cookieOutline(sketch);
+    if ('problem' in o) return setError(o.problem);
+    close();
+    showDrawnCookie(sketch, o);
   };
   /** Something would be lost by closing: a line at least, and not what was there when it opened. */
   const drawn = state.id || state.kind === 'loft' || sketch.entities.length + profile.entities.length + path.entities.length > 0;
@@ -137,7 +147,7 @@ function SketchDialogBody() {
   /** Escape lets go of one thing at a time and never closes a window with something to lose. */
   const escape = () => (asking ? keep() : history.now.pending.at.length ? setHistory((h) => hold(h, { tool: '', at: [] })) : !unsaved && close());
 
-  const title = state.id ? 'Change the drawing' : TITLES[state.kind];
+  const title = cookie ? 'Draw your cookie' : state.id ? 'Change the drawing' : TITLES[state.kind];
   const canvas = { pending: history.now.pending, onPending: (p: Pending) => setHistory((h) => hold(h, p)), onBusy: setMoving };
 
   const save = () => {
@@ -214,7 +224,14 @@ function SketchDialogBody() {
             )}
           </div>
           <div className="sketch-side">
-            {state.kind === 'sketch' && (
+            {cookie && (
+              <fieldset className="section">
+                <legend>The edge of your cookie</legend>
+                <p className="hint">Draw one closed shape. Its line is where the cutter cuts. The size does not have to be right yet: you choose it on the next page.</p>
+                {sketch.entities.length > 0 && <button type="button" className="btn" disabled={moving} data-testid="sketch-clear" onClick={() => edit({ sketch: emptySketch() }, { tool: '', at: [] })}>Start again</button>}
+              </fieldset>
+            )}
+            {state.kind === 'sketch' && !cookie && (
               <fieldset className="section">
                 <legend>Make it a solid</legend>
                 <div className="segmented" role="radiogroup" aria-label="How it becomes a solid">
@@ -298,13 +315,19 @@ function SketchDialogBody() {
           ) : (
             <>
               <button type="button" className="btn" onClick={leave}>Cancel</button>
-              <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={save}>{state.id ? 'Save the changes' : 'Make it a solid'}</button>
+              {state.kind === 'sketch' && !cookie && !state.id && <button type="button" className="btn" data-testid="sketch-to-cookie" disabled={moving} onClick={toCookie}>Make a cookie cutter</button>}
+              <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={cookie ? toCookie : save}>{cookie ? 'Next: choose the size' : state.id ? 'Save the changes' : 'Make it a solid'}</button>
             </>
           )}
         </div>
       </div>
     </div>
   );
+}
+
+/** Draw the edge of a cookie, or go on with the one that is not made yet. */
+export function openCookieDrawing(): void {
+  useApp.setState({ sketchDialog: { kind: 'sketch', id: null, cookie: true } });
 }
 
 /** Open the dialog for a new object or an existing one. */

@@ -7,6 +7,7 @@ import { goToTab } from './AppTabs';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowDownLeft,
   ArrowLeft, ArrowRight, ArrowUp, Camera, Focus, Image, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
+  PencilRuler,
 } from 'lucide-react';
 import { commands, PALETTE, type AlignMode, type Axis, type NodeId } from '@charm-studio/document';
 import * as A from '../state/actions';
@@ -76,8 +77,8 @@ export const lookEntries = (): MenuEntries => [
   ...sideEntries(),
 ];
 
-const START_ICONS = { shape: Shapes, picture: Image, photo: Camera, name: Type } as const;
-/** The Create menu: the same four starts in every tab, then what goes into the open project. */
+const START_ICONS = { shape: Shapes, draw: PencilRuler, picture: Image, photo: Camera, name: Type } as const;
+/** The Create menu: the same starts in every tab, then what goes into the open project. */
 export const createEntries = (): MenuEntries => [
   { heading: 'Make a cookie cutter' },
   ...STARTS.map((s) => ({ label: s.title, hint: s.text, icon: START_ICONS[s.id], testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),

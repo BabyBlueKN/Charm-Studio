@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await expect(page.getByTestId('kernel-status')).toHaveText(/^(Kernel ready|Ready)/, { timeout: 60_000 });
 });
 test.afterEach(() => expect(errors, 'console errors').toEqual([]));
 
@@ -165,4 +165,87 @@ test('Blend shapes: undo goes back to the outline where the change was made', as
   await expect(page.getByTestId('loft-tab-2')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('sketch-undo').click();
   await expect(page.getByTestId('loft-tab-2')).toHaveCount(0);
+});
+
+test('from the 3D Editor a drawing becomes a cookie cutter in the open design', async ({ page }) => {
+  await openSketch(page, 'sketch');
+  await page.getByTestId('sk-tool-circle').click();
+  await click(page, [20, 10], [30, 10]);
+  await page.getByTestId('sketch-to-cookie').click();
+  await expect(page.getByTestId('studio-drawn')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('studio-create').click();
+  await expect(page.getByTestId('studio-create')).toHaveCount(0);
+  expect((await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'stamp']);
+  await expect(page.getByTestId('sketch-start')).toHaveCount(0);
+  await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
+});
+
+test.describe('first time, in the Cookie Cutter', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('draw a cookie: from the start page to a cutter and stamp, with the way back to the drawing', async ({ page }) => {
+    await page.getByTestId('welcome-draw').click();
+    await expect(dialog(page)).toContainText('Its line is where the cutter cuts');
+    await expect(page.getByTestId('op-extrude')).toHaveCount(0);
+    // Two shapes are not one cookie, and it is said where it can be put right.
+    await page.getByTestId('sk-tool-rect').click();
+    await click(page, [-10, 0], [0, 10], [40, 0], [50, 10]);
+    await page.getByTestId('sketch-save').click();
+    await expect(page.getByTestId('sketch-error')).toContainText('There are 2 separate shapes');
+    await page.getByTestId('sketch-clear').click();
+    await expect(status(page)).toHaveText('Nothing drawn yet.');
+
+    await page.getByTestId('sk-tool-line').click();
+    await click(page, ...HOUSE);
+    await page.getByTestId('sk-close').click();
+    await page.getByTestId('sketch-save').click();
+    await expect(dialog(page)).toHaveCount(0);
+
+    // The page of the ready shapes, with the drawing chosen, its size, and what it cannot do later.
+    const create = page.getByTestId('studio-create');
+    await expect(page.getByTestId('studio-drawn')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('drawn-kept')).toContainText('you cannot go back to this drawing');
+    await expect(create).toHaveText('Make my cookie cutter');
+    await expect(page.getByTestId('studio-size')).toHaveValue('30');
+    await expect(page.getByTestId('drawn-notes').locator('.plain-note')).toHaveCount(0);
+
+    // Back to the drawing, as it was, and forward again; leaving the page does not lose it either.
+    await page.getByTestId('drawn-change').click();
+    await expect(lines(page)).toHaveCount(5);
+    await page.getByTestId('sketch-close').click();
+    await expect(dialog(page)).toHaveCount(0);
+    await page.getByTestId('welcome-draw').click();
+    await expect(lines(page)).toHaveCount(5);
+    await page.getByTestId('sketch-save').click();
+
+    await page.getByTestId('studio-size-medium').click();
+    await expect(create).toHaveText('Make my cookie cutter');
+    await create.click();
+    await expect(create).toHaveCount(0);
+    expect((await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'stamp']);
+    const size = () => page.evaluate(() => {
+      const w = window.__charmStudio!, p = w.docStore!.project as unknown as { nodes: Record<string, { kind: string }> };
+      const results = (w.useApp as unknown as { getState: () => { results: Map<string, { bounds?: { min: number[]; max: number[] } }> } }).getState().results;
+      const id = Object.keys(p.nodes).find((k) => p.nodes[k]!.kind === 'stamp')!, b = results.get(id)?.bounds;
+      return b ? Math.max(b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!) : 0;
+    });
+    await expect.poll(size, { timeout: 60_000 }).toBeCloseTo(65, 1);
+
+    // The next drawing starts empty.
+    await page.getByTestId('new-menu').click();
+    await page.getByTestId('create-draw').click();
+    await expect(status(page)).toHaveText('Nothing drawn yet.');
+  });
+
+  test('a shape that is too narrow says so, and is not made', async ({ page }) => {
+    await page.getByTestId('welcome-draw').click();
+    await page.getByTestId('sk-tool-rect').click();
+    await click(page, [-10, 0], [50, 5]);
+    await page.getByTestId('sketch-save').click();
+    await expect(page.getByTestId('drawn-notes')).toContainText('too narrow for a cookie');
+    await page.getByTestId('studio-create').click({ force: true });
+    await page.waitForTimeout(500);
+    expect(await nodes(page)).toEqual([]);
+    await expect(page.getByTestId('drawn-change')).toBeVisible();
+  });
 });

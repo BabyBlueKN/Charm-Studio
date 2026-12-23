@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addConstraint, addEntity, addPoint, addRectangle, emptySketch, type SketchData } from '@charm-studio/sketch';
+import { cookieOutline, outlineNotes } from './cookieOutline';
 import { canUndo, hold, HISTORY_STEPS, NOTHING_PENDING, record, redo, startHistory, undo } from './drawingHistory';
 import { CLASH, describeSketch, freedomWords } from './words';
 
@@ -73,5 +74,46 @@ describe('what is said about a drawing', () => {
     expect(say(clash)).toEqual([CLASH, 'error', false]);
     expect(say(addRectangle(box, 10, 10, 50, 50))[0]).toBe('Two shapes touch or overlap. Keep a gap between them, or draw them as one.');
     for (const text of [say(clash)[0], say(addRectangle(box, 10, 10, 50, 50))[0], freedomWords(0), freedomWords(4)]) expect(text).not.toMatch(/constrain|degree|coincident|profile|redundant/i);
+  });
+});
+
+describe('a drawing as the edge of a cookie', () => {
+  const box = (s: SketchData, x: number, y: number, w: number, h: number) => addRectangle(s, x, y, x + w, y + h);
+  const problem = (s: SketchData) => { const o = cookieOutline(s); return 'problem' in o ? o.problem : null; };
+  const good = (s: SketchData) => { const o = cookieOutline(s); if ('problem' in o) throw new Error(o.problem); return o; };
+
+  it('takes the outer edge and tells when something else was drawn', () => {
+    const plain = good(box(emptySketch(), 5, 5, 40, 30));
+    expect([plain.longestMm, plain.extra, plain.outline.length, plain.outline[0]!.outer.length]).toEqual([40, false, 1, 4]);
+    // A shape inside, and one inside that.
+    const inside = good(box(box(box(emptySketch(), 0, 0, 40, 30), 5, 5, 20, 20), 8, 8, 5, 5));
+    expect([inside.longestMm, inside.extra, inside.outline[0]!.holes]).toEqual([40, true, []]);
+    const loose = addPoint(addPoint(box(emptySketch(), 0, 0, 40, 30), 10, 10).sketch, 20, 10).sketch;
+    expect(good(addEntity(loose, { kind: 'line', a: 'p5', b: 'p6' }).sketch).extra).toBe(true);
+  });
+
+  it('draws a circle as finely as a ready one, whatever its size on the paper', () => {
+    const s = addPoint(emptySketch(), 3, 4).sketch;
+    const o = good(addEntity(s, { kind: 'circle', c: 'p1', r: 2 }).sketch);
+    const n = o.outline[0]!.outer.length;
+    expect(o.longestMm).toBeCloseTo(4, 2);
+    expect(n).toBeGreaterThan(90);
+    expect(n).toBeLessThan(400);
+  });
+
+  it('says in plain words why a drawing is not a cookie yet', () => {
+    expect(problem(emptySketch())).toBe('Draw the edge of your cookie first.');
+    const open = addEntity(addPoint(addPoint(emptySketch(), 0, 0).sketch, 9, 0).sketch, { kind: 'line', a: 'p1', b: 'p2' }).sketch;
+    expect(problem(open)).toBe('The shape is not closed yet.');
+    expect(problem(box(box(emptySketch(), 0, 0, 20, 20), 40, 0, 20, 20))).toBe('There are 2 separate shapes. A cookie is one piece: draw them as one shape, or delete the others.');
+    expect(problem(box(box(emptySketch(), 0, 0, 20, 20), 10, 10, 20, 20))).toContain('touch or overlap');
+  });
+
+  it('only a shape without room for a cookie stops it', () => {
+    const len = (mm: number) => `${mm} mm`;
+    const notes = outlineNotes([{ code: 'narrow', mm: 8 }, { code: 'bulge', mm: 2 }, { code: 'neck', mm: 1 }, { code: 'tip', mm: 4 }, { code: 'thin', mm: 2.2 }], true, len);
+    expect(notes.map((n) => n.tone)).toEqual(['stop', 'look', 'look', 'look', 'look', 'look']);
+    expect(notes[4]!.text).toContain('about 2 mm wide');
+    expect(outlineNotes([], false, len)).toEqual([]);
   });
 });

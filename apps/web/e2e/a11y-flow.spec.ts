@@ -40,7 +40,10 @@ for (const theme of ['light', 'dark'] as const) {
     await key('Escape');
     await expect(id('welcome-shape')).toBeFocused();
     await key('Tab');
+    await expect(id('welcome-draw')).toBeFocused();
+    await key('Tab');
     await expect(id('welcome-picture')).toBeFocused();
+    await key('Shift+Tab');
     await key('Shift+Tab');
     await expect(id('welcome-shape')).toBeFocused();
     await expect(id('welcome-shape')).toHaveCSS('outline-style', 'solid');
