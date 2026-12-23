@@ -1,0 +1,395 @@
+/**
+ * The lines where two filament colours meet inside a part, made even (CX-61; owner, 2026-12-23: "fix colours ... to ensure where color joins,
+ * lines will be smooth"). A model is painted by triangle or by a picture that is read by triangle, so the edge of an iris runs in teeth, and
+ * the triangles on it have a blend of both colours. Four steps:
+ *
+ * 1. Each triangle gets one of the filament colours; light and shade of one colour count as one, and nothing is changed where they meet.
+ * 2. A thin band that is only the blend of the colours on its two sides is shared out between them. Specks and slivers too small to print
+ *    take the colour around them. A thin stripe, a pupil and a highlight have a colour of their own, and stay.
+ * 3. Each line between two colours is laid even with the seam's own line (`evenSeam`) and the surface divided on it. Places where three
+ *    colours meet, and corners, stay where they are. A line that would take too much of a small patch stays as it was.
+ * 4. What changed its side, or has several colours, is shown in the clean colour of its side beside it.
+ *
+ * The shape does not change at all: triangles are only divided.
+ */
+import type { Local } from './cut';
+import { paletteOf, withoutSpecks } from './palette';
+import { labOf, neighboursOf } from './regions';
+import { edgesOf, evenSeam, type EvenSeamSizes } from './smoothSeam';
+import { triangleArea } from './topology';
+import { likeOf, madeLike, type Vec3 } from './types';
+
+export interface ColourLineSizes extends EvenSeamSizes {
+  /** Colours whose hues lie within `shadeDeg` degrees, and whose lightness (CIE Lab, 0 to 100) within `shadeLight`, half of that for greys, are light and shade of one: the line between them is not touched. */
+  shadeDeg: number;
+  shadeLight: number;
+  /** A patch smaller than this, mm2, or thinner than `thinMm` is a speck or a sliver: no nozzle could show it. */
+  dotMm2: number;
+  thinMm: number;
+  /** A band up to this wide, mm, or one triangle where those are larger, whose colour lies between those of its sides is a blend of them. */
+  blendMm: number;
+  /** So far from the way between two colours (red, green, blue, of 441) a colour is one of its own. */
+  offLine: number;
+  /** A triangle has the clean colour of its side up to this share of the way to the other, looked at within `blurMm` of a line. */
+  clean: number;
+  blurMm: number;
+  /** A line is uneven when its sides turn off its own way by more than this on average, degrees; shorter ones than `leastMm` are not looked at. */
+  toothDeg: number;
+  /** Teeth that stand out less than this, mm, are too fine to be seen, let alone printed. */
+  toothMm: number;
+  leastMm: number;
+  /** A line that would change the size of a patch beside it by more than this share stays as it was. */
+  lostShare: number;
+}
+export interface ColourLines {
+  /** The same surface, divided on the lines. `source`: as the mesh that came in has it, or `madeLike` what a triangle is shown as now. */
+  mesh: Local;
+  /** Lines made even, specks and slivers taken away, and how much skin was given another colour, mm2. */
+  lines: number;
+  specks: number;
+  repaintedMm2: number;
+  /** A point on each place that was changed, for showing them. */
+  places: Vec3[];
+}
+
+const NONE = 255;
+/** A patch this small may go when the line beside it is laid even, mm2. */
+const CRUMB_MM2 = 1;
+/** Under this strength (CIE Lab) a colour is a grey. */
+const GREY = 10;
+/** So many lines between two colours are laid at most. */
+const MOST_ROUNDS = 200;
+const far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+
+/**
+ * `rgb`: red, green and blue of each triangle of the original as `source` names it; `mixed`: 1 where several colours lie on one.
+ * `most`: so many filament colours. Null when every line is even and clean already.
+ */
+export function colourLines(mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes, onLine?: (done: number, of: number) => void): ColourLines | null {
+  const n = mesh.source.length, model = (s: number): number => Math.max(s, likeOf(s)), own = new Uint8Array(3 * n), blurred = new Uint8Array(n);
+  mesh.source.forEach((s, t) => { if (s !== -1) { own.set(rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t); blurred[t] = s >= 0 && mixed?.[s] ? 1 : 0; } });
+  const palette = paletteOf(mesh, own, most), shades = shadeGroups(palette.colours.map((c) => c.rgb), sizes);
+  const first: Uint8Array = Uint8Array.from(palette.of, (c, t) => (mesh.source[t] === -1 ? NONE : shades.group[c]!));
+  if (new Set(first).size < 2) return null;
+  let paint: Uint8Array = first.slice();
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3);
+  for (let round = 0; round < 2; round++) shareBlends(mesh, paint, near, own, blurred, shades.rgb, sizes);
+  const before = paint.slice();
+  // Tiny, or thin in every place.
+  withoutSpecks(mesh, paint, sizes.dotMm2, sizes.thinMm);
+  const places: Vec3[] = [], specks = groupsOf(paint.map((c, t) => (c !== before[t] ? 1 : 0)), near, (c) => c === 1);
+  for (const g of specks) places.push(middleOf(mesh, g[0]!));
+
+  // Each line between two colours, those of the smallest patches first: an eye before the head. Only the skin around them is gone through.
+  const whole: Local = { ...mesh, source: Int32Array.from(mesh.source, (_, t) => t) }, reach = 2 * (2 * sizes.mostMm + 3.5) + 2, band = pieceOf(whole, paint, borderPoints(whole, paint, near, () => true), reach);
+  let piece = band.mesh, lines = 0;
+  const work = pairsOf(piece, band.paint);
+  let colours = band.paint;
+  for (const [i, { a, b }] of work.entries()) {
+    onLine?.(i, work.length);
+    const made = evenPair(piece, colours, a, b, sizes);
+    if (!made) continue;
+    ({ mesh: piece, paint: colours } = made);
+    lines += made.at.length;
+    places.push(...made.at);
+  }
+  let now = whole;
+  if (lines) ({ mesh: now, paint } = putBack(whole, paint, band, piece, colours));
+  const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, shades.rgb, sizes);
+  if (!lines && !specks.length && repaintedMm2 < sizes.dotMm2) return null;
+  return { mesh: { positions: now.positions, indices: now.indices, source }, lines, specks: specks.length, repaintedMm2, places };
+}
+
+/** Colours that are light and shade of one, as one: the smaller joins the nearest larger one of the same hue. Greys have no hue, and never join a colour. */
+function shadeGroups(colours: readonly (readonly [number, number, number])[], { shadeDeg, shadeLight }: ColourLineSizes): { group: number[]; rgb: Vec3[] } {
+  const lab = labOf(Uint8Array.from(colours.flat())), heads: number[] = [], group: number[] = [];
+  colours.forEach((_, c) => {
+    const strong = (i: number): number => Math.hypot(lab[3 * i + 1]!, lab[3 * i + 2]!), one = (h: number): boolean => {
+      const light = Math.abs(lab[3 * c]! - lab[3 * h]!), u = strong(c), v = strong(h), turn = Math.acos(Math.max(-1, Math.min(1, (lab[3 * c + 1]! * lab[3 * h + 1]! + lab[3 * c + 2]! * lab[3 * h + 2]!) / (u * v || 1))));
+      return u < GREY && v < GREY ? light < shadeLight / 2 : Math.min(u, v) >= GREY && Math.min(u, v) > 0.45 * Math.max(u, v) && light < shadeLight && (180 / Math.PI) * turn < shadeDeg;
+    };
+    const d = (h: number): number => Math.hypot(lab[3 * c]! - lab[3 * h]!, lab[3 * c + 1]! - lab[3 * h + 1]!, lab[3 * c + 2]! - lab[3 * h + 2]!), h = heads.filter(one).reduce((m, q) => (m < 0 || d(q) < d(m) ? q : m), -1);
+    if (h >= 0) group.push(heads.indexOf(h));
+    else { group.push(heads.length); heads.push(c); }
+  });
+  return { group, rgb: heads.map((h) => [...colours[h]!] as Vec3) };
+}
+
+const middleOf = ({ positions: p, indices: x }: Local, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+const sideOf = ({ positions: p, indices: x }: Local, t: number, k: number): number => {
+  const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!;
+  return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
+};
+
+/** Joined triangles of one value, for the values asked for. */
+function groupsOf(of: Uint8Array, near: Int32Array, want: (value: number) => boolean): number[][] {
+  const seen = new Uint8Array(of.length), out: number[][] = [];
+  for (let s = 0; s < of.length; s++) {
+    if (seen[s] || !want(of[s]!)) continue;
+    const list = [s];
+    seen[s] = 1;
+    for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) {
+      const o = near[3 * list[i]! + k]!;
+      if (o >= 0 && !seen[o] && of[o] === of[s]) { seen[o] = 1; list.push(o); }
+    }
+    out.push(list);
+  }
+  return out;
+}
+
+/** How far along the way from `a` to `b` a colour lies, and how far beside it. */
+function along(c: ArrayLike<number>, a: Vec3, b: Vec3): { s: number; aside: number } {
+  const w = [0, 1, 2].map((k) => b[k]! - a[k]!), v = [0, 1, 2].map((k) => c[k]! - a[k]!), l = w[0]! ** 2 + w[1]! ** 2 + w[2]! ** 2 || 1, s = (v[0]! * w[0]! + v[1]! * w[1]! + v[2]! * w[2]!) / l;
+  return { s, aside: Math.hypot(...v.map((q, k) => q - s * w[k]!)) };
+}
+
+/** Step 2: thin bands that are a blend of what is on their two sides. Changes `paint`. */
+function shareBlends(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes): void {
+  const n = paint.length, { indices: x } = mesh, touches = new Uint8Array(mesh.positions.length / 3), thin = new Uint8Array(n).fill(NONE);
+  // Skin whose corners all lie inside its colour is no band, nor is what touches such skin.
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o < 0 || paint[o] !== paint[t]) touches[x[3 * t + k]!] = touches[x[3 * t + ((k + 1) % 3)]!] = 1; }
+  const wide = new Uint8Array(mesh.positions.length / 3);
+  for (let t = 0; t < n; t++) if ([0, 1, 2].some((k) => !touches[x[3 * t + k]!])) for (let k = 0; k < 3; k++) wide[x[3 * t + k]!] = 1;
+  for (let t = 0; t < n; t++) if (paint[t] !== NONE && ![0, 1, 2].some((k) => wide[x[3 * t + k]!] && touches[x[3 * t + k]!] === 0) && ![0, 1, 2].every((k) => wide[x[3 * t + k]!])) thin[t] = paint[t]!;
+  const to = new Map<number, number>();
+  // Whole patches first: a rim that is a blend all along. Then the thin bits that hang on larger skin of the same colour.
+  for (const list of [...groupsOf(paint, near, (c) => c !== NONE), ...groupsOf(thin, near, (c) => c !== NONE)]) {
+    const is = paint[list[0]!]!, border = new Map<number, number>();
+    let area = 0, long = 0, several = 0;
+    for (const t of list) {
+      const mm2 = triangleArea(mesh.positions, x, t);
+      area += mm2;
+      if (blurred[t]) several += mm2;
+      for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!, c = o < 0 ? NONE : paint[o]!;
+        if (c === NONE || c === is) continue;
+        const l = sideOf(mesh, t, k);
+        long += l;
+        border.set(c, (border.get(c) ?? 0) + l);
+      }
+    }
+    const sides = [...border].filter(([, l]) => l > 0.12 * long).map(([c]) => c), side = Math.sqrt((4 / Math.sqrt(3)) * (area / list.length));
+    // Skin of a colour of its own has triangles of one colour, however thin it is; a blend has several colours on nearly each.
+    if (sides.length < 2 || (2 * area > Math.max(sizes.blendMm, side) * long && several < 0.6 * area)) continue;
+    for (const t of list) {
+      if (to.has(t)) continue;
+      const c = own.subarray(3 * t, 3 * t + 3);
+      let best = -1, off = sizes.offLine;
+      for (const a of sides) for (const b of sides) {
+        if (a === b) continue;
+        const { s, aside } = along(c, colours[a]!, colours[b]!);
+        if (s >= -0.1 && s <= 0.5 && aside < off) [best, off] = [a, aside];
+      }
+      if (best >= 0) to.set(t, best);
+    }
+  }
+  for (const [t, c] of to) paint[t] = c;
+}
+
+/** The points where two colours meet, for the pairs asked for. */
+function borderPoints({ indices: x }: Local, paint: Uint8Array, near: Int32Array, want: (a: number, b: number) => boolean): number[] {
+  const out = new Set<number>();
+  for (let t = 0; t < paint.length; t++) for (let k = 0; k < 3; k++) {
+    const o = near[3 * t + k]!;
+    if (o >= 0 && paint[o] !== paint[t] && paint[o] !== NONE && paint[t] !== NONE && want(paint[t]!, paint[o]!)) { out.add(x[3 * t + k]!); out.add(x[3 * t + ((k + 1) % 3)]!); }
+  }
+  return [...out];
+}
+
+/** The pairs of colours that meet, those with the shortest lines first. */
+function pairsOf(mesh: Local, paint: Uint8Array): { a: number; b: number }[] {
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), long = new Map<number, number>();
+  for (let t = 0; t < paint.length; t++) for (let k = 0; k < 3; k++) {
+    const o = near[3 * t + k]!;
+    if (o < 0 || paint[o] === NONE || paint[t]! >= paint[o]!) continue;
+    const key = 256 * paint[t]! + paint[o]!;
+    long.set(key, (long.get(key) ?? 0) + sideOf(mesh, t, k));
+  }
+  // The colour with the higher number covers less: it is what has an edge.
+  return [...long].sort((u, v) => u[1] - v[1] || u[0] - v[0]).map(([key]) => ({ a: key & 255, b: key >> 8 }));
+}
+
+/** Whether a line runs in teeth: how far its sides turn off the way it goes over a few millimetres, on average along it. */
+function toothed(line: readonly Vec3[], closed: boolean, { toothDeg, toothMm, leastMm, stepMm }: ColourLineSizes): boolean {
+  const n = line.length, sides = closed ? n : n - 1, from: number[] = [0];
+  for (let i = 0; i < sides; i++) from.push(from[i]! + far(line[i]!, line[(i + 1) % n]!));
+  const all = from[sides]!;
+  if (all < leastMm) return false;
+  const long = from.slice(1).map((v, i) => v - from[i]!).sort((u, v) => u - v), reach = Math.min(Math.max(1, 1.5 * long[long.length >> 1]!), all / 8), at = (s: number): Vec3 => {
+    const q = closed ? ((s % all) + all) % all : Math.max(0, Math.min(all, s));
+    let lo = 0, hi = sides;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (from[m]! <= q) lo = m; else hi = m; }
+    const a = line[lo]!, b = line[(lo + 1) % n]!, f = (q - from[lo]!) / (from[lo + 1]! - from[lo]! || 1);
+    return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])];
+  };
+  let sum = 0, count = 0, off = 0;
+  for (let s = stepMm / 2; s < all; s += stepMm) {
+    const a = at(s - reach), b = at(s + reach), c = at(s - stepMm / 2), d = at(s + stepMm / 2), u = [0, 1, 2].map((k) => b[k]! - a[k]!), v = [0, 1, 2].map((k) => d[k]! - c[k]!), l = Math.hypot(...u) * Math.hypot(...v);
+    if (l > 0) sum += Math.acos(Math.max(-1, Math.min(1, (u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / l)));
+    // How far it lies beside its own mean over a short way.
+    const mean = [0, 0, 0], q = at(s);
+    for (let j = -3; j <= 3; j++) at(s + (j * Math.min(0.6 * Math.max(1, reach), reach)) / 3).forEach((c, k) => { mean[k]! += c / 7; });
+    off += far(mean, q) ** 2;
+    count++;
+  }
+  if (Math.sqrt(off / count) < toothMm) return false;
+  return (180 / Math.PI) * (sum / count) > toothDeg;
+}
+
+/** The skin within so many mm of some points, as a surface of its own. `from`: its triangles in the whole, `points`: its points there. */
+interface Piece { mesh: Local; paint: Uint8Array; from: number[]; points: number[] }
+function pieceOf({ positions: p, indices: x, source }: Local, paint: Uint8Array, seeds: number[], reach: number): Piece {
+  const n = paint.length, points = p.length / 3, inside = new Uint8Array(n), at = new Float64Array(points).fill(Infinity), first = new Int32Array(points + 1), todo = seeds.slice();
+  for (const v of todo) at[v] = 0;
+  for (const v of x) first[v + 1]!++;
+  for (let v = 0; v < points; v++) first[v + 1]! += first[v]!;
+  const around = new Int32Array(x.length), fill = first.slice();
+  x.forEach((v, i) => { around[fill[v]!++] = Math.floor(i / 3); });
+  for (let i = 0; i < todo.length; i++) {
+    const v = todo[i]!;
+    for (let j = first[v]!; j < first[v + 1]!; j++) {
+      const t = around[j]!;
+      inside[t] = 1;
+      for (let k = 0; k < 3; k++) {
+        const o = x[3 * t + k]!, d = at[v]! + Math.hypot(p[3 * v]! - p[3 * o]!, p[3 * v + 1]! - p[3 * o + 1]!, p[3 * v + 2]! - p[3 * o + 2]!);
+        if (d < at[o]! && d <= reach) { at[o] = d; todo.push(o); }
+      }
+    }
+  }
+  const from: number[] = [], to = new Int32Array(points).fill(-1), old: number[] = [];
+  for (let t = 0; t < n; t++) if (inside[t]) from.push(t);
+  const indices = new Uint32Array(3 * from.length);
+  from.forEach((t, i) => { for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; if (to[v]! < 0) { to[v] = old.length; old.push(v); } indices[3 * i + k] = to[v]!; } });
+  const positions = new Float32Array(3 * old.length);
+  old.forEach((v, i) => positions.set(p.subarray(3 * v, 3 * v + 3), 3 * i));
+  return { mesh: { positions, indices, source: Int32Array.from(from, (t) => source[t]!) }, paint: Uint8Array.from(from, (t) => paint[t]!), from, points: old };
+}
+
+/** The whole with a piece of it divided. The piece keeps its first points, and its border: `evenPair` sees to that. */
+function putBack({ positions: p, indices: x, source }: Local, paint: Uint8Array, was: Piece, piece: Local, colours: Uint8Array): { mesh: Local; paint: Uint8Array } {
+  const old = was.points.length, points = p.length / 3, positions = new Float32Array(p.length + piece.positions.length - 3 * old), total = paint.length - was.from.length + colours.length;
+  positions.set(p);
+  positions.set(piece.positions.subarray(3 * old), p.length);
+  const mesh: Local = { positions, indices: new Uint32Array(3 * total), source: new Int32Array(total) }, out = new Uint8Array(total);
+  let next = 0, i = 0;
+  for (let t = 0; t < paint.length; t++) {
+    if (was.from[i] === t) { i++; continue; }
+    mesh.indices.set(x.subarray(3 * t, 3 * t + 3), 3 * next);
+    mesh.source[next] = source[t]!;
+    out[next++] = paint[t]!;
+  }
+  mesh.source.set(piece.source, next);
+  out.set(colours, next);
+  for (const v of piece.indices) mesh.indices[3 * next + (i++ - was.from.length)] = v < old ? was.points[v]! : points + v - old;
+  return { mesh, paint: out };
+}
+
+/** Step 3 for one pair of colours, one line after the other, so that one that cannot be laid does not keep the others. `at`: a point on each. */
+function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes: ColourLineSizes): { mesh: Local; paint: Uint8Array; at: Vec3[] } | null {
+  const around = 2 * sizes.mostMm + 3.5, around0 = pieceOf(whole, colours, borderPoints(whole, colours, neighboursOf(whole.indices, whole.positions.length / 3), (u, v) => (u === a && v === b) || (u === b && v === a)), 2 * around);
+  let { mesh, paint } = around0;
+  const at: Vec3[] = [], done = new Set<string>(), nameOf = (q: Vec3): string => q.join();
+  for (let round = 0; round < MOST_ROUNDS; round++) {
+    const before = mesh, view: Local = { ...mesh, source: Int32Array.from(paint, (c) => (c === a || c === b ? 0 : -1)) }, on = Uint8Array.from(paint, (c) => (c === a ? 1 : 0)), corner = (v: number): Vec3 => [mesh.positions[3 * v]!, mesh.positions[3 * v + 1]!, mesh.positions[3 * v + 2]!];
+    for (const line of edgesOf(view, on, neighboursOf(mesh.indices, mesh.positions.length / 3))) {
+      const points = line.corners.map(corner);
+      // Each line once: one that was laid, or could not be, has its points among those that are done.
+      if (2 * points.filter((q) => done.has(nameOf(q))).length > points.length || !toothed(points, line.closed, sizes)) continue;
+      for (const q of points) done.add(nameOf(q));
+      // Teeth are as large as the triangles: on a coarse surface the line may go further, and is stiffer.
+      const sides = points.slice(1).map((q, i) => far(q, points[i]!)).sort((u, v) => u - v), side = sides[sides.length >> 1] ?? 0, mostMm = Math.min(2 * sizes.mostMm, Math.max(sizes.mostMm, 0.75 * side)), evenMm = Math.max(sizes.evenMm, 1.5 * Math.min(side, 2 * sizes.mostMm));
+      if (evenOne(line.corners, mostMm, evenMm)) at.push(corner(line.corners[line.corners.length >> 1]!));
+      if (mesh !== before) break;
+    }
+    if (mesh === before) break;
+  }
+  return at.length ? { ...putBack(whole, colours, around0, mesh, paint), at } : null;
+
+  function evenOne(corners: readonly number[], mostMm: number, evenMm: number): boolean {
+    const here = pieceOf(mesh, paint, corners.slice(), around), mine = new Set(corners), part: Local = { ...here.mesh, source: Int32Array.from(here.paint, (c) => (c === a || c === b ? 0 : -1)) }, border = openSides(part), chosen = Uint8Array.from(here.paint, (c) => (c === a ? 1 : 0));
+    for (const by of [1, 0.6, 0.35]) {
+      const even = evenSeam(part, chosen, { ...sizes, evenMm: by * evenMm, mostMm: Math.max(by * mostMm, 0.25) }, null, (c) => c.length > 1 && c.slice(0, 2).every((v) => mine.has(here.points[v]!)));
+      if (!even || even.mesh.source.length === part.source.length) continue;
+      const now = Uint8Array.from(even.mesh.source, (i, t) => { const c = here.paint[i]!; return c === a || c === b ? (even.on[t] ? a : b) : c; });
+      // Nothing may be divided on the border of the piece, or the skin beside it would come apart.
+      if (openSides(even.mesh) !== border || shrinks(part, here.paint, even.mesh, now, [a, b], sizes.lostShare)) continue;
+      for (const v of borderPoints(even.mesh, now, neighboursOf(even.mesh.indices, even.mesh.positions.length / 3), (u, v) => (u === a && v === b) || (u === b && v === a))) if (v >= here.points.length) done.add(nameOf([0, 1, 2].map((k) => even.mesh.positions[3 * v + k]!) as Vec3));
+      ({ mesh, paint } = putBack(mesh, paint, here, { ...even.mesh, source: even.mesh.source.map((i) => here.mesh.source[i]!) }, now));
+      return true;
+    }
+    return false;
+  }
+}
+const openSides = ({ indices, positions }: Local): number => neighboursOf(indices, positions.length / 3).reduce((sum, o) => sum + (o < 0 ? 1 : 0), 0);
+
+/** Whether a patch of one of the two colours gets smaller or larger by more than `most` of it, or one of more than a crumb comes or goes. */
+function shrinks(from: Local, was: Uint8Array, to: Local, now: Uint8Array, pair: readonly number[], most: number): boolean {
+  const patches = (m: Local, of: Uint8Array): Map<number, number[]> => {
+    const near = neighboursOf(m.indices, m.positions.length / 3), out = new Map<number, number[]>(pair.map((c) => [c, []]));
+    for (const g of groupsOf(of, near, (c) => pair.includes(c))) out.get(of[g[0]!]!)!.push(g.reduce((s, t) => s + triangleArea(m.positions, m.indices, t), 0));
+    for (const l of out.values()) l.sort((a, b) => b - a);
+    return out;
+  };
+  const a = patches(from, was), b = patches(to, now);
+  return pair.some((c) => { const u = a.get(c)!, v = b.get(c)!; return u.some((s, i) => s > CRUMB_MM2 && Math.abs((v[i] ?? 0) - s) > most * s) || v.some((s, i) => s > CRUMB_MM2 && !((u[i] ?? 0) > CRUMB_MM2 / 2)); });
+}
+
+/** Step 4: what each triangle is shown as. `now.source` names the triangles of `mesh`. */
+function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes): { source: Int32Array; repaintedMm2: number } {
+  const n = paint.length, near = neighboursOf(now.indices, now.positions.length / 3), { positions: p, indices: x } = now, off = new Float64Array(n).fill(Infinity), other = new Uint32Array(n), todo: number[] = [];
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+    const o = near[3 * t + k]!;
+    if (o < 0 || paint[t] === NONE || paint[o] === NONE || paint[o] === paint[t]) continue;
+    // Which colours are near, one bit each.
+    other[t]! |= 1 << paint[o]!;
+    if (off[t]) todo.push(t);
+    off[t] = 0;
+  }
+  for (let i = 0; i < todo.length; i++) {
+    const t = todo[i]!, m = middleOf(now, t);
+    for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0 || paint[o] !== paint[t]) continue;
+      const d = off[t]! + far(m, middleOf(now, o));
+      // Large triangles: the one behind that on the line too.
+      if ((d > sizes.blurMm && off[t]) || (d >= off[o]! - 1e-9 && (other[o]! | other[t]!) === other[o])) continue;
+      off[o] = Math.min(off[o]!, d);
+      other[o]! |= other[t]!;
+      todo.push(o);
+    }
+  }
+  const clean = (t: number): boolean => {
+    const s = now.source[t]!;
+    if (first[s] !== paint[t]) return false;
+    // What was given a colour before has a clean one.
+    if (off[t] === Infinity || mesh.source[s]! < -1) return true;
+    if (blurred[s]) return false;
+    return !colours.some((c, i) => {
+      if (!(other[t]! & (1 << i))) return false;
+      const { s: way, aside } = along(own.subarray(3 * s, 3 * s + 3), colours[paint[t]!]!, c);
+      return way > sizes.clean && aside <= sizes.offLine;
+    });
+  };
+  // The nearest clean skin of the same patch lends its colour, going outward from all of it at once.
+  const lends = new Int32Array(n).fill(-1), dirty: number[] = [];
+  let ring: number[] = [];
+  for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; ring.push(t); } else dirty.push(t); }
+  while (ring.length) {
+    const next: number[] = [];
+    for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && lends[o]! < 0 && paint[o] === paint[t]) { lends[o] = lends[t]!; next.push(o); } }
+    ring = next;
+  }
+  // A patch without any, such as a highlight of a few triangles: what looks most like its colour, on the patch itself or anywhere.
+  const best = new Map<number, number>();
+  const unlike = (s: number, c: number): number => far(own.subarray(3 * s, 3 * s + 3), colours[c]!) + (blurred[s] ? 1000 : 0);
+  if (dirty.some((t) => lends[t]! < 0)) for (let s = 0; s < first.length; s++) { const c = first[s]!; if (c !== NONE && (!best.has(c) || unlike(s, c) < unlike(best.get(c)!, c))) best.set(c, s); }
+  const source = Int32Array.from(now.source, (s) => mesh.source[s]!), model = (s: number): number => Math.max(mesh.source[s]!, likeOf(mesh.source[s]!));
+  let repaintedMm2 = 0;
+  for (const t of dirty) {
+    const from = lends[t]! >= 0 ? lends[t]! : best.get(paint[t]!);
+    if (from === undefined || model(from) === model(now.source[t]!)) continue;
+    source[t] = madeLike(model(from));
+    repaintedMm2 += triangleArea(p, x, t);
+  }
+  return { source, repaintedMm2 };
+}
