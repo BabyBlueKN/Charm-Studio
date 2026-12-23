@@ -68,7 +68,7 @@ export function partPicture(part: TriMesh & { source: Int32Array }, original: Tr
   const first = new Int32Array(points).fill(-1), next: number[] = [], now = [0, 0, 0];
   let n = 0;
   for (let t = 0; t < source.length; t++) {
-    const s = source[t]!, like = likeOf(s);
+    const s = source[t]!, like = s >= 0 && values && !liesOn(part, t, original, s) ? s : likeOf(s);
     if (s === -1) continue;
     if (values && like >= 0) middle(original, like, values, w, now);
     for (let k = 0; k < 3; k++) {
@@ -104,6 +104,27 @@ function cutFaces({ positions: p, indices: x, source }: TriMesh & { source: Int3
     positions.set(p.subarray(3 * x[3 * t + k]!, 3 * x[3 * t + k]! + 3), 3 * n++);
   }
   return { positions, indices: Uint32Array.from({ length: n }, (_, i) => i) };
+}
+
+/** Skin counts as beside the triangle it is shown as when its middle lies further out than this share of that triangle's height. */
+const BESIDE = 0.05;
+/**
+ * Whether triangle `t` of a part lies on triangle `s` of the original, looked at straight onto that. One that does not is shown in a colour lent to it
+ * (the skin beside a seam, `ownColours`): it takes the one in the middle, not whatever the nearest corner has, which can be past the edge of a colour.
+ */
+function liesOn({ positions: p, indices: x }: TriMesh, t: number, { positions: q, indices: y }: TriMesh, s: number): boolean {
+  const a = 3 * y[3 * s]!, b = 3 * y[3 * s + 1]!, c = 3 * y[3 * s + 2]!;
+  let uu = 0, uw = 0, ww = 0, ud = 0, wd = 0;
+  for (let k = 0; k < 3; k++) {
+    const e = q[b + k]! - q[a + k]!, f = q[c + k]! - q[a + k]!, d = (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3 - q[a + k]!;
+    uu += e * e;
+    uw += e * f;
+    ww += f * f;
+    ud += e * d;
+    wd += f * d;
+  }
+  const det = uu * ww - uw * uw, u = ww * ud - uw * wd, w = uu * wd - uw * ud, out = -BESIDE * det;
+  return !(det > 0) || (u >= out && w >= out && det - u - w >= out);
 }
 
 /** The values in the middle of triangle `s`: a made face has one colour all over. */
