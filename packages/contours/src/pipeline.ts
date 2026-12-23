@@ -167,8 +167,9 @@ export function fairOptions(grainMm: number, o: Pick<ContourOptions, 'smoothing'
   return {
     grainMm,
     toleranceMm: Math.max(Math.min(d.toleranceGrains * grainMm, d.maxToleranceMm), d.leastToleranceGrains * grainMm) * k,
-    waveMm: d.waveGrains * grainMm * k,
+    waveMm: Math.min(d.waveGrains * grainMm, d.maxWaveMm) * k,
     cornerAngleDeg: o.cornerAngleDeg,
+    raggedMm: d.raggedMm * Math.min(1, k),
     sagMm: d.sagMm,
     turnDeg: d.turnDeg,
     pieceMm: d.pieceMm,

@@ -120,6 +120,8 @@ export interface WidthAnalysisOptions {
   minGapMm: number;
   /** Nozzle of the selected printer, to flag features that print as a single line. */
   nozzleMm?: number;
+  /** Leave out the very tips of sharp corners on thick lines (`thinLines`). */
+  sharpCorners?: boolean;
 }
 
 export interface WidthAnalysis {
@@ -141,7 +143,7 @@ export interface WidthAnalysis {
 
 export function analyzeWidths(rs: Region[], o: WidthAnalysisOptions): WidthAnalysis {
   const issues: Issue[] = [];
-  const thin = thinParts(rs, o.minFeatureWidthMm);
+  const thin = (o.sharpCorners ? thinLines : thinParts)(rs, o.minFeatureWidthMm);
   const gaps = narrowGaps(rs, o.minGapMm);
   const thinWidths = thin.map(typicalWidth);
   const gapWidths = gaps.map(typicalWidth);

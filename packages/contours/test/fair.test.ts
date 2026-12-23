@@ -166,7 +166,9 @@ describe('the goat', () => {
     const px = (a: typeof png) => rings(a.detail).map((r) => r.map((p): Vec2 => [p[0] / a.scale[0] + a.pixelOrigin![0], -p[1] / a.scale[1] + a.pixelOrigin![1]]));
     const trace = new EdgeIndex(px(traceRaster(decodePng(file('goat.png')), { ...o, smoothing: 0 })), 4);
     const far = px(png).flatMap((r) => { const t = turns(r); return r.filter((_, i) => Math.abs(t[i]!) < 35).map((p) => trace.nearest(p)?.d ?? 4); });
-    expect(Math.max(...far)).toBeLessThan(1);
+    // Beyond a pixel only where the ragged end of a line became round, on less than one point in a hundred.
+    expect(Math.max(...far)).toBeLessThan(contourDefaults.fair.raggedMm / png.scale[0] / 2);
+    expect(far.filter((d) => d > 1).length / far.length).toBeLessThan(0.01);
     expect(far.reduce((s, d) => s + d, 0) / far.length).toBeLessThan(0.2);
   });
 

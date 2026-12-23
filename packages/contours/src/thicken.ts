@@ -12,7 +12,7 @@
  * without breaking the spacing rule are reported with alternatives instead of being forced.
  */
 import { mayIntersect, normalize, overlapsArea, SCALE, bounds, closing, opening, regionBounds, countHoles, simplify, difference, intersection, offset, rect, regionArea, ringArea, totalArea, touching, union } from './clip';
-import { analyzeWidths, fmt, narrowGaps, thinParts } from './analysis';
+import { analyzeWidths, fmt, narrowGaps, thinLines, thinParts } from './analysis';
 import { EdgeIndex, fairBetween, untilClear, wobble, type FairOptions } from './fair';
 import { medialEnvelope } from './medial';
 import { contourDefaults } from '@charm-studio/defaults';
@@ -130,11 +130,11 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
 }
 
 /** Thin parts, searched only in windows around the previous thin parts (growth cannot create thin parts elsewhere). */
-function thinNear(r: Region[], w: number, prev: Region[], step: number, gap: number): Region[] {
+function thinNear(r: Region[], w: number, prev: Region[], step: number, gap: number, thinOf = thinParts): Region[] {
   const margin = w + 4 * step + gap;
   const windows = union(prev.map((g) => box(pad(bb(g), margin + w))), []);
   const local = intersection(r, windows);
-  const t = thinParts(local, w, FIND_TOL);
+  const t = thinOf(local, w, FIND_TOL);
   // Ignore fragments created by the window's own cut edges: keep those reaching the inner window.
   const inner = offset(windows, -w);
   return touching(t, inner, 1e-6);
@@ -187,8 +187,8 @@ function growLoop(a: Region[], step: number, gap: number, maxIter: number, seeds
  * spacing rules: growth of one detail stays `gap` away from every other detail, and growth that
  * would leave a space narrower than `gap` that the drawing did not have is cut back there.
  */
-function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], before: Region[]): { r: Region[]; grew: boolean; pockets: number } {
-  const thin = thinParts(r, w, FIND_TOL);
+function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], before: Region[], thinOf = thinParts): { r: Region[]; grew: boolean; pockets: number } {
+  const thin = thinOf(r, w, FIND_TOL);
   if (!thin.length) return { r, grew: false, pockets: 0 };
   const d = contourDefaults;
   const env = medialEnvelope(r, thin, { widthMm: w + d.thickenCentreLineMarginMm, pixelMm: d.thickenRasterMm, maxPixels: d.thickenMaxPixels });
@@ -397,7 +397,7 @@ function ontoDrawing(x: Ring, edges: EdgeIndex): Ring {
 }
 
 /** Grown edges: farthest a fair curve may leave them, and the waves that go (mm). Where added material ends is free, within the rules. */
-const GROWTH_TOL = 0.1, GROWTH_WAVE = 3;
+const GROWTH_TOL = 0.1, GROWTH_WAVE = 3, GROWTH_GRAIN = 0.07;
 /** Edges shorter than this many line widths (a button's cross, a snap) are only trimmed: a curve would change their shape. */
 const SMALL = 16;
 
@@ -448,7 +448,7 @@ function trimGrowth(r: Region[], a: Region[], edges: EdgeIndex, w: number, gap: 
  */
 function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptions, w: number, gap: number, gaps: Region[]): Region[] {
   // Only a sharp turn is a corner here: the shallow ones are where one step of growth met another.
-  const o = { ...drawn, tipsAsTheyAre: true, cornerAngleDeg: Math.max(60, drawn.cornerAngleDeg), toleranceMm: Math.max(GROWTH_TOL, drawn.toleranceMm), waveMm: Math.max(GROWTH_WAVE, drawn.waveMm) };
+  const o = { ...drawn, tipsAsTheyAre: true, grainMm: Math.min(GROWTH_GRAIN, drawn.grainMm), cornerAngleDeg: Math.max(60, drawn.cornerAngleDeg), toleranceMm: GROWTH_TOL, waveMm: GROWTH_WAVE };
   const key = (p: readonly [number, number]) => Math.round(p[0] * SCALE) * 2 ** 26 + Math.round(p[1] * SCALE);
   const own = new Set(edges.rings.flatMap((x) => x.map(key)));
   const least = 12 * o.grainMm, boxes = a.map(bb);
@@ -505,13 +505,15 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
   let next = r.map((g, k) => pass(g, k));
   let held: { b: B; share: number }[] = [];
   const seek = (x: Region[]) => [w > 0 ? thinParts(x, w, FIND_TOL) : [], gap > 0 ? narrowGaps(x, gap, FIND_TOL) : []] as const;
+  // Only around the places that were changed: what grew, later what is held.
+  const added = difference(r, a).filter((x) => regionArea(x) > 1e-5).map((x) => pad(bb(x), Math.max(w, gap)));
   const seen = (x: Region[]) => {
-    if (!held.length) return seek(x);
-    // Later rounds: only around the places that were changed.
-    const reach = 2 * Math.max(w, gap) + 1, inner = union(held.map((q) => box(q.b)), []);
-    return seek(intersection(x, union(held.map((q) => box(pad(q.b, reach))), []))).map((q) => touching(q, inner, 1e-9));
+    const spots = held.length ? held.map((q) => q.b) : added;
+    const reach = 2 * Math.max(w, gap) + 1, inner = union(spots.map((q) => box(q)), []), wide = union(spots.map((q) => box(pad(q, reach))), []);
+    return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide)).map((q) => touching(q, inner, 1e-9));
   };
-  const before = [offset(w > 0 ? thinParts(r, w, FIND_TOL) : [], 3 * FIND_TOL), gaps];
+  const all = [box(bounds(r)!)];
+  const before = [offset(seen(r)[0]!, 3 * FIND_TOL), gaps];
   for (const share of [0.3, 0.05]) {
     const worse = seen(next).flatMap((x, i) => difference(x, before[i]!)).filter((x) => regionArea(x) > 1e-3).map((x) => pad(bb(x), Math.max(w, gap)));
     if (!worse.length) break;
@@ -522,6 +524,45 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
   return next;
 }
 
+/** Slits and spikes of hundredths of a millimetre, left where grown edges met: two upright edges a hair apart on the wall. */
+function withoutNeedles(r: Region[]): Region[] {
+  /** Take away the inward corners right beside point k. */
+  const reflex = (q: Ring, k: number): boolean => {
+    for (const d of [-1, 1]) {
+      const n = q.length, j = (k + d + n) % n, a = q[(j + n - 1) % n]!, b = q[j]!, c = q[(j + 1) % n]!;
+      if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) >= 0 || Math.hypot(c[0] - a[0], c[1] - a[1]) > 0.3) continue;
+      q.splice(j, 1);
+      return true;
+    }
+    return false;
+  };
+  const NEEDLE = 0.3, ADDS = 0.01, TAKES = 2e-5;
+  const clean = (ring: Ring): Ring => {
+    const q = [...ring];
+    for (let i = 0, still = 0; q.length > 4 && still < q.length; ) {
+      const n = q.length, k = i % n, a = q[(k + n - 1) % n]!, b = q[k]!, c = q[(k + 1) % n]!;
+      const u = [b[0] - a[0], b[1] - a[1]] as const, v = [c[0] - b[0], c[1] - b[1]] as const;
+      const turn = u[0] * v[1] - u[1] * v[0], along = u[0] * v[0] + u[1] * v[1], short = Math.min(Math.hypot(...u), Math.hypot(...v));
+      // A sharp point back on itself, or a step too small to be one. A left turn is material: hardly any may go.
+      const sharp = Math.abs(Math.atan2(turn, along)) > (short < 0.004 ? 0.4 : 2.4);
+      if (sharp && short < NEEDLE && Math.abs(turn) / 2 < (turn > 0 ? TAKES : ADDS)) {
+        q.splice(k, 1);
+        i = Math.max(0, k - 2);
+        still = 0;
+      } else if (turn > 0 && short < NEEDLE && Math.abs(Math.atan2(turn, along)) > 2.4 && reflex(q, k)) {
+        // A tip of the drawing sticking out of its grown end: nothing of it may go, so the end is filled up to it.
+        i = Math.max(0, k - 3);
+        still = 0;
+      } else { i = k + 1; still++; }
+    }
+    return q;
+  };
+  return r.map((g) => {
+    const next = { outer: clean(g.outer), holes: g.holes.map(clean) };
+    return [next.outer, ...next.holes].every((x, i) => x.length === [g.outer, ...g.holes][i]!.length) || !validateRegions([next]).valid ? g : next;
+  });
+}
+
 export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   const issues: Issue[] = [];
   const w = o.minFeatureWidthMm;
@@ -530,6 +571,8 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   let r = a;
   let iterations = 0;
   let pockets = 0;
+  // A picture's sharp corners stay sharp: widening the very tip of a thick line would hang a knob on it.
+  const thinOf = o.fair ? thinLines : thinParts;
 
   // Manual extra thickness: grow everything, with the same spacing protection.
   const extra = Math.max(0, o.extraOutlineMm ?? 0);
@@ -548,7 +591,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   if (w > 0 && (o.centreLine ?? true)) {
     // Spaces are searched 2·FIND_TOL wider than the minimum, so one just under it is not missed by
     // the coarser search arcs; the drawing's own spaces are taken at the same width.
-    const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : []);
+    const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : [], thinOf);
     r = res.r;
     if (res.grew) iterations++;
     o.onCentreLine?.(r);
@@ -556,7 +599,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   }
   if (w > 0) {
     const maxIter = Math.ceil(w / (2 * step)) + 4;
-    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm) : thinParts(x, w, FIND_TOL)), a);
+    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm, thinOf) : thinOf(x, w, FIND_TOL)), a);
     r = res.r;
     iterations += res.iterations;
     pockets += res.pockets;
@@ -613,7 +656,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   if (r !== a) r = separateTouches(r, a);
   if (r !== a && o.fair) {
     const rings = a.flatMap((g) => [g.outer, ...g.holes]), edges = new EdgeIndex(rings, 0.3);
-    r = fairGrowth(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), a, edges, o.fair, w, o.minGapMm, gapsBefore);
+    r = withoutNeedles(fairGrowth(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), a, edges, o.fair, w, o.minGapMm, gapsBefore));
   }
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
@@ -631,7 +674,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   }
 
   const added = difference(r, a);
-  const after = analyzeWidths(r, { minFeatureWidthMm: w, minGapMm: o.minGapMm });
+  const after = analyzeWidths(r, { minFeatureWidthMm: w, minGapMm: o.minGapMm, sharpCorners: !!o.fair });
   const alternatives: Alternative[] = [];
   if (after.thin.length && after.minWidthMm !== null) {
     issues.push({
