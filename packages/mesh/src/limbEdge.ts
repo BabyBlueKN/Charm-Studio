@@ -22,6 +22,7 @@
  * with the limb as a foot: the cut takes what lies inside points round the root with the piece (`cutAlongLoop`, `foot`). A colour
  * that goes on over the body is no root, and stays.
  */
+import { SmallestCut } from './minCut';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { planeOf } from './seam';
@@ -283,19 +284,18 @@ export function limbAtColour(mesh: TriMesh, paint: Uint8Array, limb: Pick<Limb, 
   for (let i = 0; i < list.length; i++) for (let k = 0; k < 3; k++) { const q = near[3 * list[i]! + k]!; if (q >= 0) take(q); }
   if (!list.length) return null;
   // The smallest cut between the limb and what lies out of reach. What it costs to cut between two triangles: the length of their edge.
-  const S = list.length, T = S + 1, net = new Flow(S + 2);
+  const net = new SmallestCut(list.length, 2 * list.length);
   const weight = (d: number): number => 1 + (sizes.farther * d) / reachMm;
   list.forEach((t, i) => {
     for (let k = 0; k < 3; k++) {
       const q = near[3 * t + k]!;
       if (q < 0) continue;
-      if (on[q]) net.join(S, i, Infinity, 0);
+      if (on[q]) net.tie(i, Infinity, 0);
       else if (node[q]! >= 0) { if (node[q]! > i) { const c = side(t, k) * weight((dist[i]! + dist[node[q]!]!) / 2); net.join(i, node[q]!, c, c); } }
-      else if (paint[q] === colour) net.join(i, T, side(t, k) * weight(reachMm), 0);
+      else if (paint[q] === colour) net.tie(i, 0, side(t, k) * weight(reachMm));
     }
   });
-  net.run(S, T);
-  const mine = net.from(S), raw = on.slice();
+  const mine = net.run(), raw = on.slice();
   list.forEach((t, i) => { if (mine[i]) raw[t] = 1; });
   // Judged as the cut found it: smoothing moves the edge a little off the line where the colours meet, and it is still that line.
   let colourMm = 0, openMm = 0, stubMm2 = 0, limbMm2 = 0;
@@ -317,82 +317,3 @@ export function limbAtColour(mesh: TriMesh, paint: Uint8Array, limb: Pick<Limb, 
   on.forEach((v, t) => { if (v) out[t] = 1; });
   return { triangles: out, colourMm, openMm, stubMm2 };
 }
-
-/** The largest flow through a small net (Dinic): what stops it is the smallest cut. */
-class Flow {
-  private readonly first: number[][];
-  private readonly to: number[] = [];
-  private readonly room: number[] = [];
-  private level: Int32Array;
-  private next: Int32Array;
-  constructor(private readonly count: number) {
-    this.first = Array.from({ length: count }, () => []);
-    this.level = new Int32Array(count);
-    this.next = new Int32Array(count);
-  }
-  /** A way from `a` to `b` that carries `there`, and `back` the other way. */
-  join(a: number, b: number, there: number, back: number): void {
-    this.first[a]!.push(this.to.length);
-    this.to.push(b);
-    this.room.push(there);
-    this.first[b]!.push(this.to.length);
-    this.to.push(a);
-    this.room.push(back);
-  }
-  private levels(s: number, t: number): boolean {
-    this.level.fill(-1);
-    this.level[s] = 0;
-    const todo = [s];
-    for (let i = 0; i < todo.length; i++) {
-      const u = todo[i]!;
-      for (const e of this.first[u]!) {
-        const v = this.to[e]!;
-        if (this.room[e]! > EPS && this.level[v]! < 0) { this.level[v] = this.level[u]! + 1; todo.push(v); }
-      }
-    }
-    return this.level[t]! >= 0;
-  }
-  /** One way from `s` to `t` along the levels, filled; 0 when there is none left. Without recursion: a way can be long. */
-  private push(s: number, t: number): number {
-    const path: number[] = [];
-    let u = s;
-    for (;;) {
-      if (u === t) {
-        let least = Infinity;
-        for (const e of path) least = Math.min(least, this.room[e]!);
-        for (const e of path) { this.room[e]! -= least; this.room[e ^ 1]! += least; }
-        return least;
-      }
-      const edges = this.first[u]!;
-      let went = false;
-      while (this.next[u]! < edges.length) {
-        const e = edges[this.next[u]!]!, v = this.to[e]!;
-        if (this.room[e]! > EPS && this.level[v] === this.level[u]! + 1) { path.push(e); u = v; went = true; break; }
-        this.next[u]!++;
-      }
-      if (went) continue;
-      if (!path.length) return 0;
-      // A dead end: back one step, and that way is not tried again.
-      const e = path.pop()!;
-      u = this.to[e ^ 1]!;
-      this.next[u]!++;
-    }
-  }
-  run(s: number, t: number): void {
-    while (this.levels(s, t)) {
-      this.next.fill(0);
-      while (this.push(s, t) > 0) { /* until this level is full */ }
-    }
-  }
-  /** What can still be reached from `s`: its side of the smallest cut. */
-  from(s: number): Uint8Array {
-    const seen = new Uint8Array(this.count), todo = [s];
-    seen[s] = 1;
-    for (let i = 0; i < todo.length; i++) for (const e of this.first[todo[i]!]!) {
-      const v = this.to[e]!;
-      if (this.room[e]! > EPS && !seen[v]) { seen[v] = 1; todo.push(v); }
-    }
-    return seen;
-  }
-}
-const EPS = 1e-9;
