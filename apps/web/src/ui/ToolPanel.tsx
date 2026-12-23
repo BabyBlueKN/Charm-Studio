@@ -156,7 +156,7 @@ function ChangeTools() {
       <div className="rb-tools">
         <Tool icon={<Move />} word="Move" title={tip('Move', 'move')} on={mode === 'translate'} testId="tool-move" onClick={() => use('translate')} />
         <Tool icon={<Rotate3d />} word="Rotate" title={tip('Rotate', 'rotate')} on={mode === 'rotate'} testId="tool-turn" onClick={() => use('rotate')} />
-        <Tool icon={<Scaling />} word="Resize" title={tip('Resize', 'resize')} why={noResize && 'Select a single unlocked shape; groups cannot be resized yet'} on={mode === 'scale'} testId="tool-resize" onClick={() => use('scale')} />
+        <Tool icon={<Scaling />} word="Resize" title={tip('Resize', 'resize')} why={noResize && 'Select a single unlocked shape. Groups cannot be resized yet; the size of an opened part is in the panel on the right'} on={mode === 'scale'} testId="tool-resize" onClick={() => use('scale')} />
         <Tool icon={<Trash />} word="Delete" title={tip('Delete', 'delete')} why={!canEdit && 'Select an object first'} testId="delete" onClick={A.deleteSelection} />
       </div>
     </section>
