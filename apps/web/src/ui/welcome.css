@@ -35,6 +35,17 @@
 .toolbar.fit-3 .view-switch button { padding: 0 7px; }
 .toolbar.fit-3 :is(.tb-main, .tb-cta, .tb-new) { margin: 0 2px; padding: 0 9px; }
 .toolbar.fit-3 :is(.tb-main, .tb-cta, .tb-new) > .lucide { display: none; }
+/* Last: signs in place of words for the views and Help, and in the 3D Editor without what is also in Settings and over the 3D view. */
+.toolbar.fit-4 .app-tab { padding: 0 3px; font-size: var(--fs-sm); }
+.toolbar.fit-4 .view-switch .lucide { display: block; }
+.toolbar.fit-4 .view-switch button span, .toolbar.simple.fit-4 [data-testid='help'] .tb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.toolbar.simple.fit-4 .tb-btn[data-testid='help']:has(.tb-label) > .lucide { display: block; }
+.toolbar.simple.fit-4 .tb-btn { min-width: 32px; padding: 0 4px; }
+.toolbar.fit-4 { padding: 0 2px; }
+.toolbar.fit-4 .tb-group { padding: 0; }
+.toolbar.fit-4 .view-switch button { padding: 0 4px; }
+.toolbar.fit-4 :is(.tb-main, .tb-cta, .tb-new) { padding: 0 6px; }
+.toolbar.fit-4 :is([data-testid='theme-toggle'], [data-testid='open-printing']) { display: none; }
 
 /* ---------------------------------------------------------------- top bar, Cookie Cutter */
 .toolbar.simple .tb-btn { padding: 0 10px; font-weight: 500; }
@@ -113,7 +124,7 @@
 .tool-rail { padding: 6px 0; gap: 2px; }
 .tool-rail.simple { gap: 1px; }
 .tool-rail.simple .rail-sep { margin: 3px 0; }
-.tool-rail.simple .tb-btn { flex-direction: column; gap: 1px; width: 54px; height: 42px; color: var(--text-2); }
+.tool-rail.simple .tb-btn { flex-direction: column; gap: 1px; width: calc(var(--rail-w) - 2px); height: 42px; color: var(--text-2); }
 .tool-rail.simple .tb-btn.active { color: var(--accent); }
 .tool-rail.simple .tb-btn > .lucide { width: 18px; height: 18px; }
 .tool-rail.simple .tb-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-xs); }
@@ -128,14 +139,15 @@
 .app.flow-closed { --flow-h: 0px; }
 .flowbar.simple { justify-content: center; padding: 0 var(--sp-4); }
 .flowbar.simple ol { gap: 0; width: min(960px, 100%); }
-.flowbar.simple ol > li { flex: 0 1 auto; gap: 0; }
-.flowbar.simple ol > li + li { flex: 1 1 auto; }
+.flowbar.simple ol > li { flex: none; gap: 0; }
+.flowbar.simple ol > li + li { flex: 1 0 auto; }
 /* A line joins each step to the next one; it is filled up to where the work is. */
 .flowbar.simple ol > li + li::before { content: ''; flex: 1 1 8px; min-width: 8px; height: 2px; margin: 0 var(--sp-1); border-radius: 1px; background: var(--border-strong); }
 .flowbar.simple ol > li.done + li::before { background: var(--ok); }
 .flowbar.simple .flow-step { gap: 6px; height: 28px; padding: 0 8px 0 5px; }
 .flowbar.simple .flow-mark { width: 20px; height: 20px; }
 .flowbar.simple .flow-hint { display: block; max-width: none; font-size: var(--fs-xs); }
+.flowbar ol.tight .flow-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .flowbar.simple .flow-step.on { border-color: transparent; }
 .flowbar.simple .flow-step.on.is-todo .flow-mark { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .flowbar.simple .flow-step.next .flow-mark { border: 2px solid var(--accent); background: transparent; color: var(--accent); }
@@ -165,6 +177,7 @@
 .sb-btn:hover { color: var(--accent); }
 .sb-item.sb-give { display: block; flex: 0 1 auto; min-width: 60px; height: auto; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1100px) { .sb-extra { display: none; } }
+@media (max-width: 900px) { .sb-fine { display: none; } .statusbar .sb-item { padding: 0 4px; } .sb-item.sb-give { min-width: 0; } }
 .sb-warn { color: var(--warn-text); }
 
 /* ---------------------------------------------------------------- help */
@@ -284,7 +297,8 @@
 .tool-panel .rb-group { gap: 0; }
 .tool-panel .rb-group h2 > button { min-height: 22px; font-size: 11.5px; }
 .tool-panel .rb-tools { padding: 1px; gap: 0; }
-.tool-panel .rb-tools .rb-btn { flex-direction: row; justify-content: flex-start; gap: 3px; height: 26px; padding: 0 3px; font-size: 11.5px; white-space: nowrap; }
+.tool-panel .rb-tools .rb-btn { flex-direction: row; justify-content: flex-start; gap: 2px; height: auto; min-height: 26px; padding: 0 2px; font-size: 11.5px; line-height: 1.15; text-align: left; white-space: normal; }
+.tool-panel .rb-tools > :only-child { grid-column: 1 / -1; }
 .tool-panel .rb-tools .rb-btn > svg { width: 14px; height: 14px; }
 .tool-panel .rb-tools .rb-btn > span { overflow: hidden; text-overflow: ellipsis; }
 .tool-panel .rb-pop .rb-btn { height: 32px; font-size: 12px; padding: 0; gap: 0; }

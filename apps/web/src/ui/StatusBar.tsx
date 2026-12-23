@@ -138,7 +138,7 @@ function FullStatus() {
           {L.unit}
         </label>
       </span>
-      <span className="sb-item sb-give" data-testid="selection-size" title={size ? L.size(size) : undefined}>
+      <span className="sb-item sb-give" data-testid="selection-size" title={size ? `Selection: ${L.size(size)}` : 'No selection'}>
         {size ? `Selection: ${L.size(size)}` : selection.length ? 'Selection: measuring…' : 'No selection'}
       </span>
       {pb && (
@@ -147,7 +147,7 @@ function FullStatus() {
         </span>
       )}
       {view !== '3d' && cursor && <span className="sb-item sb-cursor" data-testid="cursor-mm">X {L.num(cursor[0])} · Y {L.num(cursor[1])}</span>}
-      <span className={`sb-item ${errors.length ? 'sb-error' : 'sb-ok'}`} title={errors.map((e) => e.error).join('\n')}>
+      <span className={`sb-item ${errors.length ? 'sb-error' : 'sb-ok sb-fine'}`} title={errors.map((e) => e.error).join('\n')}>
         {errors.length ? `${errors.length} geometry problem${errors.length > 1 ? 's' : ''}` : mesh ? 'Imported mesh' : 'Geometry valid'}
       </span>
       <span className="sb-spacer" />

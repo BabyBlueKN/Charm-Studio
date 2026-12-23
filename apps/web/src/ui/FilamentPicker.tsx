@@ -165,7 +165,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
         {rows.map((f) => (
           <label key={f.id} className={`filament-row${f === product ? ' on' : ''}`} data-testid="filament-row">
             <input type="radio" name="filament-product" className="sr-only" checked={f === product} onChange={() => { setPicked(f.id); setAdded(''); }} />
-            <span className="filament-row-name">{f.name}</span>
+            <span className="filament-row-name" title={f.name}>{f.name}</span>
             <span className="filament-dots" aria-hidden="true">{coloursFor(f, text).colours.slice(0, 5).map((c) => <Swatch key={`${c.code} ${c.name}`} p={f} c={c} />)}</span>
             <span className="filament-row-note">{f.type} · {f.colours.length === 1 ? '1 colour' : `${f.colours.length} colours`}</span>
           </label>

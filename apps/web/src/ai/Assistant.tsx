@@ -228,7 +228,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
   if (!connection.available) return <div className="chat-start">{checking ? 'Checking this computer...' : <StartHelper />}</div>;
   return <>
     <p className="hint">Sees: {sees || (workspace === 'cookie' ? 'Cookie Cutter' : workspace === 'editor' ? '3D Editor' : '3D Splitter')}, {shownView} view</p>
-    {pieces && <p className="hint">{pieces.pieces.length} pieces
+    {pieces && <p className="hint">{pieces.pieces.length} {pieces.pieces.length === 1 ? 'piece' : 'pieces'}
       {pieces.designSize && ' · ' + pieces.designSize.join(' × ') + ' mm'} · {pieces.pieces.filter(p => p.selected).length} selected</p>}
     {connection.chat && <>
       <div ref={log} role="log" aria-label="Conversation" className="chat-log">

@@ -90,11 +90,14 @@ export function NumberField({ label, description, value: stored, decimals, unit 
 
   const nudge = (steps: number) => commitValue(denoise((evaluateExpression(text, value) ?? value ?? 0) + steps * step));
 
+  // Said by name: the label would also read the slider and its value.
+  const spoken = [label, unit && !hideUnit && unit !== 'count' && (unit === 'deg' ? 'degrees' : inches ? 'in' : unit)].filter(Boolean).join(' ');
   return (
     <label className={`field ${error ? 'field-error' : ''}${slider ? ' has-slider' : ''}`} title={error ?? description}>
       <span className="field-label">{label}</span>
       <span className="field-input">
         <input
+          aria-label={spoken} aria-invalid={error ? true : undefined}
           aria-description={description} data-testid={testId}
           value={text}
           disabled={disabled}
@@ -139,7 +142,7 @@ export function NumberField({ label, description, value: stored, decimals, unit 
       </span>
       {/* After the input, so the label still belongs to it. */}
       {slider && value !== null && <Slider label={label} value={value} ends={[toShown(slider[0], shownIn), toShown(slider[1], shownIn)]} step={step} disabled={disabled} testId={testId} onDraw={(v) => setText(fmt(v))} onCommit={commitValue} onCancel={() => setText(display)} />}
-      {error && <span className="field-message">{error}</span>}
+      {error && <span className="field-message" role="alert">{error}</span>}
     </label>
   );
 }
