@@ -1,0 +1,136 @@
+/**
+ * Every way to take a part off puts its seams right by itself (CX-60), by the model worker's own code, run here: a straight cut, a line
+ * drawn with dots, a line worked out for a limb, a divide, a part taken off with the brush or by clicks, and a split by colour. A step
+ * kept from before has no `seams`, and is made again with its seams as they were cut.
+ */
+import { beforeAll, expect, it, vi } from 'vitest';
+import { loadEngine, packChoice, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { joinSeams, seamWords } from './clean';
+import { CLEANUP, planTries, readRecipe, withSeams, type CutStep } from './recipe';
+import type { ModelWorkerApi, PartData, Seams } from './worker';
+
+let api!: ModelWorkerApi;
+vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+await import('./worker');
+
+const RED: Vec3 = [200, 40, 30], CREAM: Vec3 = [230, 220, 150], BLUE: Vec3 = [20, 60, 200];
+let bytes: ArrayBuffer, top: string;
+/** Up the post: red above, cream below, parted triangle by triangle at half height; and a blue stripe up one side. */
+const paint = (c: Vec3): Vec3 => (c[1] > 9 && Math.abs(c[0]) < 3 ? BLUE : c[2] > 30 ? RED : CREAM);
+/** How high a point is above a slanted line round the post, along which a part is chosen: no row of triangles follows it. */
+const aslant = (v: Vec3): number => v[2] - 0.35 * v[0];
+beforeAll(async () => {
+  const M = (await loadEngine()).Manifold, { vertProperties: p, triVerts: x } = M.cylinder(60, 12, 12, 96).refineToLength(1.3).rotate([7, 0, 0]).rotate([-7, 0, 0]).getMesh();
+  const points: string[] = [], faces: string[] = [], on = new Uint8Array(x.length / 3), positions: number[] = [];
+  for (let t = 0; t < x.length / 3; t++) {
+    const q = [0, 1, 2].map((k) => [0, 1, 2].map((a) => p[3 * x[3 * t + k]! + a]!) as Vec3), rgb = paint([0, 1, 2].map((a) => (q[0]![a]! + q[1]![a]! + q[2]![a]!) / 3) as Vec3);
+    for (const v of q) {
+      points.push(`v ${v.join(' ')} ${rgb.map((c) => c / 255).join(' ')}`);
+      positions.push(...v);
+    }
+    faces.push(`f ${3 * t + 1} ${3 * t + 2} ${3 * t + 3}`);
+    on[t] = Number([0, 1, 2].reduce((s, k) => s + aslant(q[k]!), 0) > 90);
+  }
+  const mesh: TriMesh = { positions: Float32Array.from(positions), indices: Uint32Array.from({ length: x.length }, (_, i) => i) };
+  top = packChoice({ ...mesh, source: Int32Array.from(on.keys()) }, on);
+  bytes = new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer;
+}, 120_000);
+
+const fresh = async (): Promise<void> => { await api.open('post.obj', bytes.slice(0)); api.settle(1, 0); await api.check(); };
+/** How much skin of a part is of a colour, mm2. */
+function skin({ picture: { positions: p, indices: x, colours: c } }: PartData, rgb: Vec3): number {
+  let sum = 0;
+  for (let i = 0; i < x.length; i += 3) {
+    if (rgb.some((v, k) => Math.abs((c![3 * x[i]! + k]! + c![3 * x[i + 1]! + k]! + c![3 * x[i + 2]! + k]!) / 3 - v) > 3)) continue;
+    const [a, b, d] = [x[i]!, x[i + 1]!, x[i + 2]!].map((v) => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]) as [Vec3, Vec3, Vec3], u = b.map((v, k) => v - a[k]!) as Vec3, w = d.map((v, k) => v - a[k]!) as Vec3;
+    sum += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2;
+  }
+  return sum;
+}
+const middleOf = (p: PartData): number => (p.min[2] + p.max[2]) / 2;
+/** The upper and the lower part of the two that were made. */
+const two = (parts: PartData[]): [PartData, PartData] => { expect(parts).toHaveLength(2); return [...parts].sort((a, b) => middleOf(b) - middleOf(a)) as [PartData, PartData]; };
+/** A ring of points round the post, a little under where the colours part, so that a band of cream stays on the red piece. */
+const ring = (n: number): Vec3[] => Array.from({ length: n }, (_, i): Vec3 => [12 * Math.cos((2 * Math.PI * i) / n), 12 * Math.sin((2 * Math.PI * i) / n), 29.4]);
+const line: Vec3[] = [[-20, 0, 29.4], [20, 0, 29.4]];
+
+const byHand: [string, (fix: boolean) => Promise<{ parts: PartData[] | null; seams?: Seams }>][] = [
+  ['a straight cut', (fix) => api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, fix)],
+  ['a line drawn with dots', (fix) => api.seamCut('0', ring(8), false, true, undefined, fix)],
+  ['a line worked out for a limb', (fix) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, fix)],
+  ['a divide', (fix) => api.divide('0', line, [0, 1, 0], 'none', 0.15, undefined, fix)],
+];
+it.each(byHand)('puts the colour right beside %s, and leaves the line where it is', async (_, cut) => {
+  await fresh();
+  const was = two((await cut(false)).parts!), before = skin(was[0], CREAM);
+  await fresh();
+  const r = await cut(true), now = two(r.parts!);
+  expect(before).toBeGreaterThan(20);
+  expect(skin(now[0], CREAM)).toBeLessThan(0.02 * before);
+  expect(skin(now[1], RED)).toBeLessThan(0.5);
+  expect(r.seams!.even).toBe(false);
+  expect(r.seams!.fixedMm2).toBeGreaterThan(0.8 * before);
+  // The stripe the cut runs through stays on both, and nothing moved.
+  for (const i of [0, 1]) {
+    expect(skin(now[i]!, BLUE) / skin(was[i]!, BLUE)).toBeCloseTo(1, 1);
+    expect(now[i]!.volumeMm3).toBe(was[i]!.volumeMm3);
+  }
+}, 120_000);
+
+it('lays the seam of a part taken off with the brush or by clicks along one line, filled and connected or not', async () => {
+  // How far the edge of the piece goes up and down off that line. Its long waves, where the slant crosses the rows, stay.
+  const teeth = ({ picture: { positions: p, indices: x } }: PartData): number => {
+    let low = Infinity, high = -Infinity;
+    const at = new Map<string, number>(), name = (i: number): string => [0, 1, 2].map((k) => p[3 * i + k]!.toFixed(3)).join();
+    for (let i = 0; i < x.length; i += 3) for (let k = 0; k < 3; k++) { const e = [name(x[i + k]!), name(x[i + ((k + 1) % 3)]!)].sort().join('|'); at.set(e, (at.get(e) ?? 0) + 1); }
+    for (const [e, n] of at) if (n === 1) for (const q of e.split('|')) { const v = aslant(q.split(',').map(Number) as Vec3); low = Math.min(low, v); high = Math.max(high, v); }
+    return high - low;
+  };
+  await fresh();
+  const was = teeth((await api.cutOut('0', top, null, undefined, null, false)).parts.find((p) => p.chosen)!);
+  expect(was).toBeGreaterThan(0.8);
+  for (const clean of [null, { fill: true, kind: 'none' as const, gapMm: 0.15, cleanup: CLEANUP }]) {
+    await fresh();
+    const r = await api.cutOut('0', top, null, undefined, clean, false, undefined, !clean);
+    expect(r.seams).toMatchObject({ even: true });
+    expect(teeth(r.parts.find((p) => p.chosen)!)).toBeLessThan(0.55 * was);
+  }
+}, 120_000);
+
+it('does the same for a split by colour, which still loses no colour', async () => {
+  await fresh();
+  const { groups = [] } = await api.byColour('0', 6), masks = groups.slice(1).map((g) => g.object);
+  expect(groups).toHaveLength(3);
+  const r = await api.cutOut('0', masks, null, 6, null, true, undefined, true);
+  expect(r.parts).toHaveLength(3);
+  expect(r.seams).toMatchObject({ even: true });
+  for (const p of r.parts) {
+    const areas = [RED, CREAM, BLUE].map((c) => skin(p, c)).sort((a, b) => b - a);
+    expect(areas[1]).toBeLessThan(0.01 * areas[0]!);
+  }
+}, 120_000);
+
+it('marks a new cut and no other step, and reads the mark back', () => {
+  const plane: CutStep = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 1] }, at: null }, base: CutStep = { part: '0', base: { at: 1, upTo: 2 } };
+  expect(withSeams(plane)).toEqual({ ...plane, seams: true });
+  expect(withSeams(base)).toBe(base);
+  // One split off with the cleanup of now has it with that number.
+  const [filled] = planTries('0', 'BQo=', 'auto', 0.15);
+  expect(withSeams(filled!)).toBe(filled);
+  expect(withSeams({ part: '0', object: 'BQo=' })).toMatchObject({ seams: true });
+  const read = (c: unknown) => readRecipe({ version: 1, tallMm: 60, turns: 0, names: {}, cuts: [c] });
+  expect(read(withSeams(plane))!.cuts[0]).toEqual({ ...plane, seams: true });
+  expect(read(plane)!.cuts[0]).toEqual(plane);
+  for (const bad of [{ ...plane, seams: false }, { ...base, seams: true }]) expect(read(bad)).toBeNull();
+});
+
+it('says it in plain words, and says nothing when there is nothing to see', () => {
+  expect(seamWords({ even: true, fixedMm2: 12 })).toBe('Seams made smooth, colour fixed along them.');
+  expect(seamWords({ even: true, fixedMm2: 0.1 })).toBe('Seams made smooth.');
+  expect(seamWords({ even: false, fixedMm2: 3 })).toBe('Colour fixed along the seam.');
+  expect(seamWords({ even: false, fixedMm2: 0.1 })).toBe('');
+  expect(seamWords(joinSeams(undefined, joinSeams({ even: true, fixedMm2: 0.3 }, { even: false, fixedMm2: 0.3 })))).toBe('Seams made smooth, colour fixed along them.');
+  expect(splitterDefaults.seamColour.sliverMm).toBeLessThan(splitterDefaults.seamColour.lookMm);
+});

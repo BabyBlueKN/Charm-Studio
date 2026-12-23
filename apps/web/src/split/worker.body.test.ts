@@ -29,7 +29,7 @@ it('takes flame, belly, eyes and the claws of each foot as one piece, and keeps 
   // Cut as the app cuts them: the claws of each foot as one piece, straight down; each eye on its seat.
   let from = '0', all = 0;
   for (const i of items.filter((q) => q.chosen && !q.plane)) {
-    const step = planTries(from, i.object, 'auto', 0.15, undefined, i.stand)[0]!, { parts } = await api.cutOut(from, i.object, null, undefined, cleanAsk(step), false), piece = parts.find((p) => p.chosen)!, big = parts.reduce((a, b) => (a.volumeMm3 > b.volumeMm3 ? a : b));
+    const step = planTries(from, i.object, 'auto', 0.15, undefined, i.stand, i.end)[0]!, { parts } = await api.cutOut(from, i.object, null, undefined, cleanAsk(step), false), piece = parts.find((p) => p.chosen)!, big = parts.reduce((a, b) => (a.volumeMm3 > b.volumeMm3 ? a : b));
     expect(parts, i.name).toHaveLength(2);
     expect(piece.clean!.connectors.map((c) => c.kind), i.name).toEqual(['seat']);
     expect(piece.clean!.supportMm3, i.name).toBeLessThan(1);

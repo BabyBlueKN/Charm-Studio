@@ -1477,6 +1477,8 @@ test('review joints and colours before splitting the balls, undo each batch once
   await expect(page.getByLabel('Smooth seams between colours')).toBeVisible();
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(3, { timeout: 90_000 });
+  // The message says what was done to the seams; the undo further down takes it back together with the cut.
+  await expect(page.getByText(/Seams made smooth/).first()).toBeVisible();
   const keptSteps = (): Promise<{ smoothSeam?: boolean; object?: unknown }[]> => page.evaluate(() => new Promise((done) => {
     const r = indexedDB.open('charm-studio-models');
     r.onsuccess = () => {

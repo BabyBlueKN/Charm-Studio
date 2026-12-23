@@ -1,6 +1,6 @@
 /** Filling and connecting after a split, in words for the screen: the toast after it, and the line under each part. */
 import type { ConnectorChoice } from './recipe';
-import type { PartClean } from './worker';
+import type { PartClean, Seams } from './worker';
 
 export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Plug', bars: 'Rectangles', peg: 'Peg', seat: 'Tapered seat', none: 'None' };
 const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
@@ -115,4 +115,12 @@ export function unitsOf(count: number, plan?: ColourPlan): ColourUnit[] {
  */
 export function cutUnits<G extends ShownColour>(groups: readonly G[], plan?: ColourPlan): { members: number[]; colours: G[] }[] {
   return unitsOf(groups.length, plan).filter((u) => !u.left).map((u) => ({ members: u.members, colours: u.members.map((i) => groups[i]!) }));
+}
+
+/** The seams of two cuts together. */
+export const joinSeams = (a: Seams | undefined, b: Seams | undefined): Seams | undefined => (a && b ? { even: a.even || b.even, fixedMm2: a.fixedMm2 + b.fixedMm2 } : a ?? b);
+/** What was done to the seams, in words; nothing when there is nothing to see of it. */
+export function seamWords(seams: Seams | undefined): string {
+  const fixed = !!seams && seams.fixedMm2 >= 0.5;
+  return seams?.even ? `Seams made smooth${fixed ? ', colour fixed along them' : ''}.` : fixed ? 'Colour fixed along the seam.' : '';
 }
