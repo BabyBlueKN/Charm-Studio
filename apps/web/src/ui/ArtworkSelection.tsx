@@ -4,51 +4,44 @@
  * selection in artwork coordinates; height is measured from the stamp's working face. In simple mode
  * they are the whole panel: the piece's picture, size and depth, and the four things people do next.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { studioDefaults } from '@charm-studio/defaults';
+import { useEffect, useState } from 'react';
 import type { CookieDesign, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { copyPieces, flipPieces, movePieces, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, setPiecesLocked, solidPieces, widenLines } from '../state/artwork';
+import { copyPieces, flipPieces, movePieces, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, setPiecesLocked } from '../state/artwork';
 import { piecesBounds } from '../state/design';
-import { useLengths } from '../state/units';
+import type { LineChange } from '../state/designOps';
+import { previewLines, setLines } from '../state/lineMarks';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from '../state/workspace';
-import { ChevronLeft, CircleDot, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Lock, Minus, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Lock, Trash2 } from 'lucide-react';
 import { useSimple } from '../state/uiMode';
 import { ThinNotice } from './DesignPieces';
 import { PiecePicture } from './PartPicture';
 import { pieceName } from './simpleParts';
 import { GroupButtons } from './GroupButtons';
+import { InsideChoice, lineNote, useLineView } from './lineControls';
 import { NumberField, NumberHint } from './NumberField';
 import { Section } from './Section';
 
-/** Thicker and thinner lines: one step for each press, for every chosen piece. */
-function LineThickness({ stampId, ids, disabled, plain = false, children }: { stampId: string; ids: readonly string[]; disabled: boolean; plain?: boolean; children?: ReactNode }) {
-  const L = useLengths();
-  const [busy, setBusy] = useState(false);
-  const step = studioDefaults.lineWidthStepMm;
-  const change = async (by: number) => {
-    setBusy(true);
-    await widenLines(stampId, ids, by);
-    setBusy(false);
-  };
-  const help = `Each press changes the lines by ${L.len(step, 2)}.`;
+/** Line thickness, smooth lines and the inside of the chosen pieces: the same as in the box beside them. */
+function LineSettings({ stamp, d, ids, disabled, plain = false }: { stamp: StampNode; d: CookieDesign; ids: readonly string[]; disabled: boolean; plain?: boolean }) {
+  const view = useLineView(stamp, ids), note = view && lineNote(view, stamp.settings.mode === 'emboss');
+  const drawn = ids.every((id) => d.entities.find((e) => e.id === id)?.kind === 'stroke');
+  const slide = (now: number, v: number, change: LineChange) => void previewLines(v === now ? null : change);
   const body = (
     <>
-      {children}
-      <div className="simple-pair">
-        <button type="button" className="btn" disabled={disabled || busy} title={help} aria-description={help} data-testid="piece-thinner" onClick={() => void change(-step)}><Minus aria-hidden /> Thinner</button>
-        <button type="button" className="btn" disabled={disabled || busy} title={help} aria-description={help} data-testid="piece-thicker" onClick={() => void change(step)}><Plus aria-hidden /> Thicker</button>
-      </div>
+      {view?.widthMm !== null && (
+        <NumberField label="Line thickness" description={view?.about ? 'The lines differ. This is the usual thickness.' : 'How thick the lines are.'} value={view?.widthMm ?? null} step={0.1} decimals={2} disabled={disabled || !view}
+          {...(view && { min: view.ends[0], slider: view.ends, ...(drawn ? {} : { max: view.ends[1] }) })} testId="piece-line-width"
+          onSlide={(v) => slide(view!.widthMm!, v, { widthMm: v })} onCommit={(v) => void setLines({ widthMm: v })} />
+      )}
+      <NumberField label="Smooth lines" description="Takes out wobbles and kinks. Corners stay sharp." value={view ? Math.round(view.smooth * 100) : null} unit="%" min={0} max={100} step={5} slider={[0, 100]} disabled={disabled || !view} testId="piece-smooth"
+        onSlide={(v) => slide(Math.round(view!.smooth * 100), v, { smooth: v / 100 })} onCommit={(v) => void setLines({ smooth: v / 100 })} />
+      {!!view?.choices.length && <div><span className="field-label">Inside</span><InsideChoice view={view} disabled={disabled} /></div>}
+      {(note || view?.about) && <p className="hint" data-testid="piece-lines-note">{note ?? 'The lines differ. This is the usual thickness.'}</p>}
+      {!view && !disabled && <p className="hint">Measuring the lines…</p>}
     </>
   );
-  return plain ? body : <Section kind="shape" title="Line thickness" id="piece-lines">{body}</Section>;
-}
-
-/** One drawn line has a width of its own to type; the buttons are for anything else, and for small steps. */
-function LineWidth({ stampId, d, ids, disabled }: { stampId: string; d: CookieDesign; ids: readonly string[]; disabled: boolean }) {
-  const line = ids.length === 1 ? d.entities.find((e) => e.id === ids[0]) : undefined;
-  if (line?.kind !== 'stroke') return null;
-  return <NumberField label="Line width" value={line.widthMm} min={0.1} step={0.1} decimals={2} disabled={disabled} testId="piece-line-width" onCommit={(v) => void widenLines(stampId, ids, v - line.widthMm)} />;
+  return plain ? body : <Section kind="shape" title="Lines" id="piece-lines">{body}</Section>;
 }
 
 /** Whose settings these are, and the way back to the whole stamp. */
@@ -100,7 +93,6 @@ export function ArtworkSelection() {
     const chosen = d.entities.filter((e) => ids.includes(e.id));
     const one = ids.length === 1;
     const locked = chosen.some((e) => e.locked), hidden = chosen.every((e) => e.excluded);
-    const holes = chosen.some((e) => e.kind !== 'stroke' && e.holes.length > 0);
     const depths = new Set(chosen.map((e) => d.treatments.find((t) => t.id === e.treatmentId)?.heightMm));
     const round = (v: number) => Math.round(v * 100) / 100;
     return (
@@ -117,7 +109,7 @@ export function ArtworkSelection() {
           <NumberField label={depthLabel} description={depthHelp} value={height} min={0.1} step={0.1} slider={[0.5, 6]} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
           {depths.size > 1 && <p className="hint">These pieces have different depths; a new depth is given to all of them.</p>}
         </Section>
-        <LineThickness stampId={stamp.id} ids={ids} disabled={off || hidden}><LineWidth stampId={stamp.id} d={d} ids={ids} disabled={off || hidden} /></LineThickness>
+        <LineSettings stamp={stamp} d={d} ids={ids} disabled={off || hidden} />
         <ThinNotice n={stamp} picked={ids} locked={off === true} simple />
         <div className="simple-pair">
           <button type="button" className="btn" disabled={stamp.locked} data-testid="piece-copy" onClick={() => copyPieces(stamp.id, ids)}><Copy aria-hidden /> Copy</button>
@@ -125,9 +117,7 @@ export function ArtworkSelection() {
           <button type="button" className="btn" disabled={off} data-testid="piece-hide" title={hidden ? 'Put it back on the stamp' : 'Leave it off the stamp. You can show it again.'} onClick={() => setPiecesHidden(stamp.id, ids, !hidden)}>
             {hidden ? <Eye aria-hidden /> : <EyeOff aria-hidden />} {hidden ? 'Show' : 'Hide'}
           </button>
-          {holes
-            ? <button type="button" className="btn" disabled={off} data-testid="piece-solid" title="Fill in the middle of this piece" onClick={() => solidPieces(stamp.id, ids)}><CircleDot aria-hidden /> Fill in</button>
-            : <button type="button" className="btn" disabled={off} data-testid="piece-lock" title="Keep it as it is until you unlock it" onClick={() => setPiecesLocked(stamp.id, ids, true)}><Lock aria-hidden /> Lock</button>}
+          <button type="button" className="btn" disabled={off} data-testid="piece-lock" title="Keep it as it is until you unlock it" onClick={() => setPiecesLocked(stamp.id, ids, true)}><Lock aria-hidden /> Lock</button>
           <GroupButtons stampId={stamp.id} design={d} ids={ids} disabled={off} merge />
         </div>
         <Section kind="size" title="Size" id="piece-size">
@@ -155,7 +145,7 @@ export function ArtworkSelection() {
   return (
     <Section kind="picture" title="Selected artwork" id="artwork-selection">
       <NumberField label={depthLabel} description={depthHelp} value={height} min={0.1} step={0.1} disabled={off} testId={view === '3d' ? 'design-selected-height' : 'piece-height'} onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
-      <LineThickness stampId={stamp.id} ids={ids} disabled={off} plain><LineWidth stampId={stamp.id} d={d} ids={ids} disabled={off} /></LineThickness>
+      <LineSettings stamp={stamp} d={d} ids={ids} disabled={off || ids.every((id) => d.entities.find((e) => e.id === id)?.excluded)} plain />
       {view !== '3d' && <>
         <div className="grid-2">
           <NumberField label="X" value={cx} step={0.5} disabled={off} testId="piece-x" onCommit={(v) => void movePieces(stamp.id, ids, v - cx, 0)} />

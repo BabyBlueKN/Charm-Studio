@@ -2,7 +2,8 @@ import { filamentById } from '@charm-studio/catalog';
 import { useStampPreview } from './useStampPreview';
 import { pointInRing } from '@charm-studio/contours';
 import { showStamp } from '../state/artwork';
-import { PictureActions, PieceSliders } from './PieceSliders';
+import { LineGhost } from './LineGhost';
+import { PictureActions, PieceSliders, SLIDERS_ABOVE } from './PieceSliders';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
 import { cutPieceOfSet, worldMatrix, type StampNode, onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
@@ -95,7 +96,7 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
         top = Math.min(top, y);
         bottom = Math.max(bottom, y);
       }
-      setAnchor(points.length ? [(left + right) / 2, top > 132 ? top - 88 : bottom + 16] : null);
+      setAnchor(points.length ? [(left + right) / 2, top > SLIDERS_ABOVE + 44 ? top - SLIDERS_ABOVE : bottom + 16] : null);
     };
     update();
     vp.controls.addEventListener('change', update);
@@ -455,6 +456,7 @@ export function ViewportPanel() {
         </div>
       )}
       {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
+      <LineGhost />
       {preview && view !== '2d' && <span className="viewport-hint" style={{ top: 'auto', bottom: 40 }}>Quick preview &middot; Building exact stamp&hellip;</span>}
       {ready && <ViewCube />}
       <DetailPanel />
