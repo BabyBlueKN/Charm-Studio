@@ -74,7 +74,7 @@ tailscale serve --bg 4180          # once: gives the app an https address on the
 certificates for the network. `tailscale serve status` shows what is shared, and `tailscale serve --bg 4180 off` ends it. Sharing comes back by itself after
 a restart of the PC; `npm run host` does not and has to be started again.
 
-`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else, unless the folder for designs below is switched on. It has no assistant chat, MCP or photo redraw, so
+`tools/host.mjs` hands out the finished files of `apps/web/dist` and nothing else, unless the folder for designs or slicing below is switched on. It has no assistant chat, MCP or photo redraw, so
 those do not work through it: they still need the app opened on the PC itself (`npm run mcp`). What Tailscale passes on is answered
 only when it says who is signed in, and never when it comes from Tailscale **Funnel**, which is public. Do not use Funnel. Anyone who
 is let into the private network, or whom this PC is shared with in Tailscale, can open the app.
@@ -104,6 +104,21 @@ Keep the values out of the repository.
 - It needs `npm ci` with the development packages (`tsx`), as the build does.
 - Put the folder where your backup finds it. Do not make it a link. Run only one server on it.
 - To switch it off, start the server without the three settings. The files stay, and each device keeps its own copies.
+
+### Slicing with Bambu Studio on this PC
+
+**Off by default, and no page of the app uses it yet.** Its security was reviewed on 2026-12-23 ([PRINT_WORKSPACE.md](design/PRINT_WORKSPACE.md)); after switching it on, check that only the owner is told `"slicer":true` by `/__charm_status`. Set all three before `npm run host`:
+
+```powershell
+$env:CHARM_SLICER       = "on"                             # or the full path of bambu-studio.exe, if it is not in C:\Program Files\Bambu Studio
+$env:CHARM_SLICER_LOGIN = "<your Tailscale login>"         # the only one that may use it
+$env:CHARM_SLICER_SITE  = "https://<PC name>.<network name>.ts.net"   # exactly the address of the app, no slash at the end
+npm run host
+```
+
+The server then says "Slicing is switched on", or what is wrong with a setting; the app itself opens in both cases. It needs the development
+packages (`tsx`) and Node 22.18 or newer. Bambu Studio may be open meanwhile: its window and its settings are left alone. Projects are sliced in
+`charm-slicer-<port>` below the temporary folder, which the server empties when it starts. Nothing is sent to a printer.
 
 ## Before publishing
 
