@@ -7,17 +7,17 @@
  * sliced or tested by the program, and say so in their name.
  */
 import { sameSetting } from '@charm-studio/catalog';
-import { handlePrintDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { cutterPrintDefaults, handlePrintDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { brimFixed, hasFixedPrintPart, type PartBrim, type PartIroning, type Project, type SceneNode } from '@charm-studio/document';
 import type { CustomStrategy, StrategyKind } from '@charm-studio/document';
 import type { FileValues, PartSupport } from '@charm-studio/document';
-import { printSetting, type PlanResult, type Settings } from '@charm-studio/printopt';
+import { printSetting, type PlanObject, type PlanRange, type PlanResult, type Settings } from '@charm-studio/printopt';
 
 export type ExportQuality = 'shapes' | 'fast' | 'fine' | 'ultra';
 
 export const EXPORT_QUALITIES: readonly { id: ExportQuality; name: string; description: string }[] = [
   { id: 'fast', name: 'Fast', description: 'Thicker layers. Quickest to print; fine lines show their layers more.' },
-  { id: 'fine', name: 'Fine detail', description: 'Fast for the backing and walls, fine layers for the picture and the cutting edge. Follows the Optimise page when you change it there.' },
+  { id: 'fine', name: 'Fine detail', description: 'Thicker layers for the base and the walls, fine layers for the picture and the cutting edge.' },
   { id: 'ultra', name: 'Ultra fine detail', description: 'Thin layers everywhere, the finest picture. Takes much longer.' },
   { id: 'shapes', name: 'Shapes only', description: 'No print settings: you choose them in Bambu Studio.' },
 ];
@@ -56,6 +56,10 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
   };
 }
 
+/** What another process than the one of the set does otherwise, as far as one part can have it: that goes on the part itself. */
+const otherwise = (own: Settings, set: Settings): Settings =>
+  Object.fromEntries(Object.entries(own).filter(([k, v]) => (printSetting(k)?.scope ?? 'print') !== 'print' && !sameSetting(v, set[k])));
+
 /**
  * Handles print by their own recipe whatever the quality of the set (V7.1 "Printing handles"): fine layers for the part that
  * goes into the stamp, which end on its lugs, ribs and the stamp's back, and normal ones above. `recipe` is a plan with those
@@ -64,17 +68,79 @@ export function withStandardSettings(plan: PlanResult): PlanResult {
 export function withHandleRecipe(result: PlanResult, recipe: PlanResult, handles: ReadonlySet<string>, sharing: ReadonlySet<string>): PlanResult {
   if (!result.ok) return result;
   if (!recipe.ok) return recipe;
-  const set = result.plan.process.settings, own = recipe.plan.process.settings;
-  // The set may stand on another process than the handles: what that one does otherwise goes on the handle itself.
-  const process = Object.fromEntries(Object.entries(own).filter(([k, v]) => (printSetting(k)?.scope ?? 'print') !== 'print' && !sameSetting(v, set[k])));
+  const process = otherwise(recipe.plan.process.settings, result.plan.process.settings);
   const objects = result.plan.objects.map((o) => {
     const handle = handles.has(o.id) && recipe.plan.objects.find((h) => h.id === o.id);
     if (!handle) return o;
     if (sharing.has(o.id)) return { ...o, note: o.note ?? 'It prints with the same layers as the other parts, because this plate has more than one filament. On a plate of its own it gets the finer layers made for handles.' };
-    return { ...o, ...handle, settings: { ...o.settings, ...process, ...handle.settings, ...handlePrintDefaults.settings, layer_height: String(handle.layerHeightMm) } };
+    return { ...o, ...handle, recipe: 'handle' as const, settings: { ...o.settings, ...process, ...handle.settings, ...handlePrintDefaults.settings, layer_height: String(handle.layerHeightMm) } };
   });
   return { ...result, plan: { ...result.plan, objects } };
 }
+
+/** What the recipe calls the solid fill: with 100 % fill Bambu Studio draws a part of it as sparse infill, which would go at the full speed the filament allows. */
+const SOLID = ['inner_wall_speed', 'internal_solid_infill_speed', 'sparse_infill_speed'] as const;
+
+/** The ranges cut at some heights too, with the same layers: on a plate that shares its layers every part gets the same cuts. */
+const cutAt = (ranges: readonly PlanRange[], heights: readonly number[]): PlanRange[] =>
+  ranges.flatMap((r) => {
+    const at = [r.minZ, ...heights.filter((z) => z > r.minZ + 1e-6 && z < r.maxZ - 1e-6), r.maxZ];
+    return at.slice(1).map((maxZ, i) => ({ ...r, minZ: at[i]!, maxZ, layers: Math.max(1, Math.round((maxZ - at[i]!) / r.layerHeightMm)), settings: { ...r.settings } }));
+  });
+
+/**
+ * Cutters of 17 mm print by the recipe of R23.5 section 4.1. `process` is the Bambu Studio process it starts from. On a plate with
+ * several filaments (`sharing`, a list for each plate) Bambu Studio wants the same layers for every part: there a cutter keeps the
+ * plate's layers, and only the speeds, widths and solid layers are the recipe's.
+ *
+ * Bambu Studio has one acceleration for the outer walls of a whole file and ignores one in a height range. So the recipe's is used in
+ * a file of cutters alone, at its value for the cutting edge; other parts would lose their own.
+ */
+export function withCutterRecipe(result: PlanResult, process: Settings, cutters: ReadonlySet<string>, sharing: readonly (readonly string[])[]): PlanResult {
+  if (!result.ok) return result;
+  const { plan } = result, C = cutterPrintDefaults;
+  // The ranges reach from the plate to the cutting edge, so the layer height of the process itself is never used.
+  const { layer_height: _, ...base } = otherwise(process, plan.process.settings);
+  const recipe = new Set(plan.objects.filter((o) => cutters.has(o.id) && !o.note && Math.abs(o.heightMm - C.heightMm) < 1e-3).map((o) => o.id));
+  if (!recipe.size) return result;
+  // One value for each kind of nozzle, as the process itself has it.
+  const each = (k: string, v: number) => (Array.isArray(process[k]) ? process[k].map(() => String(v)) : String(v));
+  const settingsOf = (r: (typeof C.ranges)[number]): Settings => ({
+    ...Object.fromEntries((['outer_wall_speed', 'top_surface_speed'] as const).map((k) => [k, each(k, r.outer)])),
+    ...Object.fromEntries(SOLID.map((k) => [k, each(k, r.inner)])),
+    ...(r.wide && { sparse_infill_line_width: String(C.fillLineMm), internal_solid_infill_line_width: String(C.fillLineMm) }),
+  });
+  const kind = (z: number) => (z < 4 ? 'cutter-lip' : z < 12 ? 'cutter-wall' : 'cutter-blade');
+  const own = C.ranges.map((r): PlanRange => ({
+    minZ: r.minZ, maxZ: r.maxZ, kind: kind(r.minZ), cls: r.minZ < 12 ? 'structural' : 'precision', layerHeightMm: r.layerMm,
+    layers: Math.round((r.maxZ - r.minZ) / r.layerMm), settings: { layer_height: String(r.layerMm), ...settingsOf(r) },
+  }));
+  const cuts = C.ranges.slice(1).map((r) => r.minZ);
+  const shares = new Set(sharing.filter((ids) => ids.some((id) => recipe.has(id))).flat());
+  const objects = plan.objects.map((o): PlanObject => {
+    const ranges = shares.has(o.id) ? cutAt(o.ranges, cuts) : o.ranges;
+    if (!recipe.has(o.id)) return shares.has(o.id) ? { ...o, ranges } : o;
+    const settings = { ...o.settings, ...base, ...C.settings, ...STANDARD_PART_SETTINGS };
+    if (!shares.has(o.id)) return { ...o, settings, ranges: own, recipe: 'cutter', note: CUTTER_NOTE };
+    const at = (z: number) => C.ranges.find((r) => z < r.maxZ) ?? C.ranges.at(-1)!;
+    return { ...o, settings, recipe: 'cutter', note: CUTTER_SHARES, ranges: ranges.map((r) => ({ ...r, settings: { layer_height: r.settings.layer_height!, ...settingsOf(at((r.minZ + r.maxZ) / 2)) } })) };
+  });
+  const slow = plan.objects.every((o) => recipe.has(o.id)) && { outer_wall_acceleration: each('outer_wall_acceleration', Math.min(...C.ranges.map((r) => r.acceleration))) };
+  return { ...result, plan: { ...plan, objects, globalSettings: { ...plan.globalSettings, ...slow } } };
+}
+/**
+ * Section 4.1 again: "Keep the PETG ceiling at 8 mm³/s". Bambu Studio has this limit on the filament, not on a part, so
+ * everything that a file with such a cutter prints in the same PETG goes no faster either.
+ */
+export function withPetgLimit(result: PlanResult, project: Project): PlanResult {
+  if (!result.ok) return result;
+  const { filaments } = project.printing;
+  const used = result.plan.objects.filter((o) => o.recipe === 'cutter').map((o) => filaments.find((f) => f.id === project.nodes[o.id]?.filamentId) ?? filaments[0]);
+  const maxFlow = Object.fromEntries(used.flatMap((f) => (f?.type.startsWith('PETG') ? [[f.id, cutterPrintDefaults.petgFlowMm3S]] : [])));
+  return { ...result, plan: { ...result.plan, maxFlow } };
+}
+export const CUTTER_NOTE = 'It prints slowly, most of all in the last 5 mm, for a clean cutting edge. This has not been tested in print yet.';
+const CUTTER_SHARES = 'It prints slowly, for a clean cutting edge, but with the same layers as the other parts, because this plate has more than one filament. This has not been tested in print yet.';
 
 const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'brim_ears', full: 'outer_only' };
 const IRONING: Record<PartIroning, string> = { off: 'no ironing', topmost: 'topmost', top: 'top' };

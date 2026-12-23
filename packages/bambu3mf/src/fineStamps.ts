@@ -7,7 +7,7 @@
  */
 import { arrange, colourByCode, filamentById, makeSetup, plateGeometry, printerById, resolvePreset, slotFor, type BambuCatalog, type PresetData } from '@charm-studio/catalog';
 import { fineStampDefaults as F, printingDefaults } from '@charm-studio/defaults';
-import { fineStampProblem, stampsOf, TOL } from './fineStampRules';
+import { fineStampProblem, fineStampRanges, stampsOf, TOL } from './fineStampRules';
 import type { FilamentSlot, Project } from '@charm-studio/document';
 import type { PrintPlan, Settings } from '@charm-studio/printopt';
 import { buildBambuProject, type BambuExportResult, type PartMesh } from './project';
@@ -35,6 +35,8 @@ export function buildFineStampProject({ project, catalog, presets, meshes }: Fin
     const why = fineStampProblem(project, id);
     if (why) return fail(why);
   }
+  const table = fineStampRanges(project, ids);
+  if (!table) return fail('These stamps have handle holes of different depths, so they need different layers. Hide some and save them separately.');
   const model = printerById(catalog, F.modelId);
   const machinePreset = model?.presets.find((p) => p.nozzleMm === F.projectNozzleMm);
   const process = catalog.processes.find((p) => p.name === F.process);
@@ -80,7 +82,7 @@ export function buildFineStampProject({ project, catalog, presets, meshes }: Fin
     objects: ids.map((id) => ({
       id, name: project.nodes[id]!.name, role: 'stamp', heightMm: height, layerHeightMm: F.layerMm, note: null,
       settings: { sparse_infill_density: '100%', wall_loops: '3' },
-      ranges: F.ranges.map((r) => ({
+      ranges: table.map((r) => ({
         minZ: r.minZ, maxZ: r.maxZ, kind: r.minZ < F.backingMm ? 'stamp-backing' : 'raised-detail', cls: r.minZ < F.backingMm ? 'structural' : 'precision',
         layerHeightMm: Number(r.settings.layer_height), layers: Math.round((r.maxZ - r.minZ) / Number(r.settings.layer_height)), settings: { ...r.settings } as Settings,
       })),

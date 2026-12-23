@@ -1,5 +1,13 @@
 /* The view cube. Geometry adapted from layerling's viewCube.css (AGPL-3.0-only, see ViewCube.tsx). */
 .view-cube-corner { position: absolute; top: 14px; right: calc(14px + var(--over, 0px)); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+/* The buttons over a chosen stamp: in the middle, beside the cube, on more rows when there is less room. */
+.picture-room { position: absolute; z-index: 2; top: 8px; left: 118px; right: calc(118px + var(--over, 0px)); display: flex; justify-content: center; pointer-events: none; }
+.picture-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; pointer-events: auto; }
+@media (max-width: 1100px) {
+  .picture-room { left: 8px; }
+  [data-cube='top-left'] > .picture-room { left: 118px; right: calc(8px + var(--over, 0px)); }
+  [data-cube^='bottom-'] > .picture-room { right: calc(8px + var(--over, 0px)); }
+}
 /* At the bottom left it stands above the row of plates. */
 [data-cube$='-left'] > .view-cube-corner { right: auto; left: 14px; }
 [data-cube^='bottom-'] > .view-cube-corner { top: auto; bottom: 14px; }

@@ -29,7 +29,7 @@ import { Problem } from './Problem';
 const FIRST = 4;
 
 /** The drawing in the style of the ready-made shapes: dark lines, with the edge of the cookie. */
-function ShapePicture({ picture: p }: { picture: ShapeCard['picture'] }) {
+export function ShapePicture({ picture: p }: { picture: ShapeCard['picture'] }) {
   return (
     <svg className="mine-picture" viewBox={p.box} aria-hidden="true">
       <path className="mine-edge" d={p.outline} strokeWidth={p.size * 0.018} />

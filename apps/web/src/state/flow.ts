@@ -6,6 +6,7 @@
 import { isGluedMount } from '@charm-studio/defaults';
 import { setPartsOf, type NodeId, type Project, type StampNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel/browser';
+import { thinLinesNote } from './wording';
 import { activeStamp } from './workspace';
 
 export type FlowStepId = 'start' | 'artwork' | 'cutter' | 'check' | 'export';
@@ -40,8 +41,11 @@ const LABELS: Record<FlowStepId, string> = { start: 'Start', artwork: 'Artwork',
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Errors and warnings the kernel reported for these parts, errors first. */
-export function flowIssues(project: Project, results: ReadonlyMap<NodeId, NodeResult>, ids: readonly NodeId[]): FlowIssue[] {
+/** How many pieces of a stamp's picture have lines too thin to print (`thinLines.ts`). */
+export type ThinLines = (n: StampNode) => number;
+
+/** Errors and warnings the kernel reported for these parts, and pictures with lines too thin to print, errors first. */
+export function flowIssues(project: Project, results: ReadonlyMap<NodeId, NodeResult>, ids: readonly NodeId[], thin: ThinLines = () => 0): FlowIssue[] {
   const out: FlowIssue[] = [];
   for (const id of ids) {
     const n = project.nodes[id];
@@ -52,6 +56,8 @@ export function flowIssues(project: Project, results: ReadonlyMap<NodeId, NodeRe
       if (i.severity === 'info') continue;
       out.push({ nodeId: id, name: n.name, severity: i.severity, message: i.message });
     }
+    const pieces = n.kind === 'stamp' && !r.error ? thin(n) : 0;
+    if (pieces) out.push({ nodeId: id, name: n.name, severity: 'warning', message: thinLinesNote(pieces) });
   }
   return out.sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error'));
 }
@@ -68,7 +74,7 @@ function shown(project: Project, id: NodeId): boolean {
  * The flow for the current document. `current` says whether `results` describe this document
  * (false while the kernel is still building after an edit); results that are behind are not used.
  */
-export function cookieFlow(project: Project, selection: readonly NodeId[], results: ReadonlyMap<NodeId, NodeResult>, current: boolean): Flow {
+export function cookieFlow(project: Project, selection: readonly NodeId[], results: ReadonlyMap<NodeId, NodeResult>, current: boolean, thin?: ThinLines): Flow {
   const nodes = Object.values(project.nodes);
   const stamps = nodes.filter((n): n is StampNode => n.kind === 'stamp');
   const stamp = activeStamp(project, selection);
@@ -94,7 +100,7 @@ export function cookieFlow(project: Project, selection: readonly NodeId[], resul
   const others = [...cutterIds, ...handleIds].filter((id) => shown(project, id));
   const required = [...(stampShown ? [stamp.id] : []), ...others];
 
-  const issues = current ? flowIssues(project, results, required) : [];
+  const issues = current ? flowIssues(project, results, required, thin) : [];
   if (current) {
     // A visible part with no geometry and no reported error is still not a part that can be made.
     for (const id of required) {

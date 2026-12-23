@@ -95,6 +95,30 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('straight after a cookie is made, its properties do not lie over the Handles page', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await open(page);
+  await page.getByTestId('welcome-shape').click();
+  await page.getByTestId('studio-shape-circle').click();
+  await page.getByTestId('studio-create').click({ timeout: 60_000 });
+  await built(page);
+  await expect(page.locator('.props-window')).toBeVisible();
+  await page.getByTestId('tab-handles').click();
+  await expect(page.getByTestId('handles-page')).toBeVisible();
+  await shot(page, 'handles-after-cookie');
+  // The design behind the page is inert, so a click goes through a panel that hides the button. What is drawn on top is asked without that.
+  const covered = await page.evaluate(() => {
+    document.querySelector<HTMLElement>('.behind-page')!.inert = false;
+    return ['handles-1-0', 'handles-printer', 'handles-make'].filter((id) => {
+      const b = document.querySelector(`[data-testid="${id}"]`)!;
+      b.scrollIntoView({ block: 'center' });
+      const r = b.getBoundingClientRect();
+      return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+  });
+  expect(covered).toEqual([]);
+});
+
 test('a full plate is built and saved as one file with its print settings', async ({ page }) => {
   test.setTimeout(180_000);
   await open(page);
@@ -117,6 +141,9 @@ test('a full plate is built and saved as one file with its print settings', asyn
   await page.getByTestId('export-menu').click();
   await expect(page.getByTestId('export-dialog')).toContainText('one file, with the print settings');
   await expect(page.getByTestId('export-dialog')).toContainText('PLA Tough+');
+  // The file has its own settings, so it is not on hold; it is not called tested either.
+  await expect(page.getByTestId('export-untested')).toContainText('Nobody has printed handles with these settings yet');
+  await expect(page.getByTestId('export-gates')).toHaveCount(0);
   await shot(page, 'handles-save');
   const t1 = Date.now();
   const [file] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.getByTestId('export-3mf').click()]);

@@ -67,6 +67,17 @@ describe('cookie flow', () => {
     expect(f.steps[4]!.hint).toBe('Ready');
   });
 
+  it('a picture with lines too thin to print is something to look at, and does not hold the export', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Heart', artwork: art() });
+    const results = new Map([ok(ids.stampId), ok(ids.cutterId!), ok(ids.handleId!)]);
+    const f = cookieFlow(s.project, [], results, true, () => 2);
+    expect(states(f)).toBe('done done done warn todo');
+    expect(f.issues).toEqual([{ nodeId: ids.stampId, name: s.project.nodes[ids.stampId]!.name, severity: 'warning', message: '2 pieces of the picture have lines too thin to print. Make them thicker, or make the cookie bigger.' }]);
+    // A stamp that was not made has something else to fix first.
+    expect(flowIssues(s.project, new Map([ok(ids.stampId, { error: 'Bad artwork.' })]), [ids.stampId], () => 2).map((i) => i.message)).toEqual(['Bad artwork.']);
+  });
+
   it('treats a stamp without a cutter or handle as a choice, not a gap', () => {
     const s = new DocumentStore(createProject());
     const ids = commands.addCookieSet(s, { name: 'Stamp', artwork: art(), cutter: false, handle: false });

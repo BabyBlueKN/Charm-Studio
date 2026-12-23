@@ -1,6 +1,6 @@
-import { mapRegions } from '@charm-studio/contours';
+import { mapRegions, type Region } from '@charm-studio/contours';
 import { setPartDefaults, stampDefaults } from '@charm-studio/defaults';
-import { defaultTextSpec, designFromOutlines, stampSettingsForMount, type TextSpec } from '@charm-studio/document';
+import { defaultTextSpec, designFromOutlines, stampSettingsForMount, type StampSettings, type TextSpec } from '@charm-studio/document';
 import { designChecks } from '../state/artworkSources';
 import { ContourClient } from '../contours/client';
 import { kernel } from '../state/app';
@@ -9,15 +9,25 @@ import { solveSize } from '@charm-studio/kernel/browser';
 import { scaleText } from '../state/setScale';
 import { fonts } from '../text/fonts';
 import { initialSettings, mountOf, processArtwork } from '../ui/artworkImport';
+import { plainNotes, type PlainNote } from '../ui/plainIssues';
 import { boundsOfRegions } from '../ui/StartParts';
 
-export interface Choice { shape: LibraryShape | null; name: string; mm: number }
+export interface Choice {
+  shape: LibraryShape | null;
+  name: string;
+  mm: number;
+  /** A drawing of the person's own, instead of a ready-made shape or a name. */
+  picture?: () => Promise<File>;
+  /** Leave out what stays too thin to print. */
+  removeThin?: boolean;
+}
 
-export async function prepare({ shape, name, mm }: Choice, signal: AbortSignal) {
+/** `onQuick` gets the drawing as it is, before thin lines are made thicker and the size is worked out. */
+export async function prepare({ shape, name, mm, picture, removeThin = false }: Choice, signal: AbortSignal, onQuick?: (q: { detail: Region[]; silhouette: Region[]; settings: StampSettings }) => void) {
   const live = () => !signal.aborted;
   const defaults = stampSettingsForMount('deboss', mountOf(setPartDefaults.hole, setPartDefaults.lock));
-  if (shape) {
-    const file = await libraryFile(shape.id);
+  if (picture || shape) {
+    const file = await (picture ? picture() : libraryFile(shape!.id));
     if (!live()) return;
     const client = new ContourClient();
     const dispose = () => client.dispose();
@@ -25,10 +35,11 @@ export async function prepare({ shape, name, mm }: Choice, signal: AbortSignal) 
     try {
       const { kind } = await client.load(file);
       if (!live()) return;
-      const trial = await processArtwork({ client, settings: { ...initialSettings(), longestMm: mm }, live });
+      const trial = await processArtwork({ client, signal, settings: { ...initialSettings(), longestMm: mm, removeThin }, live, onQuick: (r) => onQuick?.({ detail: r.detail, silhouette: r.artwork.silhouette, settings: defaults }) });
       if (!trial?.size || !live()) return;
-      const { detail, artwork } = trial.result;
-      return { settings: defaults, artwork: { detail, silhouette: artwork.silhouette, source: { kind, fileName: file.name } } };
+      const { detail, artwork, added, thin, issues, alternatives } = trial.result;
+      const notes = plainNotes(issues, { of: 'picture', thickened: added.length > 0, stillThin: thin.length > 0, canRemoveThin: alternatives.some((a) => a.code === 'remove-thin') });
+      return { settings: defaults, artwork: { detail, silhouette: artwork.silhouette, source: { kind, fileName: file.name } }, notes, thin };
     } finally {
       signal.removeEventListener('abort', dispose);
       if (live()) dispose();
@@ -41,6 +52,8 @@ export async function prepare({ shape, name, mm }: Choice, signal: AbortSignal) 
   const sample = await fonts().outlines(base.fontId, base);
   const bounds = boundsOfRegions(sample.regions);
   if (!bounds) throw new Error('Try a name with letters or numbers.');
+  // A phone's keyboard has pictures that no font can draw.
+  const notes: PlainNote[] = sample.notes.some((n) => n.code === 'text-missing-glyphs') ? [{ tone: 'look', text: 'Some of what you typed cannot be drawn on a cookie, so it is left out. Letters and numbers work.' }] : [];
   const width = Math.max(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
   const plain = await solveSize('stamp', mm, async (target) => {
     if (!live()) return null;
@@ -54,6 +67,7 @@ export async function prepare({ shape, name, mm }: Choice, signal: AbortSignal) 
     return { artwork, settings, size };
   });
   if (!plain || !live()) return null;
+  onQuick?.({ ...plain.artwork, settings });
   const thin = (regions: typeof sample.regions) => designChecks().thinPieces(designFromOutlines(regions, {
     heightMm: settings.detailMm, draftDeg: settings.draftDeg, crownMm: stampDefaults.debossing.minTopWidthMm, origin: 'text',
   }));
@@ -75,17 +89,17 @@ export async function prepare({ shape, name, mm }: Choice, signal: AbortSignal) 
     return (await thin(fitted.artwork.detail)).length ? null : fitted;
   }
   try {
-    if (!(await thin(plain.artwork.detail)).length) return plain;
+    if (!(await thin(plain.artwork.detail)).length) return { ...plain, notes };
     if (!live()) return null;
     // Allow a little room for growth. If script joins still crowd one another,
     // try once with extra tracking and more room for growth and accents.
     const normal = await fit(scaleText(plain.artwork.text, 0.98));
-    if (normal || !live()) return normal;
+    if (normal || !live()) return normal && { ...normal, notes };
     const spaced = scaleText(plain.artwork.text, 0.85);
     spaced.letterSpacingMm = spaced.thicken.minGapMm * 0.9;
     const retry = await fit(spaced);
-    return live() ? retry ?? plain : null;
+    return live() ? { ...(retry ?? plain), notes } : null;
   } catch {
-    return live() ? plain : null;
+    return live() ? { ...plain, notes } : null;
   }
 }
