@@ -70,6 +70,9 @@ export function addRectangle(s0: SketchData, x0: number, y0: number, x1: number,
   return s;
 }
 
+/** The points and entities a constraint is about. */
+export const refsOf = (c: Constraint): SketchId[] => Object.entries(c).filter(([k]) => k !== 'id' && k !== 'kind' && k !== 'value' && k !== 'x' && k !== 'y').map(([, v]) => v as SketchId);
+
 /** Remove points and entities; entities using a removed point and constraints on removed items go too. */
 export function removeItems(s0: SketchData, ids: Iterable<SketchId>): SketchData {
   const gone = new Set(ids);
@@ -85,7 +88,6 @@ export function removeItems(s0: SketchData, ids: Iterable<SketchId>): SketchData
   });
   s.points = s.points.filter((p) => !gone.has(p.id));
   // Points no longer used by any entity are dropped too (unless constrained on their own).
-  const refsOf = (c: Constraint): SketchId[] => Object.entries(c).filter(([k]) => k !== 'id' && k !== 'kind' && k !== 'value' && k !== 'x' && k !== 'y').map(([, v]) => v as SketchId);
   s.constraints = s.constraints.filter((c) => !gone.has(c.id) && !refsOf(c).some((r) => gone.has(r)));
   const used = new Set(s.entities.flatMap((e) => (e.kind === 'line' ? [e.a, e.b] : e.kind === 'arc' ? [e.c, e.a, e.b] : [e.c])));
   const orphan = s.points.filter((p) => !used.has(p.id)).map((p) => p.id);

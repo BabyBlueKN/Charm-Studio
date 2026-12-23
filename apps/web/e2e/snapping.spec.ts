@@ -225,7 +225,9 @@ test('sketch: lines join points, land on middles, run straight and level, and ge
   await expect(page.getByTestId('sk-freedom')).toContainText('in 4 ways');
   expect((await constraints(page)).sort()).toEqual(['Level', 'Level', 'Upright', 'Upright']);
 
-  // A line from the middle of the bottom side to the middle of the top one is upright.
+  // A line from the middle of the bottom side to the middle of the top one is upright. The closed shape ended the Line tool.
+  await expect(page.getByTestId('sk-tool-select')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('sk-tool-line').click();
   const middle = (first![0]! + 30) / 2;
   await clickAt(page, middle, first![1]!, 3);
   await clickAt(page, middle, 18, 3);

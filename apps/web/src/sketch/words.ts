@@ -21,6 +21,10 @@ export const RULE_WORDS: Record<ConstraintKind, string> = {
 
 export const CLASH = 'The sizes and rules do not go together. Take one away under More.';
 
+/** Why a typed size was not taken. `other` is the typed size in the way; `way` another way out. */
+export const clashText = (asked: string, other: string | null, way: string | null = null): string =>
+  other ? `${asked} does not go with the ${other} you typed. Nothing was changed.` : `${asked} does not go with the rules of this drawing. Nothing was changed. ${way ?? 'The rules are under More.'}`;
+
 /** A problem of the profile, as someone who draws would say it. */
 export function plainProblem(issue: string): string {
   if (issue.includes('more than two')) return 'Three or more lines meet at one corner. A shape has two at each corner.';
