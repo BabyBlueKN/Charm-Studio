@@ -386,7 +386,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .draw-page > .modal-head > .draw-back { padding-left: 6px; }
 .draw-zoom { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .draw-body { position: relative; flex: 1 1 0; display: grid; grid-template-columns: auto minmax(0, 1fr) 280px; min-height: 0; margin: 0 calc(-1 * var(--sp-4)); overflow: hidden; }
-.draw-tools { display: flex; flex-direction: column; gap: 4px; width: 128px; padding: var(--sp-2); overflow: visible; border-right: 1px solid var(--border); }
+.draw-tools { display: flex; flex-direction: column; gap: 4px; width: max-content; min-width: 128px; padding: var(--sp-2); overflow: visible; border-right: 1px solid var(--border); }
 .draw-tools > .btn, .draw-tools .snap-menu > .btn { white-space: nowrap; justify-content: flex-start; width: 100%; min-height: 36px; padding: 0 10px; border-color: transparent; background: transparent; }
 .draw-tools > .btn:hover:not(:disabled), .draw-tools .snap-menu > .btn:hover { background: var(--hover); }
 .draw-tools > .btn.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); }
