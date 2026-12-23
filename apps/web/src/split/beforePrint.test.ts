@@ -19,7 +19,7 @@ describe('check before printing, in words', () => {
     for (const w of [thin, both, stuck]) expect(w.fix).toMatch(/^Try: /);
   });
   it('says so when only the pegs keep a part out', () => {
-    expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', pegs: true, mm: 0 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed into Head: its pegs do not all point the same way.');
+    expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', pegs: true, mm: 0 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed into Head: its pegs or pins do not all point the same way.');
   });
   it('names a third part that is in the way', () => {
     expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', blocker: '0.3', mm: 3 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed straight into Head: Left arm is in the way.');
@@ -27,6 +27,14 @@ describe('check before printing, in words', () => {
   it('never says 0 mm for a wall that is next to nothing, and gives inches to who wants them, but not for the nozzle', () => {
     expect(faultWords({ kind: 'thin', part: '0.1', mm: 0.004 }, name, mm, 0.4).what).toBe('The wall here is thinner than 0.05 mm. A 0.4 mm nozzle may leave it out.');
     expect(faultWords({ kind: 'thin', part: '0.1', mm: 0.254 }, name, inch, 0.4).what).toBe('The wall here is about 0.01 in thick. A 0.4 mm nozzle may leave it out.');
+  });
+  it('says where a pocket for a magnet is too near a wall, or has a wide roof', () => {
+    const magnet = { diameterMm: 12, thickMm: 3 }, wall = faultWords({ kind: 'pocket-wall', part: '0.1', other: '0.3', magnet, mm: 0.62 }, name, mm, 0.4), roof = faultWords({ kind: 'pocket-roof', part: '0.1', other: '0.3', magnet, mm: 12.2 }, name, mm, 0.4);
+    expect(wall).toMatchObject({ tone: 'warn', title: 'Head', what: 'Only about 0.62 mm of material is left at the pocket for the 12 × 3 mm magnet toward Left arm. It may break through.' });
+    expect(roof.what).toContain('has a level roof 12.2 mm wide');
+    for (const w of [wall, roof]) expect(w.fix).toMatch(/^Try: a smaller magnet/);
+    expect(verdictWords([{ kind: 'pocket-wall' }, { kind: 'pocket-roof' }], 3)).toEqual({ tone: 'warn', text: '2 places to look at' });
+    expect(lookedFor(0.4, true)).toMatch(/pushed into place, and pockets for magnets/);
   });
   it('gives a verdict by the worst finding, and never calls a figure ready', () => {
     expect(verdictWords([], 12)).toEqual({ tone: 'ok', text: 'Nothing found in 12 parts' });

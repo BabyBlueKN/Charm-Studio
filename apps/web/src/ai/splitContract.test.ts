@@ -7,6 +7,7 @@ import { checkArgs, shopLink } from './splitContract';
 describe('what an assistant may send', () => {
   it('takes what fits the schema', () => {
     expect(checkArgs('splitter_step', { step: 'choose', at: [{ picture: 1, x: 0.5, y: 0.25 }] })).toMatchObject({ step: 'choose' });
+    expect(checkArgs('splitter_step', { step: 'join', part: '0.1', to: '0.2', connector: 'magnet', acrossMm: 5, thickMm: 2, magnets: 'two' })).toMatchObject({ connector: 'magnet' });
     expect(checkArgs('splitter_state', undefined)).toEqual({});
     expect(checkArgs('splitter_step', { step: 'plan_change', object: 1, shellSeam: 'rim' })).toMatchObject({ shellSeam: 'rim' });
   });
@@ -20,6 +21,8 @@ describe('what an assistant may send', () => {
     ['splitter_step', { step: 'plan_change', object: 1, shellSeam: 'top' }, 'must be one of'],
     ['splitter_step', { step: 'smooth', radiusMm: NaN }, 'must be a number'],
     ['splitter_step', { step: 'constructor' }, 'must be one of'],
+    ['splitter_step', { step: 'join', connector: 'glue' }, 'must be one of'],
+    ['splitter_step', { step: 'join', connector: 'magnet', magnets: 'three' }, 'must be one of'],
     ['splitter_step', JSON.parse('{"step":"undo","__proto__":{}}'), 'has no "__proto__"'],
     ['splitter_advice', { filaments: [{ colour: 'red', name: 'x', have: true }] }, 'must look like'],
   ])('refuses %s %j', (name, args, says) => { expect(() => checkArgs(name, args)).toThrow(says); });

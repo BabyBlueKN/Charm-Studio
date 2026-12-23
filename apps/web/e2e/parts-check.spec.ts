@@ -153,7 +153,7 @@ test('says what was looked for when nothing was found, and looks again with pegs
   await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, and parts that cannot be pushed into place.');
   await expect(page.getByTestId('before-print-estimate')).toBeVisible();
   // With holes for pegs they are other parts: checked again, and the peg goes in.
-  await page.getByTestId('pegs-on').click();
+  await page.getByTestId('join-all-peg').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveCount(0);
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts', { timeout: 60_000 });
