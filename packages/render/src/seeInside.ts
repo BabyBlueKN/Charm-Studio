@@ -23,7 +23,7 @@ export const SEE_INSIDE = {
    * The chosen joint. The connector and its hole are each drawn in a bright colour with a dark outline: whatever lies behind, an orange
    * figure or a dark one, one of the two stands out from it by 3:1 or more (a test holds that). Drawn after all the rest.
    */
-  focus: { others: 0.07, face: { colour: '#7ee08a', opacity: 0.4 }, plug: { colour: '#4be6ff', outline: '#04222a', px: 2 }, hole: { colour: '#ffd21f', outline: '#1d1600', px: 2, fill: 0.12 }, order: 12 },
+  focus: { others: 0.07, face: { colour: '#7ee08a', opacity: 0.4 }, plug: { colour: '#4be6ff', outline: '#04222a', px: 2 }, hole: { colour: '#ffd21f', outline: '#1d1600', px: 2, fill: 0.12 }, handle: { colour: '#ffffff', outline: '#10151f', px: 7, off: 26 }, order: 12 },
   /** How long the model takes to fade, ms; none with `prefers-reduced-motion`. */
   fadeMs: 160,
 } as const;
@@ -46,7 +46,7 @@ export interface PlannedCut { part: string; plane?: { normal: Vec3; offset: numb
  * be dragged over the plane through `at`, square to `way`.
  */
 export interface FocusShape { kind: 'face' | 'plug' | 'hole'; parts: readonly string[]; positions: Float32Array; indices: Uint32Array }
-export interface Focus { near: readonly string[]; shapes: readonly FocusShape[]; grab?: { at: Vec3; way: Vec3 } }
+export interface Focus { near: readonly string[]; shapes: readonly FocusShape[]; grab?: { at: Vec3; way: Vec3 }; /** The connector from its foot to its end, which gets a handle to lean it by. */ handle?: { base: Vec3; tip: Vec3; parts: readonly string[] } }
 /** A cut face as worked out from a part's triangles: kept while the part and the cut stay the same, also while See inside is off. */
 type Face = ReturnType<typeof sectionOf>;
 
@@ -82,6 +82,39 @@ export class SeeInside {
   /** What can be dragged of the chosen joint. */
   get plugs(): THREE.Object3D[] { return this.focus?.grab ? this.focused.filter((f) => f.shape.kind === 'plug').map((f) => f.objects[0]!) : []; }
 
+  private readonly knob = this.makeKnob();
+  private readonly knobFrom = new THREE.Vector3();
+  /** The handle: a white ball a little past the end of the connector, as large on the screen however near the view is. */
+  private makeKnob(): THREE.Group {
+    const H = SEE_INSIDE.focus.handle, g = new THREE.Group(), ball = new THREE.SphereGeometry(1, 24, 16), basic = (colour: string) => new THREE.MeshBasicMaterial({ color: colour, transparent: true, depthTest: false, depthWrite: false });
+    const stem = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), overlayLine(H.outline)), dark = new THREE.Mesh(ball, basic(H.outline)), light = new THREE.Mesh(ball, basic(H.colour));
+    [stem, dark, light].forEach((o, i) => { o.renderOrder = SEE_INSIDE.focus.order + 8 + i; o.frustumCulled = false; });
+    dark.onBeforeRender = light.onBeforeRender = (renderer, _, camera) => {
+      const at = this.handleAt(camera, renderer.domElement.clientHeight);
+      if (!at) return;
+      for (const [o, px] of [[dark, H.px + 2], [light, H.px]] as const) { o.matrixWorld.makeScale(1, 1, 1).scale(new THREE.Vector3().setScalar(px * at.perPx)).setPosition(at.at); }
+      const line = stem.geometry.getAttribute('position') as THREE.BufferAttribute;
+      line.setXYZ(0, ...this.knobFrom.toArray()); line.setXYZ(1, ...at.at.toArray());
+      line.needsUpdate = true;
+    };
+    g.add(stem, dark, light);
+    g.visible = false;
+    return g;
+  }
+  /** Where the handle is now, in the scene, and how large a pixel is there. Null without one. */
+  handleAt(camera: THREE.Camera, height: number): { at: THREE.Vector3; base: THREE.Vector3; perPx: number } | null {
+    const h = this.focus?.handle, moved = h && this.placeOfParts(h.parts);
+    if (!h || !moved || !(camera instanceof THREE.PerspectiveCamera)) return null;
+    const base = new THREE.Vector3(...h.base).add(moved), tip = new THREE.Vector3(...h.tip).add(moved), deep = Math.max(1e-3, -tip.clone().applyMatrix4(camera.matrixWorldInverse).z), perPx = (2 * deep * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, height * camera.zoom);
+    this.knobFrom.copy(tip);
+    return { at: tip.clone().addScaledVector(tip.clone().sub(base).normalize(), SEE_INSIDE.focus.handle.off * perPx), base, perPx };
+  }
+  /** How far these parts are drawn from their place, together. Null when one is hidden. */
+  private placeOfParts(parts: readonly string[]): THREE.Vector3 | null {
+    const with_ = this.items.filter((i) => parts.includes(i.id) && i.group.visible), sum = new THREE.Vector3();
+    with_.forEach((i) => sum.addScaledVector(i.group.position, 1 / parts.length));
+    return with_.length === parts.length ? sum : null;
+  }
   /** Shows one joint through its parts, or none. The caller fades the model to `target`. */
   setFocus(focus: Focus | null): void {
     this.focus = focus;
@@ -89,6 +122,7 @@ export class SeeInside {
     this.focused = list.map((shape) => had.find((f) => f.shape === shape) ?? { shape, objects: this.drawShape(shape) });
     for (const f of had) if (!this.focused.includes(f)) this.freeObjects(f.objects);
     this.overlay.visible = this.on || !!focus;
+    if (focus?.handle) this.overlay.add(this.knob); else this.knob.removeFromParent();
     this.update(this.items);
   }
   private drawShape({ kind, positions, indices }: FocusShape): THREE.Object3D[] {
@@ -148,6 +182,7 @@ export class SeeInside {
     this.items = [...items];
     this.applyFade();
     const byId = new Map(this.items.map((i) => [i.id, i]));
+    this.knob.visible = !!this.focus?.handle && !!this.placeOfParts(this.focus.handle.parts);
     for (const { shape, objects } of this.focused) {
       const with_ = shape.parts.map((k) => byId.get(k)).filter((i): i is SeeItem => !!i);
       for (const o of objects) {
@@ -230,6 +265,8 @@ export class SeeInside {
     this.focus = null;
     for (const f of this.focused) this.freeObjects(f.objects);
     this.focused = [];
+    this.knob.removeFromParent();
+    this.freeObjects(this.knob.children);
     this.overlay.visible = false;
     this.planned = [];
     this.drop();

@@ -11,7 +11,7 @@ import { seamLines } from './shellSeam';
 import type { FaceShown } from './worker';
 
 /** A joint as it was made, by the names of its parts. */
-export interface MadeJoin extends Omit<JoinMade, 'on' | 'into'> { on: string; into: string }
+export interface MadeJoin extends Omit<JoinMade, 'on' | 'into'> { on: string; into: string; props?: true }
 /** `of`: the joint by its key, or the number in the plan. `ask`: the numbers shown. `live`: as the sliders stand, nothing is made yet. `stopped`: at the edge of the cut. */
 export interface JoinView extends Focus { of: string | number; ask: JoinAsk; live: boolean; stopped: boolean; on: FaceShown | null }
 
@@ -19,7 +19,7 @@ const get = useModel.getState, set = useModel.setState, D = splitterDefaults.peg
 const jointOf = (s: ModelState, of: string | number): Joined['joints'][number] | undefined => (typeof of === 'string' ? s.joined?.joints.find((j) => jointKey(...j.between) === of) : undefined);
 /** The numbers with what was chosen by hand in place of them. */
 export function withTune(ask: JoinAsk, t: Tune = {}): JoinAsk {
-  const at = t.at ? { at: [t.at[0], t.at[1]] as [number, number] } : {}, size = { ...(t.widthMm !== undefined && { widthMm: t.widthMm }), ...(t.depthMm !== undefined && { lengthMm: t.depthMm }), ...(t.gapMm !== undefined && { gapMm: t.gapMm }) };
+  const at = { ...(t.at && { at: [t.at[0], t.at[1]] as [number, number] }), ...(t.tiltDeg !== undefined && { tiltDeg: t.tiltDeg }), ...(t.towardDeg !== undefined && { towardDeg: t.towardDeg }) }, size = { ...(t.widthMm !== undefined && { widthMm: t.widthMm }), ...(t.depthMm !== undefined && { lengthMm: t.depthMm }), ...(t.gapMm !== undefined && { gapMm: t.gapMm }) };
   if (ask.kind === 'peg') return { ...ask, ...size, ...(t.turnDeg !== undefined && { turnDeg: t.turnDeg }), ...at };
   if (ask.kind === 'pin') return { ...ask, ...size, ...(t.count && { count: t.count }), ...(t.betweenMm !== undefined && { betweenMm: t.betweenMm }), ...at };
   return ask.kind === 'taper' ? { ...ask, shape: { ...ask.shape, ...t.taper }, ...at } : ask;
@@ -76,7 +76,7 @@ async function showMade(of: string): Promise<void> {
   if (!joint?.made || !joined) return;
   const cut = await cutOf(of).catch(() => null), here = <T extends { between: [string, string] }>(list: readonly T[]): T[] => list.filter((x) => jointKey(...x.between) === of);
   if (mine !== asked || get().joined !== joined || get().pegPick !== of) return;
-  const { between, made: { ask, way }, why } = joint, near = [...between], magnets = here(joined.magnets), seat = why === 'seated' ? near.find((k) => joined.now.parts.find((p) => p.key === k)?.clean?.connectors.length) ?? near[0]! : null, plain = seat === null || magnets.some((m) => m.hold);
+  const { between, made: { ask, way, reach }, why } = joint, near = [...between], magnets = here(joined.magnets), seat = why === 'seated' ? near.find((k) => joined.now.parts.find((p) => p.key === k)?.clean?.connectors.length) ?? near[0]! : null, plain = seat === null || magnets.some((m) => m.hold);
   const shapes = [
     ...(plain ? facesOf(cut) : (cut?.faces ?? []).map((f, i) => { const k = i ? cut!.into! : cut!.on; return shapeOf(k === seat ? 'plug' : 'hole', [k], f); })),
     ...here(joined.pegs).map((p) => shapeOf('plug', p.between, p.shape)), ...here(joined.inner).map((p) => shapeOf('plug', [p.on], p.shape)), ...here(joined.holes).map((h) => shapeOf('hole', [h.into], h.shape)),
@@ -84,7 +84,7 @@ async function showMade(of: string): Promise<void> {
     ...magnets.flatMap((m) => m.pairs.flatMap((p, i) => p.pockets.map((q, k) => shapeOf('hole', [m.parts[i]![k]!], drum(q.at, q.way, q.diameterMm / 2, q.depthMm))))),
   ].filter((f) => f.indices.length);
   const slides = !(ask.kind === 'peg' && ask.also);
-  set({ joinShown: { of, near, shapes, ask, live: false, stopped: false, on: cut?.shown ?? null, ...(way && slides && ask.kind !== 'none' && !isMagnet(s.pegs.joints?.[of]) && { grab: { at: joint.at, way } }) } });
+  set({ joinShown: { of, near, shapes, ask, live: false, stopped: false, on: cut?.shown ?? null, ...(way && slides && ask.kind !== 'none' && !isMagnet(s.pegs.joints?.[of]) && { grab: { at: joint.at, way }, ...(reach && { handle: { ...reach, parts: ask.kind === 'peg' && ask.loose ? between : [joint.made.on] } }) }) } });
 }
 
 let waits: { of: string | number; ask: JoinAsk; known: JoinAsk | null; done: ((v: JoinView | null) => void)[] } | null = null, running = false;
@@ -106,7 +106,7 @@ async function run(): Promise<void> {
       const cut = await cutOf(of), on = cut?.shown;
       if (cut && on) {
         const r = await askModel((a) => a.joinShown(on.face, ask, cut.apartMm, known)), loose = ask.kind === 'peg' && !!ask.loose && !!cut.into, both = cut.into ? [cut.on, cut.into] : [cut.on];
-        view = { of, near: both, ask: r.got, live: true, stopped: r.stopped, on, ...(r.plug && !(ask.kind === 'peg' && ask.also) && { grab: { at: on.face.middle, way: on.face.way } }), shapes: [
+        view = { of, near: both, ask: r.got, live: true, stopped: r.stopped, on, ...(r.plug && !(ask.kind === 'peg' && ask.also) && { grab: { at: on.face.middle, way: on.face.way }, ...(r.reach && { handle: { ...r.reach, parts: loose ? both : [cut.on] } }) }), shapes: [
           ...(cut.faces ? facesOf(cut) : [shapeOf('face', [cut.on], r.face)]), ...(r.hole ? [shapeOf('hole', [loose ? cut.on : (cut.into ?? cut.on)], r.hole)] : []), ...(r.plug ? [shapeOf('plug', loose ? both : [cut.on], r.plug)] : []),
         ] };
         // Not once something else was asked for, or the joint was left.
@@ -155,6 +155,25 @@ export function keepTune(of: string | number, kind: JoinKind, change: { [K in ke
 }
 const clean = (t: { [K in keyof Tune]: Tune[K] | undefined }): Tune => Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) as Tune;
 export const round2 = (v: number): number => Math.round(v * 100) / 100;
+
+const { every, near } = D.hand.tiltSnapDeg;
+/** Stays a little at 0 and at every 15 degrees. */
+export const snap = (deg: number): number => { const at = every * Math.round(deg / every); return Math.abs(deg - at) <= near ? at : Math.round(deg); };
+let leaning: { of: string | number; ask: JoinAsk; handle: NonNullable<Focus['handle']>; way: Vec3 } | null = null;
+/** The end of the connector is dragged: `to` is where it is held now, in the model's own place. */
+export function tiltJoin(to: Vec3, done: boolean): void {
+  const s = get(), view = s.joinShown, on = view?.on, dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  if (!view?.handle || !view.grab || !on || s.busy || view.ask.kind === 'none') { leaning = null; return; }
+  if (leaning?.of !== view.of) leaning = { of: view.of, ask: view.ask, handle: view.handle, way: view.grab.way };
+  const { of, ask, handle, way } = leaning, d = to.map((v, k) => v - handle.base[k]!) as Vec3, x = dot(d, on.right), y = dot(d, on.up), most = D.hand.tiltDeg[1];
+  const tiltDeg = Math.min(most, snap((Math.atan2(Math.hypot(x, y), Math.max(1e-6, dot(d, way))) * 180) / Math.PI)), towardDeg = tiltDeg ? (snap((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360 : 0;
+  const shown = showJoin(of, { ...ask, tiltDeg, towardDeg }, ask);
+  if (!done) return;
+  leaning = null;
+  const { tiltDeg: was = 0, towardDeg: toward = 0 } = ask;
+  if (tiltDeg === was && (!tiltDeg || towardDeg === toward)) return;
+  void shown.then((v) => { if (v && ask.kind !== 'none') keepTune(of, ask.kind, tiltDeg ? { tiltDeg, towardDeg } : { tiltDeg: undefined, towardDeg: undefined }); });
+}
 
 /* Dragged over its cut in the view. */
 let from: { of: string | number; ask: JoinAsk } | null = null;

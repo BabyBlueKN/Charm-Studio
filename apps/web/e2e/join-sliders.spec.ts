@@ -13,8 +13,8 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/join-${name}.png` }); };
 const BLOCK = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 30 : 0} ${i & 4 ? 50 : 0} ${i & 2 ? 0 : 20} ${i & 4 ? '1 0.5 0' : '0 0.5 1'}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
-interface Seeing { model: number; focus: { near: string[]; shapes: string[]; plug: [number, number] | null } | null }
-interface Shown { live: boolean; stopped: boolean; ask: { kind: string; at: [number, number]; widthMm?: number; turnDeg?: number } }
+interface Seeing { model: number; focus: { near: string[]; shapes: string[]; plug: [number, number] | null; handle: [number, number] | null } | null }
+interface Shown { live: boolean; stopped: boolean; ask: { kind: string; at: [number, number]; widthMm?: number; turnDeg?: number; tiltDeg?: number; towardDeg?: number } }
 /** What is drawn can be read on the dev server only; the production build (127.0.0.1) is checked by its controls. */
 const seeing = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { seeing(): Seeing } } }).__charmStudio?.splitter?.seeing() ?? null);
 const shown = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { joint(): Shown | null } } }).__charmStudio?.splitter?.joint() ?? null);
@@ -176,4 +176,43 @@ test('the names of the sliders grow with their text', async ({ page }) => {
     expect(await page.getByTestId(`joint-${kind}`).evaluate((e) => [...e.querySelectorAll<HTMLElement>('.taper-row, .taper-row .btn, .field > span, .hint, .btn')].filter((q) => q.scrollWidth > q.clientWidth + 1 && getComputedStyle(q).display !== 'inline').map((q) => q.textContent))).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   }
+});
+
+test('a connector is leaned by its sliders and by the handle at its end (1024 x 640)', async ({ page, baseURL }) => {
+  const dev = baseURL!.startsWith('http://localhost:');
+  await two(page, 'light');
+  await expect(page.getByTestId('joint-peg-tiltDeg')).toHaveValue('0');
+  await expect(page.getByTestId('joint-peg-towardDeg')).toHaveCount(0);
+  // Stays at every 15 degrees when it comes near.
+  await type(page, 'joint-peg-tiltDeg', '14');
+  await expect(page.getByTestId('joint-peg-tiltDeg')).toHaveValue('15');
+  await expect(page.getByTestId('peg-joint')).toContainText('set for this joint');
+  await type(page, 'joint-peg-towardDeg', '90');
+  await expect(page.getByTestId('joint-peg')).toContainText('The parts go together along the connector');
+  await fits(page);
+  if (dev) {
+    await expect.poll(async () => (await shown(page))?.live).toBe(false);
+    expect((await shown(page))!.ask).toMatchObject({ tiltDeg: 15, towardDeg: 90 });
+    // The handle: dragged to the side it leans that way, before it is let go and after.
+    await page.getByTestId('apart').fill('100');
+    await page.waitForTimeout(700);
+    await shot(page, 'tilt');
+    const view = (await page.getByTestId('parts-view').boundingBox())!, at = (await seeing(page))!.focus!.handle!;
+    await page.mouse.move(view.x + at[0], view.y + at[1]);
+    await page.mouse.down();
+    await page.mouse.move(view.x + at[0] + 25, view.y + at[1] + 4, { steps: 5 });
+    await expect.poll(async () => { const s = await shown(page); return !!s?.live && (s.ask.tiltDeg !== 15 || s.ask.towardDeg !== 90); }).toBe(true);
+    await page.mouse.up();
+    await ready(page);
+    const toward = await value(page, 'joint-peg-towardDeg');
+    expect(toward).not.toBe(90);
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('joint-peg-towardDeg')).toHaveValue('90');
+    await ready(page);
+  }
+  // Its reset stands it up again, both numbers in one step.
+  await page.getByTestId('joint-peg-tiltDeg-reset').click();
+  await expect(page.getByTestId('joint-peg-tiltDeg')).toHaveValue('0');
+  await expect(page.getByTestId('joint-peg-towardDeg')).toHaveCount(0);
+  await expect(page.getByTestId('peg-joint')).not.toContainText('set for this joint');
 });

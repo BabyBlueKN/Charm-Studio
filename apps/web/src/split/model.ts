@@ -21,7 +21,7 @@ import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
-import type { BuiltIn, LoosePeg } from './assembly';
+import { slantedWays, type BuiltIn, type LoosePeg } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
 import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
@@ -2092,22 +2092,26 @@ export async function saveParts(only?: string): Promise<void> {
   }
 }
 
+/** The ways the parts move apart: along their connectors, where these lean. */
+export const waysApart = (now: Shown, joined: Joined | null): Map<string, Vec3> => slantedWays(new Map(now.parts.map((p) => [p.key, p.way])), (joined?.now === now ? joined.joints : []).map(({ between, made }) => ({ between: made?.axis ? [made.on, made.into] as [string, string] : between, ...(made?.axis && made.way && { square: made.way, axis: made.axis }) })));
 /** What the assembly sheet is made of, once the pegs are worked out. Null when the model was closed meanwhile. */
 export async function sheetInput(): Promise<SheetInput | null> {
+  /** The way the second part goes off the first, where their connector leans. */
+  const leans = ({ between: [a], made }: Joined['joints'][number]): { axis?: Vec3 } => (made?.axis ? { axis: made.on === a ? made.axis : (made.axis.map((v) => -v) as Vec3) } : {});
   const s = get(), me = session, { now } = s, keys = now.parts.map((p) => p.key);
   if (wanted(s) && s.joined?.now !== now) await placingNow();
   const [links, pieces] = await ask((a) => Promise.all([a.links(keys), a.pieces(keys)])), joined = get().joined?.now === now ? get().joined : null;
   if (me !== session) return null;
   if (s.pegs.on && !joined) throw new Error('The pegs could not be made. Turn them off to save the sheet without them.');
-  const tints = partTints(now.parts), joints = joined?.joints ?? [], jointOf = new Map(joints.map((j) => [jointKey(...j.between), j])), sizes = joints.flatMap((j) => j.loose);
+  const ways = waysApart(now, joined), tints = partTints(now.parts), joints = joined?.joints ?? [], jointOf = new Map(joints.map((j) => [jointKey(...j.between), j])), sizes = joints.flatMap((j) => j.loose);
   const magnets = joined?.magnets ?? [], magnetsOf = new Map(magnets.filter((m) => m.pairs.length).map((m) => [jointKey(...m.between), m])), withMagnets = (two: [string, string]): { magnets?: JointMagnets } => { const m = magnetsOf.get(jointKey(...two)); return m ? { magnets: m } : {}; };
-  const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why, ...(j.built && { built: j.built }) }), ...withMagnets(l.between) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
+  const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why, ...(j.built && { built: j.built }), ...(j.made?.axis && { between: j.between, ...leans(j) }) }), ...withMagnets(l.between) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
   return {
     title: s.name, tallMm: s.tallMm, cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
-    parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: p.max.map((v, k) => v - p.min[k]!) as Vec3, way: p.way, shape: joined?.shapes[p.key] ?? p.shape, tint: tints.get(p.key)!, pieces: pieces[i]! })),
+    parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: p.max.map((v, k) => v - p.min[k]!) as Vec3, way: ways.get(p.key)!, shape: joined?.shapes[p.key] ?? p.shape, tint: tints.get(p.key)!, pieces: pieces[i]! })),
     pegs: (joined?.pegs ?? []).map((p, i) => ({ ...p, peg: sizes[i]! })),
     magnets, discs: joined?.discs ?? [],
-    meetings: [...met, ...joints.filter((j) => !known.has(jointKey(...j.between))).map((j) => ({ between: j.between, at: j.at, pegs: j.loose, why: j.why, ...(j.built && { built: j.built }), ...withMagnets(j.between) }))],
+    meetings: [...met, ...joints.filter((j) => !known.has(jointKey(...j.between))).map((j) => ({ between: j.between, at: j.at, pegs: j.loose, why: j.why, ...(j.built && { built: j.built }), ...leans(j), ...withMagnets(j.between) }))],
     then: [...s.past, now].flatMap((q) => q.parts.map(({ key, way, clean }) => ({ key, way, ...(clean && { clean }) }))),
   };
 }

@@ -4,17 +4,22 @@
  * measured when the connector is made (`pegParts`), which has the last word.
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
-import { centreOf, meshOf, pinSolids, placeOf, plugIn, taperSolids, withSections, type Keep, type TaperFace, type TaperShape } from './builtIn';
+import { centreOf, cosOf, leaned, meshOf, pinSolids, placeOf, plugIn, plugSolids, taperSolids, withSections, type Keep, type TaperFace, type TaperShape } from './builtIn';
 import type { Local } from './cut';
 import { withSolids, type Engine } from './engine';
-import { acrossOf, placeFrom, sideOf } from './jointFace';
+import { acrossOf, axisOf, placeFrom, sideOf, type Tilt } from './jointFace';
 import { postHole, postSolid, turnOf, type PegJoint, type PegSizes, type Post } from './pegs';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
 /** The face two parts meet in, out of the part that has the connector, and the middle that places are counted from. */
 export interface JoinFace extends TaperFace { middle: Vec3 }
-interface Placed { /** To the right of the middle and up (`acrossOf`), mm. */ at: [number, number] }
+interface Placed { /** To the right of the middle and up (`acrossOf`), mm. */ at: [number, number]; /** Leaning, all connectors of the joint alike (`Tilt`); missing: square to the cut. */ tiltDeg?: number; towardDeg?: number }
+/** From where it stands on the face to its end, along it. */
+export interface Reach { base: Vec3; tip: Vec3 }
+const tiltOf = ({ tiltDeg, towardDeg = 0 }: Placed): Tilt | undefined => (tiltDeg ? { deg: tiltDeg, toward: towardDeg } : undefined);
+/** Seen along a leaning connector its foot is as wide as upright, so on the face it is wider the way it leans. */
+const widened = (tilt: Tilt | undefined) => ([x, y]: readonly [number, number]): [number, number] => { const s = ((tilt?.toward ?? 0) * Math.PI) / 180, e = [Math.cos(s), Math.sin(s)] as const, by = (x * e[0] + y * e[1]) * (1 / cosOf(tilt) - 1); return [x + by * e[0], y + by * e[1]]; };
 /** All the numbers of a connector. `lineDeg`: which way two pins stand from each other, from right toward up. */
 export type JoinAsk = Placed & (
   | { kind: 'none' }
@@ -23,7 +28,7 @@ export type JoinAsk = Placed & (
   | { kind: 'taper'; shape: TaperShape }
 );
 /** `got`: the numbers as shown, `stopped`: its place is as near to the one asked for as the edge of the cut allows. */
-export interface JoinShown { face: TriMesh; plug: TriMesh | null; hole: TriMesh | null; got: JoinAsk; stopped: boolean }
+export interface JoinShown { face: TriMesh; plug: TriMesh | null; hole: TriMesh | null; got: JoinAsk; stopped: boolean; reach: Reach | null }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
@@ -92,10 +97,11 @@ function foot(ask: JoinAsk, all: CrossSection, see: Seen, sizes: PegSizes, engin
     const c = centreOf(plug.toPolygons() as [number, number][][]), to = see.flat(ask.at);
     return keep(plug.translate([to[0] - c[0], to[1] - c[1]]));
   }
-  if (ask.kind === 'pin') return keep(new engine.CrossSection((ask.count === 2 ? [-0.5, 0.5] : [0]).map((s) => round(see.flat(offLine(ask.at, ask.betweenMm, ask.lineDeg, s)), ask.widthMm / 2))));
-  if (ask.round) return keep(new engine.CrossSection([round(see.flat(ask.at), ask.widthMm / 2)]));
+  const wide = widened(tiltOf(ask)), rounded = (c: readonly [number, number]): [number, number][] => turned(round([0, 0], ask.widthMm / 2).map(wide).map(([x, y]) => see.flat([c[0] + x, c[1] + y])));
+  if (ask.kind === 'pin') return keep(new engine.CrossSection((ask.count === 2 ? [-0.5, 0.5] : [0]).map((s) => rounded(offLine(ask.at, ask.betweenMm, ask.lineDeg, s)))));
+  if (ask.round) return keep(new engine.CrossSection([rounded(ask.at)]));
   const h = ask.widthMm / 2, c = h - sizes.edge * ask.widthMm, t = (ask.turnDeg * Math.PI) / 180;
-  return keep(new engine.CrossSection([turned(([[h, c], [c, h], [-c, h], [-h, c], [-h, -c], [-c, -h], [c, -h], [h, -c]] as const).map(([x, y]) => see.flat([ask.at[0] + x * Math.cos(t) - y * Math.sin(t), ask.at[1] + x * Math.sin(t) + y * Math.cos(t)])))]));
+  return keep(new engine.CrossSection([turned(([[h, c], [c, h], [-c, h], [-h, c], [-h, -c], [-c, -h], [c, -h], [h, -c]] as const).map(([x, y]) => wide([x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)])).map(([x, y]) => see.flat([ask.at[0] + x, ask.at[1] + y])))]));
 }
 const gapOf = (ask: JoinAsk): number => (ask.kind === 'none' ? 0 : ask.kind === 'taper' ? ask.shape.gapMm : ask.gapMm);
 /** What stays free round it: the gap, the wider mouth of its hole, and a wall. */
@@ -136,22 +142,28 @@ function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: See
 export function joinShow(engine: Engine, face: JoinFace, ask: JoinAsk, given: PegSizes, apartMm: number, known: JoinAsk | null = null): JoinShown {
   return withSolids((own) => withSections((keep) => {
     const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), { got, stopped } = within(ask, known, all, see, given, engine, keep), back = placeOf(face), sizes = { ...given, gapMm: gapOf(got), endGapMm: Math.max(given.endGapMm, gapOf(got)) };
-    const cut = (s: Manifold): TriMesh => meshOf(own(s.trimByPlane(face.way, dot(face.at, face.way) + apartMm))), shown = (plug: TriMesh | null, hole: TriMesh | null): JoinShown => ({ face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug, hole, got, stopped });
+    const cut = (s: Manifold): TriMesh => meshOf(own(s.trimByPlane(face.way, dot(face.at, face.way) + apartMm))), shown = (plug: TriMesh | null, hole: TriMesh | null): JoinShown => ({ face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug, hole, got, stopped, reach: got.kind === 'none' ? null : reachFrom(see.solid(see.flat(got.kind === 'pin' && got.count === 2 ? offLine(got.at, got.betweenMm, got.lineDeg, -0.5) : got.at)), face.way, got, apartMm) });
+    const tilt = tiltOf(got), far = apartMm / cosOf(tilt);
     if (got.kind === 'taper') {
-      const f = foot(got, all, see, sizes, engine, keep), s = f && taperSolids(own, f, got.shape, apartMm, given.endGapMm, keep);
+      const f = foot(got, all, see, sizes, engine, keep);
+      if (f && tilt) { const s = plugSolids(own, f, face, got.shape, apartMm, given.endGapMm, given.taper!.wallMm, tilt, keep); return shown(meshOf(s.add), cut(s.hole)); }
+      const s = f && taperSolids(own, f, got.shape, apartMm, given.endGapMm, keep);
       return s ? shown(meshOf(own(s.add.transform(back))), cut(own(s.hole.transform(back)))) : shown(null, null);
     }
     if (got.kind === 'pin' && sizes.pin) {
-      const made = (got.count === 2 ? [-0.5, 0.5] : [0]).map((s) => pinSolids(engine, own, { on: 0, into: 1, at: see.solid(see.flat(offLine(got.at, got.betweenMm, got.lineDeg, s))), way: face.way, widthMm: got.widthMm, lengthMm: got.lengthMm, apartMm }, sizes.pin!, sizes));
+      const made = (got.count === 2 ? [-0.5, 0.5] : [0]).map((s) => {
+        const at = see.solid(see.flat(offLine(got.at, got.betweenMm, got.lineDeg, s))), { add, hole } = pinSolids(engine, own, { on: 0, into: 1, at, way: face.way, widthMm: got.widthMm, lengthMm: got.lengthMm, apartMm: far }, sizes.pin!, sizes);
+        return { add: leaned(own, add, at, face.way, tilt), hole: leaned(own, hole, at, face.way, tilt) };
+      });
       return shown(meshOf(own(engine.Manifold.union(made.map((m) => m.add)))), cut(own(engine.Manifold.union(made.map((m) => m.hole)))));
     }
     if (got.kind === 'peg') {
       const { right, up } = acrossOf(face.way), t = (got.turnDeg * Math.PI) / 180, side = along(along([0, 0, 0], right, Math.cos(t)), up, Math.sin(t));
       const many = (one: (at: Vec3) => { add: Manifold; hole: Manifold }): JoinShown => {
-        const list = [got.at, ...(got.also ?? [])].map((q) => one(see.solid(see.flat(q)))), hole = own(engine.Manifold.union(list.map((s) => s.hole)));
+        const list = [got.at, ...(got.also ?? [])].map((q) => see.solid(see.flat(q))).map((at) => { const { add, hole } = one(at); return { add: leaned(own, add, at, face.way, tilt), hole: leaned(own, hole, at, face.way, tilt) }; }), hole = own(engine.Manifold.union(list.map((s) => s.hole)));
         return shown(meshOf(own(engine.Manifold.union(list.map((s) => s.add)))), got.loose ? meshOf(hole) : cut(hole));
       };
-      const p: Omit<Post, 'at'> = { on: 0, into: 1, way: face.way, side, widthMm: got.widthMm, lengthMm: got.lengthMm, apartMm, pointed: true };
+      const p: Omit<Post, 'at'> = { on: 0, into: 1, way: face.way, side, widthMm: got.widthMm, lengthMm: got.lengthMm, apartMm: far, pointed: true };
       if (got.round) {
         const pin = { ...sizes.pin!, tipMm: 0.1 * got.widthMm, rootMm: got.loose ? got.lengthMm : sizes.pin!.rootMm };
         return many((at) => pinSolids(engine, own, { ...p, at }, pin, sizes));
@@ -198,8 +210,37 @@ export function reachOf(face: JoinFace): [[number, number], [number, number]] {
   return [ends(0), ends(1)];
 }
 /** A joint as it was made, in the numbers of its sliders. `on`: the part with the connector, `into`: the one with the hole. `way`: out of the first. */
-export interface JoinMade { on: number; into: number; way?: Vec3; apartMm: number; ask: JoinAsk }
-export function joinMade({ parts: [a, b], centre, pegs, posts, pins, taper, gapMm }: PegJoint, given: Pick<PegSizes, 'gapMm'>): JoinMade {
+export interface JoinMade { on: number; into: number; way?: Vec3; apartMm: number; ask: JoinAsk; reach?: Reach; /** Where it leans: the way the second part goes off the first, along the connector. */ axis?: Vec3 }
+/** The axis of a connector, from its foot at `at` to its end. */
+function reachFrom(at: Vec3, way: Vec3, ask: Exclude<JoinAsk, { kind: 'none' }>, apartMm: number): Reach {
+  const tilt = tiltOf(ask), long = apartMm / cosOf(tilt) + (ask.kind === 'taper' ? ask.shape.heightMm : ask.lengthMm);
+  return { base: at, tip: along(at, axisOf({ way, tilt }), long) };
+}
+export function joinMade(joint: PegJoint, given: Pick<PegSizes, 'gapMm'>): JoinMade {
+  const m = straightMade(joint, given), { tilt, square, place, centre } = joint;
+  if (m.ask.kind === 'none' || !m.way) return m;
+  // A loose peg that leans is turned as a whole: its numbers are those from before that.
+  const way = tilt && square && m.ask.kind === 'peg' && m.ask.loose ? square : m.way, ask = { ...m.ask, ...(tilt && place && { at: place.at, ...(place.turnDeg !== undefined && { turnDeg: place.turnDeg }) }), ...(tilt && { tiltDeg: tilt.deg, towardDeg: tilt.toward }) };
+  const { right, up } = acrossOf(way), at = along(along(centre, right, ask.at[0]), up, ask.at[1]), on = joint.posts?.[0]?.at ?? joint.pins?.[0]?.at ?? joint.taper?.face.at ?? joint.pegs[0]?.at ?? at;
+  return { ...m, way, ask, reach: reachFrom(joint.pins?.[1] ? on : along(at, way, dot(along(on, at, -1), way)), way, ask, m.apartMm), ...(tilt && { axis: axisOf({ way, tilt }) }) };
+}
+/**
+ * Whether a connector of a part that is printed with `down` below hangs over by more than `overhangDeg` from upright when it leans, and
+ * did not without. `side`: along a flat side of a square one.
+ */
+export function slantHangs(joint: PegJoint, down: (part: number) => Vec3, overhangDeg: number): boolean {
+  const c = joint.posts?.[0] ?? joint.pins?.[0] ?? joint.taper;
+  if (!joint.tilt || !c) return false;
+  const d = down(c.on), over = (axis: Vec3): number => {
+    const flat = along(d, axis, -dot(d, axis)), s = Math.hypot(...flat);
+    const square = joint.posts?.[0]?.side;
+    if (!square || s < 1e-6) return s;
+    const u = unit(along(square, axis, -dot(square, axis))), v = cross(axis, u), n = (q: Vec3): number => Math.abs(dot(q, d));
+    return Math.max(n(u), n(v));
+  }, most = Math.sin((overhangDeg * Math.PI) / 180);
+  return over(axisOf(c)) > most + 1e-6 && over(c.way) <= most + 1e-6;
+}
+function straightMade({ parts: [a, b], centre, pegs, posts, pins, taper, gapMm }: PegJoint, given: Pick<PegSizes, 'gapMm'>): JoinMade {
   const also = (list: readonly { at: Vec3; way: Vec3 }[]) => (list.length > 1 ? { also: list.slice(1).map((p) => placeFrom(centre, p.at, p.way)) } : {});
   const gap = gapMm ?? given.gapMm, post = posts?.[0], peg = pegs[0], pin = pins?.[0], second = pins?.[1];
   if (post) return { on: post.on, into: post.into, way: post.way, apartMm: post.apartMm, ask: { kind: 'peg', widthMm: post.widthMm, lengthMm: post.lengthMm, gapMm: gap, turnDeg: turnOf(post.side, post.way), at: placeFrom(centre, post.at, post.way), ...also(posts!) } };

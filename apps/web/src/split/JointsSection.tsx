@@ -114,6 +114,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
           {ready && !own && !j.built && !j.peg && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
           {j.smaller && made && <SmallerNote smaller={j.smaller} ask={made} />}
+          {ready && j.made?.props && <p className="hint" role="status" data-testid="joint-props">Leaning like this it needs support when it is printed.</p>}
         </>
       )}
       <details className="more-options">

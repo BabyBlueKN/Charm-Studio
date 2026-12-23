@@ -11,9 +11,9 @@ import { useShownTheme } from '../ui/theme';
 import {
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, enhanceModel, lightenModel, stopStep, lighterOf, uncut, startDivide, joinColours, leaveColour, splitColours, unitsOf, drawAround, loopAround, loopStarted, showMarks, smoothRough, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, selectedPart, selectPart, setBase, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
-  viewOfModel, WAYS, type ModelPart,
+  viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
-import { dragJoin, otherTool } from './joinView';
+import { dragJoin, otherTool, tiltJoin } from './joinView';
 import { LINE_MOST, dot, hollowOf, reach, sizeFromFile, type JoinKind } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
@@ -72,6 +72,7 @@ function View() {
           if (id || useModel.getState().now.parts.length > 1) selectPart(id);
         },
         onConnectorDrag: dragJoin,
+        onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
         onSpot: (id, from, way) => chooseAt(id, from, way),
         onDot: (i, act) => (act === 'remove' ? deleteDot(i) : chooseDot(i)),
@@ -106,9 +107,9 @@ function View() {
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
   const items = useMemo(() => {
-    const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), part = (key: string): ModelPart => now.parts.find((p) => p.key === key)!;
+    const mine = joined?.now === now ? joined : null, tints = partTints(now.parts), ways = waysApart(now, joined), parts = now.parts.map((p) => ({ ...p, way: ways.get(p.key)! })), part = (key: string): ModelPart => parts.find((p) => p.key === key)!;
     return [
-      ...now.parts.map((p) => ({ id: p.key, shape: mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
+      ...parts.map((p) => ({ id: p.key, shape: mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: tints.get(p.key)! })),
       // A peg stays halfway between its two parts.
       // The pegs of the joint being chosen by hand stand out.
       ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: jointKey(a, b) === pegPick ? splitterDefaults.choiceColour : splitterDefaults.pegs.colour, loose: true, clickable: true, connector: true })),
@@ -117,7 +118,7 @@ function View() {
       // A magnet goes with the part it is glued into. The pen mark on it shows which way round it is.
       ...(mine?.discs ?? []).map(({ id, shape, between, part: k, mark }) => ({ id, shape, way: part(k).way, visible: !hidden.includes(k), tint: mark ? magnetDefaults.mark.colour : jointKey(...between) === pegPick ? magnetDefaults.pickedColour : magnetDefaults.colour, loose: true, clickable: true, connector: !mark })),
       // The plug or the bars that a part got with its cut are its own faces of that cut.
-      ...(seeInside ? now.parts.filter((p) => p.clean?.connectors.length && p.shape.cut.indices.length) : []).map((p) => ({ id: `own ${p.key}`, shape: { positions: p.shape.cut.positions, indices: p.shape.cut.indices, normals: new Float32Array(p.shape.cut.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } }, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.pegs.colour, loose: true, connector: true })),
+      ...(seeInside ? parts.filter((p) => p.clean?.connectors.length && p.shape.cut.indices.length) : []).map((p) => ({ id: `own ${p.key}`, shape: { positions: p.shape.cut.positions, indices: p.shape.cut.indices, normals: new Float32Array(p.shape.cut.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } }, way: p.way, visible: !hidden.includes(p.key), tint: splitterDefaults.pegs.colour, loose: true, connector: true })),
     ];
   }, [now, hidden, joined, pegPick, seeInside]);
   useEffect(() => view.current?.setParts(items), [items]);

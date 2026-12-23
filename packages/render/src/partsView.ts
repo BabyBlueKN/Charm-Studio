@@ -42,6 +42,8 @@ export interface PartsViewEvents {
   onPlace(id: number): void;
   /** The chosen connector is dragged: how far from where it was taken hold of, in the model's own place. `done`: let go. */
   onConnectorDrag?(by: Vec3, done: boolean): void;
+  /** Its handle is dragged, to lean it: where the handle is held now, in the model's own place. */
+  onConnectorTilt?(to: Vec3, done: boolean): void;
   /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
@@ -344,15 +346,27 @@ export class PartsView {
   }
 
   /** What See inside shows now, for tests: the model's opacity, planned cut faces (places to be cut among them) and connectors drawn. */
-  seeing(): { on: boolean; model: number; cuts: number; connectors: number; depthTest: boolean; focus: { near: string[]; shapes: string[]; plug: Px | null } | null } {
+  seeing(): { on: boolean; model: number; cuts: number; connectors: number; depthTest: boolean; focus: { near: string[]; shapes: string[]; plug: Px | null; handle: Px | null } | null } {
     const focus = this.see.focusNow, plug = this.see.plugs[0] as THREE.Mesh | undefined, mid = new THREE.Vector3();
     if (plug) { plug.updateWorldMatrix(true, false); plug.geometry.computeBoundingBox(); plug.geometry.boundingBox!.getCenter(mid).applyMatrix4(plug.matrixWorld).project(this.camera); }
     const { cuts, connectors, meshes } = this.see.counts(), places = this.see.isOn ? this.placeList.filter((p) => p.chosen && !p.colour).length : 0;
-    return { on: this.see.isOn, model: this.see.level, cuts: cuts + places, connectors, depthTest: meshes.some((m) => ((m as THREE.Mesh).material as THREE.Material).depthTest), focus: focus && { near: [...focus.near], shapes: focus.shapes.map((s) => `${s.kind} ${s.parts.join('+')}`), plug: plug ? [((mid.x + 1) / 2) * this.host.clientWidth, ((1 - mid.y) / 2) * this.host.clientHeight] : null } };
+    return { on: this.see.isOn, model: this.see.level, cuts: cuts + places, connectors, depthTest: meshes.some((m) => ((m as THREE.Mesh).material as THREE.Material).depthTest), focus: focus && { near: [...focus.near], shapes: focus.shapes.map((s) => `${s.kind} ${s.parts.join('+')}`), plug: plug ? [((mid.x + 1) / 2) * this.host.clientWidth, ((1 - mid.y) / 2) * this.host.clientHeight] : null, handle: this.handleShown() } };
+  }
+  private handleShown(): Px | null {
+    const p = this.see.handleAt(this.camera, this.host.clientHeight)?.at.project(this.camera);
+    return p ? [((p.x + 1) / 2) * this.host.clientWidth, ((1 - p.y) / 2) * this.host.clientHeight] : null;
   }
 
   /** The connector being dragged over its cut: where the pointer took hold of it, on the plane it goes along. */
-  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px } | null = null;
+  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px; tilts?: true } | null = null;
+  /** The handle to lean the connector by, when the pointer is on it. */
+  private knobAt(at: Px, reach: number): { at: THREE.Vector3; moved: THREE.Vector3 } | null {
+    this.camera.updateMatrixWorld();
+    const h = this.see.handleAt(this.camera, this.host.clientHeight), base = this.see.focusNow?.handle?.base;
+    if (!h || !base) return null;
+    const p = h.at.clone().project(this.camera);
+    return Math.hypot(((p.x + 1) / 2) * this.host.clientWidth - at[0], ((1 - p.y) / 2) * this.host.clientHeight - at[1]) <= reach ? { at: h.at, moved: h.base.clone().sub(new THREE.Vector3(...base)) } : null;
+  }
   private rayAt(at: Px): THREE.Raycaster {
     this.camera.updateMatrixWorld();
     const ray = new THREE.Raycaster();
@@ -364,6 +378,13 @@ export class PartsView {
   private takeHold(e: PointerEvent): boolean {
     const grab = this.see.focusNow?.grab, plugs = this.see.plugs, at = this.place(e);
     if (!grab || !plugs.length || e.button !== 0 || this.down) return false;
+    const knob = this.knobAt(at, e.pointerType === 'touch' ? 24 : 13);
+    if (knob) {
+      this.grabbed = { pointer: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(this.camera.getWorldDirection(new THREE.Vector3()), knob.at), from: knob.moved, last: knob.at.clone().sub(knob.moved).toArray() as Vec3, wait: 0, at, tilts: true };
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      this.renderer.domElement.style.cursor = 'grabbing';
+      return true;
+    }
     const hit = this.overPlug(at), look = this.rayAt(at).ray;
     if (!hit) return false;
     // Seen along the cut, the pointer hardly moves over it: then it is moved as seen, and what goes along the cut counts.
@@ -379,7 +400,11 @@ export class PartsView {
     if (!h) return;
     const to = this.rayAt(at).ray.intersectPlane(h.plane, new THREE.Vector3());
     if (to) h.last = to.sub(h.from).toArray() as Vec3;
-    this.events.onConnectorDrag?.(h.last, done);
+    this.tellHeld(h, done);
+  }
+  private tellHeld(h: NonNullable<PartsView['grabbed']>, done: boolean): void {
+    if (h.tilts) this.events.onConnectorTilt?.(h.last, done);
+    else this.events.onConnectorDrag?.(h.last, done);
   }
   /** Lets the connector go. `drop`: where it was, as if it had not been moved further. */
   private letGo(drop: boolean, at?: Px): void {
@@ -387,7 +412,7 @@ export class PartsView {
     if (!h) return;
     cancelAnimationFrame(h.wait);
     if (!drop && at) this.moveHeld(at, true);
-    else if (!drop) this.events.onConnectorDrag?.(h.last, true);
+    else if (!drop) this.tellHeld(h, true);
     this.grabbed = null;
     this.renderer.domElement.style.cursor = '';
   }
@@ -1037,7 +1062,7 @@ export class PartsView {
       if (!held.wait) held.wait = requestAnimationFrame(() => { held.wait = 0; if (this.grabbed === held) this.moveHeld(held.at, false); });
       return;
     }
-    if (!this.down && !e.buttons && this.see.plugs.length && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.overPlug(this.place(e)) ? 'grab' : '';
+    if (!this.down && !e.buttons && this.see.plugs.length && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.knobAt(this.place(e), 13) || this.overPlug(this.place(e)) ? 'grab' : '';
     const drag = this.dragging;
     if (drag) {
       if (e.pointerId !== drag.pointer) return;

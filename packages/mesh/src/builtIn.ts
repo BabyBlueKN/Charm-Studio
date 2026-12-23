@@ -5,7 +5,7 @@
 import type { CrossSection, Manifold } from 'manifold-3d';
 import type { Local, Own } from './cut';
 import { withSolids, type Engine } from './engine';
-import { acrossOf, apartOf, faceOf, placeFrom, roundOf, sideOf, SKIN_MM, type Joint, type Place } from './jointFace';
+import { acrossOf, apartOf, axisOf, faceOf, placeFrom, roundOf, sideOf, SKIN_MM, unit, type Joint, type Place, type Tilt } from './jointFace';
 import type { PlugShape } from './loopPlug';
 import type { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
@@ -45,8 +45,8 @@ export interface TaperSizes extends Omit<PlugShape, 'gapMm'> {
 /** The face two parts meet in: a point on the face of the part with the taper, the way out of it, a way across, and its outlines seen so. */
 export interface TaperFace { at: Vec3; way: Vec3; side: Vec3; outline: [number, number][][] }
 /** A pin, by number of the part it is on and the part with its hole. `at`: on the face of its own part; `way`: out of that part. `lengthMm`: how far it goes into the other part. */
-export interface Pin { on: number; into: number; at: Vec3; way: Vec3; widthMm: number; lengthMm: number; /** The two faces lie this far apart, mm. */ apartMm: number }
-export interface Taper { on: number; into: number; /** Out of its part. */ way: Vec3; /** As it was made. */ shape: TaperShape; areaMm2: number; /** The two faces lie this far apart, mm. */ apartMm: number; face: TaperFace; /** Moved this far from its own place, as `outline` is seen. */ shift?: [number, number]; /** Its middle, from the middle of the joint (`acrossOf`). */ place?: [number, number] }
+export interface Pin { on: number; into: number; at: Vec3; way: Vec3; widthMm: number; lengthMm: number; /** The two faces lie this far apart, mm. */ apartMm: number; tilt?: Tilt }
+export interface Taper { on: number; into: number; /** Out of its part. */ way: Vec3; /** As it was made. */ shape: TaperShape; areaMm2: number; /** The two faces lie this far apart, mm. */ apartMm: number; face: TaperFace; /** Moved this far from its own place, as `outline` is seen. */ shift?: [number, number]; /** Its middle, from the middle of the joint (`acrossOf`). */ place?: [number, number]; tilt?: Tilt }
 /** What a connector is as solids: what is added to its part, and what is taken from the other. */
 export interface Solids { add: Manifold; hole: Manifold }
 
@@ -217,10 +217,44 @@ export function taperFace(line: readonly Vec3[], at: Vec3, normal: Vec3): TaperF
   return { at, way, side, outline: [turns < 0 ? seen.reverse() : seen] };
 }
 /** The face of a joint and the plug on it, as triangles, without making the parts: quick enough to follow a slider. Null when the plug would be too small. */
-export function taperShow(engine: Engine, face: TaperFace, shape: TaperShape, sizes: TaperSizes, apartMm: number, endGapMm: number, shift?: readonly [number, number]): { face: TriMesh; plug: TriMesh; hole: TriMesh } | null {
+/**
+ * Leans a solid that was made upright on a face at `at`: heights over the face go along its axis instead. What lies flat on the face stays
+ * so, wider by as much as the lean takes off, so that seen along the axis it keeps its shape: a gap is the same all round, and nothing is
+ * left open between the foot and the face. Upright it is as high as it is long; whatever has to reach a height over the face is made
+ * longer by `1 / cos` first.
+ */
+export function leaned(own: Own, solid: Manifold, at: Vec3, way: Vec3, tilt: Tilt | undefined): Manifold {
+  if (!tilt?.deg) return solid;
+  const a = axisOf({ way, tilt }), c = dot(a, way), f = unit(along(a, way, -c)), e = cross(way, f);
+  const m = [0, 1, 2].map((r) => [0, 1, 2].map((k) => a[r]! * way[k]! + (f[r]! * f[k]!) / c + e[r]! * e[k]!)), move = [0, 1, 2].map((r) => at[r]! - m[r]!.reduce((s, v, k) => s + v * at[k]!, 0));
+  return own(solid.transform([m[0]![0]!, m[1]![0]!, m[2]![0]!, 0, m[0]![1]!, m[1]![1]!, m[2]![1]!, 0, m[0]![2]!, m[1]![2]!, m[2]![2]!, 0, move[0]!, move[1]!, move[2]!, 1]));
+}
+export const cosOf = (tilt: Tilt | undefined): number => Math.cos(((tilt?.deg ?? 0) * Math.PI) / 180);
+/** An outline on the face as it is seen along the axis: narrower the way it leans. `leaned` makes it as wide as it was again. */
+function seenAlong(c: CrossSection, face: Pick<TaperFace, 'way' | 'side'>, tilt: Tilt | undefined, keep: Keep): CrossSection {
+  if (!tilt?.deg) return c;
+  const a = axisOf({ way: face.way, tilt }), f = unit(along(a, face.way, -dot(a, face.way))), turn = (Math.atan2(dot(f, cross(face.way, face.side)), dot(f, face.side)) * 180) / Math.PI;
+  return keep(keep(keep(c.rotate(-turn)).scale([cosOf(tilt), 1])).rotate(turn));
+}
+/** A plug with this foot and its hole, leaning by `tilt`, in place. `foot`, `room`: what has to be free for them, each with the wall, in its own part and in the other. */
+export function plugSolids(own: Own, foot: CrossSection, face: Pick<TaperFace, 'at' | 'way' | 'side'>, shape: TaperShape, apartMm: number, endGapMm: number, wallMm: number, tilt: Tilt | undefined, keep: Keep): Solids & { foot: Manifold; room: Manifold } {
+  const back = placeOf(face), plug = seenAlong(foot, face, tilt, keep), far = apartMm / cosOf(tilt), put = (m: Manifold): Manifold => leaned(own, own(m.transform(back)), face.at, face.way, tilt), { add, hole } = taperSolids(own, plug, shape, far, endGapMm, keep);
+  const wide = keep(plug.offset(shape.gapMm + wallMm - 0.05, 'Round')), deep = shape.heightMm + endGapMm + wallMm - 0.05;
+  return { add: put(add), hole: put(hole), foot: put(own(own(plug.extrude(0.95)).translate([0, 0, -1]))), room: put(own(own(wide.extrude(deep)).translate([0, 0, far + 0.05]))) };
+}
+/** The foot of a taper that was made, on its face. */
+export function footOf(engine: Engine, { face, shape, shift }: Pick<Taper, 'face' | 'shape' | 'shift'>, sizes: TaperSizes, keep: Keep): CrossSection | null {
+  const start = plugIn(keep(new engine.CrossSection(face.outline)), shape.coverShare, sizes, keep);
+  return start && shift ? keep(start.translate([...shift])) : start;
+}
+export function taperShow(engine: Engine, face: TaperFace, shape: TaperShape, sizes: TaperSizes, apartMm: number, endGapMm: number, shift?: readonly [number, number], tilt?: Tilt): { face: TriMesh; plug: TriMesh; hole: TriMesh } | null {
   return withSolids((own) => withSections((keep) => {
     const all = keep(new engine.CrossSection(face.outline)), start = plugIn(all, shape.coverShare, sizes, keep), back = placeOf(face), plug = start && shift ? keep(start.translate([...shift])) : start;
     if (!plug) return null;
+    if (tilt?.deg) {
+      const s = plugSolids(own, plug, face, shape, apartMm, endGapMm, sizes.wallMm, tilt, keep);
+      return { face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug: meshOf(s.add), hole: meshOf(own(s.hole.trimByPlane(face.way, dot(face.at, face.way) + apartMm))) };
+    }
     const { add, hole } = taperSolids(own, plug, shape, apartMm, endGapMm, keep);
     return { face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug: meshOf(own(add.transform(back))), hole: meshOf(own(own(hole.trimByPlane([0, 0, 1], apartMm)).transform(back))) };
   }));

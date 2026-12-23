@@ -163,7 +163,14 @@ export const splitterDefaults = {
        * square, so a quarter turn is all there is), how far apart two pins stand, and how far a connector lies from the middle of the cut, mm.
        * The gap goes by `gapRangeMm`. NOT TESTED in print.
        */
-      turnDeg: [-45, 45] as const, /** The test piece of one joint: its gap, and so much less and more. */ testStepsMm: [-0.1, -0.05, 0, 0.05, 0.1, 0.15] as const, betweenMm: [5, 80] as const, placeMm: [-40, 40] as const,
+      turnDeg: [-45, 45] as const,
+      /**
+       * A connector at a slant (owner, 2026-12-23: "to be able to angle them"): how far it leans out of the way square to the cut, at most, and
+       * which way round the face, from right by way of up. The sliders and the handle in the view stay at every `tiltSnapDeg` when they come
+       * within `near` of it. NOT TESTED in print.
+       */
+      tiltDeg: [0, 45] as const, towardDeg: [0, 360] as const, tiltSnapDeg: { every: 15, near: 1.5 },
+      /** The test piece of one joint: its gap, and so much less and more. */ testStepsMm: [-0.1, -0.05, 0, 0.05, 0.1, 0.15] as const, betweenMm: [5, 80] as const, placeMm: [-40, 40] as const,
       /** The ends of the four sliders of a taper, which typing cannot go past. NOT TESTED in print. */
       taper: { heightMm: [1.5, 15] as const, taperDeg: [0, 30] as const, coverShare: [0.1, 0.85] as const, gapMm: [0.05, 0.5] as const },
     },

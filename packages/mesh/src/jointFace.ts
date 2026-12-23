@@ -27,7 +27,7 @@ const SIDES = 64;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const corner = (p: Float32Array, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 
 interface Sample { at: Vec3; normal: Vec3; area: number }
@@ -324,6 +324,14 @@ export function acrossOf(way: Vec3): { right: Vec3; up: Vec3 } {
   let other = unit(cross(way, first));
   if (level ? other[1] < 0 : other[0] < -1e-6 || (Math.abs(other[0]) <= 1e-6 && other[1] < 0)) other = [-other[0], -other[1], -other[2]];
   return level ? { right: first, up: other } : { right: other, up: first };
+}
+/** A connector at a slant: `deg` out of the way square to the face, `toward` which side: 0 is right, 90 is up (`acrossOf`). */
+export interface Tilt { deg: number; toward: number }
+/** The way a connector goes that leaves the face along `way` with this tilt: the way its two parts go together. */
+export function axisOf({ way, tilt }: { way: Vec3; tilt?: Tilt | undefined }): Vec3 {
+  if (!tilt?.deg) return way;
+  const { right, up } = acrossOf(way), t = (tilt.deg * Math.PI) / 180, s = (tilt.toward * Math.PI) / 180;
+  return unit([0, 1, 2].map((k) => Math.cos(t) * way[k]! + Math.sin(t) * (Math.cos(s) * right[k]! + Math.sin(s) * up[k]!)) as Vec3);
 }
 /** How far a point lies from another one, to the right and up. */
 export const placeFrom = (middle: Vec3, p: Vec3, way: Vec3): [number, number] => { const { right, up } = acrossOf(way), d = along(p, middle, -1); return [dot(d, right), dot(d, up)]; };

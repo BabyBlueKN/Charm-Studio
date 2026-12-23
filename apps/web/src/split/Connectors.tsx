@@ -5,7 +5,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, Smaller } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
-import { hideJoin, joinStartOf, keepTune, round2, showJoin, withTune } from './joinView';
+import { hideJoin, joinStartOf, keepTune, round2, showJoin, snap, withTune } from './joinView';
 import { useModel } from './model';
 import { TAPER_RANGE, type JoinKind, type Tune } from './recipe';
 
@@ -101,6 +101,11 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }:
     key: k ? 'up' : 'right', label: k ? (level ? 'Front and back' : 'Up and down') : 'Left and right', about: k ? (level ? 'More than 0 is toward the back.' : 'More than 0 is higher.') : 'More than 0 is to the right, seen from the front.',
     value: at[k], unit: 'mm', step: 0.5, ends: ends(k), put: (v) => ({ at: k ? [round2(ask.at[0]), v] : [v, round2(ask.at[1])] }), back: Math.abs(ask.at[k]) < 0.05 ? null : { at: k ? [round2(ask.at[0]), 0] : [0, round2(ask.at[1])] },
   }));
+  // How it leans out of the cut; which way only once it does.
+  const tilt = view?.ask.tiltDeg ?? ask.tiltDeg ?? 0, slant: Row[] = [
+    { key: 'tiltDeg', label: 'Tilt', about: '0 is straight out of the cut.', value: tilt, unit: 'deg', step: 1, ends: D.hand.tiltDeg, put: (v) => ({ tiltDeg: snap(v) }), back: hand.tiltDeg === undefined ? null : { tiltDeg: undefined, towardDeg: undefined } },
+    ...(tilt ? [{ key: 'towardDeg', label: 'Tilt toward', about: level ? '0 is right, 90 is the back, 180 is left.' : '0 is right, 90 is up, 180 is left.', value: view?.ask.towardDeg ?? ask.towardDeg ?? 0, unit: 'deg' as const, step: 1, ends: D.hand.towardDeg, put: (v: number): Tune => ({ towardDeg: snap(v) }), back: hand.towardDeg === undefined ? null : { towardDeg: undefined } }] : []),
+  ];
   // Several pegs in one joint stay where they are.
   const several = ask.kind === 'peg' && !!ask.also;
   const row = (r: Row) => (
@@ -119,7 +124,8 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }:
           <button type="button" className="icon-btn" title="As many as it started with" aria-label="Set how many pins back to how it started" disabled={disabled || hand.count === undefined} data-testid={`${testId}-count-reset`} onClick={() => keep({ count: undefined })}><RotateCcw size={16} /></button>
         </div>
       )}
-      {rowsOf(ask, hand).map(row)}
+      {[...rowsOf(ask, hand), ...slant].map(row)}
+      {!!tilt && <p className="hint">The parts go together along the connector, not straight onto the cut.</p>}
       {!several && <><span className="field-label">Place</span><p className="hint">Drag it on the model, or use the sliders.</p>{place.map(row)}</>}
       {(view?.stopped || (!view && smaller?.at)) && <p className="hint" role="status" data-testid={`${testId}-edge`}>It stops here, so that a wall stays around it.</p>}
       {!several && <button type="button" className="btn" disabled={disabled || place.every((r) => !r.back)} data-testid={`${testId}-middle`} onClick={() => keep({ at: [0, 0] })}>Back to the middle</button>}
@@ -137,6 +143,7 @@ export function SmallerNote({ smaller, ask }: { smaller: Smaller; ask: JoinAsk }
     smaller.coverShare !== undefined && ask.kind === 'taper' && `A size of ${Math.round(100 * smaller.coverShare)} % does not fit here, so it is ${Math.round(100 * ask.shape.coverShare)} %.`,
     smaller.depthMm !== undefined && `It cannot go ${L.len(smaller.depthMm, 1)} deep, so it goes ${L.len(long, 1)}: the deepest that fits.`,
     smaller.betweenMm !== undefined && ask.kind === 'pin' && `${L.len(smaller.betweenMm, 1)} apart does not fit here, so they are ${L.len(ask.betweenMm, 1)} apart.`,
+    smaller.tiltDeg !== undefined && (ask.tiltDeg ? `It leans ${Math.round(ask.tiltDeg)}° here: with more, a wall would get too thin or the parts would not go together.` : 'It cannot lean this way here: a wall would get too thin, or the parts would not go together.'),
     smaller.turnDeg !== undefined && ask.kind === 'peg' && `It cannot turn to ${Math.round(smaller.turnDeg)}° here, so it is at ${Math.round(ask.turnDeg)}°.`,
   ].filter(Boolean);
   return lines.length ? <p className="hint" role="status" data-testid="peg-smaller">{lines.join(' ')}</p> : null;
