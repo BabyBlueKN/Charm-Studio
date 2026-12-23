@@ -2,8 +2,14 @@
  * See inside (CX-44): the model faded, so that what the plan does inside it shows. Planned cut faces are drawn over it in orange,
  * connectors (pegs) in cyan with their edges, both with depth testing off, after the model. Only draws: it never changes a part, and it
  * holds nothing on the graphics card while it is off.
+ *
+ * One joint by itself (`setFocus`, CX-57), as long as it is chosen: its parts faded, the others more, its connector in full colour in front
+ * of them, its hole as an outline and the cut face in light green.
  */
 import * as THREE from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { Vec3 } from '@charm-studio/core';
 
 /** How the see-through view looks. The model's opacity while it is on, and the colours and opacities of what is drawn over it. */
@@ -13,6 +19,11 @@ export const SEE_INSIDE = {
   connector: { colour: '#1ccfe6', opacity: 0.55, edge: { light: '#0b6b7a', dark: '#9cf2ff' } },
   /** Drawn after the model (its parts are 0) and after every other helper of the view, in this order, so that sorting stays the same. */
   order: { cut: 8, cutEdge: 9, connector: 10, connectorEdge: 11 },
+  /**
+   * The chosen joint. The connector and its hole are each drawn in a bright colour with a dark outline: whatever lies behind, an orange
+   * figure or a dark one, one of the two stands out from it by 3:1 or more (a test holds that). Drawn after all the rest.
+   */
+  focus: { others: 0.07, face: { colour: '#7ee08a', opacity: 0.4 }, plug: { colour: '#4be6ff', outline: '#04222a', px: 2 }, hole: { colour: '#ffd21f', outline: '#1d1600', px: 2, fill: 0.12 }, order: 12 },
   /** How long the model takes to fade, ms; none with `prefers-reduced-motion`. */
   fadeMs: 160,
 } as const;
@@ -30,6 +41,12 @@ export interface SeeItem {
  * nearest `point` (where the plan cuts; without it every place the plane goes through), or along a `loop` on its skin.
  */
 export interface PlannedCut { part: string; plane?: { normal: Vec3; offset: number; point?: Vec3 }; loop?: readonly Vec3[] }
+/**
+ * What is drawn of a chosen joint. `near`: its parts. `parts`: the shape goes with this part, or halfway between these. `grab`: the plug can
+ * be dragged over the plane through `at`, square to `way`.
+ */
+export interface FocusShape { kind: 'face' | 'plug' | 'hole'; parts: readonly string[]; positions: Float32Array; indices: Uint32Array }
+export interface Focus { near: readonly string[]; shapes: readonly FocusShape[]; grab?: { at: Vec3; way: Vec3 } }
 /** A cut face as worked out from a part's triangles: kept while the part and the cut stay the same, also while See inside is off. */
 type Face = ReturnType<typeof sectionOf>;
 
@@ -44,6 +61,8 @@ export class SeeInside {
   private theme: 'light' | 'dark' = 'light';
   private items: SeeItem[] = [];
   private planned: readonly PlannedCut[] = [];
+  private focus: Focus | null = null;
+  private focused: { shape: FocusShape; objects: THREE.Object3D[] }[] = [];
   private readonly connectors = new Map<string, Overlay & { of: THREE.BufferGeometry }>();
   private readonly cuts = new Map<string, Overlay>();
   /** Cut faces worked out, by `cutKey`: plain arrays, nothing on the graphics card. */
@@ -58,13 +77,53 @@ export class SeeInside {
   /** The model's opacity now. */
   get level(): number { return this.fade; }
   /** The opacity the model fades to. */
-  get target(): number { return this.on ? SEE_INSIDE.model : 1; }
+  get target(): number { return this.on || this.focus ? SEE_INSIDE.model : 1; }
+  get focusNow(): Focus | null { return this.focus; }
+  /** What can be dragged of the chosen joint. */
+  get plugs(): THREE.Object3D[] { return this.focus?.grab ? this.focused.filter((f) => f.shape.kind === 'plug').map((f) => f.objects[0]!) : []; }
+
+  /** Shows one joint through its parts, or none. The caller fades the model to `target`. */
+  setFocus(focus: Focus | null): void {
+    this.focus = focus;
+    const had = this.focused, list = focus?.shapes ?? [];
+    this.focused = list.map((shape) => had.find((f) => f.shape === shape) ?? { shape, objects: this.drawShape(shape) });
+    for (const f of had) if (!this.focused.includes(f)) this.freeObjects(f.objects);
+    this.overlay.visible = this.on || !!focus;
+    this.update(this.items);
+  }
+  private drawShape({ kind, positions, indices }: FocusShape): THREE.Object3D[] {
+    const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(positions, 3)), F = SEE_INSIDE.focus;
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    const lines = (colour: string, px: number, order: number, depthTest: boolean): LineSegments2 => {
+      const edges = new THREE.EdgesGeometry(geometry, 30), g = new LineSegmentsGeometry().setPositions(edges.getAttribute('position').array as Float32Array);
+      edges.dispose();
+      const l = new LineSegments2(g, new LineMaterial({ color: colour, linewidth: px, transparent: true, depthTest, depthWrite: false }));
+      l.renderOrder = order;
+      return l;
+    };
+    const mesh = (material: THREE.Material, order: number): THREE.Mesh => { const m = new THREE.Mesh(geometry, material); m.renderOrder = order; return m; };
+    let out: THREE.Object3D[];
+    if (kind === 'face') out = [mesh(overlayFill(F.face.colour, F.face.opacity), F.order)];
+    else if (kind === 'hole') out = [mesh(overlayFill(F.hole.colour, F.hole.fill), F.order + 1), lines(F.hole.outline, F.hole.px + 2.5, F.order + 5, true), lines(F.hole.colour, F.hole.px, F.order + 6, true)];
+    else {
+      geometry.computeVertexNormals();
+      // Solid, and in front of the model: the depth of all that was drawn before is forgotten first.
+      const fill = mesh(new THREE.MeshBasicMaterial({ color: F.plug.colour, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), F.order + 3), hull = mesh(outline(F.plug.outline, F.plug.px + 1), F.order + 2);
+      hull.onBeforeRender = (renderer) => renderer.clearDepth();
+      out = [fill, hull, lines(F.plug.outline, F.plug.px, F.order + 4, true)];
+    }
+    this.overlay.add(...out);
+    return out;
+  }
+  private freeObjects(list: readonly THREE.Object3D[]): void {
+    for (const o of list) { o.removeFromParent(); (o as THREE.Mesh).geometry.dispose(); ((o as THREE.Mesh).material as THREE.Material).dispose(); }
+  }
 
   setOn(on: boolean): void {
     this.on = on;
-    this.overlay.visible = on;
-    if (on) this.update(this.items);
-    else this.drop();
+    this.overlay.visible = on || !!this.focus;
+    if (!on) this.drop();
+    this.update(this.items);
   }
 
   setTheme(theme: 'light' | 'dark'): void {
@@ -88,8 +147,17 @@ export class SeeInside {
   update(items: Iterable<SeeItem>): void {
     this.items = [...items];
     this.applyFade();
-    if (!this.on) return;
     const byId = new Map(this.items.map((i) => [i.id, i]));
+    for (const { shape, objects } of this.focused) {
+      const with_ = shape.parts.map((k) => byId.get(k)).filter((i): i is SeeItem => !!i);
+      for (const o of objects) {
+        o.visible = with_.length === shape.parts.length && with_.every((i) => i.group.visible);
+        o.position.set(0, 0, 0);
+        for (const i of with_) o.position.addScaledVector(i.group.position, 1 / with_.length);
+        if (with_[0]) o.quaternion.copy(with_[0].group.quaternion);
+      }
+    }
+    if (!this.on) return;
     // Connectors: the part's own shape over it, and its edges. Kept while the shape stays the same.
     for (const [id, o] of this.connectors) {
       const item = byId.get(id);
@@ -159,6 +227,9 @@ export class SeeInside {
   dispose(): void {
     // Off and empty, so that nothing asked of it afterwards (the view's last calls as it goes) builds anything again.
     this.on = false;
+    this.focus = null;
+    for (const f of this.focused) this.freeObjects(f.objects);
+    this.focused = [];
     this.overlay.visible = false;
     this.planned = [];
     this.drop();
@@ -168,14 +239,17 @@ export class SeeInside {
   }
 
   private applyFade(): void {
-    const faded = this.fade < 1;
+    // Parts that have nothing to do with the chosen joint stay out of the way.
+    const faded = this.fade < 1, far = 1 - ((1 - this.fade) * (1 - SEE_INSIDE.focus.others)) / (1 - SEE_INSIDE.model);
     for (const item of this.items) for (const m of [item.skin.material, item.cut.material]) {
       if (m.transparent !== faded) {
         m.transparent = faded;
         m.depthWrite = !faded;
+        // Both sides in one go: a large figure drawn twice turns too slowly.
+        m.forceSinglePass = faded;
         m.needsUpdate = true;
       }
-      m.opacity = this.fade;
+      m.opacity = this.focus && !this.focus.near.includes(item.id) ? Math.max(0, far) : this.fade;
     }
   }
 
@@ -196,6 +270,22 @@ export class SeeInside {
 
 const cutKey = (c: PlannedCut, item: SeeItem): string => `${c.part}|${item.skin.geometry.uuid}|${c.plane ? `${c.plane.normal.join(',')}|${c.plane.offset}|${c.plane.point?.join(',') ?? ''}` : `loop|${c.loop?.flat().join(',') ?? ''}`}`;
 const overlayFill = (colour: string, opacity: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+/** The outline of a solid all round it: its far sides, pushed out by `px` as seen. */
+const outline = (colour: string, px: number): THREE.ShaderMaterial => new THREE.ShaderMaterial({
+  side: THREE.BackSide, transparent: true, uniforms: { colour: { value: new THREE.Color(colour) }, px: { value: px } },
+  vertexShader: `uniform float px;
+void main() {
+  vec4 eye = modelViewMatrix * vec4(position, 1.0);
+  float perPx = -eye.z / (projectionMatrix[1][1] * 400.0);
+  eye.xyz += normalize(normalMatrix * normal) * px * perPx;
+  gl_Position = projectionMatrix * eye;
+}`,
+  fragmentShader: `uniform vec3 colour;
+void main() {
+  gl_FragColor = vec4(colour, 1.0);
+  #include <colorspace_fragment>
+}`,
+});
 const overlayLine = (colour: string): THREE.LineBasicMaterial => new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: 1, depthTest: false, depthWrite: false });
 
 type MeshLike = THREE.BufferGeometry | { positions: ArrayLike<number>; indices: ArrayLike<number> | null };

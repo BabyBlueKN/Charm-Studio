@@ -22,6 +22,61 @@ function counting(): { freed: Set<THREE.BufferGeometry | THREE.Material>; stop()
   return { freed, stop() { THREE.BufferGeometry.prototype.dispose = g; THREE.Material.prototype.dispose = m; } };
 }
 
+describe('one joint seen through its parts (CX-57)', () => {
+  const plain = (g: THREE.BufferGeometry) => ({ positions: g.getAttribute('position').array as Float32Array, indices: Uint32Array.from(g.getIndex()!.array) }), F = SEE_INSIDE.focus;
+  const levelOf = (i: SeeItem): number => i.skin.material.opacity, group = (id: string, at: number): SeeItem => { const i = item(id, box(0, 10)); i.group.position.set(at, 0, 0); return i; };
+  it('fades its two parts, the others more, and draws the connector where its part is, a loose one halfway', () => {
+    const see = new SeeInside(), a = group('a', 0), b = group('b', 20), c = group('c', 40), solid = plain(box(2, 4));
+    see.update([a, b, c]);
+    expect(see.target).toBe(1);
+    see.setFocus({ near: ['a', 'b'], shapes: [{ kind: 'face', parts: ['a'], ...solid }, { kind: 'plug', parts: ['a', 'b'], ...solid }, { kind: 'hole', parts: ['b'], ...solid }], grab: { at: [0, 0, 0], way: [0, 0, 1] } });
+    expect(see.target).toBe(SEE_INSIDE.model);
+    see.setLevel(see.target);
+    expect([a, b, c].map(levelOf)).toEqual([SEE_INSIDE.model, SEE_INSIDE.model, expect.closeTo(F.others, 6)]);
+    expect(a.skin.material.forceSinglePass).toBe(true);
+    expect(see.overlay.visible).toBe(true);
+    expect(see.plugs).toHaveLength(1);
+    expect(see.plugs[0]!.position.x).toBe(10);
+    expect(see.counts().meshes.map((m) => m.position.x).sort((x, y) => x - y)).toEqual([0, 10, 10, 10, 20, 20, 20]);
+    // All after the model and its other helpers; the parts moved apart take it along.
+    for (const m of see.counts().meshes) expect(m.renderOrder).toBeGreaterThan(SEE_INSIDE.order.connectorEdge);
+    b.group.position.x = 60;
+    see.update([a, b, c]);
+    expect(see.plugs[0]!.position.x).toBe(30);
+    b.group.visible = false;
+    see.update([a, b, c]);
+    expect(see.plugs[0]!.visible).toBe(false);
+    see.dispose();
+  });
+  it('left, the model is as it was and everything drawn is freed; a shape that stays is not made again', () => {
+    const count = counting();
+    try {
+      const see = new SeeInside(), a = group('a', 0), face = { kind: 'face', parts: ['a'], ...plain(box(2, 4)) } as const, plug = { ...face, kind: 'plug' } as const;
+      see.update([a]);
+      see.setFocus({ near: ['a'], shapes: [face, plug] });
+      const first = see.counts().meshes[0]!;
+      see.setFocus({ near: ['a'], shapes: [face, { ...plug }] });
+      expect(see.counts().meshes).toContain(first);
+      const all = see.counts().meshes;
+      see.setFocus(null);
+      see.setLevel(see.target);
+      expect(see.target).toBe(1);
+      expect(a.skin.material).toMatchObject({ transparent: false, depthWrite: true, opacity: 1 });
+      expect(see.overlay.visible).toBe(false);
+      expect(see.counts().meshes).toEqual([]);
+      for (const m of all) expect(count.freed.has((m as THREE.Mesh).geometry)).toBe(true);
+      // With See inside on it stays faded.
+      see.setOn(true);
+      expect(see.target).toBe(SEE_INSIDE.model);
+      see.dispose();
+    } finally { count.stop(); }
+  });
+  it('stands out by 3:1 from whatever lies behind: its colour or its outline', () => {
+    const light = (hex: string): number => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }, ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    for (const { colour, outline } of [F.plug, F.hole]) for (let behind = 0; behind <= 1; behind += 0.01) expect(Math.max(ratio(light(colour), behind), ratio(light(outline), behind))).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('See inside (CX-44)', () => {
   it('draws a planned cut in orange and a peg in cyan, on top, after the model, with edges', () => {
     const see = new SeeInside(), body = item('body', box(0, 20)), peg = item('peg', new THREE.CylinderGeometry(2, 2, 6, 16), true);

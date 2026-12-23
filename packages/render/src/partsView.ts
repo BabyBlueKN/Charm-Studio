@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { SEE_INSIDE, SeeInside, type PlannedCut } from './seeInside';
+import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
 export interface PartShape {
@@ -40,6 +40,8 @@ export interface PartsViewEvents {
   onPart(id: string | null): void;
   /** A click on one of the places the plane goes through. */
   onPlace(id: number): void;
+  /** The chosen connector is dragged: how far from where it was taken hold of, in the model's own place. `done`: let go. */
+  onConnectorDrag?(by: Vec3, done: boolean): void;
   /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
@@ -311,6 +313,18 @@ export class PartsView {
     if (on === this.see.isOn) return;
     this.see.setOn(on);
     this.tintPlaces(on);
+    this.fadeOver();
+  }
+  /** One joint shown through its parts as long as it is chosen (CX-57); null: none. */
+  setFocus(focus: Focus | null): void {
+    if (focus === this.see.focusNow) return;
+    const was = this.see.target;
+    this.see.setFocus(focus);
+    if (!focus?.grab) this.letGo(true);
+    if (this.see.target !== was) this.fadeOver();
+    this.draw();
+  }
+  private fadeOver(): void {
     cancelAnimationFrame(this.fading);
     const from = this.see.level, to = this.see.target, time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SEE_INSIDE.fadeMs, start = performance.now();
     const step = (now: number): void => {
@@ -330,9 +344,52 @@ export class PartsView {
   }
 
   /** What See inside shows now, for tests: the model's opacity, planned cut faces (places to be cut among them) and connectors drawn. */
-  seeing(): { on: boolean; model: number; cuts: number; connectors: number; depthTest: boolean } {
+  seeing(): { on: boolean; model: number; cuts: number; connectors: number; depthTest: boolean; focus: { near: string[]; shapes: string[]; plug: Px | null } | null } {
+    const focus = this.see.focusNow, plug = this.see.plugs[0] as THREE.Mesh | undefined, mid = new THREE.Vector3();
+    if (plug) { plug.updateWorldMatrix(true, false); plug.geometry.computeBoundingBox(); plug.geometry.boundingBox!.getCenter(mid).applyMatrix4(plug.matrixWorld).project(this.camera); }
     const { cuts, connectors, meshes } = this.see.counts(), places = this.see.isOn ? this.placeList.filter((p) => p.chosen && !p.colour).length : 0;
-    return { on: this.see.isOn, model: this.see.level, cuts: cuts + places, connectors, depthTest: meshes.some((m) => ((m as THREE.Mesh).material as THREE.Material).depthTest) };
+    return { on: this.see.isOn, model: this.see.level, cuts: cuts + places, connectors, depthTest: meshes.some((m) => ((m as THREE.Mesh).material as THREE.Material).depthTest), focus: focus && { near: [...focus.near], shapes: focus.shapes.map((s) => `${s.kind} ${s.parts.join('+')}`), plug: plug ? [((mid.x + 1) / 2) * this.host.clientWidth, ((1 - mid.y) / 2) * this.host.clientHeight] : null } };
+  }
+
+  /** The connector being dragged over its cut: where the pointer took hold of it, on the plane it goes along. */
+  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px } | null = null;
+  private rayAt(at: Px): THREE.Raycaster {
+    this.camera.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((at[0] / this.host.clientWidth) * 2 - 1, 1 - (at[1] / this.host.clientHeight) * 2), this.camera);
+    return ray;
+  }
+  private overPlug(at: Px): THREE.Intersection | undefined { return this.rayAt(at).intersectObjects(this.see.plugs, false)[0]; }
+  /** Whether a press takes hold of the connector: then the view does not turn. */
+  private takeHold(e: PointerEvent): boolean {
+    const grab = this.see.focusNow?.grab, plugs = this.see.plugs, at = this.place(e);
+    if (!grab || !plugs.length || e.button !== 0 || this.down) return false;
+    const hit = this.overPlug(at), look = this.rayAt(at).ray;
+    if (!hit) return false;
+    // Seen along the cut, the pointer hardly moves over it: then it is moved as seen, and what goes along the cut counts.
+    const way = new THREE.Vector3(...grab.way), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(Math.abs(look.direction.dot(way)) < 0.25 ? look.direction.clone() : way, hit.point), from = look.intersectPlane(plane, new THREE.Vector3());
+    if (!from) return false;
+    this.grabbed = { pointer: e.pointerId, plane, from, last: [0, 0, 0], wait: 0, at };
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    this.renderer.domElement.style.cursor = 'grabbing';
+    return true;
+  }
+  private moveHeld(at: Px, done: boolean): void {
+    const h = this.grabbed;
+    if (!h) return;
+    const to = this.rayAt(at).ray.intersectPlane(h.plane, new THREE.Vector3());
+    if (to) h.last = to.sub(h.from).toArray() as Vec3;
+    this.events.onConnectorDrag?.(h.last, done);
+  }
+  /** Lets the connector go. `drop`: where it was, as if it had not been moved further. */
+  private letGo(drop: boolean, at?: Px): void {
+    const h = this.grabbed;
+    if (!h) return;
+    cancelAnimationFrame(h.wait);
+    if (!drop && at) this.moveHeld(at, true);
+    else if (!drop) this.events.onConnectorDrag?.(h.last, true);
+    this.grabbed = null;
+    this.renderer.domElement.style.cursor = '';
   }
 
   /** While on, a drag draws a straight line instead of turning the view. */
@@ -869,6 +926,8 @@ export class PartsView {
   /** A press on a dot while putting dots: it is dragged (or chosen, if it is not moved), and the view does not turn. */
   private readonly onDotDown = (e: PointerEvent): void => {
     if (e.target !== this.renderer.domElement) return;
+    if (this.grabbed) return e.stopImmediatePropagation();
+    if (this.takeHold(e)) return e.stopImmediatePropagation();
     // One finger drags the dot; another one does nothing until it is let go.
     if (this.dragging && e.pointerId !== this.dragging.pointer) return e.stopImmediatePropagation();
     // A finger that lands on a dot while another turns or zooms the view belongs to that.
@@ -890,7 +949,7 @@ export class PartsView {
   };
   /** Only no menu of the browser: it is asked for when the button is let go on Windows, but when it is pressed on macOS and Linux, so nothing is done with it. */
   private readonly onMenu = (e: MouseEvent): void => { if (this.dotting) e.preventDefault(); };
-  private readonly onLost = (e: PointerEvent): void => { if (e.pointerId === this.dragging?.pointer) this.endDrag(); };
+  private readonly onLost = (e: PointerEvent): void => { if (e.pointerId === this.grabbed?.pointer) this.letGo(false); if (e.pointerId === this.dragging?.pointer) this.endDrag(); };
   /** Tells where a dragged dot goes: the part under the pointer, as a ray. Off the part, it stays where it was. */
   private dragTo(index: number, at: Px | null, done: boolean): void {
     const hit = at && this.pick(at[0], at[1]);
@@ -970,6 +1029,15 @@ export class PartsView {
     this.line = { from: at, svg };
   };
   private readonly onMove = (e: PointerEvent): void => {
+    const held = this.grabbed;
+    if (held) {
+      if (e.pointerId !== held.pointer) return;
+      if (!(e.buttons & 1)) return this.letGo(false);
+      held.at = this.place(e);
+      if (!held.wait) held.wait = requestAnimationFrame(() => { held.wait = 0; if (this.grabbed === held) this.moveHeld(held.at, false); });
+      return;
+    }
+    if (!this.down && !e.buttons && this.see.plugs.length && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.overPlug(this.place(e)) ? 'grab' : '';
     const drag = this.dragging;
     if (drag) {
       if (e.pointerId !== drag.pointer) return;
@@ -1000,6 +1068,7 @@ export class PartsView {
     for (const [k, v] of [['x1', this.line.from[0]], ['y1', this.line.from[1]], ['x2', x], ['y2', y]] as const) l.setAttribute(k, String(v));
   };
   private readonly onUp = (e: PointerEvent): void => {
+    if (this.grabbed) return void (e.pointerId === this.grabbed.pointer && this.letGo(false, this.place(e)));
     const drag = this.dragging;
     if (drag && e.pointerId === drag.pointer) {
       this.endDrag(this.place(e));
@@ -1051,6 +1120,7 @@ export class PartsView {
     else this.events.onPart(hit ? hit.part : null);
   };
   private readonly onCancel = (e: PointerEvent): void => {
+    if (e.pointerId === this.grabbed?.pointer) return this.letGo(false);
     if (this.dragging && e.pointerId !== this.dragging.pointer) return;
     this.endDrag();
     this.down = this.pressed = null;
