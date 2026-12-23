@@ -14,7 +14,7 @@ import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, kernel, staysHere, toast, useApp } from './app';
 import { designChecks, isPictureFile, pictureRegions, textRegions } from './artworkSources';
-import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, pushPieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
+import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, pushPieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, mirrorPieces, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
 import { didNotWork } from './wording';
@@ -147,6 +147,13 @@ export function rotatePieces(stampId: NodeId, ids: readonly string[], deg: numbe
   ids = free(stampId, ids);
   if (!ids.length || deg === 0) return false;
   return edit(stampId, `Rotate ${count(ids, 'piece')}`, (d) => void placePieces(d, ids, { rotateDeg: deg }));
+}
+
+/** Flip the pieces over about their own middle. */
+export function flipPieces(stampId: NodeId, ids: readonly string[], axis: 'horizontal' | 'vertical'): boolean {
+  ids = free(stampId, ids);
+  if (!ids.length) return false;
+  return edit(stampId, `Mirror ${count(ids, 'piece')}`, (d) => void mirrorPieces(d, ids, axis));
 }
 
 export function removePieces(stampId: NodeId, ids: readonly string[]): boolean {

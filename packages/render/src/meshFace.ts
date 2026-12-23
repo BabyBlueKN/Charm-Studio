@@ -42,6 +42,14 @@ export function vertexFaces(m: FaceMeshSource): Uint32Array | null {
   return out;
 }
 
+/** Vertex numbers of the triangles of the face that owns `vertex`. By owner, not by range: the picking tree reorders the triangles. */
+export function faceIndices(m: FaceMeshSource, vertex: number): number[] {
+  const of = vertexFaces(m), out: number[] = [];
+  if (!of) return out;
+  for (let i = 0; i < m.indices.length; i += 3) if (of[m.indices[i]!] === of[vertex]) out.push(m.indices[i]!, m.indices[i + 1]!, m.indices[i + 2]!);
+  return out;
+}
+
 /** Normals of one flat face agree to this. */
 const FLAT = 1e-4;
 
