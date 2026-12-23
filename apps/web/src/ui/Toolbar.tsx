@@ -7,7 +7,8 @@ import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
-import { openPage } from '../state/pages';
+import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
+import { openPage, usePage } from '../state/pages';
 import { dotSteps, hollowed, modelInView, redoModel, saveParts, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
@@ -67,10 +68,10 @@ function SimpleToolbar() {
   const undoLabel = useApp((s) => s.undoLabel);
   const redoLabel = useApp((s) => s.redoLabel);
   const empty = useApp((s) => s.project.rootIds.length === 0);
-  const welcome = useWelcome();
+  const welcome = useWelcome(), drawing = usePage() === 'draw';
   const shows = useAppTab() === 'cookie', splitter = useAppTab() === 'splitter';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome} ${shows} ${model} ${several} ${changed}`);
+  const [ref, step] = useFit<HTMLElement>(4, `${empty} ${welcome} ${drawing} ${shows} ${model} ${several} ${changed}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -96,16 +97,16 @@ function SimpleToolbar() {
         {model ? <>
           <Btn title={tip(back ? (dots ? 'Undo the last change to the dots' : 'Undo the last cut') : 'Nothing to undo', 'undo')} onClick={undoModel} disabled={!back || !idle} testId="undo"><Undo2 /></Btn>
           <Btn title={tip(forth ? (dots ? 'Redo the change to the dots' : 'Make the cut again') : 'Nothing to redo', 'redo')} onClick={redoModel} disabled={!forth || !idle} testId="redo"><Redo2 /></Btn>
-        </> : <>
+        </> : drawing ? <DrawingSteps /> : <>
           <Btn title={tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
           <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
         </>}
       </div>
       <div className="tb-spacer" />
       {/* Switching views changes nothing where no design is shown. */}
-      {!welcome && shows && <ViewSwitch />}
+      {!welcome && !drawing && shows && <ViewSwitch />}
       <div className="tb-spacer" />
-      {!splitter && <MenuButton className={`btn tb-main${empty && !welcome ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> Create</>} entries={createEntries} />}
+      {!splitter && <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> Create</>} entries={createEntries} />}
       {model && changed && (
         <button type="button" className="btn btn-primary tb-main" title={several ? 'One STL file for each part, in a ZIP' : 'One STL file'} data-testid="save-parts" disabled={!idle} onClick={() => void saveParts()}>
           <Download aria-hidden /> {several ? 'Save the parts' : 'Save the model'}
@@ -122,10 +123,22 @@ function SimpleToolbar() {
   );
 }
 
+/** Undo and Redo of the drawing page. */
+function DrawingSteps() {
+  const { tip } = useKeyLabels();
+  const { back, forth } = useDrawingSteps();
+  return (
+    <>
+      <Btn title={tip(back ? 'Undo the last step of the drawing' : 'Nothing to undo', 'undo')} onClick={undoDrawing} disabled={!back} testId="undo"><Undo2 /></Btn>
+      <Btn title={tip(forth ? 'Do it again' : 'Nothing to redo', 'redo')} onClick={redoDrawing} disabled={!forth} testId="redo"><Redo2 /></Btn>
+    </>
+  );
+}
+
 /** The bar of the 3D Editor; its modelling tools are down the left side. */
 function FullToolbar() {
   const { tip } = useKeyLabels();
-  const editor = useAppTab() === 'editor';
+  const editor = useAppTab() === 'editor', drawing = usePage() === 'draw';
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);
@@ -137,7 +150,7 @@ function FullToolbar() {
   const rightOpen = useWorkspace((s) => s.rightOpen);
   const theme = useWorkspace((s) => s.theme);
   const dark = resolveTheme(theme, useSystemDark()) === 'dark';
-  const [ref, step] = useFit<HTMLElement>(3, `${editor}`);
+  const [ref, step] = useFit<HTMLElement>(4, `${editor}`);
 
   return (
     <header className={`toolbar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -150,8 +163,10 @@ function FullToolbar() {
         {input}
       </div>
       <div className="tb-group">
-        <Btn title={tip(`Undo ${undoLabel ?? ''}`, 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
-        <Btn title={tip(`Redo ${redoLabel ?? ''}`, 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
+        {drawing ? <DrawingSteps /> : <>
+          <Btn title={tip(`Undo ${undoLabel ?? ''}`, 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
+          <Btn title={tip(`Redo ${redoLabel ?? ''}`, 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
+        </>}
       </div>
       <div className="tb-spacer" />
       {editor && <ViewSwitch />}

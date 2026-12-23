@@ -1,90 +1,147 @@
 /**
- * Create or edit sketch-based objects: an extruded or revolved sketch, a loft through several
- * sections, or a sweep of a profile along a path. Nothing is added until the sketch closes.
+ * The way in to every drawing. A shape is drawn in the whole window (`DrawPage`); a loft through several
+ * sections and a sweep of a profile along a path have a window of their own, here.
  */
-import { useState } from 'react';
-import { PencilRuler, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { PencilRuler, Redo2, Undo2, X } from 'lucide-react';
 import { featureDefaults } from '@charm-studio/defaults';
-import { commands, workplaneTransform, type LoftSection, type SketchOperation } from '@charm-studio/document';
+import { commands, workplaneTransform, type LoftSection } from '@charm-studio/document';
 import { addRectangle, emptySketch, sketchProfile, solveSketch, type SketchData } from '@charm-studio/sketch';
 import { docStore, toast, useApp } from '../state/app';
 import { NumberField } from '../ui/NumberField';
 import { SketchCanvas } from './SketchCanvas';
 import { dialogFocus } from '../ui/dialogFocus';
 import { useLengths } from '../state/units';
+import { slotFor } from '../state/drawings';
+import { usePage } from '../state/pages';
+import { keyOverrides, useKeyLabels } from '../state/keyBindings';
+import { resolveKey } from '../state/shortcutRegistry';
+import { canUndo, hold, record, redo, sameData, startHistory, undo, type Pending } from './drawingHistory';
+import { closedProblem, ownUndo } from './ready';
+import { CLASH } from './words';
+import { DrawPage } from './DrawPage';
 
 const square = (w: number) => addRectangle(emptySketch(), -w / 2, -w / 2, w / 2, w / 2);
 
-/** Why a sketch cannot be made solid, or null. */
-function closedProblem(s: SketchData, what: string, single = false): string | null {
-  const r = solveSketch(s);
-  if (r.status !== 'ok') return `${what}: ${r.message}`;
-  const p = sketchProfile(r.sketch);
-  if (!p.regions.length) return `${what} has no closed shape yet.${p.issues.length ? ' ' + p.issues[0] : ''}`;
-  if (single && (p.regions.length !== 1 || p.regions[0]!.holes.length)) return `${what} must be one closed shape without holes.`;
-  return null;
-}
-
 function pathProblem(s: SketchData): string | null {
   const r = solveSketch(s);
-  if (r.status !== 'ok') return `Path: ${r.message}`;
+  if (r.status !== 'ok') return `The path: ${r.status === 'conflict' ? CLASH : r.message}`;
   const p = sketchProfile(r.sketch);
   const ok = (p.chains.length === 1 && !p.regions.length) || (p.regions.length === 1 && !p.chains.length && !p.regions[0]!.holes.length);
   return ok ? null : 'The path must be one connected line (open or closed).';
 }
 
-export function SketchDialog() {
-  const state = useApp((s) => s.sketchDialog);
-  if (!state) return null;
-  return <SketchDialogBody key={`${state.kind}:${state.id ?? 'new'}`} />;
+/** All that is drawn and set in the window, whatever it makes: one undo for everything. */
+interface Work {
+  sections: LoftSection[];
+  ruled: boolean;
+  profile: SketchData;
+  path: SketchData;
 }
 
-function SketchDialogBody() {
+const TITLES = { loft: 'Blend shapes', sweep: 'Follow a path' } as const;
+export function SketchDialog() {
+  const state = useApp((s) => s.sketchDialog), page = usePage();
+  if (!state) return null;
+  if (state.kind === 'sketch') return page === 'draw' ? <DrawPage /> : null;
+  return <SketchDialogBody key={`${state.kind}:${state.id ?? 'new'}`} state={{ ...state, kind: state.kind }} />;
+}
+
+function SketchDialogBody({ state }: { state: { kind: 'loft' | 'sweep'; id: string | null } }) {
   const L = useLengths();
-  const state = useApp((s) => s.sketchDialog)!;
   const node = state.id ? docStore.project.nodes[state.id] : undefined;
+  const { tip } = useKeyLabels();
   const close = () => useApp.setState({ sketchDialog: null });
+  const [asking, setAsking] = useState(false);
+  const box = useRef<HTMLDivElement | null>(null);
+  /** The place of Wide and High. */
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A point drag still being solved: saving now would keep the position before it.
   const [moving, setMoving] = useState(false);
 
-  // Sketch object
-  const [sketch, setSketch] = useState<SketchData>(node?.kind === 'sketch' ? node.sketch : emptySketch());
-  const [op, setOp] = useState<SketchOperation>(node?.kind === 'sketch' ? node.operation : { kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false });
-  // Loft
-  const [sections, setSections] = useState<LoftSection[]>(
-    node?.kind === 'loft' ? node.sections : [{ zMm: 0, sketch: square(30) }, { zMm: featureDefaults.loftHeightMm, sketch: square(15) }],
-  );
-  const [ruled, setRuled] = useState(node?.kind === 'loft' ? node.ruled : false);
-  const [active, setActive] = useState(0);
-  // Sweep
-  const [profile, setProfile] = useState<SketchData>(node?.kind === 'sweep' ? node.profile : emptySketch());
-  const [path, setPath] = useState<SketchData>(node?.kind === 'sweep' ? node.path : emptySketch());
-  const [sweepTab, setSweepTab] = useState<'profile' | 'path'>('profile');
+  const [first] = useState<Work>(() => ({
+    sections: node?.kind === 'loft' ? node.sections : [{ zMm: 0, sketch: square(30) }, { zMm: featureDefaults.loftHeightMm, sketch: square(15) }],
+    ruled: node?.kind === 'loft' ? node.ruled : false,
+    profile: node?.kind === 'sweep' ? node.profile : emptySketch(),
+    path: node?.kind === 'sweep' ? node.path : emptySketch(),
+  }));
+  const [history, setHistory] = useState(() => startHistory(first));
+  const work = history.now.data;
+  const { sections, ruled, profile, path } = work;
+  /** Which outline is shown: the section of Blend shapes; 0 the profile and 1 the path of Follow a path. */
+  const [place, setPlace] = useState(0);
+  const active = Math.min(place, sections.length - 1);
+  const sweepTab = place === 1 ? 'path' : 'profile';
 
-  const title = `${state.id ? 'Edit' : 'New'} ${state.kind === 'sketch' ? 'sketch' : state.kind}`;
+  const edit = (patch: Partial<Work>, pending?: Pending) => {
+    setHistory((h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, place));
+    setError(null);
+  };
+  const show = (to: number) => {
+    setHistory((h) => hold(h, { tool: '', at: [] }));
+    setPlace(to);
+  };
+  const step = (go: typeof undo) => {
+    if (moving) return;
+    const r = go(history);
+    setHistory(r.history);
+    if (r.place !== null) setPlace(r.place);
+    setError(null);
+  };
+  /** Something would be lost by closing: a line at least, and not what was there when it opened. */
+  const drawn = state.id || state.kind === 'loft' || profile.entities.length + path.entities.length > 0;
+  const unsaved = !!drawn && !sameData(work, first);
+  const leave = () => (unsaved ? setAsking(true) : close());
+  const keep = () => {
+    setAsking(false);
+    box.current?.focus({ preventScroll: true });
+  };
+
+  const windowRef = useCallback((el: HTMLDivElement | null) => {
+    box.current = el;
+    dialogFocus(el);
+  }, []);
+
+  // Undo and redo act on the drawing, also when nothing in the window has the focus (a button that was
+  // pressed can be gone or off). No other key then reaches the design behind the window.
+  const keys = useRef((_: KeyboardEvent) => {});
+  keys.current = (e) => {
+    const outside = !(e.target instanceof Node && box.current?.contains(e.target));
+    if (outside && e.target !== document.body) return;
+    const id = resolveKey(keyOverrides(), e, ['app'])?.id;
+    if ((id === 'undo' || id === 'redo') && !ownUndo(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!asking) step(id === 'undo' ? undo : redo);
+    } else if (outside && e.key !== 'Tab') {
+      e.stopPropagation();
+      if (e.key === 'Escape') escape();
+    }
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', on, true);
+    return () => window.removeEventListener('keydown', on, true);
+  }, []);
+  /** Escape lets go of one thing at a time and never closes a window with something to lose. */
+  const escape = () => (asking ? keep() : history.now.pending.at.length ? setHistory((h) => hold(h, { tool: '', at: [] })) : !unsaved && close());
+
+  const title = state.id ? 'Change the drawing' : TITLES[state.kind];
+  const canvas = { pending: history.now.pending, onPending: (p: Pending) => setHistory((h) => hold(h, p)), onBusy: setMoving, panel };
 
   const save = () => {
     const transform = node?.transform ?? workplaneTransform(docStore.project.settings.workplane);
     try {
-      if (state.kind === 'sketch') {
-        const p = closedProblem(sketch, 'The sketch');
-        if (p) return setError(p);
-        if (op.kind === 'revolve') {
-          const ext = sketchProfile(sketch).regions.flatMap((r) => r.outer.polygon.map((q) => q[0]));
-          if (Math.min(...ext) < -1e-6) return setError('A revolved sketch must stay on the right of the axis (x ≥ 0).');
-        }
-        if (state.id) commands.updateSketchNode(docStore, state.id, { sketch, operation: op });
-        else useApp.setState({ selection: [commands.addSketchNode(docStore, { sketch, operation: op, transform })] });
-      } else if (state.kind === 'loft') {
+      if (state.kind === 'loft') {
         for (const [i, s] of sections.entries()) {
-          const p = closedProblem(s.sketch, `Section ${i + 1}`, true);
+          const p = closedProblem(s.sketch, `Outline ${i + 1}`, true);
           if (p) return setError(p);
         }
         if (state.id) commands.updateLoft(docStore, state.id, { sections, ruled });
         else useApp.setState({ selection: [commands.addLoft(docStore, { sections, ruled, transform })] });
       } else {
-        const p = closedProblem(profile, 'The profile', false) ?? pathProblem(path);
+        const p = closedProblem(profile, 'The outline', false) ?? pathProblem(path);
         if (p) return setError(p);
         if (state.id) commands.updateSweep(docStore, state.id, { profile, path });
         else useApp.setState({ selection: [commands.addSweep(docStore, { profile, path, transform })] });
@@ -95,81 +152,57 @@ function SketchDialogBody() {
     }
   };
 
-  const tryOp = (patch: Partial<SketchOperation>) => setOp((o) => ({ ...o, ...patch }) as SketchOperation);
-
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
+    <div className="modal-backdrop">
+      <div ref={windowRef} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') escape(); }}>
         <div className="modal-head">
           <h2><PencilRuler size={18} /> {title}</h2>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
+          <span className="sketch-steps">
+            <button type="button" className="btn" title={tip('Undo the last step of the drawing', 'undo')} disabled={moving || !canUndo(history)} data-testid="sketch-undo" onClick={() => step(undo)}><Undo2 size={16} /> Undo</button>
+            <button type="button" className="btn" title={tip('Do it again', 'redo')} disabled={moving || !history.future.length} data-testid="sketch-redo" onClick={() => step(redo)}><Redo2 size={16} /> Redo</button>
+          </span>
+          <button type="button" className="icon-btn" aria-label="Close" title="Close" data-testid="sketch-close" onClick={leave}><X size={18} /></button>
         </div>
         <div className="sketch-layout">
           <div>
-            {state.kind === 'sketch' && <SketchCanvas value={sketch} onBusy={setMoving} onChange={(s) => { setSketch(s); setError(null); }} axis={op.kind === 'revolve' ? 'revolve' : null} />}
             {state.kind === 'loft' && (
               <>
-                <div className="tab-row" role="tablist" aria-label="Sections">
+                <div className="tab-row" role="tablist" aria-label="Outlines">
                   {sections.map((s, i) => (
-                    <button key={i} type="button" role="tab" aria-selected={i === active} className={`btn ${i === active ? 'on' : ''}`} onClick={() => setActive(i)} data-testid={`loft-tab-${i}`}>
-                      Section {i + 1} · Z {L.len(s.zMm)}
+                    <button key={i} type="button" role="tab" aria-selected={i === active} className={`btn ${i === active ? 'on' : ''}`} onClick={() => show(i)} data-testid={`loft-tab-${i}`}>
+                      Outline {i + 1} · {L.len(s.zMm)} up
                     </button>
                   ))}
                 </div>
-                <SketchCanvas key={active} onBusy={setMoving} value={sections[active]!.sketch} onChange={(sk) => { setSections((l) => l.map((s, i) => (i === active ? { ...s, sketch: sk } : s))); setError(null); }} />
+                <SketchCanvas key={active} {...canvas} value={sections[active]!.sketch} onChange={(sk, p) => edit({ sections: sections.map((s, i) => (i === active ? { ...s, sketch: sk } : s)) }, p)} />
               </>
             )}
             {state.kind === 'sweep' && (
               <>
-                <div className="tab-row" role="tablist" aria-label="Sweep parts">
-                  <button type="button" role="tab" aria-selected={sweepTab === 'profile'} className={`btn ${sweepTab === 'profile' ? 'on' : ''}`} onClick={() => setSweepTab('profile')} data-testid="sweep-tab-profile">Profile</button>
-                  <button type="button" role="tab" aria-selected={sweepTab === 'path'} className={`btn ${sweepTab === 'path' ? 'on' : ''}`} onClick={() => setSweepTab('path')} data-testid="sweep-tab-path">Path</button>
+                <div className="tab-row" role="tablist" aria-label="What to draw">
+                  <button type="button" role="tab" aria-selected={sweepTab === 'profile'} className={`btn ${sweepTab === 'profile' ? 'on' : ''}`} onClick={() => show(0)} data-testid="sweep-tab-profile">Outline</button>
+                  <button type="button" role="tab" aria-selected={sweepTab === 'path'} className={`btn ${sweepTab === 'path' ? 'on' : ''}`} onClick={() => show(1)} data-testid="sweep-tab-path">Path</button>
                 </div>
                 {sweepTab === 'profile' ? (
-                  <SketchCanvas key="profile" onBusy={setMoving} value={profile} onChange={(s) => { setProfile(s); setError(null); }} />
+                  <SketchCanvas key="profile" {...canvas} value={profile} onChange={(s, p) => edit({ profile: s }, p)} />
                 ) : (
-                  <SketchCanvas key="path" onBusy={setMoving} value={path} onChange={(s) => { setPath(s); setError(null); }} axis="path" />
+                  <SketchCanvas key="path" {...canvas} value={path} onChange={(s, p) => edit({ path: s }, p)} axis="path" />
                 )}
               </>
             )}
           </div>
           <div className="sketch-side">
-            {state.kind === 'sketch' && (
-              <fieldset className="section">
-                <legend>Make solid</legend>
-                <div className="segmented" role="radiogroup" aria-label="Operation">
-                  <button type="button" role="radio" aria-checked={op.kind === 'extrude'} className={op.kind === 'extrude' ? 'on' : ''} data-testid="op-extrude" onClick={() => setOp({ kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false })}>Extrude</button>
-                  <button type="button" role="radio" aria-checked={op.kind === 'revolve'} className={op.kind === 'revolve' ? 'on' : ''} data-testid="op-revolve" onClick={() => setOp({ kind: 'revolve', angleDeg: featureDefaults.revolveAngleDeg })}>Revolve</button>
-                </div>
-                {op.kind === 'extrude' ? (
-                  <>
-                    <NumberField label="Depth" value={op.depthMm} min={0.001} max={10000} testId="op-depth" onCommit={(v) => tryOp({ depthMm: v })} />
-                    <NumberField label="Draft" value={op.draftDeg} unit="deg" min={-44.9} max={44.9} step={0.5} testId="op-draft" onCommit={(v) => tryOp({ draftDeg: v })} />
-                    <label className="check">
-                      <input type="checkbox" checked={op.symmetric} onChange={(e) => tryOp({ symmetric: e.target.checked })} data-testid="op-symmetric" />
-                      Both directions (symmetric)
-                    </label>
-                    <p className="hint">Positive draft narrows the solid away from the sketch plane, like a mould draft.</p>
-                  </>
-                ) : (
-                  <>
-                    <NumberField label="Angle" value={op.angleDeg} unit="deg" min={0.1} max={360} testId="op-angle" onCommit={(v) => tryOp({ angleDeg: v })} />
-                    <p className="hint">Draw the half profile to the right of the dashed axis: x is the radius, y is the height. It turns about the object’s vertical axis.</p>
-                  </>
-                )}
-              </fieldset>
-            )}
             {state.kind === 'loft' && (
               <fieldset className="section">
-                <legend>Section {active + 1}</legend>
+                <legend>Outline {active + 1}</legend>
                 <NumberField
-                  label="Height (Z)"
+                  label="How high up"
                   value={sections[active]!.zMm}
                   testId="loft-z"
                   onCommit={(v) => {
                     const prev = sections[active - 1]?.zMm ?? -Infinity, next = sections[active + 1]?.zMm ?? Infinity;
-                    if (!(v > prev && v < next)) return 'Each section must be higher than the one before and lower than the next';
-                    setSections((l) => l.map((s, i) => (i === active ? { ...s, zMm: v } : s)));
+                    if (!(v > prev && v < next)) return 'Each outline must be higher than the one before and lower than the next';
+                    edit({ sections: sections.map((s, i) => (i === active ? { ...s, zMm: v } : s)) });
                   }}
                 />
                 <div className="button-row">
@@ -180,45 +213,61 @@ function SketchDialogBody() {
                     data-testid="loft-add"
                     onClick={() => {
                       const last = sections[sections.length - 1]!;
-                      setSections([...sections, { zMm: last.zMm + featureDefaults.loftHeightMm, sketch: structuredClone(last.sketch) }]);
-                      setActive(sections.length);
+                      edit({ sections: [...sections, { zMm: last.zMm + featureDefaults.loftHeightMm, sketch: structuredClone(last.sketch) }] });
+                      show(sections.length);
                     }}
                   >
-                    Add section above
+                    Add an outline above
                   </button>
-                  <button type="button" className="btn" disabled={sections.length <= 2} onClick={() => { setSections(sections.filter((_, i) => i !== active)); setActive(Math.max(0, active - 1)); }}>Remove</button>
+                  <button type="button" className="btn" disabled={sections.length <= 2} onClick={() => { edit({ sections: sections.filter((_, i) => i !== active) }); show(Math.max(0, active - 1)); }}>Remove</button>
                 </div>
                 <label className="check">
-                  <input type="checkbox" checked={ruled} onChange={(e) => setRuled(e.target.checked)} data-testid="loft-ruled" />
-                  Straight sides between sections (ruled)
+                  <input type="checkbox" checked={ruled} onChange={(e) => edit({ ruled: e.target.checked })} data-testid="loft-ruled" />
+                  Straight sides between the outlines
                 </label>
-                <p className="hint">Each section is one closed shape. Sections are joined in order from the bottom up.</p>
+                <p className="hint">Each outline is one closed shape. They are joined from the bottom up.</p>
               </fieldset>
             )}
             {state.kind === 'sweep' && (
               <fieldset className="section">
-                <legend>Sweep</legend>
+                <legend>Follow a path</legend>
                 <p className="hint">
                   {sweepTab === 'profile'
-                    ? 'Draw the closed cross-section. Its origin (0, 0) is placed on the start of the path, square to it.'
-                    : 'Draw the path as connected lines and arcs, seen from the front: x across, y up. The sweep starts at the first point drawn.'}
+                    ? 'Draw the closed outline that follows the path. The point where the two darker lines cross sits on the path.'
+                    : 'Draw the path as one line of straight and curved pieces, seen from the front. It starts at the first point drawn.'}
                 </p>
               </fieldset>
             )}
-            {error && <div className="alert alert-error" data-testid="sketch-error">{error}</div>}
+            <div ref={setPanel} />
+            {error && <div className="alert alert-error" role="alert" data-testid="sketch-error">{error}</div>}
           </div>
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={save}>{state.id ? 'Apply' : 'Add to plate'}</button>
+          {asking ? (
+            <>
+              <p className="sketch-ask" role="alert" data-testid="sketch-ask">{state.id ? 'Leave without your changes?' : 'Leave without your drawing?'}</p>
+              <button type="button" className="btn" data-testid="sketch-throw" onClick={close}>{state.id ? 'Leave them out' : 'Throw it away'}</button>
+              <button type="button" className="btn btn-primary" autoFocus data-testid="sketch-keep" onClick={keep}>Go on drawing</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn" onClick={leave}>Cancel</button>
+              <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={save}>{state.id ? 'Save the changes' : 'Make it a solid'}</button>
+            </>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-/** Open the dialog for a new object or an existing one. */
-export function openSketchDialog(kind: 'sketch' | 'loft' | 'sweep', id: string | null = null): void {
+/** Draw the edge of a cookie, or go on with the one that is not made yet. */
+export function openCookieDrawing(): void {
+  useApp.setState({ sketchDialog: { kind: 'sketch', id: null, cookie: true } });
+}
+
+/** Draw a new object or change an existing one. `onSide`: on the side that was just chosen to build on. */
+export function openSketchDialog(kind: 'sketch' | 'loft' | 'sweep', id: string | null = null, onSide = false): void {
   if (id && !docStore.project.nodes[id]) return toast('That object no longer exists', 'warning');
-  useApp.setState({ sketchDialog: { kind, id } });
+  useApp.setState({ sketchDialog: { kind, id, ...(kind === 'sketch' ? { slot: slotFor({ id }, onSide) } : {}) } });
 }

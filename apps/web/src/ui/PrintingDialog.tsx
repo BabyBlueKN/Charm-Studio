@@ -37,10 +37,12 @@ import {
 } from '../printing/printing';
 import { FilamentPicker } from './FilamentPicker';
 import { NumberField } from './NumberField';
+import { PrintOrder } from './PrintOrder';
 import { OptimiseTab } from './OptimiseTab';
 import { useSimple } from '../state/uiMode';
 import { dialogFocus } from './dialogFocus';
 import { setupForModel } from './printerChoice';
+import { HandleNozzle } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { SimplePrinting } from './SimplePrinting';
 
@@ -150,6 +152,7 @@ function PrinterTab({ cat }: { cat: BambuCatalog }) {
           )}
         </fieldset>
         <Issues list={check.issues} testId="printer-issues" />
+        <HandleNozzle onSet={setDraft} />
         {check.alternatives.length > 0 && (
           <div className="alternatives" data-testid="printer-alternatives">
             {check.alternatives.map((a) => (
@@ -378,6 +381,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
         <button type="button" className="btn" onClick={addPlate} data-testid="plate-add">Add plate</button>
         <button type="button" className="btn btn-primary" onClick={() => void arrangeAll()} data-testid="plate-arrange">Arrange for me</button>
       </div>
+      <PrintOrder />
       <fieldset className="section">
         <legend>Placement</legend>
         {check.placement.length === 0 ? <p className="hint" data-testid="placement-ok">Every part is on a plate and within reach.</p> : <Issues list={check.placement.map((i) => ({ severity: 'error', code: i.code, message: i.message }))} testId="placement-issues" />}

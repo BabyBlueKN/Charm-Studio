@@ -9,8 +9,10 @@ import { printingDefaults } from '@charm-studio/defaults';
 import type { DesignCard } from '@charm-studio/persistence';
 import * as A from '../state/actions';
 import { toast, useApp } from '../state/app';
-import { allKept, designs, keepDesign, openDesignId } from '../state/designs';
+import type { ListedDesign } from '../state/designList';
+import { allKept, designs, keepDesign, openDesignId, readDesign } from '../state/designs';
 import { closePages } from '../state/pages';
+import { allDesigns, copyDesigns, deleteDesign, onPhone, useShared } from '../state/sharedDesigns';
 import { tabOfDesign, useTabs } from '../state/tabs';
 import { plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
@@ -29,14 +31,17 @@ export function whenKept(iso: string, now = new Date()): string {
   return d.toLocaleDateString([], { day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
-/** The designs in this browser, newest first; null while they are read. Read again when `key` changes. */
-export function useDesigns(key: unknown): DesignCard[] | null {
-  const [cards, setCards] = useState<DesignCard[] | null>(null);
+/** Under a design that is not in the folder yet. */
+export const onlyHere = (): string => (onPhone() ? 'Only on this phone' : 'Only in this browser');
+
+/** The designs in this browser, and in the folder on the computer when there is one, newest first; null while they are read. Read again when `key` changes. */
+export function useDesigns(key: unknown): ListedDesign[] | null {
+  const [cards, setCards] = useState<ListedDesign[] | null>(null), turn = useShared((s) => s.turn);
   useEffect(() => {
     let live = true;
-    allKept().then(() => designs.list()).then((c) => { if (live) setCards(c); }, () => { if (live) setCards([]); });
+    allKept().then(allDesigns).then((c) => { if (live) setCards(c); }, () => { if (live) setCards([]); });
     return () => { live = false; };
-  }, [key]);
+  }, [key, turn]);
   return cards;
 }
 
@@ -60,7 +65,7 @@ export function MyDesignsPage() {
 
 function MyDesigns() {
   const [turn, setTurn] = useState(0);
-  const cards = useDesigns(turn);
+  const cards = useDesigns(turn), shared = useShared((s) => s.offered), away = useShared((s) => s.away);
   // Closing a tab here makes its design one that can be deleted.
   useTabs((s) => s.tabs);
   const [find, setFind] = useState('');
@@ -71,7 +76,7 @@ function MyDesigns() {
   const [building, setBuilding] = useState(0);
   const [input, openFile] = useOpenProject('designs-open-input');
   // The open design is shown as it is now.
-  useEffect(() => { void keepDesign().then(() => setTurn((t) => t + 1)); }, []);
+  useEffect(() => { void keepDesign().then(() => { setTurn((t) => t + 1); void copyDesigns(); }); }, []);
 
   const act = async (what: string, fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -80,7 +85,8 @@ function MyDesigns() {
     setTurn((t) => t + 1);
   };
   const remove = (c: DesignCard) => {
-    if (confirm(`Delete “${c.name}”? It cannot be brought back.`)) void act('The design was not deleted.', () => designs.remove(c.id));
+    const ask = shared ? 'It goes from your phone and your computer. Once it is in the folder on your computer, it is kept there under “deleted” for 30 days.' : 'It cannot be brought back.';
+    if (confirm(`Delete “${c.name}”? ${ask}`)) void act('The design was not deleted.', () => deleteDesign(c));
   };
 
   const toggle = (id: string) => setChosen((c) => c && (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
@@ -103,7 +109,7 @@ function MyDesigns() {
         </div>
         <div className="designs-body">
           <div className="designs-top">
-            <p>{chosen ? 'Choose the designs you want to print together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : 'Your designs are kept here by themselves, in this browser on this computer. Use Save to also keep one as a file.'}</p>
+            <p>{chosen ? 'Choose the designs you want to print together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : shared ? `Your designs are the same on your phone and your computer. ${away ? 'The folder on your computer cannot be reached now; it is tried again by itself.' : cards?.some((c) => c.waiting) ? `One marked “${onlyHere()}” is still being copied.` : ''}` : 'Your designs are kept here by themselves, in this browser on this computer. Use Save to also keep one as a file.'}</p>
             {(cards?.length ?? 0) >= SEARCH_FROM && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a design" aria-label="Find a design by its name" data-testid="designs-find" />}
             {!chosen && (cards?.length ?? 0) > 1 && <button type="button" className="btn" onClick={() => setChosen([])} data-testid="designs-choose"><LayoutGrid aria-hidden /> Print several together</button>}
             <button type="button" className="btn" onClick={openFile} disabled={busy} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>
@@ -114,14 +120,15 @@ function MyDesigns() {
           <ul className="designs-grid" data-testid="designs-list">
             {shown.map((c) => (
               <li key={c.id} className={`design-card${chosen ? (chosen.includes(c.id) ? ' on' : '') : c.id === open ? ' on' : ''}`} data-testid="design-card">
-                <button type="button" className="design-open" onClick={() => (chosen ? toggle(c.id) : void A.openDesign(c.id))} disabled={busy} aria-pressed={chosen ? chosen.includes(c.id) : undefined} aria-label={chosen ? c.name : c.id === open ? `${c.name}, open now` : `Open ${c.name}`}>
+                <button type="button" className="design-open" onClick={() => (chosen ? toggle(c.id) : void A.openDesign(c.id))} disabled={busy} aria-pressed={chosen ? chosen.includes(c.id) : undefined}>
                   <span className="design-picture"><DesignPictureView card={c} /></span>
-                  <strong title={c.name}>{c.name}</strong>
+                  <strong title={c.name}>{!chosen && c.id !== open && <span className="sr-only">Open </span>}{c.name}</strong>
                   <span>{c.about}</span>
                   <span>{c.id === open ? 'Open now' : tabOfDesign(c.id) !== null ? 'Open in another tab' : whenKept(c.savedAt)}</span>
+                  {shared && c.waiting && <span className="design-waiting">{onlyHere()}</span>}
                 </button>
                 {chosen ? <span className="design-tick" aria-hidden>{chosen.includes(c.id) && <Check size={16} />}</span> : <div className="design-tools">
-                  <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', () => designs.copy(c.id, `${c.name} copy`))}><Copy size={16} /></button>
+                  <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', async () => { await readDesign(c.id); await designs.copy(c.id, `${c.name} copy`); void copyDesigns(false); })}><Copy size={16} /></button>
                   {tabOfDesign(c.id) === null && <button type="button" className="icon-btn" title="Delete" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16} /></button>}
                 </div>}
               </li>

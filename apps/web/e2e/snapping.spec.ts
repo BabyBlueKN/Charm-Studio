@@ -221,10 +221,13 @@ test('sketch: lines join points, land on middles, run straight and level, and ge
   await expect(page.getByTestId('sk-snap-point')).toBeAttached();
   await clickAt(page, 5.37, 2.21, 3);
   expect(await points(page)).toEqual([first, [30, first![1]], [30, 18], [first![0], 18]]);
-  await expect(page.getByTestId('sk-status')).toContainText('1 closed shape · 4 degrees of freedom left');
-  expect((await constraints(page)).sort()).toEqual(['Horizontal', 'Horizontal', 'Vertical', 'Vertical']);
+  await expect(page.getByTestId('sk-status')).toHaveText('The shape is closed.');
+  await expect(page.getByTestId('sk-freedom')).toContainText('in 4 ways');
+  expect((await constraints(page)).sort()).toEqual(['Level', 'Level', 'Upright', 'Upright']);
 
-  // A line from the middle of the bottom side to the middle of the top one is upright.
+  // A line from the middle of the bottom side to the middle of the top one is upright. The closed shape ended the Line tool.
+  await expect(page.getByTestId('sk-tool-select')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('sk-tool-line').click();
   const middle = (first![0]! + 30) / 2;
   await clickAt(page, middle, first![1]!, 3);
   await clickAt(page, middle, 18, 3);
@@ -233,7 +236,7 @@ test('sketch: lines join points, land on middles, run straight and level, and ge
     expect(all[i]![0]).toBeCloseTo(middle, 9);
     expect(all[i]![1]).toBeCloseTo(y, 9);
   }
-  expect((await constraints(page)).filter((c) => c === 'Vertical')).toHaveLength(3);
+  expect((await constraints(page)).filter((c) => c === 'Upright')).toHaveLength(3);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('sketch-dialog')).toBeVisible();
 });
@@ -272,7 +275,7 @@ test('sketch: a dragged point snaps to the origin and other points, keeps its co
   await page.getByTestId('snap-menu-sketch').click();
   await page.getByTestId('snap-edges').check();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByTestId('sketch-close').click();
   await page.getByTestId('tab-editor').click();
   await page.getByTestId('snap-menu-3d').click();
   await expect(page.getByTestId('snap-edges')).toBeChecked();

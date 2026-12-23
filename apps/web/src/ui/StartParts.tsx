@@ -70,7 +70,7 @@ export const cutterRing = () => {
 };
 
 /** The cookie as it comes out of the cutter: dough, the pressed picture, and the cutter around it. */
-export function CookiePicture({ outline, art, cutter = true, label, testId }: { outline: readonly Region[]; art: readonly Region[]; cutter?: boolean; label: string; testId?: string }) {
+export function CookiePicture({ outline, art, cutter = true, label, testId, children }: { outline: readonly Region[]; art: readonly Region[]; cutter?: boolean; label: string; testId?: string; /** Marks over the picture, in its millimetres (y down). */ children?: ReactNode }) {
   const b = boundsOfRegions(outline.length ? outline : art);
   if (!b) return null;
   const { rim, edge } = cutterRing();
@@ -82,6 +82,7 @@ export function CookiePicture({ outline, art, cutter = true, label, testId }: { 
       {d && <path d={d} className="cp-dough" />}
       {cutter && d && <path d={d} className="cp-edge" strokeWidth={edge} />}
       {art.length > 0 && <path d={regionsPath(art)} className="cp-art" />}
+      {children}
     </svg>
   );
 }
@@ -99,12 +100,12 @@ export function CookieLegend({ cutter = true, stamp = true, children }: { cutter
 }
 
 /** One line that says what the button makes, and honestly what has not been tried yet. */
-export function YouGet({ cutter = true, stamp = true, hole, handle, lock }: { cutter?: boolean; stamp?: boolean; hole: boolean; handle: boolean; lock: boolean }) {
+export function YouGet({ cutter = true, stamp = true, later = 'You can change everything later.', hole, handle, lock }: { cutter?: boolean; later?: string; stamp?: boolean; hole: boolean; handle: boolean; lock: boolean }) {
   const parts = [cutter && 'a cutter', stamp && 'a stamp', stamp && handle && (!hole ? 'a flat handle' : lock ? 'a handle' : 'a push-on handle')].filter(Boolean) as string[];
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? 'nothing yet';
   return (
     <p className="you-get" data-testid="you-get">
-      <span>You get {list}. You can change everything later.</span>
+      <span>You get {list}. {later}</span>
       {stamp && handleLine({ hole, handle, lock }) && <small>{handleLine({ hole, handle, lock })}</small>}
     </p>
   );

@@ -45,7 +45,24 @@ export interface EdgeLoop {
  * the edge as it is: that edge is still there.
  */
 export function edgeLoop(mesh: TriMesh, on: Uint8Array, sizes: EdgeLoopSizes, gone: Uint8Array | null = null, hollow: Uint8Array | null = gone, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): EdgeLoop | null {
-  const { positions: p, indices: x } = mesh, n = x.length / 3, area = sizes.outMm ? grown(mesh, on, sizes.outMm, near, gone) : on, mine = (t: number): boolean => !!area[t] && !gone?.[t], open = hollow;
+  const longest = ringsOf(mesh, on, sizes, gone, hollow, near)[0];
+  return longest ? lineAlong(mesh, longest, sizes) : null;
+}
+
+/**
+ * Every closed edge of the triangles marked in `on`, evened out, the longest first: a tail without the flame it ends in has two. One too
+ * short to cut along is left out.
+ */
+export function edgeLoops(mesh: TriMesh, on: Uint8Array, sizes: EdgeLoopSizes, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): EdgeLoop[] {
+  return ringsOf(mesh, on, sizes, null, null, near).filter((ring) => ring.length > 2 * sizes.evenMm).flatMap((ring) => lineAlong(mesh, ring, sizes) ?? []);
+}
+
+/** A closed edge along the sides of triangles: its corners in order, whether the side from each one lies along what comes off before, and its length, mm. */
+interface Ring { ring: number[]; gone: boolean[]; length: number }
+
+/** The closed edges of an area, the longest first. */
+function ringsOf(mesh: TriMesh, on: Uint8Array, sizes: EdgeLoopSizes, gone: Uint8Array | null, open: Uint8Array | null, near: Int32Array): Ring[] {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, area = sizes.outMm ? grown(mesh, on, sizes.outMm, near, gone) : on, mine = (t: number): boolean => !!area[t] && !gone?.[t];
   // Each side of the edge, from its first corner to its second with the area on the left; and whether what lies beyond comes off before.
   const next = new Map<number, { to: number; gone: boolean }[]>();
   for (let t = 0; t < n; t++) {
@@ -57,8 +74,7 @@ export function edgeLoop(mesh: TriMesh, on: Uint8Array, sizes: EdgeLoopSizes, go
       next.set(a, [...(next.get(a) ?? []), { to: b, gone: o >= 0 && !!open?.[o] }]);
     }
   }
-  const at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], far = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  let best: { ring: number[]; gone: boolean[]; length: number } | null = null;
+  const far = (a: number, b: number): number => Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!), rings: Ring[] = [];
   for (const start of [...next.keys()]) {
     while (next.get(start)?.length) {
       const ring: number[] = [], gone: boolean[] = [];
@@ -69,20 +85,26 @@ export function edgeLoop(mesh: TriMesh, on: Uint8Array, sizes: EdgeLoopSizes, go
         const side = out.pop()!;
         ring.push(v);
         gone.push(side.gone);
-        length += far(at(v), at(side.to));
+        length += far(v, side.to);
         v = side.to;
         if (v === start) break;
       }
-      if (v === start && (!best || length > best.length)) best = { ring, gone, length };
+      if (v === start) rings.push({ ring, gone, length });
     }
   }
-  if (!best || best.ring.length < 6) return null;
+  return rings.sort((a, b) => b.length - a.length);
+}
+
+/** The line along one closed edge, in even steps and evened out; null when it is too short to cut along. */
+function lineAlong({ positions: p }: TriMesh, { ring, gone }: Ring, sizes: EdgeLoopSizes): EdgeLoop | null {
+  const at = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], far = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  if (ring.length < 6) return null;
   // Straight across what comes off before: of each run of such sides only its two ends are kept.
-  const m = best.ring.length, corners: Vec3[] = [], straight: boolean[] = [];
+  const m = ring.length, corners: Vec3[] = [], straight: boolean[] = [];
   for (let i = 0; i < m; i++) {
-    const before = best.gone[(i - 1 + m) % m]!, after = best.gone[i]!;
+    const before = gone[(i - 1 + m) % m]!, after = gone[i]!;
     if (before && after) continue;
-    corners.push(at(best.ring[i]!));
+    corners.push(at(ring[i]!));
     straight.push(after);
   }
   if (corners.length < 6) return null;
@@ -168,7 +190,7 @@ export function wayOffLoop(mesh: TriMesh, loop: Pick<EdgeLoop, 'points' | 'acros
 }
 
 /** The area with all that lies within `mm` of its edge on the skin around it; under 0, without what lies that near its edge inside it. From middle to middle of the triangles. Never from or into `gone`. */
-function grown({ positions: p, indices: x }: TriMesh, on: Uint8Array, mm: number, near: Int32Array, gone: Uint8Array | null): Uint8Array {
+export function grown({ positions: p, indices: x }: TriMesh, on: Uint8Array, mm: number, near: Int32Array, gone: Uint8Array | null): Uint8Array {
   const n = x.length / 3, inside = mm < 0 ? 0 : 1, reach = Math.abs(mm), out = on.slice(), far = new Float32Array(n).fill(Infinity);
   const mid = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
   const apart = (a: number, b: number): number => Math.hypot(mid(a, 0) - mid(b, 0), mid(a, 1) - mid(b, 1), mid(a, 2) - mid(b, 2));

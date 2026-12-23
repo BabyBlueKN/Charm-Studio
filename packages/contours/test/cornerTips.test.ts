@@ -1,6 +1,6 @@
 /** Sharp corners of thick shapes are told apart from strokes that really are thin. */
 import { describe, expect, it } from 'vitest';
-import { cornerTips, crowdedGaps, difference, narrowGaps, normalize, rect, thinParts, type Region } from '../src/index';
+import { analyzeWidths, cornerTips, crowdedGaps, difference, narrowGaps, normalize, rect, thinParts, type Region } from '../src/index';
 
 const W = 0.5;
 const poly = (...p: [number, number][]): Region => ({ outer: p, holes: [] });
@@ -41,6 +41,13 @@ describe('gaps between lines', () => {
     const notched = [poly([0, 0], [8, 0], [8, 6], [4, 1], [0, 6])];
     expect(narrowGaps(notched, G).length).toBeGreaterThan(0);
     expect(crowdedGaps(notched, G)).toEqual([]);
+  });
+  it('the note about close lines counts only gaps between lines, so a heart does not get one', () => {
+    const heart = poly([0, 0], [8, 0], [8, 8], [4, 3], [0, 8]), bars = [rect(20, 0, 24, 4), rect(24.2, 0, 28, 4)];
+    const check = (rs: Region[]) => analyzeWidths(rs, { minFeatureWidthMm: W, minGapMm: G }), note = (rs: Region[]) => check(rs).issues.filter((i) => i.code === 'narrow-gap').map((i) => i.message);
+    expect(check([heart]).narrowGaps).toHaveLength(1);
+    expect(note([heart])).toEqual([]);
+    expect(note([heart, ...bars])).toEqual([expect.stringMatching(/^1 gap is narrower than 0\.4 mm/)]);
   });
   it('a long narrow notch does', () => {
     expect(crowdedGaps([poly([0, 0], [8, 0], [8, 8], [4.3, 8], [4, 1], [3.7, 8], [0, 8])], G)).toHaveLength(1);

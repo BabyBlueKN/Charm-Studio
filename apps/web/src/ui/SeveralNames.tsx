@@ -126,6 +126,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
     if (!made) return;
     try {
       const backing: Partial<BackingSettings> = { shape: spec.shape, ...(made.size ? { sizing: 'manual' as const, ...made.size } : {}) };
+      A.roomForSet();
       const ids = commands.addCookieSets(docStore, wanted.map((w) => {
         const { regions } = drawn.current.get(w.key)!;
         return { name: w.name, mode: spec.mode, artwork: { detail: regions, silhouette: regions, source: null, text: w.text }, cutter: spec.cutter, hole: spec.hole, handle: spec.handle, lock: spec.lock, handleSizeMm: spec.sizeMm, backing, partNames: n > 1 ? { ...(sharedCutter ? { cutter: 'Cutter for all names' } : {}), ...(sharedHandle ? { handle: 'Handle for all names' } : {}) } : {} };
@@ -151,7 +152,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
         </div>
         <div className="import-body">
           <div className="import-preview">
-            <div className="names-stage" data-testid="names-preview">
+            <div className="names-stage" data-testid="names-preview" role="group" aria-label="Your cookies" tabIndex={0}>
               {n === 0 ? <p className="hint picture-wait">Type a few names to see your cookies</p> : (
                 <ul className={`names-grid${n <= 8 ? ' few' : ''}`}>
                   {wanted.map((w, i) => (

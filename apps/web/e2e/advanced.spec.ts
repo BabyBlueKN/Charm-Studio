@@ -1,7 +1,7 @@
 /** Phase 8: sketches with constraints, extrude/revolve, loft, feature history and exact measurement. */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { openSketch, ribbonTool } from './ribbon';
+import { openRules, openSketch, ribbonTool } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -84,13 +84,14 @@ async function pxOf(page: Page, x: number, y: number): Promise<{ x: number; y: n
 
 test('dragging a rectangle corner moves it with its constraints kept (solved in a worker; review 2026-12-11)', async ({ page }) => {
   await openSketch(page, 'sketch');
+  await openRules(page);
   await page.getByTestId('sk-tool-rect').click();
   await clickMm(page, 0, 0);
   await clickMm(page, 30, 20);
   await page.getByTestId('sk-tool-select').click();
   await clickMm(page, 0, 0);
   await page.getByTestId('sk-c-fixed').click();
-  await expect(page.getByTestId('sk-status')).toContainText('2 degrees of freedom left');
+  await expect(page.getByTestId('sk-freedom')).toContainText('in 2 ways');
   const from = await pxOf(page, 30, 20), to = await pxOf(page, 40, 26);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -102,8 +103,8 @@ test('dragging a rectangle corner moves it with its constraints kept (solved in 
   await page.mouse.move(other.x, other.y);
   await page.mouse.down();
   await page.mouse.up();
-  await expect(page.getByTestId('sk-status')).toContainText('1 closed shape');
-  await expect(page.getByTestId('sk-status')).toContainText('2 degrees of freedom left');
+  await expect(page.getByTestId('sk-status')).toHaveText('The shape is closed.');
+  await expect(page.getByTestId('sk-freedom')).toContainText('in 2 ways');
   await page.getByTestId('sketch-save').click();
   await expect(page.getByTestId('sketch-error')).toHaveCount(0);
   await expect(page.getByTestId('sketch-dialog')).toBeHidden();
@@ -120,12 +121,14 @@ test('draws a rectangle, dimensions it, and extrudes it with exact size', async 
   await page.getByTestId('sk-tool-rect').click();
   await clickMm(page, 0, 0);
   await clickMm(page, 30, 20);
-  await expect(page.getByTestId('sk-status')).toContainText('1 closed shape · 4 degrees of freedom left');
+  await expect(page.getByTestId('sk-status')).toHaveText('The shape is closed.');
+  await openRules(page);
+  await expect(page.getByTestId('sk-freedom')).toContainText('in 4 ways');
   // Fix the corner at the origin.
   await page.getByTestId('sk-tool-select').click();
   await clickMm(page, 0, 0);
   await page.getByTestId('sk-c-fixed').click();
-  await expect(page.getByTestId('sk-status')).toContainText('2 degrees of freedom left');
+  await expect(page.getByTestId('sk-freedom')).toContainText('in 2 ways');
   // Select the bottom edge and give it a 42.5 mm length.
   await clickMm(page, 15, 0);
   await page.getByTestId('sk-c-distance').click();
@@ -133,11 +136,11 @@ test('draws a rectangle, dimensions it, and extrudes it with exact size', async 
   await expect(dim).toHaveValue('30');
   await dim.fill('42.5');
   await dim.press('Enter');
-  await expect(page.getByTestId('sk-status')).toContainText('1 degree of freedom left');
+  await expect(page.getByTestId('sk-freedom')).toContainText('in 1 way.');
   // A conflicting constraint is refused with a message, not applied.
   await clickMm(page, 21.25, 0);
   await page.getByTestId('sk-c-vertical').click();
-  await expect(page.getByTestId('sk-message')).toContainText('conflicts');
+  await expect(page.getByTestId('sk-message')).toContainText('does not go with the sizes and rules');
   await page.getByTestId('op-depth').fill('7.5');
   await page.getByTestId('op-depth').press('Enter');
   await page.getByTestId('sketch-save').click();

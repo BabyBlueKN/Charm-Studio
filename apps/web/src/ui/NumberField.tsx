@@ -24,6 +24,8 @@ interface Props {
   testId?: string;
   /** Ends of a slider beside the number, for the sizes people change most. Typing can go past them. */
   slider?: readonly [number, number];
+  /** Called with the value while the slider is dragged, before it is committed. */
+  onSlide?: (v: number) => void;
 }
 
 /**
@@ -33,7 +35,7 @@ interface Props {
 /** Remove binary float noise from arithmetic (0.1 + 0.2) without touching meaningful digits. */
 const denoise = (v: number) => Number(v.toPrecision(15));
 
-export function NumberField({ label, description, value: stored, decimals, unit = 'mm', alwaysMm, hideUnit, min, max, step: storedStep = 1, integer, disabled, onCommit, testId, slider }: Props) {
+export function NumberField({ label, description, value: stored, decimals, unit = 'mm', alwaysMm, hideUnit, min, max, step: storedStep = 1, integer, disabled, onCommit, testId, slider, onSlide }: Props) {
   const units = useWorkspace((s) => s.units);
   const shownIn = unit === 'mm' && !alwaysMm ? units : 'mm';
   const inches = shownIn === 'in';
@@ -50,7 +52,9 @@ export function NumberField({ label, description, value: stored, decimals, unit 
 
   useEffect(() => {
     if (!focused.current) setText(display);
-  }, [value, display]);
+    // Changed by Undo while the field has the focus, and nothing was typed in it.
+    else if (!draftDirty.current) setText(exactText(value));
+  }, [value, display]); // eslint-disable-line react-hooks/exhaustive-deps -- exactText only depends on the unit, which has its own effect
 
   // Another unit: a number begun in the old one would now mean something else.
   useEffect(() => {
@@ -90,13 +94,16 @@ export function NumberField({ label, description, value: stored, decimals, unit 
 
   const nudge = (steps: number) => commitValue(denoise((evaluateExpression(text, value) ?? value ?? 0) + steps * step));
 
+  // Said by name: the label would also read the slider and its value.
+  const spoken = [label, unit && !hideUnit && unit !== 'count' && (unit === 'deg' ? 'degrees' : inches ? 'in' : unit)].filter(Boolean).join(' ');
   return (
     <label className={`field ${error ? 'field-error' : ''}${slider ? ' has-slider' : ''}`} title={error ?? description}>
       <span className="field-label">{label}</span>
       <span className="field-input">
         <input
+          aria-label={spoken} aria-invalid={error ? true : undefined}
           aria-description={description} data-testid={testId}
-          value={text}
+          value={text} data-draft={draftDirty.current || undefined}
           disabled={disabled}
           inputMode="decimal"
           spellCheck={false}
@@ -138,8 +145,8 @@ export function NumberField({ label, description, value: stored, decimals, unit 
         {unit && !hideUnit && <span className="field-unit">{unit === 'deg' ? '°' : unit === 'count' ? '' : inches ? 'in' : unit}</span>}
       </span>
       {/* After the input, so the label still belongs to it. */}
-      {slider && value !== null && <Slider label={label} value={value} ends={[toShown(slider[0], shownIn), toShown(slider[1], shownIn)]} step={step} disabled={disabled} testId={testId} onDraw={(v) => setText(fmt(v))} onCommit={commitValue} onCancel={() => setText(display)} />}
-      {error && <span className="field-message">{error}</span>}
+      {slider && value !== null && <Slider label={label} value={value} ends={[toShown(slider[0], shownIn), toShown(slider[1], shownIn)]} step={step} disabled={disabled} testId={testId} onDraw={(v) => { setText(fmt(v)); onSlide?.(toStored(v, shownIn)); }} onCommit={commitValue} onCancel={() => setText(display)} />}
+      {error && <span className="field-message" role="alert">{error}</span>}
     </label>
   );
 }

@@ -103,6 +103,7 @@
 .gallery-search > .lucide { position: absolute; top: 10px; left: 10px; color: var(--text-3); pointer-events: none; }
 .gallery-search .text-input { height: 36px; padding-left: 34px; }
 .simple .shape-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.drawn-notes { display: grid; gap: var(--sp-1); }
 .simple .shape-item { gap: 4px; padding: var(--sp-2) 4px; border-color: var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: var(--fs-sm); transition: background 0.12s, border-color 0.12s; }
 .simple .shape-item svg { width: 72px; height: 72px; }
 .simple .shape-item.library-thumb svg { width: 84px; height: 84px; }
@@ -152,7 +153,8 @@
 .font-list li.on .font-meta { color: var(--accent); }
 
 /* Cookie shapes as little cookies */
-.shape-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: var(--sp-4); }
+/* `ch` follows the font: the longest name fits in a wide one too. */
+.shape-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.7ch, 1fr)); gap: 6px; font-size: var(--fs-xs); margin-bottom: var(--sp-4); }
 .shape-choices button { display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0; padding: 6px 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: var(--fs-xs); line-height: 1.2; cursor: pointer; transition: background 0.12s, border-color 0.12s; }
 .shape-choices button:hover:not(.on) { border-color: var(--text-3); background: var(--hover); }
 .shape-choices button.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -203,7 +205,16 @@
   .size-picker { gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); }
   .size-picker .field { grid-template-columns: 84px; }
 }
-@media (max-width: 860px) { .simple .import-body, .simple .studio-body, .text-tools { grid-template-columns: minmax(0, 1fr); } }
+/* Beside the settings there is no room for the three sizes between their name and the exact number. */
+@media (min-width: 861px) and (max-width: 940px) {
+  .size-picker { grid-template-columns: minmax(0, 1fr) auto; }
+  .size-picker > .size-choices { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 860px) {
+  .simple .import-body, .simple .studio-body, .text-tools { grid-template-columns: minmax(0, 1fr); }
+  /* The shapes under the cookie get all the height that is left, and scroll there. */
+  .page .simple .studio-body { flex: 1 1 0; min-height: 720px; grid-template-rows: auto minmax(0, 1fr); }
+}
 
 /* Several names */
 .simple .names-list { min-height: 150px; font-size: 20px; }

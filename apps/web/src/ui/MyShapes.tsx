@@ -10,7 +10,7 @@ import { contourDefaults } from '@charm-studio/defaults';
 import { addSavedCookie, savedCookie, savedCookieProblem, type NodeId } from '@charm-studio/document';
 import { downloadBytes } from '@charm-studio/io';
 import { SHAPE_NAME_MAX, type ShapeCard } from '@charm-studio/persistence';
-import { fitWhenReady, setSelection } from '../state/actions';
+import { fitWhenReady, roomForSet, setSelection } from '../state/actions';
 import { docStore, staysHere, toast, useApp } from '../state/app';
 import { artDrag, setArtDrag } from '../state/artDrag';
 import { artItem, clickToCarry } from '../state/carry';
@@ -29,7 +29,7 @@ import { Problem } from './Problem';
 const FIRST = 4;
 
 /** The drawing in the style of the ready-made shapes: dark lines, with the edge of the cookie. */
-function ShapePicture({ picture: p }: { picture: ShapeCard['picture'] }) {
+export function ShapePicture({ picture: p }: { picture: ShapeCard['picture'] }) {
   return (
     <svg className="mine-picture" viewBox={p.box} aria-hidden="true">
       <path className="mine-edge" d={p.outline} strokeWidth={p.size * 0.018} />
@@ -124,6 +124,7 @@ async function addMyShape(c: ShapeCard): Promise<void> {
     const cookie = await openCookieShape(c.id);
     if (!here()) return;
     closePages();
+    roomForSet();
     setSelection([addSavedCookie(docStore, cookie, c.name).stampId]);
     await fitWhenReady();
   } catch (e) {

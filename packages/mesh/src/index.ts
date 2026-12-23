@@ -11,7 +11,8 @@ export { inRegion, neighboursOf, regionsAt, regionTree, tidyChoice, type RegionT
 export { cutObject, type Deeper, type ObjectCut, type ObjectPart, type ObjectStage } from './object';
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
-export { joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes } from './pegs';
+export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFace, type TaperShape, type TaperSizes } from './builtIn';
+export { builtMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post } from './pegs';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
 export { insideLoop } from './loop';
@@ -22,7 +23,7 @@ export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, support
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
-export { CLEANUP, footsIn, inlaysIn, placedIn, plugsIn, cleanSplit, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { CLEANUP, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf } from './limbs';
 export { endOf, offSole, oneBody, scoredAt, shadesOf, type OneBodySizes, type Stand } from './oneBody';
@@ -33,8 +34,14 @@ export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type Seam
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
-export { edgeLoop, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
-export { cutInlay, cutStanding, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
+export { cutLoopPlug, loopPlan, plugPreview, type LoopPlan, type LoopPlugCode, type LoopPlugCut, type LoopPlugFailed, type LoopPlugPart, type LoopPlugSizes, type LoopPlugWhy, type PlugPreview, type PlugShape, type PlugSide } from './loopPlug';
+export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
+export { cutStanding, type ClawSizes } from './claw';
+export { cutRow, inRows, isRow, rowStand, type ClawRowSizes, type LooseClaw } from './clawRow';
+export { clearRim, type ClearRim, type ClearRimSizes } from './clearRim';
+export { pickPart, thingAt, type Picked, type PickPoint, type PickReason } from './pickPart';
+export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
+export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';
@@ -42,5 +49,8 @@ export { enhance, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { checkParts, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
-export { connectParts, magnetChoices, magnetHold, MAGNET_MARKING, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
+export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
+export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
+export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
+export { shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';

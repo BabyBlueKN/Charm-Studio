@@ -37,6 +37,8 @@ export interface PictureSeen { ids: Uint16Array; width: number; height: number; 
 const CUT = '#d8d0c2';
 /** Drawn this many times larger, then made smaller: smooth lines. */
 const FINER = 2;
+/** How far off the lights beside the eye are aimed, mm: far enough that they shine nearly along the look. */
+const LAMP_MM = 80;
 /** How much of a faint part is white. */
 const FAINT = 0.62;
 /** At most this many points of a part are looked at to find how large the picture has to be. */
@@ -58,13 +60,15 @@ export class PartPictures {
     this.scene.background = new THREE.Color('#ffffff');
     this.surface = picture && new THREE.Texture(picture);
     if (this.surface) Object.assign(this.surface, { flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4, needsUpdate: true });
-    // The light comes along with the eye, so that a picture from behind is as bright as one from the front.
+    // The light comes along with the eye and shines where it looks, so that a picture from behind or below is as bright as one from the front.
+    // Aimed at the middle of the model instead, it would shine on the back of a part that lies on the far side of that.
     const sky = new THREE.HemisphereLight('#ffffff', '#a8a8a8', 1.6), key = new THREE.DirectionalLight('#ffffff', 1.5), side = new THREE.DirectionalLight('#ffffff', 0.5);
     sky.position.set(0, 0, 1);
     key.position.set(-0.5, 0.9, 1);
     side.position.set(1, 0.1, 0.8);
     this.camera.up.set(0, 0, 1);
-    this.camera.add(key, side);
+    for (const { target } of [key, side]) target.position.set(0, 0, -LAMP_MM);
+    this.camera.add(key, side, key.target, side.target);
     this.scene.add(sky, this.camera);
     for (const item of items) this.held.set(item.id, this.build(item));
   }

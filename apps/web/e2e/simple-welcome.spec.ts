@@ -34,7 +34,7 @@ const shownWords = (page: Page) => page.evaluate(() => [...document.querySelecto
 test('first visit: welcome screen, one click on a ready-made shape, a set, the 3D Editor and back', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'What cookie would you like to make?' })).toBeVisible();
-  for (const id of ['shape', 'picture', 'photo', 'name', 'open', 'empty']) await expect(page.getByTestId(`welcome-${id}`)).toBeInViewport({ ratio: 1 });
+  for (const id of ['shape', 'draw', 'picture', 'photo', 'name', 'open', 'empty']) await expect(page.getByTestId(`welcome-${id}`)).toBeInViewport({ ratio: 1 });
   await ready(page);
   await expectBarsFit(page);
   expect(await shownWords(page)).not.toMatch(TECHNICAL);

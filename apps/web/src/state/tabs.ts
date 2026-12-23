@@ -7,20 +7,23 @@
  * A tab belongs to one or more workspaces: "Show all tools" shows the same design in the 3D Editor too.
  */
 import { create } from 'zustand';
-import { createProject, type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
+import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
+import type { KeptLink } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
 import { fitWhenReady, setRenderMode } from './actions';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
-import { designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, resumeKept, type KeptState } from './designs';
+import { designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, type KeptState } from './designs';
+import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
+import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
 import { modeOf, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
 import { withDetails } from './wording';
 import { setPrefs, useWorkspace } from './workspace';
 
 export interface DocTab { key: number; name: string; empty: boolean; spaces: WorkspaceId[] }
-/** A tab that is set aside: in memory, or (after a reload) only as its entry in My designs. */
+/** A tab that is set aside: in memory, or (after a reload) only as its entry in My designs, or with nothing but a drawing. */
 interface Parked {
   doc: ParkedDocument;
   kept: KeptState;
@@ -33,7 +36,7 @@ interface Parked {
   /** Parts that were just added and have no place yet get one when this is shown again. */
   placing: ReturnType<typeof placingNow>;
 }
-const parked = new Map<number, Parked | { designId: string }>();
+const parked = new Map<number, Parked | { designId: string | null }>();
 
 let lastKey = 1;
 /** `last`: the tab each workspace showed last. */
@@ -48,7 +51,14 @@ docStore.subscribe((p) => {
   const { tabs, active } = useTabs.getState(), name = designName(p), empty = p.rootIds.length === 0;
   if (tabs.some((t) => t.key === active && (t.name !== name || t.empty !== empty))) useTabs.setState({ tabs: tabs.map((t) => (t.key === active ? { ...t, name, empty } : t)) });
 });
-useTabs.subscribe(() => saveTabs());
+useTabs.subscribe(({ active }) => {
+  if (useDrawings.getState().tab !== active) useDrawings.setState({ tab: active });
+  saveTabs();
+});
+// The row of tabs names what is stored of their drawings.
+useDrawings.subscribe((s, before) => { if (s.of !== before.of) saveTabs(); });
+/** Nothing in it: no design, and no drawing that was begun. */
+const vacant = (t: DocTab) => t.empty && !hasDrawing(t.key);
 
 // ---------------------------------------------------------------- the file a design was saved to
 
@@ -117,7 +127,7 @@ export function roomForDesign(): void {
   opening++;
   letGo();
   const { tabs, active } = useTabs.getState();
-  if (docStore.project.rootIds.length === 0) return linkFile(null);
+  if (docStore.project.rootIds.length === 0 && !hasDrawing(active)) return linkFile(null);
   // Set aside with its file: going back to it and saving writes the same one again.
   park();
   linkFile(null);
@@ -133,8 +143,16 @@ export async function showTab(key: number): Promise<void> {
   const p = parked.get(key);
   if (!p) return;
   if (!('designId' in p)) return resume(key, p);
+  if (!p.designId) {
+    park();
+    parked.delete(key);
+    show(key);
+    linkFile(null);
+    loadEmpty();
+    return bringDrawingBack();
+  }
   try {
-    const d = await designs.open(p.designId);
+    const d = await readDesign(p.designId);
     if (mine !== opening || parked.get(key) !== p) return;
     if (!d) {
       drop(key);
@@ -146,6 +164,7 @@ export async function showTab(key: number): Promise<void> {
     docStore.load(d.project);
     openedDesign(d.link, true);
     useApp.setState({ selection: [], fileName: null });
+    bringDrawingBack();
     await fitWhenReady();
   } catch (e) {
     toast(withDetails('This design did not open.', e), 'error', 8000);
@@ -168,11 +187,13 @@ function resume(key: number, p: Parked): void {
   // Choosing a part opens its properties; coming back to a chosen one does not.
   if (!rightOpen) setPrefs({ rightOpen });
   if (p.camera) viewportRef.current?.setCameraView(p.camera);
+  bringDrawingBack();
 }
 
 /** Take a tab that is set aside out of the list. */
 function drop(key: number): void {
   parked.delete(key);
+  forgetDrawings(key);
   useTabs.setState((s) => ({ tabs: s.tabs.filter((t) => t.key !== key) }));
 }
 
@@ -185,6 +206,7 @@ export async function closeTab(key: number): Promise<void> {
   if (!tab) return;
   const stays = tab.spaces.length > 1;
   if (!stays) {
+    if (hasDrawing(key) && !confirm(`Close “${tab.empty ? 'New design' : tab.name}”? A drawing in it is not finished, and it will be lost.`)) return;
     const p = parked.get(key);
     const safe = key === useTabs.getState().active ? await keepBeforeLeaving(true) : !p || 'designId' in p || (await keepState(p.kept, p.doc.project, true));
     if (!safe && !confirm(`Close “${tab.name}”? It could not be kept in My designs, so it will be lost. Save it as a file first to keep it.`)) return;
@@ -204,6 +226,7 @@ export async function closeTab(key: number): Promise<void> {
       loadEmpty();
     } else {
       letGo();
+      forgetDrawings(key);
       linkFile(null);
       loadEmpty();
       return;
@@ -216,7 +239,7 @@ export async function closeTab(key: number): Promise<void> {
 }
 
 /** An empty design in the tab on screen. */
-export function loadEmpty(project: Project = createProject()): void {
+export function loadEmpty(project: Project = emptyDesign()): void {
   docStore.load(project);
   void storage.clearAutosave();
   useApp.setState({ selection: [], fileName: null });
@@ -227,6 +250,29 @@ export function tabOfDesign(id: string): number | null {
   if (openDesignId() === id) return useTabs.getState().active;
   for (const [key, p] of parked) if (('designId' in p ? p.designId : p.kept.link?.id) === id) return key;
   return null;
+}
+
+/** The entry of an open design became another one, with another name (`sharedDesigns.ts`): its tab goes on with that. */
+export function movedApart(was: KeptLink, link: KeptLink, name: string): void {
+  const same = (l: KeptLink | null | undefined) => l?.id === was.id && l.version === was.version;
+  if (openDesignId() === was.id && same(keptState().link)) {
+    keptState().link = link;
+    // Not a step of the person's own, so not one to undo.
+    docStore.transact('Rename project', (d) => { d.name = name; }, { untracked: true });
+    void storage.setKept(link, docStore.project.id);
+  }
+  for (const [key, p] of parked) {
+    if ('designId' in p) {
+      if (p.designId === was.id) parked.set(key, { designId: link.id });
+    } else if (same(p.kept.link)) {
+      const safe = p.kept.safe === p.doc.project;
+      p.doc = { ...p.doc, project: { ...p.doc.project, name } };
+      p.kept.link = link;
+      if (safe) p.kept.safe = p.doc.project;
+    } else continue;
+    useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, name } : t)) }));
+  }
+  saveTabs();
 }
 
 /** Show the open tab of a design of My designs, in this workspace. False when no tab has it. */
@@ -252,7 +298,22 @@ export function enterWorkspace(space: WorkspaceId): void {
   const { tabs, last } = useTabs.getState(), now = activeTab();
   const row = tabsIn(tabs, space);
   const target = row.find((t) => t.key === last[space]) ?? row.at(-1);
-  if (target && (!target.empty || now.empty)) {
+  if (target?.key === now.key) {
+    opening++;
+    addSpace(now.key, space);
+    return bringDrawingBack();
+  }
+  // A drawing without a design stays where it was begun.
+  if (now.empty && !vacant(now) && !target) {
+    opening++;
+    park();
+    const key = ++lastKey;
+    useTabs.setState((s) => ({ tabs: [...s.tabs, { key, name: '', empty: true, spaces: [space] }] }));
+    show(key);
+    linkFile(null);
+    return loadEmpty();
+  }
+  if (target && (!vacant(target) || now.empty)) {
     const mine = opening + 1;
     // One that cannot be read any more is gone from the row: the design on screen takes its place.
     return void showTab(target.key).then(() => { if (opening === mine) addSpace(useTabs.getState().active, space); });
@@ -290,16 +351,16 @@ export const showAllTools = (): void => openIn('editor');
 // ---------------------------------------------------------------- after a reload
 
 const KEY = 'charm-studio:tabs';
-interface Saved { session: string; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[] }[]; last: Partial<Record<WorkspaceId, number>> }
+interface Saved { session: string; active: number; tabs: { id: string | null; name: string; spaces: WorkspaceId[]; /** Under this name its drawings are stored (`drawings.ts`). */ draw?: string }[]; last: Partial<Record<WorkspaceId, number>> }
 
 function saveTabs(): void {
   if (!restored) return;
   const { tabs, active, last } = useTabs.getState();
   const entry = (t: DocTab) => { const p = parked.get(t.key); return t.key === active ? openDesignId() : p ? ('designId' in p ? p.designId : p.kept.link?.id ?? null) : null; };
-  const row = tabs.map((t) => ({ t, id: entry(t) })).filter(({ t, id }) => id || t.key === active);
+  const row = tabs.map((t) => ({ t, id: entry(t), draw: storedAs(t.key) })).filter(({ t, id, draw }) => id || draw || t.key === active);
   const at = (key: number | undefined) => row.findIndex(({ t }) => t.key === key);
   const text = JSON.stringify({
-    session: storage.sessionId, active: at(active), tabs: row.map(({ t, id }) => ({ id, name: t.name, spaces: t.spaces })),
+    session: storage.sessionId, active: at(active), tabs: row.map(({ t, id, draw }) => ({ id, name: t.name, spaces: t.spaces, ...(draw ? { draw } : {}) })),
     last: Object.fromEntries(Object.entries(last).flatMap(([s, key]) => (at(key) < 0 ? [] : [[s, at(key)]]))),
   } satisfies Saved);
   try {
@@ -317,6 +378,18 @@ let restored = false;
 
 /** Rows that were read at the start, before this window writes its own over them: for a design that is brought back later. */
 const rows = new Map<string, Saved | null>();
+/** The row of a window that was closed with nothing but a drawing in it: no design brings that one back. */
+export async function rowWithDrawing(): Promise<Saved | null> {
+  let session: unknown;
+  try {
+    session = (JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null') as Saved | null)?.session;
+  } catch {
+    return null;
+  }
+  if (typeof session !== 'string' || session === storage.sessionId || !(await storage.isClosed(session))) return null;
+  const row = savedTabs(session);
+  return row?.tabs.some((t) => t.draw) ? row : null;
+}
 export const rowOf = (session: string): Saved | null => rows.get(session) ?? null;
 
 /** The row of an earlier window or of this one before its reload; read it before any tab changes. */
@@ -332,7 +405,7 @@ function readRow(session: string): Saved | null {
     try {
       const s = JSON.parse(globalThis[where]?.getItem(KEY) ?? 'null') as Saved | null;
       if (s?.session !== session || !Array.isArray(s.tabs)) continue;
-      const tabs = s.tabs.map((t) => ({ id: typeof t?.id === 'string' ? t.id : null, name: String(t?.name ?? '').slice(0, 200), spaces: spaces(t?.spaces) }));
+      const tabs = s.tabs.map((t) => ({ id: typeof t?.id === 'string' ? t.id : null, name: String(t?.name ?? '').slice(0, 200), spaces: spaces(t?.spaces), ...(typeof t?.draw === 'string' && isStored(t.draw) ? { draw: t.draw } : {}) }));
       return { session, active: Number(s.active), tabs, last: s.last && typeof s.last === 'object' ? s.last : {} };
     } catch {
       /* unreadable: as if there were none */
@@ -351,11 +424,17 @@ export async function restoreTabs(saved: Saved | null): Promise<void> {
   } finally {
     restored = true;
     saveTabs();
+    clearOldDrawings();
+    bringDrawingBack();
   }
 }
 
 async function bringBack(saved: Saved | null): Promise<void> {
   if (!saved || saved.tabs.length < 1) return;
+  if (useTabs.getState().tabs.length > 1) return;
+  // Before My designs is read: a drawing does not depend on it.
+  const own = saved.session === storage.sessionId, shown = saved.tabs[saved.active]?.draw;
+  if (shown) readDrawings(useTabs.getState().active, shown, own);
   let cards: Map<string, string>;
   try {
     cards = new Map((await designs.list()).map((c) => [c.id, c.name]));
@@ -370,11 +449,13 @@ async function bringBack(saved: Saved | null): Promise<void> {
       keys.push(active);
       return [{ ...now, spaces: [...new Set([...t.spaces, here()])] }];
     }
-    if (!t.id || !cards.has(t.id) || !t.spaces.length || tabOfDesign(t.id) !== null) return keys.push(null), [];
+    const design = t.id && cards.has(t.id) && tabOfDesign(t.id) === null ? t.id : null;
+    if (!(design || (!t.id && t.draw)) || !t.spaces.length) return keys.push(null), [];
     const key = ++lastKey;
-    parked.set(key, { designId: t.id });
+    parked.set(key, { designId: design });
     keys.push(key);
-    return [{ key, name: cards.get(t.id)!, empty: false, spaces: t.spaces }];
+    if (t.draw) readDrawings(key, t.draw, own);
+    return [{ key, name: design ? cards.get(design)! : '', empty: !design, spaces: t.spaces }];
   });
   if (!row.some((t) => t.key === active)) row.push(now);
   const last = Object.fromEntries(Object.entries(saved.last).flatMap(([s, i]) => (typeof i === 'number' && keys[i] ? [[s, keys[i]]] : [])));

@@ -1,10 +1,10 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, connectParts, cutAtPlane, loadEngine, magnetChoices, magnetHold, magnetMeshes, magnetParts, magnetsToBuy, magnetTestPiece, pegMesh, pegParts, volume, type Engine, type Magnet, type MagnetAsk, type MagnetJoint, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, connectParts, cutAtPlane, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, magnetsToBuy, magnetTestPiece, pegMesh, pegParts, volume, type Engine, type Magnet, type MagnetAsk, type MagnetJoint, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
-const sizes = magnetDefaults, pegs = splitterDefaults.pegs, five: Magnet = { diameterMm: 5, thickMm: 2 };
+const sizes = magnetDefaults, pegs = { ...splitterDefaults.pegs, post: undefined }, five: Magnet = { diameterMm: 5, thickMm: 2 };
 const deep = (m: Magnet): number => sizes.belowMm + m.thickMm + sizes.glueMm;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -311,6 +311,34 @@ describe('magnet pockets', () => {
     // Far away, as two small bar magnets: 3 mu0 m^2 / (2 pi d^4).
     const m = (1.17 / (4e-7 * Math.PI)) * Math.PI * 0.0025 ** 2 * 0.002, d = 0.102;
     expect(magnetHold(five, 100, 1.17) / ((3 * 4e-7 * Math.PI * m * m) / (2 * Math.PI * d ** 4))).toBeCloseTo(1, 1);
+  });
+
+  it('adds no peg to a small joint because the parts beside it are held by magnets and not by pegs', () => {
+    // A block cut level, its top cut in two: each half stands on the low part, and they meet in 200 mm² above it.
+    const [low, top] = block(44, 20), upper = cutAtPlane(engine, top!, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p) => { const m = p.mesh as Local; return { ...m, source: m.source.map((s) => (s < 0 ? -1 : top!.source[s]!)) }; });
+    const given = [low!, ...upper], whys = (joints: { parts: [number, number]; why: string | null; pegs: unknown[] }[]): string => joints.map((j) => `${[...j.parts].sort().join('')} ${j.pegs.length || j.why}`).sort().join(', ');
+    expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }).joints)).toBe('01 1, 02 1, 12 held');
+    const { joints, magnets } = connectParts(engine, given, { ...pegs, heldMm2: 500 }, sizes, (a) => (a === 0 ? { magnet: five } : undefined));
+    expect(magnets.map((m) => m.hold)).toEqual(['two', 'two']);
+    expect(whys(joints)).toBe('01 off, 02 off, 12 held');
+    // Held by something else than a peg, said by hand; and nothing said is as before.
+    expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }, [], { joints: (a, b) => (a + b < 3 ? { mode: 'off' } : undefined) }).joints)).toBe('01 off, 02 off, 12 1');
+    expect(whys(pegParts(engine, given, { ...pegs, heldMm2: 500 }, [], { joints: (a, b) => (a + b < 3 ? { mode: 'off' } : undefined), held: [[0, 1], [2, 0]] }).joints)).toBe('01 off, 02 off, 12 held');
+  });
+
+  it('marks the magnets whose pen mark is seen in the pocket, on the side toward the other part', () => {
+    const { parts, joints: [j] } = make(block(40, 20)), marks = magnetMarks(engine, j!, 0.35), pockets = j!.pairs.flatMap((p) => p.pockets);
+    expect(marks.map((m) => !!m)).toEqual(pockets.map((p) => p.mark === 'seen'));
+    expect(marks.filter(Boolean)).toHaveLength(2);
+    marks.forEach((m, i) => {
+      if (!m) return;
+      const b = solidOf(m).boundingBox(), { at, way } = pockets[i]!, heights = [b.min[2], b.max[2]].map((z) => (z - at[2]) * way[2]);
+      // On the magnet, below the face, and in the open: it is not in the part.
+      expect(Math.max(...heights)).toBeCloseTo(sizes.belowMm, 3);
+      expect(Math.min(...heights)).toBeGreaterThan(0);
+      expect(b.max[0] - b.min[0]).toBeCloseTo(0.35 * 5, 1);
+      for (const p of parts) expect(shared(solidOf(m), solidOf(p))).toBeLessThan(1e-6);
+    });
   });
 
   it('makes a test piece with a pocket for each room, marked with dots', () => {

@@ -68,6 +68,20 @@ Owner's decision, 16 December 2026: all cookie-cutter parts are printed in **Bam
 
 2.12 mm is the depth of the handle in its recess, so the change of layer height lies at the back face of the stamp. A design of handles only is saved as one 3MF with these settings. In a set, the handles are in their own file with these settings and the other parts stay geometry only. **No handle has been printed with this recipe or in PLA Tough+.** The test handle was PETG.
 
+## Layers of a stamp for two nozzles
+
+Project lead's decision, 22 December 2026. The height table for an X2D with 0.2 and 0.4 mm nozzles in [R23.5 section 5](../R23.5/STANDARD.md#5-ironed-two-stamp-recipe) was made for a recess of 2.00 mm. The V7.1 recess is **2.50 mm** deep, so there a layer has to end at 2.50 mm. This table replaces the one of R23.5 up to 4.00 mm, for a 4 mm backing with 3 mm raised details. The picture (4.00 to 7.00 mm), line widths, speeds and ironing stay as in R23.5. Stamps with the older 2.00 mm recess keep the table of R23.5.
+
+| Physical Z span | Extrusion height | Layers | Purpose |
+|---|---|---|---|
+| 0–1.20 | 0.24 | 5 | Rear face, first layer included |
+| 1.20–2.50 | 0.26 | 5 | Backing beside the recess, up to its floor |
+| 2.50–2.70 | 0.20 | 1 | Closes the recess |
+| 2.70–3.60 | 0.225 | 4 | Solid backing |
+| 3.60–4.00 | 0.10 | 4 | Transition. Iron exposed backing at Z4 only. |
+
+**Not printed, and not sliced for two nozzles**: the two-nozzle utility that R23.5 section 6 names was not on the computer where this table was made. Check the heights, the closing of the recess and the flow of the 0.4 mm nozzle after slicing with it.
+
 ## Gluing (handle in its recess)
 
 1. Print one handle for each stamp.

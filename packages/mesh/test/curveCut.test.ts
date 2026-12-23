@@ -3,6 +3,7 @@ import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, loadEngine, MeshError, pegParts, planeOf, seamSkin, seamThrough, SEAM_SIZES, triangleArea, volume, wayOf, type CurveCut, type Engine, type TriMesh, type Vec3 } from '../src';
 import { TriTree } from '../src/tree';
+import { onePost } from './onePost';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -258,20 +259,22 @@ describe('the recess a cut along a loop leaves is deeper and wider than the piec
     // The end gap is never less than the gap beside the wall.
     expect(cutAlongLoop(engine, model, edge(), { ...CURVE_CUT_SIZES, gapMm: 0.3, endGapMm: 0.1 }).floorGapMm).toBe(0.3);
     // As the two fit exactly, the floor takes one large peg.
-    const { joints } = pegParts(engine, tight.parts.map((q) => q.mesh), splitterDefaults.pegs);
+    const { joints } = pegParts(engine, tight.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 4 });
     expect(joints).toHaveLength(1);
     expect(joints[0]!.why).toBeNull();
     expect(joints[0]!.pegs).toHaveLength(1);
+    onePost(pegParts(engine, tight.parts.map((q) => q.mesh), splitterDefaults.pegs), 0);
   });
 
   // Pegs (layout 2) look across the end gap: the joint is the floor with its slanted wall, as when the two fit exactly, and the peg
   // goes as deep into each part from that part's own floor, so it is longer by the end gap.
   it('still takes one large peg across the floor of its recess', () => {
-    const model = trunkWithPost(), cut = cutAlongLoop(engine, model, edge()), { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs);
+    const model = trunkWithPost(), cut = cutAlongLoop(engine, model, edge()), { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 4 });
     expect(joints).toHaveLength(1);
+    onePost(pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs), END);
     expect(joints[0]!.why).toBeNull();
     expect(joints[0]!.pegs).toHaveLength(1);
-    const exact = pegParts(engine, cutAlongLoop(engine, model, edge(), { ...CURVE_CUT_SIZES, gapMm: 0, endGapMm: 0 }).parts.map((q) => q.mesh), splitterDefaults.pegs).joints[0]!, peg = joints[0]!.pegs[0]!;
+    const exact = pegParts(engine, cutAlongLoop(engine, model, edge(), { ...CURVE_CUT_SIZES, gapMm: 0, endGapMm: 0 }).parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 4 }).joints[0]!, peg = joints[0]!.pegs[0]!;
     expect(joints[0]!.areaMm2).toBeCloseTo(exact.areaMm2, 0);
     expect(peg.widthMm).toBe(exact.pegs[0]!.widthMm);
     expect(peg.widthMm).toBeGreaterThanOrEqual(12);
@@ -393,11 +396,13 @@ describe('what a cut along a loop no longer gives up for', () => {
     const post = meshOf(engine.Manifold.cylinder(60, 14, 14, 96, true).refineToLength(1.5));
     const loop = Array.from({ length: 120 }, (_, i): Vec3 => { const a = (2 * Math.PI * i) / 120; return [14 * Math.cos(a), 14 * Math.sin(a), 6 * Math.max(0, Math.cos(a)) ** 2]; });
     const cut = cutAlongLoop(engine, post, loop, CURVE_CUT_SIZES, [0, 0, 1], true), parts = cut.parts.map((q) => q.mesh), off = (way: Vec3): number => 1 - Math.abs(way[2]);
-    const [now] = pegParts(engine, parts, splitterDefaults.pegs).joints, [turned] = pegParts(engine, [...parts].reverse(), splitterDefaults.pegs).joints, [before] = pegParts(engine, parts, splitterDefaults.pegs, [], { layout: 2 }).joints;
+    const [now] = pegParts(engine, parts, splitterDefaults.pegs, [], { layout: 4 }).joints, [turned] = pegParts(engine, [...parts].reverse(), splitterDefaults.pegs, [], { layout: 4 }).joints, [before] = pegParts(engine, parts, splitterDefaults.pegs, [], { layout: 2 }).joints;
     expect(now!.pegs).toHaveLength(1);
     expect(off(now!.pegs[0]!.way)).toBeLessThan(1e-6);
     expect(turned!.pegs[0]!.widthMm).toBe(now!.pegs[0]!.widthMm);
     expect(off(turned!.pegs[0]!.way)).toBeLessThan(1e-6);
+    // Nor does the peg that is part of one of the two lean.
+    for (const list of [parts, [...parts].reverse()]) expect(off(onePost(pegParts(engine, list, splitterDefaults.pegs)).way)).toBeLessThan(1e-6);
     // A model kept with layout 2 keeps the peg it had.
     expect(off(before!.pegs[0]!.way)).toBeGreaterThan(1e-4);
   }, 60_000);

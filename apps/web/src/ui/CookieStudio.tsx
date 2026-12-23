@@ -21,12 +21,15 @@ import { useCookieOutline } from './cookiePreview';
 import { dialogFocus } from './dialogFocus';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
-import { CookieLegend, CookiePicture, HiddenSettings, MoreOptions, SizePicker, YouGet, regionsPath } from './StartParts';
+import { CookieLegend, CookiePicture, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions, regionsPath } from './StartParts';
 import { plainError } from './plainIssues';
 import { useLengths } from '../state/units';
+import { changeDrawnCookie, forgetDrawnCookie, useDrawnCookie } from '../sketch/drawnCookie';
+import { outlineNotes } from '../sketch/cookieOutline';
+import type { OutlineNote } from '@charm-studio/kernel/browser';
 
 type Make = 'cutter' | 'cutter+stamp';
-type Pick = { kind: 'shape'; id: CookieShape } | { kind: 'library'; id: string };
+type Pick = { kind: 'shape'; id: CookieShape } | { kind: 'library'; id: string } | { kind: 'drawn' };
 
 function pathOf(rs: Region[], scale: number, cx: number, cy: number): string {
   const ring = (r: readonly (readonly [number, number])[]) => r.map(([x, y], i) => `${i ? 'L' : 'M'}${((x - cx) * scale).toFixed(2)},${(-(y - cy) * scale).toFixed(2)}`).join('') + 'Z';
@@ -41,6 +44,15 @@ function ShapeThumb({ id }: { id: CookieShape }) {
   return (
     <svg viewBox="-20 -20 40 40" width="40" height="40" aria-hidden="true">
       <path d={d} fillRule="evenodd" />
+    </svg>
+  );
+}
+
+function DrawnThumb({ outline, longestMm }: { outline: Region[]; longestMm: number }) {
+  const b = boundsOfRegions(outline)!;
+  return (
+    <svg viewBox="-20 -20 40 40" width="40" height="40" aria-hidden="true">
+      <path d={pathOf(outline, 36 / longestMm, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)} />
     </svg>
   );
 }
@@ -104,6 +116,7 @@ export function CookieStudio() {
   const open = useApp((s) => s.studioOpen);
   const simple = useSimple();
   const [pick, setPick] = useState<Pick>({ kind: 'shape', id: 'circle' });
+  const { drawn, shown } = useDrawnCookie();
   const [query, setQuery] = useState('');
   const [longest, setLongest] = useState<number>(studioDefaults.stampFootprintMm);
   const [basis, setBasis] = useState<'stamp' | 'bore'>('stamp');
@@ -116,20 +129,34 @@ export function CookieStudio() {
   const [handleSize, setHandleSize] = useState<number>(handleSizes.standard);
   const [busy, setBusy] = useState(false);
 
+  // A drawing handed over is chosen, in the size it was drawn.
+  useEffect(() => {
+    if (!shown || !drawn) return;
+    const [min, max] = studioDefaults.shapeLongestRangeMm;
+    setPick({ kind: 'drawn' });
+    setBasis('stamp');
+    setLongest(Math.min(max, Math.max(min, Math.round(drawn.longestMm * 10) / 10)));
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps -- each time one is handed over, not when its tab is shown again
+  // Another tab has no such drawing.
+  useEffect(() => { if (!drawn) setPick((p) => (p.kind === 'drawn' ? { kind: 'shape', id: 'circle' } : p)); }, [drawn]);
+
   const withHandle = make === 'cutter+stamp' && handle;
   const withHole = make === 'cutter+stamp' && hole;
   const mount = mountOf(withHole, lock);
-  const shape = pick.kind === 'shape' ? pick.id : null;
+  const shape = pick.kind === 'shape' ? pick.id : pick.kind === 'drawn' ? drawn?.outline ?? null : null;
   const request = useMemo(() => ({ shape, longest, basis, mount, height, edge, handleSize }), [shape, longest, basis, mount, height, edge, handleSize]);
-  type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
+  type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>> & { notes?: OutlineNote[] };
   const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
   useEffect(() => {
     if (!open || !request.shape) return;
     const id = request.shape;
     let active = true;
     const timer = setTimeout(() => {
-      void solveSize(request.basis, request.longest, async (mm) =>
-        active ? kernel.shapeTrial(id, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }, request.handleSize) : null,
+      void solveSize(request.basis, request.longest, async (mm): Promise<Trial | null> => {
+        if (!active) return null;
+        const profile = { heightMm: request.height, cuttingEdgeMm: request.edge };
+        return typeof id === 'string' ? kernel.shapeTrial(id, mm, request.mount, profile, request.handleSize) : kernel.outlineTrial(id, mm, request.mount, profile, request.handleSize);
+      },
       ).then((trial) => {
         if (active && trial) setPreview({ request, trial });
       }).catch((e: unknown) => {
@@ -152,9 +179,11 @@ export function CookieStudio() {
   const designOutline = useCookieOutline(designArt, stampSettings);
   if (!open) return null;
 
-  const label = pick.kind === 'shape' ? COOKIE_SHAPES.find((x) => x.id === pick.id)!.label : libraryShape(pick.id)!.name;
-  const size = pick.kind === 'shape' ? trial?.size : library.ready?.size;
-  const error = pick.kind === 'shape' ? current?.error : library.error;
+  const notes = pick.kind === 'drawn' ? outlineNotes(trial?.notes ?? [], !!drawn?.extra, L.len) : [];
+  const stopped = notes.some((n) => n.tone === 'stop');
+  const label = pick.kind === 'drawn' ? 'My drawing' : pick.kind === 'shape' ? COOKIE_SHAPES.find((x) => x.id === pick.id)!.label : libraryShape(pick.id)!.name;
+  const size = pick.kind !== 'library' ? trial?.size : library.ready?.size;
+  const error = pick.kind !== 'library' ? current?.error : library.error;
   const close = () => {
     useApp.setState({ studioOpen: false });
   };
@@ -162,12 +191,13 @@ export function CookieStudio() {
 
   const build = async () => {
     const ready = library.ready;
-    if (pick.kind === 'shape' ? !trial : !ready) return;
+    if (pick.kind !== 'library' ? !trial || stopped : !ready) return;
     setBusy(true);
     try {
+      A.roomForSet();
       const ids = commands.addCookieSet(docStore, {
         name: label,
-        ...(pick.kind === 'shape'
+        ...(pick.kind !== 'library'
           ? {
             artwork: { ...trial!.artwork, source: null },
             backing: { shape: 'auto' as const },
@@ -183,6 +213,10 @@ export function CookieStudio() {
         // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
         hideStamp: make === 'cutter',
       });
+      if (pick.kind === 'drawn') {
+        forgetDrawnCookie();
+        setPick({ kind: 'shape', id: 'circle' });
+      }
       close();
       // With stamps and cutters apart the view stays with the stamps, as for a picture or words.
       A.setSelection([docStore.project.printing.apart && make !== 'cutter' ? ids.stampId : ids.cutterId ?? ids.stampId]);
@@ -206,6 +240,17 @@ export function CookieStudio() {
         </label>
       )}
       <div role="radiogroup" aria-label="Cookie shape">
+        {drawn && (
+          <>
+            <h3 className="gallery-title">Your drawing</h3>
+            <div className="shape-grid">
+              <button type="button" role="radio" aria-checked={pick.kind === 'drawn'} className={`shape-item${pick.kind === 'drawn' ? ' on' : ''}`} title="My drawing" onClick={() => setPick({ kind: 'drawn' })} data-testid="studio-drawn">
+                <DrawnThumb outline={drawn.outline} longestMm={drawn.longestMm} />
+                <span>My drawing</span>
+              </button>
+            </div>
+          </>
+        )}
         {designs.length > 0 && <h3 className="gallery-title">Ready-made cookies</h3>}
         <div className="shape-grid">
           {designs.map((s) => {
@@ -265,7 +310,13 @@ export function CookieStudio() {
       </div>
     </div>
   );
-  const ready = !!size && !busy;
+  const ready = !!size && !busy && !stopped;
+  const ofDrawing = pick.kind === 'drawn' && (
+    <div className="drawn-notes">
+      <PlainNotes notes={notes} details={[]} testId="drawn-notes" />
+      <p className="hint" data-testid="drawn-kept">Once the cookie cutter is made, you cannot go back to this drawing. <button type="button" className="link-btn" data-testid="drawn-change" onClick={() => { close(); changeDrawnCookie(); }}>Change the drawing</button></p>
+    </div>
+  );
 
   if (simple) {
     return shell(
@@ -279,14 +330,15 @@ export function CookieStudio() {
           <div className="cookie-stage">{picture}</div>
           {error && <div className="alert alert-error" role="alert">{plainError(error)}</div>}
           <CookieLegend stamp={make !== 'cutter'} />
+          {ofDrawing}
           <HiddenSettings show={basis !== 'stamp' || height !== cutterDefaults.heightMm || edge !== cutterDefaults.cuttingEdgeMm} />
           <SizePicker label="Cookie size" note={basis === 'bore' ? 'inside the cutter' : 'longest side'} value={longest} min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} onChange={setLongest} testId="studio-size" />
         </div>
       </div>,
       <>
-        <YouGet stamp={make !== 'cutter'} hole={hole} handle={handle} lock={lock} />
+        <YouGet {...(pick.kind === 'drawn' ? { later: 'You can change its size and its parts later.' } : {})} stamp={make !== 'cutter'} hole={hole} handle={handle} lock={lock} />
         <button type="button" className="btn" onClick={close}>Cancel</button>
-        <MainButton ready={ready} waiting={!size && !error && !busy} onPress={() => void build()} testId="studio-create">{busy ? 'Making it…' : size || error ? 'Make my cookie cutter' : 'Getting it ready…'}</MainButton>
+        <MainButton ready={ready} waiting={!size && !error && !busy} onPress={() => void build()} testId="studio-create">{busy ? 'Making it…' : size || error || stopped ? 'Make my cookie cutter' : 'Getting it ready…'}</MainButton>
       </>,
     );
   }
@@ -354,6 +406,7 @@ export function CookieStudio() {
           </> : <><dt>Size</dt><dd>{error ?? 'Calculating…'}</dd></>}
           <dt>Printing</dt><dd>designed to print without supports: cutter lip down, stamp face up</dd>
         </dl>
+        {ofDrawing}
         <p className="hint">The exact sizes are measured on the built solids, in the inspector.</p>
       </div>
     </div>,

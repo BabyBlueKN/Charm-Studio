@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CLEANUP as CLEANUP_OF_MESH, footsIn, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
+import { CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, jointKey, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -335,10 +335,29 @@ it('keeps pegs chosen by hand and the newest layout in a recipe of version 2, an
   expect(readRecipe({ ...r, version: 3 })).toBeNull();
 });
 
+// CX-47: magnets are kept as a mode that builds before refuse (they know 'on' and 'off' only), with the number of their layout beside them.
+it('keeps the magnets of a joint, and refuses what it does not know of them', () => {
+  expect(MAGNET_LAYOUT).toBe(MAGNET_LAYOUT_OF_MESH);
+  const magnets = { layout: 1, roomMm: 0.1 }, joint = { mode: 'magnet', magnet: { diameterMm: 5, thickMm: 2 } } as const, pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints: { 'a|b': joint, 'a|c': { ...joint, hold: 'peg' as const }, 'b|c': { mode: 'off' as const } }, magnets };
+  const r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs }, read = (p: unknown) => readRecipe(structuredClone({ ...r, pegs: p }) as unknown);
+  expect(recipeVersion(pegs)).toBe(2);
+  expect(read(pegs)).toEqual(r);
+  expect(Object.values(read(pegs)!.pegs!.joints!).map(isMagnet)).toEqual([true, true, false]);
+  // Typed sizes, and what else is written there goes no further.
+  expect(read({ ...pegs, joints: { 'a|b': { mode: 'magnet', magnet: { diameterMm: 7.5, thickMm: 1.5, x: 1 }, widthMm: 9 } } })!.pegs!.joints).toEqual({ 'a|b': { mode: 'magnet', magnet: { diameterMm: 7.5, thickMm: 1.5 } } });
+  // A room alone, before any joint has a magnet.
+  expect(read({ on: true, gapMm: 0.15, layout: PEG_LAYOUT, magnets: { layout: 1, roomMm: 0.2 } })!.pegs!.magnets).toEqual({ layout: 1, roomMm: 0.2 });
+  for (const bad of [{ mode: 'magnet' }, { mode: 'magnet', magnet: null }, { mode: 'magnet', magnet: { diameterMm: 5 } }, { mode: 'magnet', magnet: { diameterMm: 1, thickMm: 2 } }, { mode: 'magnet', magnet: { diameterMm: 5, thickMm: 21 } }, { mode: 'magnet', magnet: { diameterMm: '5', thickMm: 2 } }, { ...joint, hold: 'three' }]) expect(read({ ...pegs, joints: { 'a|b': bad } }), JSON.stringify(bad)).toBeNull();
+  for (const bad of [undefined, null, {}, { layout: 1 }, { roomMm: 0.1 }, { layout: 0, roomMm: 0.1 }, { layout: MAGNET_LAYOUT + 1, roomMm: 0.1 }, { layout: 1.5, roomMm: 0.1 }, { layout: 1, roomMm: -0.1 }, { layout: 1, roomMm: 9 }, { layout: 1, roomMm: '0.1' }]) expect(read({ ...pegs, magnets: bad }), JSON.stringify(bad)).toBeNull();
+  // A split kept before has none, and gets none.
+  const before = { ...r, pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT, shape: 'hex', joints: { 'a|b': { widthMm: 8 }, 'a|c': { mode: 'on', depthMm: 4 } } } };
+  expect(readRecipe(structuredClone(before))).toEqual(before);
+});
+
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(8);
+  expect(CLEANUP).toBe(11);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -472,14 +491,14 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with cleanup 8, and reads one kept with 4, 5 or 6 back with its own number', () => {
+it('keeps a new split with cleanup 11, and reads one kept with 4, 5, 6, 8 or 9 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
-  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 8 });
-  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 9 }] })).toBeNull();
+  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 11 });
+  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 12 }] })).toBeNull();
   // A plug chosen by hand goes with the automatic connector only, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
@@ -496,7 +515,23 @@ it('keeps the way and the height at which a claw is cut, and reads back no other
   expect(planTries('0', 'BQo=', 'peg', 0.15, undefined, stand).some((t) => t.stand)).toBe(false);
   const read = (c: object) => readRecipe(JSON.parse(JSON.stringify({ ...r, cuts: [c] })));
   expect(cleanAsk(read(tries[0]!)!.cuts[0] as ObjectStep)?.stand).toEqual(stand);
+  // Straight down: the claws of a foot as one piece, which came with cleanup 11.
+  const row = { way: [0, 0, -1] as [number, number, number], at: 0.8 }, one = { ...tries[0]!, stand: row };
+  expect(cleanAsk(read(one)!.cuts[0] as ObjectStep)?.stand).toEqual(row);
+  for (const bad of [{ cleanup: 9 }, { stand: { way: [0, 0, 1], at: 0.8 } }]) expect(read({ ...one, ...bad }), JSON.stringify(bad)).toBeNull();
   // Without one, a step says nothing about it: as splits kept before.
   expect('stand' in cleanAsk(read(tries[1]!)!.cuts[0] as ObjectStep)!).toBe(false);
   for (const bad of [{ stand: null }, { stand: { way: [0, 0, 1], at: 0 } }, { stand: { way: [1, 1, 0], at: 0 } }, { stand: { way: [1, 0], at: 0 } }, { stand: { way: [1, 0, 0] } }, { stand: { way: [1, 0, 0], at: '1' } }, { cleanup: 5 }, { connector: { kind: 'peg', gapMm: 0.15 } }]) expect(read({ ...tries[0]!, ...bad }), JSON.stringify(bad)).toBeNull();
+});
+
+it('keeps the round pins and the taper of a joint, and what all joints get, and refuses numbers no slider can give (CX-57)', () => {
+  const taper = { heightMm: 5, taperDeg: 12, coverShare: 0.5, gapMm: 0.2 };
+  const pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, all: 'pin', joints: { 'a|b': { mode: 'pin', on: 'b', widthMm: 5, depthMm: 4 }, 'a|c': { mode: 'taper', on: 'a', taper }, 'b|c': { mode: 'taper', taper: { gapMm: 0.1 } } } };
+  const r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs }, read = (p: unknown) => readRecipe(structuredClone({ ...r, pegs: p }) as unknown);
+  expect(recipeVersion(pegs as never)).toBe(2);
+  expect(recipeVersion({ on: false, gapMm: 0.15, all: 'taper' })).toBe(2);
+  expect(read(pegs)).toEqual(r);
+  const joint = (o: unknown) => read({ ...pegs, joints: { 'a|b': o } });
+  for (const bad of [{ mode: 'pins' }, { mode: 'pin', on: 1 }, { mode: 'taper', taper: null }, { mode: 'taper', taper: { ...taper, taperDeg: 60 } }, { mode: 'taper', taper: { ...taper, coverShare: 2 } }, { mode: 'taper', taper: { ...taper, gapMm: '1' } }]) expect(joint(bad)).toBeNull();
+  expect(read({ ...pegs, all: 'bars' })).toBeNull();
 });

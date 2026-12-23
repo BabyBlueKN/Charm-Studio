@@ -12,7 +12,9 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { COMPANION_FILE, EDITOR_ACCEPT, SHAPE_FILE } from '../state/fileKinds';
+import { GO_ON, useWaiting } from '../state/drawings';
 import { openImport, openPage, usePage } from '../state/pages';
+import { openCookieDrawing } from '../sketch/SketchDialog';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
@@ -53,8 +55,9 @@ function openPhoto(): void {
 }
 
 /** The ways to start, in one order and with one name everywhere (welcome screen and Create menu). */
-export const STARTS: readonly { id: 'shape' | 'picture' | 'photo' | 'name'; title: string; text: string; run: () => void }[] = [
+export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'name'; title: string; text: string; run: () => void }[] = [
   { id: 'shape', title: 'Pick a shape', text: 'Heart, star, gingerbread person and more.', run: () => openPage('studio') },
+  { id: 'draw', title: 'Draw a shape', text: 'Put down corners and curves to make your own.', run: openCookieDrawing },
   { id: 'picture', title: 'Use a picture', text: 'A drawing or a logo from your computer.', run: () => openPage('picture') },
   { id: 'photo', title: 'Turn a photo into a cookie', text: 'ChatGPT redraws a cookie photo as a clean drawing.', run: openPhoto },
   { id: 'name', title: 'Write a name', text: 'A name or a short message on your cookie.', run: () => openPage('text') },
@@ -116,6 +119,13 @@ const ART: Record<(typeof STARTS)[number]['id'], React.ReactNode> = {
       <CookieShapeArt id="cloud" size={54} x={161} y={64} turn={8} />
       <path className="wa-cutter" d={shapePath('heart', 78)} transform="translate(101 52)" />
       <CookieShapeArt id="heart" size={62} x={101} y={52} />
+    </>
+  ),
+  draw: (
+    <>
+      <path className="wa-dough" d="M66 92V52l34-32 34 32v40z" />
+      <path className="wa-cutter" d="M66 52v40h68V52L100 20z" />
+      {[[66, 52], [66, 92], [134, 92], [134, 52], [100, 20]].map(([x, y]) => <circle key={`${x},${y}`} className="wa-dot" cx={x} cy={y} r="4" />)}
     </>
   ),
   picture: (
@@ -182,6 +192,7 @@ export function Welcome() {
   const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
   const cards = useDesigns(booted);
+  const waiting = useWaiting('cookie'), titleOf = (s: (typeof STARTS)[number]) => (s.id === 'draw' && waiting ? GO_ON : s.title);
 
   // With all tools the 3D view takes drops, so the card is out of the way during any drag.
   useEffect(() => {
@@ -211,7 +222,7 @@ export function Welcome() {
           {STARTS.map((s) => (
             <button key={s.id} type="button" className="welcome-mini" data-testid={`welcome-${s.id}`} onClick={s.run}>
               <svg viewBox="0 0 200 110" aria-hidden="true">{ART[s.id]}</svg>
-              <span>{s.title}</span>
+              <span>{titleOf(s)}</span>
             </button>
           ))}
         </div>
@@ -251,7 +262,7 @@ export function Welcome() {
             {STARTS.map((s) => (
               <button key={s.id} type="button" className="welcome-start" data-testid={`welcome-${s.id}`} onClick={s.run}>
                 <span className="welcome-art"><svg viewBox="0 0 200 110" aria-hidden="true">{ART[s.id]}</svg></span>
-                <strong>{s.title}</strong>
+                <strong>{titleOf(s)}</strong>
                 <span>{s.text}</span>
               </button>
             ))}

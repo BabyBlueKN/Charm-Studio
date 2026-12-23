@@ -44,8 +44,11 @@
 .inspector .cut-row { grid-template-columns: 36px repeat(2, minmax(0, 1fr)); gap: 6px; }
 .inspector .cut-row .field, .inspector .grid-2 .field { grid-template-columns: 16px minmax(0, 1fr); gap: 4px; }
 .inspector > .field { grid-template-columns: auto minmax(0, 1fr); gap: 14px; }
+/* Below each other where a number would not fit: "6.17" that shows as "6.1" is another size. */
+.inspector .grid-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12ch), 1fr)); }
 .inspector .section .segmented { border-color: var(--sec-line); background: var(--panel); }
 .inspector .segmented button { height: 32px; font-size: 14px; }
+.inspector .segmented.mine-switch button { height: auto; }
 .inspector .section .segmented button.on { background: var(--sec-bg); color: var(--sec); box-shadow: 0 0 0 1px var(--sec); }
 .inspector .check { gap: 8px; min-height: 28px; align-items: center; font-size: 14px; line-height: 1.35; }
 .inspector .check > input { margin-top: 0; }
@@ -176,7 +179,7 @@
 .add-panel.simple .library-item { gap: 6px; padding: 10px 4px 8px; border-color: var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: var(--fs-sm); }
 .add-panel.simple .library-item:hover { border-color: var(--accent); background: var(--accent-2); }
 .add-panel.simple .library-shape img { height: 76px; }
-.add-panel.simple .library-shape span { white-space: normal; overflow-wrap: normal; text-wrap: balance; }
+.add-panel.simple .library-shape span { overflow: visible; white-space: normal; overflow-wrap: normal; text-wrap: balance; }
 .add-panel.simple .art-palette svg { color: var(--art); }
 .add-panel.simple .art-palette .library-item:hover svg { color: var(--accent); }
 /* My shapes, above the ready-made ones */
@@ -249,7 +252,7 @@
   .inspector .field.has-slider > .field-slider { grid-column: 1 / -1; grid-row: 2; }
 }
 /* Cookie Cutter names are longer words: they share the line with the slider. */
-.inspector.simple .field.has-slider { grid-template-columns: minmax(0, 1.2fr) minmax(48px, 1fr) var(--field-w, 88px); }
+.inspector.simple .field.has-slider { grid-template-columns: minmax(0, 1.2fr) minmax(48px, 1fr) var(--field-w, max(88px, 9ch)); }
 .inspector .check small, .inspector .check .hint { font-size: var(--fs-xs); line-height: 1.35; }
 
 /* The piece name gets a line of its own, even at the narrowest list width. */
@@ -279,7 +282,7 @@
 .inspector .handle-select { grid-template-columns: 36px minmax(0, 1fr) auto; font-size: 13px; padding: 1px 5px; }
 .inspector .handle-pic { width: 36px; height: 30px; }
 .inspector .stepper { gap: 2px; }
-.inspector .stepper .field { width: 68px; }
+.inspector .stepper .field { width: max(68px, 4.8em); }
 .inspector .stepper .btn { width: 32px; height: 32px; }
 .inspector .lock-choices { grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); }
 .inspector .handle-choices .check, .inspector .set-parts .check { font-size: 12px; margin: 0; gap: 4px; }
@@ -296,6 +299,7 @@
 .quality-picker { display: grid; gap: 6px; margin: 10px 0; }
 .quality-picker h4 { margin: 0; }
 .quality-picker .segmented { flex-wrap: wrap; }
+.quality-picker .segmented button { flex: 1 0 auto; }
 
 /* W-39: move the selection by a typed distance. */
 .move-by { display: grid; gap: 6px; margin-top: 10px; }

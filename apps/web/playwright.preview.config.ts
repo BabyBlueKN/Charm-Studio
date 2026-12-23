@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 // release smoke test. Build first: `npm run build`.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['smoke.spec.ts', 'assistant.spec.ts', 'model-split.spec.ts'],
+  testMatch: ['smoke.spec.ts', 'assistant.spec.ts', 'model-split.spec.ts', 'shared-folder.spec.ts'],
   timeout: 180_000,
   // Same as the development config: a cold production kernel takes longer than the 5 s default to report ready.
   expect: { timeout: 30_000 },

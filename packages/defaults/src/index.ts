@@ -55,6 +55,9 @@ export const splitterDefaults = {
   lookAfterMs: 40,
   /** Fully apart: how far the parts of a cut go each way, as a share of the size of what was cut. */
   apartShare: 0.25,
+  /** A long part goes at least this share of its own length, at most this share of what it was cut from: a turtle's tail stayed under its shell. */
+  apartOwn: 0.7,
+  apartMost: 0.35,
   /** Where the Together-Apart slider goes after the first cut. */
   apartAfterCut: 0.25,
   /** Colour over what is chosen to be split off: one that figures seldom have. */
@@ -73,8 +76,8 @@ export const splitterDefaults = {
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
   partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
-  /** Colours of the parts, light enough for the shape to show. */
-  partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
+  /** Colours of the parts, light enough for the shape to show. As many as a figure usually has parts: with eight, a tail and the shell it sits on were the same green. */
+  partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642', '#7d8fe8', '#c98a5b', '#b3d15c', '#c56fd6', '#8fa3ad', '#f2c94c', '#f29a8e', '#7fd0ee'] as const,
   /**
    * Loose square pegs, with a hole for them in both parts: the cut faces stay flat and print without support, and a peg prints lying down.
    * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
@@ -120,11 +123,44 @@ export const splitterDefaults = {
      */
     heldMm2: 400,
     /**
+     * The plain peg (owner, 2026-12-23: "You're making the connector type too complex. It should be a simple peg"), for every joint laid out
+     * from then on; `big` above is for splits kept before. Square, straight to its ends, at most `share` of the narrow way across the
+     * joint: up to then a peg was as wide as fitted (16 and 17 mm in the legs of a 150 mm figure) with a point at both ends, so that it
+     * looked like a many-sided stone. A third leaves a face to glue on all round it, and still looks stout (8 mm in those legs, 10 mm in the
+     * neck). Only its holes go on to a point past its ends, so that their roof needs no support. NOT TESTED in print.
+     */
+    plain: { share: 1 / 3, mostMm: 10, deep: [1, 0.75, 0.5] as readonly number[], mostDeepMm: 10 },
+    /**
+     * The plain peg is part of one of the two parts, with a hole in the other (owner, 2026-12-23: "there could easily be a peg from the tail's end
+     * and a recessed on the fire instead of printing a separate piece of connector"). It goes where it prints best: a face that looks up on the plate
+     * (within 45 degrees), then one that looks to the side, never one that looks down by more than about 20 degrees, which the part may lie on.
+     * On a face to the side it stands on an edge, so that its undersides slope, if one at least 0.7 times as wide fits so. `small`: for a face with
+     * no room for more, as the end of a thin tail; `shortMm`: when a person asks for a peg where these do not fit either. NOT TESTED in print, nor how strong it is.
+     */
+    post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2 } },
+    /**
+     * Round pins that are part of one part, with holes in the other (owner, 2026-12-23: "2 small connectors, recessed on the bottom half and
+     * protrude on the top shell"). Short, with a tip that slopes at 45 degrees, so that they also print on a part that lies tilted. The
+     * room round them is that of the pegs (`gapMm`). `wallMm`: more than round a peg, so that no pin comes near the skin. NOT TESTED in print.
+     */
+    pin: { widthsMm: [6, 5, 4, 3] as readonly number[], longMm: [6, 5, 4, 3] as readonly number[], tipMm: 1, rootMm: 1, wallMm: 2, spareMm: 4, apart: 2.5, offLine: 2, flatMm: 0.2, nearMm: 0.45 },
+    /**
+     * A taper on a flat face of parts that are cut already: the outline of the cut, narrower and leaning in. The same numbers to begin with as
+     * `loopPlug`, which makes one together with the cut (a test keeps them equal). What does not fit is made `less` wide and high. NOT TESTED in print.
+     */
+    taper: { heightMm: 4, taperDeg: 8, coverShare: 0.45, less: [1, 0.75, 0.5] as readonly number[], wallMm: 1.2, roundMm: 1, leastMm: 3 },
+    /**
      * Pegs chosen by hand, joint by joint (owner, 2026-12-21: "manual control similar to KitCut to resize the peg or choose different
      * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the
      * largest that does, in steps of 0.5 mm. NOT TESTED in print.
      */
-    hand: { widthMm: [3, 20] as const, depthMm: [2, 15] as const },
+    hand: {
+      widthMm: [3, 20] as const, depthMm: [2, 15] as const,
+      /** The same for round pins: thinner ones break off, longer ones do not print well on a part that lies tilted. */
+      pinWidthMm: [3, 10] as const, pinLongMm: [2, 10] as const,
+      /** The ends of the four sliders of a taper, which typing cannot go past. NOT TESTED in print. */
+      taper: { heightMm: [1.5, 15] as const, taperDeg: [0, 30] as const, coverShare: [0.1, 0.85] as const, gapMm: [0.05, 0.5] as const },
+    },
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
@@ -170,6 +206,18 @@ export const splitterDefaults = {
    * at least `leastMm3` and `leastShare`. Estimates to choose by, NOT compared with a slicer or a print yet.
    */
   wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
+  /**
+   * The best way up for a part of a split (CX-42), whose cut faces are hidden once it is glued: what shows comes first. A slicer
+   * supports what leans over more than 60 degrees (its limit of 30 from flat), so this counts from `overhangDeg`, a degree less for
+   * what lies right on that; and it leaves alone what has the part itself nearer than `roomMm` below, as in a groove. In mm3 of
+   * support: each mm2 of finished surface that rests on support counts `visibleTimes`, of a hidden face 1; the space under overhangs
+   * counts `supportShare`, since tree support fills little of it; each mm of height `perMm`. Set by 33 slices of parts of two 150 mm
+   * figures in Bambu Studio 2 (docs/changes, 2026-12-22), where a mm of height took 0.15 minutes and a cm3 under overhangs 0.27. With
+   * these the estimate put 53 of 56 pairs of ways in the order of the slicer. But it can be wrong about a small win: a shell with its
+   * peg hole had 272 mm2 of marks where it had 223 lying by `wayUp`. So a part lies by `wayUp` unless another way takes `fewerShare`
+   * and `fewerMm2` of the marks off. It is looked closer around the `closer` best ways. NOT TESTED in print.
+   */
+  layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
@@ -230,6 +278,12 @@ export const splitterDefaults = {
    */
   placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
   /**
+   * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
+   * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
+   * Chosen on two figures and on made-up ones, NOT TESTED in print.
+   */
+  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40 },
+  /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
    * lowest point of the seam, at least `leastFloorMm2`; the piece stands on that floor without support. The seam is followed in steps
@@ -248,6 +302,23 @@ export const splitterDefaults = {
    * carries the peg. NOT TESTED in print.
    */
   curveCut: { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 },
+  /**
+   * A part cut off along any closed loop on its skin, with a plug that has the outline of the cut (packages/mesh/src/loopPlug.ts, CX-56b).
+   * The plug: `heightMm` out of the face where it is lowest, its wall leaning in by `taperDeg`, over `coverShare` of the cut face; its
+   * corners rounded with `roundMm` at least, never narrower than `leastMm`; an outline whose radius changes by less than `turnMm`
+   * could turn in its hole and gets a flat at `flatAt` of its radius. The hole is wider by `gapMm`, square to the wall, and deeper
+   * by `endGapMm`: the numbers of the pegs (`pegs.gapMm`, `pegs.endGapMm`), and a test keeps them the same. `wallMm` of material
+   * stays round the hole and behind it, or the plug is refused with the largest that fits.
+   * The face: a plane where the loop lies within `flatMm` of one, or `flatShare` of its width (as `seam`); otherwise the most even
+   * face through the loop, of about `nodes` points, that stays `insideMm` under the skin; it may lie outside the part over
+   * `leaveShare` of itself at most. A loop is followed in `mostPoints` points at most and goes round `leastMm2` at least. The tool
+   * that cuts is `slabMm` thick; the seam may lie `nearMm` from the loop (as `curveCut.nearMm`).
+   * The way in: clear for the height of the plug and `clearMm` more, `clearMostMm` at most, but for `clearShare` of the cut face;
+   * where the way straight off the face is not, ways leaning from it by `tiltsDeg` are tried to `ways` sides.
+   * Which of the two has the plug is chosen by the support both need, with the overhang of `wayUp`.
+   * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
+   */
+  loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
@@ -272,8 +343,14 @@ export const splitterDefaults = {
    * `curveCut.nearMm` from the rim (4% on that turtle, 20 mm at most, round the root of its tail). A shell that does not come off
    * so is cut flat as before. A tail cut along its own edge comes off before the shell, and the rim goes straight across where
    * it sat, so nothing of it stays on the shell; only what is left of a limb cut flat goes with the rim. NOT TESTED in print.
+   * `clear` (CX-42): a rim that is a bead curls under between the groove and its widest line, and rests on support there when the shell
+   * lies on its opening. The seam can go to that widest line instead (`clearRim`); the plan offers it beside the groove, which stays the
+   * usual one. What leans out over more than `leanDeg` goes to the body, at most `reachMm` from the groove and `mostShare` of the
+   * shell's skin, and only when `leastMm2` and `leastShare` less of what shows rests on support than any way it could lie with the seam
+   * in the groove; judged as a skin `skinMm` thick, the other ways looked for with `care`. The body counts as having a colour when that
+   * covers `colourShare` of its skin. NOT TESTED in print.
    */
-  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 } },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
@@ -313,6 +390,23 @@ export const splitterDefaults = {
    * through to a jaw, or left claws behind, did by a quarter and more. By itself, as a split kept before is cut again without it.
    */
   inlayAstray: 0.05,
+  /**
+   * From cleanup 9 a claw has a flat underside, on which it prints, and lies on a rim of its shelf (`oneBody.shelfMm`) that is `rimMm`
+   * wide; inside the rim the shelf is sunk by the gap, where `floorMm` of the foot stay under it. Between the hole of its plug and its edge
+   * at least `wallMm` of the foot stay, one printed line. The rim is two of them side by side: Bambu Studio leaves one of 0.2 mm out, and
+   * lays two lines over each other on one of 0.5 mm. NOT TESTED in print.
+   */
+  clawSeat: { rimMm: 0.8, floorMm: 0.4, wallMm: 0.42 },
+  /**
+   * From cleanup 11 the claws of one foot come off as one piece (packages/mesh/src/clawRow.ts; owner, 2026-12-23: tiny ones that sit
+   * together are cut out as one). They go together when each has at most `mostMm2` of skin (those of a real figure have about 42; one
+   * as large as 150, some 10 mm long, is easy to hold by itself), when there is at most `apartMm` between one and the next (1.3 there; the strip that
+   * joins them is seen between them, and further apart it would be seen as a thing of its own), and when they point the same way to within
+   * `turnDeg` (24 there). The strip is as high as the shelf of a claw by itself (`oneBody.shelfMm`, four layers) and goes in `backMm` behind
+   * the middle of the claws; the sole keeps an edge of `wallMm` beside it, two printed lines and the gap. Nothing narrower than
+   * `leastMm`, two printed lines, stays on the foot between two claws. NOT TESTED in print.
+   */
+  clawRow: { mostMm2: 150, apartMm: 4, turnDeg: 60, backMm: 3, wallMm: 1.2, leastMm: 0.84 },
   /**
    * The plug behind an eye or a mouth (cleanup 6; owner, 2026-12-21: "tapers in slightly then transitions to the round plug"): from the
    * outline at the surface it narrows at 45 degrees or steeper to a rounded outline of the first of `shares` that fits, then goes
@@ -638,9 +732,18 @@ export const charmProcessTargets = {
 } as const;
 
 /**
+ * The same for the 2.50 mm hole of V7.1 (V7.1/STANDARD.md, "Layers of a stamp for two nozzles"): a layer ends at the floor of the hole
+ * and one of 0.20 mm closes it. Only the backing up to 3.60 mm differs. Not sliced with the two-nozzle utility and not printed.
+ */
+const v71StampRanges = [
+  ...([[0, 1.2, 0.24], [1.2, 2.5, 0.26], [2.5, 2.7, 0.2], [2.7, 3.6, 0.225]] as const).map(([minZ, maxZ, layer]) => ({ minZ, maxZ, settings: { ...stampRanges[0]!.settings, layer_height: String(layer) } })),
+  ...stampRanges.filter((r) => r.minZ >= 3.6),
+];
+
+/**
  * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details)
- * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `ranges` is Stamp_source_ranges.xml, kept equal
- * by a test. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
+ * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `rangesFor2mmHole` is Stamp_source_ranges.xml, kept
+ * equal by a test; it was made for the 2.00 mm hole of older handles. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
  * half of them, so the project itself stays on the X2D 0.4 profile. Array settings are written once
  * per process variant of that profile.
  */
@@ -665,7 +768,7 @@ export const fineStampDefaults = {
     filament_nozzle_map: ['2', '1'], filament_map_mode: 'Manual' },
   /** One value for every process variant. */
   variantSettings: { initial_layer_speed: '25', initial_layer_infill_speed: '55', bridge_speed: '18' },
-  ranges: stampRanges,
+  rangesFor2mmHole: stampRanges, ranges: v71StampRanges,
 } as const;
 
 export const charm = {
@@ -778,6 +881,25 @@ export const handlePrintDefaults = {
   fineLayerMm: 0.08, normalLayerMm: 0.2, fineTopMm: handleSeatMm, normalProcess: '0.20mm Standard', fineProcess: '0.08mm High Quality',
   settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim', resolution: '0.004', slice_closing_radius: '0.010' },
 } as const;
+/**
+ * R23.5 section 4.1, the A1 recipe for cutters of 17 mm: `ranges` is Cutter_A1_ranges.xml, kept equal by a test. Speeds in mm/s,
+ * acceleration in mm/s². `inner`: inner walls and the solid fill. `wide`: the lines that fill the solid parts are `fillLineMm` wide there. It was written for PETG; for
+ * PLA Tough+ it was accepted because it only prints slower (lead, 2026-12-22). No cutter has been printed with it.
+ * `petgFlowMm3S`: the most PETG pushed out in a second ("Keep the PETG ceiling at 8 mm³/s"), whatever more the filament itself allows.
+ */
+export const cutterPrintDefaults = {
+  modelId: 'N2S', nozzleMm: 0.4, heightMm: 17, process: '0.16mm Optimal', fillLineMm: 0.56, petgFlowMm3S: 8,
+  settings: { bottom_shell_layers: '4', top_shell_layers: '6', top_shell_thickness: '1' },
+  ranges: [
+    { minZ: 0, maxZ: 0.2, layerMm: 0.2, outer: 35, inner: 80, acceleration: 2500, wide: false },
+    { minZ: 0.2, maxZ: 0.5, layerMm: 0.15, outer: 35, inner: 60, acceleration: 2500, wide: false },
+    { minZ: 0.5, maxZ: 3, layerMm: 0.25, outer: 60, inner: 70, acceleration: 2500, wide: true },
+    { minZ: 3, maxZ: 10, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: true },
+    { minZ: 10, maxZ: 12, layerMm: 0.25, outer: 65, inner: 72, acceleration: 2500, wide: false },
+    { minZ: 12, maxZ: 16.8, layerMm: 0.12, outer: 30, inner: 45, acceleration: 1000, wide: false },
+    { minZ: 16.8, maxZ: 17, layerMm: 0.1, outer: 22, inner: 30, acceleration: 1000, wide: false },
+  ],
+} as const;
 export type HandleTypeId = (typeof handleTypes)[number]['id'];
 export const handleType = (id: HandleTypeId): (typeof handleTypes)[number] => handleTypes.find((t) => t.id === id)!;
 /** Handles that are glued to their stamp: each stamp has its own, so none is shared between stamps. */
@@ -880,6 +1002,13 @@ export const rasterDefaults = {
     minLineContrast: 25,
   },
 } as const;
+
+/**
+ * What is said about a drawn cookie outline (W-63), advice only: from how far on it is mentioned that
+ * the cutter bulges out of the drawing, or that a sharp point gets shorter. A ready heart loses about
+ * 1 mm at its point and nobody is told.
+ */
+export const drawnOutlineAdvice = { bulgeMm: [0.5, 1, 2, 3, 4, 6, 8, 10], tipMm: [2, 3, 4, 6, 8, 10, 15] } as const;
 
 /**
  * "Will it cut?" advice for the cookie itself (W-29). Not a manufacturing value: 3 mm is a habit of
@@ -1021,6 +1150,60 @@ export const fitTestLabel = (step: number) => step === 0 ? '0' : (step > 0 ? '+'
 export const fitCoupon = { width: 20, depth: 26, height: 3.5, pitch: 30, seatY: 3, engraving: 0.6, stroke: 0.8 };
 
 /**
+ * Whether a part stands by itself while it prints (CX-51, packages/mesh/src/stand.ts, where each number is explained). Values from
+ * sources, chosen on the careful side; NOTHING HERE HAS BEEN TESTED IN PRINT:
+ * - `pushN`, `knockN`: 10 and 65 grams of force, what the stability check of PrusaSlicer 2.8 counts for an extruder that touches the
+ *   part now and then, and for one that runs into curled edges (its published constants).
+ * - `gripMPa`: that check takes 0.02 for PLA (it calls this careful) and 0.3 for PETG. Measured (Spitaels et al., ESAFORM 2024): a
+ *   20 mm cube of PLA on glass at 60 °C came off at 20.8 N pushed at its top, which is 0.156 at the far side of its foot. Taken here:
+ *   a third of that for PLA, and as for PLA times two for PETG, far less than PrusaSlicer takes.
+ * - `stiffMPa`: Prusament data sheets, printed pieces: PLA 2300, PETG 1500.
+ * - `shakeMmS2`: the usual acceleration for travel of a Bambu Lab A1, whose plate moves. 0 for a printer whose plate only goes down.
+ * - `curlDeg`, `curlMm`, `sure`, `margin`, `alone`, `bendMm` (half a line of a 0.4 mm nozzle), `filled` (walls and 15 % infill): lead defaults.
+ */
+export const standDefaults = {
+  sizes: { firstLayerMm: 0.2, cellMm: 0.4, cells: 300, curlDeg: 50, curlMm2: 1, curlMm: 2, pushN: 0.1, knockN: 0.64, shakeMmS2: 10000, filled: 0.4, sure: 2, margin: 0.1, alone: 4, bendMm: 0.2 },
+  filaments: {
+    PLA: { gripMPa: 0.05, stiffMPa: 2300, gramsPerCm3: 1.24 },
+    PETG: { gripMPa: 0.1, stiffMPa: 1500, gramsPerCm3: 1.27 },
+  },
+} as const;
+
+/**
+ * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting
+ * values, NOTHING HERE HAS BEEN PRINTED:
+ * - Fins 1.2 mm thick, the gap (one layer for PLA, two for PETG) and the room beside (0.4 to 0.8 mm) are those collected in
+ *   docs/research/SUPPORT_FREE_PRINTING.md, section 2, from guides and forums.
+ * - Necks: no source found. One to two lines of a 0.4 mm nozzle, so that the slicer still prints them; smaller on the finished skin, and
+ *   for PETG, which holds on harder. Bambu Studio prints them wider than drawn (tools/bambu/prop-check.ts): 0.5 as about 0.7, 0.8 as
+ *   about 0.9 mm. The test piece has to find the right one. `neckMPa`: half of the strength between layers that the Prusament data sheets give (PLA 17).
+ * - `brimCountsMm`: of a brim 5 mm wide only the inner 2 mm are counted, since one layer bends up; and in the test of Spitaels et al. a cube with a
+ *   brim of 8 mm came off sooner than one without. So a brim is something to try, not something to rely on.
+ * - The rest are lead defaults, chosen on two real figures. `test`: what the test piece tries.
+ */
+export const propDefaults = {
+  way: { tries: 10, flatDeg: 3, nearMm: 0.15, leastMm2: 4, moreMm3: 600, moreSkinMm2: 40 },
+  sizes: { layerMm: 0.2, rootMm: 1.2, intoMm: 0.4, clearMm: 0.5, keepMm: 1, thickMm: 1.2, topMm: 2.4, padMm: 0.6, widthsMm: [8, 10, 13, 17, 22, 30] as readonly number[], leastMm: 2, most: 3, points: 240, neckMPa: 8, brimMm: 5, brimCountsMm: 2 },
+  filaments: {
+    PLA: { neckMm: 0.8, skinNeckMm: 0.6, gapLayers: 1, sideGapMm: 0.4 },
+    PETG: { neckMm: 0.7, skinNeckMm: 0.5, gapLayers: 2, sideGapMm: 0.6 },
+  },
+  test: { necksMm: [0.5, 0.6, 0.8, 1, 1.2] as readonly number[], gapLayers: [1, 2, 3] as readonly number[] },
+} as const;
+
+/**
+ * A dome such as a shell printed tilted, with its own support (CX-58, packages/mesh/src/shellWay.ts, where each number is explained; necks, gaps
+ * and pads come from `propDefaults`). Lead defaults, chosen on one real shell that was sliced in Bambu Studio: NOTHING HERE HAS BEEN PRINTED.
+ * - `tiltDeg`: 45 (owner, 2026-12-23). `flatDeg`: a layer of 0.2 mm then ends 0.43 mm from the next, one line of a 0.4 mm nozzle.
+ * - `holdDeg`: a slicer supports what leans over more than 60 degrees; a degree less, as in `layWay`.
+ */
+export const shellWayDefaults = {
+  tiltDeg: 45, ways: 24, flatDeg: 25, leastShare: 0.3, leastMm2: 100, marksShare: 0.1, nearShare: 1.25, openShare: 0.35, mostHigh: 0.75,
+  holdDeg: 59, patchMm2: 3, everyMm: 8, skinEveryMm: 5, crestMm: 0.6, crestHighMm: 1, neckEveryMm: 8, anchors: 6,
+  ribEveryMm: 16, ribShare: 0.15, ribMm: [3, 10] as readonly [number, number], wallMm: 0.84, legMm: 3, padWideMm: 6, barMm: 5, toeMm: 4,
+} as const;
+
+/**
  * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet
  * connector as well"). Both parts get a round pocket with straight walls, on one line. NOT TESTED: nothing has been printed with these
  * numbers, and the room has to be found for each filament with the test piece.
@@ -1038,6 +1221,8 @@ export const magnetDefaults = {
    * pages), makers advise a pocket 0.2 to 0.3 mm wider than the magnet (MakerWorld guides): this is 0.2 mm wider.
    */
   roomMm: 0.1,
+  /** What it can be set to in the Splitter. */
+  roomRangeMm: [0, 0.4],
   /** The rooms of the test piece, on each side. */
   testRoomsMm: [0, 0.05, 0.1, 0.15, 0.2],
   /** Depth for the glue under the magnet. */
@@ -1054,6 +1239,13 @@ export const magnetDefaults = {
   flatMm: 0.2,
   /** Cut faces this near each other still meet: the room a cut leaves under a part (`splitterDefaults.pegs.endGapMm`) and a little more. */
   nearMm: 0.45,
+  /**
+   * For the check before printing. A pocket that opens downward, as in a part that stands on its cut face, has a level roof, printed in
+   * the air from edge to edge: wider than `mostMm` it may sag. `levelDeg`: a roof within this of level counts. (Bambu Studio 2 with
+   * tree supports on, sliced here 2026-12-22: it fills such a pocket with a little support from 5 mm magnets on, none for 3 mm, and none
+   * in pockets that open sideways. So the steps on the assembly sheet say to take it out.)
+   */
+  roof: { mostMm: printCheckDefaults.bridgeWarnMm, levelDeg: 30 },
   /** The peg beside a single magnet that keeps the parts from turning: the widest that fits, and how deep it goes into each part. */
   peg: { widthsMm: [5, 4, 3], depthMm: 4 },
   /**
@@ -1064,13 +1256,19 @@ export const magnetDefaults = {
   remanenceT: 1.17,
   sideways: 0.15,
   colour: '#8d99a6',
+  /** Those of the joint that is being changed: light enough that the pen mark still shows on it. */
+  pickedColour: '#d9c4ff',
+  /** The pen mark on a magnet in the pictures, and how much of the magnet it covers. */
+  mark: { colour: '#d3202a', share: 0.35 },
   /**
-   * Shown wherever magnets are, always. The first three sentences and the last say in short what the US Consumer Product Safety
-   * Commission says on the page named here (read 2026-12-22); that they are not for things for young children is our own rule.
+   * Shown wherever magnets are, always: `short` where they are chosen or saved, all of it with the list of what to buy and on the assembly
+   * sheet. That swallowed magnets can kill, what they do inside, and to get help at once is what the US Consumer Product Safety Commission
+   * says on the page named here (read 2026-12-22). That they are not for children's things at all is our own rule.
    */
   warning: {
     title: 'Magnets are dangerous if swallowed',
-    text: 'Keep small magnets away from children. If two or more are swallowed, they pull together inside the body and can badly hurt the stomach and intestines. Do not use them in anything for a baby or a young child: glue can let go. If a magnet may have been swallowed, get medical help at once.',
+    short: 'Not for children: swallowed magnets can kill.',
+    text: 'Magnets, and small parts with magnets in them, are not for children: glue can let go. Swallowed magnets can kill. Two or more pull together inside the body and can badly hurt the stomach and intestines. If a magnet may have been swallowed, get medical help at once.',
     source: 'US Consumer Product Safety Commission, Magnets',
     url: 'https://www.cpsc.gov/Safety-Education/Safety-Education-Centers/Magnets',
   },

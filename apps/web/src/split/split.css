@@ -99,17 +99,16 @@
 .check-list small { color: var(--text-2); font-size: var(--fs-sm); }
 .check-ok { width: 16px; height: 16px; vertical-align: -3px; color: var(--ok); }
 .plan-list li { gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.2)); }
+.plan-list li:has(> .plan-joint) { flex-wrap: wrap; }
+.plan-list .seam-choice { flex: 1 0 100%; display: grid; gap: 4px; margin: 2px 0 6px; }
+.plan-list .seam-choice .strategy { margin: 0; border: 1px solid var(--border); }
+.plan-list .seam-choice .strategy.on { border-color: var(--accent); }
+.plan-list .seam-choice .hint { margin: 0; }
 .plan-list .plan-take { display: inline-flex; align-items: center; gap: 6px; }
 .plan-list .plan-what { flex: 1; min-width: 0; }
 .plan-list .plan-name { width: 100%; min-width: 0; font: inherit; font-size: 15px; padding: 2px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; }
 .plan-list .plan-name:hover, .plan-list .plan-name:focus { border-color: var(--line, rgba(127, 127, 127, 0.4)); }
-.plan-list select { max-width: 9.5rem; min-height: 32px; font-size: var(--fs-sm); }
-/* Pegs chosen by hand, as in KitCut: a shape for all, and each joint by itself. */
-.peg-shape-all, .peg-joints { margin: 0 0 10px; }
-.peg-shapes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 6px; }
-.peg-shapes button { display: grid; justify-items: center; gap: 2px; min-height: 52px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.peg-shapes button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); color: var(--sec, var(--accent)); font-weight: 600; }
-.peg-shapes button:disabled { opacity: 0.6; cursor: default; }
+/* The connector of two parts: three small pictures and None, the same everywhere. */
 .peg-joints ul { margin: 4px 0 0; padding: 0; list-style: none; }
 .peg-joints li { margin: 0 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .peg-joints li.on { border-color: var(--sec, var(--accent)); }
@@ -120,6 +119,27 @@
 .peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
 .peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .peg-panel .btn svg { width: 16px; height: 16px; }
+/* Magnets (CX-47): what holds a joint, the sizes with whether they fit, the warning, and joints that glue holds all the same. */
+.magnet-sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0; }
+.magnet-sizes button { min-height: 36px; padding: 4px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.magnet-sizes button { display: grid; align-content: center; justify-items: center; min-height: 44px; }
+.magnet-sizes small { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
+.magnet-sizes button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
+.magnet-sizes button.none { border-style: dashed; }
+.magnet-sizes button:disabled { opacity: 0.6; cursor: default; }
+.magnet-all { margin: 0 0 10px; padding: 0 10px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.magnet-all > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; cursor: pointer; }
+.magnet-all svg, .magnet-safety svg, .magnet-glued svg, .magnet-warning svg { flex: none; width: 16px; height: 16px; }
+.magnet-all .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 0; }
+.magnet-own { display: grid; gap: 4px; }
+.magnet-safety { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
+.magnet-refused { margin: 4px 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-md); }
+.magnet-ways { display: flex; flex-wrap: wrap; gap: 6px; }
+.magnet-glued { margin: 6px 0 10px; padding: 0; list-style: none; }
+.magnet-glued li { display: flex; gap: 8px; margin: 0 0 4px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-md); }
+.magnet-glued .btn { margin-top: 4px; }
+.magnet-warning { display: grid; gap: 4px; margin: 6px 0; padding: 10px 12px; border: 2px solid var(--error); border-radius: var(--radius); color: var(--text); font-size: var(--fs-md); }
+.magnet-warning strong { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 /* Draw dots: the dots in order, to choose one and take it away, and the steps back and forth through the changes (CX-45a). */
 .dots-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 .dots-list button { min-width: 32px; height: 32px; padding: 0 6px; border: 1px solid var(--sec-line); border-radius: 16px; background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
@@ -134,3 +154,21 @@
 .parts-check { display: grid; gap: var(--sp-2); }
 .parts-check > .btn:not(.btn-main) { justify-self: start; }
 .parts-check .hint { margin: 0; }
+.peg-joints { margin: 0 0 10px; }
+.connector-pictures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 8px; }
+.connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+.connector-pictures button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
+.connector-pictures button:disabled { opacity: 0.6; cursor: default; }
+.connector-pictures .above { fill: var(--text-2); fill-opacity: 0.55; }
+.connector-pictures .below { fill: var(--text-2); fill-opacity: 0.3; }
+.connector-pictures .peg { fill: var(--sec, var(--accent)); }
+.plan-joint { flex: 1 0 100%; min-width: 0; margin: 2px 0 6px; }
+.plan-join { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 8px; font-size: var(--fs-md); }
+.plan-join svg { width: 14px; height: 14px; }
+.taper-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.more-options { margin: 2px 0 8px; }
+.more-options > summary { display: flex; align-items: center; min-height: 32px; color: var(--text-2); font-size: var(--fs-md); cursor: pointer; }
+.more-options > summary::before { content: '›'; width: 14px; }
+.more-options[open] > summary::before { transform: rotate(90deg); }
+.more-options .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 4px 4px 4px 0; }
+.more-options .btn svg { width: 16px; height: 16px; }

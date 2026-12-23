@@ -204,14 +204,21 @@ function contains(r: Ring, p: [number, number]): boolean {
 /** Least distance from the vertices of `a` to the edges of `b`, and vice versa. */
 function minGap(a: Region[], b: Region[]): number {
   const ra = a.flatMap((g) => [g.outer, ...g.holes]), rb = b.flatMap((g) => [g.outer, ...g.holes]);
+  let best = Infinity, limit = Infinity;
   const seg = (p: [number, number], s: [number, number], t: [number, number]) => {
     const dx = t[0] - s[0], dy = t[1] - s[1];
     const l2 = dx * dx + dy * dy;
     const u = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / l2)) : 0;
-    return Math.hypot(p[0] - s[0] - u * dx, p[1] - s[1] - u * dy);
+    const x = p[0] - s[0] - u * dx, y = p[1] - s[1] - u * dy;
+    // The square only rules out what is clearly farther; the distance itself is Math.hypot's.
+    if (x * x + y * y > limit) return;
+    const d = Math.hypot(x, y);
+    if (d < best) {
+      best = d;
+      limit = d * d * (1 + 1e-9);
+    }
   };
-  let best = Infinity;
   for (const [x, y] of [[ra, rb], [rb, ra]] as const)
-    for (const r of x) for (const p of r) for (const q of y) for (let i = 0; i < q.length; i++) best = Math.min(best, seg(p, q[i]!, q[(i + 1) % q.length]!));
+    for (const r of x) for (const p of r) for (const q of y) for (let i = 0; i < q.length; i++) seg(p, q[i]!, q[(i + 1) % q.length]!);
   return best;
 }
