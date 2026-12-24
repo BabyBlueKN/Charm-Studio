@@ -804,8 +804,11 @@ export function combinePieces(d: CookieDesign, ids: readonly string[], mode: Com
   const out = mode === 'union' ? union(asRegions(target), others) : mode === 'subtract' ? difference(asRegions(target), others) : intersection(asRegions(target), others);
   if (!out.length || totalArea(out) < 1e-6) throw new Error(mode === 'intersect' ? 'The pieces do not overlap.' : 'Nothing would be left.');
   const group = out.length > 1 ? (target.groupId ?? newId('g')) : target.groupId;
+  // A new shape: no longer one of the lines of an Ungroup (state/lineGroups.ts).
+  const source = target.source && { ...target.source };
+  delete source?.label;
   const next: DesignEntity[] = out.map((g, k) => ({
-    treatmentId: target.treatmentId, ...(group ? { groupId: group } : {}), ...(target.source ? { source: target.source } : {}),
+    treatmentId: target.treatmentId, ...(group ? { groupId: group } : {}), ...(source ? { source } : {}),
     id: newId('e'), name: out.length > 1 ? `${target.name ?? 'Piece'} ${k + 1}` : (target.name ?? 'Piece'),
     outer: { id: newId('c'), segments: g.outer.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) },
     holes: g.holes.map((h) => ({ id: newId('c'), segments: h.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) })),
@@ -1058,7 +1061,7 @@ function dropLoneGroups(d: CookieDesign, groups: readonly (string | undefined)[]
 }
 
 /** Names for the parts of a piece: "Leg 2", "Leg 3"; a part of "Leg 2" is again a "Leg". */
-function partNames(d: CookieDesign, e: DesignEntity, n: number): string[] {
+export function partNames(d: CookieDesign, e: DesignEntity, n: number): string[] {
   const taken = new Set(d.entities.filter((x) => x !== e).map((x) => x.name));
   const name = e.name ?? 'Piece', stem = name.replace(/ \d+$/, '');
   // A number is part of the name ("Route 66") unless other pieces count on from the same word.

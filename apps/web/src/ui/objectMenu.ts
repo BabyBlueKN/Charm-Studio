@@ -15,10 +15,11 @@ import { keyLabel } from '../state/keyBindings';
 import { openPage } from '../state/pages';
 import { showMenu } from './ContextMenu';
 import { colourEntries, lineUpEntries, mirrorEntries, spaceEntries } from './partMenus';
+import { lineEntries } from './GroupButtons';
 import { openSaveShape } from './MyShapes';
 import { editPicture } from './stampActions';
 
-export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?: () => void } = {}): void {
+export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?: () => void; pieces?: readonly string[] } = {}): void {
   const p = docStore.project;
   if (!p.nodes[id]) return;
   let ids = useApp.getState().selection;
@@ -43,6 +44,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
   showMenu(x, y, n.name, [
     { heading: many ? `${ids.length} parts` : n.name },
     stamp && { label: 'Edit the picture', icon: PenLine, testId: 'menu-edit-artwork', run: on(() => editPicture(stamp.id)) },
+    ...(stamp ? lineEntries(stamp, opts.pieces) : []),
     stamp && { label: 'More sizes…', hint: 'Small, medium or large of this cookie', icon: Ruler, testId: 'menu-sizes', run: on(() => openPage('sizes', stamp.id)) },
     stamp && { label: 'Save as my shape…', hint: 'Keep this cookie, to add it to any design', icon: BookmarkPlus, why: savedCookieProblem(p, stamp.id) ?? false, testId: 'menu-save-shape', run: on(() => openSaveShape(stamp.id)) },
     stamp && 'separator',
