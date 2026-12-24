@@ -18,6 +18,7 @@ import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { ORDERS, PIECES, PURGE_WORDS } from './DesignPrint';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
+import { HoldTouch } from './HoldTouch';
 import { PartWays } from './PartWays';
 import { Nothing, PrintPage } from './PrintTab';
 import { useSplitPlates } from './useSplitPlates';
@@ -40,7 +41,7 @@ function Joined({ words }: { words: string }) {
   return <p className="print-hint" role="status" data-testid="print-joined">{words} <button type="button" className="link-btn" data-testid="print-join-undo" onClick={undoJoin}>Undo</button></p>;
 }
 export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; failed: boolean }) {
-  const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport, most } = useInks(), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), owned = useOwned((o) => o.list);
+  const s = useModel(), { now, busy, health, lay, phase } = s, { left, painted: chosen, noSupport, touch, most } = useInks(), printer = useSplitPrinter((p) => p.id), order = useOrder((o) => o.order), owned = useOwned((o) => o.list);
   const found = useFoundInks(), plan = useInkPlan(), said = useSaid(plan), plates = useSplitPlates(catalog, plan), [open, setOpen] = useState<string | null>(null), [saving, setSaving] = useState(false);
   useOwnedData();
   // Coming here is asking for the colours.
@@ -116,7 +117,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const problem = plates.problem ?? found?.failed ?? s.problem, name = printers.find((p) => p.id === printer)?.name;
   // The plan is worked out anew whenever the page is opened: what is in it counts.
-  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, most, printer, order];
+  const of = [now, s.pegs, s.hollow, lay, s.names, s.name, JSON.stringify(plan), left.join(), painted, noSupport, touch, most, printer, order];
   const names = new Map((plan ?? []).flatMap((p) => { const b = p.has ? p.own : p.buy[0]; return b ? [[b.spool.hex.toUpperCase(), shortSpool(b.spool.product, b.spool.colour)] as const] : []; }));
   return (
     <PrintPage name={s.name} sliced={{ subject: `model ${s.id}`, of, make: () => makeSplit(catalog!, plan!), printer: name ?? null, names, own: support === 'own' && !!plates.own, note }} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
@@ -154,6 +155,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         ) : many > 1 && <Fact label="Print the parts">By colour, no changes</Fact>}
         <Pick<Support> label="Support" value={support} options={[...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours where needed' }] : []), { id: 'studio', name: 'From Bambu Studio' }, { id: 'none', name: 'None' }]} disabled={off} testId="print-support" onChoose={setSupport} />
         {support === 'own' && <p className="print-hint" data-testid="print-own">{plates.working ? 'Working out which parts need ours…' : plates.own ? `${plates.own === 1 ? 'One part gets' : `${plates.own} parts get`} help of our own, to break off after printing. Bambu Studio supports the rest. Not tested in print yet.` : 'No part needs ours. Bambu Studio supports them.'}</p>}
+        {support === 'own' && !!plates.own && <HoldTouch disabled={off} inTurn={painted && many > 1 && order !== 'layers' && order !== 'plates'} />}
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}
       </Group>
       {printer && (

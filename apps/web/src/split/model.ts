@@ -2447,11 +2447,13 @@ export async function saveSheet(): Promise<void> {
 }
 
 /** What a project is made from beside the parts: see `saveProject`. */
-export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean }
+export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** Our own support is an object by itself that only touches its part. */ touch?: boolean }
 /** The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. */
 export async function partsToPrint(job: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; parts: PaintedPart[] } | null> {
   const r = await readyToSave();
   if (!r) return null;
+  // Printed one after another, a part and its support have to be one.
+  if (job.touch && !job.purgeMm3) r.list = r.list.map((l) => { const loose = l.held && (tiltNow(get(), l.key) ?? steadyNow(get(), l.key))?.support; return loose ? { ...l, loose } : l; });
   const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted));
   return { ...r, parts: job.noSupport ? parts.map((p) => ({ ...p, support: false as const })) : parts };
 }

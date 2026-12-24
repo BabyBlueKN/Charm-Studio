@@ -38,6 +38,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   if (!model) return fail('Choose your printer first.');
   if (!model.presets.some((p) => p.nozzleMm === D.nozzleMm)) return fail(`${model.name} has no settings for a ${D.nozzleMm} mm nozzle.`);
   if (!parts.length) return fail('There is no part to save.');
+  if (inTurn && parts.some((p) => p.beside)) return fail('A support that only touches cannot be printed when the parts are printed one after another.');
   // Only filaments that are used, in the order given.
   const usedBy = parts.map((p) => {
     const used = new Set<number>(), n = p.indices.length / 3;
@@ -52,8 +53,8 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   const setup = makeSetup(model, D.nozzleMm), { width, depth } = modelingDefaults.buildPlate, geometry = plateGeometry(model, { width, depth, height: width }, printingDefaults.plateGapRatio);
   const boxes = parts.map((p, i) => {
     const min: [number, number, number] = [Infinity, Infinity, Infinity], max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-    for (let k = 0; k < p.positions.length; k++) {
-      const a = k % 3, v = p.positions[k]!;
+    for (const points of [p.positions, p.beside?.positions ?? []]) for (let k = 0; k < points.length; k++) {
+      const a = k % 3, v = points[k]!;
       if (v < min[a]!) min[a] = v;
       if (v > max[a]!) max[a] = v;
     }
@@ -61,13 +62,14 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
     for (const k of [0, 1] as const) { min[k] -= p.brimMm ?? 0; max[k] += p.brimMm ?? 0; }
     return { id: `part-${i + 1}`, min, max, extruders: model.extruders.map((_, e) => e) };
   });
-  const features = boxes.map((b, i): ObjectFeatures => {
+  const supportId = (id: string): string => `${id}-support`, supportName = (i: number): string => `${parts[i]!.name}, support`;
+  const features = boxes.flatMap((b, i) => [{ b, name: parts[i]!.name }, ...(parts[i]!.beside ? [{ b: { ...b, id: supportId(b.id) }, name: supportName(i) }] : [])]).map(({ b, name }): ObjectFeatures => {
     const heightMm = b.max[2] - b.min[2];
-    return { id: b.id, name: parts[i]!.name, role: 'part', heightMm, regions: [{ kind: 'structural', cls: 'structural', minZ: 0, maxZ: heightMm }], note: null };
+    return { id: b.id, name, role: 'part', heightMm, regions: [{ kind: 'structural', cls: 'structural', minZ: 0, maxZ: heightMm }], note: null };
   });
   const planned = planPrint(catalog, setup, features, D.strategy);
   if (!planned.ok) return fail(planned.error);
-  const own = new Map(boxes.map((b, i) => { const { support, brimMm } = parts[i]!; return [b.id, { ...(support === false && { enable_support: '0' }), ...(brimMm && { brim_type: 'outer_only', brim_width: String(brimMm) }) }]; }));
+  const own = new Map<string, Record<string, string>>(boxes.flatMap((b, i) => { const { support, brimMm } = parts[i]!; return [[supportId(b.id), { enable_support: '0' }], [b.id, { ...(support === false && { enable_support: '0' }), ...(brimMm && { brim_type: 'outer_only', brim_width: String(brimMm) }) }]] as [string, Record<string, string>][]; }));
   const plan = { ...planned.plan, globalSettings: { ...planned.plan.globalSettings, ...D.settings }, objects: planned.plan.objects.map((o) => ({ ...o, settings: { ...o.settings, ...own.get(o.id) } })) };
 
   /** One height where all layers have it, else the top of each. */
@@ -86,7 +88,15 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
     }
     const { plateOf, meshes, extra, plates, turns, order, info } = laid;
     // Printed one after another, the parts go in the order of the project.
-    const ids = inTurn ? order : boxes.map((b) => b.id), nameOf = new Map(boxes.map((b, i) => [b.id, parts[i]!])), result = buildBambuProject({
+    const nameOf = new Map<string, Pick<FigurePart, 'name' | 'filament'>>(boxes.map((b, i) => [b.id, parts[i]!]));
+    parts.forEach((p, i) => {
+      if (!p.beside) return;
+      const { id } = boxes[i]!, to = meshes.get(id)!.positions, by = [0, 1, 2].map((k) => to[k]! - p.positions[k]!), other = supportId(id);
+      meshes.set(other, { indices: p.beside.indices, positions: Float64Array.from(p.beside.positions, (v, k) => v + by[k % 3]!) });
+      plateOf.set(other, plateOf.get(id)!);
+      nameOf.set(other, { name: supportName(i), filament: p.filament });
+    });
+    const ids = inTurn ? order : boxes.flatMap(({ id }) => (nameOf.has(supportId(id)) ? [id, supportId(id)] : [id])), result = buildBambuProject({
       project: {
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
         printing: { ...defaultPrintingSettings(), printer: setup, filaments: slots, plates: platesNamed(plates.map((l) => l.map(numberOf)), slots) },
