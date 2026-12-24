@@ -74,7 +74,8 @@ export class LayersView {
   private readonly ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringPicture(), depthTest: false, depthWrite: false, transparent: true }));
   private flying = 0;
 
-  constructor(private readonly host: HTMLElement) {
+  /** `twoFingers`: one finger is left to the page, for going through the layers; two turn and zoom. */
+  constructor(private readonly host: HTMLElement, { twoFingers = false }: { twoFingers?: boolean } = {}) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const canvas = this.renderer.domElement;
@@ -89,6 +90,10 @@ export class LayersView {
     this.scene.add(this.plate, this.ring);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
+    if (twoFingers) {
+      this.controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+      canvas.setAttribute('aria-label', 'The layers in 3D. Two fingers turn and zoom them, one finger goes through the layers.');
+    }
     this.controls.addEventListener('change', this.onTurn);
     // Whoever takes hold of the view has it.
     this.controls.addEventListener('start', this.land);
