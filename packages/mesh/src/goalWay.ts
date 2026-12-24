@@ -346,3 +346,14 @@ function spreadOf({ positions: p, indices: x }: TriMesh): { area: number; middle
   for (let i = 0; i < at.length; i += 4) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) about[j]![k]! += at[i + 3]! * (at[i + j]! - middle[j]!) * (at[i + k]! - middle[k]!);
   return { area, middle, about };
 }
+/** Of the way across which two parts are mirrored: so far it may lean up. */
+const SIDE_BY_SIDE = 0.5;
+/** Which of these are a pair, side by side, by their numbers; each in one pair at most. Not one above the other: of those people see other sides. */
+export function pairsOf(parts: readonly TriMesh[]): [number, number][] {
+  const left = parts.map((_, i) => i), out: [number, number][] = [];
+  for (let a = left.shift(); a !== undefined; a = left.shift()) {
+    const i = left.findIndex((k) => Math.abs(mirrored(parts[a!]!, parts[k]!)?.[2] ?? 1) < SIDE_BY_SIDE);
+    if (i >= 0) out.push([a, left.splice(i, 1)[0]!]);
+  }
+  return out;
+}

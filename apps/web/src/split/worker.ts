@@ -24,7 +24,7 @@ import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
-import { liesOn, liesUpon, mirrored, type ReadyDone, type ReadyJob, type ReadyPaint } from '@charm-studio/mesh';
+import { liesOn, liesUpon, mirrored, pairsOf, type ReadyDone, type ReadyJob, type ReadyPaint } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -181,8 +181,6 @@ async function holding<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T
     mine.busy = false;
   }
 }
-/** Of the way across which two parts are mirrored: so far it may lean up. */
-const SIDE_BY_SIDE = 0.5;
 /** The part as it was cut, when it was finished since. */
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
@@ -1550,14 +1548,7 @@ const api = {
   },
   /** Parts that are each other's mirror image, side by side, such as two eyes or two legs: they are to be laid alike. Not one above the other, as of these people see other sides. */
   twins(keys: string[], finished: boolean): [string, string][] {
-    const left = [...keys], out: [string, string][] = [];
-    for (let a = left.shift(); a !== undefined; a = left.shift()) {
-      const b = left.find((k) => Math.abs(mirrored(shapeOf(a!, finished), shapeOf(k, finished))?.[2] ?? 1) < SIDE_BY_SIDE);
-      if (b === undefined) continue;
-      out.push([a, b]);
-      left.splice(left.indexOf(b), 1);
-    }
-    return out;
+    return pairsOf(keys.map((k) => shapeOf(k, finished))).map(([a, b]) => [keys[a]!, keys[b]!]);
   },
   /** How a part, or two that belong together, lie to look best, to be simple and to be strong. `dome`: what its brace or tilt costs. `tableMm`: the lowest place of the whole figure. As `tilt`. */
   async goals(list: { key: string; now: Steady | null; dome: GoalCost | null }[], finished: boolean, tableMm: number): Promise<Goals[] | null> {

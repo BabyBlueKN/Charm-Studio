@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { braceDefaults, goalWayDefaults, leaningDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '../../defaults/src/index';
-import { checkMesh, connect, goalWays, hanging, holdLeaning, loadEngine, looksBetter, looksCount, mirrored, restsHidden, showing, standing, turnedTo, volume, type Engine, type GoalWay, type LeaningSizes, type ShellSupport, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, goalWays, hanging, holdLeaning, loadEngine, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, standing, turnedTo, volume, type Engine, type GoalWay, type LeaningSizes, type ShellSupport, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { withoutSpikes } from '../src/shellWay';
 
@@ -146,5 +146,14 @@ describe('parts that belong together', () => {
     expect(mirrored(at(arm, [20, 0, 0]), at(arm, [-20, 0, 0]))).toBeNull();
     expect(mirrored(at(arm, [20, 0, 0]), at(partOf(engine.Manifold.cylinder(30, 9, 5, 32).rotate([20, 30, 0]), () => false), [-20, 0, 0], true))).toBeNull();
     expect(mirrored(at(arm, [20, 0, 0]), at(lens(11, 7), [-20, 0, 0], true))).toBeNull();
+  });
+  it('are a pair only side by side, and each once', () => {
+    const arm = partOf(engine.Manifold.cylinder(30, 6, 3, 32).rotate([20, 30, 0]), () => false), up = (m: TriMesh): TriMesh => ({ positions: m.positions.map((v, i) => (i % 3 === 2 ? -v : v)), indices: Uint32Array.from(m.indices, (_, i) => m.indices[i - (i % 3) + [0, 2, 1][i % 3]!]!) });
+    const right = at(arm, [20, 0, 0]), left = at(arm, [-20, 0, 0], true);
+    expect(pairsOf([right, lens(11, 7), left, left])).toEqual([[0, 2]]);
+    // Mirrored, but one above the other.
+    const above = at(arm, [0, 0, 40]);
+    expect(Math.abs(mirrored(above, up(above))![2])).toBeGreaterThan(0.99);
+    expect(pairsOf([above, up(above)])).toEqual([]);
   });
 });
