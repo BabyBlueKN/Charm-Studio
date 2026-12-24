@@ -7,6 +7,7 @@
 - **No notch where one line meets another**, and no hooks, steps or waves where a curve begins at a corner. Small crosses keep their four round arms.
 - **A line that had room only on one side is widened without a thin neck** where that is possible.
 - **The cookie preview has no hole in the dough** where its rounded rim meets a tight curve of the outline.
+- A number box no longer shows the tiny rounding rest of a sum, such as 60.00000000000001 for 60.
 - Real corners stay corners, also one that is stored as two points a thousandth of a millimetre apart; that had made the foot around it uneven.
 - Lines keep their least thickness, wall slope, depth and the radius of 0.6 mm wherever there is room for them. The manufacturing standard is unchanged. No change to the file format but for the one setting.
 
