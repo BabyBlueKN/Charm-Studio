@@ -6,7 +6,7 @@
  */
 import { create } from 'zustand';
 import { contourDefaults } from '@charm-studio/defaults';
-import { learn, learnDefaults, LearningRecord, type Decision, type Learned, type Setting, type Store } from '@charm-studio/learning';
+import { learn, LearningRecord, type Decision, type Learned, type Setting, type Store } from '@charm-studio/learning';
 import { version } from '../../package.json';
 
 export const LEARNING_KEY = 'charm-studio:learning';
@@ -33,6 +33,8 @@ export const LINE_SMOOTH: Setting = { about: 'picture-line-smooth', min: 0, max:
 export const isLearning = (): boolean => record.on;
 export function setLearning(on: boolean): boolean {
   const ok = record.setOn(on);
+  // Pictures that were being watched are not any more; what was decided before stays.
+  if (ok && !on) for (const f of onForget) f();
   changed();
   return ok;
 }
@@ -59,7 +61,11 @@ export function forget(about?: string): boolean {
 export interface LearnedLine { about: string; title: string; text: string; from: number }
 const pictures = (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 
-/** What was learned, in plain sentences, one for each setting with a decision. `size` writes a length in the unit of the app. */
+/**
+ * What was learned, in plain sentences, one for each setting with a decision: what the person chooses, and
+ * what a picture like the last one starts at, which lies between that and the usual value. `size` writes a
+ * length in the unit of the app.
+ */
 export function learnedLines(size: (mm: number) => string): LearnedLine[] {
   const all = record.decisions();
   const line = (setting: Setting, title: string, say: (v: number) => string): LearnedLine[] => {
@@ -69,12 +75,12 @@ export function learnedLines(size: (mm: number) => string): LearnedLine[] {
     if (l.usually === null) return [];
     const usually = Math.round(l.usually / setting.step) * setting.step;
     // Whether it is used is asked of the test, not of this one picture: its own value may happen to be the learned one.
-    const enough = l.from >= learnDefaults.atLeast, used = enough && !!l.test && l.test.learned < l.test.rule;
-    const text = used ? say(usually) : !enough ? 'Not enough to go by yet.' : 'You mostly keep them as they come.';
+    const used = l.enough && !!l.test && l.test.learned < l.test.rule;
+    const text = used ? `You usually choose ${say(usually)}. The next one starts at about ${say(l.value)}.` : !l.enough ? 'Not enough to go by yet.' : 'You mostly keep them as they come.';
     return [{ about: setting.about, title, text: `${text} From ${pictures(l.from)}.`, from: l.from }];
   };
   return [
-    ...line(LINE_WIDTH, 'Lines from pictures', (v) => `You usually make them ${size(Number(v.toFixed(2)))}.`),
-    ...line(LINE_SMOOTH, 'Smooth lines for pictures', (v) => `You usually choose ${Math.round(v)} %.`),
+    ...line(LINE_WIDTH, 'Lines from pictures', (v) => size(Number(v.toFixed(2)))),
+    ...line(LINE_SMOOTH, 'Smooth lines for pictures', (v) => `${Math.round(v)} %`),
   ];
 }

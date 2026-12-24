@@ -54,8 +54,32 @@ describe('what to start with', () => {
   it('goes back to the rule once it is no longer better', () => {
     const before = kept(Array(6).fill(1.5));
     expect(learn(before, width, here, 1).learned).toBe(true);
-    const after = Array.from({ length: 12 }, (_, i): Decision => ({ ...before[0]!, of: `q-${i}`, when: 100 + i, kept: 1 }));
+    // It proposed 1.3 each time, and was put back.
+    const after = Array.from({ length: 12 }, (_, i): Decision => ({ ...before[0]!, of: `q-${i}`, when: 100 + i, proposed: 1.3, kept: 1 }));
     expect(learn([...before, ...after], width, here, 1)).toMatchObject({ value: 1, learned: false });
+  });
+
+  it('does not confirm itself: a proposal left alone ten times, or forty, moves nothing', () => {
+    const usual = (i: number) => [0.8, 1, 1.2, 0.9, 1.1][i % 5]!;
+    const all = kept(Array(6).fill(1.6)), start = learn(all, width, here, 1);
+    expect(start).toMatchObject({ value: 1.4, learned: true });
+    for (const varied of [false, true]) {
+      const more = [...all];
+      for (let i = 0; i < 40; i++) {
+        const u = varied ? usual(i) : 1, l = learn(more, width, here, u);
+        more.push({ ...all[0]!, of: `left-${i}`, when: 100 + i, usual: u, proposed: l.value, kept: l.value });
+        if (i === 9 || i === 39) expect(learn(more, width, here, 1), `${i + 1} left alone`).toMatchObject({ value: 1.4, learned: true, usually: expect.closeTo(1.6, 9) });
+      }
+    }
+  });
+
+  it('counts a proposal left alone a quarter, and one that was set whole', () => {
+    expect(estimate([], 1, 0.1, [1.4])).toBeCloseTo((4 + 0.35) / 4.25, 12);
+    expect(estimate([1.6, 1.6], 1, 0.1, [1.4, 1.4])).toBeCloseTo((4 + 3.2 + 0.7) / 6.5, 12);
+    // Two that were set and three left alone say less than three decisions; four left alone make it three.
+    const left = (n: number) => kept(Array(n).fill(1.4)).map((d, i) => ({ ...d, of: `l-${i}`, when: 50 + i, proposed: 1.4 }));
+    expect(learn([...kept([1.8, 1.8]), ...left(3)], width, here, 1)).toMatchObject({ enough: false, learned: false });
+    expect(learn([...kept([1.8, 1.8]), ...left(4)], width, here, 1)).toMatchObject({ enough: true, learned: true });
   });
 
   it('is hardly moved by one odd decision', () => {

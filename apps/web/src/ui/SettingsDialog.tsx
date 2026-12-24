@@ -39,7 +39,7 @@ const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse
 const NOTES: Partial<Record<SettingsSection, string>> = {
   toolbar: 'The groups of tools on the left of the 3D Editor.',
   snapping: 'Parts jump to the nearest useful place while you move them.',
-  learned: 'The app starts a new picture nearer to the way you like it, a little more with each one. It learns when you save a design or go on to printing. This stays in this browser and is never sent anywhere. Designs you already have, and the sizes a cutter needs, never change.',
+  learned: 'A new picture starts between the usual lines and the ones you choose, nearer to yours each time you set them. A picture whose lines have no room starts at less. The app learns when you save a design or go on to printing. This stays in this browser and is never sent anywhere. Designs you already have, and the sizes a cutter needs, never change.',
 };
 
 const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];

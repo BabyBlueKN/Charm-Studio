@@ -8,12 +8,13 @@
 import { create } from 'zustand';
 import { hashString } from '@charm-studio/core';
 import { isEffectivelyLocked, profileBounds, type NodeId, type StampNode } from '@charm-studio/document';
+import { PLAN_STEP_MM } from '@charm-studio/contours';
 import type { Decision } from '@charm-studio/learning';
 import { usePrinting } from '../printing/printing';
 import { docStore, kernel, useApp } from './app';
 import { designChecks } from './artworkSources';
 import { designOf } from './designOf';
-import { changeMarks, lineView, shapeKey, startWidth, type LineChange, type LineFacts, type LineMark } from './designOps';
+import { changeMarks, lineView, shapeKey, shareThatFollows, startWidth, type LineChange, type LineFacts, type LineMark } from './designOps';
 import { isLearning, keepDecisions, LINE_SMOOTH, LINE_WIDTH, onForget, startValue } from './learning';
 import { knownMarks, marksFor, pieceKeys, putLines, useLines } from './lineMarks';
 import { useUiMode } from './uiMode';
@@ -72,6 +73,7 @@ export interface Start { from: number; width?: { usual: number; start: number };
 export const useStarts = create<Record<NodeId, Start>>(() => ({}));
 
 onForget.add((about) => {
+  if (!read().size) return;
   change((all) => {
     for (const [code, w] of all) {
       if (about === undefined || about === LINE_WIDTH.about) w.width = null;
@@ -85,14 +87,22 @@ const situationOf = (w: Pick<Watched, 'kind' | 'stamp' | 'sizeMm'>): Decision['s
 const stampAt = (id: NodeId): StampNode | null => { const n = docStore.project.nodes[id]; return n?.kind === 'stamp' ? n : null; };
 const problems = (id: NodeId): string[] => { const r = useApp.getState().results.get(id); return [...(r?.error ? [r.error] : []), ...(r?.issues ?? []).filter((i) => i.severity !== 'info').map((i) => i.message)]; };
 
-/** The learned change that these lines can follow; a thickness that some of them have no room for comes nearer to the usual one. */
-function changeFor(marks: Record<string, LineMark>, facts: LineFacts, situation: Decision['situation']): { change: LineChange; start: Start } | null {
+/** A learned thickness is for all lines alike: at least this share of them must be able to follow. */
+const ALIKE = 0.95;
+/** The share is measured, and unsteady for small steps: what follows a longer way follows a shorter one too. */
+const follow = (f: LineFacts, byMm: number): number => {
+  const steps = (byMm < 0 ? f.thinner : f.thicker).length * PLAN_STEP_MM, ways: number[] = [];
+  for (let by = Math.abs(byMm); by < steps + 1e-6; by += PLAN_STEP_MM) ways.push(shareThatFollows(f, Math.sign(byMm) * by));
+  return Math.max(0, ...ways);
+};
+
+/** The learned change that these lines can follow together; a thickness that some have no room for comes nearer to the usual one. */
+export function changeFor(marks: Record<string, LineMark>, facts: LineFacts, situation: Decision['situation']): { change: LineChange; start: Start } | null {
   const plain = lineView(marks, facts), usual = startWidth(facts), start: Start = { from: 0 }, out: LineChange = {};
   if (usual !== null) {
     const l = startValue({ ...LINE_WIDTH, min: Math.max(LINE_WIDTH.min, plain.ends[0]), max: plain.ends[1] }, situation, usual);
     let v = l.value;
-    const fits = () => { const n = lineView(changeMarks(marks, facts, { widthMm: v }), facts).note; return n !== 'thinnest' && n !== 'room'; };
-    while (l.learned && Math.abs(v - usual) > 0.05 && !fits()) v = Math.round((v + (v > usual ? -0.1 : 0.1)) * 10) / 10;
+    while (l.learned && Math.abs(v - usual) > 0.05 && follow(facts, (v - usual) / 2) < ALIKE) v = Math.round((v + (v > usual ? -0.1 : 0.1)) * 10) / 10;
     if (l.learned && Math.abs(v - usual) > 0.05) { out.widthMm = v; start.width = { usual, start: v }; start.from = l.from; }
   }
   const s = startValue(LINE_SMOOTH, situation, 0);
@@ -103,14 +113,16 @@ function changeFor(marks: Record<string, LineMark>, facts: LineFacts, situation:
 /** Call when a picture was imported into this stamp. Whatever goes wrong here leaves the picture as it was imported. */
 export async function startLines(stampId: NodeId): Promise<void> {
   const n = stampAt(stampId), code = codeOf(stampId);
-  if (!n) return;
+  if (!n || !isLearning()) return;
   // Another picture in the same stamp: what was known is about the one before.
   change((all) => all.delete(code));
   useStarts.setState((s) => Object.fromEntries(Object.entries(s).filter(([id]) => id !== stampId)), true);
-  if (!isLearning() || !n.artwork.source || useUiMode.getState().mode !== 'simple') return;
+  if (!n.artwork.source || useUiMode.getState().mode !== 'simple') return;
   const epoch = docStore.loadEpoch, { artwork } = n;
   try {
     const design = designOf(n), marks = marksFor(design, true), facts = await designChecks().openLines(design, marks);
+    // Switched off while the lines were measured.
+    if (!isLearning()) return;
     // The kind of file says it: a drawing has exact lines, all else was traced.
     const base = { kind: n.artwork.source.kind === 'svg' ? 'drawing' as const : 'photo' as const, stamp: n.settings.mode, sizeMm: sizeOf(n) };
     const usual = startWidth(facts), w: Watched = { ...base, made: pieceKeys(design).slice(0, PIECES).map((p) => p.now), width: usual === null ? null : { usual, start: usual }, smooth: { usual: 0, start: 0, now: 0 } };
