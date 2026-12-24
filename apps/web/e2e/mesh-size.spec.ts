@@ -1,10 +1,12 @@
 /** The size of an opened 3D file (W-73): asked when it cannot be right, and changed afterwards with numbers and with the handles. */
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import { strToU8, zipSync } from 'fflate';
 
 type V3 = [number, number, number];
 interface Hook {
   docStore: { project: { rootIds: string[]; nodes: Record<string, { paint?: { of: string } }> } };
+  commands: { addPrimitive(s: unknown, kind: string): string; setParams(s: unknown, id: string, p: object): void; delete(s: unknown, ids: string[]): unknown };
   kernel: { whenIdle(): Promise<void>; exportMeshes(p: unknown): Promise<{ positions: Float32Array }[]> };
   useApp: { getState(): { project: unknown; results: Map<string, { bounds: { min: V3; max: V3 } }> } };
   viewport: { screenPoint(p: V3): [number, number]; setCameraView(v: object): void; camera: { fov: number; position: { toArray(): V3 } }; gizmo: { size: number; axis: string | null; object: { position: { toArray(): V3 } } } };
@@ -151,4 +153,19 @@ test('files with true sizes keep them, and are said to be too large for the plat
   await expect(page.getByTestId('shape-height')).toHaveCount(0);
   await page.getByTestId('open-shapes').click();
   await expect.poll(() => sides(page)).toEqual([400, 300, 50]);
+
+  // STEP: a box of our own, made longer than the plate.
+  await page.evaluate(() => {
+    const cs = window.__charmStudio, [old] = cs.docStore.project.rootIds, id = cs.commands.addPrimitive(cs.docStore, 'box');
+    cs.commands.setParams(cs.docStore, id, { width: 300 });
+    cs.commands.delete(cs.docStore, [old!]);
+  });
+  await expect.poll(async () => (await sides(page))?.[0]).toBe(300);
+  await page.getByTestId('export-menu').click();
+  const [step] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-step').click()]);
+  await pick(page, 'long.step', await readFile((await step.path())!));
+  await expect(page.getByTestId('shape-too-large')).toContainText('Larger than the plate');
+  await expect(page.getByTestId('shape-height')).toHaveCount(0);
+  await page.getByTestId('open-shapes').click();
+  await expect.poll(async () => (await sides(page))?.[0]).toBe(300);
 });
