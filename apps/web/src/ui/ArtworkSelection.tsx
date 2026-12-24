@@ -108,6 +108,7 @@ export function ArtworkSelection() {
           <NumberField label={depthLabel} description={depthHelp} value={height} min={0.1} step={0.1} slider={[0.5, 6]} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
           {depths.size > 1 && <p className="hint">Different depths now. A new one goes to all.</p>}
           <LineSettings stamp={stamp} d={d} ids={ids} disabled={off || hidden} plain />
+          <div className="group-row"><GroupButtons stampId={stamp.id} design={d} ids={ids} disabled={off} merge /></div>
         </Section>
         <ArrangePieces />
         <ThinNotice n={stamp} picked={ids} locked={off === true} simple />
@@ -118,7 +119,6 @@ export function ArtworkSelection() {
             {hidden ? <Eye aria-hidden /> : <EyeOff aria-hidden />} {hidden ? 'Show' : 'Hide'}
           </button>
           <button type="button" className="btn" disabled={off} data-testid="piece-lock" title="Keep it as it is until you unlock it" onClick={() => setPiecesLocked(stamp.id, ids, true)}><Lock aria-hidden /> Lock</button>
-          <GroupButtons stampId={stamp.id} design={d} ids={ids} disabled={off} merge />
         </div>
         <Section kind="size" title="Size" id="piece-size" help="Width and height change together, so the shape stays the same.">
           <NumberField label="Width" value={round(w)} min={0.1} slider={[1, Math.max(60, Math.ceil(w * 1.5))]} step={0.5} disabled={off || w <= 0} testId="piece-w" onCommit={(v) => void scalePieces(stamp.id, ids, v / w, [cx, cy])} />

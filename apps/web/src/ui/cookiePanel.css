@@ -110,3 +110,8 @@
 .props .inspector .part-title h2 { flex: 1 0 auto; max-width: 100%; }
 .props .inspector .part-title .readout { color: var(--text); }
 .props .inspector .readout { margin: 0; font-size: var(--fs-xs); }
+
+/* Ungroup, Group and Merge: one row under "Inside". */
+.group-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.group-row:empty { display: none; }
+.group-row .btn { flex: 1 1 0; justify-content: center; white-space: nowrap; }

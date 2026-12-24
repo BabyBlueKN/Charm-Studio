@@ -206,7 +206,7 @@ const api = {
         extraOutlineMm: w.extraOutlineMm,
         fair: artwork.fair ?? usualFair(options),
         longestMm: Math.max(artwork.widthMm, artwork.heightMm),
-        ...(hint ? { onCentreLine: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
+        ...(hint ? { onGrown: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
       });
       detail = r.regions;
       added = r.added;

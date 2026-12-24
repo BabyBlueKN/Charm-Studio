@@ -26,7 +26,8 @@ import type { CookieShape, CutLine } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
+import { groupChosen, editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
+import { canUngroup, ungroup } from '../state/ungroup';
 import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type WaitingCuts } from '../state/design';
 import { pushedPieces } from '../state/designOps';
 import { entityFeatures } from '../state/artSnap';
@@ -369,10 +370,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const holes = es.some((e) => e.kind !== 'stroke' && (e.holes?.length ?? 0) > 0);
     const hidden = es.length > 0 && es.every((e) => e.excluded);
     const n = ids.length;
-    const can = groupChoices(d, ids);
+    const can = { ...groupChoices(d, ids), ungroup: canUngroup(d, ids) !== 'no' };
     const together = [
-      can.group && { label: 'Group', icon: Group, disabled: locked, testId: 'menu-group', run: () => void setPiecesGrouped(stamp.id, ids, true) },
-      can.ungroup && { label: 'Ungroup', icon: Ungroup, disabled: locked, testId: 'menu-ungroup', run: () => void setPiecesGrouped(stamp.id, ids, false) },
+      can.group && { label: 'Group', icon: Group, keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: () => void groupChosen(stamp.id, ids) },
+      can.ungroup && { label: 'Ungroup', icon: Ungroup, keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: () => void ungroup(stamp.id, ids) },
       can.merge && { label: 'Merge into one piece', icon: SquaresUnite, disabled: locked, testId: 'menu-merge', run: () => void mergePieces(stamp.id, ids) },
     ];
     const all = { label: 'Select all pieces', icon: BoxSelect, keys: keyLabel('selectAll'), testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) };

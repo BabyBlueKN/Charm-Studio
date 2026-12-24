@@ -940,6 +940,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
+    await side(page, 'join', 'model-pegs');
     await expect(first).toContainText(/taper, .*set for this joint/, { timeout: 60_000 });
     // None here, then back to what the Splitter chooses.
     await first.click();
@@ -1088,6 +1089,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /balls/ }).first().click();
+    await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
@@ -1341,6 +1343,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /funnel/ }).first().click();
+    await side(page, 'save', 'model-print');
     await expect(page.getByTestId('lay-on')).toBeChecked();
     await expect(part).toHaveCount(2);
     for (let i = 0; i < 2; i++) await page.getByTestId('undo').click({ timeout: 2000 }).catch(() => undefined);
@@ -2529,6 +2532,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
   // The choice is kept in this browser.
   await page.reload();
   await page.getByRole('button', { name: /balls/ }).first().click();
+  await side(page, 'save', 'model-filaments');
   await page.getByTestId('inks-start').click();
   await page.getByTestId('project-colours').selectOption('painted');
   await expect(page.getByTestId('project-purge')).toHaveValue('small');

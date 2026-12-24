@@ -40,6 +40,7 @@ import { PartHead } from './PartHead';
 import { PictureLooks } from './PictureLooks';
 import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
+import { UngroupPicture } from './GroupButtons';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, handleShort, holeNote } from './handleWords';
 import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
@@ -206,6 +207,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {words && <TextFields n={n} locked={locked} />}
       <Depth stamp={n} locked={locked} />
       {(!words || n.artwork.design) && <StampLines stamp={n} locked={locked} />}
+      <div className="group-row"><UngroupPicture stamp={n} disabled={locked} /></div>
     </Section>
   );
   return (
