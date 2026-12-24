@@ -17,11 +17,13 @@ export function buildCookie(c: CookieView): THREE.Group {
   const mat = new THREE.MeshStandardMaterial({ color: c.colour, roughness: 0.85, metalness: 0 });
   const dark = new THREE.MeshStandardMaterial({ color: c.imprintColour, roughness: 0.9, metalness: 0 });
   const base = Math.max(0.5, c.thicknessMm - c.imprintDepthMm);
+  Object.assign(g.userData, { base, height: base + c.imprintDepthMm });
   const bevel = Math.min(1.2, base / 3);
   const slab = new THREE.ExtrudeGeometry(toShapes(c.outline), { depth: base - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelOffset: -bevel * 0.8, bevelSegments: 3, curveSegments: 4 });
   slab.translate(0, 0, bevel);
   // Extrude groups: 0 = caps (the slab's top is the pressed floor: dark), 1 = sides (dough).
   const slabMesh = new THREE.Mesh(slab, [dark, mat]);
+  slabMesh.name = 'cookie-dough';
   g.add(slabMesh);
   if (c.top.length) {
     // No bevel here (2026-12-11, owner report): Three.js bevels by moving each outline point inward,
@@ -30,7 +32,9 @@ export function buildCookie(c: CookieView): THREE.Group {
     const top = new THREE.ExtrudeGeometry(toShapes(c.top), { depth: c.imprintDepthMm, bevelEnabled: false, curveSegments: 4 });
     top.translate(0, 0, base);
     // The raised dough's top is light; its walls (the imprint's edges) are dark.
-    g.add(new THREE.Mesh(top, [mat, dark]));
+    const topMesh = new THREE.Mesh(top, [mat, dark]);
+    topMesh.name = 'cookie-dough';
+    g.add(topMesh);
   }
   if (c.thin?.length) {
     // A coat over the thin part, a hair larger than the dough so it shows from every side.
