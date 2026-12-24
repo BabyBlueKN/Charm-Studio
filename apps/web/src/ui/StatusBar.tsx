@@ -29,7 +29,7 @@ function ModelStatus() {
   );
 }
 
-function SimpleStatus() {
+function SimpleStatus({ print }: { print: boolean }) {
   const L = useLengths();
   const project = useApp((s) => s.project);
   const selection = useApp((s) => s.selection);
@@ -53,7 +53,8 @@ function SimpleStatus() {
           {autosavedAt ? <><CloudCheck aria-hidden /> Saved on this computer</> : dirty ? 'Not saved yet' : <><CloudCheck aria-hidden /> Saved</>}
         </span>
       )}
-      {!empty && current && (
+      {/* On the Print page "Look at these" says what was found: this one knows the shapes only. */}
+      {!empty && current && (!print || issues.length > 0) && (
         <span className={`sb-item ${errors ? 'sb-error' : issues.length ? 'sb-warn' : 'sb-ok'}`} data-testid="problems">
           {issues.length ? <AlertTriangle aria-hidden /> : <Check aria-hidden />} {problemWords(errors, issues.length - errors)}
         </span>
@@ -72,7 +73,7 @@ function SimpleStatus() {
 export function StatusBar() {
   // The Sketch start page places nothing, so the grid and drop settings wait for the 3D Editor.
   const tab = useAppTab(), model = useModel(modelInView);
-  return tab === 'editor' ? <FullStatus /> : tab === 'splitter' && model ? <ModelStatus /> : <SimpleStatus />;
+  return tab === 'editor' ? <FullStatus /> : tab === 'splitter' && model ? <ModelStatus /> : <SimpleStatus print={tab === 'print'} />;
 }
 
 const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;

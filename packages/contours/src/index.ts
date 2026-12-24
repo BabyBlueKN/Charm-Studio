@@ -26,4 +26,5 @@ export { measureLineArt, spotWords, type LineArtMeasure, type LineArtSpot } from
 export { shareByNearest } from './lineWidth';
 export { fillSlots, linePlan, linesAt, MOST_GROWTH_MM, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, smoothPlan, thickestRing, usualLineWidth, type LinePlan, type PlanOptions, type SmoothPlan } from './lines';
 export { joinTouching } from './seams';
+export { breakLines } from './breakLines';
 export { pushPath, pushPoint, pushReaches, shareContacts, type Push } from './push';

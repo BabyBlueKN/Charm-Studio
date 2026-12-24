@@ -46,7 +46,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
     widthMm: plate.widthMm, depthMm: plate.depthMm,
     plates: look.plates.map((filaments, k) => ({
       key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length,
-      parts: look.parts.flatMap((p, i) => (p.plate === k ? [{ id: String(i), name: p.name, shape: p.shape, tint: p.tint, at: [p.by[0], p.by[1], lowest(p.shape.positions)] as [number, number, number] }] : [])),
+      parts: look.parts.flatMap((p, i) => (p.plate === k ? [{ id: String(i), name: p.name, shape: p.shape, tint: p.tint, ...(p.hidden && { hidden: p.hidden }), at: [p.by[0], p.by[1], lowest(p.shape.positions)] as [number, number, number] }] : [])),
     })),
   } : null, [look, plate.widthMm, plate.depthMm]);
   return { shown, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: working || !fresh, own: last?.own ?? 0 };
