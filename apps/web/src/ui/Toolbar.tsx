@@ -73,7 +73,7 @@ function SimpleToolbar() {
   const welcome = useWelcome(), drawing = usePage() === 'draw';
   const shows = place === 'cookie', splitter = place === 'splitter';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(5, `${empty} ${welcome} ${drawing} ${shows} ${model} ${several} ${changed}`);
+  const [ref, step] = useFit<HTMLElement>(6, `${empty} ${welcome} ${drawing} ${shows} ${model} ${several} ${changed}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -108,7 +108,7 @@ function SimpleToolbar() {
       {/* Switching views changes nothing where no design is shown. */}
       {!welcome && !drawing && shows && <ViewSwitch />}
       <div className="tb-spacer" />
-      {!splitter && <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> Create</>} entries={createEntries} />}
+      {!splitter && <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />}
       {model && changed && (
         <button type="button" className="btn btn-primary tb-main" title={several ? 'One STL file for each part, in a ZIP' : 'One STL file'} data-testid="save-parts" disabled={!idle} onClick={() => void saveParts()}>
           <Download aria-hidden /> {several ? 'Save the parts' : 'Save the model'}
@@ -131,7 +131,7 @@ function PrintToolbar() {
   const { tip } = useKeyLabels();
   const inView = useModel(modelInView), model = useWorkspaceId() === 'splitter' && inView, idle = useModel((s) => !s.busy);
   const back = useModel((s) => s.past.length > 0), forth = useModel((s) => s.future.length > 0), canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
-  const [ref, step] = useFit<HTMLElement>(5, 'print');
+  const [ref, step] = useFit<HTMLElement>(6, 'print');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
@@ -174,7 +174,7 @@ function FullToolbar() {
   const rightOpen = useWorkspace((s) => s.rightOpen);
   const theme = useWorkspace((s) => s.theme);
   const dark = resolveTheme(theme, useSystemDark()) === 'dark';
-  const [ref, step] = useFit<HTMLElement>(5, `${editor}`);
+  const [ref, step] = useFit<HTMLElement>(6, `${editor}`);
 
   return (
     <header className={`toolbar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -204,7 +204,7 @@ function FullToolbar() {
           <Btn title={tip(rightOpen ? 'Hide the properties panel' : 'Show the properties panel', 'toggleRight')} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight /></Btn>
         </div>
       )}
-      <MenuButton className="btn tb-new" title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus size={16} aria-hidden /> Create</>} entries={createEntries} />
+      <MenuButton className="btn tb-new" title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus size={16} aria-hidden /> <span>Create</span></>} entries={createEntries} />
       <MenuButton title="Export" menu="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu" entries={() => {
         const why = !has && 'Click a part first';
         return [
