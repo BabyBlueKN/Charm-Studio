@@ -36,6 +36,8 @@ export interface LayersNow {
   /** "12.4 mm": the top of the layer above the plate. */
   high: string;
   go: (layer: number) => void;
+  /** All of it in view again, from the front. */
+  fit: () => void;
 }
 
 export function useLayersView({ plate, name, widthMm, depthMm, by, look, twoFingers = false }: LayersOf): LayersNow {
@@ -77,5 +79,5 @@ export function useLayersView({ plate, name, widthMm, depthMm, by, look, twoFing
     view.current?.showPlace(look.place);
   }, [look, plate]);
   const go = (to: number): void => { view.current?.showPlace(null); setAt({ plate, layer: Math.max(1, Math.min(most, Math.round(to) || 1)) }); };
-  return { host, lost, layer, most, high: `${(plate.layers[layer - 1]?.z ?? 0).toFixed(2).replace(/0$/, '')} mm`, go };
+  return { host, lost, layer, most, high: `${(plate.layers[layer - 1]?.z ?? 0).toFixed(2).replace(/0$/, '')} mm`, go, fit: () => view.current?.fit() };
 }

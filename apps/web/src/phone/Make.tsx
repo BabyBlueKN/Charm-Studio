@@ -11,6 +11,7 @@ import { docStore, toast, useApp } from '../state/app';
 import { addArtwork, artworkCentre, movePieces, removePieces, scalePieces } from '../state/artwork';
 import { applyLook, builtins, readLooks } from '../state/presets';
 import { HandleSize, HandleThumb, sizeNote } from '../ui/HandleChoice';
+import { HelpMark } from '../ui/HelpMark';
 import { HANDLE_OWN, handleNote, HANDLES_WHERE, holeNote } from '../ui/handleWords';
 import type { EditTool } from '../ui/importEdits';
 import { LockChoices } from '../ui/LockChoices';
@@ -53,7 +54,7 @@ const [min, max] = studioDefaults.shapeLongestRangeMm;
 export function SizeTab({ work }: { work: Work }) {
   const { mm } = work, set = (v: number) => work.ask({ mm: v });
   return <>
-    <div className="phone-cards" role="group" aria-label="Cookie size">
+    <div className="phone-cards phone-sizes" role="group" aria-label="Cookie size">
       {COOKIE_SIZES.map((s) => <button key={s.id} type="button" aria-pressed={near(mm, s.mm)} disabled={mm === null} onClick={() => set(s.mm)}>
         <svg viewBox="-20 -20 40 40" aria-hidden><circle r={s.mm / 4.4} /></svg>{s.label}<small>{s.mm} mm</small>
       </button>)}
@@ -116,7 +117,6 @@ export function PartsTab({ n }: Of) {
       <div className="phone-cards" role="radiogroup" aria-labelledby="phone-handle">
         {handleTypes.map((h) => <button key={h.id} type="button" role="radio" aria-checked={h.id === type} onClick={() => { if (h.id !== type) change(h.hole ? { hole: true, lock: h.id === 'twist' } : { hole: false }); }}><HandleThumb type={h.id} />{h.name.replace(/ handle$/, '')}</button>)}
       </div>
-      <label className="check"><input type="checkbox" checked={value.hole} data-testid="phone-with-hole" onChange={(e) => change({ hole: e.target.checked })} />Hole for the handle</label>
       {type !== 'pin' && <HandleSize value={value.sizeMm} testId="phone-handle-size" onChange={(sizeMm) => change({ sizeMm })} />}
       {note && <p>{note}</p>}
       <label className="check"><input type="checkbox" checked={value.handle} data-testid="phone-with-handle" onChange={(e) => change({ handle: e.target.checked })} />Make a handle too</label>
@@ -178,9 +178,9 @@ export function WordsTab({ n, words, chosen, choose }: Of & { words: readonly Wo
         onCommit={(v) => { if (!scalePieces(n.id, w.ids, v / across, [(w.box.min[0] + w.box.max[0]) / 2, (w.box.min[1] + w.box.max[1]) / 2])) return 'This size does not fit.'; }} />
       <div className="phone-move" role="group" aria-label={`Move “${w.name}”`}>
         {([['Left', ArrowLeft, -1, 0], ['Up', ArrowUp, 0, 1], ['Down', ArrowDown, 0, -1], ['Right', ArrowRight, 1, 0]] as const).map(([name, Icon, x, y]) => <button key={name} type="button" aria-label={`${name} 1 mm`} onClick={() => movePieces(n.id, w.ids, x, y)}><Icon aria-hidden /></button>)}
-        <button type="button" onClick={() => { removePieces(n.id, w.ids); choose(null); }}><Trash2 aria-hidden />Remove</button>
+        <button type="button" className="phone-remove" onClick={() => { removePieces(n.id, w.ids); choose(null); }}><Trash2 aria-hidden />Remove</button>
       </div>
-    </> : <p>A name, a date or “Thank you”. You can move it afterwards.</p>}
+    </> : <p>You can move it on the cookie afterwards.</p>}
   </>;
 }
 
@@ -189,7 +189,7 @@ export function PictureTab({ work, tool, setTool, hint }: { work: Work; tool: Ed
   const set = (change: Partial<NonNullable<Work['reading']>>) => reading && work.ask({ reading: { ...reading, ...change } });
   const other = <FileButton accept={PICTURES} testId="phone-other-picture" onFile={(f) => work.ask({ from: fromPicture(f) })}><ImageIcon aria-hidden />Use another picture</FileButton>;
   if (!reading || !made?.traced) return <>
-    <p>The picture itself is not kept in the design, only its lines. Choose it again to change how it is read. Size, style and parts stay.</p>
+    <p className="phone-line">Choose the picture again to change it <HelpMark name="Why again?">The design keeps only the lines of the picture, not the picture itself. Size, style and parts stay as they are.</HelpMark></p>
     {other}
   </>;
   const pick = (t: EditTool) => setTool(tool === t ? null : t);

@@ -4,7 +4,7 @@ import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/cat
 import { commands, joinedSet, sideOf, type PartSupport, type StrategyKind } from '@charm-studio/document';
 import { fileInUse } from '@charm-studio/printopt';
 import { EXPORT_QUALITIES, type ExportQuality } from '../printing/exportQuality';
-import { choosePrintOrder, offersOrder } from '../printing/printOrder';
+import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printOrder';
 import { arrangeAll, exportBambu, runPrinting, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { Order } from '../split/plates';
@@ -15,7 +15,7 @@ import { MineSwitch } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
-import { type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, setSupportOfAll, supportOf } from './designChoices';
+import { type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setSupportOfAll, supportOf } from './designChoices';
 import { printColourWith, useDesignPrint } from './designSource';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
@@ -28,18 +28,16 @@ export const ORDERS: readonly { id: 'layers' | 'normal' | 'plates'; name: string
 export const PIECES: readonly { id: Exclude<Order, 'layers' | 'plates'>; name: string }[] = [{ id: 'normal', name: 'Normal' }, { id: 'medium', name: 'Medium' }, { id: 'small', name: 'Small, least filament' }];
 
 export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog | null; failed: boolean }) {
-  const { project, quality, order, shapes, rep, placement, plates, colours, parts, printer, handlesOnly, cookie, ask, issues, wait, sliced } = useDesignPrint(catalog, noList), current = useApp((s) => s.resultsProject === s.project), exporting = usePrinting((s) => s.exporting);
+  const { project, quality, order, shapes, rep, placement, plates, colours, parts, printer, handlesOnly, cookie, ask, issues, wait, sliced } = useDesignPrint(catalog, noList), exporting = usePrinting((s) => s.exporting);
   const [open, setOpen] = useState<string | null>(null), [saved, setSaved] = useState<{ project: object; quality: string; order: string; files: string[] } | null>(null);
   if (!parts.length) return <Nothing title="All parts are hidden" go="your design" onGo={() => goToTab(useApp.getState().project.rootIds.length ? 'editor' : 'cookie')}>Show a part first, then come back here.</Nothing>;
 
-  const file = fileInUse(project), strategy = project.printing.optimisation.strategy, support = supportOf(project);
-  const sides = new Set(parts.map((n) => sideOf(project, n.id))).size > 1 && !joinedSet(project) && parts.some((n) => n.kind === 'cutter');
+  const file = fileInUse(project), strategy = project.printing.optimisation.strategy;
   const done = saved && saved.project === project && saved.quality === quality && saved.order === order ? saved.files : null;
   const save = async (made: Made | null): Promise<void> => {
     const files = made ? await saveMade(made) : await exportBambu();
     if (files) setSaved({ project: useApp.getState().project, quality, order, files });
   };
-  const inTurn = order !== 'layers' && order !== 'plates';
   /** One row for each filament, with all that is printed with it. */
   const rows = [...colours.reduce((m, c) => { const k = c.now ? `${c.now.productId} ${c.now.name} ${c.now.colour}` : c.key; return m.set(k, [...(m.get(k) ?? []), c]); }, new Map<string, DesignColour[]>())];
   const row = (c: DesignColour, in_: boolean) => <ColourRow key={c.key} line={in_ ? { ...c, have: null } : c} open={open === c.key} disabled={exporting} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(s) => pick(c.on, s.productId, s.colour)} />;
@@ -77,20 +75,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
           </ul>
         </Group>
       )}
-      <Group title="Order and support">
-        {offersOrder(project) ? (
-          <>
-            <Pick label="Print the parts" value={inTurn ? 'normal' : order as 'layers' | 'plates'} options={ORDERS} disabled={exporting} testId="print-order-choice" onChoose={choosePrintOrder} />
-            {inTurn && <Pick label="Purge piece" help={PURGE_WORDS} value={order} options={PIECES} disabled={exporting} testId="print-purge" onChoose={choosePrintOrder} />}
-            
-          </>
-        ) : sides ? (
-          <Pick label="Print the parts" value={project.printing.apart ? 'apart' : 'together'} options={[{ id: 'together', name: 'All together' }, { id: 'apart', name: 'Stamps and cutters apart' }]} disabled={exporting || !current} testId="print-sides" onChoose={(v) => void setApart(v === 'apart')} />
-        ) : parts.length > 1 && <Fact label="Print the parts">All together</Fact>}
-        {support === null ? <Fact label="Support" testId="print-support-fact">None needed</Fact> : (
-          <Pick label="Support" value={support} options={[{ id: 'off', name: 'None' }, { id: 'normal', name: 'From Bambu Studio' }, { id: 'tree', name: 'From Bambu Studio, like a tree' }, ...(support === 'mixed' ? [{ id: 'mixed' as const, name: 'Different for each part' }] : [])]} disabled={exporting} testId="print-support" onChoose={(v) => { if (v !== 'mixed') void runPrinting('Support', () => setSupportOfAll(v as PartSupport)); }} />
-        )}
-      </Group>
+      <Group title="Order and support"><OrderAndSupport /></Group>
       {!ask && !handlesOnly && printer && (
         <details className="print-more" data-testid="print-more">
           <summary><span>More</span><small>{printer.modelName}, {[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm</small></summary>
@@ -98,6 +83,26 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         </details>
       )}
     </PrintPage>
+  );
+}
+/** In which order the parts are printed, and what holds them up. Also in the last step on the phone. */
+export function OrderAndSupport() {
+  const project = useApp((s) => s.project), current = useApp((s) => s.resultsProject === s.project), exporting = usePrinting((s) => s.exporting), order = usePrintOrder((s) => s.order), parts = printedNodes(project), support = supportOf(project), inTurn = order !== 'layers' && order !== 'plates';
+  const sides = new Set(parts.map((n) => sideOf(project, n.id))).size > 1 && !joinedSet(project) && parts.some((n) => n.kind === 'cutter');
+  return (
+    <>
+      {offersOrder(project) ? (
+        <>
+          <Pick label="Print the parts" value={inTurn ? 'normal' : order as 'layers' | 'plates'} options={ORDERS} disabled={exporting} testId="print-order-choice" onChoose={choosePrintOrder} />
+          {inTurn && <Pick label="Purge piece" help={PURGE_WORDS} value={order} options={PIECES} disabled={exporting} testId="print-purge" onChoose={choosePrintOrder} />}
+        </>
+      ) : sides ? (
+        <Pick label="Print the parts" value={project.printing.apart ? 'apart' : 'together'} options={[{ id: 'together', name: 'All together' }, { id: 'apart', name: 'Stamps and cutters apart' }]} disabled={exporting || !current} testId="print-sides" onChoose={(v) => void setApart(v === 'apart')} />
+      ) : parts.length > 1 && <Fact label="Print the parts">All together</Fact>}
+      {support === null ? <Fact label="Support" testId="print-support-fact">None needed</Fact> : (
+        <Pick label="Support" value={support} options={[{ id: 'off', name: 'None' }, { id: 'normal', name: 'From Bambu Studio' }, { id: 'tree', name: 'From Bambu Studio, like a tree' }, ...(support === 'mixed' ? [{ id: 'mixed' as const, name: 'Different for each part' }] : [])]} disabled={exporting} testId="print-support" onChoose={(v) => { if (v !== 'mixed') void runPrinting('Support', () => setSupportOfAll(v as PartSupport)); }} />
+      )}
+    </>
   );
 }
 export const PURGE_WORDS = 'Each part that changes colour gets a block beside it that takes the first plastic after every change. Throw the block away afterwards.';
