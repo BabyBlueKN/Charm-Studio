@@ -24,6 +24,6 @@ export { designArtwork, type DesignArtwork, type DesignLike } from './design';
 export * from './centreline';
 export { measureLineArt, spotWords, type LineArtMeasure, type LineArtSpot } from './lineArt';
 export { shareByNearest } from './lineWidth';
-export { fillSlots, lineEnds, linePlan, linesAt, MOST_GROWTH_MM, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, thickestRing, usualLineWidth, type LineEnds, type LinePlan, type PlanOptions } from './lines';
+export { fillSlots, linePlan, linesAt, MOST_GROWTH_MM, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, smoothPlan, thickestRing, usualLineWidth, type LinePlan, type PlanOptions, type SmoothPlan } from './lines';
 export { joinTouching } from './seams';
 export { pushPath, pushPoint, pushReaches, shareContacts, type Push } from './push';

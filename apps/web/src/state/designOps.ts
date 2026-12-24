@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, fairPolygon, fillSlots, lineEnds, linePlan, linesAt, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, thickestRing, usualLineWidth, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, usualFair, type ClosedSide, type CutLine, type Path, type LineEnds, type LinePlan, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, fairPolygon, fillSlots, linePlan, linesAt, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, smoothPlan, thickestRing, usualLineWidth, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, usualFair, type ClosedSide, type CutLine, type Path, type LinePlan, type SmoothPlan, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -335,7 +335,7 @@ function remembering<T>(keep: number) {
     return v;
   };
 }
-const plans = remembering<LinePlan>(6), smoothed = remembering<Region[]>(6), endsOf = remembering<LineEnds>(6);
+const plans = remembering<LinePlan>(6), smoothed = remembering<Region[]>(6), evens = remembering<SmoothPlan>(6);
 
 /** A short name for shapes: the same points give the same name. */
 export function shapeKey(rs: readonly Region[]): string {
@@ -505,11 +505,12 @@ export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm
 }
 
 /** The joined shapes with smoother edges, nowhere nearer to what is around them than the smallest gap. */
+/** Where the lines of the chosen pieces are rough, looked up once for all amounts. */
+const evenPlan = (n: Neighbours): SmoothPlan => evens(`${shapeKey(n.body)}|${shapeKey(n.others)}`, () => smoothPlan(n.body, contourDefaults.minGapMm, n.others));
+
 function smoothBody(n: Neighbours, amount: number): Region[] {
-  const key = shapeKey(n.body);
-  return smoothed(`${key}|${shapeKey(n.others)}|${amount}`, () => {
-    const ends = endsOf(key, () => lineEnds(n.body));
-    let now = smoothLines(n.body, { amount, minWidthMm: minWidth(), minGapMm: contourDefaults.minGapMm }, false, ends);
+  return smoothed(`${shapeKey(n.body)}|${shapeKey(n.others)}|${amount}`, () => {
+    let now = smoothLines(n.body, { amount, minWidthMm: minWidth(), minGapMm: contourDefaults.minGapMm }, false, evenPlan(n));
     const close = n.others.length ? intersection(difference(now, n.body), offset(n.others, contourDefaults.minGapMm)) : [];
     if (totalArea(close) > 1e-4) now = difference(now, close);
     return now;
@@ -627,6 +628,8 @@ export interface LineFacts {
   rings: Record<string, number>;
   /** The usual line of the whole picture (mm), for a new ring. */
   pictureMm: number | null;
+  /** Smooth lines has something to do. */
+  rough: boolean;
 }
 
 export function lineFacts(design: CookieDesign, marks: Readonly<Record<string, LineMark>>): LineFacts {
@@ -637,9 +640,10 @@ export function lineFacts(design: CookieDesign, marks: Readonly<Record<string, L
   const n = neighbours(d, lineIds), p = n.chosen.length ? planOf(d, n) : null;
   // Drawn lines of one width have exactly that.
   const drawn = new Set(n.chosen.map((e) => (e.kind === 'stroke' ? e.widthMm : null))), one = drawn.size === 1 ? [...drawn][0]! : null;
-  if (p?.lines.length) endsOf(shapeKey(n.body), () => lineEnds(n.body)); // so that the first step of Smooth lines is as quick as the rest
+  // Looked up now, so that the first step of Smooth lines is as quick as the rest.
+  const rough = n.chosen.some((e) => e.kind === 'stroke') || (!!p?.lines.length && evenPlan(n).rough.stretches.length > 0);
   return {
-    areas: !!p?.areas.length, exact: one !== null, widthMm: one ?? p?.widthMm ?? null, varied: one === null && (p?.varied ?? false), thinner: p?.thinner ?? [], thicker: p?.thicker ?? [],
+    rough, areas: !!p?.areas.length, exact: one !== null, widthMm: one ?? p?.widthMm ?? null, varied: one === null && (p?.varied ?? false), thinner: p?.thinner ?? [], thicker: p?.thicker ?? [],
     rings: Object.fromEntries(shapes.map((e) => [e.id, thickestRing(pieceRegion(e)!, contourDefaults.minGapMm)])),
     pictureMm: p?.widthMm ?? (shapes.length ? usualLineWidth(joinTouching(d.entities.filter((e) => !e.excluded).flatMap(asRegions))) : null),
   };
@@ -685,7 +689,7 @@ export interface LineView {
   /** The choices there are. Empty for drawn lines, which have no inside. */
   choices: Inside[];
   tooSmall: boolean;
-  note: 'thinnest' | 'room' | 'areas' | 'filled' | 'island' | null;
+  note: 'thinnest' | 'room' | 'areas' | 'filled' | 'island' | 'even' | null;
 }
 
 export function lineView(marks: Readonly<Record<string, LineMark>>, f: LineFacts): LineView {
@@ -709,7 +713,7 @@ export function lineView(marks: Readonly<Record<string, LineMark>>, f: LineFacts
     inside: shapes.length && same(insides) ? insides[0]! : null,
     choices: shapes.length ? (holes ? ['drawn', 'filled', 'hollow'] : ['filled', 'hollow']) : [],
     tooSmall: shapes.length > 0 && !shapes.some(([id]) => canBeHollow(f, id)),
-    note: widthMm === null ? 'filled' : share < (by < 0 ? 0.95 : 0.85) ? (by < 0 ? 'thinnest' : 'room') : hollow.length ? 'island' : isLine && by !== 0 && f.areas ? 'areas' : null,
+    note: widthMm === null ? 'filled' : share < (by < 0 ? 0.95 : 0.85) ? (by < 0 ? 'thinnest' : 'room') : hollow.length ? 'island' : isLine && by !== 0 && f.areas ? 'areas' : !f.rough && all.some(([, m]) => m.smooth > 0) ? 'even' : null,
   };
 }
 
@@ -724,7 +728,7 @@ export function previewLineMarks(design: CookieDesign, marks: Readonly<Record<st
     const m = marks[ids[0]!]!, { strokes, body, key, n } = preparedFor(design, marks, ids);
     out.push(...strokes.flatMap((e) => (e.kind === 'stroke' ? asRegions({ ...e, widthMm: Math.max(min, e.widthMm + 2 * m.byMm) }) : [])));
     if (!body.length) continue;
-    const quick = m.smooth > 0 ? quickSmooth(`${key}|${m.smooth}`, () => smoothLines(body, { amount: m.smooth, minWidthMm: min, minGapMm: gap }, true, endsOf(key, () => lineEnds(n.body)))) : body;
+    const quick = m.smooth > 0 ? quickSmooth(`${key}|${m.smooth}`, () => smoothLines(body, { amount: m.smooth, minWidthMm: min, minGapMm: gap }, true, evenPlan(n))) : body;
     if (m.inside === 'hollow') out.push(...quick.map((g) => outerRing(g, Math.max(min, m.ringMm), gap, 0.01)));
     else if (m.byMm === 0) out.push(...quick);
     else {

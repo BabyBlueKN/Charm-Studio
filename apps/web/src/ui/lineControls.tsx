@@ -18,6 +18,7 @@ export function lineNote(v: LineView, emboss: boolean): string | null {
     case 'areas': return 'Filled areas, such as eyes, keep their size.';
     case 'filled': return v.tooSmall ? 'This is filled, and too small to be hollow.' : 'This is filled, not a line. Choose Hollow to give it a line.';
     case 'island': return emboss ? null : 'A small ring can hold on to the dough inside it.';
+    case 'even': return 'These lines are smooth already.';
     default: return v.tooSmall ? 'Too small to be hollow.' : null;
   }
 }

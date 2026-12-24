@@ -25,6 +25,7 @@ describe('line thickness, smooth lines and the inside together (W-66)', () => {
   it('shows the real thickness, sets that thickness, and goes back to the very same points', () => {
     const { d, start, facts, after } = setup(line, { outer: box(-8, -12, 8, -11), holes: [] });
     expect(lineView(start, facts)).toMatchObject({ widthMm: 1, about: false, smooth: 0, note: null });
+    expect(lineView(changeMarks(start, facts, { smooth: 1 }), facts)).toMatchObject({ smooth: 1, note: 'even' });
     const thick = after({ widthMm: 1.4 });
     expect(thick.view.widthMm).toBe(1.4);
     const b = asRegions(thick.d.entities[0]!)[0]!.outer.map((q) => q[1]);

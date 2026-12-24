@@ -10,8 +10,9 @@
 import { contourDefaults } from '@charm-studio/defaults';
 import { crowdedGaps, narrowGaps, thinLines } from './analysis';
 import { bounds, countHoles, difference, intersection, normalize, offset, opening, rect, regionArea, ringArea, ringsToRegions, simplify, totalArea, touching, union } from './clip';
-import { EdgeIndex, fairRing, fairRings, untilClear, type FairOptions } from './fair';
+import { fairRing, fairRings, type FairOptions } from './fair';
 import { edt, medialEnvelope, rasterize } from './medial';
+import { drawnEven, roughLines, type RoughLines } from './middle';
 import type { Region, Ring, Vec2 } from './types';
 
 /** Wider than this is a filled area, never a line (mm). */
@@ -255,51 +256,12 @@ function whole(next: Region[], was: Region[]): { good: Region[]; bad: Region[] }
   return { good, bad };
 }
 
-/** Within this far of its end a line is judged for a knob (mm). */
-const KNOB_END = 1.6;
+/** The curve along the edge of two lines that grew into each other. */
+const ringLength = (r: Ring) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + Math.hypot(p[0] - q[0], p[1] - q[1]); }, 0);
 
-/** The ends of the lines, and the thickenings there: what has to go for a line to end as thick as it runs. */
-export interface LineEnds { at: Vec2[]; knobs: Region[] }
-
-export function lineEnds(body: Region[]): LineEnds {
-  const { lines } = sort(body, WIDEST_LINE), all = middleOf(body, lines);
-  if (!all.length) return { at: [], knobs: [] };
-  const cell = 2 * KNOB_END, grid = new Map<string, Middle[]>(), key = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
-  for (const m of all) { const k = key(...m.at), list = grid.get(k); if (list) list.push(m); else grid.set(k, [m]); }
-  const near = (p: Vec2, r: number) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => grid.get(key(p[0] + i * cell, p[1] + j * cell)) ?? [])).filter((m) => Math.hypot(m.at[0] - p[0], m.at[1] - p[1]) <= r);
-  const disc = (p: Vec2, r: number): Region => ({ outer: Array.from({ length: 40 }, (_, i) => [p[0] + r * Math.cos((i * Math.PI) / 20), p[1] + r * Math.sin((i * Math.PI) / 20)] as Vec2), holes: [] });
-  const edges = new EdgeIndex(body.flatMap((g) => [g.outer, ...g.holes]), WIDEST_LINE / 2);
-  /** The cell moved to the true middle beside it, and the width there: cells alone are too coarse for this. */
-  const exact = (m: Middle): Middle => {
-    let best = { at: m.at, width: 0 };
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-      const at: Vec2 = [m.at[0] + (i * MEASURE_MM) / 3, m.at[1] + (j * MEASURE_MM) / 3], width = 2 * (edges.nearest(at)?.d ?? 0);
-      if (width > best.width) best = { at, width };
-    }
-    return best;
-  };
-  const cut: Region[] = [], at: Vec2[] = [];
-  const seen = new Set<Middle>();
-  for (const m of all) {
-    if (seen.has(m)) continue;
-    // An end has the line on one side only, and nothing beyond it.
-    const by = near(m.at, KNOB_END), cx = by.reduce((s, q) => s + q.at[0], 0) / by.length - m.at[0], cy = by.reduce((s, q) => s + q.at[1], 0) / by.length - m.at[1], l = Math.hypot(cx, cy);
-    if (by.length < 12 || l < 0.35 * KNOB_END || by.some((q) => (q.at[0] - m.at[0]) * cx + (q.at[1] - m.at[1]) * cy < -0.05 * l)) continue;
-    // The point of a corner has a line on two sides of it: no end.
-    if (by.some((q) => { const x = q.at[0] - m.at[0], y = q.at[1] - m.at[1], far = Math.hypot(x, y); return far > KNOB_END / 2 && (x * cx + y * cy) / (far * l) < 0.77; })) continue;
-    by.forEach((q) => seen.add(q));
-    at.push(m.at);
-    const line = by.map((q) => ({ ...exact(q), far: Math.hypot(q.at[0] - m.at[0], q.at[1] - m.at[1]) })).sort((a, b) => a.far - b.far);
-    const widestAt = line.filter((q) => q.far < 0.6 * KNOB_END).reduce((a, b) => (b.width > a.width ? b : a)), after = line.filter((q) => q.far > widestAt.far);
-    if (!after.length) continue;
-    const neck = after.reduce((a, b) => (b.width < a.width ? b : a)), knob = line.filter((q) => q.far < neck.far);
-    if (widestAt.width < neck.width + 0.05 || after.some((q) => q.width > widestAt.width + 0.1)) continue;
-    // The end again, as thick as the line is just before it, along the same middle.
-    const slim = union(line.map((q) => disc(q.at, (q.far < neck.far ? Math.min(q.width, neck.width) : q.width) / 2 + 0.01)), []);
-    const rest = near(m.at, 2 * KNOB_END).filter((q) => !by.includes(q)).map((q) => disc(q.at, q.width / 2 + MEASURE_MM));
-    cut.push(...difference(union(knob.map((q) => disc(q.at, q.width / 2 + 0.1)), []), [...slim, ...rest]));
-  }
-  return { at, knobs: cut.length ? intersection(union(cut, []), body) : [] };
+function smoothOptions(amount: number): FairOptions {
+  const f = contourDefaults.fair;
+  return { grainMm: 0.12, toleranceMm: 0.24 * amount, waveMm: 1 + 2.4 * amount, cornerAngleDeg: 40, tipsAsTheyAre: true, sagMm: f.sagMm, turnDeg: f.turnDeg, pieceMm: f.pieceMm };
 }
 
 export interface SmoothOptions {
@@ -309,92 +271,50 @@ export interface SmoothOptions {
   minGapMm: number;
 }
 
-/** Farthest an edge moves at the most smoothing (mm), and the longest wave that goes. */
-const SMOOTH_MM = 0.24, SMOOTH_WAVE = 3.4;
-
-/** Around the end of a line its edge keeps its shape (mm). */
-const END_KEPT = 0.8;
-
-const ringLength = (r: Ring) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + Math.hypot(p[0] - q[0], p[1] - q[1]); }, 0);
-
-export function smoothOptions(amount: number): FairOptions {
-  const f = contourDefaults.fair;
-  return { grainMm: 0.12, toleranceMm: SMOOTH_MM * amount, waveMm: 1 + (SMOOTH_WAVE - 1) * amount, cornerAngleDeg: 40, tipsAsTheyAre: true, sagMm: f.sagMm, turnDeg: f.turnDeg, pieceMm: f.pieceMm };
+/** What `smoothLines` needs to know about shapes; the same for every amount. `others`: what else is there. */
+export interface SmoothPlan { areas: Region[]; lined: Region[]; rough: RoughLines }
+export function smoothPlan(body: Region[], minGapMm: number, others: Region[] = []): SmoothPlan {
+  const found = sorted(body), areas = found ? body.filter((g) => found.areas.includes(g)) : body, lined = body.filter((g) => !areas.includes(g));
+  return { areas, lined, rough: roughLines(lined, found?.widest ?? WIDEST_LINE, minGapMm, [...areas, ...others]) };
 }
 
-const build = (rings: Ring[], holes: number): Region[] | null => {
-  const g = normalize([{ outer: rings[0]!, holes: rings.slice(1) }]).filter((x) => regionArea(x) > 1e-3);
-  return g.length === 1 && g[0]!.holes.length === holes ? g : null;
-};
+/**
+ * The shapes with evener lines (middle.ts): wobbles, lumps and club-shaped ends go. Corners, dots and
+ * filled areas, and lines that are even already stay as they are, and nothing joins, parts, opens or
+ * closes. `quick`: for drawing while a slider moves, without the checks.
+ */
+export function smoothLines(body: Region[], s: SmoothOptions, quick = false, plan: SmoothPlan = smoothPlan(body, s.minGapMm)): Region[] {
+  const { areas, lined, rough } = plan, amount = Math.min(1, s.amount), many = rough.stretches.length;
+  if (!(amount > 0) || !many) return body;
+  if (quick) return [...areas, ...drawnEven(rough, amount, s.minWidthMm, 0.02)];
+  const gaps = offset(crowdedGaps(body, s.minGapMm), 0.05), thin = offset(thinLines(body, s.minWidthMm), 0.05);
+  // A stretch that comes out wrong is evened less, and at last left as it was.
+  const share = rough.stretches.map(() => 1), solid = (r: Ring): Region => ({ outer: [...r].reverse(), holes: [] });
+  for (let round = 0; ; round++) {
+    const next = drawnEven(rough, amount, s.minWidthMm, undefined, share), bad = [
+      ...difference(crowdedGaps([...next, ...areas], 0.85 * s.minGapMm), gaps).filter((g) => regionArea(g) > 0.05),
+      ...difference(thinLines(next, s.minWidthMm), thin).filter((g) => regionArea(g) > 0.05),
+      ...changedPlaces(next, lined, solid),
+    ];
+    if (!bad.length) return [...areas, ...next];
+    const near = rough.stretches.map((x, i) => share[i]! > 0 && touching(bad, x.near, 1e-5).length > 0);
+    if (round > 3 || !near.some(Boolean)) return whole(next, lined).bad.length || next.length !== lined.length ? body : [...areas, ...next];
+    near.forEach((x, i) => { if (x) share[i] = round < 2 ? share[i]! / 2 : 0; });
+  }
+}
 
-/** The fair curve starts and ends near a corner, not on it: a corner between two straight sides gets its point back. */
-function pointed(now: Ring, was: Ring): Ring {
-  const out = [...now], n = was.length;
-  was.forEach((p, i) => {
-    const a = was[(i + n - 1) % n]!, c = was[(i + 1) % n]!, ux = p[0] - a[0], uy = p[1] - a[1], vx = c[0] - p[0], vy = c[1] - p[1];
-    if (Math.hypot(ux, uy) < 0.25 || Math.hypot(vx, vy) < 0.25 || Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)) < 0.7) return;
-    let best = -1, near = 0.15;
-    out.forEach((q, k) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < near) { near = l; best = k; } });
-    if (best >= 0) out[best] = p;
-  });
+/** Where shapes joined, fell apart, or got or lost a hole. */
+function changedPlaces(next: Region[], was: Region[], solid: (r: Ring) => Region): Region[] {
+  const out: Region[] = [], small = (rs: Region[]) => [...rs].sort((a, b) => regionArea(a) - regionArea(b)).slice(0, -1);
+  for (const g of was) { const now = touching(next, [g], 1e-6); if (now.length !== 1) out.push(...(now.length ? small(now) : [g])); }
+  for (const g of next) { const old = touching(was, [g], 1e-4); if (old.length !== 1) out.push(...(old.length ? small(old) : [g])); }
+  const a = next.flatMap((g) => g.holes.map(solid)), b = was.flatMap((g) => g.holes.map(solid));
+  for (const [x, y] of [[a, b], [b, a]] as const) for (const h of x) {
+    // One hole may lie inside another, with an island between them, so the size decides which is which.
+    const size = regionArea(h), like = y.some((q) => { const other = regionArea(q); return other < 2 * size && size < 2 * other && totalArea(intersection([q], [h])) > 0.5 * Math.max(size, other); });
+    if (!like) out.push(h);
+  }
   return out;
-}
-
-/** The shapes with smoother edges: real corners stay, and nothing joins, parts, opens or closes. `quick`: without the checks on width and gaps. */
-export function smoothLines(body: Region[], s: SmoothOptions, quick = false, ends: LineEnds = lineEnds(body)): Region[] {
-  if (!(s.amount > 0)) return body;
-  const was = body;
-  if (ends.knobs.length) {
-    const slim = difference(body, ends.knobs), cut = s.amount < 1 ? difference(ends.knobs, offset(slim, 0.12 * (1 - s.amount), 0.01)) : ends.knobs;
-    const slimmer = difference(body, cut);
-    if (quick) body = slimmer;
-    else {
-      const { good, bad } = whole(slimmer, body);
-      body = [...good, ...bad];
-    }
-  }
-  // The small round of a line's end stays: a curve run through it would swell on both sides.
-  const o = { ...smoothOptions(Math.min(1, s.amount)), shareAt: (p: Vec2) => (ends.at.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < END_KEPT) ? 0.3 : 1) };
-  const counts = body.map((g) => 1 + g.holes.length), rings = body.flatMap((g) => [g.outer, ...g.holes]);
-  const fair = (r: Ring, q: FairOptions): Ring => {
-    // A small part keeps its shape: the freedom goes with the length of its edge.
-    const len = ringLength(r), own = { ...q, toleranceMm: Math.min(q.toleranceMm, len / 60), waveMm: Math.min(q.waveMm, len / 3) };
-    return pointed(fairRing(r, own), r);
-  };
-  const regionsOf = (rs: Ring[]) => {
-    let k = 0;
-    return body.map((g, i) => { const mine = rs.slice(k, k + counts[i]!); k += counts[i]!; return build(mine, g.holes.length)?.[0] ?? g; });
-  };
-  const pass = (shareAt?: (p: Vec2) => number) => regionsOf(untilClear(rings, shareAt ? { ...o, shareAt: (p) => Math.min(shareAt(p), o.shareAt(p)) } : o, (r) => r, (r, q) => fair(r, q)));
-  if (quick) {
-    const drawn = rings.map((r) => fair(r, { ...o, grainMm: 0.25, sagMm: 0.02, turnDeg: 12 }));
-    let k = 0;
-    return counts.map((c) => { const [outer, ...holes] = drawn.slice(k, k += c); return { outer: outer!, holes }; });
-  }
-  let next = pass();
-  const spots: { at: Vec2; r: number; share: number }[] = [];
-  const gapsBefore = offset(crowdedGaps(body, s.minGapMm), 0.05), thinBefore = offset(thinLines(body, s.minWidthMm), 0.05);
-  const thinNow = () => difference(thinLines(next, s.minWidthMm), thinBefore).filter((x) => regionArea(x) > 1e-3);
-  for (const share of [0.4, 0.1, 0]) {
-    const worse = difference(crowdedGaps(next, s.minGapMm), gapsBefore).filter((x) => regionArea(x) > 2e-3);
-    // A line that is about as thin as it may be keeps its curve: given its thickness back afterwards it would wobble.
-    const slim = thinNow();
-    if (!worse.length && !slim.length) break;
-    for (const g of slim) {
-      let from = Infinity;
-      g.outer.forEach((q, i) => { const p = g.outer[(i + g.outer.length - 1) % g.outer.length]!; from += Math.hypot(q[0] - p[0], q[1] - p[1]); if (from > 0.4) { from = 0; spots.push({ at: q, r: 1.2, share: share / 2 }); } });
-    }
-    for (const g of worse) { const b = bounds([g])!; spots.push({ at: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2], r: Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]) / 2 + 1, share }); }
-    next = pass((p) => spots.reduce((m, x) => (Math.hypot(p[0] - x.at[0], p[1] - x.at[1]) < x.r ? Math.min(m, x.share) : m), 1));
-  }
-  // Where a line came out too thin it gets its thickness back, around its new middle.
-  const thin = thinNow();
-  if (thin.length) {
-    const back = evened(medialEnvelope(next, offset(thin, 0.3), { widthMm: s.minWidthMm + MARGIN, jump: 1.75, noTips: true, below: s.minWidthMm + 0.1, pixelMm: 0.025, maxPixels: MOST_CELLS }), 0.025);
-    const { good, bad } = whole(union(next, back), next);
-    next = [...good, ...bad];
-  }
-  return normalize(next).length === was.length ? next : was;
 }
 
 /** The thickest ring a filled shape can have and still be open in the middle (mm); less than the thinnest line when it is too small. */

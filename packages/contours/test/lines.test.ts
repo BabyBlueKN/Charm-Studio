@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { bounds, countHoles, crowdedGaps, difference, linePlan, linesAt, outerRing, quickLinesAt, quickPlan, smoothLines, thickestRing, thinLines, totalArea, type Region, type Ring } from '../src';
+import { bounds, countHoles, crowdedGaps, difference, intersection, linePlan, linesAt, outerRing, quickLinesAt, quickPlan, smoothLines, thickestRing, thinLines, totalArea, type Region, type Ring } from '../src';
 
 const o = { minWidthMm: 0.5, minGapMm: 0.6 };
 const box = (x0: number, y0: number, x1: number, y1: number): Ring => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -61,17 +62,63 @@ describe('line thickness (W-66)', () => {
 
 describe('smooth lines (W-66)', () => {
   const smooth = (rs: Region[], amount: number) => smoothLines(rs, { ...o, amount });
-  /** A line 1 mm thick with a wobble of 0.08 mm on its upper edge. */
-  const wobbly = (() => {
-    const top: Ring = Array.from({ length: 201 }, (_, i) => [20 - i / 10, 1 + 0.08 * Math.sin((i / 10) * 2 * Math.PI * 0.8)]);
-    return [one([[0, 0], [20, 0], ...top])];
+  const seam = JSON.parse(readFileSync('packages/contours/test/roughSeam.json', 'utf8')) as Region[];
+  /** Both edges wobble on their own, and the line ends in a club. */
+  const lumpy = (() => {
+    const xs = Array.from({ length: 251 }, (_, i) => i / 10), up = (x: number) => 0.45 + 0.12 * Math.sin(x * 3.1) + 0.06 * Math.sin(x * 7.3) + (x > 24 ? 0.3 : 0), down = (x: number) => -0.45 + 0.11 * Math.sin(x * 2.3 + 1) - (x > 24 ? 0.3 : 0);
+    return [one([...xs.map((x): [number, number] => [x, down(x)]), ...[...xs].reverse().map((x): [number, number] => [x, up(x)])])];
   })();
-  const rough = (rs: Region[]) => rs[0]!.outer.filter((q) => q[0] > 3 && q[0] < 17 && q[1] > 0.5).reduce((m, q) => Math.max(m, Math.abs(q[1] - 1)), 0);
+  /** How much the outlines turn along each 1.2 mm of them (radians), and where. */
+  const turning = (rs: Region[]) => rs.flatMap((g) => [g.outer, ...g.holes]).flatMap((r) => {
+    const p: [number, number][] = [], h = 0.1;
+    let left = 0;
+    r.forEach((a, i) => { const b = r[(i + 1) % r.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]); let t = left; for (; t < l; t += h) p.push([a[0] + ((b[0] - a[0]) * t) / l, a[1] + ((b[1] - a[1]) * t) / l]); left = t - l; });
+    const n = p.length, turn = p.map((q, i) => { const a = p[(i + n - 1) % n]!, c = p[(i + 1) % n]!, ux = q[0] - a[0], uy = q[1] - a[1], vx = c[0] - q[0], vy = c[1] - q[1]; return Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)); });
+    return p.map((at, i) => ({ at, turn: turn[i]!, near: Array.from({ length: 12 }, (_, k) => turn[(i + k + n - 6) % n]!).reduce((a, b) => a + b, 0) }));
+  });
+  const perMm = (rs: Region[]) => { const t = turning(rs); return t.reduce((a, q) => a + q.turn, 0) / (t.length * 0.1); };
 
-  it('gives the same shapes at 0, and takes a wobble out by degrees', () => {
-    expect(smooth(wobbly, 0)).toBe(wobbly);
-    expect(rough(smooth(wobbly, 1))).toBeLessThan(0.03);
-    expect(rough(smooth(wobbly, 0.3))).toBeLessThanOrEqual(rough(wobbly) + 1e-6);
+  it('gives the same shapes at 0', () => expect(smooth(seam, 0)).toBe(seam));
+
+  it.each([['a rough seam from a picture', seam, 0.85], ['a lumpy line', lumpy, 0.4]] as const)('takes wobbles and lumps out by degrees, and makes no place rougher: %s', (_, was, least) => {
+    const half = smooth(was as Region[], 0.5), all = smooth(was as Region[], 1), [a, b, c] = [was as Region[], half, all].map(perMm) as [number, number, number];
+    expect(b).toBeLessThan(0.93 * a);
+    expect(c).toBeLessThan(0.99 * b);
+    expect(c).toBeLessThan(least * a);
+    const before = turning(was as Region[]);
+    for (const now of [half, all]) {
+      expect(now).toHaveLength(was.length);
+      expect(countHoles(now)).toBe(countHoles(was as Region[]));
+      // The seam is cut out of a picture at the top. Elsewhere there is no new nick: what turns there turned about as much before, close by.
+      const nicks = turning(now).filter((q) => q.near > 0.6 && !(was === seam && q.at[1] > -12.9) && q.near > 0.15 + before.reduce((m, o) => (Math.hypot(o.at[0] - q.at[0], o.at[1] - q.at[1]) < 0.9 ? Math.max(m, o.near) : m), 0));
+      expect(nicks.map((q) => q.at)).toEqual([]);
+    }
+  });
+
+  it('makes a rough line plainly even', () => {
+    // The outer line of the seam, without the buttons and the crossing beside it.
+    const only = (rs: Region[]) => { const t = turning(rs).filter((q) => q.at[0] < -3.9 && q.at[1] > -23.5 && q.at[1] < -12.8); return t.reduce((a, q) => a + q.turn, 0) / (t.length * 0.1); };
+    const [a, b, c] = [0, 0.5, 1].map((x) => only(smooth(seam, x))) as [number, number, number];
+    expect(b).toBeLessThan(0.6 * a);
+    expect(c).toBeLessThan(0.45 * a);
+  });
+
+  it('ends a club-shaped line as thick as it runs', () => {
+    const b = bounds(smooth(lumpy, 1).flatMap((g) => intersection([g], [one(box(24.2, -3, 26, 3))])))!;
+    expect(b.max[1] - b.min[1]).toBeLessThan(1.15);
+    expect(b.max[0]).toBeGreaterThan(24.7);
+  });
+
+  it('moves the middle of a line at its thinnest and keeps its thickness', () => {
+    const xs = Array.from({ length: 101 }, (_, i) => i / 5), y = (x: number) => 0.12 * Math.sin(x * 3);
+    const was = [one([...xs.map((x): [number, number] => [x, y(x) - 0.26]), ...[...xs].reverse().map((x): [number, number] => [x, y(x) + 0.26])])], now = smooth(was, 1);
+    expect(perMm(now)).toBeLessThan(0.5 * perMm(was));
+    expect(area(thinLines(now, 0.49))).toBeLessThan(0.02);
+  });
+
+  it('leaves an even picture alone', () => {
+    const even = [one(disc(0, 0, 8), back(disc(0, 0, 7.2))), one(disc(0, 0, 3), back(disc(-1, 1, 0.7))), one(box(-8, -12, 8, -11))];
+    expect(smooth(even, 1)).toBe(even);
   });
 
   it('leaves real corners sharp', () => {
