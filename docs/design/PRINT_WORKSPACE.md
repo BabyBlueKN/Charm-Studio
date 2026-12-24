@@ -189,6 +189,48 @@ One choice for all parts of a split figure. None is chosen at first, and then th
 
 **Open:** a large body whose hidden faces are few or look sideways stays as for Simple, because nothing we build holds it leaning. Hours are not given, only the height. How well the support breaks off is not known.
 
+## Even prints for figures (W-70c, 2026-12-24)
+
+Read from the G-code of Bambu Studio 02.09.02.65 with `tools/bambu/even-check.ts`: two real split figures, A1, 0.4 mm, Balanced. **Nothing was printed.**
+
+**Even gloss** (`even_gloss`, off at first): `outer_wall_speed` 60 mm/s, as in all "High Quality" profiles, or the profile's where that is slower. For all parts or one. "Steps": layers whose outside wall is over 20 mm/s faster or slower than the one before.
+
+| Figure | Minutes | Outside wall at one speed | Steps |
+|---|---|---|---|
+| 1, one colour each | 363 to 396 (+9 %) | 70 to 83 % | 21 to 3 |
+| 1, all together | 1982 to 2029 (+2 %) | 85 to 89 % | 10 to 2 |
+| 1, one after another | 2172 to 2229 (+3 %) | 85 to 91 % | 24 to 4 |
+| 2, one colour each | 496 to 558 (+13 %) | 79 to 86 % | 23 to 3 |
+| 2, all together | 2829 to 2902 (+3 %) | 83 to 88 % | 18 to 3 |
+| 2, one after another | 3334 to 3420 (+3 %) | 73 to 90 % | 49 to 5 |
+
+The weight stays. What is still slower are slopes that lean out, and layers too short to cool. The extra time beside the switch is our estimate times 1.35 in one colour each and 1.6 painted: 20 % too low to 27 % too high on these. Tried and left out: `no_slow_down_for_cooling_on_outwalls` (1 % more at one speed, but more layers without time to cool), and `z_direction_outwall_speed_continuous` (77 % in place of 85 % at one speed).
+
+**Around walls** (`reduce_crossing_wall`, on from the start for figures, a switch turns it off; designs and cookie parts as before). "Avoidable": moves over an outside wall that start and end in the same island.
+
+| Figure | Avoidable moves over walls | All moves over walls | Minutes |
+|---|---|---|---|
+| 1, one colour each | 4028 to 2240 | 5869 to 4083 | 363 to 365 |
+| 1, all together | 4930 to 2807 | 12075 to 9882 | 1982 to 1987 |
+| 1, one after another | 5684 to 3159 | 13742 to 11127 | 2166 to 2172 |
+| 2, one colour each | 6564 to 3255 | 10120 to 6806 | 496 to 501 |
+| 2, all together | 7713 to 4107 | 16904 to 13244 | 2829 to 2838 |
+| 2, one after another | 9253 to 4740 | 19662 to 15082 | 3326 to 3334 |
+
+**A filling that does not cross itself** is not the start: gyroid took 16 and 23 % more time in one colour each for 4 and 5 % fewer moves over walls, cross hatch 12 %. Both are in the list of patterns.
+
+() => `**"Print two" and a slower end were not built: they do not cure a soft tip.** The profile wants 6 s for a layer. Neither figure has a tip that the page warns of, in any order, so a needle of 30 mm with a low cone beside it was sliced, and the plates of the figures where over 5 % of the layers are too short.
+
+| Tried | Needle: shortest layer | Too short | More | Small parts of figure 1 (two plates) | Small parts of figure 2 |
+|---|---|---|---|---|---|
+| As it is | 1.7 s | 87 of 145 | | 1.5 s, 29 of 138 | 5.4 s, 7 of 106 |
+| Two of it | 1.6 s | 68 | 5 min, 1.9 g | 1.7 s, 16 of 138 | 7.4 s, 0 of 106 |
+| Three | 1.7 s | 46 | 9 min, 3.8 g | 2.1 s, 14 of 138 | 9.6 s, 0 of 106 |
+| Down to 5 mm/s in place of 20 | 2.1 s | 51 | 2 min | 2.0 s, 26 of 138 | 5.5 s, 7 of 106 |
+| A square post beside it, 8 mm wide, as tall | 5.8 s | 0 | 6 min, 1.3 g | not comparable: one post for two plates | 6.3 s, 0 of 106 |
+
+A tip has so little line in a layer that a second one, or a slower nozzle, adds only tenths of a second. Two help where the layers are nearly long enough already, and there is no warning there. **A thin post as tall as the tip does what was wanted**, for less plastic than a second part; it is a proposal, not built. The words behind "Tip may stay soft" now say so.`
+
 ## Look at these (slice 4, 2026-12-23)
 
 One list under the figures of a plate, one line for each fault, the worst first; six in sight, the rest behind "Show 3 more". What it means and that it is an estimate is behind "?". `printing/lookFor.ts` finds, in the worker that reads the plate; `print/looks.ts` has the words; `print/lookFixes.ts` the buttons. Every size and its reason: `lookDefaults`.

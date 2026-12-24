@@ -6,8 +6,8 @@
 import { contourDefaults, stampDefaults, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
-import { mapRegions, type AreaEdit, type ContourOptions, type Region } from '@charm-studio/contours';
-import { ContourClient, type ProcessResult } from '../contours/client';
+import { mapRegions, type AreaEdit, type ContourOptions, type Region, type WidenStep } from '@charm-studio/contours';
+import { ContourClient, type Checked, type ProcessResult } from '../contours/client';
 import { kernel } from '../state/app';
 
 export type Use = 'detail' | 'silhouette';
@@ -100,6 +100,19 @@ export function toOptions(s: ArtworkSettings): ContourOptions {
   };
 }
 
+/** The steps of an import, in their order. */
+export type ImportStep = 'read' | 'trace' | WidenStep | 'size' | 'fit';
+/** The same in a few plain words: they stand beside a button, on one line. */
+export const STEP_WORDS: Record<ImportStep, string> = {
+  read: 'Reading your picture',
+  trace: 'Finding the outline',
+  widen: 'Making thin lines wider',
+  gaps: 'Keeping lines apart',
+  edges: 'Smoothing the edges',
+  size: 'Working out the size',
+  fit: 'Fitting the size',
+};
+
 export interface ProcessArtwork {
   client: ContourClient;
   /** Picture page only. Cancel the parallel size trial on a new selection or edit. */
@@ -114,6 +127,8 @@ export interface ProcessArtwork {
   live: () => boolean;
   /** The plain trace, within about a second, before thickening and sizing. */
   onQuick?: (r: ProcessResult) => void;
+  /** What is being done now, for whoever waits. */
+  onStep?: (step: ImportStep) => void;
   /** Each sizing trial, so a failure can still show the last outline. */
   onTrial?: (r: ProcessResult) => void;
 }
@@ -132,8 +147,9 @@ export function rescaled(r: ProcessResult, k: number): ProcessResult {
   };
 }
 
-export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onQuick, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
-  const trace = (longestMm: number, traceOnly = false, worker = client, hint?: MessagePort) => worker.process({ ...toOptions({ ...s, longestMm }), edits }, {
+export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onQuick, onStep, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
+  // Only the size that is kept has its widths checked: that takes a sixth of the time.
+  const trace = (longestMm: number, traceOnly = false, worker = client, hint?: MessagePort, trial = false) => worker.process({ ...toOptions({ ...s, longestMm }), edits }, {
     minFeatureWidthMm: s.minFeatureWidthMm,
     minGapMm: s.minGapMm,
     autoThicken: s.autoThicken,
@@ -142,7 +158,10 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     stepMm: contourDefaults.thickenStepMm,
     traceOnly,
     lines: s.use === 'detail',
-  }, hint);
+    trial,
+  }, hint, worker === client && firstPending ? onStep : undefined);
+  let firstPending = true;
+  onStep?.('trace');
   // Thickening a detailed picture takes seconds (twice when the size is solved): show the
   // plain trace first, marked as updating, so the outline appears within about a second.
   if (s.autoThicken || s.extraOutlineMm > 0) {
@@ -175,35 +194,52 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
       void kernel.stampSpan(data, settings).then((span) => {
         const mm = s.longestMm - (span - s.longestMm);
         if (!live() || !firstPending || mm <= 0 || mm === s.longestMm) return;
-        const result = ready.then((ok) => ok && live() && spare === worker ? trace(mm, false, worker) : null);
+        const result = ready.then((ok) => ok && live() && spare === worker ? trace(mm, false, worker, undefined, true) : null);
         predicted = { mm, result: result.catch(() => null) };
       }).catch(() => { /* A hint can fail. The ordinary trial still checks the finished artwork. */ });
     };
   }
-  let firstPending = true;
   let last: { mm: number; result: ProcessResult } | undefined;
+  const checks = new Map<ProcessResult, Promise<Checked | null>>();
+  const check = (r: ProcessResult) => {
+    const c = client.check(r, s);
+    c.catch(() => {}); // reported where it is waited for
+    checks.set(r, c);
+  };
   const trial = async (mm: number) => {
-    const pending = predicted;
+    const pending = predicted, first = !last;
     predicted = undefined;
+    if (!first) onStep?.('fit');
     const near = (t: { mm: number } | undefined) => !!t && Math.abs(mm / t.mm - 1) < SAME_TRACE;
     if (pending && !near(pending)) stop();
     const hit = near(pending) ? await pending!.result : null;
     if (!live()) return null;
     // What the second worker made, or the last trial, may be a hair off the size that is wanted now.
     const made = hit ? { mm: pending!.mm, result: hit } : near(last) ? last : undefined;
-    const r = made ? (made.mm === mm ? made.result : rescaled(made.result, mm / made.mm)) : await trace(mm, false, client, firstPending ? channel?.port2 : undefined);
+    const r = made ? (made.mm === mm ? made.result : rescaled(made.result, mm / made.mm)) : await trace(mm, false, client, firstPending ? channel?.port2 : undefined, true);
     firstPending = false;
     if (!live() || !r) return null;
-    last = made ?? { mm, result: r };
+    const base = last = made ?? { mm, result: r };
     onTrial?.(r);
     const silhouette = r.artwork.silhouette;
     const detail = s.use === 'detail' ? r.detail : silhouette;
     if (!detail.length) throw new Error(r.issues[0]?.message ?? 'No artwork found. Check the image settings.');
+    if (first) onStep?.('size');
+    // A first size is seldom the last one; any other most likely is: its check runs beside the measuring.
+    if (base.result.unchecked && !checks.has(base.result) && (!first || !s.keepAspect)) check(base.result);
     const size = await kernel.measureSet({ detail, silhouette }, settings, cutterSettings);
-    return live() ? { result: r, size } : null;
+    return live() ? { result: r, size, base } : null;
   };
   try {
-    return await (s.keepAspect ? solveSize(basis, s.longestMm, trial) : trial(s.longestMm));
+    const done = await (s.keepAspect ? solveSize(basis, s.longestMm, trial) : trial(s.longestMm));
+    if (!done) return null;
+    const { size, base } = done, made = base.result;
+    if (!made.unchecked) return { result: done.result, size };
+    // A check that a further trial put an end to is made again.
+    const checked = (await checks.get(made)) ?? (live() ? await client.check(made, s) : null);
+    if (!live() || !checked) return null;
+    const { unchecked: _, ...rest } = made, result: ProcessResult = { ...rest, ...checked };
+    return { result: done.result === made ? result : rescaled(result, done.result.artwork.widthMm / made.artwork.widthMm), size };
   } finally {
     firstPending = false;
     signal?.removeEventListener('abort', stop);

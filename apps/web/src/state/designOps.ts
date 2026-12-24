@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, fairPolygon, fillSlots, linePlan, linesAt, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, smoothPlan, thickestRing, usualLineWidth, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, usualFair, type ClosedSide, type CutLine, type Path, type LinePlan, type SmoothPlan, type Region } from '@charm-studio/contours';
+import { apart, bounds, centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, fairPolygon, fillSlots, linePlan, linesAt, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, smoothPlan, thickestRing, usualLineWidth, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, usualFair, type ClosedSide, type CutLine, type Path, type LinePlan, type SmoothPlan, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -416,6 +416,11 @@ function writeShapes(d: CookieDesign, n: Neighbours, next: Map<string, Region[]>
     else next.delete(e.id);
   }
   // Nothing that touched may come loose: the pieces at such a place stay as they were.
+  const edges = new Map<string, Region[]>(), edgeOf = (e: DesignEntity) => {
+    const known = next.has(e.id) || width.has(e.id) ? edges.get(e.id) : n.edge.get(e.id), now = known ?? offset(after(e), EDGE);
+    if (!known) edges.set(e.id, now);
+    return now;
+  };
   const after = (e: DesignEntity) => (e.kind === 'stroke' && width.has(e.id) ? line(e, width.get(e.id)!) : (next.get(e.id) ?? shape.get(e.id)!));
   for (let again = true; again; ) {
     again = false;
@@ -423,8 +428,7 @@ function writeShapes(d: CookieDesign, n: Neighbours, next: Map<string, Region[]>
       if (!next.has(e.id) && !width.has(e.id)) continue;
       const by = beside.get(e.id)!;
       if (!by.length) continue;
-      const mine = offset(after(e), EDGE);
-      if (by.every((x) => meet(mine, offset(after(x), EDGE)))) continue;
+      if (by.every((x) => meet(edgeOf(e), edgeOf(x)))) continue;
       next.delete(e.id);
       width.delete(e.id);
       again = true;
@@ -457,7 +461,12 @@ export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm
   if (!(by > 0) || !chosen.length) return { changed: [], blocked: left };
   const next = new Map<string, Region[]>(), width = new Map<string, number>();
   const line = (e: DesignEntity, w: number) => (e.kind === 'stroke' ? asRegions({ ...e, widthMm: w }) : []);
-  const overlaps = (a: DesignEntity, b: DesignEntity) => totalArea(intersection(offset(shape.get(a.id)!, -2 * EDGE), shape.get(b.id)!)) > 1e-3;
+  const box = new Map(near.map((e) => [e.id, bounds(shape.get(e.id)!)])), inner = new Map<string, Region[]>();
+  const overlaps = (a: DesignEntity, b: DesignEntity) => {
+    if (apart(box.get(a.id), box.get(b.id))) return false;
+    if (!inner.has(a.id)) inner.set(a.id, offset(shape.get(a.id)!, -2 * EDGE));
+    return totalArea(intersection(inner.get(a.id)!, shape.get(b.id)!)) > 1e-3;
+  };
   /** A piece that touches nothing is a whole shape of the result. */
   const alone = (e: DesignEntity, all: Region[]) => (beside.get(e.id)!.length ? null : touching(all, shape.get(e.id)!, 1e-6));
 
@@ -496,7 +505,8 @@ export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm
       if (own) return void next.set(e.id, own);
       const mine = shape.get(e.id)!;
       let now = shares[k]!.length ? touching(union(mine, offset(shares[k]!, 2e-4)), mine, 1e-9) : mine;
-      for (const x of near) if (x !== e) now = union(difference(now, shape.get(x.id)!), overlaps(e, x) ? mine : []);
+      const all = bounds(now);
+      for (const x of near) if (x !== e && !apart(all, box.get(x.id))) now = union(difference(now, shape.get(x.id)!), overlaps(e, x) ? mine : []);
       for (const x of lines) if (beside.get(e.id)!.includes(x) && !overlaps(e, x)) now = difference(now, line(x, width.get(x.id)!));
       next.set(e.id, now);
     });

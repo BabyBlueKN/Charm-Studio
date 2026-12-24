@@ -7,10 +7,11 @@ import { importedDisplay } from './importedDisplay';
 import { loadImported } from './step';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
-import { faceAxes, hasOverhangChamfer, localUp, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
+import { faceAxes, hasOverhangChamfer, isPiece, localUp, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type GroupNode, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
+  type CutQuery,
   type EvalRequest,
   type EvalResponse,
   type ExactFaceHit,
@@ -29,6 +30,9 @@ import { polyMesh, polyVolume } from './meshFaces';
 import { loadHandleSize } from './twistLockParts';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
+import { cutPiece, type FlatPiece } from './cutPiece';
+import { isSound, joined, volumeOf } from './joining';
+import { meshInParts } from './meshInParts';
 import { isWasmFault } from './fault';
 
 interface CacheEntry {
@@ -40,6 +44,7 @@ interface CacheEntry {
   /** Faceted parts: the planar faces of the solid, used for the display mesh. */
   faces?: PolyFace[];
   display?: NodeBuild['display'];
+  hollow?: NodeBuild['hollow'];
   volume: number | null;
   /** Local bounds (exact) used to short-cut translations. */
   localBounds: Aabb | null;
@@ -170,16 +175,6 @@ function safeDelete(s: { delete(): void } | null | undefined): void {
   }
 }
 
-/** Exact volume; frees OCCT's mass-properties object at once (replicad's measureVolume leaves it to the GC). */
-function volumeOf(shape: Shape3D): number {
-  const vp = measureShapeVolumeProperties(shape);
-  try {
-    return vp.volume;
-  } finally {
-    vp.delete();
-  }
-}
-
 /** Clone a cached shape and place it; the result is owned by the caller. */
 function placedClone(shape: Shape3D, t: Transform): Shape3D {
   const c = shape.clone() as Shape3D;
@@ -251,6 +246,17 @@ function describeFace(face: Face, normal: Vec3, point: Vec3, world: readonly num
 
 const BOUNDS_MEMO_MAX = 2000;
 
+class EmptyError extends Error {
+  constructor() {
+    super('Result is empty (zero volume)');
+  }
+}
+
+const EMPTY_PIECE = 'Nothing of the part is left in this piece. Put the part back together and cut it in another place.';
+
+/** The volumes of the pieces may miss the whole by this share: balls and rings are measured to about 2e-5, flat faces to 1e-8. */
+const CUT_ROUNDING = 1e-4;
+
 /** Between steps of a long build: yield if the slice is used up, stop if superseded. */
 type Checkpoint = () => Promise<void>;
 const noCheckpoint: Checkpoint = async () => undefined;
@@ -309,7 +315,7 @@ function feature(lines: ArrayLike<number>, pos: ArrayLike<number>, tri: ArrayLik
 }
 
 function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number, joined = false): MeshData {
-  const m = shape.mesh({ tolerance, angularTolerance });
+  const m = meshInParts(shape, { tolerance, angularTolerance });
   const e = shape.meshEdges({ tolerance, angularTolerance });
   const faceGroups = new Uint32Array(m.faceGroups.length * 3);
   m.faceGroups.forEach((g: { start: number; count: number; faceId: number }, i: number) => {
@@ -491,9 +497,10 @@ export class Evaluator {
     }
     const n = nodes[id]!;
     let entry: CacheEntry;
-    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces' | 'display'> = {};
+    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces' | 'display' | 'hollow'> = {};
     let knownVolume: number | null = null;
     let lazyMake: (() => Shape3D) | null = null;
+    let flat: FlatPiece | null;
     try {
       let shape!: Shape3D;
       if (n.kind === 'primitive') {
@@ -515,7 +522,7 @@ export class Evaluator {
         const b = n.kind === 'stamp' ? buildStampNode(n, true, this.draftsFor(id)) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
         if (b.shape) shape = b.shape;
         else lazyMake = b.makeShape!;
-        extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces, display: b.display } : {}) };
+        extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces, display: b.display, hollow: b.hollow } : {}) };
         // Exact blank volume minus the local OCCT cut, if present.
         if (b.faces) knownVolume = polyVolume(b.faces) - (b.removedVolume ?? 0);
       } else if (n.kind === 'lockPart') {
@@ -528,6 +535,12 @@ export class Evaluator {
         shape = buildSweep(n);
       } else if (n.kind === 'mesh') {
         throw Error('Imported triangles are not exact solids.');
+      } else if ((flat = await this.flatPiece(nodes, n, memo, stats, cp))) {
+        const { makeShape, volume, ...rest } = flat;
+        if (!rest.faces.length) throw new EmptyError();
+        lazyMake = makeShape;
+        extra = rest;
+        knownVolume = volume;
       } else {
         // Every OCCT shape this group owns is in `owned` from the moment it exists until it is
         // handed on; `finally` frees whatever is left after a failure or cancellation.
@@ -563,11 +576,11 @@ export class Evaluator {
           let acc = solids[0]!;
           for (let i = 1; i < solids.length; i++) {
             const s = solids[i]!;
-            acc = consume(acc, s, n.op === 'intersect' ? (acc.intersect(s) as Shape3D) : (acc.fuse(s) as Shape3D));
+            acc = consume(acc, s, joined(acc, s, n.op === 'intersect' ? 'common' : 'fuse'));
             await cp();
           }
           for (const h of holes) {
-            acc = consume(acc, h, acc.cut(h) as Shape3D);
+            acc = consume(acc, h, joined(acc, h, 'cut'));
             await cp();
           }
           owned.delete(acc);
@@ -606,10 +619,11 @@ export class Evaluator {
         knownVolume = null;
         delete extra.faces;
         delete extra.display;
+        delete extra.hollow;
       }
       try {
         const volume = knownVolume ?? volumeOf(shape);
-        entry = volume > 1e-9 ? { shape, volume, localBounds: boundsOf(shape), ...extra } : { shape, volume, localBounds: null, error: 'Result is empty (zero volume)', ...extra };
+        entry = volume > 1e-9 ? { shape, volume, localBounds: boundsOf(shape), ...extra } : { shape, volume, localBounds: null, error: new EmptyError().message, ...extra };
       } catch (e) {
         safeDelete(shape);
         throw e;
@@ -619,10 +633,33 @@ export class Evaluator {
       if (e instanceof CancelledError) throw e;
       // A WebAssembly fault is not this part's result: the kernel itself is broken (see fault.ts).
       if (isWasmFault(e)) throw e;
-      entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e), ...(e instanceof BuildIssuesError ? { issues: e.issues, info: e.info } : {}) };
+      entry = { shape: null, volume: e instanceof EmptyError ? 0 : null, localBounds: null, error: e instanceof Error ? e.message : String(e), ...(e instanceof BuildIssuesError ? { issues: e.issues, info: e.info } : {}) };
     }
     this.shapes.set(key, entry);
     return entry;
+  }
+
+  /** A piece of a straight cut whose part is made of flat faces (a stamp, a cutter), cut on those faces. */
+  private async flatPiece(nodes: Record<NodeId, SceneNode>, n: GroupNode, memo: Map<NodeId, string | null>, stats: { built: number; hits: number }, cp: Checkpoint): Promise<FlatPiece | null> {
+    const [part, keep] = n.childIds.map((c) => nodes[c]);
+    if (!isPiece(n) || !part?.visible || part.role !== 'solid' || !keep?.visible || keep.role !== 'solid') return null;
+    if (keep.kind !== 'primitive' || keep.primitive !== 'box' || keep.fitStep !== undefined || hasActiveFeatures(keep.features)) return null;
+    const key = this.geomKey(nodes, part.id, memo);
+    if (!key) return null;
+    const { faces, lazy, display, hollow, error } = await this.build(nodes, part.id, key, memo, stats, cp);
+    if (!faces || !lazy || error || (display && !hollow)) return null;
+    await cp();
+    const { width, depth, height } = keep.params, t = part.transform, make = lazy.make;
+    const makeBox = () => applyTransform(buildPrimitive('box', keep.params), keep.transform);
+    return cutPiece({ faces, hollow, transform: t }, { size: { width: width!, depth: depth!, height: height! }, transform: keep.transform }, applyTransform, makeBox, () => {
+      const whole = applyTransform(make(), t), box = makeBox();
+      try {
+        return joined(whole, box, 'common');
+      } finally {
+        safeDelete(whole);
+        safeDelete(box);
+      }
+    });
   }
 
   /** World bounds of a cached local shape under a chain of transforms (outermost first). */
@@ -723,7 +760,7 @@ export class Evaluator {
         localBounds: entry.localBounds,
         volume: entry.volume,
       };
-      if (entry.error) result.error = this.childNames(req.nodes, id, memo, entry.error);
+      if (entry.error) result.error = isPiece(n) && entry.volume !== null ? EMPTY_PIECE : this.childNames(req.nodes, id, memo, entry.error);
       if (entry.issues?.length) result.issues = entry.issues;
       if (entry.info) result.info = entry.info;
       // A mesh the client still holds (undo, redo) is not made again.
@@ -858,7 +895,7 @@ export class Evaluator {
         const { id, name, color, shape, faces, display, matrix, like } = item;
         let raw: { positions: Float32Array; indices: Uint32Array };
         if (shape) {
-          const m = shape.mesh({ tolerance, angularTolerance });
+          const m = meshInParts(shape, { tolerance, angularTolerance });
           raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
         } else if (like) {
           // Its own index list: the worker hands every mesh over with its memory.
@@ -1018,6 +1055,32 @@ export class Evaluator {
     } finally {
       for (const s of shapes) safeDelete(s.shape);
     }
+  }
+
+  /**
+   * Whether a straight cut can be made as `commands.cutStraight` set it up: every piece is a closed solid and
+   * together they are the part. The pieces stay in the cache for the next evaluation.
+   */
+  async canCut(q: CutQuery): Promise<boolean> {
+    const memo = new Map<NodeId, string | null>(), stats = { built: 0, hits: 0 };
+    const built = async (id: NodeId) => {
+      const key = this.geomKey(q.nodes, id, memo);
+      return key ? this.build(q.nodes, id, key, memo, stats) : null;
+    };
+    const whole = await built(q.partId);
+    if (!whole || !hasShape(whole) || whole.error || whole.volume === null) return false;
+    const pieces: Shape3D[] = [];
+    let sum = 0;
+    for (const id of q.pieceIds) {
+      const piece = await built(id);
+      if (!piece || !hasShape(piece) || piece.error || piece.volume === null) return false;
+      // Cut on its flat faces it was found closed when it was made.
+      if (!piece.lazy) pieces.push(piece.shape!);
+      sum += piece.volume;
+    }
+    if (Math.abs(sum - whole.volume) > CUT_ROUNDING * whole.volume) return false;
+    // A solid from a file may have faults of its own, which are not the cut's. (Asked last: it is the slowest.)
+    return pieces.every(isSound) || !isSound(whole.shape!);
   }
 
   /** STEP AP214 export of exact B-rep solids with names and colours. */

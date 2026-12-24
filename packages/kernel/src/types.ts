@@ -84,6 +84,13 @@ export interface FaceQuery {
   describe?: boolean;
 }
 
+/** A straight cut that is set up but not made yet: the design with its two pieces, and the part inside the first. */
+export interface CutQuery {
+  nodes: Record<NodeId, SceneNode>;
+  partId: NodeId;
+  pieceIds: NodeId[];
+}
+
 /** Exact properties of top-level objects (Phase 8 measurement). */
 export interface PropertiesQuery {
   nodes: Record<NodeId, SceneNode>;
