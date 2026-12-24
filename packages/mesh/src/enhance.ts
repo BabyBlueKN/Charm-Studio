@@ -263,6 +263,9 @@ function crossed({ positions, indices: x }: Local, tiny: number): Uint8Array | n
 
 const keyOf = (a: number, b: number, n: number): number => (a < b ? a * n + b : b * n + a);
 
+/** The angle that nine in ten edges of a model are flatter than, its sharp ones aside, degrees: over `smoothDeg` its facets show. */
+export const facetDeg = (mesh: Local, creaseDeg: number): number => creases(mesh, creaseDeg).usualDeg;
+
 /** The sharp edges and corners of a model as it comes, and the angle that nine in ten of its other edges are flatter than. */
 function creases({ positions: p, indices: x, source }: Local, creaseDeg: number): { sharp: Uint32Array; corner: Uint8Array; usualDeg: number } {
   const n = p.length / 3, T = source.length, normal = new Float64Array(3 * T);

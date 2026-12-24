@@ -2,7 +2,7 @@
  * The print check in Get ready to print (W-62b): a T needs support under its arms, the colour map and "Show me" point there, and
  * turned the way that needs least support it prints without support. Also for a 3D model opened from a file, and how long it takes.
  */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 
 type Drawn = { id: string; triangles: number[]; focus: number; hidden: boolean } | null;

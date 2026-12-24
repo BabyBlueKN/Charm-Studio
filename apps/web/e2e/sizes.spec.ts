@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(180_000);

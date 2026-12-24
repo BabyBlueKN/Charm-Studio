@@ -157,7 +157,7 @@ export function hanging(laid: TriMesh, hidden: Uint8Array, deg: number, wideMm: 
 /** What does not change when the part is turned: its faces, the middle of its weight, and the way its hidden face looks. */
 interface Known { hidden: Uint8Array; faces: Faces; middle: Vec3; open: Vec3 }
 function known(part: Local): Known {
-  const { positions: p, indices: x } = part, hidden = Uint8Array.from(part.source, (q) => Number(q < 0)), faces = facesOf(part), middle: Vec3 = [0, 0, 0], open: Vec3 = [0, 0, 0];
+  const { positions: p, indices: x } = part, hidden = Uint8Array.from(part.source, (q) => Number(q === -1)), faces = facesOf(part), middle: Vec3 = [0, 0, 0], open: Vec3 = [0, 0, 0];
   let volume = 0;
   for (let t = 0; t < hidden.length; t++) {
     const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], v = p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) - p[a + 1]! * (p[b]! * p[c + 2]! - p[b + 2]! * p[c]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
@@ -188,7 +188,7 @@ function look(part: Local, { hidden, faces, middle, open }: Known, down: Vec3, l
  * makes it stand, or no flat hidden place is high enough to hold it. `keepOff`: 1 for each triangle where no neck may go.
  */
 export function braceFor(engine: Engine, part: Local, out: readonly [number, number], keepOff: Uint8Array | null, stand: StandSizes, shell: ShellWaySizes, s: BraceSizes, props: PropSizes): Brace | null {
-  const hidden = Uint8Array.from(part.source, (q) => Number(q < 0)), faces = facesOf(part), p = part.positions, tree = new TriTree(p, part.indices), u = new Under(part, faces, CELL);
+  const hidden = Uint8Array.from(part.source, (q) => Number(q === -1)), faces = facesOf(part), p = part.positions, tree = new TriTree(p, part.indices), u = new Under(part, faces, CELL);
   const o: Vec3 = [out[0], out[1], 0], side: Vec3 = [-out[1], out[0], 0];
   /* Seen from where the brace stands: how far out the part reaches at each spot across and up. */
   const seen: Local = { ...part, positions: new Float32Array(p.length) };
@@ -367,7 +367,7 @@ function sagging(part: TriMesh, hidden: Uint8Array, o: Vec3, side: Vec3, s: Brac
 export function hiddenSide(part: Local): [number, number] | null {
   const faces = facesOf(part);
   let x = 0, y = 0, all = 0;
-  part.source.forEach((q, t) => { if (q < 0) { x += faces.area[t]! * faces.normal[3 * t]!; y += faces.area[t]! * faces.normal[3 * t + 1]!; all += faces.area[t]!; } });
+  part.source.forEach((q, t) => { if (q === -1) { x += faces.area[t]! * faces.normal[3 * t]!; y += faces.area[t]! * faces.normal[3 * t + 1]!; all += faces.area[t]!; } });
   const l = Math.hypot(x, y);
   return l > 0.2 * all ? [x / l, y / l] : null;
 }

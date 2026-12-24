@@ -132,8 +132,11 @@ const FIXED = 1e7;
  */
 type End = { corner: number } | { held: number } | 'open';
 
+/** The edge a point has to stay outside of, when it lies inside; else null, with `room.d` how far it may move and still be outside. */
+type Outward = (q: Vec2, room: { d: number }) => Vec2 | null;
+
 /** The fairest line within the tolerance of `p` (points `h` apart). `outward` gives the edge a point has to stay outside of. */
-function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end: End, outward?: (q: Vec2) => Vec2 | null): Vec2[] {
+function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end: End, outward?: Outward): Vec2[] {
   const n = p.length, wave = o.waveMm;
   if (n < 5) return p.slice();
   const px: Float64Array = Float64Array.from(p, (q) => q[0]), py: Float64Array = Float64Array.from(p, (q) => q[1]);
@@ -151,14 +154,19 @@ function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end
   const pull = smoothed(bends(p, h, o), spread).map(Math.exp);
   const w = new Float64Array(n);
   const lambda = (wave / (2 * Math.PI * h)) ** 6;
+  const rx = new Float64Array(n), ry = new Float64Array(n);
+  // Where each point was last seen outside the drawing, and how far from it: hardly any move that far again.
+  const sx = new Float64Array(n), sy = new Float64Array(n), clear = new Float64Array(n), room = { d: 0 };
   let qx = px, qy = py;
   for (let round = 0; round < ROUNDS; round++) {
     for (let i = 0; i < n; i++) w[i] = base[i]! * pull[i]!;
     // Once more on what was left over: without it a small round shape shrinks a little.
     const [ax, ay] = spline(px, py, w, lambda);
-    const [bx, by] = spline(px.map((x, i) => x - ax[i]!), py.map((y, i) => y - ay[i]!), w, lambda);
-    qx = ax.map((x, i) => x + bx[i]!);
-    qy = ay.map((y, i) => y + by[i]!);
+    for (let i = 0; i < n; i++) { rx[i] = px[i]! - ax[i]!; ry[i] = py[i]! - ay[i]!; }
+    const [bx, by] = spline(rx, ry, w, lambda);
+    for (let i = 0; i < n; i++) { ax[i]! += bx[i]!; ay[i]! += by[i]!; }
+    qx = ax;
+    qy = ay;
     let worst = 0;
     const over = new Float64Array(n);
     for (let i = 0; i < n; i++) {
@@ -166,9 +174,13 @@ function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
       const tx = qx[b]! - qx[a]!, ty = qy[b]! - qy[a]!, l = Math.hypot(tx, ty) || 1;
       let off = Math.abs(((qx[i]! - px[i]!) * ty - (qy[i]! - py[i]!) * tx) / l) / tol[i]!;
-      if (outward) {
+      const mx = qx[i]! - sx[i]!, my = qy[i]! - sy[i]!;
+      if (outward && mx * mx + my * my >= clear[i]! * clear[i]!) {
         // Never inside the drawing: aim as far outside as the curve cut in.
-        const to = outward([qx[i]!, qy[i]!]);
+        const to = outward([qx[i]!, qy[i]!], room);
+        sx[i] = qx[i]!;
+        sy[i] = qy[i]!;
+        clear[i] = to ? 0 : room.d;
         if (to) {
           px[i]! += (to[0] - qx[i]!) * 1.2;
           py[i]! += (to[1] - qy[i]!) * 1.2;
@@ -191,7 +203,7 @@ function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end
 }
 
 /** The fairest closed curve: worked on a line that runs on past its start, so there is no seam. No wave longer than a third of it goes: that is its shape. */
-function fairLoop(p: readonly Vec2[], h: number, o: FairOptions, outward?: (q: Vec2) => Vec2 | null): Vec2[] {
+function fairLoop(p: readonly Vec2[], h: number, o: FairOptions, outward?: Outward): Vec2[] {
   const n = p.length, around = { ...o, waveMm: Math.min(o.waveMm, (n * h) / 3) }, pad = Math.ceil((3 * around.waveMm) / h);
   const line: Vec2[] = [];
   for (let i = -pad; i < n + pad; i++) line.push(p[((i % n) + n) % n]!);
@@ -391,12 +403,12 @@ function oneCorner(r: Ring, ragged: number, cornerAngleDeg: number): Ring {
 }
 
 /** One traced ring as fair curves between its real corners. */
-export function fairRing(r: Ring, o: FairOptions, outward?: (q: Vec2) => Vec2 | null): Ring {
+export function fairRing(r: Ring, o: FairOptions, outward?: Outward): Ring {
   const f = curves(r, o, outward);
   return o.raggedMm ? oneCorner(f, o.raggedMm, o.cornerAngleDeg) : f;
 }
 
-function curves(r: Ring, o: FairOptions, outward?: (q: Vec2) => Vec2 | null): Ring {
+function curves(r: Ring, o: FairOptions, outward?: Outward): Ring {
   if (r.length < 8) return r.slice();
   const h = spacing(o);
   let p = resample(r, h, true);
@@ -517,6 +529,9 @@ export function wobble(r: Ring): number {
   return turn.reduce((s, t, i) => s + Math.abs(t - (turn[(i + n - 1) % n]! + turn[(i + 1) % n]!) / 2), 0);
 }
 
+/** A square and the eight around it. */
+const AROUND = [0, 0, -1, 0, 1, 0, 0, -1, 0, 1, -1, -1, -1, 1, 1, -1, 1, 1];
+
 /** The edges of regions, to ask for the nearest one. */
 export class EdgeIndex {
   private readonly cells = new Map<number, number[]>();
@@ -537,22 +552,30 @@ export class EdgeIndex {
 
   /** The nearest point within one cell length of `q`: its edge, the place along it (0 to 1) and the distance. */
   nearest(q: Vec2): { edge: number; t: number; at: Vec2; d: number } | null {
-    const cx = Math.floor(q[0] / this.cell), cy = Math.floor(q[1] / this.cell);
-    let best: { edge: number; t: number; at: Vec2; d: number } | null = null, limit = this.cell * this.cell;
-    for (let x = cx - 1; x <= cx + 1; x++)
-      for (let y = cy - 1; y <= cy + 1; y++)
-        for (const k of this.cells.get(x * 1048576 + y) ?? []) {
-          const { a, b } = this.edges[k]!, dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
-          const t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
-          const at: Vec2 = [a[0] + dx * t, a[1] + dy * t], d2 = (q[0] - at[0]) ** 2 + (q[1] - at[1]) ** 2;
-          if (d2 < limit) { limit = d2; best = { edge: k, t, at, d: Math.sqrt(d2) }; }
-        }
-    return best;
+    const qx = q[0], qy = q[1], cell = this.cell, cx = Math.floor(qx / cell), cy = Math.floor(qy / cell);
+    let edge = -1, limit = cell * cell, bt = 0, bx = 0, by = 0;
+    // Its own square first: what is found there leaves most of the others too far away.
+    for (let s = 0; s < 9; s++) {
+      const x = cx + AROUND[s * 2]!, y = cy + AROUND[s * 2 + 1]!;
+      const ox = Math.max(0, x * cell - qx, qx - (x + 1) * cell), oy = Math.max(0, y * cell - qy, qy - (y + 1) * cell);
+      if (ox * ox + oy * oy > limit) continue;
+      const list = this.cells.get(x * 1048576 + y);
+      if (!list) continue;
+      for (let c = 0; c < list.length; c++) {
+        const k = list[c]!, e = this.edges[k]!, ax = e.a[0], ay = e.a[1], dx = e.b[0] - ax, dy = e.b[1] - ay, l2 = dx * dx + dy * dy;
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - ax) * dx + (qy - ay) * dy) / l2)) : 0;
+        const x1 = ax + dx * t, y1 = ay + dy * t, d2 = (qx - x1) * (qx - x1) + (qy - y1) * (qy - y1);
+        // The earlier edge on ties, whatever the order of the squares.
+        if (d2 < limit || (d2 === limit && k < edge)) { limit = d2; edge = k; bt = t; bx = x1; by = y1; }
+      }
+    }
+    return edge < 0 ? null : { edge, t: bt, at: [bx, by], d: Math.sqrt(limit) };
   }
 
-  /** The nearest edge point when `q` lies in the material (on the left of the edges), else null. */
-  inside(q: Vec2): Vec2 | null {
+  /** The nearest edge point when `q` lies in the material (on the left of the edges), else null; `room.d`: no edge is nearer than this. */
+  inside(q: Vec2, room?: { d: number }): Vec2 | null {
     const f = this.nearest(q);
+    if (room) room.d = f ? f.d : this.cell;
     if (!f || f.d < 1e-4) return null;
     const { ring, i, a, b } = this.edges[f.edge]!, r = this.rings[ring]!;
     const unit = (u: Vec2, v: Vec2): Vec2 => { const l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; return [(v[1] - u[1]) / l, (u[0] - v[0]) / l]; };
@@ -572,7 +595,7 @@ export class EdgeIndex {
 export function fairBetween(r: Ring, kept: readonly boolean[], o: FairOptions, edges?: EdgeIndex): Ring {
   const n = r.length, first = r.findIndex((_, i) => kept[i] && kept[(i + n - 1) % n]);
   if (n < 8 || kept.every(Boolean)) return r.slice();
-  const outward = edges && ((q: Vec2) => edges.inside(q));
+  const outward = edges && ((q: Vec2, room: { d: number }) => edges.inside(q, room));
   if (first < 0) return fairRing(r, o, outward);
   const h = spacing(o), hold = Math.max(4, Math.round((7 * o.grainMm) / h)), free = Math.round((1.6 * o.grainMm) / h);
   const v = (i: number) => r[((i % n) + n) % n]!;

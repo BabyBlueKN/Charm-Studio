@@ -1,5 +1,5 @@
 /** Drawing without a mouse and with fingers (W-63, slice 7). */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { openSketch } from './ribbon';
 

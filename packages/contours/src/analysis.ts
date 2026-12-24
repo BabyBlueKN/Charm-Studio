@@ -40,6 +40,11 @@ function thinnerThan(rs: Region[], open: Region[], w: number, arcToleranceMm?: n
 export function cornerTips(rs: Region[], thin: Region[], w: number, arcToleranceMm?: number, open = thin.length ? opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm) : []): Region[] {
   if (!thin.length) return [];
   if (!open.length) return [];
+  // With a tolerance given, only what lies near the thin parts is worked with: it alone decides.
+  if (arcToleranceMm) {
+    open = intersection(open, thin.map((x) => { const b = bounds([x])!, p = 1.5 * w; return rect(b.min[0] - p, b.min[1] - p, b.max[0] + p, b.max[1] + p); }));
+    if (!open.length) return [];
+  }
   const beyond = difference(thin, offset(open, w, arcToleranceMm));
   // Only what is near a piece is compared with it: the rest cannot touch it, and there can be a lot of it.
   const boxes = open.map((r) => bounds([r])!);

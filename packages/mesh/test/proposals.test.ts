@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { checkMesh, colourGroups, connect, cutColours, inRegion, jointPicks, loadEngine, packChoice, regionsAt, regionTree, triangleArea, unpackChoice, type GroupNotes } from '../src/index';
+import { checkMesh, colourGroups, connect, cutColours, inRegion, jointPicks, loadEngine, madeLike, packChoice, regionsAt, regionTree, triangleArea, unpackChoice, type GroupNotes } from '../src/index';
 import { sphere } from './shapes';
 
 function figure(n: number) {
@@ -212,12 +212,18 @@ it('takes two eyes off together as one part, each with all its colours, apart fr
 });
 
 it('refuses colours that would be cut otherwise than shown, as one mostly on places repaired since the model was opened', () => {
-  // Red on top covers the most, but it is all on repaired places (no triangle of the model as opened): read again, it would be shared
-  // out between green and blue. A small repaired place inside the blue is no matter.
+  // Red on top covers the most, but it is all on repaired places that look like one triangle, and so does more of the green and blue:
+  // read again, one of them would take the other. A small repaired place inside the blue is no matter.
   const { mesh, rgb } = painted(96, (x, _y, z) => (z > 4 ? RED : x > 0 ? GREEN : BLUE));
   const repaired = (t: number) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 2]! / 3, 0) > 4;
-  const top = { ...mesh, source: mesh.source.map((s, t) => (repaired(t) ? -2 : s)) };
+  const height = (t: number) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 2]! / 3, 0);
+  const top = { ...mesh, source: mesh.source.map((s, t) => (repaired(t) || height(t) < -8 ? -2 : s)) };
   expect(() => colourGroups(top, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 })).toThrow(/repaired or made smooth/);
+  // Where each repaired place looks like the triangle it lies on, the choice names it, and red is cut as it is shown.
+  const named = { ...mesh, source: mesh.source.map((s, t) => (repaired(t) ? madeLike(s) : s)) }, groups = colourGroups(named, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 });
+  const red = groups.find((g) => g.rgb.join() === RED.join())!;
+  expect(groups).toHaveLength(3);
+  expect(unpackChoice(named, red.object)).toEqual(Uint8Array.from(mesh.source, (_, t) => Number(rgb[3 * t] === RED[0] && rgb[3 * t + 1] === RED[1])));
   const spot = { ...mesh, source: mesh.source.map((s, t) => { const z = [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + 2]! / 3, 0); return z < -19 ? -2 : s; }) };
   expect(colourGroups(spot, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 })).toHaveLength(3);
 });
@@ -241,8 +247,8 @@ it('gives no colours for a part that is all faces of cuts', () => {
 });
 
 it('leaves out a colour that reads back as nothing, so that every colour given can be saved and cut', () => {
-  // A tiny red spot at the top (the triangles around its point), on a place repaired since the model was opened, with only faces of
-  // cuts around it: small enough to pass the check, but nothing of it would be cut. Before, it came back with an empty choice that a
+  // A tiny red spot at the top (the triangles around its point), on a place repaired since the model was opened, that looks like the
+  // same triangle as a larger blue place, with only faces of cuts around it: small enough to pass the check, but nothing of it would be cut. Before, it came back with an empty choice that a
   // saved file could not hold.
   const { mesh, rgb, at } = painted(96, () => BLUE);
   let pole = 0;
@@ -254,6 +260,7 @@ it('leaves out a colour that reads back as nothing, so that every colour given c
     rgb.set(BLUE, 3 * t);
     // Most of the ball is cut away: only a cap is left of its skin, so the red is not too small a share to be a colour of its own.
     if (at(t)[2] < 19.6 || [0, 1, 2].some((c) => corners.has(mesh.indices[3 * t + c]!))) mesh.source[t] = -1;
+    else if (at(t)[1] > 0) mesh.source[t] = -2;
   });
   const groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 });
   expect(groups.map((g) => g.rgb)).toEqual([BLUE]);
@@ -263,10 +270,10 @@ it('leaves out a colour that reads back as nothing, so that every colour given c
 const SIZES = { leastMm2: 25, widthMm: 2, clusterMm2: 400 };
 
 it('refuses a colour that is only on repaired places, also when it is not the largest', () => {
-  // Blue covers the most; the red cap is all on places repaired since the model was opened, green is as opened. Read again, the red
-  // would silently be part of the body. Before, red was left out ahead of the check, and blue and green came back as if all was well.
+  // Blue covers the most; the red cap is all on places repaired since the model was opened, and looks like the same triangle as a larger
+  // place in the blue; green is as opened. Read again, the red would silently be part of the body. Before, red was left out ahead of the check, and blue and green came back as if all was well.
   const { mesh, rgb, at } = painted(96, (_x, _y, z) => (z > 10 ? RED : z < -10 ? GREEN : BLUE));
-  const cap = { ...mesh, source: mesh.source.map((s, t) => (at(t)[2] > 10 ? -2 : s)) };
+  const cap = { ...mesh, source: mesh.source.map((s, t) => (at(t)[2] > -9 ? -2 : s)) };
   expect(() => colourGroups(cap, rgb, 6, 2, 0.4, SIZES)).toThrow(/repaired or made smooth/);
   expect(() => colourGroups(cap, rgb, 6, 2, 0.4)).toThrow(/repaired or made smooth/);
 });

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, loadEngine, MeshError, pegParts, planeOf, seamSkin, seamThrough, SEAM_SIZES, triangleArea, volume, wayOf, type CurveCut, type Engine, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, loadEngine, madeLike, MeshError, pegParts, planeOf, seamSkin, seamThrough, SEAM_SIZES, triangleArea, volume, wayOf, type CurveCut, type Engine, type TriMesh, type Vec3 } from '../src';
 import { TriTree } from '../src/tree';
 import { onePost } from './onePost';
 
@@ -333,6 +333,17 @@ describe('a cut along a rim that goes on outward through its groove', () => {
     const lost = volume(twoBalls(false)) - piece.volumeMm3 - rest.volumeMm3;
     expect(lost).toBeGreaterThan(END * cut.floorMm2 - 5);
     expect(lost).toBeLessThan(1.1 * (END * cut.floorMm2 + GAP * cut.wallMm2) + 5);
+  });
+
+  it('cuts a figure that was repainted or simplified as it cuts the same figure before, and as it did for a cut saved without the mark', () => {
+    const model = twoBalls(true), made: TriMesh = { ...model, source: Int32Array.from(model.source, (_, t) => madeLike(t)) }, cut = (m: TriMesh, madeIsSkin: boolean) => cutAlongLoop(engine, m, rim(), { ...CURVE_CUT_SIZES, madeIsSkin }, [0, 0, 1], true, GROOVE);
+    const was = cut(model, false), now = cut(made, true);
+    for (const r of [now, cut(model, true)]) {
+      expect(r.parts.map((p) => p.volumeMm3)).toEqual(was.parts.map((p) => p.volumeMm3));
+      expect(r.seamFarShare).toBe(was.seamFarShare);
+    }
+    // Without the mark all of it is taken for the face of an earlier cut, where no seam is seen.
+    expect(cut(made, false).seamFarShare).toBe(0);
   });
 
   it('cuts through what is joined to both sides across the groove, where a cut closed over the rim is refused', () => {
