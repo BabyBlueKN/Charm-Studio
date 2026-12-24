@@ -9,13 +9,13 @@
 :root:has(.phone) { font-size: 100%; }
 .phone [hidden] { display: none; }
 .phone-app {
-  display: grid; grid-template: 'top' auto 'steps' auto 'stage' minmax(0, 46cqh) 'main' minmax(0, 1fr) 'bar' auto / minmax(0, 1fr); height: 100%;
+  display: grid; grid-template: 'top' auto 'steps' auto 'stage' minmax(0, 40cqh) 'main' minmax(0, 1fr) 'bar' auto / minmax(0, 1fr); height: 100%;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 .phone[data-step='save'] .phone-app { grid-template-rows: auto auto minmax(0, 36cqh) minmax(0, 1fr) auto; }
 .phone[data-step='cookie'] .phone-app { grid-template-rows: auto auto 0 minmax(0, 1fr) auto; }
 .phone main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.phone-panel { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 0.75rem; min-height: 0; padding: 0.75rem 1rem 1.25rem; overflow: hidden auto; overscroll-behavior: contain; }
+.phone-panel { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; gap: 0.5rem; min-height: 0; padding: 0.5rem 1rem 0.75rem; overflow: hidden auto; overscroll-behavior: contain; }
 .phone-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .phone-panel > section { display: grid; gap: 0.75rem; }
 
@@ -72,7 +72,7 @@
 .phone h2 { margin: 0; padding: 0.375rem 1rem 0; font-size: 1.25rem; line-height: 1.3; }
 /* Only told to a screen reader: nobody can move to a heading. */
 .phone h2:focus { outline: none; }
-.phone h3 { margin: 0.25rem 0 -0.25rem; font-size: 1rem; }
+.phone h3 { margin: 0 0 -0.375rem; font-size: 1rem; }
 .phone p { margin: 0; color: var(--text-2); font-size: 0.9375rem; }
 .phone p:empty { display: none; }
 .phone p.phone-alert { padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--error-bg); color: var(--error-text); }
@@ -147,11 +147,11 @@
 .phone .phone-tabs button[aria-selected='true'] { border-color: var(--accent); color: var(--accent); }
 .phone-tabs button > .lucide { width: 1.375rem; height: 1.375rem; }
 .phone-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 0.5rem; }
-.phone-cards button { flex-direction: column; justify-content: flex-start; gap: 0.125rem; padding: 0.5rem 0.25rem; font-size: 0.9375rem; line-height: 1.2; }
-.phone-cards svg:not(.handle-pic, .lucide) { width: 2.75rem; height: 2.75rem; fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 1.5; stroke-linejoin: round; }
+.phone-cards button { flex-direction: column; justify-content: flex-start; gap: 0; padding: 0.25rem 0.125rem; font-size: 0.9375rem; line-height: 1.2; }
+.phone-cards svg:not(.handle-pic, .lucide) { width: 2rem; height: 2rem; fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 1.5; stroke-linejoin: round; }
 .phone-cards text { fill: currentcolor; stroke: none; font-size: 22px; font-weight: 700; }
 .phone-cards .pc-cutter { fill: none; stroke: var(--cookie-wall); stroke-width: 3; }
-.phone-cards .handle-pic { width: 3.5rem; height: 2.75rem; }
+.phone-cards .handle-pic { width: 2.75rem; height: 2.125rem; }
 .phone .stamp-types { margin: 0; }
 .phone :is(.stamp-type-choices, .shape-choices) button { display: grid; }
 .phone .shape-choices { grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); margin: 0; }
@@ -230,3 +230,6 @@
 /* In the computer layout on a small screen: the way back. */
 .to-phone { position: fixed; bottom: 34px; left: 50%; z-index: 60; min-height: 44px; transform: translateX(-50%); box-shadow: var(--shadow-pop); }
 @media (prefers-reduced-motion: reduce) { .phone .check > input::after { transition: none; } }
+
+/* The "?" is a round mark on the phone too, not a wide button. */
+.phone .help-mark { flex: none; display: grid; width: 2.75rem; height: 2.75rem; min-height: 0; margin: -0.5rem -0.375rem; padding: 0; border: none; border-radius: 50%; background: none; font-weight: 400; }
