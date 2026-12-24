@@ -121,6 +121,7 @@ for (const dark of [false, true]) test(`it fits with wide letters and can be rea
   const pc = await pcList(browser, { dark, had: had(PLUM) });
   await wide(pc);
   await expect(id(pc, 'shared-filaments')).toBeVisible();
+  await expect(id(pc, 'mine-count')).toHaveText('You have 1 colour, 2 rolls.');
   await id(pc, 'shared-filaments').scrollIntoViewIfNeeded();
   await oneLine(pc, 'filaments');
   await settle(pc);
