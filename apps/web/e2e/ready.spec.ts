@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { sphere } from '../../../packages/mesh/test/shapes';
+import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -117,6 +118,44 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('model-faults')).toHaveCount(0);
   });
 }
+
+test('a surface that goes through itself: found, repaired in one step, seen before and after, stopped, undone and kept', async ({ page }) => {
+  // A leg that bends over and goes through itself as a finger, in two colours.
+  const { positions: p, indices: x } = fingerThroughLeg(2, 96, 480), at = (v: number): number[] => [...p.subarray(3 * v, 3 * v + 3)];
+  const file = Buffer.from([...Array.from({ length: p.length / 3 }, (_, v) => { const q = at(v); return `v ${q[0]} ${q[2]} ${-q[1]!} ${q[0]! > 9 ? '0.1 0.2 0.8' : '0.9 0.45 0.1'}`; }), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${[...x.subarray(3 * t, 3 * t + 3)].map((v) => v + 1).join(' ')}`)].join('\n'));
+  await start(page, 'light');
+  await open(page, 'finger.obj', file);
+  const smooth = page.getByTestId('ready-smooth'), go = page.getByTestId('ready-smooth-go'), report = page.getByTestId('ready-report'), busy = page.getByTestId('model-busy'), undo = page.getByTestId('undo');
+  await expect(smooth).toContainText('Goes through itself in 1 place', { timeout: 60_000 });
+  expect(await cutOff(page)).toEqual([]);
+  await shot(page, 'through-todo');
+  await go.click();
+  await page.getByTestId('step-stop').click();
+  await expect(busy).toHaveCount(0, { timeout: 15_000 });
+  await expect(report).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await go.click();
+  await expect(report).toContainText('1 place where the surface went through itself: repaired', { timeout: 90_000 });
+  await expect(page.getByTestId('model-faults')).toHaveCount(0);
+  await expect(smooth).toContainText('Done', { timeout: 60_000 });
+  expect(await cutOff(page)).toEqual([]);
+  await shot(page, 'through-done');
+  await page.getByTestId('ready-before').click();
+  await expect(page.getByTestId('ready-before')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('ready-after').click();
+  await fits(page);
+  const said = (await report.textContent())!;
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(report).toHaveText(said, { timeout: 90_000 });
+  await expect(page.getByTestId('model-faults')).toHaveCount(0);
+  await undo.click();
+  await expect(report).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await expect(smooth).toContainText('Goes through itself in 1 place', { timeout: 60_000 });
+});
 
 test('each button does its own job, as one step', async ({ page }) => {
   await start(page, 'light');
