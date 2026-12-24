@@ -21,10 +21,12 @@ describe('which test is offered for a connector', () => {
     // Nothing was tapped for a taper.
     expect(fitFor(all(), now, 'taper')).toEqual({ fit: null, other: null });
   });
-  it('while the filament is not known, the newest of this printer and nozzle', () => {
+  it('while the filament is not known, none; the newest of this printer and nozzle is named', () => {
     keepFit(A1, { peg: 0.18 });
     keepFit({ ...A1, productId: 'GFA05' }, { peg: 0.25 });
-    expect(fitFor(all(), { ...now, productIds: null }, 'peg').fit?.gaps.peg).toBe(0.25);
+    keepFit({ ...A1, nozzleMm: 0.2 }, { peg: 0.1 });
+    const r = fitFor(all(), { ...now, productIds: null }, 'peg');
+    expect([r.fit, r.other?.gaps.peg]).toEqual([null, 0.25]);
     expect(fitFor(all(), { ...now, productIds: ['GFA00', 'GFA10'] }, 'peg').fit?.gaps.peg).toBe(0.18);
   });
 });

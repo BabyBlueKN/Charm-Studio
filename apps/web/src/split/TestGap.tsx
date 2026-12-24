@@ -4,7 +4,7 @@ import { usePrinting } from '../printing/printing';
 import type { Fit, FitKind } from '../printing/fitResults';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
-import { FIT_NAMES, fitWords, openFitTest, useFitFor, useFitForAll } from './fitTest';
+import { FIT_NAMES, fitWords, openFitTest, productName, sayFilament, useFitFor, useFitForAll, useFitNow } from './fitTest';
 import { setPlanGaps } from './model';
 import type { JoinKind } from './recipe';
 import './fitTest.css';
@@ -19,11 +19,14 @@ function Two({ usual, test, yours, disabled, onChoose }: { usual: string; test: 
 }
 /** Which test it is, or that there is one for something else; and the way to the test. */
 function Which({ fit, other }: { fit: Fit | null; other: Fit | null }) {
-  const catalog = usePrinting((p) => p.catalog);
+  const catalog = usePrinting((p) => p.catalog), now = useFitNow();
+  // The filament of the design is not known yet: one press says that it is the one of the test.
+  const ask = !fit && other && !now.productIds && other.printerId === now.printerId && other.nozzleMm === now.nozzleMm ? other : null;
   return (
     <p className="hint gap-which" data-testid="gap-which">
       {fit ? <span>Tested: {fitWords(catalog, fit)}</span> : other && <span>There is a test for {fitWords(catalog, other)}</span>}
-      <button type="button" className="link-btn" data-testid="fit-open" onClick={openFitTest}>{!fit && !other && <Ruler size={14} aria-hidden />}{fit ? 'Change' : other ? 'Test this one' : 'Test how tight it fits'}</button>
+      {ask && <button type="button" className="link-btn" data-testid="fit-mine" onClick={() => sayFilament(ask.productId)}>I print in {productName(catalog, ask.productId)}</button>}
+      <button type="button" className="link-btn" data-testid="fit-open" onClick={openFitTest}>{!fit && !other && <Ruler size={14} aria-hidden />}{fit ? 'Change' : ask ? 'Test another' : other ? 'Test this one' : 'Test how tight it fits'}</button>
       {!fit && <HelpMark name="Which gap should I choose?">The usual gap is a start that was not tested in print yet. A small test piece shows which one fits on your printer.</HelpMark>}
     </p>
   );

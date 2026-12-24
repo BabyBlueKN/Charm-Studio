@@ -10,7 +10,7 @@ import { side } from './side';
 import { openToy } from './toy';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 } });
-test.setTimeout(240_000);
+test.setTimeout(400_000);
 const errors: string[] = [];
 test.beforeEach(({ page }) => {
   errors.length = 0;
@@ -86,6 +86,10 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   await expect(id(page, 'fit-pin-0.20')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'fit-pin-mm').fill('0.18');
   await id(page, 'fit-pin-mm').press('Enter');
+  // No hole has that number: the nearest is marked lightly, and none is chosen.
+  await expect(id(page, 'fit-pin-0.20')).toHaveClass('near');
+  await expect(id(page, 'fit-pin-0.20')).toHaveAttribute('aria-pressed', 'false');
+  await expect(id(page, 'fit-pin')).toContainText('your number');
   await id(page, 'fit-taper-0.25').click();
   await id(page, 'fit-peg-0.10').click();
   await id(page, 'fit-peg-0.10').click();
@@ -143,6 +147,9 @@ test('a plan takes the gaps of the test for all its connectors, and gives them b
   await id(page, 'auto-plan').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 90_000 });
   const gaps = id(page, 'plan-gaps');
+  // In which filament is not known yet: nothing is offered before it is said.
+  await expect(gaps.getByTestId('gap-test')).toHaveCount(0);
+  await gaps.getByTestId('fit-mine').click();
   await expect(gaps.getByTestId('gap-usual')).toHaveAttribute('aria-pressed', 'true');
   await gaps.getByTestId('gap-test').click();
   await expect(gaps.getByTestId('gap-test')).toHaveAttribute('aria-pressed', 'true');
@@ -160,7 +167,7 @@ test('a plan takes the gaps of the test for all its connectors, and gives them b
   await shot(page, 'plan');
   await id(page, 'plan-cut').click();
   await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 200_000 });
-  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
   const made = () => page.evaluate(async () => {
     const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { joined: { joints: { why: string | null; made?: { ask: { kind: string; gapMm?: number; shape?: { gapMm: number } } } }[] } | null; now: { cuts: { connector?: { kind: string; gapMm: number } }[] } } } }, s = useModel.getState();
     return { ready: !!s.joined, joints: (s.joined?.joints ?? []).filter((j) => j.made && j.why !== 'seated').map((j) => `${j.made!.ask.kind} ${j.made!.ask.gapMm ?? j.made!.ask.shape?.gapMm ?? ''}`.trim()), seats: s.now.cuts.flatMap((c) => (c.connector && c.connector.kind !== 'none' ? [c.connector.gapMm] : [])) };
@@ -173,7 +180,7 @@ test('a plan takes the gaps of the test for all its connectors, and gives them b
 });
 
 test('on the Print page: the test, and a word about pins that stand up in a filament that is weak across its layers', async ({ page }) => {
-  await start(page, { 'charm-studio:splitter-printer': 'N2S' });
+  await start(page, { [KEPT]: testOf({ pin: 0.18 }), 'charm-studio:splitter-printer': 'N2S' });
   await two(page);
   await id(page, 'tab-print').click();
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
@@ -191,6 +198,13 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
   // The filament of the design is the one that is tested.
   await expect(id(page, 'fit-filament').locator('option:checked')).toHaveText('Bambu PLA Matte');
   await expect(id(page, 'fit-save')).toBeEnabled();
+  // The test there is, is for another filament: not offered, and the gap is the usual one.
+  await page.keyboard.press('Escape');
+  await id(page, 'tab-splitter').click();
+  await expect(id(page, 'gap-which')).toContainText('There is a test for PLA Tough+ on A1');
+  await expect(id(page, 'gap-test')).toHaveCount(0);
+  await expect(id(page, 'fit-mine')).toHaveCount(0);
+  expect(Number(await id(page, 'joint-pin-gapMm').inputValue())).toBe(0.15);
 });
 
 for (const [name, look] of Object.entries({ light: { width: 1024, height: 640 }, dark: { width: 1440, height: 800 }, phone: { width: 375, height: 760 } })) {

@@ -19,18 +19,21 @@ import { splitWayFor, useSplitPrinter, useSplitWay } from './plates';
 
 /** The names of the connectors here and in the file. */
 export const FIT_NAMES: Record<FitKind, string> = { peg: 'Peg', pin: 'Round pin', taper: 'Taper' };
-export const useFitTest = create<{ open: boolean }>(() => ({ open: false }));
+/** `printsIn`: the filament that was said for the design in view, while its colours were not looked at yet. */
+export const useFitTest = create<{ open: boolean; printsIn: string | null }>(() => ({ open: false, printsIn: null }));
+export const sayFilament = (productId: string): void => useFitTest.setState({ printsIn: productId });
+useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') useFitTest.setState({ printsIn: null }); });
 export const openFitTest = (): void => useFitTest.setState({ open: true });
 export const closeFitTest = (): void => useFitTest.setState({ open: false });
 
-/** What the design in view is printed on, as far as that is chosen. `productIds`: null until its colours were looked at. */
+/** What the design in view is printed on, as far as that is chosen. `productIds`: null until its colours were looked at, or it was said. */
 export interface FitNow { printerId: string | null; nozzleMm: number; productIds: readonly string[] | null }
 export function useFitNow(): FitNow {
-  const catalog = usePrinting((p) => p.catalog), printerId = useSplitPrinter((p) => p.id), chosen = useSplitWay(), plan = useInkPlan(), left = useInks((s) => s.left);
+  const catalog = usePrinting((p) => p.catalog), printerId = useSplitPrinter((p) => p.id), chosen = useSplitWay(), plan = useInkPlan(), left = useInks((s) => s.left), said = useFitTest((s) => s.printsIn);
   return useMemo(() => {
     const ids = plan?.flatMap((p) => { const s = left.includes(p.hex) ? undefined : (p.has ? p.own : p.buy[0])?.spool; return s ? [s.productId] : []; });
-    return { printerId, nozzleMm: splitWayFor(catalog, printerId, chosen).nozzleMm, productIds: ids?.length ? [...new Set(ids)] : null };
-  }, [catalog, printerId, chosen, plan, left]);
+    return { printerId, nozzleMm: splitWayFor(catalog, printerId, chosen).nozzleMm, productIds: ids?.length ? [...new Set(ids)] : said ? [said] : null };
+  }, [catalog, printerId, chosen, plan, left, said]);
 }
 /** The kept test for a connector of this design, or one that is for something else. */
 export function useFitFor(kind: FitKind): { fit: Fit | null; other: Fit | null } {

@@ -15,7 +15,7 @@ import { useOwnedData } from '../ui/MyFilaments';
 import { NumberField } from '../ui/NumberField';
 import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { SharedLine } from '../ui/SharedLine';
-import { closeFitTest, FIT_NAMES, fitWords, saveFitPiece, testProducts, useFitNow, useFitTest } from './fitTest';
+import { closeFitTest, FIT_NAMES, fitWords, saveFitPiece, sayFilament, testProducts, useFitNow, useFitTest } from './fitTest';
 import { useModel } from './model';
 import { choosePrinter } from './plates';
 import './fitTest.css';
@@ -44,6 +44,7 @@ function FitTest() {
     keep(on, v === null ? rest : { ...rest, [kind]: v });
     // The test is for this printer: with none chosen yet it is the one of the design too, so that the test is offered there.
     if (!now.printerId) choosePrinter(on.printerId);
+    if (!now.productIds) sayFilament(on.productId);
   };
   const save = async (): Promise<void> => {
     if (!on || !catalog) return;
@@ -85,18 +86,18 @@ function FitTest() {
           <h3><b>2</b> Tap the hole that fits <HelpMark name="What does fits mean?">{helpLines('It goes in by hand and does not fall out when you turn it over.', 'If two holes do that, take the looser one: a joint that is too tight cannot be put together, and glue holds one that is a little loose.', 'Hold each piece with its groove toward the numbers. They are on the underside, beside the holes.', 'Between two holes? Type a number between them.')}</HelpMark></h3>
           <p className="hint">Fits: goes in by hand, stays in when turned over.</p>
           {FIT_KIND_LIST.map((k) => {
-            const range = fitRange(k), v = gaps[k];
+            const range = fitRange(k), v = gaps[k], own = v !== undefined && !GAPS.some((g) => g === v), near = own ? GAPS.reduce((a, g) => (Math.abs(g - v) < Math.abs(a - v) ? g : a)) : null;
             return (
               <div key={k} className="fit-row" role="group" aria-label={`${FIT_NAMES[k]}: which hole fits`} data-testid={`fit-${k}`}>
-                <span>{FIT_NAMES[k]}</span>
+                <span>{FIT_NAMES[k]}{own && <small>your number</small>}</span>
                 <div className="fit-holes">
                   {GAPS.map((g) => (
-                    <button key={g} type="button" className={v === g ? 'on' : ''} aria-pressed={v === g} aria-label={L.len(g, 2)} disabled={!on} data-testid={`fit-${k}-${g.toFixed(2)}`} onClick={() => choose(k, v === g ? null : g)}>
+                    <button key={g} type="button" className={v === g ? 'on' : near === g ? 'near' : ''} aria-pressed={v === g} aria-label={L.len(g, 2)} disabled={!on} data-testid={`fit-${k}-${g.toFixed(2)}`} onClick={() => choose(k, v === g ? null : g)}>
                       <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">{HOLE[k]}</svg>{g.toFixed(2).slice(1)}
                     </button>
                   ))}
                 </div>
-                <NumberField label={`${FIT_NAMES[k]}, another gap`} value={v ?? null} min={range[0]} max={range[1]} step={splitterDefaults.fitTest.stepMm} disabled={!on} testId={`fit-${k}-mm`} onCommit={(n) => choose(k, n)} />
+                <NumberField label={`${FIT_NAMES[k]}, your own number`} value={v ?? null} min={range[0]} max={range[1]} step={splitterDefaults.fitTest.stepMm} disabled={!on} testId={`fit-${k}-mm`} onCommit={(n) => choose(k, n)} />
               </div>
             );
           })}

@@ -19,6 +19,8 @@
 .fit-holes button { display: grid; justify-items: center; min-height: 44px; padding: 3px 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
 .fit-holes button:hover:not(:disabled) { background: var(--hover); }
 .fit-holes button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); font-weight: 600; }
+.fit-holes button.near { border-style: dashed; border-color: var(--accent); }
+.fit-row > span > small { display: block; color: var(--text-2); }
 .fit-holes svg { fill: none; stroke: currentColor; stroke-width: 1.6; }
 .fit-holes button.on svg { fill: var(--accent-ring); }
 .fit-test h3 > small { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
