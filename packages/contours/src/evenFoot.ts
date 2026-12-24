@@ -9,7 +9,7 @@
  */
 import earcut from 'earcut';
 import type { Region, Ring, Vec2 } from './types';
-import { difference, offset, regionArea, ringArea, simplify, strokePolylines, union } from './clip';
+import { SCALE, difference, offset, regionArea, ringArea, simplify, strokePolylines, union } from './clip';
 import { EdgeIndex } from './fair';
 
 type P3 = [number, number, number];
@@ -144,7 +144,7 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
  * such an end, the long wall would get a triangle that leans by a hair.
  */
 function simpler(rs: Region[], eps: number): Region[] {
-  const key = (p: Vec2) => `${p[0]},${p[1]}`, kept = new Set(simplify(rs, eps).flatMap((g) => [g.outer, ...g.holes]).flatMap((x) => x.map(key)));
+  const key = (p: Vec2) => Math.round(p[0] * SCALE) * 2 ** 27 + Math.round(p[1] * SCALE), kept = new Set(simplify(rs, eps).flatMap((g) => [g.outer, ...g.holes]).flatMap((x) => x.map(key)));
   const near = (p: Vec2, q: Vec2) => Math.hypot(q[0] - p[0], q[1] - p[1]);
   const thin = (x: Ring) => {
     const n = x.length, end = x.map((p, i) => near(p, x[(i + n - 1) % n]!) > LONG || near(p, x[(i + 1) % n]!) > LONG);
