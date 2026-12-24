@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { boundaryGrid, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, intersection, offset, strokePolylines, thicken, totalArea, traceRaster, union, validateRegions, type Region, type Vec2 } from '../src/index';
+import { boundaryGrid, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, intersection, offset, strokePolylines, thicken, totalArea, traceRaster, union, validateRegions, type Region, type Ring, type Vec2 } from '../src/index';
 import { decodePng } from './png';
 
 const levels = draftProfile(6, 3, 0.6, 0.008);
@@ -14,11 +14,11 @@ const torn = (g: Region) => rings(g).reduce((sum, r) => {
   return sum + r.filter((b, i) => { const c = r[(i + 1) % r.length]!; return t[i]! > 0.436 && t[(i + 1) % r.length]! > 0.436 && Math.hypot(c[0] - b[0], c[1] - b[1]) < 0.15; }).length;
 }, 0);
 /** Every edge of the walls is shared by two faces, apart from the artwork's edge above and the foot's below. */
-const openEdges = (g: Region, d: ReturnType<typeof draftRegion>) => {
+const openEdges = (g: Region, d: ReturnType<typeof draftRegion>, height = levels[0]!.z) => {
   const open = new Map<string, number>(), key = (a: readonly number[], b: readonly number[]) => [a.join(), b.join()].sort().join('/');
   const count = (a: readonly number[], b: readonly number[]) => open.set(key(a, b), (open.get(key(a, b)) ?? 0) + 1);
   for (const f of d.walls) f.forEach((p, i) => count(p, f[(i + 1) % f.length]!));
-  for (const [x, z] of [[g, levels[0]!.z], [d.base, 0]] as const) for (const r of rings(x)) r.forEach((p, i) => count([...p, z], [...r[(i + 1) % r.length]!, z]));
+  for (const [x, z] of [[g, height], [d.base, 0]] as const) for (const r of rings(x)) r.forEach((p, i) => count([...p, z], [...r[(i + 1) % r.length]!, z]));
   return [...open.values()].filter((n) => n !== 2).length;
 };
 
@@ -52,6 +52,83 @@ describe('even foot', () => {
     const [d] = draft(line([[0, 0], [10, 0]]), true), s = levels.at(-1)!.s;
     expect(Math.max(...d!.base.outer.map((p) => p[1]))).toBeCloseTo(0.6 + s, 2);
     expect(Math.max(...d!.base.outer.map((p) => p[0]))).toBeCloseTo(10.6 + s, 2);
+  });
+
+  describe('a foot that fits the room there is (roundFoot)', () => {
+    const profile = draftProfile(3, 5, 0.6, 0.008), H = profile[0]!.z;
+    const made = (rs: Region[], roundFoot: boolean) => rs.map((g, index) => draftRegion(g, profile, { grid: boundaryGrid(rs), index }, { fanTolMm: 0.005, gapMarginMm: 0.05, evenFoot: true, roundFoot }));
+    type P3 = readonly [number, number, number];
+    const normal = (f: readonly P3[]) => {
+      let n = [0, 0, 0];
+      f.forEach((a, k) => { const b = f[(k + 1) % f.length]!; n = [n[0]! + (a[1] - b[1]) * (a[2] + b[2]), n[1]! + (a[2] - b[2]) * (a[0] + b[0]), n[2]! + (a[0] - b[0]) * (a[1] + b[1])]; });
+      const l = Math.hypot(...n) || 1;
+      return n.map((x) => x / l);
+    };
+    /** Millimetres of foot where the wall stands on the floor steeper than 45°: the dark stroke of a rounding cut off. */
+    const cut = (ds: ReturnType<typeof made>) => ds.reduce((sum, d) => sum + d.walls.reduce((s, f) => {
+      const low = f.filter((q) => q[2] === 0);
+      return low.length === 2 && Math.abs(normal(f as P3[])[2]!) < 0.7 ? s + Math.hypot(low[0]![0] - low[1]![0], low[0]![1] - low[1]![1]) : s;
+    }, 0), 0);
+    /** Millimetres of edge below the artwork's where the wall turns by more than 25°: what the view draws as a line. */
+    const drawn = (ds: ReturnType<typeof made>) => ds.reduce((sum, d) => {
+      const at = new Map<string, { n: number[]; l: number }>();
+      let mm = 0;
+      for (const f of d.walls) {
+        const n = normal(f as P3[]);
+        f.forEach((a, k) => {
+          const b = f[(k + 1) % f.length]!, name = [a.join(), b.join()].sort().join('/'), other = at.get(name);
+          if (other && Math.min(a[2], b[2]) < H - 0.01 && n.reduce((q, x, j) => q + x * other.n[j]!, 0) < Math.cos((25 * Math.PI) / 180)) mm += other.l;
+          at.set(name, { n, l: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) });
+        });
+      }
+      return sum + mm;
+    }, 0);
+    const sound = (rs: Region[], ds: ReturnType<typeof made>) => ds.forEach((d, k) => {
+      expect(openEdges(rs[k]!, d, H)).toBe(0);
+      expect(validateRegions([d.base]).valid).toBe(true);
+      expect(d.base.holes).toHaveLength(rs[k]!.holes.length);
+      expect(totalArea(difference([rs[k]!], [d.base]))).toBeLessThan(1e-6);
+    });
+
+    it('two line ends 0.1 to 0.6 mm apart: each foot runs out on the floor, and they stay apart', () => {
+      for (const gap of [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]) {
+        const rs = [...line([[-6, 0], [-0.6 - gap / 2, 0]]), ...line([[0.6 + gap / 2, 0], [6, 0]])], before = made(rs, false), now = made(rs, true);
+        expect(cut(before)).toBeGreaterThan(0.5);
+        expect(cut(now)).toBe(0);
+        sound(rs, now);
+        expect(totalArea(intersection([now[0]!.base], [now[1]!.base]))).toBe(0);
+      }
+    });
+
+    it('a real corner that clipping left in two points is a corner, not a tight curve', () => {
+      const square = (c: Ring): Region => ({ outer: [[-9, -9], [9, -9], [9, 9], [-9, 9]], holes: [c] });
+      // Holes run clockwise.
+      const one = square([[-6, -6], [-6, 6], [6, 6], [6, -6]]), two = square([[-6, -5.999], [-6, 6], [6, 6], [6, -6], [-5.999, -6]]);
+      expect(made([one], true)[0]!.draftScale).toBe(1);
+      expect(made([two], true)[0]!.draftScale).toBeGreaterThan(0.999);
+    });
+
+    it('a very tight round corner: no folds in the wall inside it', () => {
+      for (const radius of [0.1, 0.2, 0.25, 0.35]) {
+        // The hollow of a V whose inside is rounded with this radius.
+        const [sharp] = line([[-4, 5], [0, 0], [4, 5]]), rs = offset(offset([sharp!], radius, 0.001), -radius, 0.001), before = made(rs, false), now = made(rs, true);
+        expect(drawn(before)).toBeGreaterThan(0.5);
+        expect(drawn(now)).toBeLessThan(0.1 * drawn(before));
+        sound(rs, now);
+      }
+    });
+
+    it('two details a few hundredths apart do not take the slope from all the walls', () => {
+      const rs = [...line([[-6, 0], [6, 0]]), ...line([[0, 1.226], [0, 5]])];
+      const now = made(rs, true), s = profile.at(-1)!.s;
+      sound(rs, now);
+      expect(Math.min(...now[0]!.base.outer.map((q) => q[1]))).toBeCloseTo(-0.6 - s, 2);
+    });
+
+    it('where there is room nothing changes', () => {
+      const rs = line([[0, 0], [10, 0]]);
+      expect(made(rs, true)).toEqual(made(rs, false));
+    });
   });
 
   describe('the goat', () => {

@@ -330,7 +330,10 @@ function gapsAcross(loop: Ring, max: number, notches: boolean): number[] {
 /** How much of the radius of an inside curve its foot may take, and how fast that room grows along the outline (per mm). */
 const CURVE_SHARE = 0.9, CURVE_SLOPE = 0.3;
 
-/** An inside turn sharper than this in one point is a corner; a curve that turns by less than the other in all may crease at the foot unseen. */
+/** Points closer together than this (mm) are one place: clipping leaves a corner in two points now and then. */
+const ONE_PLACE = 0.01;
+
+/** An inside turn sharper than this in one place is a corner; a curve that turns by less than the other in all may crease at the foot unseen. */
 const CORNER_TURN = (25 * Math.PI) / 180, CURVE_TURN = Math.cos((22 * Math.PI) / 180);
 
 /**
@@ -343,14 +346,24 @@ function curveRoom(loop: Ring, max: number, reach: number): number[] {
   const n = loop.length, out = loop.map((p, i) => normal(p, loop[(i + 1) % n]!));
   const mean = loop.map((_, i): Vec2 => { const b = add(out[(i - 1 + n) % n]!, out[i]!), l = len(b); return l > 1e-9 ? mul(b, 1 / l) : out[i]!; });
   const turn = loop.map((p, i) => { const u = sub(p, loop[(i - 1 + n) % n]!), v = sub(loop[(i + 1) % n]!, p); return Math.atan2(cross(u, v), dot(u, v)); });
+  const corner = loop.map((p, i) => {
+    let sum = turn[i]!;
+    for (const dir of [1, -1]) for (let k = 1; k < n; k++) {
+      const j = (i + dir * k + n * k) % n;
+      if (len(sub(loop[j]!, p)) > ONE_PLACE) break;
+      sum += turn[j]!;
+    }
+    return sum < -CORNER_TURN;
+  });
   const room = loop.map(() => max);
   loop.forEach((p, i) => {
+    if (corner[i]) return;
     let way = 0;
     for (let j = (i + 1) % n, last = p; j !== i; j = (j + 1) % n) {
       const q = loop[j]!;
       way += len(sub(q, last));
       last = q;
-      if (way > reach) break;
+      if (way > reach || corner[j]) break;
       if (dot(mean[i]!, mean[j]!) < CURVE_TURN) {
         const d = sub(q, p), l2 = dot(d, d), a = dot(d, mean[i]!), b = -dot(d, mean[j]!);
         if (a > 0 && b > 0) {
@@ -358,7 +371,6 @@ function curveRoom(loop: Ring, max: number, reach: number): number[] {
           room[j] = Math.min(room[j]!, l2 / (2 * b));
         }
       }
-      if (turn[j]! < -CORNER_TURN) break;
     }
   });
   // Evenly from place to place: it sets the shape of the wall.
