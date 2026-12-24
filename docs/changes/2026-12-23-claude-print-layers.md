@@ -43,6 +43,8 @@
 | 1, one after another | Gold in Bronze: about 80 g, 5 h | 1733 to 1491 | 554 to 477 g | 55.4 to 48.8 | 79 g, 6.7 h |
 | 2, all together | Terracotta and Scarlet Red in Orange: about 120 g, 12 h | 986 to 461 | 310 to 187 g | 33.0 to 19.2 | 132 g, 13.8 h |
 
+After this the lead made the limit stricter (a difference of 20 in place of 25), since gold printed in bronze is plainly another colour: figure 1 is offered nothing now, figure 2 the same as in the table (terracotta 18 and scarlet 19 from orange). Not sliced again.
+
 The grams were right within a tenth; the hours are said 13 to 25 % too low, since waiting and wiping at a change are not counted.
 
 - In the file: figure 1 has 11 colours in 9 filaments, figure 2 has 10 in 10, before and after this change; only the list on the page is shorter.

@@ -27,6 +27,8 @@ describe('what fewer filaments save', () => {
     expect(fewerFilaments(p, [p, p], spools, [0.6, 0.2, 0.2, 0])).toEqual({ from: [1], into: 0, changes: 20, grams: expect.closeTo(60), seconds: expect.closeTo(2200) });
     expect(fewerFilaments(p, [p], spools, [0.2, 0.6, 0.2, 0])).toMatchObject({ from: [0], into: 1 });
     expect(fewerFilaments(p, [p], [ORANGE, BLUE, '#FFFFFF'].map((hex) => ({ hex })), [0.6, 0.2, 0.2])).toBeNull();
+    // A yellow belly does not turn brown to save filament.
+    expect(fewerFilaments(p, [p], ['#E4BD68', '#847D48', '#0A2989'].map((hex) => ({ hex })), [0.6, 0.2, 0.2])).toBeNull();
     // Grey is near to blue by the numbers, and still another colour.
     expect(fewerFilaments(p, [p], ['#56B7E6', '#A6A9AA', '#FF6A13'].map((hex) => ({ hex })), [0.6, 0.2, 0.2])).toBeNull();
     // Amber is in one layer only.
