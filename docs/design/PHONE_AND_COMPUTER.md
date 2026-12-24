@@ -126,7 +126,6 @@ The letters are those of the table above, with two more. The tests are in `tools
 | K | It is on by accident | Its own switch, exactly `on`; the designs alone do not switch it on, nor does it switch on the designs; anything else leaves it off and says so when the server starts | K |
 | L | **An empty, old or broken list on one device empties the other** (new) | What is missing from a list is no removal: only a removal that is named counts, with its time. A drawing is never replaced | L; `tools/sharedLists.test.ts` |
 | M | **A slip on the phone deletes a drawing on the computer** (new) | "Undo" at once, and the drawing stays in the file for 30 days | M |
-
 | N | **The CSV runs something when Excel opens it** (new, W-71) | A text that starts with =, +, -, @, a tab or a line break is written with an apostrophe before it, and read back without it. This also goes for columns the app does not know | "nothing that a device sends runs in Excel"; `apps/web/src/inventory/table.test.ts` |
 | O | **The app writes over what was just changed by hand** (new) | Right before the file is replaced, its time, size and number are compared with those that were read; if they differ, it is read again and joined | "what was changed, added or taken out by hand"; the moment between comparing and replacing has no test |
 | P | **Excel has the file open** (new) | Windows refuses the replacing; the app says "Open in another program", nothing is lost, and it is tried again | "open in Excel"; tried by hand with a file that another program held |
