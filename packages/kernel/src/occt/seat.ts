@@ -3,6 +3,7 @@ import type { P3, PolyFace } from '@charm-studio/contours';
 import { twistLockSpec, type TwistLockRevision } from '@charm-studio/defaults';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
+import { joined } from './joining';
 import { polyMesh } from './meshFaces';
 
 /** Revisions with a WedgeLock recess: the same faces at slightly different depths. */
@@ -52,6 +53,17 @@ export function withSeat<T>(revision: SeatRevision, size: number, x: number, y: 
     return use({ walls, mouth: mouths[0]!, removed: 4 * d * d * d - props.volume });
   } finally {
     for (const o of owned.reverse()) o.delete();
+  }
+}
+
+/** The seat as a solid of its own, from the rear face inwards. The caller frees it. */
+export function seatHollow(revision: SeatRevision, size: number, x: number, y: number): Shape3D {
+  const block = makeBox([x - size, y - size, 0], [x + size, y + size, size]), tool = (deserializeShape(twistLockParts(revision, size).tool) as Shape3D).translate([x, y, 0]);
+  try {
+    return joined(block, tool, 'common');
+  } finally {
+    block.delete();
+    tool.delete();
   }
 }
 
