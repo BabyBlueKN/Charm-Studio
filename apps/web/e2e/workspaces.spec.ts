@@ -260,7 +260,16 @@ test('3D Splitter: a heart is cut twice, and a cut that would spoil a part is re
   await expect(page.getByText('The part cannot be cut here without damage, so nothing was changed. Move the cut a little and try again.')).toBeVisible();
   await expect(go).toHaveText('Cut into two parts');
   expect(await page.evaluate(`JSON.stringify((${cs})().docStore.project)`)).toBe(before);
+  // A cut that takes long can be given up.
+  await page.evaluate(`(() => { (${cs})().kernel.canCut = () => new Promise(() => {}); })()`);
+  await go.click();
+  await expect(go).toHaveText('Cutting…');
+  await page.getByTestId('cut-stop').click();
+  await expect(page.getByText('Stopped. Nothing was cut.')).toBeVisible();
+  await expect(page.getByTestId('cut-stop')).toHaveCount(0);
+  expect(await page.evaluate(`JSON.stringify((${cs})().docStore.project)`)).toBe(before);
   await page.evaluate(`(() => { delete (${cs})().kernel.canCut; })()`);
+  await expect(go).toBeEnabled({ timeout: 60_000 });
   await go.click();
   await expect.poll(async () => (await names(page)).length, { timeout: 60_000 }).toBe(3);
   await choose('part 1');

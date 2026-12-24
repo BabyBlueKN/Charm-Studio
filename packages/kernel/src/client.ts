@@ -2,7 +2,7 @@ import type { measureSet, stampSpan, shapeTrial, sharedShapeSize } from './occt/
 import type { outlineTrial } from './occt/sizing';
 import * as Comlink from 'comlink';
 import type { Region } from '@charm-studio/contours';
-import type { Project, StampNode } from '@charm-studio/document';
+import { isPiece, type Project, type StampNode } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
@@ -24,6 +24,12 @@ function openedAllowanceMs(p: Project): number {
   for (const n of Object.values(p.nodes)) if (n.kind === 'imported') chars += n.shape.length;
   return Math.min(600_000, chars * 0.2);
 }
+
+/** Each piece of a cut part is cut again when its design is opened, which takes long for a part of very many faces. */
+const piecesAllowanceMs = (p: Project): number => Math.min(600_000, Object.values(p.nodes).filter(isPiece).length * 60_000);
+
+/** Trying a cut: a stamp with 100,000 faces took OCCT 3 minutes on a busy computer. */
+const CUT_MS_PER_FACE = 5;
 
 interface Pending {
   project: Project;
@@ -52,6 +58,7 @@ export class KernelClient {
   /** Generation of the newest successfully published result. */
   private publishedGeneration = -1;
   private lastPublishAt = 0;
+  private published = new Map<string, NodeResult>();
   status: KernelStatus = 'loading';
   lastError: string | null = null;
   onStatus: (s: KernelStatus) => void = () => {};
@@ -211,7 +218,7 @@ export class KernelClient {
           const res = await this.call(
             'Geometry evaluation',
             (api) => api.evaluate({ generation, filamentColours: Object.fromEntries(project.printing.filaments.map(f => [f.id, f.hex])), nodes: project.nodes, rootIds: project.rootIds, quality, knownMeshKeys: [...this.meshes.keys()] }),
-            this.hangTimeoutMs + openedAllowanceMs(project),
+            this.hangTimeoutMs + openedAllowanceMs(project) + piecesAllowanceMs(project),
           );
           // A reply from a replaced worker, or after a fatal error, is never published.
           if (res.cancelled || epoch !== this.epoch || (this.status as KernelStatus) === 'error') continue;
@@ -224,6 +231,7 @@ export class KernelClient {
           for (const r of res.results) results.set(r.id, r);
           this.pruneMeshes(results);
           this.publishedGeneration = generation;
+          this.published = results;
           this.lastPublishAt = performance.now();
           this.lastError = null;
           lastOk = true;
@@ -245,7 +253,7 @@ export class KernelClient {
               // changes (undo, or any edit), which recovers without reloading the page.
               this.worker.terminate();
               this.recoverable = true;
-              this.fail(`Geometry evaluation keeps timing out for this design (over ${Math.round((this.hangTimeoutMs + openedAllowanceMs(project)) / 1000)} s). Undo the last change to continue.`);
+              this.fail(`Geometry evaluation keeps timing out for this design (over ${Math.round((this.hangTimeoutMs + openedAllowanceMs(project) + piecesAllowanceMs(project)) / 1000)} s). Undo the last change to continue.`);
               break;
             }
             this.timedOutGeneration = generation;
@@ -371,8 +379,21 @@ export class KernelClient {
   }
 
   /** Whether the straight cut set up in `trial` gives two closed pieces that are the part together. */
-  canCut(trial: Project, partId: string, pieceIds: string[]): Promise<boolean> {
-    return this.call('The cut', (api) => api.canCut({ nodes: trial.nodes, partId, pieceIds }), this.hangTimeoutMs * 2 + openedAllowanceMs(trial));
+  async canCut(trial: Project, partId: string, pieceIds: string[]): Promise<boolean> {
+    const faces = (this.meshes.get(this.published.get(partId)?.meshKey ?? '')?.faceGroups.length ?? 0) / 3;
+    try {
+      return await this.call('The cut', (api) => api.canCut({ nodes: trial.nodes, partId, pieceIds }), this.hangTimeoutMs * 2 + openedAllowanceMs(trial) + faces * CUT_MS_PER_FACE);
+    } catch (e) {
+      // The worker would go on with it, and everything after would wait.
+      if (String(e).includes('timed out')) this.stopCut();
+      throw e;
+    }
+  }
+
+  /** Give up the cut that is being tried: one step of OCCT cannot be interrupted, so a new worker takes over. */
+  stopCut(): void {
+    this.restart();
+    if (this.lastRequest) this.update(this.lastRequest.project, this.lastRequest.quality);
   }
 
   /** Worker cache sizes and WebAssembly heap size (memory checks). */

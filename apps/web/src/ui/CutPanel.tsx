@@ -16,7 +16,7 @@ const WAYS: { axis: Axis; label: string; from: string }[] = [
 
 export function CutPanel({ n, locked }: { n: SceneNode; locked: boolean }) {
   const L = useLengths();
-  const { axis, at, trying } = useSplit();
+  const { axis, at, trying, giveUp } = useSplit();
   const box = useApp((s) => (s.resultsProject === s.project ? s.results.get(n.id)?.bounds ?? null : null));
   const error = useApp((s) => s.results.get(n.id)?.error);
   const long = box ? box.max[axis] - box.min[axis] : 0;
@@ -30,6 +30,7 @@ export function CutPanel({ n, locked }: { n: SceneNode; locked: boolean }) {
       {box && <NumberField label={WAYS.find((w) => w.axis === axis)!.from} value={Math.round(long * at * 100) / 100} min={0} max={Math.round(long * 100) / 100} step={0.5} slider={[0, Math.round(long * 100) / 100]} disabled={locked} testId="cut-at" onCommit={(v) => useSplit.setState({ at: v / long })} />}
       {box && <p className="hint">The pieces are {L.len(long * at, 1)} and {L.len(long * (1 - at), 1)}.</p>}
       <button type="button" className="btn btn-primary btn-main" disabled={!box || locked || !!error} aria-busy={trying} data-testid="cut-go" onClick={() => void A.cutInTwo(n.id, axis, at)}><Scissors aria-hidden /> {trying ? 'Cutting…' : 'Cut into two parts'}</button>
+      {giveUp && <button type="button" className="btn" data-testid="cut-stop" onClick={giveUp}>Cancel</button>}
     </Section>
   );
 }

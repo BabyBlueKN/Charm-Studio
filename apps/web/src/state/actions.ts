@@ -268,9 +268,13 @@ export async function cutInTwo(id: NodeId, axis: Axis, at: number): Promise<void
   const before = project(), here = staysHere('Cut'), box = boundsOf(id);
   if (!box || !resultsAreCurrent()) return;
   useSplit.setState({ trying: true });
+  let giveUp!: () => void;
+  const givenUp = new Promise<null>((done) => (giveUp = () => done(null)));
+  const long = setTimeout(() => useSplit.setState({ giveUp: () => { kernel.stopCut(); giveUp(); } }), 1500);
   try {
     const place = cutPlace(box, axis, at), trial = new DocumentStore(before), pieces = commands.cutStraight(trial, id, axis, place, box);
-    const made = await kernel.canCut(trial.project, id, pieces);
+    const made = await Promise.race([kernel.canCut(trial.project, id, pieces), givenUp]);
+    if (made === null) return toast('Stopped. Nothing was cut.', 'info');
     if (!here()) return;
     if (project() !== before) return toast('The design changed in the meantime. Please try again.', 'warning');
     if (!made) return toast('The part cannot be cut here without damage, so nothing was changed. Move the cut a little and try again.', 'warning', 7000);
@@ -279,7 +283,8 @@ export async function cutInTwo(id: NodeId, axis: Axis, at: number): Promise<void
   } catch (e) {
     toast(didNotWork('Cut', e), 'warning');
   } finally {
-    useSplit.setState({ trying: false });
+    clearTimeout(long);
+    useSplit.setState({ trying: false, giveUp: null });
   }
 }
 

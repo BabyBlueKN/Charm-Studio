@@ -14,7 +14,9 @@ export const useSplit = create<{
   at: number;
   /** A cut is being tried. */
   trying: boolean;
-}>(() => ({ cutting: true, axis: 0, at: 0.5, trying: false }));
+  /** Gives up the cut that is being tried; there once it takes long. */
+  giveUp: (() => void) | null;
+}>(() => ({ cutting: true, axis: 0, at: 0.5, trying: false, giveUp: null }));
 
 /** Move, turn or resize, instead of cutting. */
 export function chooseGizmo(gizmoMode: GizmoMode): void {
