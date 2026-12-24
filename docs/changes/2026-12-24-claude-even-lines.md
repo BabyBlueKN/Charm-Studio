@@ -17,10 +17,13 @@
 - `apps/web/e2e/sticker-border.spec.ts` (Chrome): 2 passed, simple mode and all tools: switch on by itself, off with the keyboard, none for the goat, one line at 768, 1024 and 1440 px with wide letters at 125 %, axe without findings.
 
 ### Even lines (2026-12-24)
-Thickness along the lines in mm, middle (5 % to 95 %), jumpsuit; corners and crossings left out. "Before" is the build without the redrawing.
+Thickness along the lines in mm, middle (5 % to 95 %), jumpsuit; corners and crossings left out. "Before" is the build without the redrawing. 58.9 mm is the drawing of a stamp of the usual 65 mm.
 
 | Size | Lines | Picture | Before | Now |
 | --- | --- | --- | --- | --- |
+| 58.9 mm | outline, pockets, seam | 0.22 (0.15-0.25) | 0.59 (0.53-0.73) | 0.50 (0.50-0.50) |
+| 58.9 mm | button rings | 0.22 (0.21-0.23) | 0.50 (0.21-0.53) | 0.50 (0.50-0.50) |
+| 58.9 mm | snaps | 0.18 (0.16-0.21) | 0.18 (0.16-0.58) | 0.50 (0.50-0.50) |
 | 60 mm | outline, pockets, seam | 0.22 (0.15-0.26) | 0.59 (0.53-0.73) | 0.50 (0.50-0.50) |
 | 60 mm | button rings | 0.22 (0.21-0.24) | 0.51 (0.22-0.53) | 0.50 (0.50-0.50) |
 | 60 mm | snaps | 0.18 (0.16-0.21) | 0.19 (0.17-0.58) | 0.50 (0.50-0.50) |
@@ -32,7 +35,10 @@ Thickness along the lines in mm, middle (5 % to 95 %), jumpsuit; corners and cro
 | 100 mm | snaps | 0.31 (0.27-0.34) | 0.54 (0.50-0.69) | 0.55 (0.55-0.55) |
 
 - The goat, and the library's bee, birthday cake and cow, are the same to the last point at 60, 75 and 100 mm.
-- How far points of the jumpsuit's lines moved to make room, those that moved at all, typical / most: 0.50 / 1.59 mm at 60 mm, 0.47 / 1.43 at 75, 0.24 / 1.22 at 100.
-- Tracing and widening the jumpsuit at 75 mm, two runs in turn: 18.8 and 10.0 s before, 10.1 and 7.2 s now.
+- How far points of the jumpsuit's lines moved to make room, those that moved at all, typical / most: 0.40 / 1.62 mm at 58.9 mm, 0.48 / 1.58 at 60, 0.47 / 1.43 at 75, 0.49 / 1.23 at 100.
+- Picture to a set that can be added, in Chrome on a busy PC, two runs each: jumpsuit 17.2 and 18.4 s now, 22.7 and 20.6 s before; that is still over the wished 15 s. The goat is within the noise (6.7 to 11.3 s).
+- The jumpsuit fits down to a drawing of 58.9 mm; at 57 mm and less it is widened the old way and unevenly. At the usual size the crosses in the buttons are so small that they look like four-leaf blots.
+- vitest: contours and defaults 346 passed, 2 skipped as before; the import, phone and sticker tests of the app 172 passed. Playwright (Chrome): import, printability, picture tools, sticker border, simple start, the jumpsuit acceptance and the jumpsuit in the 2D view passed. Four of these tests were changed: two look for parts too thin to print at 40 mm, one places its text 1.5 mm further from the seam, which is whole now, one asks for another sentence of the notes.
+- The timing test `artwork.perf.spec.ts` (only with PERF=1) compares with older exact volumes and fails there, for the goat too, whose outlines this change leaves alone.
 - Not solved: a drawing whose lines nearly run into each other falls back to the old widening; made thicker by more than about 0.1 mm on each side with the "Line thickness" slider, lines with little room beside them still grow unevenly.
 - Computed outlines only. Nothing was printed.
