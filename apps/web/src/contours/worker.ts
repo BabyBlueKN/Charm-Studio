@@ -236,6 +236,7 @@ const api = {
         stepMm: w.stepMm,
         extraOutlineMm: w.extraOutlineMm,
         fair: artwork.fair ?? usualFair(options),
+        pen: !!options.redraw && artwork.source === 'png',
         longestMm: Math.max(artwork.widthMm, artwork.heightMm),
         ...(hint ? { onGrown: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
       };
