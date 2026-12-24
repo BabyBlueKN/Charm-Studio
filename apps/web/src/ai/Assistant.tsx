@@ -13,6 +13,7 @@ import { KernelClient, type KernelSnapshot } from '@charm-studio/kernel/browser'
 import { docStore, useApp } from '../state/app';
 import { context, draftEdit } from './tools';
 import { designContext, draftDesignEdit } from './designCommands';
+import { linesIn } from '../state/ungroup';
 import { useWorkspace } from '../state/workspace';
 import { useShapeLibrary } from '../state/shapeLibrary';
 import { textRegions } from '../state/artworkSources';
@@ -189,7 +190,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
         : chat && result.tool === MODEL_TOOL ? await draftModelEdit(docStore, rev, result.args, boundsOf,
           async (text, cap) => ({ regions: await textRegions(text, cap), spec: addedTextSpec(text, cap) })) : null;
       const target = cookie ? cookie.target : designing ? designId : id;
-      const proposal: Draft = cookie ?? (designing ? await draftDesignEdit(docStore, rev, designId, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region));
+      const proposal: Draft = cookie ?? (designing ? await draftDesignEdit(docStore, rev, designId, result.args, library, textRegions, linesIn) : draftEdit(docStore, rev, id, result.args, region));
       setStatus('Checking the new shape and sizes…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {

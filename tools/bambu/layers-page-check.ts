@@ -3,12 +3,12 @@
  * owner would use it. Makes a cookie set from a picture, or opens a 3D model and splits it as planned, measures from the button to the layers and how
  * smoothly they are drawn, and takes labelled pictures. Nothing is sent to a printer. Needs `npm run build`.
  *
- *   node --import tsx tools/bambu/layers-page-check.ts --out <folder> [--picture fixtures/artwork/goat.png] [--nozzle 0.4] [--model file.glb] [--order layers|normal] [--join]
+ *   node --import tsx tools/bambu/layers-page-check.ts --out <folder> [--picture fixtures/artwork/goat.png] [--nozzle 0.4] [--model file.glb] [--order layers|normal] [--join] [--look] [--keep]
  *
  * Names of files are not printed or drawn: a model may be private.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { chromium, expect, type Page } from '@playwright/test';
@@ -72,6 +72,22 @@ async function plates(page: Page): Promise<number> {
     });
     console.log(`  plate ${k + 1}: ${said.slice(0, 4).join(', ')} changes, ${said[4]} layers; ${(await page.getByTestId('layers-bin').allInnerTexts()).join(' ').replace(/\s+/g, ' ')}; ${m.lines} lines, a picture while going through the layers ${m.middle.toFixed(1)} ms, slowest tenth ${m.slow.toFixed(1)}, slowest ${m.most.toFixed(1)}`);
     if (m.lines > largest) [largest, at] = [m.lines, k];
+    // "Look at these": kinds and counts only, names may be private.
+    if (await page.getByTestId('look-more').count()) await page.getByTestId('look-more').click();
+    const rows = page.getByTestId('look-row');
+    for (let r = 0; r < await rows.count(); r++) {
+      const show = rows.nth(r).getByTestId('look-show'), fix = rows.nth(r).getByTestId('look-fix'), kind = await rows.nth(r).getAttribute('data-kind'), places = await show.count();
+      if (places) await show.click();
+      await page.waitForTimeout(500);
+      const where = places ? await page.evaluate(() => { const { x, y, far } = (window as unknown as { __charmStudio: { layers: { ringAt(): { x: number; y: number; far: number } } } }).__charmStudio.layers.ringAt(); return `ring at ${Math.round(x)}, ${Math.round(y)}, seen from ${far.toFixed(0)} mm`; }) : 'no place';
+      console.log(`    look: ${(await rows.nth(r).locator('p').first().innerText()).split(':')[0]!.replace(/\s*\?$/, '')}; ${where}${places ? `, layer ${await page.getByTestId('layer-number').inputValue()}, ${await show.innerText()}` : ''}${await fix.count() ? `; button "${await fix.innerText()}"` : ''}`);
+      // What it says about it, without the sentences that are always there.
+      await rows.nth(r).getByTestId('look-why').click();
+      console.log(`      ${(await page.locator('.help-text .help-line').first().innerText())}`);
+      await page.keyboard.press('Escape');
+      if (process.argv.includes('--look')) await shot(page, `plate-${k + 1}-${kind}`, `${model ? 'a figure' : 'cookie set'}, plate ${k + 1}, Show me: ${kind}`);
+    }
+    if (!await rows.count()) console.log(`    look: ${await page.getByTestId('look-nothing').innerText()}`);
   }
   await all.nth(at).click();
   await page.waitForTimeout(400);
@@ -200,7 +216,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await shot(page, 'cookie-dark', 'cookie set, middle layer, dark');
-    const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('print-save').click()]);
+    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), page.getByTestId('print-save').click()]);
     console.log(`  saved after looking: ${readFileSync(await d.path()).length} bytes`);
   } else {
     const page = await open(), idle = () => expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 400_000 });
@@ -222,6 +238,13 @@ try {
       if (await page.getByTestId('view-choices').count()) await page.getByTestId('view-choices').click();
       await page.getByTestId('print-order-choice').selectOption(order);
       await page.waitForTimeout(600);
+      // The project itself, to slice it by hand and look into what was found (look-check.ts reads the G-code).
+      if (process.argv.includes('--keep')) {
+        await expect(page.getByTestId('print-save')).toBeEnabled({ timeout: 200_000 });
+        const [d] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), page.getByTestId('print-save').click()]);
+        writeFileSync(join(out, `${order}.3mf`), readFileSync((await d.path())!));
+        continue;
+      }
       await show(page, words);
       await plates(page);
       await drag(page);
@@ -242,7 +265,13 @@ try {
         break;
       }
     }
-    await memory(page);
+    if (!process.argv.includes('--keep')) await memory(page);
+    // What the 3D Splitter itself says about standing, to compare with "May be knocked over". Without names.
+    if (process.argv.includes('--look')) {
+      await page.getByTestId('tab-splitter').click();
+      const rows = page.getByTestId('lay-part');
+      for (let k = 0; k < await rows.count(); k++) console.log(`  part ${k + 1} in the splitter: ${(await rows.nth(k).locator('[data-testid=stands], [data-testid=stands-wait]').allInnerTexts()).join(' ') || 'nothing said'}`);
+    }
   }
 } finally {
   await chrome.close();

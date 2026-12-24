@@ -75,6 +75,19 @@ export interface SlicedPlate {
   unknown: string[];
   /** The slicer's version, as it writes it. */
   madeBy: string;
+  set: SlicedWith;
+}
+/** Settings the plate was sliced with, as far as the checks of the layers need them. */
+export interface SlicedWith {
+  /** Width of a line and height of a layer, mm. */
+  lineMm: number;
+  layerMm: number;
+  /** Left free between support and what lies on it, mm. */
+  supportGapMm: number;
+  /** Share of the inside that is filled, 0 to 1. */
+  filled: number;
+  /** For each filament: a layer that takes less time than this is slowed down so that it can cool, s. 0: it is not. */
+  coolSeconds: number[];
 }
 
 export class LayersError extends Error {
@@ -97,7 +110,8 @@ const LARGEST = 1e9;
 /** Unknown kinds of line that are named; the time left that is believed, minutes. */
 const MOST_UNKNOWN = 50, LONGEST_PRINT = 1e6;
 /** What is kept of the settings and totals in the file. */
-const KEPT = new Set(['filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number', 'machine_load_filament_time', 'machine_unload_filament_time']);
+const KEPT = new Set(['filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number', 'machine_load_filament_time', 'machine_unload_filament_time',
+  'line_width', 'nozzle_diameter', 'layer_height', 'support_top_z_distance', 'sparse_infill_density', 'slow_down_layer_time', 'slow_down_for_layer_cooling']);
 
 const seconds = (t: string): number => ([['d', 86400], ['h', 3600], ['m', 60], ['s', 1]] as const).reduce((n, [u, f]) => n + Number(new RegExp(`(?<!\\d)(\\d{1,7})${u}`).exec(t)?.[1] ?? 0) * f, 0);
 const numbers = (t: string): number[] => t.split(/[,;]/).map((v) => Number.parseFloat(v)).filter((v) => Math.abs(v) <= LARGEST);
@@ -400,7 +414,17 @@ export class LayerReader {
       kindGrams: LINE_KINDS.map((_, k) => perMm.reduce((g, one, f) => g + one * this.drawn[f * LINE_KINDS.length + k]!, 0)),
       flushes: pairs.map(([key, p]) => { const from = Math.floor(key / MOST_FILAMENTS), to = key % MOST_FILAMENTS; return { from, to, count: p.count, grams: (p.mm * (perMm[to] ?? 0)) / p.count }; }),
       changeSeconds: changes ? loading + this.changeClock / changes : 0, kindSeconds: [...this.timed],
-      seconds: total, readySeconds: time(found[0]!.at), slicerGrams: numbers(has('total filament weight [g]')).reduce((s, v) => s + v, 0), slicerLayers: numbers(has('total layer number'))[0] ?? 0, unknown: [...this.unknown], madeBy: has('made by').slice(0, 60),
+      seconds: total, readySeconds: time(found[0]!.at), slicerGrams: numbers(has('total filament weight [g]')).reduce((s, v) => s + v, 0), slicerLayers: numbers(has('total layer number'))[0] ?? 0, unknown: [...this.unknown], madeBy: has('made by').slice(0, 60), set: this.settings(has, count),
+    };
+  }
+
+  private settings(has: (name: string) => string, count: number): SlicedWith {
+    const one = (name: string, least: number, most: number, usual: number): number => within(numbers(has(name))[0], least, most, usual), nozzle = one('nozzle_diameter', 0.1, 2, 0.4), cool = numbers(has('slow_down_layer_time')), slows = has('slow_down_for_layer_cooling').split(',');
+    // Some files give the width of a line as a share of the nozzle.
+    const wide = has('line_width'), lineMm = wide.includes('%') ? nozzle * one('line_width', 50, 300, 105) / 100 : one('line_width', 0.05, 5, nozzle * 1.05);
+    return {
+      lineMm, layerMm: one('layer_height', 0.02, 2, 0.2), supportGapMm: one('support_top_z_distance', 0, 2, 0.2), filled: one('sparse_infill_density', 0, 100, 15) / 100,
+      coolSeconds: Array.from({ length: count }, (_, f) => ((slows[f] ?? slows[0])?.trim() === '0' ? 0 : within(cool[f] ?? cool[0], 0, 300, 0))),
     };
   }
 
