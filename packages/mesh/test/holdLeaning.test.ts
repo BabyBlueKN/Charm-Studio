@@ -4,6 +4,7 @@ import type { Manifold } from 'manifold-3d';
 import { braceDefaults, goalWayDefaults, leaningDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '../../defaults/src/index';
 import { checkMesh, connect, goalWays, hanging, holdLeaning, loadEngine, looksBetter, looksCount, mirrored, restsHidden, showing, standing, turnedTo, volume, type Engine, type GoalWay, type LeaningSizes, type ShellSupport, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
+import { withoutSpikes } from '../src/shellWay';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -76,6 +77,8 @@ describe('a support of our own for a part that leans', () => {
     expect(tips.length).toBeGreaterThanOrEqual(2);
     // Less than two layers below it.
     for (const i of tips) expect(support.intersect(engine.Manifold.cylinder(0.4, 0.45).translate([p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]! - 0.4])).isEmpty(), `nothing under ${p.subarray(3 * i, 3 * i + 3)}`).toBe(false);
+    // And no thin post is left standing beside the walls.
+    expect(withoutSpikes(engine, support, props.padMm, made!.necks.map((q) => q.at), (m) => m).gone).toEqual([]);
   }, 60_000);
   it('gets finer with a small part, which has no room for the walls of a shell', () => {
     const part = lens(8, 5);
@@ -116,6 +119,21 @@ describe('whether leaning is worth it', () => {
     const eye = lens(11, 7), shows = showing(eye, -50, S);
     expect(restsHidden(eye, shows, [0, 0, -1], stand.firstLayerMm)).toBe(true);
     expect(restsHidden(eye, shows, [0, 0, 1], stand.firstLayerMm)).toBe(false);
+  });
+});
+
+describe('thin posts that are left where the part cuts a wall free', () => {
+  it('are taken out, but not walls, short ends, what carries something wider, or what a neck stands on', () => {
+    const box = (x: number, wide: number, deep: number, from: number, to: number): Manifold => engine.Manifold.cube([wide, deep, to - from]).translate([x, 0, from]);
+    const foot = box(0, 60, 4, 0, 1.2), wall = box(2, 8, 0.8, 1, 20), spike = box(14, 0.8, 1, 1, 9), short = box(20, 0.8, 1, 1, 2.5), stem = box(26, 0.8, 1, 1, 9), head = box(24, 5, 3, 8.9, 12), held = box(36, 0.8, 1, 1, 9), onWall = box(4, 0.8, 0.8, 19.9, 25);
+    const all = engine.Manifold.union([foot, wall, spike, short, stem, head, held, onWall]), own = <S extends Manifold>(m: S): S => m, { support, gone } = withoutSpikes(engine, all, 1.2, [[36.4, 0.5, 9]], own);
+    const at = (z: number): number[] => support.slice(z).decompose().map((c) => Math.round(c.bounds().min[0]!)).sort((a, b) => a - b);
+    expect(support.status()).toBe('NoError');
+    expect(gone).toHaveLength(2);
+    expect(at(2)).toEqual([2, 20, 26, 36]);
+    expect(at(10)).toEqual([2, 24]);
+    expect(at(22)).toEqual([]);
+    expect(support.volume()).toBeCloseTo(all.volume() - 0.8 * 7.7 - 0.8 * 0.8 * 4.6, 0);
   });
 });
 

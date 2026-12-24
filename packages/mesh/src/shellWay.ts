@@ -13,7 +13,7 @@
  *
  * All of the support lies below the lowest underside of the part, so it can be taken away downward. NOTHING HERE HAS BEEN PRINTED.
  */
-import type { Manifold } from 'manifold-3d';
+import type { CrossSection, Manifold } from 'manifold-3d';
 import { prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { goodPlace, type PropSizes } from './props';
@@ -521,6 +521,10 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
       if (!pieces.length) return null;
       let support = own(engine.Manifold.union([...pieces, ...toes, ...necks]));
       if (leaning) {
+        const cut = withoutSpikes(engine, support, padMm, held.map((q) => q.at), own);
+        support = cut.support;
+        // What a spike stood under is held by nothing now, and is counted so.
+        for (const { min, max } of cut.gone) tops.splice(0, tops.length, ...tops.filter((q) => q.x < min[0] || q.x > max[0] || q.y < min[1] || q.y > max[1]));
         // A piece that was cut loose hangs in the air: out with it, and what it should hold is counted as left.
         const all = support.decompose().map(own), stand = all.filter((m) => m.boundingBox().min[2]! < 0.01);
         if (stand.length < all.length) { if (!stand.length) return null; support = own(engine.Manifold.union(stand)); }
@@ -534,6 +538,42 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
       };
     }
   });
+}
+/** A post by itself that is thinner than this, about two lines wide and long, over more than `SPIKE_HIGH_MM` can be knocked over by the nozzle. */
+const SPIKE_MM2 = 1.5, SPIKE_HIGH_MM = 2, SPIKE_STEP_MM = 0.5;
+interface Box { min: readonly [number, number]; max: readonly [number, number] }
+/** Where the part cuts a wall free, thin posts can be left standing beside it. They hold hardly anything and may break off while it prints: out with them, except where a neck stands on one. Found on slices, and taken out in one cut. */
+export function withoutSpikes(engine: Engine, support: Manifold, fromMm: number, necks: readonly Vec3[], own: <S extends Manifold>(m: S) => S): { support: Manifold; gone: Box[] } {
+  type Run = { from: number; to: number; thin: boolean; box: Box; last: Box; cuts: CrossSection[] };
+  const top = support.boundingBox().max[2]!, gone: Box[] = [], knives: Manifold[] = [], used: CrossSection[] = [];
+  const over = (a: Box, b: Box): boolean => a.min[0] <= b.max[0] && b.min[0] <= a.max[0] && a.min[1] <= b.max[1] && b.min[1] <= a.max[1];
+  const flat = <S extends CrossSection>(c: S): S => { used.push(c); return c; };
+  let open: Run[] = [];
+  const end = (r: Run): void => {
+    if (!r.thin || r.to - r.from <= SPIKE_HIGH_MM - SPIKE_STEP_MM || necks.some(([x, y]) => over(r.box, { min: [x, y], max: [x, y] }))) return;
+    knives.push(own(own(flat(flat(engine.CrossSection.union(r.cuts)).offset(0.12, 'Miter')).extrude(r.to - r.from + 2 * SPIKE_STEP_MM)).translate([0, 0, r.from])));
+    gone.push(r.box);
+  };
+  try {
+    for (let z = fromMm + 0.1; z < top; z += SPIKE_STEP_MM) {
+      const next: Run[] = [], still = new Set<Run>();
+      for (const c of flat(support.slice(z)).decompose().map(flat)) {
+        const b = c.bounds(), box: Box = { min: [b.min[0]!, b.min[1]!], max: [b.max[0]!, b.max[1]!] }, thin = c.area() < SPIKE_MM2, below = open.filter((r) => over(r.last, box));
+        // A thin place with more on top of it is no spike, and one that grows out of a wall begins here.
+        if (!thin) { for (const r of below) { r.thin = false; still.add(r); } continue; }
+        const r = below.find((q) => q.thin && !still.has(q));
+        if (!r) { next.push({ from: z, to: z, thin, box, last: box, cuts: [c] }); continue; }
+        still.add(r);
+        next.push({ ...r, to: z, last: box, box: { min: [Math.min(r.box.min[0], box.min[0]), Math.min(r.box.min[1], box.min[1])], max: [Math.max(r.box.max[0], box.max[0]), Math.max(r.box.max[1], box.max[1])] }, cuts: [...r.cuts, c] });
+      }
+      for (const r of open) if (!still.has(r)) end(r);
+      open = next;
+    }
+    open.forEach(end);
+    return { support: knives.length ? own(support.subtract(own(engine.Manifold.union(knives)))) : support, gone };
+  } finally {
+    for (const c of used) c.delete();
+  }
 }
 /** What a closed mesh has inside, mm3. */
 function roomIn({ positions: p, indices: x }: TriMesh): number {
