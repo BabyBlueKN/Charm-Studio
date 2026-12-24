@@ -4,10 +4,10 @@
  * Without files it takes plain shapes. Names of files are not printed: a file may be private. Nothing is sent to a printer; the slicer gets a settings
  * folder of its own.
  *
- *   node --import tsx tools/bambu/even-check.ts [file.3mf ...] [--ways layers,turns,alone,plain] [--own "speed=0.7;walls:wall_loops=3"] [--set "gyroid:sparse_infill_pattern=gyroid"] [--tips] [--two 2,3] [--post] [--only-soft | --only-short 0.1] [--parts] [--speeds] [--keep]
+ *   node --import tsx tools/bambu/even-check.ts [file.3mf ...] [--ways layers,turns,alone,plain] [--own "speed=0.7;walls:wall_loops=3"] [--set "gyroid:sparse_infill_pattern=gyroid"] [--tips [--colours]] [--two 2,3] [--post] [--only-soft | --only-short 0.1] [--parts] [--speeds] [--keep]
  *   node --import tsx tools/bambu/even-check.ts plate_1.gcode ...
  *
- * `--tips`: plain shapes with thin tips. `--two`: parts with a tip that may stay soft, so many times on the plate. `--post`: with the thin post of the Print page beside the tallest of them. `--only-soft`: only the plates with such a part, for all runs. `--only-short`: only plates where such a share
+ * `--tips`: plain shapes with thin tips; `--colours`: their tips in another filament, and a third part. `--two`: parts with a tip that may stay soft, so many times on the plate. `--post`: with the thin post of the Print page beside the tallest of them. `--only-soft`: only the plates with such a part, for all runs. `--only-short`: only plates where such a share
  * of the layers has no time to cool; all their parts count as soft, and the post is as tall as the tallest.
  * `--own`: changes of the Print page, each group a run of its own beside the one without. `--set`: values written straight into the settings of the
  * project, for trying what the page does not offer. `name:key=value,key=value;name:…`
@@ -167,7 +167,7 @@ function softOf(plates: readonly Facts[], input: Omit<Parameters<typeof buildFig
   const g = plateGeometry(printerById(catalog, printerId) ?? null, { width: 256, depth: 256, height: 256 }, 0);
   return plates.map((f, k) => lookFor(f.plate, input.parts.flatMap((p, i) => { const at = r.places![i]!; return at.plate === k ? [{ id: String(i), name: p.name, positions: Float32Array.from(p.positions), indices: Uint32Array.from(p.indices), by: [at.by[0] + g.widthMm / 2, at.by[1] + g.depthMm / 2, at.by[2]] as [number, number, number] }] : []; })).faults.filter((q) => q.kind === 'hot').map((fault) => ({ part: Number(fault.part?.id ?? -1), fault })));
 }
-for (const fig of codes.length ? [] : files.length ? files.map((f, i) => openedFigure(f, `figure ${i + 1}`)) : [plainShapes(args.includes('--tips'))]) for (const way of ways) {
+for (const fig of codes.length ? [] : files.length ? files.map((f, i) => openedFigure(f, `figure ${i + 1}`)) : [plainShapes(args.includes('--tips'), args.includes('--colours'))]) for (const way of ways) {
   let parts = way === 'plain' ? fig.parts.map(({ paint: _, ...p }) => p) : fig.parts, soft: number[] = [];
   const high = (i: number): number => { let low = Infinity, top = -Infinity; const q = parts[i]!.positions; for (let k = 2; k < q.length; k += 3) { low = Math.min(low, q[k]!); top = Math.max(top, q[k]!); } return top - low; }, tallest = (): number => soft.reduce((a, i) => (a < 0 || high(i) > high(a) ? i : a), -1);
   const input = (t: Trial) => ({ title: 'check', catalog, presets, printerId, filaments: fig.filaments, parts: parts.flatMap((p, i) => (t.times && soft.includes(i) ? Array.from({ length: t.times }, () => p) : t.post && i === tallest() ? [{ ...p, own: { ...p.own, thin_post: '1' } }] : [p])), strategy, inTurn: way === 'turns', alone: way === 'alone', own: t.own as OwnValues });

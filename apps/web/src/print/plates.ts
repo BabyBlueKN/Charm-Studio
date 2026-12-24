@@ -3,7 +3,7 @@ import type { Vec3 } from '@charm-studio/core';
 import type { PrintSide } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import type { PartShape } from '@charm-studio/render';
-import { pieceSpot, type PieceBlock } from '@charm-studio/bambu3mf';
+import { pieceSpot, type PieceBlock, type PostBlock } from '@charm-studio/bambu3mf';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { shownPart } from '../export/shownPart';
 import type { LookPart } from '../printing/lookFor';
@@ -16,12 +16,17 @@ export function shownPiece(b: PieceBlock, id: string, name: string, hexes: reado
   const { shape, tint } = shownPart({ positions: b.positions, indices: b.indices, paint: b.paint, filament: b.paint[0] ?? 1 }, hexes);
   return { id, name, shape, tint, at: [0, 0, 0], zones: b.zones, from: b.from, size: b.size, changes: b.changes, corner: b.at, grams: (b.mm3 / 1000) * splitterDefaults.purge.gramsPerCm3, moved };
 }
+/** A thin post beside its part, which is drawn like it. */
+export function shownPost(b: PostBlock, id: string, name: string, hexes: readonly string[]): PlatePart {
+  const { shape, tint } = shownPart({ positions: b.positions, indices: b.indices, paint: b.paint, filament: b.paint[0] ?? 1 }, hexes);
+  return { id, name, shape, tint, at: [0, 0, 0] };
+}
 /** Where a piece goes that is dragged to `to`: on the plate, and where it is still printed first after every change. */
 export function pieceTo({ zones, size }: Pick<ShownPiece, 'zones' | 'size'>, [x, y]: readonly [number, number], { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): [number, number] {
   const on = (v: number, room: number, own: number): number => Math.max(-room / 2, Math.min(v, room / 2 - own));
   return pieceSpot([on(x, widthMm, size[0]), on(y, depthMm, size[1])], zones);
 }
-export interface PrintPlate { key: string; /** Its number in the file, counted from 1; `side`: which file, where stamps and cutters are apart. */ plate: number; side?: PrintSide; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number; /** The purge pieces beside its parts. */ pieces?: ShownPiece[] }
+export interface PrintPlate { key: string; /** Its number in the file, counted from 1; `side`: which file, where stamps and cutters are apart. */ plate: number; side?: PrintSide; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number; /** The purge pieces beside its parts. */ /** The thin posts beside them. */ posts?: PlatePart[]; pieces?: ShownPiece[] }
 export interface PlatesShown { widthMm: number; depthMm: number; plates: PrintPlate[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number }
 /** The parts of a plate for `lookFor`, from its front left corner. */
 export const lookParts = (parts: readonly PlatePart[], { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): LookPart[] =>
