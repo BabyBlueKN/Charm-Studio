@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { SlicedPlate } from '@charm-studio/bambu3mf/layers';
+import { LayersError } from '@charm-studio/bambu3mf/layers';
 import { readPlate } from './readPlate';
-import { MOST_PROJECT, sliceProject, slicerThere, SLICER_AT, type SliceState } from './sliceClient';
+import { showPlate, type ShownPlate } from './shownLayers';
+import { MOST_PROJECT, sliceProject, slicerThere, SLICER_AT, type SliceState, type SliceTools } from './sliceClient';
 
 const JOB = 'a'.repeat(32), PROJECT = new Uint8Array([1, 2, 3]);
 /** A small plate, written the way Bambu Studio writes. */
@@ -22,9 +23,9 @@ function server(states: object[], { there = true, post = json({ job: JOB }, 202)
   }) as typeof globalThis.fetch;
   return { fetch, asked };
 }
-async function run(states: object[], how: Parameters<typeof server>[1] = {}, stopAt?: SliceState['state']) {
+async function run(states: object[], how: Parameters<typeof server>[1] = {}, stopAt?: SliceState['state'], tools: SliceTools = {}) {
   const s = server(states, how), told: SliceState[] = [], stop = new AbortController();
-  const last = await sliceProject(PROJECT, (t) => { told.push(t); if (t.state === stopAt) stop.abort(); }, stop.signal, { fetch: s.fetch, pauseMs: 1, read: (url) => readPlate(url, { 'X-Charm-Slicer': '1' }, s.fetch) });
+  const last = await sliceProject(PROJECT, (t) => { told.push(t); if (t.state === stopAt) stop.abort(); }, stop.signal, { fetch: s.fetch, pauseMs: 1, read: async (url) => showPlate(await readPlate(url, { 'X-Charm-Slicer': '1' }, s.fetch)), ...tools });
   expect(told.at(-1)).toBe(last);
   return { last, told: told.map((t) => t.state), all: told, asked: s.asked };
 }
@@ -32,9 +33,9 @@ async function run(states: object[], how: Parameters<typeof server>[1] = {}, sto
 describe('sliceProject', () => {
   it('waits, tells how far it is, and gives the lines of each plate', async () => {
     const plates = [{ plate: 1, bytes: CODE.length }], { last, all, asked } = await run([{ state: 'waiting' }, { state: 'slicing', of: 0, plates: [] }, { state: 'slicing', of: 1, plates: [] }, { state: 'slicing', of: 1, plates: [] }, { state: 'done', of: 1, plates }]);
-    expect(all.slice(0, -1)).toEqual([{ state: 'waiting' }, { state: 'waiting' }, { state: 'slicing', ready: 0, of: 0 }, { state: 'slicing', ready: 0, of: 1 }]);
-    const sliced: SlicedPlate = (last as Extract<SliceState, { state: 'done' }>).plates[0]!.sliced;
-    expect([sliced.count, sliced.layers.length, sliced.filaments[0]!.colour, [...sliced.xy.slice(0, 4)]]).toEqual([2, 1, '#FF0000', [10, 10, 20, 10]]);
+    expect(all.slice(0, -1)).toEqual([{ state: 'waiting' }, { state: 'waiting' }, { state: 'slicing', ready: 0, of: 0 }, { state: 'slicing', ready: 0, of: 1 }, { state: 'reading', ready: 0, of: 1 }]);
+    const sliced: ShownPlate = (last as Extract<SliceState, { state: 'done' }>).plates[0]!.sliced;
+    expect([sliced.count, sliced.layers.length, sliced.filaments[0]!.colour, [...sliced.lines.xy.slice(0, 4)]]).toEqual([2, 1, '#FF0000', [10, 10, 20, 10]]);
     // What has been fetched is thrown away there.
     expect(asked.slice(-2)).toEqual([`GET ${SLICER_AT}/JOB/1`, `POST ${SLICER_AT}/JOB/stop`]);
   });
@@ -62,6 +63,19 @@ describe('sliceProject', () => {
     expect((await run([{ state: 'failed', why: 'C:\\secret' }])).last).toEqual({ state: 'failed', why: 'failed' });
     expect((await run([], { post: json({ error: 'busy' }, 429) })).last).toEqual({ state: 'failed', why: 'busy' });
     expect((await run([], { post: json({ job: '../x' }, 202) })).last).toEqual({ state: 'failed', why: 'failed' });
+  });
+
+  it('says when there is more than can be shown, on one plate or on all together', async () => {
+    const done = [{ state: 'done', of: 1, plates: [{ plate: 1, bytes: 1 }] }];
+    expect((await run([...done], {}, undefined, { read: () => Promise.reject(new LayersError('too-large', 'x')) })).last).toEqual({ state: 'failed', why: 'too-much' });
+    expect((await run([...done], {}, undefined, { mostLines: 1 })).last).toEqual({ state: 'failed', why: 'too-much' });
+    expect((await run([...done], {}, undefined, { read: () => Promise.reject(new LayersError('broken', 'x')) })).last).toEqual({ state: 'failed', why: 'failed' });
+  });
+
+  it('hands the reader the purge pieces of its own plate', async () => {
+    const piece = { x0: 1, y0: 1, x1: 2, y1: 2 }, got: unknown[] = [];
+    await run([{ state: 'done', of: 1, plates: [{ plate: 1, bytes: 1 }] }], {}, undefined, { pieces: [{ ...piece, plate: 0 }, { ...piece, plate: 1 }], read: (_, __, p) => { got.push(...p); return Promise.reject(new Error('enough')); } });
+    expect(got).toEqual([{ ...piece, plate: 0 }]);
   });
 
   it('forgives a connection that is gone for a moment, not for long', async () => {

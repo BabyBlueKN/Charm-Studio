@@ -2,12 +2,13 @@
  * The print order of parts that change filament: all together, one on each plate, or one after another with a purge piece next to each. Lays the
  * parts on plates for it. Used for the parts of a figure (`buildFigureProject`) and for the parts of a design (`buildOrderedProject`).
  */
-import { arrange, printerById, resolvePreset, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
+import { arrange, printerById, resolvePreset, toPrinter, toWorld, usableArea, type PartFootprint, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
 import { printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PurgePiece, type PurgeRules } from './purge';
+import type { PlateArea } from './layers';
 import type { PartInput } from './writer';
 
 export interface OrderPart extends PartMesh {
@@ -28,11 +29,14 @@ export interface PrintOrder {
   /** Plastic of each filament that goes into the purge piece after a change, mm³. */
   purgeMm3?: number;
 }
+export type PieceArea = PlateArea & { plate: number };
 export interface Ordered {
   /** The filaments of each plate, counted from 1. */
   plates: number[][];
   /** Plates printed one part after another, and the plastic in their purge pieces. */
   turns: { plates: number; pieces: number; purgeMm3: number };
+  /** Where the purge pieces stand, each on its plate, which is counted from 0. */
+  pieces: PieceArea[];
   /** Where each part lies, in the order the parts were given. Only with `layoutOnly`. */
   places?: PartPlace[];
 }
@@ -101,7 +105,7 @@ export interface LayOutInput {
 }
 export type LaidOut =
   | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
-  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns'] };
+  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns']; pieces: PieceArea[] };
 
 /** Where the parts were laid, told from the points that go into the file. */
 export function placesOf(parts: readonly OrderPart[], boxes: readonly PartFootprint[], laid: Extract<LaidOut, { ok: true }>, geometry: PlateGeometry): PartPlace[] {
@@ -127,7 +131,7 @@ export function layOut({ parts, boxes, usedBy, geometry, numberOf, room, rules, 
     const key = usedBy[i]!.length === 1 ? String(usedBy[i]![0]) : alone ? `part ${i}` : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
-  const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [];
+  const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [];
   const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
   for (const [key, list] of groups) {
     if (inTurn && key === 'several') {
@@ -159,7 +163,10 @@ export function layOut({ parts, boxes, usedBy, geometry, numberOf, room, rules, 
         plates[k] = [...new Set([...(plates[k] ?? []), ...usedBy[s.i]!])].sort((a, b) => a - b);
         meshes.set(m.id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => v + by[j % 3]!), ...painted(p) });
         const piece = pieces.get(s.i);
-        if (piece) extra.set(m.id, piece.parts.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => v + [wx, wy, min[2]][j % 3]!) } })));
+        if (!piece) continue;
+        const [x0, y0] = toPrinter(geometry, k, wx + piece.x0, wy + piece.y0), [x1, y1] = toPrinter(geometry, k, wx + piece.x1, wy + piece.y1);
+        stand.push({ plate: k, x0, y0, x1, y1 });
+        extra.set(m.id, piece.parts.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => v + [wx, wy, min[2]][j % 3]!) } })));
       }
       continue;
     }
@@ -178,7 +185,7 @@ export function layOut({ parts, boxes, usedBy, geometry, numberOf, room, rules, 
   }
   if (plates.length > printingDefaults.maxPlates) return no('plates');
   const purgeMm3 = [...pieces.values()].reduce((n, q) => n + q.parts.reduce((m, e) => m + volumeOf(e.mesh.positions) * (e.settings === rules.full ? 1 : rules.carryShare), 0), 0);
-  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: extra.size, purgeMm3 } };
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: extra.size, purgeMm3 }, pieces: stand };
 }
 
 /* ------------------------------------------------------------------ the parts of a design */
@@ -237,5 +244,5 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
     ...inp, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }),
     project: { ...project, rootIds: inTurn ? order : ids, printing: { ...project.printing, plates: platesNamed(plates, slots) } },
   });
-  return r.ok ? { ...r, plates, turns: info, ...(inp.layoutOnly && { places: placesOf(parts, boxes, laid, geometry) }) } : r;
+  return r.ok ? { ...r, plates, turns: info, pieces: laid.pieces, ...(inp.layoutOnly && { places: placesOf(parts, boxes, laid, geometry) }) } : r;
 }
