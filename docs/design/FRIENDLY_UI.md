@@ -11,7 +11,7 @@ Owner direction, 2026-12-15: the app must look polished and modern, and must be 
 3. **Good without settings.** The defaults already make a good set. Settings are for changing it, never needed to finish.
 4. **Say it in plain words.** Use the word list below. If a baker would not say it, do not show it in simple mode.
 5. **Labels on buttons.** In simple mode an icon alone is allowed only for undo, redo, close and delete, with a tooltip.
-6. **Less at once.** At most about seven choices in view. The rest is behind "More options", closed by default.
+6. **Less at once.** At most about seven choices in view, the everyday ones on top. In a properties panel the rest follows open below them and is reached by scrolling, never behind a "More settings" button (owner, 2026-12-24). In a window or a step with one main button the rest may be behind "More options", closed by default.
 7. **Say what is wrong and how to fix it.** A problem names the thing, why it matters and offers a button that fixes it when the app can. No codes or engine messages; those go under "Details".
 8. **Nothing is scary.** Undo always works and says so. Ask only before something that cannot be undone.
 9. **Big enough.** Text at least 12 px and normally 13 or more, controls 32 px high, main actions 44 px.
@@ -19,7 +19,7 @@ Owner direction, 2026-12-15: the app must look polished and modern, and must be 
 11. **Little to scroll, little to read** (owner, 2026-12-23; W-69).
    - A sentence stays in sight only when it is a warning, a fault and what to do, a result with numbers, what blocks the next step, a cost one chooses by, or a limit that changes what to do now. An explanation goes behind the "?" (`ui/HelpMark.tsx`, the only help mark, never text on hover alone). What the label says already goes away. A fault or a warning is never hidden; a long one is a few words with the rest behind "?".
    - Label, control and value stand in one row. Shorten the label before the letters. Buttons never wrap, with wide letters (Verdana) either.
-   - One scrolling area to a panel, its main button always in view. What is rarely changed is folded, with its value in the title. At 1440 x 900 a panel does not scroll when it opens; at 1024 x 768 it is at most one and a half times its height. `e2e/panel-heights.spec.ts` holds the heights.
+   - One scrolling area to a panel, its main button always in view. What is rarely changed stands last; a list that can grow long is folded, with its value in the title. Tools that act on what is chosen (Copy, Delete, Group, Ungroup) are on the toolbar on the left, values in the panel. At 1440 x 900 a panel does not scroll when it opens; at 1024 x 768 it is at most one and a half times its height. `e2e/panel-heights.spec.ts` holds the heights.
 
 ## Two modes
 
