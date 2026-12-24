@@ -110,7 +110,7 @@ export function unevenColours(opened: Local, rgb: Uint8Array, mixed: Uint8Array 
   let lines = 0;
   for (const { a, b } of pairsOf(piece.mesh, piece.paint)) {
     const view: Local = { ...piece.mesh, source: Int32Array.from(piece.paint, (c) => (c === a || c === b ? 0 : -1)) }, p = piece.mesh.positions, corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
-    for (const { corners, closed } of edgesOf(view, Uint8Array.from(piece.paint, (c) => (c === a ? 1 : 0)), beside)) if (toothed(corners.map(corner), closed, sizes)) { lines++; places.push(corner(corners[corners.length >> 1]!)); }
+    for (const { corners, closed } of edgesOf(view, Uint8Array.from(piece.paint, (c) => (c === a ? 1 : 0)), beside)) if (toBeLaid(corners.map(corner), closed, sizes, along?.sizes)) { lines++; places.push(corner(corners[corners.length >> 1]!)); }
   }
   return { lines, specks, places };
 }
@@ -374,10 +374,10 @@ function evenPair(whole: Local, colours: Uint8Array, a: number, b: number, sizes
     for (const line of edgesOf(view, on, neighboursOf(mesh.indices, mesh.positions.length / 3))) {
       const points = line.corners.map(corner);
       // Each line once: one that was laid, or could not be, has its points among those that are done.
-      if (2 * points.filter((q) => done.has(nameOf(q))).length > points.length || !toothed(points, line.closed, sizes)) continue;
+      if (2 * points.filter((q) => done.has(nameOf(q))).length > points.length || !toBeLaid(points, line.closed, sizes, along)) continue;
       for (const q of points) done.add(nameOf(q));
       // Teeth are as large as the triangles: on a coarse surface the line may go further, and is stiffer.
-      const sides = points.slice(1).map((q, i) => far(q, points[i]!)).sort((u, v) => u - v), side = sides[sides.length >> 1] ?? 0, fine = !!along && side <= along.stepMm, mostMm = fine ? along.mostMm : Math.min(2 * sizes.mostMm, Math.max(sizes.mostMm, 0.75 * side)), evenMm = fine ? along.evenMm : Math.max(sizes.evenMm, 1.5 * Math.min(side, 2 * sizes.mostMm));
+      const side = usualSide(points), fine = !!along && side <= along.stepMm, mostMm = fine ? along.mostMm : Math.min(2 * sizes.mostMm, Math.max(sizes.mostMm, 0.75 * side)), evenMm = fine ? along.evenMm : Math.max(sizes.evenMm, 1.5 * Math.min(side, 2 * sizes.mostMm));
       if (evenOne(line.corners, mostMm, evenMm)) at.push(corner(line.corners[line.corners.length >> 1]!));
       if (mesh !== before) break;
     }
@@ -428,6 +428,11 @@ function loses(from: Local, was: Uint8Array, to: Local, now: Uint8Array, pair: r
   patch.forEach((i, t) => { if (i >= 0) kindOf[i] = was[t]!; });
   return pair.some((c, i) => { const mine = sum(c, all), o = pair[1 - i]!, got = sum(o, all) - sum(o, left); return mine > CRUMB_MM2 && got > most * mine; });
 }
+
+/** The side in the middle of all of a line, by length. */
+const usualSide = (points: readonly Vec3[]): number => { const sides = points.slice(1).map((q, i) => far(q, points[i]!)).sort((u, v) => u - v); return sides[sides.length >> 1] ?? 0; };
+/** A line with teeth, or one that goes along small pieces of a picture: those are teeth all along it, however fine, and waves where a triangle ends. */
+const toBeLaid = (points: readonly Vec3[], closed: boolean, sizes: ColourLineSizes, along?: AlongSizes): boolean => toothed(points, closed, sizes) || (!!along && usualSide(points) <= along.stepMm && points.slice(1).reduce((s, q, i) => s + far(q, points[i]!), 0) >= sizes.leastMm);
 
 /** Step 4: what each triangle is shown as. `now.source` names the triangles of `mesh`. */
 function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes, by: { piece: Uint8Array; rgb: Uint8Array } | null): { source: Int32Array; repaintedMm2: number } {

@@ -23,8 +23,13 @@ export interface AlongPicture {
 const MOST_PLACES = 12;
 /** Halvings at most: a triangle of 100 mm gets down to 0.05 mm. */
 const MOST_ROUNDS = 26;
-/** Places are read this far inside the triangle of the model, as a share of it: the dots beyond its edge may be of something else. */
-const INSIDE = 0.05;
+/**
+ * Places are read this many dots inside the triangle of the model, as the dots beyond its edge may be of something else, and never further than
+ * this share of it. A share alone, 0.05, put the edge 0.2 mm off on large triangles, with a step from each to the next.
+ */
+const INSIDE_DOTS = 0.75, INSIDE = 0.05;
+/** Two filament colours less apart than this, in red, green or blue, are light and shade that goes from one to the other: no edge to divide along. */
+const STEP = 24;
 
 /**
  * The triangles that may have an edge of the picture on them: each at a point where a mixed one lies, or ones of two kinds. `mixed` alone is not
@@ -52,9 +57,16 @@ export function alongPicture(mesh: Local, rgb: Uint8Array, mixed: Uint8Array, ki
     const det = uu * vv - uv * uv || 1;
     return [(vv * ud - uv * vd) / det, (uu * vd - uv * ud) / det];
   };
+  const insides = new Float32Array(y.length / 3);
+  /** How far inside a triangle is read, as a share of it. */
+  const insideOf = (s: number): number => {
+    if (insides[s]) return insides[s]!;
+    const [a, b, c] = [0, 1, 2].map((k) => { const i = 2 * y[3 * s + k]!; return [w * uv[i]!, h * uv[i + 1]!]; }) as [number, number][], twice = Math.abs((b![0]! - a![0]!) * (c![1]! - a![1]!) - (b![1]! - a![1]!) * (c![0]! - a![0]!)), long = Math.max(Math.hypot(b![0]! - a![0]!, b![1]! - a![1]!), Math.hypot(c![0]! - b![0]!, c![1]! - b![1]!), Math.hypot(a![0]! - c![0]!, a![1]! - c![1]!));
+    return (insides[s] = Math.min(INSIDE, (INSIDE_DOTS * long) / (twice || 1e-9)));
+  };
   /** The dot of the picture there, as the place of its first byte. */
   const dotAt = (s: number, f: number, g: number): number => {
-    const e0 = Math.max(0, 1 - f - g), f0 = Math.max(0, f), g0 = Math.max(0, g), all = e0 + f0 + g0, [e1, f1, g1] = [e0, f0, g0].map((c) => INSIDE + ((1 - 3 * INSIDE) * c) / all) as Vec3, a = 2 * y[3 * s]!, b = 2 * y[3 * s + 1]!, c = 2 * y[3 * s + 2]!;
+    const e0 = Math.max(0, 1 - f - g), f0 = Math.max(0, f), g0 = Math.max(0, g), all = e0 + f0 + g0, inside = insideOf(s), [e1, f1, g1] = [e0, f0, g0].map((c) => inside + ((1 - 3 * inside) * c) / all) as Vec3, a = 2 * y[3 * s]!, b = 2 * y[3 * s + 1]!, c = 2 * y[3 * s + 2]!;
     const u = e1 * uv[a]! + f1 * uv[b]! + g1 * uv[c]!, v = e1 * uv[a + 1]! + f1 * uv[b + 1]! + g1 * uv[c + 1]!;
     return 4 * (Math.min(h - 1, Math.floor((v - Math.floor(v)) * h)) * w + Math.min(w - 1, Math.floor((u - Math.floor(u)) * w)));
   };
@@ -62,11 +74,11 @@ export function alongPicture(mesh: Local, rgb: Uint8Array, mixed: Uint8Array, ki
   const longest = (t: number): number => { const l = [side(3 * t), side(3 * t + 1), side(3 * t + 2)]; return 3 * t + (l[0]! >= l[1]! && l[0]! >= l[2]! ? 0 : l[1]! >= l[2]! ? 1 : 2); };
   const several = (t: number, long: number): boolean => {
     const s = source[t]!, [a, b, c] = [0, 1, 2].map((k) => shares(x[3 * t + k]!, s)) as [[number, number], [number, number], [number, number]], m = Math.min(MOST_PLACES, Math.max(2, Math.ceil(long / stepMm)));
-    let first = -1;
+    let first = -1, was = 0;
     for (let i = 0; i <= m; i++) for (let j = 0; i + j <= m; j++) {
       const o = dotAt(s, (i * a[0] + j * b[0] + (m - i - j) * c[0]) / m, (i * a[1] + j * b[1] + (m - i - j) * c[1]) / m), is = kind(data[o]!, data[o + 1]!, data[o + 2]!);
-      if (first < 0) first = is;
-      else if (is !== first) return true;
+      if (first < 0) { first = is; was = o; }
+      else if (is !== first && (Math.abs(data[o]! - data[was]!) > STEP || Math.abs(data[o + 1]! - data[was + 1]!) > STEP || Math.abs(data[o + 2]! - data[was + 2]!) > STEP)) return true;
     }
     return false;
   };

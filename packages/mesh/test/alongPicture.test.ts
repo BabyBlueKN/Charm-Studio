@@ -69,7 +69,7 @@ describe('a model painted by a picture finer than its triangles', () => {
     const before = colourLines(ball, p.rgb, p.mixed, MOST, D)!.mesh, now = colourLines(ball, p.rgb, p.mixed, MOST, D, along)!, wrong = (m: Local): number => Math.max(...edgeOf(m, isDark(m)).map((d) => Math.abs(d - 5)));
     // By its triangles alone the edge had corners.
     expect(wrong(before)).toBeGreaterThan(0.4);
-    expect(wrong(now.mesh)).toBeLessThan(0.2);
+    expect(wrong(now.mesh)).toBeLessThan(0.14);
     expect(checkMesh(engine, now.mesh).ready).toBe(true);
     expect(volume(now.mesh)).toBeCloseTo(volume(ball), 1);
   });
