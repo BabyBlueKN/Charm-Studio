@@ -28,7 +28,7 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
           return (
             <li key={r.id} className={`stock-row${r.on ? '' : ' off'}${r.unsure.length ? ' unsure' : ''}`} data-testid="check-row">
               <div className="stock-line">
-                <input type="checkbox" checked={r.on} aria-label={`Add ${name}`} data-testid="check-on" onChange={(e) => put(r.id, { on: e.target.checked })} />
+                <label className="check stock-on"><input type="checkbox" checked={r.on} aria-label={`Add ${name}`} data-testid="check-on" onChange={(e) => put(r.id, { on: e.target.checked })} /></label>
                 <StockName item={r.item} at={ref} />
                 <Rolls item={r.item} set={set} name={name} />
                 <GramsLeft item={r.item} set={set} name={name} />

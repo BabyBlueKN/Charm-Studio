@@ -65,7 +65,7 @@ export function Fields({ item, set, maker, numbers = true }: { item: Filament; s
       {column('brand')}{column('product')}{column('material', false, { list })}{column('colour')}
       <datalist id={list}>{TYPES.map((t) => <option key={t} value={t} />)}</datalist>
       {maker ? <div className="stock-field"><span>Hex <HelpMark name="Where does this colour come from?">It is the maker's own value for this filament.</HelpMark></span><code className="stock-hex" data-testid="stock-maker-hex">{maker.hex.join(' ')}</code></div> : (
-        <div className="stock-field stock-pick">
+        <div className={`stock-field stock-pick${item.hex.length > 1 ? ' several' : ''}`}>
           <span>Hex</span>
           <span>
             <input type="color" aria-label={`Colour of ${name}`} value={(item.hex[0] ?? '#9E9E9E').toLowerCase()} data-testid="stock-colour-pick" onChange={(e) => set({ ...item, hex: [e.target.value.toUpperCase(), ...item.hex.slice(1)] })} />
@@ -73,7 +73,7 @@ export function Fields({ item, set, maker, numbers = true }: { item: Filament; s
           </span>
         </div>
       )}
-      {<div className={`stock-field${numbers ? '' : ' stock-narrow'}`}><span>Rolls</span><Rolls item={item} set={set} name={name} /></div>}
+      <div className={`stock-field${numbers ? '' : ' stock-narrow'}`}><span>Rolls</span><Rolls item={item} set={set} name={name} /></div>
       {numbers && <div className="stock-field"><span>Grams left</span><GramsLeft item={item} set={set} name={name} /></div>}
       {column('grams', false, { inputMode: 'numeric' })}
       {column('code')}{column('price')}{column('bought')}{column('shop')}{column('notes', true)}

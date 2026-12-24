@@ -75,6 +75,12 @@ function cardOf(c: unknown, limits: Limits): FolderCard | null {
   return { id: c.id, version: c.version, name: c.name, about: c.about, savedAt: c.savedAt, picture: pictureOf(c.picture, limits.picture) };
 }
 
+/** Excel holds the file that it shows. */
+function held(e: NodeJS.ErrnoException): never {
+  if (['EPERM', 'EACCES', 'EBUSY'].includes(e.code ?? '')) throw new Refused(423, 'open');
+  throw e;
+}
+
 export class DesignFolder {
   /** One thing at a time: what a save has checked is still so when it writes. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -247,7 +253,7 @@ export class DesignFolder {
     if (![file, times, old].every((m) => m.file)) throw new Refused(409, 'broken');
     let known: Entries<Filament> = new Map();
     if (times.mark !== 'none') {
-      const text = await this.read(LISTS.times, this.limits.filaments * 2, true);
+      const text = await this.read(LISTS.times, this.limits.filaments * 2, true).catch(held);
       try { known = readSent(FILAMENTS, JSON.parse(text ?? '')) ?? known; } catch { /* below */ }
       // Only times are lost with it: the rows are in the file, and count from when that was saved. Kept, in case it was something else.
       if (!known.size && text !== null && !/"rows": ?\[\]/.test(text)) await moved(join(this.root, LISTS.times), join(this.root, 'deleted', `filaments-times.${this.now()}.json`));
@@ -255,7 +261,7 @@ export class DesignFolder {
     const broken = (fault: TableFault): Stocked => (this.stock = { mark, all: known, table: null, text: null, fault });
     let table: Table<Filament> | null = null, text: string | null = null, all = known;
     if (file.mark !== 'none') {
-      const bytes = await this.bytes(LISTS.filaments, this.limits.filaments, true);
+      const bytes = await this.bytes(LISTS.filaments, this.limits.filaments, true).catch(held);
       if (!bytes) return broken({ fault: 'long', line: 1 });
       const read = readTable(FILAMENTS, (text = decodeText(bytes)));
       if ('fault' in read) return broken(read);
@@ -299,11 +305,7 @@ export class DesignFolder {
       if (bytes.length > this.limits.filaments || (await this.used()).size + 2 * bytes.length > this.limits.folder) throw new Refused(507, 'full');
       // Changed by hand while this was worked out: that is read first.
       const still = async () => (await this.markOf(LISTS.filaments)).mark === mark.split(' ')[0];
-      await this.write('Filaments', LISTS.filaments, bytes, still).catch((e: NodeJS.ErrnoException) => {
-        // Excel holds the file that it shows.
-        if (['EPERM', 'EACCES', 'EBUSY'].includes(e.code ?? '')) throw new Refused(423, 'open');
-        throw e;
-      });
+      await this.write('Filaments', LISTS.filaments, bytes, still).catch(held);
       this.stock = { ...this.stock!, text: next, table: keyed(readTable(FILAMENTS, next) as Table<Filament>, all) };
     }
     await this.keepTimes(all);

@@ -26,7 +26,8 @@
 .stock-row { padding: 2px var(--sp-3); }
 .stock-row + .stock-row { border-top: 1px solid var(--border); }
 .stock-row.open { padding-bottom: var(--sp-3); }
-.stock-row.used :is(.swatch, .stock-name, .stock-colour), .stock-row.off :is(.swatch, .stock-name, .stock-colour) { opacity: 0.75; }
+.stock-row:is(.used, .off) .swatch { opacity: 0.6; }
+.stock-row:is(.used, .off) :is(.stock-name, .stock-colour) { color: var(--text-2); }
 .stock-row.unsure { box-shadow: inset 3px 0 0 var(--warn); }
 .stock-line { min-height: 35px; }
 .stock-line > .swatch { width: 28px; height: 28px; border: 1px solid var(--swatch-line); border-radius: 50%; }
@@ -41,7 +42,7 @@
 .stock-grams > .text-input { padding: 0 6px; text-align: right; font-variant-numeric: tabular-nums; }
 :is(.stock-count, .stock-grams) > .stock-why { grid-column: 1 / -1; }
 .stock-why { color: var(--error-text); font-size: var(--fs-xs); line-height: 1.35; }
-.stock-times, .stock-narrow { display: none; }
+.stock-times, .stock-field.stock-narrow { display: none; }
 .stock-done:not(:empty) { margin-right: var(--sp-4); color: var(--text); }
 .stock-open { width: 32px; height: 32px; }
 .stock-open[aria-expanded='true'] > .lucide { transform: rotate(180deg); }
@@ -58,6 +59,8 @@
 .stock-field.wide { grid-column: 1 / -1; }
 .stock-field > span:first-child { display: flex; align-items: center; color: var(--text-2); font-size: var(--fs-sm); }
 .stock-field > .stock-hex { display: flex; align-items: center; min-height: 32px; overflow-wrap: anywhere; }
+.stock-line > .stock-on { display: grid; place-items: center; min-height: 32px; margin: 0; padding: 0; cursor: pointer; }
+.stock-on > input { margin: 0; }
 .stock-pick > span:last-child { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; }
 .stock-pick input[type='color'] { width: 44px; height: 32px; }
 .stock-pick .stock-why { grid-column: 1 / -1; }
@@ -76,6 +79,8 @@
 .stock-hand .filament-list { max-height: 46vh; }
 @container inventory (min-width: 860px) { .stock-hand .filament-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); } .stock-hand .filament-detail { margin-top: 0; } }
 
+@container inventory (min-width: 40em) { .stock-pick.several { grid-column: span 2; } }
+
 /* Narrow, or large letters: the numbers go under the name. */
 @container inventory (max-width: 40em) {
   .stock-top { display: none; }
@@ -88,11 +93,18 @@
   .stock-line > .stock-name { grid-row: 1; align-self: end; }
   .stock-line > .stock-colour { grid-row: 2; align-self: start; }
   .stock-name > .stock-times:not(:empty) { display: inline; color: var(--text); font-weight: 600; }
-  .stock-narrow { display: grid; }
+  .stock-field.stock-narrow { display: grid; }
   .stock-row > .stock-note, .stock-check .stock-row > .stock-note { padding-left: 0; }
   .stock-fields { grid-template-columns: repeat(auto-fill, minmax(min(8.5em, 100%), 1fr)); }
   .stock-hand .filament-row { grid-template-columns: minmax(0, 1fr) auto; }
   .stock-hand .filament-dots { display: none; }
+}
+
+@container inventory (max-width: 21em) {
+  .stock-line { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .stock-check .stock-line { grid-template-columns: auto 28px minmax(0, 1fr) auto; }
+  .stock-line > .stock-grams { grid-row: 3; grid-column: 2; max-width: 7em; }
+  .stock-check .stock-line > .stock-grams { grid-column: 3; }
 }
 
 .phone .phone-inventory { position: fixed; inset: 0; z-index: 20; --ctl-h: 2.75rem; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -100,6 +112,9 @@
 .phone-inventory:focus { outline: none; }
 .phone .phone-inventory h2 { padding: 0; }
 .phone .phone-inventory :is(.stock-count > .icon-btn, .stock-open) { width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; border: none; background: none; }
+.phone .phone-inventory .stock-line > .stock-on { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin: 0 -0.5rem 0 -0.75rem; }
+.phone .phone-inventory .stock-on > input { appearance: auto; order: 0; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--accent); }
+.phone .phone-inventory .stock-on > input::after { content: none; }
 .phone .phone-inventory .stock-count { grid-template-columns: 2.75rem minmax(2.25rem, 1fr) 2.75rem; }
 .phone .phone-inventory .stock-foot > .btn { width: auto; }
 .phone .phone-inventory .stock-foot > .btn-primary { flex: 1; }

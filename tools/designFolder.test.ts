@@ -526,6 +526,11 @@ describe('Filaments.csv, changed by hand (W-71)', () => {
     await expect(f.joinFilaments(rolls([roll('Sky')]))).rejects.toMatchObject({ code: 423, word: 'open' });
     expect(csv()).toBe(was);
     held.mockRestore();
+    const shut = vi.spyOn(f as unknown as { bytes: (...a: unknown[]) => Promise<Buffer> }, 'bytes').mockRejectedValue(Object.assign(new Error('held'), { code: 'EBUSY' }));
+    writeFileSync(at('filaments'), was.replace('Plum', 'Plum red'));
+    await expect(f.filaments()).rejects.toMatchObject({ code: 423, word: 'open' });
+    shut.mockRestore();
+    writeFileSync(at('filaments'), was);
     await f.joinFilaments(rolls([roll('Sky')]));
     expect(await inside(f)).toEqual(['Plum 1', 'Sky 1']);
   });
