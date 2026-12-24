@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
-import { hideJoin, toolCut, TOOL_CUT, withTune } from './joinView';
+import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
 import type { PickName, PickShape, PickShown } from './pickJob';
 import { loopStep, outlineSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
@@ -211,7 +211,9 @@ async function clicked(part: string, out: boolean, touch: () => Promise<{ triang
   }
   if (!get().looked) set({ working: 'Looking the model over…', problem: null });
   const mine = asked, hit = await touch();
-  if (mine !== asked || !hit) return void set({ working: null });
+  if (mine !== asked) return void set({ working: null });
+  // The view found the model under the pointer and the look of it did not: at its very edge. Said, not passed over.
+  if (!hit) return void set({ working: null, problem: { ...REASONS['off-model'] } });
   const at = hit.at ?? (await middleOf(part, hit.triangle));
   if (mine === asked) await choose([...(anew ? [] : get().points), { triangle: hit.triangle, at, out }]);
 }
@@ -354,6 +356,22 @@ async function jointFits(face: CutLine['on']['body'], join: ToolJoin): Promise<b
   } catch { return false; }
 }
 /**
+ * The connector about where it will be, shown before the model is busy with the cut for seconds: a peg or a pin behind a line that is not
+ * flat. Its sliders would ask for it too, and only be answered after the cut.
+ */
+const ABOUT_WAIT_MS = 600;
+async function showAbout(face: CutLine['on']['body'], join: ToolJoin, mine: number): Promise<void> {
+  const of = toolCut.of;
+  if (join.kind === 'none' || !of) return;
+  try {
+    const start = await askModel((a) => a.joinStart(face.face, join.kind, model().pegs.gapMm) as Promise<JoinAsk>);
+    if (mine !== asked || start.kind !== join.kind) return;
+    await showJoin(of, withTune(start, join.tune), start);
+    // Its sliders may have asked once more meanwhile: until that one is there as well.
+    for (const from = Date.now(); mine === asked && model().joinShown?.of !== of && Date.now() - from < ABOUT_WAIT_MS;) await new Promise((r) => setTimeout(r, 20));
+  } catch { /* The cut is tried all the same, and shows the face that it makes. */ }
+}
+/**
  * Goes on (true) where the connector of the joint fits. Where it does not: one that was not chosen by hand gives way to none, which says
  * that the part is too small for a connector; one that was chosen says so and waits for another choice. False: nothing more to do here.
  */
@@ -373,14 +391,23 @@ async function preview(mine = ++asked): Promise<void> {
   noTry();
   set({ tried: false });
   // A peg or a pin on a line that is not flat stands on the flat floor that the cut makes. Where that lies is only known once the cut is
-  // made, so it is made now: shown as it will be cut, not about. Cut then takes what was made here.
+  // made, so it is made now: shown as it will be cut, not about. Cut then takes what was made here. That takes seconds on a large model,
+  // so the face is shown at once about where it will be, said to be checked still, and Cut waits for the one that is exact.
   const step = stepNow();
   if (step && 'loop' in step) {
     if (!cut.exact) {
-      set({ working: 'Checking the cut…' });
+      toolCut.part = part;
+      toolCut.face = cut.on[join.on];
+      toolCut.keep = keepTune;
+      set({ plug: null, smaller: false, problem: null, working: 'Checking the cut…' });
+      await showAbout(cut.on[join.on], join, mine);
+      if (mine !== asked) return;
       const r = await tryCut(part, askOf(step));
       if (mine !== asked) return;
       if (!r.ok) return void (hidePreview(false), set({ plug: null, smaller: false, working: null, problem: refused(line, r.message, r.stretch) }));
+      // Under a new name: the sliders and the connector start again on the face as it is cut, not on the one shown meanwhile.
+      if (toolCut.of) hideJoin(toolCut.of);
+      toolCut.of = `${TOOL_CUT}${mine} exact`;
       if (r.on) set({ cut: (cut = { ...cut, on: r.on, exact: true }) });
     }
     toolCut.part = part;
@@ -449,7 +476,7 @@ function tryLater(mine: number): void {
       if (mine !== asked || get().step !== 'check' || get().working) return;
       if (r.ok) return set({ tried: true });
       hidePreview(false);
-      set({ plug: null, problem: refused(line, r.message, r.stretch) });
+      set({ plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });
     }, () => undefined);
   }, TRY_AFTER_MS);
 }
@@ -527,7 +554,7 @@ async function cutNow(): Promise<void> {
   if (toolStep && !s.tried) {
     const mine = asked, r = await tryCut(part, askOf(toolStep)).catch((e: unknown): CutTried => ({ ok: false, message: wordsOf(e), stretch: null }));
     if (mine !== asked || !toolOpen()) return;
-    if (!r.ok) return void (hidePreview(false), set({ working: null, plug: null, problem: refused(line, r.message, r.stretch) }));
+    if (!r.ok) return void (hidePreview(false), set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) }));
   }
   hidePreview();
   ours++;

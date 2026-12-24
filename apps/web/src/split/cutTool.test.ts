@@ -199,8 +199,14 @@ it('shows a peg behind an uneven line on the flat face as the cut makes it, on e
     await checkArm();
     expect([tool().cut!.flat, tool().cut!.exact]).toEqual([false, undefined]);
     const about = tool().cut!.on[on].face;
+    // The cut takes seconds on a large model: at once the peg is shown about where it will be, said to be checked still, and Cut waits.
+    const seen: string[] = [], stop = useModel.subscribe((m, was) => { if (m.joinShown !== was.joinShown && m.joinShown?.shapes.some((q) => q.kind === 'plug')) seen.push(`${tool().working} ${canGoOn(tool(), m)}`); });
     changeJoin({ kind: 'peg', on });
     await still();
+    stop();
+    expect(seen).toEqual(['Checking the cut… false']);
+    // That one is gone again: its sliders show the peg anew, on the face as it is cut.
+    expect(model().joinShown).toBeNull();
     // The cut was made to learn where its flat face lies: that face is shown, and Cut takes what was made.
     const { cut, tried } = tool(), face = cut!.on[on].face, way = cut!.way, high = (q: Vec3): number => q.reduce((s, v, k) => s + (v - face.at[k]!) * way[k]!, 0);
     expect([tried, cut!.exact]).toEqual([true, true]);
