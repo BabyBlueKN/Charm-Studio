@@ -2359,7 +2359,7 @@ export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise
   return { ...r, parts: parts.map((p, i) => { const own = job.way?.parts?.[r.list[i]?.key ?? '']; return { ...p, ...(job.noSupport && { support: false as const }), ...(own && { own }) }; }) };
 }
 /** How a job lays the parts on plates and prints them. */
-export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; alone?: true } & FigureWay => ({ ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
+export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; alone?: true } & FigureWay => ({ ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.bedType && { bedType: job.way.bedType }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
 
 /**
  * Saves all parts as one Bambu Studio project. `filaments`: what to print with, and `to`: which of them each colour of `inksOfModel(most)` gets,

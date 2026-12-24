@@ -49,7 +49,7 @@ export function ownLimits(key: OwnKey, mp: Pick<MachinePreset, 'nozzleMm' | 'lay
   }
 }
 const CHOICES: Partial<Record<OwnKey, readonly string[]>> = {
-  sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'brim_ears', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
+  sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
   support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String),
 };
 export const ownChoices = (key: OwnKey): readonly string[] | null => CHOICES[key] ?? null;

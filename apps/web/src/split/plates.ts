@@ -1,6 +1,6 @@
 /** Parts laid out on the plates of a printer, and which printer that is. Only to look at: each part is saved as a file of its own. */
 import { create } from 'zustand';
-import { plateGeometry, printerById, type BambuCatalog } from '@charm-studio/catalog';
+import { plateGeometry, plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import type { Vec3 } from '@charm-studio/core';
 import type { StrategyKind } from '@charm-studio/document';
 import { modelingDefaults, splitterDefaults } from '@charm-studio/defaults';
@@ -83,13 +83,13 @@ export function choosePrinter(id: string | null): void {
 }
 const WAY = 'charm-studio:splitter-profile';
 /** The profile and the nozzle a split model is printed with. Choices of this browser, like the printer. */
-export interface SplitWay { strategy: StrategyKind; nozzleMm: number }
+export interface SplitWay { strategy: StrategyKind; nozzleMm: number; /** Undefined: the usual one of the printer. */ bedType?: string | undefined }
 export const SPLIT_PROFILES: readonly StrategyKind[] = ['max-speed', 'balanced', 'max-detail'];
 const usualWay: SplitWay = { strategy: splitterDefaults.project.strategy as StrategyKind, nozzleMm: splitterDefaults.project.nozzleMm };
 export const useSplitWay = create<SplitWay>(() => {
   try {
     const v = JSON.parse(kept(WAY) ?? '{}') as Partial<SplitWay> | null;
-    return { strategy: SPLIT_PROFILES.find((s) => s === v?.strategy) ?? usualWay.strategy, nozzleMm: typeof v?.nozzleMm === 'number' && v.nozzleMm > 0 && v.nozzleMm < 2 ? v.nozzleMm : usualWay.nozzleMm };
+    return { strategy: SPLIT_PROFILES.find((s) => s === v?.strategy) ?? usualWay.strategy, nozzleMm: typeof v?.nozzleMm === 'number' && v.nozzleMm > 0 && v.nozzleMm < 2 ? v.nozzleMm : usualWay.nozzleMm, ...(typeof v?.bedType === 'string' && { bedType: v.bedType }) };
   } catch {
     return usualWay;
   }
@@ -100,10 +100,11 @@ export function chooseSplitWay(change: Partial<SplitWay>): void {
     localStorage.setItem(WAY, JSON.stringify(useSplitWay.getState()));
   } catch { /* kept until the page is closed */ }
 }
-/** As far as this printer has it: another printer may not have the nozzle that was chosen. */
+/** As far as this printer has it: another printer may not have the nozzle or the plate that was chosen. */
 export function splitWayFor(catalog: BambuCatalog | null, id: string | null, way: SplitWay): SplitWay {
-  const sizes = (catalog && id ? printerById(catalog, id) : undefined)?.presets.map((p) => p.nozzleMm);
-  return !sizes || sizes.includes(way.nozzleMm) ? way : { ...way, nozzleMm: usualWay.nozzleMm };
+  const model = catalog && id ? printerById(catalog, id) : undefined;
+  if (!model) return way;
+  return { ...way, ...(!model.presets.some((p) => p.nozzleMm === way.nozzleMm) && { nozzleMm: usualWay.nozzleMm }), ...(way.bedType && !plateTypesFor(model).includes(way.bedType) && { bedType: undefined }) };
 }
 export function plateOf(catalog: BambuCatalog | null, id: string | null): PlateSize {
   const printer = catalog && id ? printerById(catalog, id) : undefined, { width, depth } = modelingDefaults.buildPlate, g = plateGeometry(printer ?? null, { width, depth, height: width }, 0);

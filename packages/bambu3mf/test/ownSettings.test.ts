@@ -103,6 +103,7 @@ describe('settings changed on the Print page', () => {
   it('prints figures fast, balanced or fine, by the profiles of Bambu Studio', () => {
     expect((['max-speed', 'balanced', 'max-detail'] as const).map((strategy) => [made({ strategy }).config.print_settings_id, made({ strategy }).config.layer_height])).toEqual([['0.28mm Extra Draft @BBL A1', '0.28'], ['0.20mm Standard @BBL A1', '0.2'], ['0.08mm High Quality @BBL A1', '0.08']]);
     expect(made({ strategy: 'balanced', nozzleMm: 0.4, own: {} })).toEqual(made());
+    expect(made({ bedType: 'Cool Plate' }).config.curr_bed_type).not.toBe(made().config.curr_bed_type);
   });
   it('needs no equal layers and no tower once the tower is off', () => {
     const paint = [0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0];

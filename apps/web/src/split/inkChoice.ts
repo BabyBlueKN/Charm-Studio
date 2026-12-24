@@ -101,8 +101,8 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[]): Print
 
 /** What the words about the last file are about. */
 const saidOf = (plan: readonly InkPlan[] | null): unknown[] => {
-  const { left, painted, noSupport } = useInks.getState(), { now, lay, id } = useModel.getState(), { strategy, nozzleMm } = useSplitWay.getState();
-  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, noSupport, lay, strategy, nozzleMm, ownOf(splitSubject(id))];
+  const { left, painted, noSupport } = useInks.getState(), { now, lay, id } = useModel.getState();
+  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, noSupport, lay, useSplitWay.getState(), ownOf(splitSubject(id))];
 };
 /** What was said about the last file, or null once something changed. */
 export function useSaid(plan: readonly InkPlan[] | null): string | null {

@@ -51,7 +51,7 @@ test('without Bambu Studio there is no button, and the page says where to go', a
   test.setTimeout(200_000);
   const h = await host(page, false);
   await cookieSet(page);
-  await expect(id(page, 'layers-elsewhere')).toContainText('No layers to see on this computer.');
+  await expect(id(page, 'layers-elsewhere')).toContainText('No layers here');
   await id(page, 'layers-elsewhere').getByRole('button').click();
   await expect(page.getByTestId('help-text')).toContainText('the computer that has Bambu Studio');
   await page.keyboard.press('Escape');
@@ -132,7 +132,8 @@ test('the layers of the file that is saved, through all of them, until something
   // Without settings there is nothing to slice.
   await id(page, 'view-choices').click();
   await id(page, 'print-quality-shapes').click();
-  await expect(id(page, 'layers-none')).toContainText('Only the shapes are saved');
+  await id(page, 'layers-none').getByRole('button').click();
+  await expect(page.getByTestId('help-text')).toContainText('Only the shapes are saved');
   await expect(id(page, 'layers-show')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

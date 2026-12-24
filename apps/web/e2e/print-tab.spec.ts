@@ -68,9 +68,9 @@ test.describe('for someone new', () => {
     await expect(id(page, 'tab-cookie')).toHaveAttribute('aria-selected', 'true');
     await run(page, 'cross');
     await id(page, 'tab-print').click();
-    // The printer that new designs get is a choice for once in a while.
-    await expect(id(page, 'print-more').locator('small')).toHaveText(/^Bambu Lab A1, /);
-    await expect(id(page, 'print-printer')).toBeHidden();
+    // The printer that new designs get, over the plate; to change it is the last of the settings, by scrolling.
+    await expect(page.locator('.print-from')).toContainText(/Bambu Lab A1, /);
+    await expect(id(page, 'print-printer')).toHaveValue('N2S');
     await expect(id(page, 'print-quality-fine')).toHaveAttribute('aria-checked', 'true');
     await expect(id(page, 'print-plate')).toHaveCount(1);
     await id(page, 'print-quality-fast').click();
@@ -94,9 +94,8 @@ test('a design of the 3D Editor: the same file as the older window', async ({ pa
   await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await run(page, 'boxes');
   await id(page, 'tab-print').click();
-  await id(page, 'print-more').locator('summary').click();
   await id(page, 'print-nozzle').selectOption('0.4');
-  await expect(id(page, 'print-more').locator('small')).toHaveText('Bambu Lab A1, 0.4 mm');
+  await expect(page.locator('.print-from')).toContainText('Bambu Lab A1, 0.4 mm');
   await id(page, 'print-quality-max-speed').click();
   await expect(id(page, 'print-quality-max-speed')).toHaveAttribute('aria-checked', 'true');
   await id(page, 'print-support').selectOption('normal');
@@ -178,7 +177,6 @@ for (const theme of ['light', 'dark'] as const) test(`nothing is cut off in smal
   await expect(id(page, 'print-colour')).toHaveCount(3);
   await id(page, 'print-order-choice').selectOption('normal');
   await laid(page);
-  await id(page, 'print-more').locator('summary').click();
   await shot(page, `3-split-${theme}`, `Print tab: a split figure (1440 x 900, ${theme})`);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   await whole(page, '1440');
