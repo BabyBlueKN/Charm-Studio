@@ -30,7 +30,7 @@ import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modeling
 import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, withOwnChanges, type OwnChanges, type PlanResult, type PrintPlan } from '@charm-studio/printopt';
-import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PrintOrder } from '@charm-studio/bambu3mf';
+import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { PrintLayers } from '@charm-studio/render';
@@ -42,6 +42,7 @@ import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, s
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
 import { rememberPrinter } from '../state/lastPrinter';
+import { splitResults } from '../split/splitResults';
 import { handPlaced } from '../state/placement';
 import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
@@ -99,7 +100,7 @@ export const savesShapesOnly = (p: Project, q: ExportQuality = usePrinting.getSt
   // printer chosen there is nothing to make settings for.
   requiresGeometryOnly(p) && (q === 'shapes' || savesHandles(p) || !p.printing.printer);
 
-export const library = new PrintingLibrary();
+export const library = new PrintingLibrary(undefined, splitResults);
 
 let loading: Promise<BambuCatalog | null> | null = null;
 /** Load the bundled catalog (once). */
@@ -490,9 +491,9 @@ async function exportJob(p: Project, results: Map<NodeId, NodeResult>, cat: Bamb
 }
 
 /** About what a design takes in a print order. Null when that cannot be told now. */
-export async function orderCost(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, order: Order): Promise<PrintCost | null> {
+export async function orderCost(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, order: Order, shape?: PieceShape): Promise<PrintCost | null> {
   const plan = planFor(p, results, cat, undefined, order);
-  return plan?.ok ? figuresOf(await buildInWorker({ ...(await exportJob(p, results, cat, plan.plan, orderFor(p, order))), layoutOnly: true, estimate: true })) : null;
+  return plan?.ok ? figuresOf(await buildInWorker({ ...(await exportJob(p, results, cat, plan.plan, orderFor(p, order, shape))), layoutOnly: true, estimate: true })) : null;
 }
 
 /** Where the parts of a design are laid when it is saved in its print order: the place of each on a plate, or why it cannot be saved like that. */

@@ -9,6 +9,9 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
+import { codeVersion } from './codeVersion';
+import { keptResults, type Finished } from './keptResults';
+import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
 import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
@@ -121,9 +124,9 @@ const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way),
 export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
 type Mesh = TriMesh & { source: Int32Array };
 
-let engine: Promise<Engine> | null = null;
+let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
 /** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
-let pegged: { parts: Map<string, Mesh>; joints: PegJoint[]; magnets: MagnetJoint[] } | null = null;
+let pegged: Finished | null = null;
 let pegging: { end(): void } | null = null;
 let lightening: { end(): void } | null = null;
 /** The check before printing that is at work: it stops as soon as this is something else. */
@@ -227,7 +230,7 @@ export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; 
 /** A cut along a seam that is not flat: the parts as after any cut, largest first; the piece that came off, the flat floor it stands on and what then points down. */
 export interface SeamCutData extends CutData { piece: string; plane: Plane; down: Vec3; floorMm2: number; depthMm: number; seamOffMm: number }
 
-const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
+const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl).then((e) => (loaded = e)));
 
 /** What helps when a split is too large: a straight cut, which is never refused, or a model with fewer triangles (not a smaller size). */
 const SMALLER = 'Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
@@ -1154,7 +1157,7 @@ const api = {
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3, room: changed }, [...buffersOf(d), ...changed.flatMap((m) => buffersOf(m.part))]);
   },
 
-  /** How many bytes the cutting library holds now: it never gets less while the worker lives. */
+  /** How many bytes the cutting library holds now: it only gets less when a large one is let go after a step (`restEngine.ts`). */
   async memory(): Promise<number> {
     return engineBytes(await ready());
   },
@@ -1177,7 +1180,7 @@ const api = {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
         .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
-      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets };
+      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets, holed: r.holed };
       const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
       return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, holes: r.holes, made: r.made, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...[...r.built, ...r.holes].map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
@@ -1652,4 +1655,15 @@ const api = {
 };
 
 export type ModelWorkerApi = typeof api;
-Comlink.expose(api);
+/** What was worked out before comes from what is kept in this browser (W-12). */
+Comlink.expose(resting(keptResults(api, {
+  parts, dataOf, buffersOf, checked, fixed, planned, held: heldOf, ways: waysOf,
+  finished: () => pegged,
+  finish: (f) => { pegged = f; },
+  setHealth: (mesh, h) => { checked.set(mesh, h); found = new Map(h.issues.map((i) => [i.kind, i.at])); },
+  coloursRead: async () => !missing && (!look || !triangleColours || !!(await triangleColours)),
+}, codeVersion), () => {
+  if (!loaded || engineBytes(loaded) <= splitterDefaults.memory.restBytes) return;
+  dropCutter();
+  engine = loaded = null;
+}));

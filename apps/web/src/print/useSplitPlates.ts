@@ -8,7 +8,7 @@ import type { InkPlan } from '../printing/spools';
 import { usePiecesOf, type PiecePlaces } from '../printing/purgePlaces';
 import { splitJob, splitSubject, useInks } from '../split/inkChoice';
 import { orderOf, partsToPrint, useModel } from '../split/model';
-import { plateOf, useOrder, useSplitPrinter, useSplitWay } from '../split/plates';
+import { plateOf, useOrder, usePieceShape, useSplitPrinter, useSplitWay } from '../split/plates';
 import { useOwnOf } from '../printing/ownPrint';
 import { shownPiece, shownPost, type PlatesShown } from './plates';
 
@@ -21,8 +21,8 @@ const NO_KEYS: readonly string[] = [];
 const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number; /** What the figures of other ways to print it are worked out from, once it is there. */ basis: readonly unknown[]; key: string | null; places: PiecePlaces; /** The parts by their keys, in the order of the plates. */ keys: readonly string[]; /** Those with a thin post beside them. */ posts: readonly string[] } {
-  const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), way = useSplitWay(), changes = useOwnOf(splitSubject(id)), places = usePiecesOf(splitSubject(id)), { last, working } = useLook();
-  const basis = [now, pegs, hollow, lay, names, plan, left, noSupport, most, printer, way.nozzleMm, way.bedType, changes], of = [...basis, painted, order, way, places], fresh = same(of, last?.of);
+  const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), piece = usePieceShape((s) => s.shape), way = useSplitWay(), changes = useOwnOf(splitSubject(id)), places = usePiecesOf(splitSubject(id)), { last, working } = useLook();
+  const basis = [now, pegs, hollow, lay, names, plan, left, noSupport, most, printer, way.nozzleMm, way.bedType, changes], of = [...basis, painted, order, piece, way, places], fresh = same(of, last?.of);
   useEffect(() => {
     if (fresh || !catalog || !plan || !printer || phase !== 'open' || !health?.ready) return;
     let gone = false;
