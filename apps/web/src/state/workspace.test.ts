@@ -9,7 +9,7 @@ const art = () => ({ detail: [square(0, 0, 4, 4), square(6, 0, 9, 3), square(0, 
 describe('workspace preferences', () => {
   it('falls back to defaults for missing or broken storage', () => {
     for (const raw of [null, '', '{', '[]', '"x"']) {
-      expect(parsePrefs(raw)).toEqual({ view: '3d', theme: 'system', units: 'mm', flatView: false, cubeCorner: 'top-right', cookieOnHover: false, rulers: true, leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, rightWidth: workspaceDefaults.rightWidthPx, listWidth: workspaceDefaults.listWidthPx, split: workspaceDefaults.split, stepsOpen: false, printOpen: false, snap: { edges: true, points: true, spacing: true, inset: true, insetMm: workspaceDefaults.snapInsetMm } });
+      expect(parsePrefs(raw)).toEqual({ view: '3d', theme: 'system', units: 'mm', flatView: false, cubeCorner: 'top-right', cookieOnHover: false, rulers: true, leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, rightWidth: workspaceDefaults.rightWidthPx, listHeight: 0, split: workspaceDefaults.split, stepsOpen: false, printOpen: false, snap: { edges: true, points: true, spacing: true, inset: true, insetMm: workspaceDefaults.snapInsetMm } });
     }
   });
 
@@ -19,6 +19,7 @@ describe('workspace preferences', () => {
     expect(p.leftWidth).toBe(workspaceDefaults.panelWidthRangePx[0]);
     expect(p.rightWidth).toBe(workspaceDefaults.panelWidthRangePx[1]);
     expect(p.split).toBe(workspaceDefaults.splitRange[1]);
+    for (const [kept, height] of [[0, 0], [undefined, 0], ['tall', 0], [120, 120], [5, workspaceDefaults.listHeightRangePx[0]], [9999, workspaceDefaults.listHeightRangePx[1]]]) expect(parsePrefs(JSON.stringify({ listHeight: kept })).listHeight).toBe(height);
     expect(parsePrefs(JSON.stringify({ view: 'sideways', theme: 'neon', split: 'half' })).view).toBe('3d');
     expect(parsePrefs(JSON.stringify({ printOpen: true })).printOpen).toBe(true);
     expect(parsePrefs(JSON.stringify({ printOpen: 'yes' })).printOpen).toBe(false);

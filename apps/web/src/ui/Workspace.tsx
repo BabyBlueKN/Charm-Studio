@@ -42,10 +42,10 @@ export function Workspace({ children }: { children?: React.ReactNode }) {
 }
 
 /** Drag or use the arrows. A left edge moves right as its panel gets narrower. */
-export function Divider({ pref, label, onDrag, testId, className = '' }: { pref: 'leftWidth' | 'rightWidth' | 'listWidth' | 'split'; label: string; onDrag: (clientX: number) => void; testId?: string; className?: string }) {
+export function Divider({ pref, label, onDrag, testId, className = '' }: { pref: 'leftWidth' | 'rightWidth' | 'split'; label: string; onDrag: (clientX: number) => void; testId?: string; className?: string }) {
   const size = useWorkspace(s => s[pref]);
   const split = pref === 'split';
-  const range = split ? workspaceDefaults.splitRange : pref === 'listWidth' ? workspaceDefaults.listWidthRangePx : workspaceDefaults.panelWidthRangePx;
+  const range = split ? workspaceDefaults.splitRange : workspaceDefaults.panelWidthRangePx;
   const display = (n: number) => Math.round(split ? n * 100 : n);
   return (
     <div

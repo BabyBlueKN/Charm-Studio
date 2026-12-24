@@ -155,6 +155,72 @@ test('2D and Split come with a stamp and go with it; with two stamps the 2D view
   await expect(id(page, 'flowbar')).toBeVisible();
 });
 
+test('one column: the list on top and the properties below; its height is dragged, moved by key and kept, and each half can be hidden', async ({ page }) => {
+  await start(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const panel = id(page, 'parts-window'), list = panel.locator('.tree-body'), props = panel.locator('.props'), line = id(page, 'list-divider');
+  const high = async () => Math.round((await list.boundingBox())!.height);
+  await expect(props).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  const view = (await page.locator('.center').boundingBox())!;
+  await page.evaluate(async () => { const { actions } = window.__charmStudio as unknown as { actions: { addPrimitive: (k: string) => Promise<void> } }; for (const k of ['box', 'cylinder', 'sphere', 'cone', 'box', 'cylinder', 'sphere', 'cone']) await actions.addPrimitive(k); });
+  await expect(panel.locator('.tree-row')).toHaveCount(8);
+  await expect(props).toBeVisible();
+  // Below the list and beside the view, which stays as it was.
+  expect((await page.locator('.center').boundingBox())!).toEqual(view);
+  const a = (await list.boundingBox())!, b = (await props.boundingBox())!, own = await high();
+  expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+  expect(b.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
+  expect(own).toBeLessThan(160);
+  await expect(panel.locator('.tree-row.selected')).toBeInViewport();
+  // The name once, sliders that use the row, and room for a long number, also with wide letters.
+  await panel.locator('.tree-row').nth(4).locator('.tree-label').click();
+  await expect(id(page, 'part-name')).toHaveValue('Box 2');
+  expect((await props.locator('.part-title').innerText()).toLowerCase()).not.toContain('box');
+  expect((await props.locator('.field-slider:visible').first().boundingBox())!.width).toBeGreaterThan(80);
+  expect((await id(page, 'rot-x-slider').boundingBox())!.width).toBeGreaterThan(110);
+  const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  for (const t of ['pos-x', 'move-by-x']) {
+    await id(page, t).fill('-1234.5');
+    expect(await id(page, t).evaluate((e) => e.scrollWidth - e.clientWidth), t).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
+  }
+  await letters.evaluate((e) => (e as HTMLElement).remove());
+  // By mouse, by key, and never so far that the properties are gone.
+  const d = (await line.boundingBox())!;
+  const drag = async (to: number) => { const n = (await line.boundingBox())!; await page.mouse.move(n.x + 90, n.y + 4); await page.mouse.down(); await page.mouse.move(n.x + 90, to, { steps: 4 }); await page.mouse.up(); };
+  await drag(d.y + 84);
+  await expect.poll(high).toBeGreaterThan(own + 60);
+  const dragged = await high();
+  await line.press('ArrowUp');
+  await expect.poll(high).toBe(dragged - 16);
+  await page.reload();
+  await expect(id(page, 'kernel-status')).toContainText('ready', { timeout: 60_000 });
+  await panel.locator('.tree-row').first().locator('.tree-label').click();
+  await expect.poll(high).toBe(dragged - 16);
+  await drag(719);
+  expect((await props.boundingBox())!.height).toBeGreaterThan(100);
+  await drag(0);
+  await expect.poll(high).toBe(64);
+  await line.dblclick();
+  await expect.poll(high).toBe(own);
+  expect((await new AxeBuilder({ page }).include('.one-panel').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+  // Each half by itself.
+  await id(page, 'toggle-right').click();
+  await expect(props).toHaveCount(0);
+  await expect(list).toBeVisible();
+  await id(page, 'toggle-right').click();
+  await id(page, 'toggle-left').click();
+  await expect(props).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await id(page, 'parts-tile').click();
+  await expect(list).toBeVisible();
+  await expect(props).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(id(page, 'parts-tile')).toBeFocused();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) test(`${colorScheme}: nothing is cut off with wide letters at 125 %, and the contrast is right`, async ({ page }) => {
   test.setTimeout(180_000);
   await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });

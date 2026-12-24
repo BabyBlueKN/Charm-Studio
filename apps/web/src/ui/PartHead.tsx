@@ -19,7 +19,7 @@ export function PartHead({ n, locked, small = false }: { n: SceneNode; locked: b
   const kind = plainKind(n);
   const mode = n.kind === 'stamp' ? (n.settings.mode === 'emboss' ? 'Emboss' : 'Deboss') : '';
   const type = n.kind === 'cutter' ? 'Cutter' : kind;
-  const suffix = n.name.toLowerCase().endsWith(type.toLowerCase()) ? '' : type;
+  const suffix = n.name.toLowerCase().includes(type.toLowerCase()) ? '' : type;
   const help = plainPurpose(n) ?? kind;
   const nodes = useApp((s) => s.project.nodes);
   const picture = partPicture(n, nodes, 44);
