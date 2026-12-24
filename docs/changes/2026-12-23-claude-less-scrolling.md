@@ -10,6 +10,7 @@
 - **3D Editor:** X, Y and Z in one row for the position; "Exact measurement" and "Filament" are folded, with the filament in the title.
 - **Filaments page:** the list and the colours of the chosen filament stand side by side.
 - **Phone:** lower cards, so that more of a page is seen at once.
+- **A piece clicked while a line slider is still working stays the chosen one.** Before, the choice jumped back to the piece the slider had changed.
 
 ## Test results
 
@@ -18,5 +19,6 @@
 - Height of the content as a share of the height seen, before and after, at 1440 x 900: chosen stamp 1.68, now fits; cutter 1.27, now fits; words 2.33, now 1.34; saving 1.47, now fits; Settings, Look 1.88, now fits; a box in the 3D Editor 2.30, now 1.03; a stamp there 1.56, now 1.29; Prepare in the 3D Splitter 3.22, now fits; a plan with 16 parts 6.11, now 1.33; a joint with a peg 4.55, now 1.03; filaments of a model 5.84, now 1.35.
 - At 1024 x 768: chosen stamp 2.03, now 1.19; words 2.82, now 1.68; a joint with a peg 5.45, now 1.28; a plan with 16 parts 7.33, now 1.61; filaments of a model 7.01, now 1.68; the filaments page 2.20, still about 2.
 - Not much shorter: the gallery of shapes and the Add panel, which are lists of pictures.
+- `lineRace.test.ts`: another piece is clicked while the first one is being worked out; it failed before the fix.
 - `help-mark.spec.ts` opens and closes the mark by mouse, keyboard and touch, at the edge of the window, with axe in both themes. `panel-heights.spec.ts` fails when a panel grows by more than a tenth.
 - Measured with made-up shapes, the goat picture and wide letters (Verdana). Not looked at on a real iPhone.
