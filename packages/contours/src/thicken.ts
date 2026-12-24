@@ -35,8 +35,8 @@ export interface ThickenOptions {
   centreLine?: boolean;
   /** Fair the edges that grew (W-64), as smooth as the drawing's own; without it they are as before. */
   fair?: FairOptions | null;
-  /** Read-only sizing hint. Step growth and spacing checks can still change the outline. */
-  onCentreLine?: (regions: Region[]) => void;
+  /** Read-only sizing hint, once everything has grown: tidying up afterwards moves the outer edge by a few thousandths of a millimetre at most. */
+  onGrown?: (regions: Region[]) => void;
 }
 
 export interface Alternative {
@@ -614,7 +614,6 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : [], thinOf, !!o.fair);
     r = res.r;
     if (res.grew) iterations++;
-    o.onCentreLine?.(r);
     pockets += res.pockets;
   }
   if (w > 0) {
@@ -623,6 +622,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     r = res.r;
     iterations += res.iterations;
     pockets += res.pockets;
+    o.onGrown?.(r);
   }
 
   // Spacing safety pass. Growth from several seeds can leave a space narrower than the minimum that
