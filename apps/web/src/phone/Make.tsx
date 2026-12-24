@@ -81,7 +81,7 @@ export function StyleTab({ n }: Of) {
     <div className="phone-cards" role="group" aria-labelledby="phone-looks" data-testid="phone-looks">
       {looks.map((l) => <button key={l.name} type="button" aria-pressed={depth.min === depth.max && depth.max === l.depth} onClick={() => act(() => applyLook(docStore, n.id, l))}>
         <svg viewBox="-20 -20 40 40" aria-hidden>{l.name === 'Words' ? <text y={8} textAnchor="middle">Aa</text> : <path d="M0 12C-8 6-13 1-12-5C-11-11-3-12 0-6C3-12 11-11 12-5C13 1 8 6 0 12Z" strokeWidth={(l.width ?? 1) * 2.4} />}</svg>
-        {l.name.replace(/ \(.*\)$/, '')}<small>{l.depth} mm</small>
+        {l.name.replace(/ \(.*\)$/, '').replace(' and simple', '')}<small>{l.depth} mm</small>
       </button>)}
     </div>
     <StampType n={n} locked={false} />

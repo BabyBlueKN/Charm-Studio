@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
+import { openCard } from './open';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -27,7 +28,7 @@ async function start(page: Page, theme: 'light' | 'dark' = 'light', mode = 'simp
   await page.goto('/');
   await page.waitForFunction(() => '__charmStudio' in window);
 }
-async function importGoat(page: Page) {
+async function importGoat(page: Page, simple = true) {
   await page.evaluate(async () => {
     const path = '/src/state/pages.ts';
     ((await import(/* @vite-ignore */ path)) as { openPage: (p: string) => void }).openPage('picture');
@@ -35,6 +36,7 @@ async function importGoat(page: Page) {
   await page.getByTestId('import-file').setInputFiles(goat);
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('import-add').click();
+  if (simple) await openCard(page, 'simple-more');
   await expect(page.getByTestId('save-my-shape')).toBeVisible({ timeout: 60_000 });
 }
 /** The cookie as built: what decides its shape, and the kernel's own key and volume of it. */
@@ -105,6 +107,7 @@ for (const [theme, width] of [['light', 1024], ['dark', 1024], ['light', 1440], 
     await axe(page, '[data-testid="add-panel"]');
     await shot(page, `D-add-panel-${at}`);
     await page.getByTestId('mine-add').click();
+    await openCard(page, 'simple-more');
     await expect(page.getByTestId('save-my-shape')).toBeVisible({ timeout: 60_000 });
     const after = await built(page);
     expect(after.map((n) => n.kind)).toEqual(['cutter', 'stamp']);
@@ -136,7 +139,7 @@ test('a shape is renamed, deleted and brought back by keyboard, and another wind
   await expect(tiles(page)).toHaveText(['Kid', 'Goat']);
   await expect(page.getByRole('button', { name: 'More for Kid' })).toBeFocused();
   await expect(tiles(other)).toHaveText(['Kid', 'Goat']);
-  await page.getByRole('button', { name: 'More for Goat' }).click();
+  await page.getByTestId('mine-list').getByRole('button', { name: 'More for Goat' }).click();
   await page.getByTestId('mine-delete').click();
   await expect(tiles(page)).toHaveText(['Kid']);
   await expect(tiles(other)).toHaveText(['Kid']);
@@ -147,7 +150,7 @@ test('a shape is renamed, deleted and brought back by keyboard, and another wind
 
 test('the right-click menu saves a shape, and its lines can be dragged onto a stamp', async ({ page }) => {
   await start(page, 'light', 'full');
-  await importGoat(page);
+  await importGoat(page, false);
   await page.getByTestId('tree-goat cutter').click({ button: 'right' });
   await page.getByTestId('menu-save-shape').click();
   await expect(page.getByTestId('shape-name')).toHaveValue('goat');
@@ -188,6 +191,7 @@ test('all shapes go to a file and into another browser; a wrong file is refused'
   await expect(there.locator('.toast-error')).toContainText('not a file of cookie shapes');
   await expect(tiles(there)).toHaveCount(2);
   await there.getByTestId('mine-add').first().click();
+  await openCard(there, 'simple-more');
   await expect(there.getByTestId('save-my-shape')).toBeVisible({ timeout: 60_000 });
   expect(await built(there)).toEqual(await built(page));
   await there.close();

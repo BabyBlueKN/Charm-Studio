@@ -13,10 +13,10 @@ export const printedNodes = (p: Project): SceneNode[] => p.rootIds.map((id) => p
 
 /** The print strategies of the 3D Editor ("Optimise") in the words of this page. */
 export const DESIGN_QUALITIES: readonly { id: StrategyKind; name: string; text: string; wide?: boolean }[] = [
-  { id: 'max-speed', name: 'Fast', text: 'Thick layers, you see them more' },
+  { id: 'max-speed', name: 'Fast', text: 'Thick layers, you see them' },
   { id: 'balanced', name: 'Balanced', text: 'Good for most things' },
-  { id: 'max-detail', name: 'Fine', text: 'Thin layers, takes much longer' },
-  { id: 'intelligent', name: 'Fine only where it matters', text: 'Fine layers for raised detail, fast ones for the rest', wide: true },
+  { id: 'max-detail', name: 'Fine', text: 'Takes much longer' },
+  { id: 'intelligent', name: 'Fine only where it matters', text: 'Fine for raised detail', wide: true },
 ];
 export const OWN_QUALITY = { id: 'custom' as const, name: 'Your own layer heights', text: 'As set in the 3D Editor', wide: true };
 

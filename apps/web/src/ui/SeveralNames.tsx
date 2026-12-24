@@ -3,6 +3,7 @@
  * letters and cookie shape. Stamps of one fixed shape share one cutter, and all stamps share one
  * handle. Everything is added in one undo step.
  */
+import { HelpMark } from './HelpMark';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Cookie, X } from 'lucide-react';
 import { isGluedMount } from '@charm-studio/defaults';
@@ -180,10 +181,9 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
           <div className="import-controls">
             <HowMany several onOne={() => onOne({ ...spec, text: { ...spec.text, content: names[0] ?? start.text.content } })} onSeveral={() => undefined} />
             <label className="stack-field big-text">
-              <span>Which names?</span>
-              <textarea className="text-input text-content names-list" rows={6} value={typed} maxLength={4000} placeholder={'Mia\nLeo\nAnna'} onChange={(e) => setTyped(e.target.value)} data-testid="names-list" autoFocus />
+              <span>One name on each line <HelpMark name="How do I add names?">You can also paste a list with commas.</HelpMark></span>
+              <textarea className="text-input text-content names-list" rows={4} value={typed} maxLength={4000} placeholder={'Mia\nLeo\nAnna'} onChange={(e) => setTyped(e.target.value)} data-testid="names-list" autoFocus />
             </label>
-            <p className="hint">One name on each line. You can also paste a list with commas.</p>
             {repeated.length > 0 && <p className="hint" data-testid="names-repeated">{repeated.join(', ')} {repeated.length === 1 ? 'is' : 'are'} in the list more than once. One stamp is enough, so each is made once.</p>}
             {tooMany > 0 && <div className="alert alert-error" role="alert" data-testid="names-too-many">You can make up to {MAX_NAMES} names at a time. The last {tooMany} {tooMany === 1 ? 'is' : 'are'} left out.</div>}
             {tooLong.length > 0 && <div className="alert alert-error" role="alert" data-testid="names-too-long">{tooLong.length === 1 ? 'One name is' : `${tooLong.length} names are`} longer than {MAX_NAME_LETTERS} letters and left out.</div>}

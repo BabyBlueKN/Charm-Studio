@@ -6,6 +6,7 @@ import type { MeshIssueKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
+import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
 import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
@@ -38,7 +39,7 @@ export function ReadySection() {
         const state = buttonState(id, look, now.cuts), Icon = ICONS[id], shown = marking === id;
         return (
           <li key={id} data-testid={`ready-${id}`}>
-            <button type="button" className="btn ready-job" disabled={!!busy || !state.todo} title={HINTS[id]} data-testid={`ready-${id}-go`} onClick={() => void readyOne(id)}><Icon aria-hidden /> <span>{title}<small>{state.text}</small></span></button>
+            <button type="button" className="btn ready-job" disabled={!!busy || !state.todo} aria-description={HINTS[id]} data-testid={`ready-${id}-go`} onClick={() => void readyOne(id)}><Icon aria-hidden /> <span>{title}<small>{state.text}</small></span></button>
             {state.todo && READY_BUTTONS.find((b) => b.id === id)!.jobs.some((j) => look.places[j]?.length) && <button type="button" className={shown ? 'btn on' : 'btn'} aria-pressed={shown} disabled={!!busy} aria-label={`${shown ? 'Hide' : 'Show'} where: ${title}`} data-testid={`ready-${id}-show`} onClick={() => showWhere(id)}>{shown ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {shown ? 'Hide' : 'Show'}</button>}
           </li>
         );
@@ -48,14 +49,13 @@ export function ReadySection() {
   // Once started it stays where it is, so that the keyboard does not lose it.
   const offer = !!s.base || stood || (!!look && !look.stands && look.sound), tips = !!look && !look.stands && !s.base;
   return (
-    <Section kind="shape" icon={WandSparkles} title="Get your model ready" id="model-ready">
-      {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. What is done here is for the whole model: undo the cuts first.</p>
+    <Section kind="shape" icon={WandSparkles} title="Get your model ready" id="model-ready" help={helpLines('“Do it all for me” does only what this model needs, and checks it again. One undo takes all of it back.', ...READY_BUTTONS.map(({ id, title }) => `${title}: ${HINTS[id]}`))}>
+      {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. Undo the cuts first.</p>
         : r.failed ? <p className="hint" data-testid="ready-failed">The model could not be looked over. You can split it without this step.</p>
         : look && !look.sound && !look.mendable ? <p className="hint" data-testid="ready-cannot">This model could not be repaired here.</p>
         : !look || todo.length > 0 ? (
           <>
             <button type="button" className="btn btn-primary btn-main" disabled={!!busy} data-testid="ready-all" onClick={() => void readyAll()}><WandSparkles aria-hidden /> Do it all for me</button>
-            <p className="hint">Does only what this model needs, and checks it again. One undo takes all of it back.</p>
             {!look && !busy && <p className="hint" role="status" data-testid="ready-looking"><span className="spinner" aria-hidden="true" /> Looking at what this model needs…</p>}
           </>
         ) : !done.length && <p className="hint" data-testid="check-fine"><CircleCheck aria-hidden className="check-ok" /> This model needs nothing. You can split it.</p>}
@@ -74,7 +74,7 @@ export function ReadySection() {
       )}
       {todo.length > 0 && jobs}
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
-      {offer && <div className="ready-stand">{tips && <p className="hint" data-testid="ready-tips">This model does not stand by itself. If it should, give it a flat bottom last, when the rest is done.</p>}<StandFlat /></div>}
+      {offer && <div className="ready-stand">{tips && <p className="hint" data-testid="ready-tips">This model does not stand by itself. <HelpMark name="What can I do about that?">If it should stand, give it a flat bottom last, when the rest is done.</HelpMark></p>}<StandFlat /></div>}
       <More open={!!s.spots}>
         {look && !todo.length && jobs}
         <Faults />
@@ -137,8 +137,7 @@ function Enhance() {
     <>
       {!part ? <p className="hint">Click the part to enhance.</p> : (
         <>
-          <p className="hint">For a model that shows flat facets: makes its triangles finer and its surface smooth. Sharp edges, the faces of cuts and the colours stay as they were. {s.now.parts.length > 1 ? partNamed(s, part) : 'The model'} has {triangles.toLocaleString('en')} triangles now; it may have {splitterDefaults.enhance.maxTriangles.toLocaleString('en')} at most.</p>
-          <button type="button" className="btn btn-main" disabled={blocked} data-testid="enhance-go" onClick={() => void enhanceModel()}><Sparkles aria-hidden /> Enhance {s.now.parts.length > 1 ? 'this part' : 'the model'}</button>
+          <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked} data-testid="enhance-go" onClick={() => void enhanceModel()}><Sparkles aria-hidden /> Enhance {s.now.parts.length > 1 ? 'this part' : 'the model'}</button><HelpMark what="Enhance">For a model that shows flat facets: makes its triangles finer and its surface smooth. Sharp edges, the faces of cuts and the colours stay as they were. {s.now.parts.length > 1 ? partNamed(s, part) : 'The model'} has {triangles.toLocaleString('en')} triangles now; it may have {splitterDefaults.enhance.maxTriangles.toLocaleString('en')} at most.</HelpMark></div>
         </>
       )}
     </>
@@ -160,8 +159,7 @@ function SmoothSpot() {
     <>
       {!spots ? (
         <>
-          <p className="hint">Takes a bump, a dent or a wrong detail away, and carries on the surface around it.</p>
-          <button type="button" className="btn btn-main" ref={start} disabled={blocked} data-testid="spot-start" onClick={startSpots}><Eraser aria-hidden /> Choose spots</button>
+          <div className="simple-line"><button type="button" className="btn btn-main" ref={start} disabled={blocked} data-testid="spot-start" onClick={startSpots}><Eraser aria-hidden /> Choose spots</button><HelpMark what="Smooth a spot">Takes a bump, a dent or a wrong detail away, and carries on the surface around it.</HelpMark></div>
         </>
       ) : (
         <>
@@ -171,14 +169,14 @@ function SmoothSpot() {
           </div>
           {around ? (
             <>
-              <p className="hint">{drawn ? 'Draw again to choose another place instead, or click the coloured place to start over.' : 'Hold the mouse button and draw a loop around the rough place. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.'}</p>
+              <p className="hint">{drawn ? 'Draw again for another place, or click the coloured one to start over.' : <>Draw a loop around the rough place. <HelpMark name="How do I draw around it?">Hold the mouse button and draw. Only what you can see inside the loop is chosen. Turn the model first so the place faces you.</HelpMark></>}</p>
               <p className="spot-count" role="status" data-testid="spot-count">{drawn ? `A place about ${L.len(2 * Math.sqrt((s.places?.[0]?.areaMm2 ?? 0) / Math.PI), 1)} wide chosen` : around.finding ? 'Finding the place…' : 'Nothing chosen'}</p>
             </>
           ) : (
             <>
-              <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : 'Click the spot on the model. Without a mouse: go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.'}</p>
+              <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : <>Click the spot on the model. <HelpMark name="How does it work without a mouse?">Go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.</HelpMark></>}</p>
               <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
-              <NumberField label="Size, from the middle to the edge" value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
+              <NumberField label="Size" description="From the middle to the edge." value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
             </>
           )}
           <label className="check"><input type="checkbox" checked={keep} disabled={blocked} data-testid="spot-keep" onChange={(e) => setKeep(e.target.checked)} /> Keep what is painted there</label>
@@ -206,15 +204,13 @@ function StandFlat() {
     <>
       {!part ? <p className="hint">Click the part that should stand flat.</p> : !base ? (
         <>
-          <p className="hint">Takes away the feet, makes the bottom flat and fills the space under a dress, so that it stands flat on the plate and needs no supports there.</p>
-          <button type="button" className="btn btn-main" ref={start} disabled={blocked || !!finding} data-testid="base-start" onClick={() => void startBase()}><ArrowDownToLine aria-hidden /> Stand it flat</button>
+          <div className="simple-line"><button type="button" className="btn btn-main" ref={start} disabled={blocked || !!finding} data-testid="base-start" onClick={() => void startBase()}><ArrowDownToLine aria-hidden /> Stand it flat</button><HelpMark what="Stand it flat">Takes away the feet, makes the bottom flat and fills the space under a dress, so that it stands flat on the plate and needs no supports there.</HelpMark></div>
         </>
       ) : (
         <>
-          <p className="hint">Everything below the red plane goes. The space under the dress is filled down to it.</p>
-          <NumberField label="Flat bottom, from the lowest point" value={two(base.at - low)} min={0} max={high} step={0.5} disabled={blocked} testId="base-at" onCommit={(v) => setBase({ at: low + v })} />
-          <NumberField label="Fill under edges up to" value={two(base.upTo - low)} min={two(base.at - low)} max={high} step={1} disabled={blocked} testId="base-up" onCommit={(v) => setBase({ upTo: low + v })} />
-          <p className="hint">Edges higher than this, such as arms or loose hair, are left as they are. A hollow that is closed all around is filled to its top.</p>
+          <p className="hint">Everything below the red plane goes. <HelpMark name="What is filled?">The space under the dress is filled down to the plane. Edges higher than “Fill up to”, such as arms or loose hair, are left as they are. A hollow that is closed all around is filled to its top.</HelpMark></p>
+          <NumberField label="Flat bottom at" description="From the lowest point." value={two(base.at - low)} min={0} max={high} step={0.5} disabled={blocked} testId="base-at" onCommit={(v) => setBase({ at: low + v })} />
+          <NumberField label="Fill up to" description="Fill under edges up to this height." value={two(base.upTo - low)} min={two(base.at - low)} max={high} step={1} disabled={blocked} testId="base-up" onCommit={(v) => setBase({ upTo: low + v })} />
           <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="base-go" onClick={() => void makeBase()}><ArrowDownToLine aria-hidden /> Make the base</button>
           <button type="button" className="btn" disabled={blocked} data-testid="base-stop" onClick={() => setPlane(null)}>Cancel</button>
         </>

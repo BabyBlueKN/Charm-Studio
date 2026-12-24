@@ -1,7 +1,8 @@
+import { HelpMark } from './HelpMark';
 import { AssistantSettings } from '../ai/AssistantSettings';
 /**
  * Settings (W-20b): one window with a search box, sections down the left and one plain sentence
- * under every option. A change applies at once. Every option is read from and written to the state
+ * for every option, behind its question mark (W-69). A change applies at once. Every option is read from and written to the state
  * that already owns it; nothing is kept here. Printing, keys and layouts keep their own windows.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -75,6 +76,8 @@ interface Option {
   /** More words that find this option. */
   words?: string;
   control?: React.ReactNode;
+  /** Its sentence is a fact about now, not an explanation. */
+  says?: boolean;
   /** Below the sentence, over the full width. */
   more?: React.ReactNode;
 }
@@ -226,7 +229,7 @@ function useOptions(say: Say): Option[] {
     { id: 'margin', section: 'snapping', title: 'How far inside', text: 'The distance from the edge that “Stay inside the cookie” keeps.', words: 'margin outline', control: <NumberField label="How far inside" value={snap.insetMm} min={workspaceDefaults.snapInsetRangeMm[0]} max={workspaceDefaults.snapInsetRangeMm[1]} step={0.1} disabled={!snap.inset} testId="set-margin" onCommit={(v) => setSnap({ insetMm: v })} /> },
 
     {
-      id: 'printer', section: 'printer', title: 'Your printer', text: printer ? `${printer.modelName} with a ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm nozzle. The choice is saved with your design.` : 'You have not chosen a printer yet.', words: 'model bambu',
+      id: 'printer', section: 'printer', title: 'Your printer', says: true, text: printer ? `${printer.modelName} with a ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm nozzle. The choice is saved with your design.` : 'You have not chosen a printer yet.', words: 'model bambu',
       control: <button type="button" className="btn" onClick={() => { closeSettings(); openPage('printing'); }} data-testid="set-printer">{printer ? 'Change printer' : 'Choose printer'}</button>,
     },
     ...(model ? [{ id: 'plate', section: 'printer', title: 'Plate size', text: 'The biggest space this printer can print in: width, depth and height. It comes with the printer.', words: 'bed area', control: <span data-testid="set-plate">{Object.values(plateSize(model)).join(' × ')} mm</span> } satisfies Option] : []),
@@ -346,17 +349,19 @@ function SettingsWindow({ section }: { section: SettingsSection }) {
             <section key={s.id} className="set-section" aria-labelledby={`set-section-${s.id}`}>
               <div className="set-head">
                 <h3 id={`set-section-${s.id}`}>{s.label}</h3>
+                {!searching && NOTES[s.id] && <HelpMark what={s.label}>{NOTES[s.id]}</HelpMark>}
                 {!searching && RESETS[s.id] && (s.id !== 'mouse' || changedKeys > 0) && (
                   <button type="button" className="btn" onClick={() => reset(s.id)} onBlur={() => setSure(false)} data-testid="settings-reset">{s.id !== 'mouse' ? 'Reset' : sure ? `Reset ${plural(changedKeys, 'key')}?` : 'Reset keys'}</button>
                 )}
               </div>
-              {!searching && NOTES[s.id] && <p className="set-note">{NOTES[s.id]}</p>}
               <ul className="set-rows">
                 {s.options.map((o) => (
                   <li key={o.id} className="set-row" data-testid={`option-${o.id}`}>
                     <div>
                       <strong id={`set-${o.id}-title`}>{o.title}</strong>
-                      <p id={`set-${o.id}-text`}>{o.text}</p>
+                      {/* What tells how to do something, or what is so now, stays in sight. */}
+                      {(o.control || o.more) && !o.says && <HelpMark what={o.title}>{o.text}</HelpMark>}
+                      <p id={`set-${o.id}-text`} className={(o.control || o.more) && !o.says ? 'sr-only' : undefined}>{o.text}</p>
                     </div>
                     {o.control && <div className="set-control">{o.control}</div>}
                     {o.more && <div className="set-more">{o.more}</div>}

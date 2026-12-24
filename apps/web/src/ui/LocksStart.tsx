@@ -1,4 +1,5 @@
 /** The Locks page of the Handles page: the loose parts of the locks, for a number of stamps or as many as fit. One size only. */
+import { HelpMark } from './HelpMark';
 import { useEffect, useMemo, useState } from 'react';
 import { plateRect } from '@charm-studio/catalog';
 import { lockParts, lockPlateDefaults } from '@charm-studio/defaults';
@@ -32,8 +33,7 @@ export function LocksStart({ makeDesign }: { makeDesign: (add: () => void) => Pr
   return (
     <>
       <header>
-        <h1 id="handles-title">How many stamps need locks?</h1>
-        <p>Each stamp has two locks that hold it in its cutter. They come in one size, so every lock fits every set.</p>
+        <h1><span id="handles-title">How many stamps need locks?</span> <HelpMark what="a lock">Each stamp has two locks that hold it in its cutter. They come in one size, so every lock fits every set.</HelpMark></h1>
       </header>
       <div className="handles-cols">
         <div>
@@ -49,7 +49,7 @@ export function LocksStart({ makeDesign }: { makeDesign: (add: () => void) => Pr
               {lockCounts(count).map((text, i) => <li key={text}><span className={`handle-dot row-${i}`} aria-hidden />{text}</li>)}
             </ul>
           </div></div>
-          <p className="hint" data-testid="locks-untested">These locks have not been printed yet, and their clip is very tight. A simpler lock is being tested, so it is best to wait before you print these.</p>
+          <p className="hint" data-testid="locks-untested">These locks have not been printed yet: best to wait. <HelpMark name="Why wait with the locks?">Their clip is very tight. A simpler lock is being tested.</HelpMark></p>
         </div>
         <div className="handles-side">
           {plan

@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 
@@ -58,6 +59,7 @@ async function start(page: Page) {
 }
 async function open(page: Page, name: string, text: string) {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
 }
@@ -147,6 +149,7 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   await start(page);
   await open(page, 'domed.obj', domed());
   const parts = page.getByTestId('model-part'), line = page.getByTestId('part-connector'), toasts = page.locator('.toasts');
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('model-choose').click();
   await clickOn(page, red);
   await expect(page.getByTestId('choice')).toHaveCount(1);
@@ -200,6 +203,7 @@ test('a dome split off a round body gets a plug; undo, redo, open again, and wit
   // Switched off: "Cut deeper" is back, and the dome comes off as it was cut, without a connector.
   await page.getByTestId('undo').click();
   await expect(parts).toHaveCount(0);
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('model-choose').click();
   await clickOn(page, red);
   await expect(page.getByTestId('choice')).toHaveCount(1);
@@ -223,6 +227,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   // A larger eye than below, in front: 1% of the skin of the ball.
   await open(page, 'eye.obj', objOf(engine.Manifold.sphere(25, 128), 1, ([x, y, z]) => (Math.hypot(x, z) < 5 && y < 0 ? DARK : BLUE)));
   const parts = page.getByTestId('model-part'), line = page.getByTestId('part-connector'), toasts = page.locator('.toasts');
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('model-choose').click();
   await clickOn(page, ([r, g, b]) => r < 70 && g < 70 && b < 70 && Math.abs(r - b) < 25);
   await expect(page.getByTestId('choice')).toHaveCount(1);
@@ -263,6 +268,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   await start(page);
   await open(page, 'eye.obj', eyed());
   const parts = page.getByTestId('model-part'), line = page.getByTestId('part-connector'), toasts = page.locator('.toasts');
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(2);
   await expect(page.getByTestId('clean-on')).toBeChecked();
@@ -287,6 +293,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
 
   await page.getByTestId('model-close').click();
   await open(page, 'patch.obj', patched());
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(2);
   t0 = Date.now();
@@ -343,6 +350,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   const parts = page.getByTestId('model-part'), idle = () => expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 }), groove = page.getByTestId('plan-seam-groove'), rim = page.getByTestId('plan-seam-rim');
   /** The plan with the shell alone taken. */
   const plan = async () => {
+    await side(page, 'cut', 'model-auto');
     await page.getByTestId('auto-plan').click();
     await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 120_000 });
     await idle();
@@ -352,18 +360,21 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   /** Opens the choices of the shell in the plan. */
   const more = async () => {
     const list = page.getByTestId('plan-item');
+    await side(page, 'cut', 'model-auto');
     for (let n = 0; n < (await list.count()) && !(await page.getByTestId('plan-seam').count()); n++) if (await list.nth(n).getByTestId('plan-connector').isEnabled()) await list.nth(n).getByTestId('plan-connector').click();
     await expect(page.getByTestId('plan-kind-pin')).toHaveAttribute('aria-checked', 'true');
     await page.getByTestId('plan-more').click();
   };
   /** The volumes of what is saved: the shell with its pins and the body with the holes. */
   const cut = async () => {
+    await side(page, 'cut', 'model-auto');
     await page.getByTestId('plan-cut').click();
     await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
     await idle();
     await expect(parts).toHaveCount(2);
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
     // The parts alone, as they stand: laid on the plate, a shell is saved with a support of its own (CX-58, `own-support.spec.ts`).
+    await side(page, 'save', 'model-print');
     await page.getByTestId('lay-on').uncheck();
     const files = await saved(page);
     expect(files).toHaveLength(2);
@@ -385,6 +396,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   await plan();
   // One part has the choice, under More options, with what differs, and the groove is the usual one.
   await more();
+  await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('plan-seam')).toHaveCount(1);
   await expect(groove).toBeChecked();
   await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main colour\./);
@@ -392,6 +404,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   await shot(page, 'seam-groove');
   await fits(page);
   // The assistant reads it and sets it; the panel and the picture follow, and back again by hand.
+  await side(page, 'cut', 'model-assistant');
   await page.getByTestId('link-on').click();
   await expect(page.getByTestId('link-state')).toContainText('Connected');
   const shell = (await planned()).find((p) => p.shellSeam)!;

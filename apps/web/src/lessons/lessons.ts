@@ -117,8 +117,8 @@ export const LESSONS: readonly Lesson[] = [
     title: 'Split a model into parts',
     about: 'Cut a 3D model in two and look at the parts.',
     steps: [
-      { text: 'Press “Top and bottom”.', hint: 'This chooses which way to cut. A red line shows where.', target: [id('model-cut-flat'), id('section-model-cut')], done: (w) => w.cutReady || w.parts > 1 },
-      { text: 'Press “Cut here”.', hint: 'You can move the cut first, with the slider above the button.', target: [id('model-cut-go'), id('section-model-cut')], done: (w) => w.parts > 1 },
+      { text: 'Press “Top and bottom”.', hint: 'This chooses which way to cut. A red line shows where.', target: [id('model-cut-flat'), id('section-model-cut'), id('side-cut')], done: (w) => w.cutReady || w.parts > 1 },
+      { text: 'Press “Cut here”.', hint: 'You can move the cut first, with the slider above the button.', target: [id('model-cut-go'), id('section-model-cut'), id('side-cut')], done: (w) => w.parts > 1 },
       { text: 'Drag the slider a bit towards “Apart”.', hint: 'It is under the model.', target: [id('apart')], done: (w) => w.apart >= 0.35 /* a cut leaves it at 0.25 */, rest: true },
     ],
     end: 'The model is in two parts. “Save the parts” at the top gives you a file for each one.',
@@ -129,8 +129,8 @@ export const LESSONS: readonly Lesson[] = [
     about: 'Change where a model is cut by moving the dots of the line.',
     steps: [
       { text: 'Drag a dot up or down.', hint: 'The line shows where the model will be cut. Without a mouse: choose a dot by its number on the right and press Delete.', target: [DOT], done: (w, was) => !!w.dots && w.dots !== was.dots, rest: true },
-      { text: 'Press “Cut along the loop”.', target: [id('dots-use'), id('section-model-cut')], done: (w) => w.parts > 1 || (!w.dots && w.cutReady) },
-      { text: 'Press “Cut here”.', target: [id('model-cut-go'), id('section-model-cut')], done: (w) => w.parts > 1 },
+      { text: 'Press “Cut along the loop”.', target: [id('dots-use'), id('section-model-cut'), id('side-cut')], done: (w) => w.parts > 1 || (!w.dots && w.cutReady) },
+      { text: 'Press “Cut here”.', target: [id('model-cut-go'), id('section-model-cut'), id('side-cut')], done: (w) => w.parts > 1 },
     ],
     end: 'The model is cut along the line you moved. On your own model, “Draw dots” starts a line like this one.',
   },
