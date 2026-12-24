@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { slotFor } from '@charm-studio/catalog';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { box } from '../src/purge';
+import { stripArea } from '../src/pieceShape';
+import { buildFigureProject, meshVolume, pieceForm, purgePiece, type FigurePart, type Mesh } from '../src';
+
+const R = splitterDefaults.purge, S = R.shapes, LAYER = 0.2, SHAPES = ['pot', 'stand'] as const;
+/** Boxes as one part, each in its filament. */
+function part(boxes: readonly [readonly [number, number, number, number, number, number], number][]): Mesh & { filament: number; paint: number[] } {
+  const positions: number[] = [], indices: number[] = [], paint: number[] = [];
+  for (const [at, filament] of boxes) {
+    const b = box(...at), n = positions.length / 3;
+    positions.push(...Array.from(b.positions));
+    indices.push(...Array.from(b.indices, (i) => i + n));
+    paint.push(...Array<number>(12).fill(filament));
+  }
+  return { positions, indices, paint, filament: 1 };
+}
+/** Side by side, all as tall. */
+const tall = (h: number, filaments: number) => part(Array.from({ length: filaments }, (_, f) => [[10 * f, 0, 0, 10 * f + 10, 20, h], f + 1] as const));
+const heights = (m: Mesh): [number, number] => { const z = Array.from(m.positions).filter((_, i) => i % 3 === 2); return [Math.min(...z), Math.max(...z)]; };
+/** Every edge is used once in each direction, and the faces look out. */
+function closed({ indices: t, ...m }: Mesh): boolean {
+  const edges = new Set<string>();
+  for (let q = 0; q < t.length; q += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) { const e = `${t[q + a]} ${t[q + b]}`; if (edges.has(e)) return false; edges.add(e); }
+  return [...edges].every((e) => edges.has(e.split(' ').reverse().join(' '))) && meshVolume({ ...m, indices: t }) > 0;
+}
+
+describe.each(SHAPES)('a purge piece that is a %s', (shape) => {
+  it.each([[20, 2, 45], [60, 2, 45], [120, 3, 45], [150, 5, 45], [40, 2, 12], [45, 4, 25]])('%d mm high, %d filaments, %d mm³: enough of each on every layer, in closed bodies', (h, filaments, volumeMm3) => {
+    const q = purgePiece(tall(h, filaments), LAYER, { ...R, volumeMm3, shape })!;
+    expect(q.shape).toBe(shape);
+    expect(q.topMm).toBeCloseTo(h, 6);
+    for (const e of q.parts) expect(closed(e.mesh)).toBe(true);
+    for (let z = LAYER / 2; z < h; z += LAYER) {
+      const here = q.parts.filter((e) => { const [a, b] = heights(e.mesh); return z > a && z < b; });
+      for (let f = 1; f <= filaments; f++) {
+        const mm3 = here.filter((e) => e.filament === f && e.settings === R.full).reduce((n, e) => { const [a, b] = heights(e.mesh); return n + (meshVolume(e.mesh) / (b - a)) * LAYER; }, 0);
+        expect(mm3).toBeGreaterThanOrEqual(volumeMm3 - 1e-3);
+      }
+    }
+    // Inside the box it says it has, which the plates are laid out with.
+    const p = q.parts.flatMap((e) => Array.from(e.mesh.positions)), xs = p.filter((_, i) => i % 3 === 0), ys = p.filter((_, i) => i % 3 === 1);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(q.x0 - 1e-6);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(q.x1 + 1e-6);
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(q.y0 - 1e-6);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(q.y1 + 1e-6);
+  });
+  it('has its strips without a gap, the one that goes up furthest outside, so that every layer is one area', () => {
+    const { strips } = pieceForm(shape, 4, 225, 60, S)!;
+    expect(strips[0]![1]).toBe(1);
+    strips.slice(1).forEach(([, to], i) => expect(to).toBe(strips[i]![0]));
+    // Filament 2 ends at 20 mm, 3 at 40: above them only the outer strips go on.
+    const q = purgePiece(part([[[0, 0, 0, 10, 20, 60], 1], [[10, 0, 0, 20, 20, 20], 2], [[20, 0, 0, 30, 20, 40], 3], [[30, 0, 0, 40, 20, 60], 4]]), LAYER, { ...R, shape })!, tops = q.parts.filter((e) => heights(e.mesh)[1] > 59);
+    expect(new Set(tops.map((e) => e.filament))).toEqual(new Set([1, 4]));
+  });
+  it('is a block where it would be too low to be of use', () => {
+    const low = purgePiece(tall(S[shape].leastMm - 1, 2), LAYER, { ...R, shape })!, block = purgePiece(tall(S[shape].leastMm - 1, 2), LAYER, R)!;
+    expect(low.shape).toBe('block');
+    expect(low.parts).toEqual(block.parts);
+  });
+  it('is a block where the filaments need more room than it has', () => expect(pieceForm(shape, 8, 45 / 0.08, 60, S)).toBeNull());
+});
+
+it('a pot is open above and closed below, a stand has its slot', () => {
+  const pot = pieceForm('pot', 2, 225, 60, S)!, stand = pieceForm('stand', 2, 225, 60, S)!;
+  expect(2 * Math.min(...pot.band.outer.map((p, i) => Math.hypot(p[0] - pot.band.inner[i]![0], p[1] - pot.band.inner[i]![1]))) * pot.strips.at(-1)![0]).toBeGreaterThanOrEqual(S.pot.openMm - 1e-6);
+  const q = purgePiece(tall(60, 2), LAYER, { ...R, shape: 'pot' })!, floor = q.parts.filter((e) => Math.abs(heights(e.mesh)[1] - S.pot.floorMm) < 1e-6);
+  expect(floor).toHaveLength(1);
+  // The whole body is the outline without the slot.
+  expect(stripArea(stand.band, 0, 1)).toBeLessThan(stand.wide * stand.deep - S.stand.slotDeepMm * S.stand.slotMm[0]);
+});
+
+describe('on the plates', () => {
+  const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
+  const two = (name: string, deep: number, h = 45): FigurePart => ({ ...part([[[0, 0, 0, 15, deep, h], 1], [[15, 0, 0, 30, deep, h], 2]]), name });
+  const make = (parts: FigurePart[], more: object = {}) => { const r = buildFigureProject({ title: 'Shapes', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, inTurn: true, layoutOnly: true, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
+  it('is what was chosen where there is room', () => {
+    for (const shape of SHAPES) { const r = make([two('A', 20), two('B', 20)], { shape }); expect(r.blocks!.map((b) => b.shape)).toEqual([shape, shape]); expect(r.turns).toMatchObject({ pieces: 2, shaped: 2 }); }
+  });
+  it('never takes a further plate, or a part its piece: there the block stays', () => {
+    // Two tall parts, one behind the other: with a pot behind each they no longer fit on one plate.
+    const parts = [two('A', 48), two('B', 48)], blocks = make(parts), pots = make(parts, { shape: 'pot' });
+    expect(blocks.plates).toHaveLength(1);
+    expect(pots.plates).toHaveLength(1);
+    expect(pots.blocks).toHaveLength(2);
+    expect(pots.blocks!.some((b) => b.shape === 'block')).toBe(true);
+  });
+  it('is the same file as before with a plain block', () => {
+    const file = (shape?: 'block') => { const r = make([two('A', 20), two('B', 20)], { layoutOnly: false, ...(shape && { shape }) }), z = unzipSync(r.bytes); return Object.keys(z).filter((n) => /model/.test(n)).map((n) => strFromU8(z[n]!)); };
+    expect(file('block')).toEqual(file());
+    expect(R.firstShape).toBe('block');
+  });
+});
