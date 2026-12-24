@@ -10,7 +10,7 @@
 import { contourDefaults } from '@charm-studio/defaults';
 import { bounds, countHoles, FillRule, offset, ringArea, ringsToRegions, touching, union } from './clip';
 import { narrowGaps } from './analysis';
-import { EdgeIndex, type FairOptions } from './fair';
+import { EdgeIndex, steadied, type FairOptions } from './fair';
 import { direction } from './middle';
 import { strokeArea, type Drawing, type Stroke } from './redraw';
 import { pointInRing } from './stamp';
@@ -24,6 +24,8 @@ export interface Penned {
 
 /** Distance between the points of a line that is moved, and how far a bend runs on to either side (mm). */
 const EVERY = 0.25, BEND = 6;
+/** A line that made room is drawn straight again within this much (mm). */
+const CALM = 0.05, CALMING = 150;
 /** Lines that meet may be near to each other this many times the room they need along the way from there. */
 const JOINT = 1.1;
 /** Lines that part at a narrow angle stay as they are, and close up, until the picture has them that far apart; at most this many times the room they need. */
@@ -201,6 +203,8 @@ export function penned(a: Region[], all: Drawing, fair: FairOptions, least: numb
 
 /** A line may leave its own course by this much (mm) to part from another one sooner, and does so at this angle. */
 const ASIDE = 0.4, PART = Math.PI / 3;
+/** Where a line comes out from behind a shape there is room from this share of its length on, its far end moved by this much (mm) at most. */
+const OPENS = 0.4, SLIDE = 1.2;
 
 /**
  * Two lines that part at a narrow angle would be one long blot up to where there is room between them. They run as
@@ -208,13 +212,27 @@ const ASIDE = 0.4, PART = Math.PI / 3;
  * its own course. The outer edge of the drawing never does that.
  */
 function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i: number) => boolean, gap: number): void {
+  // A line that comes back to where it began is a shape in front of the others: it keeps its course, and what comes out from behind it gives way.
+  const front = strokes.map((s) => !s.closed && s.p.length > 8 && dist(s.p[0]!, s.p.at(-1)!) < s.usual);
   strokes.forEach((s, i) => {
     for (const first of [true, false]) {
       if (s.closed || s.free[first ? 0 : 1]) continue;
       const r = railOf(first ? s.p : [...s.p].reverse(), first ? s.half : [...s.half].reverse(), false), end = r.base[0]!;
       for (const [k, o] of strokes.entries()) {
-        if (k === i || shape[k] !== shape[i] || nearest(o, end).d > r.half[0]!) continue;
+        if (k === i || shape[k] !== shape[i] || nearest(o, end).d > r.half[0]! || front[i] && !front[k]) continue;
+        const behind = front[k] && !front[i];
         const need = r.half[0]! + Math.max(...o.half) + gap + 0.02, long = WEDGE * need;
+        if (behind) {
+          // It stays as straight as it is and turns a little about the place where it comes out: its far end slides along the line it ends on.
+          const e = r.base.at(-1)!, c = nearest(o, e), by = Math.min(need / OPENS - c.d, SLIDE), t: Vec2 = [e[0] + ((e[0] - c.q[0]) / (c.d || 1)) * by, e[1] + ((e[1] - c.q[1]) / (c.d || 1)) * by];
+          if (by <= 0 || c.d < 0.5 * need || r.arc.at(-1)! > 4 * long) break;
+          const on = strokes.filter((x, n) => n !== i && n !== k && shape[n] === shape[i] && nearest(x, e).d < r.half.at(-1)!).map((x) => nearest(x, t)).sort((x, y) => x.d - y.d)[0], to = s.free[first ? 1 : 0] || !on ? t : on.q, all = r.arc.at(-1)! || 1;
+          const p = r.base.map((q, n): Vec2 => { const z = r.arc[n]! / all; return [q[0] + (to[0] - e[0]) * z, q[1] + (to[1] - e[1]) * z]; });
+          s.p = first ? p : [...p].reverse();
+          s.half = first ? [...r.half] : [...r.half].reverse();
+          s.sharp = [];
+          break;
+        }
         // Where there is room on its own course, and where there is when it steps aside.
         const at = r.base.map((q, m) => (r.arc[m]! < long ? nearest(o, q) : null)), wide = at.findIndex((x) => !!x && x.d >= need), m = at.findIndex((x) => !!x && x.d >= need - ASIDE);
         if (wide < 0 || r.arc[wide]! < 1.6 * need || m < 1 || fixed(s, first ? Math.min(s.p.length - 2, 2) : Math.max(1, s.p.length - 3)) && fixed({ ...s, p: r.base, half: r.half }, m)) continue;
@@ -371,10 +389,8 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
 
   const parts = new Map<number, { t: Vec2; rails: number[] }>();
   rails.forEach((r, i) => { if (r.part >= 0) { const p = parts.get(r.part); if (p) p.rails.push(i); else parts.set(r.part, { t: [0, 0], rails: [i] }); } });
-  /** Where everything is now: what was asked for, as smooth bends, and ends that go with what they hold on to. */
-  const place = () => {
-    for (const { t, rails: list } of parts.values()) for (const i of list) rails[i]!.now = rails[i]!.base.map((q) => [q[0] + t[0], q[1] + t[1]]);
-    for (const r of rails) if (r.part < 0 && r.stroke) { const L = bend(r.want[0], r), R = bend(r.want[1], r), by = keepStraight(r.base.map((_, i) => (L[i]! - R[i]!) * (r.free[i]! / LONG) * r.slow[i]!), r); r.now = r.base.map((q, i) => { const n = r.normal[i]!; return [q[0] + n[0] * by[i]!, q[1] + n[1] * by[i]!]; }); }
+  /** Ends go with the line they hold on to. */
+  const settle = () => {
     for (let pass = 0; pass < 2; pass++) for (const r of rails) for (const h of r.hold) {
       if (r.part >= 0) continue;
       const o = rails[h.to]!, u = o.now[h.i]!, v = o.now[(h.i + 1) % o.now.length] ?? u, e = h.first ? 0 : r.now.length - 1, w = direction(o.now, h.i, o.closed, 1);
@@ -386,10 +402,17 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
       r.now = r.now.map((q, i) => { const f = 1 - smooth((h.first ? r.arc[i]! : r.length - r.arc[i]!) / reach); return f ? [q[0] + x * f, q[1] + y * f] : q; });
     }
   };
+  /** Where everything is now: what was asked for, as smooth bends, and ends that go with what they hold on to. */
+  const place = () => {
+    for (const { t, rails: list } of parts.values()) for (const i of list) rails[i]!.now = rails[i]!.base.map((q) => [q[0] + t[0], q[1] + t[1]]);
+    for (const r of rails) if (r.part < 0 && r.stroke) { const L = bend(r.want[0], r), R = bend(r.want[1], r), by = keepStraight(r.base.map((_, i) => (L[i]! - R[i]!) * (r.free[i]! / LONG) * r.slow[i]!), r); r.now = r.base.map((q, i) => { const n = r.normal[i]!; return [q[0] + n[0] * by[i]!, q[1] + n[1] * by[i]!]; }); }
+    settle();
+  };
   // Who is near whom, looked up anew now and then; in between the nearest place is followed along the line.
   const LOOK = 15, SPARE = 0.6, beside: { k: number; j: number; q: number }[][] = rails.map(() => []);
   let miss = 0, least = Infinity, since = 0, loose = true;
-  for (let round = 0; round <= ROUNDS; round++) {
+  /** Room is made step by step; false when there is far too little. `rounds` at most. */
+  const makeRoom = (rounds: number): boolean => { for (let round = 0; round <= rounds; round++) {
     place();
     miss = 0;
     // A straight line that has to lean over closes more of the narrow angle.
@@ -402,7 +425,7 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
         r.now.forEach((p, k) => { for (const [j, [q]] of around(m, p, r.half[k]! + widest + gap + EVERY + SPARE)) if (j !== i && !(r.part >= 0 && r.part === rails[j]!.part) && (r.free[k]! > 0 || rails[j]!.free[q]! > 0)) beside[i]!.push({ k, j, q }); });
       });
     }
-    const last = round === ROUNDS, push = new Map<number, [number, number, number, number]>();
+    const last = round === rounds, push = new Map<number, [number, number, number, number]>();
     rails.forEach((r, i) => {
       if (!r.stroke && r.part < 0) return;
       const best = [new Float64Array(r.now.length), new Float64Array(r.now.length)] as const, pull = new Map<number, Vec2>();
@@ -426,8 +449,28 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     if (miss < 0.98 * least) { least = miss; since = round; }
     if (last || miss < NEAR) break;
     // What was asked for early on and is no longer needed fades away; towards the end nothing does.
-    if (round - since > 60 || round > 0.6 * ROUNDS) { if (!loose && round - since > 60) break; if (loose && least > HOPE) return { regions: null, moved: [], miss: least }; if (loose) { loose = false; since = round; least = miss; } }
+    if (round - since > 60 || round > 0.6 * rounds) { if (!loose && round - since > 60) break; if (loose && least > HOPE) return false; if (loose) { loose = false; since = round; least = miss; } }
     for (const [part, b] of push) { const t = parts.get(part)!.t, back = loose ? HOME : 1; t[0] = t[0] * back + b[0] + b[1]; t[1] = t[1] * back + b[2] + b[3]; }
+  } return true; };
+  if (!makeRoom(ROUNDS)) return { regions: null, moved: [], miss: least };
+
+  // A line that made room bends a little where that began. Drawn straight again, it makes the little room that this took once more, and so the bend is spread out.
+  if (miss <= MISS) {
+    const was = rails.map((r) => ({ r, now: r.now, base: r.base, want: r.want, normal: r.normal })), at0 = [...parts.values()].map((p) => ({ p, t: [...p.t] as Vec2 })), had = miss;
+    for (const r of rails) {
+      if (!r.stroke || r.part >= 0) continue;
+      let now = r.now;
+      if (!r.closed && !r.stroke.sharp.length && r.length >= BEND && now.some((q, k) => dist(q, r.base[k]!) > CALM)) {
+        const calm: Stroke = { ...r.stroke, p: steadied(now, false, CALM, { ...fair, waveMm: contourDefaults.redraw.waveGrains * grain }) };
+        now = now.map((q, k): Vec2 => { const x = k && k < now.length - 1 ? nearest(calm, q) : null; return x && x.d < 2 * CALM ? x.q : q; });
+      }
+      r.base = now;
+      r.normal = now.map((_, k) => { const u = direction(now, k, r.closed, 2); return [-u[1], u[0]]; });
+      r.want = [new Float64Array(now.length), new Float64Array(now.length)];
+    }
+    loose = false; least = Infinity; since = 0;
+    makeRoom(CALMING);
+    if (miss > Math.max(had, MISS)) { for (const { r, now, base, want, normal } of was) Object.assign(r, { now, base, want, normal }); for (const { p, t } of at0) p.t = t; miss = had; }
   }
 
   // Drawn from where everything is now. Points put in only for the way there go again where they lie on a straight line.

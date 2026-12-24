@@ -13,7 +13,7 @@
  */
 import { contourDefaults } from '@charm-studio/defaults';
 import { bounds, countHoles, difference, FillRule, intersection, offset, opening, regionArea, ringArea, ringsToRegions, totalArea, touching, union } from './clip';
-import { EdgeIndex, fairOpen, fairRing, type FairOptions } from './fair';
+import { EdgeIndex, fairOpen, fairRing, steadied, type FairOptions } from './fair';
 import { linesAndAreas } from './lines';
 import { direction, disc, endOf, evenOut, middlesOf, quads, STEP, type Course, type Edges } from './middle';
 import { pointInRing } from './stamp';
@@ -407,6 +407,24 @@ function alike(d: Drawing, body: readonly Region[], grain: number): Set<Region> 
   return other;
 }
 
+/** Straight where the picture is straight, and bent evenly in between; corners and ends stay. */
+function steady(s: Stroke, o: FairOptions): void {
+  const off = contourDefaults.redraw.steadyGrains * o.grainMm;
+  if (lengthOf(s) < o.waveMm / 2 || (s.closed && circleOf(s.p, 0.05 * o.grainMm))) return;
+  // Each new point is as thick as the line was there.
+  const was = s.p, half = s.half, thick = (p: readonly Vec2[]) => (s.even ? p.map(() => half[0]!) : p.map((q) => half[was.reduce((b, v, i) => (dist(v, q) < dist(was[b]!, q) ? i : b), 0)]!));
+  const cuts = s.closed ? s.sharp : [0, ...s.sharp, s.p.length - 1];
+  if (s.closed && !cuts.length) { s.p = steadied(s.p, true, off, o); s.half = thick(s.p); return; }
+  const p: Vec2[] = [], sharp: number[] = [];
+  for (let k = 0; k + (s.closed ? 0 : 1) < cuts.length; k++) {
+    const from = cuts[k]!, to = cuts[(k + 1) % cuts.length]!, part = to > from ? s.p.slice(from, to + 1) : [...s.p.slice(from), ...s.p.slice(0, to + 1)];
+    if (s.closed || k > 0) sharp.push(p.length);
+    p.push(...steadied(part, false, off, o).slice(0, -1));
+  }
+  if (!s.closed) p.push(s.p.at(-1)!);
+  s.p = p; s.sharp = sharp; s.half = thick(p);
+}
+
 /** The lines and the filled areas of a picture; null when it has no lines, or only thick ones. */
 export function drawingOf(a: Region[], o: FairOptions): Drawing | null {
   const found = linesAndAreas(a);
@@ -426,6 +444,7 @@ export function drawingOf(a: Region[], o: FairOptions): Drawing | null {
   const d: Drawing = { strokes: [...lines, ...points], areas: found.areas };
   const other = alike(d, a, o.grainMm);
   evenKinds(d.strokes, o.grainMm);
+  for (const s of d.strokes) if (!points.includes(s)) steady(s, q);
   // What the lines leave out of a shape comes back when it is more than a fillet between two lines.
   const r = contourDefaults.redraw, off = r.offGrains * o.grainMm, ink = drawnFrom(d), own = a.filter((g) => !other.has(g));
   const gone = opening(difference(own, offset(ink, off, 0.01)), 0.3 * o.grainMm, 0.01).filter((x) => regionArea(x) > r.missedGrains * o.grainMm ** 2);

@@ -9,6 +9,7 @@
 - They are then made thick enough to print with one pen all along, not step by step until a neighbour is in the way. Where two lines come too near, they make room: a button grows round its cross, small parts move first and as a whole, long lines bend evenly, the outer edge stays. Lines that part at a narrow angle run as one line and then fork, without a long blot.
 - A faint line that came through in bits is joined where the picture has it all the way; nothing is added where it has none. Short faint lines side by side come through all or none.
 - Pictures with thicker lines, photos, SVG files and saved designs do not change. A drawing too crowded for the least thickness is widened as before.
+- A shape in front, like the strap of a jumpsuit, keeps its straight edge. What comes out from behind it stays straight too and makes the room. Straight parts of a drawing come out straight: the bending is gathered in the corners.
 
 ## Test results
 
@@ -42,3 +43,4 @@ Thickness along the lines in mm, middle (5 % to 95 %), jumpsuit; corners and cro
 - The timing test `artwork.perf.spec.ts` (only with PERF=1) compares with older exact volumes and fails there, for the goat too, whose outlines this change leaves alone.
 - Not solved: a drawing whose lines nearly run into each other falls back to the old widening; made thicker by more than about 0.1 mm on each side with the "Line thickness" slider, lines with little room beside them still grow unevenly.
 - Computed outlines only. Nothing was printed.
+- Strap of the jumpsuit: its edge leaves a straight line by at most 0.06 mm (drawing 58.9 mm) and 0.07 mm (75 mm); before 0.84 and 0.81 mm. Redrawn lines may now lie up to 1.1 pixels from the traced ones (two limits in `redraw.test.ts`, before 1 pixel). Computed, not printed.

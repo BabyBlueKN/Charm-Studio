@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { checkWidened, countHoles, defaultContourOptions, traceRaster, narrowGaps, opening, regionArea, totalArea, usualFair, widen, type Artwork, type Raster } from '../src/index';
 import { EdgeIndex } from '../src/fair';
 import { penned } from '../src/pen';
+import { pointInRing } from '../src/stamp';
 import type { Region, Vec2 } from '../src/types';
 import { drawn, least, toLine, toRing } from './drawnLines';
 import { decodePng } from './png';
@@ -21,6 +22,9 @@ const middle = (g: Region): Vec2 => { const x = g.outer.map((p) => p[0]), y = g.
 const fits = (r: Region[]) => { const { analysis } = checkWidened(r, { minFeatureWidthMm: d.minFeatureWidthMm, minGapMm: d.minGapMm, fair: usualFair() }); expect([analysis.thin.length, analysis.narrowGaps.length]).toEqual([0, 0]); };
 /** Least and most thickness of a line round a middle. */
 const round = (g: Region) => { const c = middle(g), r = (ring: Vec2[]) => ring.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1])), o = r(g.outer), i = r(g.holes[0]!); return [Math.min(...o) - Math.max(...i), Math.max(...o) - Math.min(...i)] as const; };
+const ringSize = (h: readonly Vec2[]) => regionArea({ outer: [...h], holes: [] });
+/** Points at most 0.1 mm apart along a ring. */
+const edgePoints = (h: readonly Vec2[]) => h.flatMap((a, i) => { const b = h[(i + 1) % h.length]!, n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1); return Array.from({ length: n }, (_, k): Vec2 => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); });
 const smallRings = (rs: Region[]) => rs.filter((g) => g.holes.length === 1 && regionArea(g) < 12);
 
 describe('thin lines drawn with one pen', () => {
@@ -73,6 +77,12 @@ describe('thin lines drawn with one pen', () => {
       const pen = mm < 60 ? d.minFeatureWidthMm : PEN, a = art(png('jumpsuit-decoded'), mm), r = wide(a);
       expect([r.length, countHoles(r)]).toEqual([a.detail.length, countHoles(a.detail)]);
       fits(r);
+      // The strap in front keeps its straight edge beside the one that comes out from behind it (places measured in the picture).
+      const at = (x: number, y: number): Vec2 => [((x - 616.6) / 11.1) * (mm / 75), ((605.4 - y) / 11.1) * (mm / 75)], [p, q] = [at(506, 199), at(533.7, 319)], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const strap = r.flatMap((g) => g.holes).filter((h) => pointInRing(at(488, 268), h)).sort((g, h) => ringSize(g) - ringSize(h))[0]!;
+      const off = edgePoints(strap).map((v) => ({ t: ((v[0] - p[0]) * (q[0] - p[0]) + (v[1] - p[1]) * (q[1] - p[1])) / l, d: ((v[0] - p[0]) * (q[1] - p[1]) - (v[1] - p[1]) * (q[0] - p[0])) / l })).filter((x) => x.t > 0.15 * l && x.t < 0.95 * l && Math.abs(x.d) < 1.5).sort((x, y) => x.t - y.t);
+      const u = off[0]!, v = off.at(-1)!, bow = Math.max(...off.map((x) => Math.abs(x.d - u.d - ((v.d - u.d) * (x.t - u.t)) / (v.t - u.t))));
+      expect(bow).toBeLessThan(0.15);
       const rings = smallRings(r).map(round);
       expect(rings.length).toBe(11);
       for (const [from, to] of rings) { expect(from).toBeGreaterThan(pen - 0.03); expect(to).toBeLessThan(pen + 0.03); }
