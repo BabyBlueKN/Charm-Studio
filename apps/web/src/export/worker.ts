@@ -64,11 +64,11 @@ const api = {
     return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
   },
   /** How the parts of a figure lie on their plates, ready to draw in their filaments: from the code that writes the file, without writing it. */
-  async figureLook(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureLook> {
+  async figureLook(job: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { parts: readonly (FigureInput['parts'][number] & { hidden?: Uint8Array })[] }): Promise<FigureLook> {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     const r = buildFigureProject({ ...job, layoutOnly: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     if (!r.ok) return { ok: false, issues: r.issues };
-    const parts = job.parts.map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, job.filaments.map((f) => f.hex)) }));
+    const parts = job.parts.map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, job.filaments.map((f) => f.hex)), ...(p.hidden && { hidden: p.hidden }) }));
     return Comlink.transfer({ ok: true, issues: r.issues, plates: r.plates, parts }, parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   async build({ order, ...job }: ExportJob): Promise<BuildResult> {

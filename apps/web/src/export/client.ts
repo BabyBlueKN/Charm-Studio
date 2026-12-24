@@ -28,7 +28,7 @@ export function figureInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets
 }
 
 /** As `figureInWorker`, but only to look at the plates. */
-export function figureLookInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureLook> {
+export function figureLookInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'> & { parts: readonly { hidden?: Uint8Array }[] }): Promise<FigureLook> {
   return exportWorker().figureLook(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
 

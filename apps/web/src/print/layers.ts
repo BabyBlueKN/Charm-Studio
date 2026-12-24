@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { PrintSide } from '@charm-studio/document';
 import type { Made } from '../printing/madeFiles';
 import { slicerThere, sliceProject, type SliceProblem, type SliceState, type SliceTools } from '../printing/sliceClient';
+import type { LookPart } from '../printing/lookFor';
 import type { ShownPlate, Thrown } from '../printing/shownLayers';
 
 /** What the layers would be of, now. */
@@ -17,7 +18,7 @@ export interface LayersSource {
   /** The file, as it is saved. Null, and said why, when it cannot be made. */
   make: () => Promise<Made | null>;
   /** The plates on the page, and where each is in the files. */
-  plates: readonly { key: string; plate: number; side?: PrintSide | undefined }[];
+  plates: readonly { key: string; plate: number; side?: PrintSide | undefined; /** What stands on it. */ look?: () => LookPart[] }[];
 }
 export interface LayersRun { subject: string; of: readonly unknown[]; /** What it is busy with. */ says: string; /** Plates that are done, of all; 0 of 0 while that is not known. */ ready: number; all: number; since: number; stop: AbortController }
 export interface LayersKept { subject: string; of: readonly unknown[]; made: Made; plates: ReadonlyMap<string, ShownPlate> }
@@ -85,7 +86,7 @@ export async function showLayers(source: LayersSource, tools: SliceTools = {}): 
       const last = await sliceProject(f.bytes as Uint8Array<ArrayBuffer>, (s) => {
         const all = Math.max(full, 'of' in s ? before + s.of : 0);
         tell({ says: progressWords('ready' in s ? { ...s, ready: before + s.ready } : s, all), all: 'of' in s && s.of ? all : 0, ready: 'ready' in s ? before + s.ready : 0 });
-      }, run.stop.signal, { ...tools, ...(f.pieces && { pieces: f.pieces }) });
+      }, run.stop.signal, { ...tools, parts: (n) => here.find((q) => q.plate === n)?.look?.() ?? [], ...(f.pieces && { pieces: f.pieces }) });
       if (last.state !== 'done') return end(last.state === 'not-there' ? { there: false } : last.state === 'failed' ? { problem: PROBLEM_WORDS[last.why] } : {});
       for (const { plate, sliced } of last.plates) { const p = here.find((q) => q.plate === plate); if (p) plates.set(p.key, sliced); }
       before += last.plates.length;
