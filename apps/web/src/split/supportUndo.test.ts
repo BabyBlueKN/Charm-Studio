@@ -23,6 +23,7 @@ beforeEach(() => {
     steady: (key: string) => new Promise((r) => { stands[key] = () => r({ what: 'nothing', now: { verdict: 'stands', why: null, atMm: null }, props: 0, seen: 0, grams: 0, brimMm: 0 }); }),
     tilt: dome('tilt'),
     brace: dome('brace'),
+    twins: async () => [],
     noHolding: async () => undefined,
     links: async () => [],
     painted: async () => [],
