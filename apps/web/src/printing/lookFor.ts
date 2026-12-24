@@ -128,26 +128,29 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
   const nearPlate = set.supportGapMm + (1 + S.slackLayers) * set.layerMm;
   const line = set.lineMm, reach = S.reachLines * line, cell = Math.max(line / 2, Math.sqrt(((all.x1 - all.x0 + 4) * (all.y1 - all.y0 + 4)) / MOST_CELLS)), pad = Math.ceil(reach / cell) + 1;
   const ox = all.x0 - pad * cell, oy = all.y0 - pad * cell, wide = Math.ceil((all.x1 - all.x0) / cell) + 2 * pad + 1, deep = Math.ceil((all.y1 - all.y0) / cell) + 2 * pad + 1;
-  const top = new Float32Array(wide * deep).fill(-1e6), soft = new Float32Array(wide * deep).fill(-1e6), beside = new Int32Array(wide * deep).fill(-1);
+  const top = new Float32Array(wide * deep).fill(-1e6), soft = new Float32Array(wide * deep).fill(-1e6), under = new Float32Array(wide * deep).fill(-1e6), beside = new Int32Array(wide * deep).fill(-1);
   /** The squares within reach of one. */
   const ring: number[] = [];
   for (let b = -pad; b <= pad; b++) for (let a = -pad; a <= pad; a++) if (Math.hypot(a, b) * cell <= reach) ring.push(b * wide + a);
+  /** Those right under it: there a part leaves no room for support. */
+  const directly = ring.filter((_, i) => { const a = ((ring[i]! + pad * wide + pad) % wide) - pad, b = (ring[i]! - a) / wide; return Math.hypot(a, b) * cell <= 0.6 * line; });
   const cellAt = (x: number, y: number): number => Math.round((y - oy) / cell) * wide + Math.round((x - ox) / cell);
 
   /* ---------------------------------------------------------- layer by layer */
   const air: Spot[] = [], sags: Spot[] = [], marks: Spot[] = [], short = S.fillingGaps * Math.min(S.bridgeMaxMm / S.fillingGaps, (2 * line) / Math.max(0.01, set.filled));
-  let sx = new Float32Array(1 << 12), sy = new Float32Array(1 << 12), held = new Uint8Array(1 << 12), sample = new Int32Array(1 << 12), n = 0;
-  const add = (x: number, y: number, h: number, i: number): void => {
+  let sx = new Float32Array(1 << 12), sy = new Float32Array(1 << 12), held = new Uint8Array(1 << 12), lain = new Uint8Array(1 << 12), sample = new Int32Array(1 << 12), n = 0;
+  const add = (x: number, y: number, h: number, s: number, i: number): void => {
     if (n === sx.length) {
       const more = <T extends Float32Array | Uint8Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(2 * a.length); b.set(a); return b; };
-      [sx, sy, held, sample] = [more(sx), more(sy), more(held), more(sample)];
+      [sx, sy, held, lain, sample] = [more(sx), more(sy), more(held), more(lain), more(sample)];
     }
     sx[n] = x;
     sy[n] = y;
     held[n] = h;
+    lain[n] = s;
     sample[n++] = i;
   };
-  const stamp = (map: Float32Array | Int32Array, x: number, y: number, v: number): void => { const c = cellAt(x, y); for (let q = 0; q < ring.length; q++) map[c + ring[q]!] = v; };
+  const stamp = (map: Float32Array | Int32Array, x: number, y: number, v: number, squares = ring): void => { const c = cellAt(x, y); for (let q = 0; q < squares.length; q++) map[c + squares[q]!] = v; };
   /** Goes along a line in steps of a square. The end belongs to the next one. */
   const along = (i: number, each: (x: number, y: number) => void, end = false): void => {
     const x0 = xy[4 * i]!, y0 = xy[4 * i + 1]!, dx = xy[4 * i + 2]! - x0, dy = xy[4 * i + 3]! - y0, m = Math.max(1, Math.ceil(Math.hypot(dx, dy) / cell));
@@ -176,16 +179,18 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
       if (!joined) { close(first); first = n; }
       const slack = S.slackLayers * set.layerMm, goes = i + 1 < l.to && kind[i + 1] !== FILLING && part[i + 1] === part[i] && Math.abs(xy[4 * i + 2]! - xy[4 * i + 4]!) + Math.abs(xy[4 * i + 3]! - xy[4 * i + 5]!) < 0.02;
       along(i, (x, y) => {
-        const c = cellAt(x, y), solid = z0 <= nearPlate || top[c]! >= z0 - slack, onSupport = !solid && soft[c]! >= z0 - set.supportGapMm - slack - set.layerMm * 0.5;
-        add(x, y, solid ? 1 : onSupport ? 2 : 0, i);
+        const c = cellAt(x, y), solid = z0 <= nearPlate || top[c]! >= z0 - slack, near = z0 > nearPlate && soft[c]! >= z0 - set.supportGapMm - slack - set.layerMm * 0.5, onSupport = !solid && near;
+        // Support that Charm Studio makes itself is a part to the slicer. It ends as far below: what lies there sinks onto it and no further.
+        const onOurs = !solid && !onSupport && top[c]! >= z0 - set.supportGapMm - slack;
+        add(x, y, solid || onOurs ? 1 : onSupport ? 2 : 0, near && under[c]! < z0 - slack ? 1 : 0, i);
       }, !goes);
     }
     close(first);
 
     // Support under it: what it lies on.
-    for (let i = 0; i < n; i++) if (held[i] === 2) {
+    for (let i = 0; i < n; i++) if (lain[i]) {
       const from = i;
-      while (i + 1 < n && held[i + 1] === 2 && part[sample[i + 1]!] === part[sample[from]!] && sample[i + 1]! - sample[i]! <= 1) i++;
+      while (i + 1 < n && lain[i + 1] && part[sample[i + 1]!] === part[sample[from]!] && sample[i + 1]! - sample[i]! <= 1) i++;
       const b = none();
       for (let j = from; j <= i; j++) grow(b, sx[j]!, sy[j]!);
       marks.push({ part: part[sample[from]!]!, layer: k, last: k, box: b, z: l.z, much: (i - from + 1) * cell * (width[sample[from]!]! / 1000 || line) });
@@ -230,7 +235,9 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
     }
     for (let i = l.from; i < l.to; i++) {
       const what = kind[i]!;
-      if (!BESIDE.has(what)) along(i, (x, y) => stamp(what === SUPPORT || what === SUPPORT_TOP ? soft : top, x, y, l.z), true);
+      if (BESIDE.has(what)) continue;
+      if (what === SUPPORT || what === SUPPORT_TOP) along(i, (x, y) => stamp(soft, x, y, l.z), true);
+      else along(i, (x, y) => { stamp(top, x, y, l.z); stamp(under, x, y, l.z, directly); }, true);
     }
   });
 
@@ -324,7 +331,8 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
   const out: Fault[] = [], n = p.parts.length, foot = new Float64Array(n), brim = new Float64Array(n), widest = new Float64Array(n), high = new Float64Array(n), last = new Int32Array(n), propped = new Float64Array(n).fill(Infinity), low = boxes.map(none), feet = new Int32Array(n).fill(-1);
   const inside = (b: Box, x: number, y: number): boolean => x >= b.x0 - 3 && x <= b.x1 + 3 && y >= b.y0 - 3 && y <= b.y1 + 3, mine = Array.from({ length: n }, (_, k) => k).filter((k) => boxes[k]!.x1 >= boxes[k]!.x0);
   // How low the support begins to carry it.
-  for (const m of marks) if (m.much >= 1) propped[m.part] = Math.min(propped[m.part]!, m.z);
+  const lies = new Float64Array(n);
+  for (const m of marks) if ((lies[m.part]! += m.much) >= S.carriedMm2) propped[m.part] = Math.min(propped[m.part]!, m.z);
   const area = new Float64Array(n);
   p.layers.forEach((l, k) => {
     area.fill(0);

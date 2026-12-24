@@ -26,6 +26,11 @@ describe('what starts in the air', () => {
     expect(look({ layers: 50, at: at(0.2) })).toEqual([]);
     expect(kinds(look({ layers: 50, at: at(1.4) }))).toEqual(['air']);
   });
+  it('nor where support of our own is, which is a part to the slicer', () => {
+    const own = (gap: number): Made => ({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 5 ? [rect(80, 50, 90, 60, { id: 11 })] : z <= 5 - gap + 1e-6 ? [rect(79, 49, 91, 61, { id: 11 })] : [])] });
+    expect(look(own(0.2))).toEqual([]);
+    expect(kinds(look(own(0.8)))).toEqual(['air']);
+  });
   it('a loose thread and something that begins just over the plate are not worth a word', () => {
     expect(look({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 5 && z < 5.3 ? [rect(80, 50, 82, 51, { open: true })] : [])] })).toEqual([]);
     expect(look({ layers: 50, at: (z) => [rect(50, 50, 70, 70), ...(z > 0.3 ? [rect(80, 50, 90, 60)] : [])] })).toEqual([]);

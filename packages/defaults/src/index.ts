@@ -1449,8 +1449,9 @@ export const lookDefaults = {
   bareShare: 0.1,
   bareMm2: 25,
   bareHighMm: 6,
-  /** Support that begins to carry a part this low holds it, however small its foot: there is little to push against below it, mm. */
+  /** Support that begins to carry a part this low holds it, however small its foot: there is little to push against below it, mm. It carries once so much of the part lies on it, mm2. */
   carriedMm: 3,
+  carriedMm2: 4,
   /** Thrown away: more than this share of all, or this much and a third, g. */
   wasteShare: 0.5,
   wasteGrams: 50,
