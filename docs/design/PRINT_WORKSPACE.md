@@ -79,7 +79,7 @@ The page asks the program on the owner's computer (`tools/host.mjs`) to start an
 - **Settings:** only those that our own export can write (the profiles in the catalogue, `printSettings.ts`, and the names the writer adds). See the next table for those that lead out of the project.
 - **The program:** at its usual place, or a full path to `bambu-studio.exe` in the host's settings. No shell. Fixed words: `--datadir <own> --outputdir <own> --slice 0 <own>\in.3mf`. A new folder below the temporary one for each job, one for each port of the host. It gets none of the host's settings, and its search path holds Windows only.
 - **Limits:** one job and one waiting; 10 minutes; 600 MB for a plate, 3 GB in all; 4 GB of memory, looked at four times a second; then the program and all it started are stopped. The folder goes after a stop or a failure, when the page has fetched the result, when the next one starts, or after 10 minutes. What a crash left, the program too, goes at the next start; only a program that was started on that very folder is stopped, never the owner's window.
-- **Answers** are fixed words and numbers. G-code comes as `application/octet-stream` to be saved, with `nosniff`, rules that allow nothing, and `no-store`. The page reads it as numbers; texts from it (colours, names) are checked and shown as text.
+- **Answers** are fixed words and numbers. What Bambu Studio warned of (`result.json` in the job's own folder, at most 8 MB) is told as one of five words of ours, `floating`, `leans-out`, `empty-layer`, `unsupported` or `other`; its own text, which names parts, stays on the computer. G-code comes as `application/octet-stream` to be saved, with `nosniff`, rules that allow nothing, and `no-store`. The page reads it as numbers; texts from it (colours, names) are checked and shown as text.
 
 **Settings that make Bambu Studio start, load or send something.** Looked up among the names in version 02.09.02.65. One that is empty is left out; with anything in it, the project is refused.
 
@@ -110,7 +110,7 @@ About a day each, each useful alone.
 | **1** | The tab: "Print" in the other three sends parts there; printer, quality, colours, order, support and Save in one place, with today's code. The old windows get a link to it. **Built 2026-12-23** (`apps/web/src/print`, test `e2e/print-tab.spec.ts`): the tab shows the work of the tab one comes from. Not in it: purge pieces on the plate (slice 7), models without colours, the phone | `claude/shell-45-app` merged |
 | **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, reviewed, off by default** | nothing |
 | **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes. **Built 2026-12-23** (`apps/web/src/print/layers.ts` and `LayersPanel.tsx`, drawn by `packages/render/src/layersView.ts`; tests `e2e/print-layers.spec.ts`). The host still has to switch slicing on | 1, 2 |
-| **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me | 3 |
+| **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me. **Built 2026-12-23**: see "Look at these" below; tests `printing/lookFor.test.ts`, `print/looks.test.ts`, `e2e/print-look.spec.ts` | 3 |
 | **5** | Fast, Balanced, Fine for split figures too, and More with walls and filling | 1 |
 | **6** | Best looking, Simple, Strong for all parts at once, with what each costs | 1 |
 | **7** | The cost of each order before choosing, purge piece on the plate | 1, 3 |
@@ -118,6 +118,47 @@ About a day each, each useful alone.
 | **9** | A purge piece of use | a printed block |
 
 **Done means:** a new user gets from parts to layers without help; at most about seven choices in view; the old ways give the same file as before, byte for byte; by keyboard, both themes, 1024 × 768; layers there within 15 s for a cookie set.
+
+## Look at these (slice 4, 2026-12-23)
+
+One list under the figures of a plate, one line for each fault, the worst first; six in sight, the rest behind "Show 3 more". What it means and that it is an estimate is behind "?". `printing/lookFor.ts` finds, in the worker that reads the plate; `print/looks.ts` has the words; `print/lookFixes.ts` the buttons. Every size and its reason: `lookDefaults`.
+
+| Line | When | Button, when the app can |
+|---|---|---|
+| Starts in the air | A stretch of line with nothing below it within 1.2 line widths, that no bridge between two held ends and no line beside it holds (up to five lines out). At least 18 line widths of it in one place | Add support, where it is off |
+| Long bridge may sag | Held at both ends, over 25 mm | Add support, where it is off |
+| May be knocked over, may wobble | The check of the 3D Splitter (`mesh/src/stand.ts`), with the brim that is in the file. Not where support begins to carry the part below 3 mm, or below the place where it would tip | Add a brim (a design), where that is enough by the same check; what the 3D Splitter worked out (a figure) |
+| Hardly touches the plate | Under 25 mm² and a tenth of the widest layer, over 6 mm high | Add a brim (a design) |
+| Tip may stay soft | Layers that take under 0.4 of the time the filament's profile wants, over 3 mm of height | none |
+| Support marks what shows | Support ends under skin that shows, at least 30 mm² on a part. Split figures only: `source` -1 is a hidden cut face, all else shows | Our own support, where it was worked out to mark less |
+| 310 of 428 g is thrown away | More than half, or 50 g and a third | Fewer filaments (as before); one on each plate, where that saves 10 g |
+| Too thin to print somewhere, and what else Bambu Studio warns of | In its own words only when the layers do not show the same | none: it does not say where |
+
+- **Show me** goes to the layer, brings the view to the place and puts a ring round it; pressed again, to the next place. A hand on the view or the slider takes over.
+- **Once each:** "floating" of Bambu Studio is not said when the layers show what starts in the air. The status bar does not say "No problems found" on this page: that check knows the shapes only.
+- **Changed since:** the buttons go away until it is sliced again.
+
+**Measured** on G-code that Bambu Studio 02.09.02.65 really wrote (`tools/bambu/look-check.ts`, `layers-page-check.ts --look`). The shapes were also used to choose the sizes, so they show that the checks do what is meant, not how often they are right on something new. What a print would really do is not known: "true" means that the lines are as the text says.
+
+| What was sliced | True | False | Missed |
+|---|---|---|---|
+| Cookie sets: goat, bunny, a name ("Mia") | nothing to find, nothing said | 0 | 0 |
+| A ball on a stick, with and without support | may be knocked over (2) | 0 | 0 |
+| A table with one thin leg, no support | the top starts in the air, may wobble (2) | 0 | 0 |
+| The same with support; a table with four legs; a bridge of 12 mm; a cone at 40°; a round hole; a dome; a cube; a small wedge | nothing said | 0 | 0 |
+| A bridge of 45 mm, a drop in an arch, a shelf of 12 mm, no support | sags (1), in the air (2) | 0 | 0 |
+| The same three with support | nothing said | 0 | 0 |
+| A needle | its tip stays soft (2) | 0 | 0 |
+| A ball on the plate, no support | may wobble (1) | 0 | 0 |
+| Two real split figures, all together, 6 plates | much thrown away (2), support on the body where it shows (1) | 0 | not known |
+| 30 plates of real figures, support on | nothing said | 0 | 7 where Bambu Studio says "unsupported overhangs" without a place: its word is shown |
+| 26 of the same without support, 23 with "floating regions" by Bambu Studio | 15 in the air, with the place | not looked at one by one | 8, where its word is shown without a place |
+
+Found on the way and put right: our own support, which is a part to the slicer, ends one layer below what it carries, and that looked like air; and a part on a point that support carries from 1 mm up was called shaky.
+
+**Time:** on top of reading 0.1 to 0.4 s for a cookie set (up to 144,000 lines) and 1.8 to 2.8 s for the largest plate of a figure (1,000,000 to 1,430,000 lines; up to 4.2 s while other work ran), all in the worker.
+
+**Not covered:** support that stands on the skin of a part (only what lies on support is looked at); how hard the slicer's support holds; parts of a design whose skin is not known; the name of a part where its outline does not match the page's; curling, warping and stringing.
 
 ## Proof of the layers (2026-12-23)
 
