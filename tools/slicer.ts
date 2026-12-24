@@ -8,7 +8,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, mkdir, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, sep, win32 } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -40,7 +40,27 @@ export type Limits = typeof LIMITS;
 export type State = 'waiting' | 'slicing' | 'done' | 'stopped' | 'failed';
 /** Why a job failed. */
 export type Why = ProjectWord | 'too-long' | 'not-sliced' | 'failed';
-export interface Progress { state: State; why?: Why; /** Plates in the project, and those that are ready: their numbers and bytes. */ of: number; plates: { plate: number; bytes: number }[] }
+export interface Progress { state: State; why?: Why; /** Plates in the project, and those that are ready: their numbers and bytes. */ of: number; plates: { plate: number; bytes: number; /** What the program warned of. */ words?: Warned[] }[] }
+/**
+ * What Bambu Studio warned of while slicing, as a word of ours: its own text names parts and never leaves this computer. It writes that text into
+ * `result.json`. The first four were found in some 900 results of version 02.09; anything else is `other`.
+ */
+export type Warned = 'floating' | 'leans-out' | 'empty-layer' | 'unsupported' | 'other';
+const WARNED: readonly [RegExp, Warned][] = [[/ has floating regions/, 'floating'], [/ has floating cantilever/, 'leans-out'], [/empty layer between/, 'empty-layer'], [/^Unsupported overhangs/m, 'unsupported']];
+export function warnedOf(result: string): Map<number, Warned[]> {
+  const out = new Map<number, Warned[]>();
+  let read: unknown;
+  try { read = JSON.parse(result); } catch { return out; }
+  const plates = (read as { sliced_plates?: unknown } | null)?.sliced_plates;
+  for (const p of Array.isArray(plates) ? plates as ({ id?: unknown; warning_message?: unknown } | null)[] : []) {
+    if (!Number.isInteger(p?.id) || typeof p?.warning_message !== 'string' || !p.warning_message.trim()) continue;
+    const text = p.warning_message.slice(0, 100_000), words = WARNED.flatMap(([like, word]) => (like.test(text) ? [word] : []));
+    out.set(p.id as number, words.length ? words : ['other']);
+  }
+  return out;
+}
+/** Larger than any it writes. */
+const MOST_RESULT = 8 * MB;
 
 interface Job { id: string; state: State; why?: Why; of: number; plates: Progress['plates']; stop: AbortController; ended: boolean }
 class Ended extends Error { constructor(readonly why: Why) { super(why); } }
@@ -277,7 +297,8 @@ export class Slicer {
     const { plates, largest } = await this.written(folder);
     if (code !== 0 || !plates.length) throw new Ended('not-sliced');
     if (largest > limits.plate) throw new Ended('too-big');
-    job.plates = plates;
+    const said = join(out, 'result.json'), info = await lstat(said).catch(() => null), warned = info?.isFile() && info.size <= MOST_RESULT ? warnedOf(await readFile(said, 'utf8').catch(() => '')) : new Map<number, Warned[]>();
+    job.plates = plates.map((p) => ({ ...p, ...(warned.has(p.plate) && { words: warned.get(p.plate)! }) }));
   }
 
   /** What the program has written: plain files only, by the names it gives to plates. */

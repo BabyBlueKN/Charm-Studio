@@ -5,7 +5,7 @@ import type { PartShape } from '@charm-studio/render';
 export interface ShownPart { shape: PartShape; /** The colour of the part's own filament. */ tint: string; /** Its filaments, counted from 1. */ filaments: number[] }
 export type FigureLook =
   | { ok: false; issues: ExportIssue[] }
-  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string })[] };
+  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[] };
 
 /** `hexes`: the colour of each filament. Every triangle has corners of its own, for hard edges and one colour. */
 export function shownPart({ positions: p, indices: x, paint, filament }: Pick<OrderPart, 'positions' | 'indices' | 'paint' | 'filament'>, hexes: readonly string[]): ShownPart {
