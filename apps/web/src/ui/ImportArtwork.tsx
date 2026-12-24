@@ -12,6 +12,7 @@ import type { AreaEdit, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
+import { startLines } from '../state/pictureLines';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
 import { dialogFocus } from './dialogFocus';
@@ -465,6 +466,7 @@ function ImportArtworkBody() {
         commands.replaceStampArtwork(docStore, target.id, { detail: regions, silhouette: result.artwork.silhouette, source });
         close();
         A.setSelection([target.id]);
+        void startLines(target.id);
         await A.fitWhenReady();
         return;
       }
@@ -473,6 +475,7 @@ function ImportArtworkBody() {
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
         A.setSelection([ids.stampId]);
+        void startLines(ids.stampId);
         await A.fitWhenReady();
         return;
       }
