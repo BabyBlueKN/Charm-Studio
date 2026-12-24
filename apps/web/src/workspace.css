@@ -339,7 +339,14 @@
 .art-tool:disabled { opacity: 0.5; cursor: default; }
 .art-tool.on, .art-tool.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .art-tip { position: absolute; left: 50%; bottom: calc(12px + var(--ruler-bottom, 0px)); transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; width: max-content; max-width: calc(100% - 16px); padding: 6px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12.5px; text-align: center; }
-.art-sizes { display: flex; gap: 4px; }
+/* The tools that have a size have it under the bar, beside the tools on the left. In a narrow view the word goes: the tool itself is marked. */
+.art-tip.sized { inset: calc(100% + 6px) auto auto 68px; transform: none; width: max-content; max-width: calc(100cqw - 92px - var(--ruler-left, 0px) - var(--over, 0px)); gap: 0 14px; padding: 2px 14px; }
+.art-bar.simple > .art-tip.sized { right: 0; max-width: calc(100% - 68px); margin-inline: auto; }
+@container art (max-width: 300px) { .art-bar > .art-tip.sized, .art-bar.simple > .art-tip.sized { left: 0; max-width: 100%; padding: 2px 8px; } .art-tool-size label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.art-tool-size { position: relative; display: flex; align-items: center; gap: 10px; max-width: 100%; white-space: nowrap; }
+.art-tool-size label { font-weight: 600; }
+.art-tool-size input { width: 170px; min-width: 0; height: 32px; margin: 0; accent-color: var(--accent); touch-action: none; }
+.art-tool-size output { min-width: 58px; text-align: left; font-variant-numeric: tabular-nums; }
 /* The part of a line that a cut will remove (W-09): wider than the line, in the danger colour. */
 .art-canvas .art-cut { fill: none; stroke: var(--error); stroke-opacity: 0.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .art-cut-point { fill: var(--panel); stroke: var(--error); pointer-events: none; }

@@ -22,3 +22,4 @@
 - `lineRace.test.ts`: another piece is clicked while the first one is being worked out; it failed before the fix.
 - `help-mark.spec.ts` opens and closes the mark by mouse, keyboard and touch, at the edge of the window, with axe in both themes. `panel-heights.spec.ts` fails when a panel grows by more than a tenth.
 - Measured with made-up shapes, the goat picture and wide letters (Verdana). Not looked at on a real iPhone.
+- After GitHub's first run (its letters are wider): in a window under 1100 px the picture has half the room again beside the 3D view (the place of the panel had been taken off twice), the size of the Eraser and of Push hangs from the bar and never lies over it, and with letters at 125 % no label or number of the panel and of the splitter's steps is cut off. Checked with Verdana and with the usual font: `small-windows.spec.ts`, `picture-tools.spec.ts` (one new test), `simple-properties.spec.ts`, the page test of `visual.spec.ts`.

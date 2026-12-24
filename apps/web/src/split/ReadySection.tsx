@@ -15,7 +15,7 @@ import { buttonState, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyRe
 const two = (v: number): number => Math.round(v * 100) / 100;
 const ICONS: Record<ReadyButton, LucideIcon> = { smooth: Eraser, colours: Palette, loose: Trash2, simplify: Feather };
 const HINTS: Record<ReadyButton, string> = {
-  smooth: 'Fills holes, joins pieces that run into each other, and smooths rough places and flat facets. Sharp edges and colours stay.',
+  smooth: 'Fills holes, joins pieces that run into each other, repairs places where the surface goes through itself, and smooths rough places and flat facets. Sharp edges and colours stay.',
   colours: 'Makes every line where two colours meet even, and cleans specks. Corners, thin stripes and small dots stay.',
   loose: 'Takes away tiny crumbs beside the model and small closed hollows inside it.',
   simplify: 'Fewer triangles, so everything after it is quicker. It looks the same: edges and colours stay. It is done once.',
@@ -100,7 +100,7 @@ function More({ open, children }: { open: boolean; children: ReactNode }) {
 
 /** What the check found as the model was opened, and where. */
 function Faults() {
-  const { health, marking, busy, now } = useModel(), issues = health!.issues.filter((i) => i.count > 0), first = now.parts.length === 1 && now.parts[0]!.key === '0';
+  const s = useModel(), { health, marking, busy, now } = s, stays = useReady((r) => lookNow(s, r)?.stays), issues = health!.issues.filter((i) => i.count > 0), first = now.parts.length === 1 && now.parts[0]!.key === '0';
   if (!issues.length) return null;
   const show = (kind: MeshIssueKind) => (
     <button type="button" className={marking === kind ? 'btn on' : 'btn'} aria-pressed={marking === kind} aria-label={`${marking === kind ? 'Hide' : 'Show'} where: ${FAULT_WORDS[kind].what}`} disabled={!!busy} data-testid="check-show" onClick={() => showMarks(kind)}>
@@ -113,7 +113,7 @@ function Faults() {
       <ul className="check-list" data-testid="check-list">
         {issues.map((i) => (
           <li key={i.kind} data-testid="check-issue">
-            <span>{FAULT_WORDS[i.kind].what}<small>{i.count === 1 ? 'in 1 place' : `${i.count} found`}{!FAULT_WORDS[i.kind].blocks && ' · it can still be cut'}</small></span>
+            <span>{FAULT_WORDS[i.kind].what}<small>{i.count === 1 ? 'in 1 place' : `${i.count} found`}{!FAULT_WORDS[i.kind].blocks && (i.kind === 'self-intersecting' && stays ? ' · cannot be repaired without harm, but it can be cut' : ' · it can still be cut')}</small></span>
             {i.shown > 0 && first && show(i.kind)}
           </li>
         ))}

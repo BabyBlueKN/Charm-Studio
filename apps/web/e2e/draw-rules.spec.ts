@@ -132,6 +132,26 @@ test('a rule or size that cannot be: nothing changes, what is in the way is said
   await expect.poll(() => line(page, 'l5')).toEqual(close(40, 0, 40, 12));
 });
 
+test('a rule under More goes to every line that is chosen, in one step', async ({ page }) => {
+  await start(page);
+  await openSketch(page, 'sketch');
+  for (const [a, b] of [[[0, 0], [12, 4]], [[0, 10], [12, 14]], [[0, 20], [12, 24]]] as Array<[[number, number], [number, number]]>) {
+    await id(page, 'sk-tool-line').click();
+    await click(page, a, b);
+    await page.keyboard.press('Escape');
+  }
+  await id(page, 'sk-tool-select').click();
+  await click(page, [3, 1]);
+  await shiftClick(page, [3, 11], [3, 21]);
+  await expect(page.locator('.sk-ent.sel')).toHaveCount(3);
+  await openRules(page);
+  await id(page, 'sk-c-horizontal').click();
+  const steep = async () => Promise.all(['l1', 'l2', 'l3'].map(async (l) => { const [, y1, , y2] = await line(page, l); return Math.abs(y2! - y1!); }));
+  await expect.poll(steep).toEqual(close(0, 0, 0));
+  await page.keyboard.press('Control+z');
+  await expect.poll(steep).toEqual(close(4, 4, 4));
+});
+
 test.describe('a cookie, for the first time', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   for (const theme of ['light', 'dark'] as const) {

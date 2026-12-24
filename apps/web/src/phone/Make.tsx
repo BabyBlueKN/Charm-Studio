@@ -96,19 +96,20 @@ export function StyleTab({ n }: Of) {
 }
 
 type Made = 'both' | 'cutter' | 'stamp';
+/** As on the computer: with a cutter alone, the stamp stays hidden, because the cutter follows it. Hidden parts are never in a file. One step to undo. */
+export const makeOnly = (n: StampNode, what: Made): string | undefined => docStore.oneStep(() => {
+  const { cutterIds, handleIds } = setPartsOf(docStore.project, n.id), shown = what !== 'cutter', cutter = what !== 'stamp';
+  if (n.visible !== shown) commands.setVisible(docStore, [n.id, ...handleIds], shown);
+  return cutterIds.length > 0 !== cutter ? changeSetParts(n, { cutter }) : undefined;
+});
 export function PartsTab({ n }: Of) {
-  const project = useApp((s) => s.project), value = partsValue(project, n), { handleIds } = setPartsOf(project, n.id);
+  const project = useApp((s) => s.project), value = partsValue(project, n);
   const change = (want: Parameters<typeof changeSetParts>[1]) => act(() => changeSetParts(n, want));
   const now: Made = !value.cutter ? 'stamp' : n.visible ? 'both' : 'cutter', type: HandleTypeId = !value.hole ? 'flat' : value.lock ? 'twist' : 'pin';
-  // As on the computer: with a cutter alone, the stamp stays hidden, because the cutter follows it. Hidden parts are never in a file.
-  const make = (what: Made) => act(() => {
-    if (n.visible !== (what !== 'cutter')) commands.setVisible(docStore, [n.id, ...handleIds], what !== 'cutter');
-    if (value.cutter !== (what !== 'stamp')) return changeSetParts(n, { cutter: what !== 'stamp' });
-  });
   const note = type === 'pin' ? null : sizeNote(value.sizeMm), standard = n.settings.standard;
   return <>
     <div className="phone-cards" role="group" aria-label="What to make">
-      {([['both', 'Cutter and stamp'], ['cutter', 'Only a cutter'], ['stamp', 'Only a stamp']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={id === now} onClick={() => make(id)}>
+      {([['both', 'Cutter and stamp'], ['cutter', 'Only a cutter'], ['stamp', 'Only a stamp']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={id === now} onClick={() => act(() => makeOnly(n, id))}>
         <svg viewBox="-20 -20 40 40" aria-hidden>{id !== 'stamp' && <circle className="pc-cutter" r={16} />}{id !== 'cutter' && <circle className="pc-stamp" r={id === 'both' ? 11 : 14} />}</svg>{name}
       </button>)}
     </div>

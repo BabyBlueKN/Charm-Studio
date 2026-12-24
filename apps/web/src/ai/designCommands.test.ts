@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, designFromOutlines, DocumentStore, type CookieDesign } from '@charm-studio/document';
+import { commands, createProject, designFromOutlines, DocumentStore, outlinesMark, parseProject, serializeProject, type CookieDesign, type StampNode } from '@charm-studio/document';
 import { breakLines, designArtwork, strokePolylines } from '@charm-studio/contours';
 import { applyDesignOps, designContext, designSchema, draftDesignEdit, parseDesignOps } from './designCommands';
 import { piecesBounds } from '../state/designOps';
@@ -255,5 +255,15 @@ describe('assistant design tool wiring', () => {
     await expect(draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'group', pieces: ['p2'] })] })).rejects.toThrow('at least two');
     (await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'group', pieces: ['p1', 'p2'] })] })).commit();
     expect(now()).toEqual(was);
+
+    const mark = outlinesMark((s.project.nodes[stampId] as StampNode).artwork);
+    // The same after the file was closed in between: the design remembers it.
+    (await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'ungroup', pieces: ['p1'] })] })).commit();
+    const opened = new DocumentStore(parseProject(serializeProject(s.project)));
+    (await draftDesignEdit(opened, opened.revision, stampId, { operations: [op({ op: 'group', pieces: ['p1', 'p2'] })] })).commit();
+    const back = (opened.project.nodes[stampId] as { artwork: { design: CookieDesign } }).artwork.design;
+    expect(back.entities).toHaveLength(1);
+    expect(outlinesMark((opened.project.nodes[stampId] as StampNode).artwork)).toBe(mark);
+    expect(back.ungrouped).toBeUndefined();
   });
 });
