@@ -202,6 +202,18 @@ function drop(key: number): void {
  * A design that is open in another workspace as well only leaves this one.
  */
 export async function closeTab(key: number): Promise<void> {
+  if (closing.has(key)) return;
+  closing.add(key);
+  try {
+    await close(key);
+  } finally {
+    closing.delete(key);
+  }
+}
+/** The tabs being closed: keeping a design can take a moment, and a second press then must not ask a second time. */
+const closing = new Set<number>();
+
+async function close(key: number): Promise<void> {
   const space = here(), tab = useTabs.getState().tabs.find((t) => t.key === key);
   if (!tab) return;
   const stays = tab.spaces.length > 1;
