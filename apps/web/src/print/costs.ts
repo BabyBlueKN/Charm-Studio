@@ -1,0 +1,70 @@
+/**
+ * What each way to print something takes, before one chooses: filament changes, time and weight (W-65, slices 5 and 7). Worked out one after another in the
+ * worker of the file, from what the file would hold; as soon as the slicer has worked out the layers of a way, its own figures take their place.
+ */
+import { useEffect, useRef } from 'react';
+import { create } from 'zustand';
+import type { PrintCost } from '../export/shownPart';
+import { gramWords, sameOf, timeWords, useLayers } from './layers';
+
+interface Costs { /** Everything the figures depend on, but the way itself. */ basis: readonly unknown[]; of: Readonly<Record<string, PrintCost>> }
+/** Kept while the app is open, so that coming back shows them at once. */
+const useStore = create<Costs>(() => ({ basis: [], of: {} }));
+const put = (basis: readonly unknown[], id: string, cost: PrintCost): void => useStore.setState((s) => ({ basis, of: { ...(sameOf(basis, s.basis) ? s.of : {}), [id]: cost } }));
+const NONE: Readonly<Record<string, PrintCost>> = {};
+
+/**
+ * `ways`: which to work out, the first ones first. `now`: the one that is chosen, and `of` what its layers would be of. `cost`: null when it
+ * cannot be told now. `ready`: whether there is anything to work with.
+ */
+export function useCosts({ basis, ways, now, of, cost, ready }: { basis: readonly unknown[]; ways: readonly string[]; now: string; of: readonly unknown[] | null; cost: (way: string) => Promise<PrintCost | null>; ready: boolean }): Readonly<Record<string, PrintCost>> {
+  const store = useStore(), kept = useLayers((l) => l.kept), known = sameOf(basis, store.basis) ? store.of : NONE, list = ways.join(), held = useRef(of);
+  // Everything in it as before: then it is the same, whatever list it came in.
+  if (!of || !sameOf(of, held.current ?? undefined)) held.current = of;
+  const stays = held.current;
+  useEffect(() => {
+    if (!ready) return;
+    let gone = false;
+    // What is chosen quickly one after another is one change, and the plates come first.
+    const soon = setTimeout(async () => {
+      for (const way of ways) {
+        const s = useStore.getState();
+        if (gone) return;
+        if (sameOf(basis, s.basis) && s.of[way]) continue;
+        const c = await cost(way).catch((e: unknown): PrintCost => ({ problem: e instanceof Error ? e.message : String(e) }));
+        if (gone || !c) return;
+        // The slicer may have been faster.
+        const t = useStore.getState();
+        if (!sameOf(basis, t.basis) || !t.of[way]) put(basis, way, c);
+      }
+    }, 400);
+    return () => { gone = true; clearTimeout(soon); };
+  }, [...basis, ready, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!kept || !of || !sameOf(of, kept.of)) return;
+    const plates = [...kept.plates.values()], sum = (f: (p: (typeof plates)[number]) => number): number => plates.reduce((n, p) => n + f(p), 0);
+    put(basis, now, { seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false });
+  }, [kept, now, stays]); // eslint-disable-line react-hooks/exhaustive-deps
+  return known;
+}
+
+/** Rounded as far as an estimate goes: to 5 minutes, from an hour on to 10, from ten hours on to whole ones. */
+export function aboutTime(seconds: number): string {
+  const min = seconds / 60, to = min < 57.5 ? 5 : min < 595 ? 10 : 60;
+  return `≈ ${timeWords(60 * Math.max(5, Math.round(min / to) * to))}`;
+}
+/** To two figures: "≈ 8 g", "≈ 45 g", "≈ 210 g". */
+export function aboutGrams(grams: number): string {
+  const to = grams < 95 ? 1 : 10;
+  return `≈ ${Math.max(1, Math.round(grams / to) * to)} g`;
+}
+export const costTime = (c: { seconds: number; about: boolean }): string => (c.about ? aboutTime(c.seconds) : timeWords(c.seconds));
+export const costGrams = (c: { grams: number; about: boolean }): string => (c.about ? aboutGrams(c.grams) : gramWords(c.grams));
+/** What one choice takes more than another, both worked out here: "≈ 50 min more". Null while that is not known. `times`: how much more it was in sliced files. */
+export function moreTime(one: PrintCost | undefined, than: PrintCost | undefined, times = 1): string | null {
+  if (!one || !than || 'problem' in one || 'problem' in than) return null;
+  const more = times * (one.seconds - than.seconds);
+  return more < 150 ? 'hardly any more time' : `${aboutTime(more)} more`;
+}
+/** On a card: "≈ 3 h 40 min, 210 g". */
+export const costNote = (c: PrintCost | undefined): string | undefined => (c && !('problem' in c) ? `${costTime(c)}, ${costGrams(c).replace('≈ ', '')}` : undefined);

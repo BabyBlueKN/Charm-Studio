@@ -2,24 +2,26 @@
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { BambuCatalog } from '@charm-studio/catalog';
-import { figureLookInWorker } from '../export/client';
+import { dropFigureInWorker, figureLookInWorker } from '../export/client';
 import type { FigureLook } from '../export/shownPart';
 import type { InkPlan } from '../printing/spools';
+import { usePiecesOf, type PiecePlaces } from '../printing/purgePlaces';
 import { splitJob, splitSubject, useInks } from '../split/inkChoice';
 import { orderOf, partsToPrint, useModel } from '../split/model';
 import { plateOf, useOrder, useSplitPrinter, useSplitWay } from '../split/plates';
 import { useOwnOf } from '../printing/ownPrint';
-import type { PlatesShown } from './plates';
+import { shownPiece, type PlatesShown } from './plates';
 
-interface Look { of: readonly unknown[]; look: FigureLook; /** How many parts bring support of their own, or a brim. */ own: number }
+interface Look { of: readonly unknown[]; /** The parts by their keys, and the name the worker keeps them under: as long as `basis` is the same. */ basis: readonly unknown[]; key: string; keys: readonly string[]; hexes: readonly string[]; look: FigureLook; /** How many parts bring support of their own, or a brim. */ own: number }
 /** Kept while the page is open, so that coming back shows it at once. */
 const useLook = create<{ last: Look | null; working: boolean }>(() => ({ last: null, working: false }));
-useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') useLook.setState({ last: null }); });
+useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') { useLook.setState({ last: null }); dropFigureInWorker(); } });
+let looks = 0;
 const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
-export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number } {
-  const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), way = useSplitWay(), changes = useOwnOf(splitSubject(id)), { last, working } = useLook();
-  const of = [now, pegs, hollow, lay, names, plan, left, painted, noSupport, most, printer, order, way, changes], fresh = same(of, last?.of);
+export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number; /** What the figures of other ways to print it are worked out from, once it is there. */ basis: readonly unknown[]; key: string | null; places: PiecePlaces } {
+  const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), way = useSplitWay(), changes = useOwnOf(splitSubject(id)), places = usePiecesOf(splitSubject(id)), { last, working } = useLook();
+  const basis = [now, pegs, hollow, lay, names, plan, left, noSupport, most, printer, way.nozzleMm, way.bedType, changes], of = [...basis, painted, order, way, places], fresh = same(of, last?.of);
   useEffect(() => {
     if (fresh || !catalog || !plan || !printer || phase !== 'open' || !health?.ready) return;
     let gone = false;
@@ -30,27 +32,39 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
       while (!gone && useModel.getState().busy) await new Promise((r) => setTimeout(r, 200));
       const job = gone ? null : splitJob(catalog, plan);
       if (!job) return;
-      let look: FigureLook, own = 0;
+      const was = useLook.getState().last, hexes = job.filaments.map((f) => f.hex);
+      let look: FigureLook | null = null, own = 0, keys: readonly string[] = [], key = '';
       try {
-        const r = await partsToPrint(job, () => gone);
-        if (!r || gone) return;
-        own = r.list.filter((l) => l.held || l.brimMm).length;
-        look = await figureLookInWorker({ title: '', catalog, printerId: job.printerId, filaments: job.filaments, parts: r.parts, ...orderOf(job) });
+        const way = (): Parameters<typeof figureLookInWorker>[0] => ({ title: '', key, plain: !job.painted, catalog, printerId: job.printerId, filaments: job.filaments, spots: keys.map((k) => job.pieceAt?.[k]), ...orderOf(job) });
+        // Only another order or profile: the parts are still there.
+        if (was && same(basis, was.basis) && was.look.ok) {
+          ({ own, keys, key } = was);
+          look = await figureLookInWorker(way());
+        }
+        if (!look && !gone) {
+          const r = await partsToPrint({ ...job, painted: true }, () => gone);
+          if (!r || gone) return;
+          own = r.list.filter((l) => l.held || l.brimMm).length;
+          keys = r.list.map((l) => l.key);
+          key = String(++looks);
+          look = await figureLookInWorker({ ...way(), parts: r.parts.map(({ pieceAt: _, ...p }) => p) });
+        }
       } catch (e) {
         look = { ok: false, issues: [{ severity: 'error', message: e instanceof Error ? e.message : String(e) }] };
       }
-      if (!gone) useLook.setState({ last: { of, look, own }, working: false });
+      if (!gone && look) useLook.setState({ last: { of, basis, key, keys, hexes, look, own }, working: false });
     }, 250);
     return () => { gone = true; clearTimeout(soon); useLook.setState({ working: false }); };
   }, [...of, catalog, phase, health, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const look = last?.look, plate = plateOf(catalog, printer), shown = useMemo((): PlatesShown | null => look?.ok ? {
-    widthMm: plate.widthMm, depthMm: plate.depthMm,
+    widthMm: plate.widthMm, depthMm: plate.depthMm, ...(look.headMm && { headMm: look.headMm }),
     plates: look.plates.map((filaments, k) => ({
       key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length,
       parts: look.parts.flatMap((p, i) => (p.plate === k ? [{ id: String(i), name: p.name, shape: p.shape, tint: p.tint, ...(p.hidden && { hidden: p.hidden }), at: [p.by[0], p.by[1], lowest(p.shape.positions)] as [number, number, number] }] : [])),
+      ...(look.blocks.some((b) => b.plate === k) && { pieces: look.blocks.filter((b) => b.plate === k).map((b) => { const id = last!.keys[b.part] ?? String(b.part); return shownPiece(b, id, look.parts[b.part]!.name, last!.hexes, !!places[id]); }) }),
     })),
-  } : null, [look, plate.widthMm, plate.depthMm]);
-  return { shown, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: working || !fresh, own: last?.own ?? 0 };
+  } : null, [look, plate.widthMm, plate.depthMm]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { shown, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: working || !fresh, own: last?.own ?? 0, basis, places, key: fresh && look?.ok ? last!.key : null };
 }
 /** Parts lie on the plate, whatever height they were given at. */
 function lowest(p: Float32Array): number {

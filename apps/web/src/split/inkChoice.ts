@@ -7,7 +7,7 @@ import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { colourByCode, filamentById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { FilamentSlot } from '@charm-studio/document';
+import type { FilamentSlot, StrategyKind } from '@charm-studio/document';
 import { isUnchanged, NO_CHANGES } from '@charm-studio/printopt';
 import { usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
@@ -15,7 +15,8 @@ import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } f
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import { inksOfModel, makeProject, noSupportNow, useModel, type PrintJob } from './model';
-import { splitWayFor, useOrder, useSplitPrinter, useSplitWay } from './plates';
+import { piecesOf } from '../printing/purgePlaces';
+import { splitWayFor, turnsOf, useOrder, useSplitPrinter, useSplitWay, type Order } from './plates';
 import type { Ink } from './worker';
 
 interface InkChoice {
@@ -88,21 +89,23 @@ export const paintedNow = (chosen: boolean | null, parts: number): boolean => ch
 /** What was changed on the Print page is remembered for each model. */
 export const splitSubject = (id: string | null): string => `model ${id}`;
 /** All that the project is made from, except the parts: the same for looking at the plates and for saving. */
-export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[]): PrintJob | null {
-  const { left, most, painted: chosen, noSupport } = useInks.getState(), { id } = useSplitPrinter.getState(), { order } = useOrder.getState(), many = useModel.getState().now.parts.length, own = ownOf(splitSubject(useModel.getState().id));
+/** Another way to print the model than is chosen, to see what it would take. */
+export interface OtherWay { order?: Order; painted?: boolean; strategy?: StrategyKind }
+export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay = {}): PrintJob | null {
+  const { left, most, painted: chosen, noSupport } = useInks.getState(), { id } = useSplitPrinter.getState(), order = other.order ?? useOrder.getState().order, many = useModel.getState().now.parts.length, subject = splitSubject(useModel.getState().id), own = ownOf(subject), pieceAt = piecesOf(subject);
   if (!id || plan.length <= left.length) return null;
-  const { spools, to } = spoolsToPrint(plan, left), painted = paintedNow(chosen, many), several = painted && many > 1;
+  const { spools, to } = spoolsToPrint(plan, left), painted = other.painted ?? paintedNow(chosen, many), several = painted && many > 1, turns = several && order !== 'layers' && order !== 'plates' ? turnsOf(order) : null;
   const filaments = spools.map((s): Omit<FilamentSlot, 'id'> => {
     const product = filamentById(catalog, s.productId)!;
     return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
   });
-  return { catalog, printerId: id, filaments, most, to, painted, purgeMm3: several && order !== 'layers' && order !== 'plates' ? splitterDefaults.purge.sizes[order] : undefined, alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, useSplitWay.getState()), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }) };
+  return { catalog, printerId: id, filaments, most, to, painted, purgeMm3: turns?.purgeMm3, ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }) };
 }
 
 /** What the words about the last file are about. */
 const saidOf = (plan: readonly InkPlan[] | null): unknown[] => {
   const { left, painted, noSupport } = useInks.getState(), { now, lay, id } = useModel.getState();
-  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, noSupport, lay, useSplitWay.getState(), ownOf(splitSubject(id))];
+  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, noSupport, lay, useSplitWay.getState(), ownOf(splitSubject(id)), piecesOf(splitSubject(id))];
 };
 /** What was said about the last file, or null once something changed. */
 export function useSaid(plan: readonly InkPlan[] | null): string | null {

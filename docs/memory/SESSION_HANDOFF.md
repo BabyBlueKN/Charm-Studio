@@ -1,5 +1,18 @@
 # Session handoff
 
+**Session 2026-12-24, night and morning (Claude, lead), printing, clean seams and lists on both devices**
+
+- Merged, all nine checks green on the exact commit: 266 to 282, last 282 at `c7621e3a`. Among them: 276 (W-27, printing from the phone), 277 (W-65 slice 6, Best looking, Simple, Strong), 278 (W-27, My filaments and My shapes on phone and computer), 279 (W-64, clean feet of stamp lines), 280 (W-65 slice 5, all settings on the Print page), 281 (CX-60, clean seams, cleanup 13 and peg layout 7), 282 (W-65 slice 7, what each order costs and the purge piece). [V]
+- The shared lists are switched on for the owner's sign-in only. Checked: `/__charm_status` says `"lists":true` at the address of the app and nothing at 127.0.0.1. How: `docs/DEPLOYMENT.md`. Not yet tried on the owner's own phone. [V]
+- Purge piece: in the sliced files of two real figures 1394 of 1397 changes go into the piece, 3 into support, none into a part. How clean the colours come out needs a print. Cookie sets show no estimate of time yet. [V]
+- Research on failed prints is done (W-70, `docs/research/PRINT_FAILURES.md` and `PRINT_PROPOSALS.md`). W-70a is built in 282; W-70c is at work on `claude/even-prints`. Where it disagrees with the cookie standard nothing was changed; that goes by the standard's own rule. [V]
+- Owner, about the Cookie Cutter: Group and Ungroup on the left toolbar, settings reached by scrolling and never behind a "More" button, the taper beside the stamp's lines. Built in 275. [O]
+- Owner, about the 3D Splitter: parts of the interface like the tool named in `docs/design/SPLIT_TOOLS.md`, with six views at the bottom right (CX-56, `claude/click-a-part`, at work); every size exact (`claude/exact-sizes`, at work). [O]
+- Also at work: `claude/quick-reopen` (W-12, a split opens again in seconds, same parts), `claude/picture-speed` (a step of the height slider became a quarter slower with 279 and is to be won back), `claude/cut-twice` (a stamp with curved lines cut straight a second time gave an empty part; an older fault). [V]
+- Known and queued: thin flakes along the groove of a shell and feather edges round an eye. The check before printing names them from `claude/exact-sizes` on; not making them is a job of its own. "Touching only" for supports waits for the owner's test print. [L][V]
+- Tests of time in packages/mesh and packages/contours fail on a full computer and pass alone: run those again alone before believing them. [V]
+- Nothing was printed in this session. [P]
+
 **Session 2026-12-23, afternoon and evening (Claude, lead), printing, preparing a model and lines of a picture**
 
 - Merged, all nine checks green on the exact commit: 252 to 265, last 265 at `c049852d`. Among them: 257 (W-64, smooth pictures), 259 (CX-58, a shell printed standing with a brace), 260 and 262 (W-65, Print tab and Show the layers), 261 (CX-57, connector sliders, seen through the model, tilt), 263 (W-66, line thickness, smooth lines, filled or hollow), 264 (CX-62 and CX-61, Get your model ready, colour lines inside a part), 265 (W-64, faster pictures). [V]

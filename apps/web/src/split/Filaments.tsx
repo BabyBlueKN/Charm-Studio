@@ -8,6 +8,7 @@ import { changeOwned, useOwned, withRolls } from '../printing/ownedFilaments';
 import { FINISHES, nearness, spoolName, spoolsToPrint, toBuy, type Finish, type InkPlan } from '../printing/spools';
 import { toast } from '../state/app';
 import { closePages, openPage } from '../state/pages';
+import { useLists } from '../state/sharedLists';
 import { dialogFocus } from '../ui/dialogFocus';
 import { FilamentPicker } from '../ui/FilamentPicker';
 import { MyFilamentTools, Rolls } from '../ui/MyFilaments';
@@ -61,10 +62,11 @@ function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: Bambu
                 <option value="normal">Normal, like a prime tower</option>
                 <option value="medium">Medium</option>
                 <option value="small">Small, uses least filament</option>
+                <option value="bare">None: colours mix in the parts</option>
               </select>
             </label>
           )}
-          <p className="hint" data-testid="project-order-hint">{inTurn ? 'Bambu Studio makes no prime tower then. So each part gets a block next to it that takes the first plastic after every colour change. Throw the block away afterwards. All parts together uses the least filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This changes filament the fewest times, but if one part fails, all of them do.'}</p>
+          <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? 'Bambu Studio makes no prime tower then. So each part gets a block next to it that takes the first plastic after every colour change. Throw the block away afterwards. All parts together uses the least filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
         </>
       )}
       <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
@@ -136,7 +138,7 @@ export function FilamentSection() {
 
 /** The spools the user owns. */
 export function SpoolsPage() {
-  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useOwned((o) => o.list);
+  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useOwned((o) => o.list), shared = useLists((l) => l.offered);
   const others = owned.some((o) => o.productId.startsWith('v:'));
   useEffect(() => { if (open && others) void loadVendorCatalog(); }, [open, others]);
   useEffect(() => {
@@ -179,7 +181,7 @@ export function SpoolsPage() {
                 })}
               </ul>
               <MyFilamentTools />
-              <p className="hint">Kept in this browser on this computer.</p>
+              {!shared && <p className="hint">Kept in this browser on this computer.</p>}
             </fieldset>
             <FilamentPicker cat={cat} own to="your filaments" onAdd={(slot) => (slot.productId && slot.colourName !== 'Unspecified' ? set({ productId: slot.productId, colour: slot.colourName }, owned.find((o) => o.productId === slot.productId && o.colour === slot.colourName)?.rolls ?? 1) : (toast('Choose a colour.', 'warning'), false))} />
           </div>

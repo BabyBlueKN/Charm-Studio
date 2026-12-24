@@ -142,7 +142,8 @@ export function withPetgLimit(result: PlanResult, project: Project): PlanResult 
 export const CUTTER_NOTE = 'It prints slowly, most of all in the last 5 mm, for a clean cutting edge. This has not been tested in print yet.';
 const CUTTER_SHARES = 'It prints slowly, for a clean cutting edge, but with the same layers as the other parts, because this plate has more than one filament. This has not been tested in print yet.';
 
-const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'brim_ears', full: 'outer_only' };
+/** `ears` was offered until 2026-12-24. Bambu Studio only makes ears that somebody placed by hand, so such a part never had a brim. */
+const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'no_brim', full: 'outer_only' };
 const IRONING: Record<PartIroning, string> = { off: 'no ironing', topmost: 'topmost', top: 'top' };
 
 /**

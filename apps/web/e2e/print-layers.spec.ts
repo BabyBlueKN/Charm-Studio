@@ -188,12 +188,17 @@ test('one row for each filament; where most is thrown away, alike shades can be 
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
-  await id(page, 'print-painted').selectOption('painted');
+  await id(page, 'print-order-layers').click();
   await id(page, 'print-support').selectOption('none');
   const row = page.locator('[data-testid=print-colours] > .print-colour-list > li');
   await expect(row).toHaveCount(3);
   await layers(page);
   expect(filaments(h.sent[0]!)).toBe(3);
+  // The order that is on has the figures of the slicer now, the others still the estimate.
+  await id(page, 'view-choices').click();
+  await expect(id(page, 'print-order-layers')).toHaveAttribute('data-about', 'false');
+  await expect(id(page, 'print-order-normal')).toHaveAttribute('data-about', 'true', { timeout: 60_000 });
+  await id(page, 'view-layers').click();
   await expect(id(page, 'layers-fewer').locator('p')).toHaveText(/^Print .+ in .+ too: saves about \d+ g and \d+ (minutes|hours)\.$/);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   await shot(page, 'fewer-1440');

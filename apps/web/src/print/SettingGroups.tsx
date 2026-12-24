@@ -1,8 +1,8 @@
 /** The settings of the Print page in their groups (W-65), the same for a design and for a split model. All are in sight by scrolling. */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { ownPrintDefaults } from '@charm-studio/defaults';
-import { isUnchanged, NO_CHANGES, type OwnChanges, type OwnKey } from '@charm-studio/printopt';
+import { glossCounts, isUnchanged, NO_CHANGES, type OwnChanges, type OwnKey } from '@charm-studio/printopt';
 import { MY_NAME_MAX, removeMine, saveMine, useOwnPrint, type MySettings } from '../printing/ownPrint';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group, Pick } from './parts';
@@ -29,11 +29,11 @@ function Brim({ h, part = null }: { h: SettingsHost; part?: string | null }) {
   );
 }
 
-/** Layers, walls, filling, tops and hold. `parts`: those that can have settings of their own, when there are several. */
-export function SettingGroups({ h, parts }: { h: SettingsHost; parts: readonly { id: string; name: string }[] }) {
+/** Layers, walls, filling, tops and hold. `parts`: those that can have settings of their own, when there are several. `more`: what else can be chosen for one of them. `figure`: rows for the parts of a figure, with what even gloss takes. */
+export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: string | null }; h: SettingsHost; parts: readonly { id: string; name: string; /** Something of `more` is chosen for it. */ chosen?: boolean }[]; more?: (part: string) => ReactNode }) {
   const [chosen, setChosen] = useState(''), part = parts.find((p) => p.id === chosen);
   if (!h.base || !h.plan) return <p className="print-hint" role="status">Getting the settings of the profile…</p>;
-  const { plan } = h, mine = plan.objects.filter((o) => h.base!.parts[o.id]), zones = mine.some((o) => o.ranges.some((r) => 'layer_height' in r.settings)), file = !!plan.fromFile;
+  const { plan } = h, mine = plan.objects.filter((o) => h.base!.parts[o.id]), zones = mine.some((o) => o.ranges.some((r) => 'layer_height' in r.settings)), file = !!plan.fromFile, gloss = !!figure && glossCounts(h.process);
   return (
     <>
       <Group title="Layers" testId="set-layers">
@@ -45,6 +45,8 @@ export function SettingGroups({ h, parts }: { h: SettingsHost; parts: readonly {
       </Group>
       <Group title="Walls and filling" testId="set-filling"><NumberRow h={h} k="wall_loops" /><Inside h={h} /></Group>
       <Group title="Surface and hold" testId="set-surface">
+        {gloss && <SwitchRow h={h} k="even_gloss" note={figure.gloss} />}
+        {figure && <SwitchRow h={h} k="reduce_crossing_wall" />}
         <ChoiceRow h={h} k="seam_position" />
         <ChoiceRow h={h} k="ironing_type" />
         <Brim h={h} />
@@ -52,8 +54,8 @@ export function SettingGroups({ h, parts }: { h: SettingsHost; parts: readonly {
       {parts.length > 1 && (
         <Group title="For one part only" testId="set-part">
           <Pick label="Part" value={part?.id ?? ''} disabled={h.disabled} testId="set-part-choice" onChoose={setChosen}
-            options={[{ id: '', name: 'Choose a part…' }, ...parts.map(({ id, name }) => { const n = Object.keys(h.own.parts[id] ?? {}).length; return { id, name: n ? `${name} (${n} changed)` : name }; })]} />
-          {part && <><NumberRow h={h} k="wall_loops" part={part.id} /><Inside h={h} part={part.id} /><Brim h={h} part={part.id} /></>}
+            options={[{ id: '', name: 'Choose a part…' }, ...parts.map(({ id, name, chosen: too }) => { const n = Object.keys(h.own.parts[id] ?? {}).length + (too ? 1 : 0); return { id, name: n ? `${name} (${n} changed)` : name }; })]} />
+          {part && <>{more?.(part.id)}<NumberRow h={h} k="wall_loops" part={part.id} /><Inside h={h} part={part.id} />{gloss && <SwitchRow h={h} k="even_gloss" part={part.id} />}<Brim h={h} part={part.id} /></>}
         </Group>
       )}
     </>

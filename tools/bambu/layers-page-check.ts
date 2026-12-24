@@ -223,10 +223,9 @@ try {
     await page.getByTestId('tab-print').click();
     await page.getByTestId('print-printer').selectOption('N2S');
     await expect(page.getByTestId('print-colour').first()).toBeVisible({ timeout: 200_000 });
-    await page.getByTestId('print-painted').selectOption('painted');
     for (const [order, words] of ([['layers', 'all together'], ['normal', 'one after another']] as const).filter(([o]) => !arg('--order') || arg('--order') === o)) {
       if (await page.getByTestId('view-choices').count()) await page.getByTestId('view-choices').click();
-      await page.getByTestId('print-order-choice').selectOption(order);
+      await page.getByTestId(`print-order-${order}`).click();
       await page.waitForTimeout(600);
       // The project itself, to slice it by hand and look into what was found (look-check.ts reads the G-code).
       if (process.argv.includes('--keep')) {

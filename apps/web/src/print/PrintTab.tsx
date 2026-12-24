@@ -23,6 +23,7 @@ import type { ColourBy } from './useLayersView';
 import { LookAtThese } from './LookAtThese';
 import { looksOf } from './looks';
 import { PlatePicture, PlateStage } from './PlateStage';
+import type { PurgeHost } from './PurgeCard';
 import { lookParts, type PlatesShown, type PrintPlate } from './plates';
 import { SplitPrint } from './SplitPrint';
 import { allWords, plateWords } from './words';
@@ -69,8 +70,8 @@ export interface Saving {
 /** What the layers would be of; or `none`: why this has no layers, in words. */
 export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode }) | { none: string };
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
-/** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. */
-export function PrintPage({ name, on, shown, stage, saving, sliced, children }: { name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; children: ReactNode }) {
+/** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
+export function PrintPage({ name, on, shown, stage, saving, sliced, purge, children }: { name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
   const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
@@ -111,7 +112,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, children }: 
         <div className="print-stage">
           {layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }} plate={plate ?? NO_PLATE} />}
+          ) : <PlateStage shown={shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }} plate={plate ?? NO_PLATE} purge={purge} />}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
           {run && <Progress />}
         </div>
