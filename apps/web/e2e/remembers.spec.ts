@@ -214,20 +214,20 @@ const outlines = async (page: Page) => JSON.parse(JSON.stringify(await pieces(pa
 test('ungrouped, saved and opened: Group gives the first outlines back to the point', async ({ page }) => {
   await crossing(page);
   // What Group gives while the file is still open.
-  await id(page, 'picture-ungroup').click();
+  await id(page, 'tool-ungroup').click();
   await expect.poll(async () => (await pieces(page)).length).toBe(3);
   await page.keyboard.press('Control+g');
   await expect.poll(async () => (await pieces(page)).length).toBe(2);
   const { detail } = (await stamp(page)).artwork, whole = await outlines(page);
   await choose(page);
-  await id(page, 'picture-ungroup').click();
+  await id(page, 'tool-ungroup').click();
   await expect.poll(async () => (await pieces(page)).length).toBe(3);
   await again(page);
   expect(await pieces(page)).toHaveLength(3);
   await page.locator('[data-testid^="tree-pieces-toggle-"]').click();
   await id(page, 'tree-lines').click();
-  await expect(id(page, 'piece-group')).toBeVisible();
-  await expect(id(page, 'piece-group-help')).toHaveCount(0);
+  await expect(id(page, 'tool-group')).toBeEnabled();
+  await expect(id(page, 'tool-group')).not.toHaveAttribute('title', /first outline/);
   await page.keyboard.press('Control+g');
   await expect.poll(async () => (await pieces(page)).length).toBe(2);
   expect((await stamp(page)).artwork.detail).toEqual(detail);
@@ -238,20 +238,17 @@ test('ungrouped, saved and opened: Group gives the first outlines back to the po
   expect((await stamp(page)).artwork.design!.ungrouped).toHaveLength(2);
 });
 
-test('a piece was moved: Group keeps them together, and one sentence behind the ? says so', async ({ page }) => {
+test('a piece was moved: Group keeps them together, and the button says so when pointed at', async ({ page }) => {
   const s = await crossing(page);
-  await id(page, 'picture-ungroup').click();
+  await id(page, 'tool-ungroup').click();
   await expect.poll(async () => (await pieces(page)).length).toBe(3);
   const all = (await pieces(page)).map((e) => e.id);
   await page.evaluate(async ({ s, one }) => { (await import(/* @vite-ignore */ String('/src/state/artwork.ts'))).movePieces(s, [one], 0, 2); }, { s, one: all[0]! });
   await again(page);
   await page.locator('[data-testid^="tree-pieces-toggle-"]').click();
   await id(page, 'tree-lines').click();
-  await id(page, 'piece-group-help').click();
-  await expect(id(page, 'help-text')).toContainText('the first outline only comes back from all its pieces');
-  await page.keyboard.press('Escape');
-  await expect(id(page, 'help-text')).toHaveCount(0);
-  await id(page, 'piece-group').click();
+  await expect(id(page, 'tool-group')).toHaveAttribute('title', /The first outline only comes back from all its pieces/);
+  await id(page, 'tool-group').click();
   await expect.poll(async () => new Set((await pieces(page)).map((e) => e.groupId)).size).toBe(1);
   expect((await pieces(page))[0]!.groupId).toBeTruthy();
   expect(await pieces(page)).toHaveLength(3);

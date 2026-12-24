@@ -119,7 +119,8 @@ function diffRows(before: object, after: object, prefix = ''): React.ReactNode {
   });
 }
 
-export function StampSection({ n, result, locked }: { n: StampNode; result: NodeResult | undefined; locked: boolean }) {
+/** `rest`: the panel of the Cookie Cutter, which has the everyday settings above and these open below them. */
+export function StampSection({ n, result, locked, rest = false }: { n: StampNode; result: NodeResult | undefined; locked: boolean; rest?: boolean }) {
   const L = useLengths();
   const s = n.settings;
   const set = (patch: Partial<StampSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
@@ -129,10 +130,14 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
   );
   const info = result?.info;
   const emboss = s.mode === 'emboss';
+  const shapeNote = rest ? `The lines get wider toward their foot by the taper and the rounding; ${emboss ? 'their floor is' : 'their tops are'} as drawn.` : `${n.artwork.detail.length} detail region${n.artwork.detail.length === 1 ? '' : 's'}${n.artwork.source ? ` · from ${n.artwork.source.fileName}` : ''}. The ${emboss ? 'engraving floors are' : 'raised tops are'} the artwork exactly; the draft${s.filletMm > 0 ? ' and fillet' : ''} widen${s.filletMm > 0 ? '' : 's'} it toward the ${emboss ? 'stamp face' : 'backing'}.`;
+  const lockNote = isTwistLock(s.standard) && <>{s.standard} {twistLockSpec(s.standard, stampHandleSize(s)).name} · Ø{L.size([twistLockSpec(s.standard, stampHandleSize(s)).opening, twistLockSpec(s.standard, stampHandleSize(s)).depth])} recess · {twistLockSpec(s.standard, stampHandleSize(s)).boss ? `Ø${L.len(twistLockSpec(s.standard, stampHandleSize(s)).boss)} tapered boss` : 'two ramped tabs, no boss'}. {isGluedMount(s.standard) ? 'Fit chosen by print test; glue the handle in. A full set has not been printed yet.' : 'Geometry only. Hold printing for coupon fit testing.'}</>;
+  const PLACE = "The handle always sits on the pressing balance point so the stamp presses evenly, and locks with its grip along the artwork's horizontal axis. Turn it the other way for the optional vertical lock. The stamp grows around it when needed.";
   // Everyday settings first; the stamp's technical settings (standard, draft, fillets, clearances,
   // backing shape, handle recess) fold away below, each with its current value in the title.
   return (
     <>
+      {!rest && <>
       <Section kind="size" title="Stamp" id="stamp-main">
         <PictureLooks key={n.id} stamp={n} locked={locked} />
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
@@ -153,31 +158,29 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
       <SetOptions stamp={n} locked={locked} />
       <Issues result={result} stamp={n} />
       <DesignPieces n={n} locked={locked} />
-      <Section kind="shape" title="Shape details" id="stamp-advanced" defaultOpen={false} hint={`${s.standard} · draft ${fmt(s.draftDeg)}°`}>
+      </>}
+      <Section kind="shape" title={rest ? 'Edges and rounding' : 'Shape details'} id="stamp-advanced" defaultOpen={rest} help={rest ? shapeNote : undefined} hint={rest ? s.standard : `${s.standard} · draft ${fmt(s.draftDeg)}°`}>
         <StandardSelector key={n.id} n={n} locked={locked} />
-        {field('Draft per side', 'draftDeg', 'deg', 0.5)}
+        {!rest && field('Draft per side', 'draftDeg', 'deg', 0.5)}
         <label className="check">
-          <input type="checkbox" checked={s.filletAuto} disabled={locked} onChange={(e) => void set({ filletAuto: e.target.checked })} /> {emboss ? 'Floor fillet' : 'Root fillet'}: automatic
+          <input type="checkbox" checked={s.filletAuto} disabled={locked} onChange={(e) => void set({ filletAuto: e.target.checked })} /> {rest ? 'Rounding at the foot' : emboss ? 'Floor fillet' : 'Root fillet'}: automatic
         </label>
-        {field(s.filletAuto ? 'Fillet up to' : 'Fillet radius', 'filletMm', 'mm', 0.1)}
-        {field('Backing edge clearance', 'backingClearanceMm', 'mm', 0.5)}
-        {emboss && field('Wall between engravings', 'minFaceWallMm')}
-        {emboss && field('Minimum remaining', 'minRemainingMm')}
-        <p className="hint">
-          {n.artwork.detail.length} detail region{n.artwork.detail.length === 1 ? '' : 's'}
-          {n.artwork.source ? ` · from ${n.artwork.source.fileName}` : ''}. The {emboss ? 'engraving floors are' : 'raised tops are'} the artwork exactly; the draft{s.filletMm > 0 ? ' and fillet' : ''} widen{s.filletMm > 0 ? '' : 's'} it toward the {emboss ? 'stamp face' : 'backing'}.
-        </p>
+        {field(rest ? (s.filletAuto ? 'Rounding up to' : 'Rounding') : s.filletAuto ? 'Fillet up to' : 'Fillet radius', 'filletMm', 'mm', 0.1)}
+        {field(rest ? 'Edge around picture' : 'Backing edge clearance', 'backingClearanceMm', 'mm', 0.5)}
+        {emboss && field(rest ? 'Thinnest wall' : 'Wall between engravings', 'minFaceWallMm')}
+        {emboss && field(rest ? 'Thinnest floor' : 'Minimum remaining', 'minRemainingMm')}
+        {!rest && <p className="hint">{shapeNote}</p>}
       </Section>
-      <BackingSection n={n} result={result} locked={locked} />
-      <Section kind="parts" title="Handle recess" id="stamp-recess" defaultOpen={false} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard, stampHandleSize(s)).name : 'on') : 'off'}>
-        <label className="check">
+      <BackingSection n={n} result={result} locked={locked} open={rest} />
+      {(!rest || s.recess.enabled) && <Section kind="parts" title={rest ? 'Hole for the handle' : 'Handle recess'} id="stamp-recess" defaultOpen={rest} help={rest ? <>{lockNote} {isBalancedMount(s.standard) && PLACE}</> : undefined} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard, stampHandleSize(s)).name : 'on') : 'off'}>
+        {!rest && <label className="check">
           <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => { const error = changeSetParts(n, { hole: e.target.checked }); if (error) toast(error, 'warning'); }} data-testid="recess-enabled" /> Recess for the handle
-        </label>
+        </label>}
         {s.recess.enabled && (
           <>
             <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
             {isTwistLock(s.standard) ? (
-              <p className="hint">{s.standard} {twistLockSpec(s.standard, stampHandleSize(s)).name} · Ø{L.size([twistLockSpec(s.standard, stampHandleSize(s)).opening, twistLockSpec(s.standard, stampHandleSize(s)).depth])} recess · {twistLockSpec(s.standard, stampHandleSize(s)).boss ? `Ø${L.len(twistLockSpec(s.standard, stampHandleSize(s)).boss)} tapered boss` : 'two ramped tabs, no boss'}. {isGluedMount(s.standard) ? 'Fit chosen by print test; glue the handle in. A full set has not been printed yet.' : 'Geometry only. Hold printing for coupon fit testing.'}</p>
+              rest ? null : <p className="hint">{lockNote}</p>
             ) : <>
             <div className="xyz">
               <NumberField label="Width" value={s.recess.widthMm} min={1} step={0.1} disabled={locked} onCommit={(v) => setRecess({ widthMm: v })} />
@@ -198,12 +201,12 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
             </>}
             {isBalancedMount(s.standard) ? (
               <>
-                {info?.recessX !== undefined && (
+                {!rest && info?.recessX !== undefined && (
                   <p className="readout" data-testid="recess-info">
                     On the pressing balance point at {L.num(info.recessX)}, {L.len(info.recessY!)} · locks horizontal, or vertical as an option
                   </p>
                 )}
-                <p className="hint">The handle always sits on the pressing balance point so the stamp presses evenly, and locks with its grip along the artwork's horizontal axis. Turn it the other way for the optional vertical lock. The backing grows around it when needed.</p>
+                {!rest && <p className="hint">{PLACE}</p>}
               </>
             ) : <>
               <label className="check">
@@ -234,12 +237,12 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
             </>}
           </>
         )}
-      </Section>
+      </Section>}
     </>
   );
 }
 
-export function CutterSection({ n, result, locked }: { n: CutterNode; result: NodeResult | undefined; locked: boolean }) {
+export function CutterSection({ n, result, locked, rest = false }: { n: CutterNode; result: NodeResult | undefined; locked: boolean; rest?: boolean }) {
   const L = useLengths();
   const s = n.settings;
   const set = (key: Exclude<keyof CutterSettings, 'standard' | 'keepLockHoles'>) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
@@ -248,28 +251,28 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
   );
   return (
     <>
-    <Section kind="size" title="Cutter" id="cutter-main">
+    {!rest && <Section kind="size" title="Cutter" id="cutter-main">
       {f('Height', 'heightMm', 1, [5, 40])}
       {f('Clearance per side', 'clearanceMm', 0.1)}
       {result?.info?.clearanceMm !== undefined && (
         <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {L.len(result.info.clearanceMm, 3)}</p>
       )}
-    </Section>
-    <Section kind="shape" title="Wall and lip" id="cutter-advanced" defaultOpen={false} hint={`${s.standard} · edge ${L.len(s.cuttingEdgeMm)}`}>
+    </Section>}
+    <Section kind="shape" title={rest ? 'Wall and rim' : 'Wall and lip'} id="cutter-advanced" defaultOpen={rest} help={rest ? 'The inner wall is vertical; the outside tapers to the cutting edge.' : undefined} hint={`${s.standard} · edge ${L.len(s.cuttingEdgeMm)}`}>
       <StandardSelector key={n.id} n={n} locked={locked} />
-      <p className="hint">The inner wall is vertical; the outside tapers to the cutting edge.</p>
+      {!rest && <p className="hint">The inner wall is vertical; the outside tapers to the cutting edge.</p>}
       <CutterSectionView s={s} />
       <div className="xyz">
-        {f('Wall at base', 'baseWallMm', 0.1)}
+        {!rest && f('Wall at base', 'baseWallMm', 0.1)}
         {f('Cutting edge', 'cuttingEdgeMm', 0.1)}
       </div>
       <div className="xyz">
-        {f('Lip extension', 'lipExtensionMm')}
-        {f('Lip height', 'lipHeightMm')}
+        {f(rest ? 'Rim sticks out' : 'Lip extension', 'lipExtensionMm')}
+        {f(rest ? 'Rim slopes up to' : 'Lip height', 'lipHeightMm')}
       </div>
       <div className="xyz">
-        {f('Lip flange', 'lipFlangeMm', 0.1)}
-        {s.standard === 'legacy' && f('Lip fillet', 'lipFilletMm', 0.1)}
+        {f(rest ? 'Rim thickness' : 'Lip flange', 'lipFlangeMm', 0.1)}
+        {s.standard === 'legacy' && f(rest ? 'Rim rounding' : 'Lip fillet', 'lipFilletMm', 0.1)}
       </div>
     </Section>
     </>
@@ -324,7 +327,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
     const flat = s.standard === flatHandle.revision;
     return (
     <Section kind="parts" title={`${t.revision} ${t.name}`}>
-      <p>Fixed Ø{L.fixed(t.diameter, 2)} {L.unit} base · {L.len(t.height)} grip · Ø{L.len(t.hole)} hole</p>
+      <p>Fixed Ø{L.fixed(t.diameter, 2)} {L.unit} base · {L.len(t.height)} grip · Ø{L.len(t.hole)} opening</p>
       {flat ? <p className="hint">Print upright in PLA Tough+. For a stamp with no recess: glue it onto the back, on the pressing balance point. It stands as high as the recessed handle. Not printed yet.</p> : <p className="hint">Print upright in PLA Tough+. Insert diagonally and turn 45° to engage{t.name === 'WedgeLock' ? ': it tightens until it stops' : ''}. {isGluedMount(s.standard) ? 'Glue it in: friction alone wears loose. Fit chosen by print test; a full set has not been printed yet.' : 'Reverse to release. Geometry only. Hold printing for coupon fit testing.'}</p>}
     </Section>
     );
@@ -395,7 +398,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
 }
 
 /** Backing shape and size (spec §13). The design is never scaled or cut to fit the backing. */
-function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResult | undefined; locked: boolean }) {
+function BackingSection({ n, result, locked, open }: { n: StampNode; result: NodeResult | undefined; locked: boolean; open: boolean }) {
   const L = useLengths();
   const project = useApp((s) => s.project);
   const b = n.settings.backing;
@@ -405,9 +408,13 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
   const tooSmall = result?.issues?.some((i) => i.code === 'backing-too-small');
   const minW = info?.backingMinWidthMm, minH = info?.backingMinHeightMm;
   const up = (v: number) => Math.ceil(v * 10) / 10;
+  // `open` is the panel of the Cookie Cutter, which says it in everyday words.
+  const plate = open ? 'stamp' : 'backing';
+  const about = b.shape === 'auto' ? `The ${plate} follows the outside of the design; separate parts are joined into one piece.` : `The design keeps its size and stays centred; it is never cut or scaled to fit the ${plate}.`;
+  const nameOf = (k: BackingSettings['shape']) => (open && k === 'auto' ? 'Follow the picture' : open && k === 'custom' ? 'Your own shape' : BACKING_SHAPE_NAMES[k]);
   const shapes = (Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom' || profiles.length > 0 || b.shape === 'custom');
   return (
-    <Section kind="shape" title="Backing shape" id="stamp-backing" defaultOpen={false} hint={BACKING_SHAPE_NAMES[b.shape]}>
+    <Section kind="shape" title={open ? 'Stamp shape' : 'Backing shape'} id="stamp-backing" defaultOpen={open} help={open ? about : undefined} hint={nameOf(b.shape)}>
       <label className="field">
         <span className="field-label">Shape</span>
         <select
@@ -424,13 +431,13 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
           }}
         >
           {shapes.map((k) => (
-            <option key={k} value={k}>{BACKING_SHAPE_NAMES[k]}</option>
+            <option key={k} value={k}>{nameOf(k)}</option>
           ))}
         </select>
       </label>
       {b.shape === 'custom' && profiles.length > 0 && (
         <label className="field">
-          <span className="field-label">Outline from</span>
+          <span className="field-label">{open ? 'Shape from' : 'Outline from'}</span>
           <select
             defaultValue=""
             disabled={locked}
@@ -439,7 +446,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
               if (p && p.kind === 'profile') void set({ custom: p.regions });
             }}
           >
-            <option value="" disabled>Choose an imported outline…</option>
+            <option value="" disabled>{open ? 'Choose a shape of yours…' : 'Choose an imported outline…'}</option>
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -448,7 +455,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
       )}
       {b.shape !== 'auto' && (
         <>
-          <div className="segmented" role="radiogroup" aria-label="Backing size">
+          <div className="segmented" role="radiogroup" aria-label={open ? 'Stamp size' : 'Backing size'}>
             <button type="button" role="radio" aria-checked={b.sizing === 'auto'} className={b.sizing === 'auto' ? 'on' : ''} disabled={locked} data-testid="backing-auto" onClick={() => void set({ sizing: 'auto' })}>Fit the design</button>
             <button
               type="button"
@@ -484,21 +491,17 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
                 <button type="button" className="btn" disabled={locked} data-testid="backing-use-min" onClick={() => void set({ sizing: 'manual', widthMm: up(minW), heightMm: up(minH) })}>Use it</button>
               </div>
               <div className="alt">
-                <span>Or let the backing follow the design size.</span>
+                <span>Or let the {open ? 'stamp' : 'backing'} follow the design size.</span>
                 <button type="button" className="btn" disabled={locked} onClick={() => void set({ sizing: 'auto' })}>Fit automatically</button>
               </div>
             </div>
           )}
           {!tooSmall && minW !== undefined && minH !== undefined && b.sizing === 'manual' && (
-            <p className="hint">The design needs at least {L.size([up(minW), up(minH)])} of this shape (plus room for the handle recess).</p>
+            <p className="hint">The design needs at least {L.size([up(minW), up(minH)])} of this shape (plus room for the {open ? 'handle' : 'handle recess'}).</p>
           )}
         </>
       )}
-      <p className="hint">
-        {b.shape === 'auto'
-          ? 'The backing follows the outside of the design; separate parts are joined into one piece.'
-          : 'The design keeps its size and stays centred; it is never cut or scaled to fit the backing.'}
-      </p>
+      {!open && <p className="hint">{about}</p>}
     </Section>
   );
 }

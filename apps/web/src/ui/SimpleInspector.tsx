@@ -25,11 +25,11 @@ import { ColourRow } from './ColourRow';
 import { ColourOrFilament } from './FilamentChoice';
 import { CutPanel } from './CutPanel';
 import { CutterSection, HandleSection, Issues, StampSection } from './CookieInspector';
-import { PrintExtras } from './PrintExtras';
+import { PRINT_EXTRAS_HELP, PrintExtras } from './PrintExtras';
 import { PartTools } from './PartTools';
 import { PlacementSections } from './Placement';
 import type { NodeResult } from '@charm-studio/kernel/browser';
-import { ThinNotice } from './DesignPieces';
+import { DesignPieces, ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
 import { NUMBER_HELP, NumberField, sliderEnds } from './NumberField';
 import { HelpMark, helpLines } from './HelpMark';
@@ -41,7 +41,7 @@ import { PictureLooks } from './PictureLooks';
 import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
 import { ChangeDrawing } from '../sketch/ChangeDrawing';
-import { UngroupPicture } from './GroupButtons';
+import { Taper } from './Taper';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, handleShort, holeNote } from './handleWords';
 import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
@@ -141,7 +141,7 @@ function Changed({ n }: { n: SceneNode }) {
   if (!list.length) return null;
   return (
     <p className="simple-changed" data-testid="part-changed">
-      Also changed: {list.join(', ')}. {n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? 'See More settings.' : <button type="button" className="link-btn" onClick={showAllTools}>See in all tools</button>}
+      Also changed{n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? ' below' : ''}: {list.join(', ')}. {n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? null : <button type="button" className="link-btn" onClick={showAllTools}>See in all tools</button>}
     </p>
   );
 }
@@ -160,22 +160,24 @@ function Colour({ ids }: { ids: readonly NodeId[] }) {
   return <Section kind="colour" title="Colour" id="simple-colour" defaultOpen={false} hint={<ColourNow ids={ids} />}>{whole ? <ColourOrFilament ids={ids} disabled={locked} /> : <ColourRow ids={ids} disabled={locked} />}</Section>;
 }
 
-/** The end of the panel for parts without More settings: where everything else is. */
+/** The end of the panel for other parts: where everything else is. */
 const Foot = () => <button type="button" className="link-btn simple-foot" data-testid="part-all-tools" onClick={showAllTools}>Show all tools</button>;
 
 /**
  * Every other setting of a stamp, cutter or handle, so nothing needs "Show all tools" (owner,
- * 2026-12-20): the same groups as the full panel, each folded, below the everyday settings.
+ * 2026-12-20): the same groups as the full panel, open below the everyday settings, reached by
+ * scrolling and not behind a button (owner, 2026-12-24).
  */
 function AllSettings({ n, result, locked }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 'handle' }>; result: NodeResult | undefined; locked: boolean }) {
   return (
     <div className="simple-all" data-testid="part-all-settings">
-      {n.kind === 'stamp' && <Section kind="size" title="Stamp settings" id="all-stamp" defaultOpen={false}><StampSection n={n} result={result} locked={locked} /></Section>}
-      {n.kind === 'cutter' && <Section kind="size" title="Cutter settings" id="all-cutter" defaultOpen={false}><CutterSection n={n} result={result} locked={locked} /></Section>}
-      {n.kind === 'handle' && <Section kind="parts" title="Handle settings" id="all-handle" defaultOpen={false}><HandleSection n={n} locked={locked} /></Section>}
+      {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} rest />}
+      {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} rest />}
+      {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}
+      <Section kind="more" title="Printing" id="all-print" help={PRINT_EXTRAS_HELP}><PrintExtras node={n} disabled={locked} short /></Section>
+      <PlacementSections n={n} result={result} locked={locked} fold={false} plain />
       {!locked && n.kind !== 'handle' && <PartTools key={n.id} node={n} plain />}
-      <Section kind="more" title="Printing" id="all-print" defaultOpen={false}><PrintExtras node={n} disabled={locked} /></Section>
-      <PlacementSections n={n} result={result} locked={locked} fold plain />
+      {n.kind === 'stamp' && <Section kind="picture" title="Pieces, one by one" id="all-pieces" defaultOpen={false}><DesignPieces n={n} locked={locked} /></Section>}
     </div>
   );
 }
@@ -204,12 +206,12 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
     );
   }
   const picture = n.kind === 'stamp' && (
-    <Section kind="picture" title={words ? 'Text' : 'Picture'} id="simple-picture">
+    <Section kind="picture" title={words ? 'Text' : 'Stamp lines'} id="simple-picture">
       {words && <TextFields n={n} locked={locked} />}
       <ChangeDrawing stamp={n} disabled={locked} />
       <Depth stamp={n} locked={locked} />
       {(!words || n.artwork.design) && <StampLines stamp={n} locked={locked} />}
-      <div className="group-row"><UngroupPicture stamp={n} disabled={locked} /></div>
+      <Taper stamp={n} locked={locked} />
     </Section>
   );
   return (
@@ -219,7 +221,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {words && picture}
       {n.kind === 'handle' && <HandleNote standard={n.settings.standard} />}
       {n.kind !== 'handle' && (stamp || n.kind === 'cutter') && (
-        <Section kind="size" title="Size" id="simple-size">
+        <Section kind="size" title="Size" id="simple-size" help={NUMBER_HELP}>
           {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
           {n.kind === 'cutter' ? <CutterSizes n={n} locked={locked} /> : stamp && <StampGap stamp={stamp} />}
           {stamp && n.kind === 'cutter' && <><SetButtons stamp={stamp} /><ChangeDrawing stamp={stamp} disabled={stampLocked} /></>}
@@ -234,14 +236,16 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {stamp && <SetRows stamp={stamp} locked={stampLocked} />}
       <Changed n={n} />
       <HistorySection n={n} locked={locked} />
-      <Section title="More settings" id="simple-more" defaultOpen={false} help={NUMBER_HELP}>
-        {n.kind === 'stamp' && <StampMore n={n} locked={locked} />}
-        {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
-        {stamp && <SaveShapeButton stampId={stamp.id} />}
-        <FitTest make />
-        <AllSettings n={n} result={result} locked={locked} />
-      </Section>
       <Issues result={result} stamp={stamp} only="notes" short />
+      {n.kind === 'stamp' && <Section kind="shape" title="Stamp" id="simple-stamp"><StampMore n={n} locked={locked} /></Section>}
+      <AllSettings n={n} result={result} locked={locked} />
+      {(stamp || n.kind === 'handle') && (
+        <Section kind="more" title="Use it again" id="simple-again">
+          {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
+          {stamp && <SaveShapeButton stampId={stamp.id} />}
+          <FitTest make />
+        </Section>
+      )}
     </Panel>
   );
 }
