@@ -58,12 +58,12 @@ export { checkParts, type CheckedJoint, type CheckedPart, type PartsCheckSizes, 
 export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, turnTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
-export { alongPull, goalWays, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
+export { alongPull, goalWays, looksBetter, looksCount, mirrored, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
 export { colourLines, unevenColours, type ColourLines, type ColourLineSizes } from './colourLines';
 export { mend, type Mended, type MendSizes } from './mend';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 export { liesOn, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
-export { shellLook, shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
-export { braceFor, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
+export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
+export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';

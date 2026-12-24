@@ -297,9 +297,27 @@ function minMax(v: readonly number[]): [number, number] {
   return [lo, hi];
 }
 
+/** The posts without those that lie on the line between the ones that stay; where a wall breaks off, both ends stay. */
+function fewer(posts: readonly Post[], nearMm: number, ok: (p: Post | undefined) => boolean): Post[] {
+  const out: Post[] = [];
+  for (let i = 0; i < posts.length;) {
+    out.push(posts[i]!);
+    let to = i + 1;
+    for (let j = i + 2; j < posts.length && ok(posts[i]) && ok(posts[j]); j++) {
+      const a = posts[i]!, b = posts[j]!;
+      let fits = true;
+      for (let k = i + 1; k < j && fits; k++) { const q = posts[k]!, f = (k - i) / (j - i), off = (n: keyof Post): boolean => Math.abs(a[n] + (b[n] - a[n]) * f - q[n]) <= nearMm; fits = ok(q) && off('x') && off('y') && off('z0') && off('z1'); }
+      if (!fits) break;
+      to = j;
+    }
+    i = to;
+  }
+  return out;
+}
+
 /** A wall `thick` wide along posts, broken where one is lower than 0.15 mm. */
-export function chain(engine: Engine, posts: readonly Post[], thick: number, own: <S extends Manifold>(m: S) => S): Manifold[] {
-  const h = thick / 2, out: Manifold[] = [], ok = (p: Post | undefined): p is Post => !!p && p.z1 - p.z0 > 0.15;
+export function chain(engine: Engine, given: readonly Post[], thick: number, own: <S extends Manifold>(m: S) => S, nearMm = 0): Manifold[] {
+  const h = thick / 2, out: Manifold[] = [], ok = (p: Post | undefined): p is Post => !!p && p.z1 - p.z0 > 0.15, posts = nearMm ? fewer(given, nearMm, ok) : given;
   posts.forEach((p, i) => {
     const q = posts[i + 1];
     if (!ok(p) || !ok(q)) return;
@@ -309,9 +327,22 @@ export function chain(engine: Engine, posts: readonly Post[], thick: number, own
   return out;
 }
 
+/** What is different for a part that is no dome (W-65): any part that leans, see `holdLeaning`. */
+interface Leaning {
+  /** Posts that lie this near to the line between those beside them are left out: the same walls of a tenth of the pieces, mm. */
+  nearMm: number;
+  /** From one place where a neck may go to the next that is looked at, how high the lowest is, and how long an added wall is, mm. */
+  spotMm: number;
+  lowMm: number;
+  wallMm: number;
+  /** Only whether it holds, and about what it takes: nothing is cut to fit the part. */
+  rough: boolean;
+}
 /** The support under a part that lies as it will be printed, its lowest point at z = 0. Null when it cannot be made to stand. */
-function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uint8Array | null, stand: StandSizes, sizes: ShellWaySizes, props: PropSizes): ShellSupport | null {
-  const faces = facesOf(part), u = new Under(part, faces, CELL), need = needs(u, faces, growthOf(part, stand), sizes.holdDeg), walls = wallsUnder(u, faces, hidden, need, sizes);
+function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uint8Array | null, stand: StandSizes, sizes: ShellWaySizes, props: PropSizes, leaning: Leaning | null = null): ShellSupport | null {
+  // Trying a way, the layers of the part are looked at in columns twice as wide.
+  const columns = leaning?.rough ? { ...stand, cellMm: 2 * stand.cellMm, cells: stand.cells / 2 } : stand;
+  const faces = facesOf(part), u = new Under(part, faces, CELL), need = needs(u, faces, growthOf(part, columns), sizes.holdDeg), walls = wallsUnder(u, faces, hidden, need, sizes);
   const { layerMm, gapLayers, sideGapMm, clearMm, padMm, intoMm } = props, gap = gapLayers * layerMm, tree = new TriTree(part.positions, part.indices);
   const good = (x: number, y: number): { at: Vec3; normal: Vec3 } | null => {
     const c = u.over(x, y), t = c < 0 ? -1 : u.tri[c]!;
@@ -320,24 +351,25 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
     return goodPlace(tree, (i) => normalOf(faces, i), hidden, keepOff, q, props) ? q : null;
   };
   /* Where the cut face can be held, lowest first: for the walls that only hold. */
-  const spots: { at: Vec3; normal: Vec3 }[] = [], every = Math.round(3 / CELL);
+  const spots: { at: Vec3; normal: Vec3 }[] = [], every = Math.max(1, Math.round((leaning?.spotMm ?? 3) / CELL)), lowest = leaning?.lowMm ?? 2 * props.leastMm, half = leaning ? Math.round(leaning.wallMm / 2 / POST_MM) : 6;
   for (let gy = 0; gy < u.deep; gy += every) for (let gx = 0; gx < u.wide; gx += every) {
     const [x, y] = u.at(gy * u.wide + gx), q = good(x, y);
-    if (q && q.at[2] > 2 * props.leastMm) spots.push(q);
+    if (q && q.at[2] > lowest) spots.push(q);
   }
   let height = 0;
   for (let i = 2; i < part.positions.length; i += 3) height = Math.max(height, part.positions[i]!);
   return withSolids((own) => {
-    const made = prepare(engine, part, own);
-    if (made.bodies.length !== 1) return null;
-    const whole = made.bodies[0]!.solid(), anchors: Wall[] = [], first = stand.firstLayerMm;
+    // Taking the part into the engine is most of the work for a large one, and trying a way needs only its weight.
+    const taken = leaning ? null : prepare(engine, part, own);
+    if (taken && taken.bodies.length !== 1) return null;
+    const anchors: Wall[] = [], first = stand.firstLayerMm, near = leaning?.nearMm, partGrams = taken ? volumeGrams(taken.bodies[0]!.solid(), stand) : (roomIn(part) * stand.gramsPerCm3 * stand.filled) / 1000;
     /* Where the part itself stands on the plate, on a point of its rim: one layer round it, as a brim, or it is pushed off before a neck holds it. */
     let plateMm2 = 0;
     const toes: Manifold[] = [], toeAt: { x: number; y: number }[] = [];
     u.low.forEach((z, i) => { if (z < first && !hidden[u.tri[i]!]) plateMm2 += CELL * CELL; });
     // By its corners, since a sharp edge can lie between the cells.
     for (let i = 0, p = part.positions; i < p.length; i += 3) if (p[i + 2]! < first && !toeAt.some((q) => Math.hypot(q.x - p[i]!, q.y - p[i + 1]!) < sizes.toeMm / 2)) toeAt.push({ x: p[i]!, y: p[i + 1]! });
-    for (const { x, y } of toeAt) toes.push(own(own(engine.Manifold.cylinder(first, sizes.toeMm, sizes.toeMm, 32)).translate([x, y, 0])));
+    for (const { x, y } of toeAt) toes.push(leaning ? own(engine.Manifold.hull(halfDisc(part, faces, hidden, x, y, first, sizes.toeMm))) : own(own(engine.Manifold.cylinder(first, sizes.toeMm, sizes.toeMm, 32)).translate([x, y, 0])));
     for (;;) {
       const all = [...walls, ...anchors], bodies: Manifold[] = [], crests: Manifold[] = [], necks: Manifold[] = [], held: { at: Vec3; normal: Vec3 }[] = [], feet: { x: number; y: number }[][] = toeAt.map((q) => [q]), tops: { x: number; y: number }[] = [];
       let finishedMm2 = 0, hiddenMm2 = 0;
@@ -348,7 +380,7 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
         const wide = [sizes.padWideMm, sizes.padWideMm / 2].find((w) => line.some(({ x, y }) => base(x, y, w) > 0));
         if (!wide) return;
         const open = line.map(({ x, y, off }): Post => ({ x, y, z0: 0, z1: off ? 0 : base(x, y, wide) }));
-        bodies.push(...chain(engine, open, wide, own));
+        bodies.push(...chain(engine, open, wide, own, near));
         feet.push(open.filter((q) => q.z1 > 0));
       };
       all.forEach(({ skin, line }, w) => {
@@ -362,9 +394,9 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
           const from = Math.min(...body.filter((z, k) => z > 0 && Math.min(legs - 1, Math.floor(k / each)) === leg)) - (each * POST_MM) / 2 - sizes.legMm;
           return d <= 0 || from < sizes.legMm ? 0 : from + d;
         });
-        bodies.push(...chain(engine, line.map((q, i) => ({ ...q, z0: foot[i]!, z1: body[i]! })), sizes.wallMm, own));
+        bodies.push(...chain(engine, line.map((q, i) => ({ ...q, z0: foot[i]!, z1: body[i]! })), sizes.wallMm, own, near));
         if (!anchor) {
-          crests.push(...chain(engine, line.map((q, i) => ({ ...q, z0: Math.max(0, body[i]! - 0.2), z1: crest[i]! })), sizes.crestMm, own));
+          crests.push(...chain(engine, line.map((q, i) => ({ ...q, z0: Math.max(0, body[i]! - 0.2), z1: crest[i]! })), sizes.crestMm, own, near));
           line.forEach((q, i) => {
             const c = u.over(q.x, q.y);
             if (c < 0 || u.tri[c]! < 0 || crest[i]! <= 0.15 || u.low[c]! - crest[i]! > 2.5 * gap) return;
@@ -399,7 +431,7 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
               const o = ((k - n) / n) * reach, x = p.x + dx * o, y = p.y + dy * o;
               return { x, y, z0: 0, z1: Math.min((high * (reach - Math.abs(o))) / (reach - sizes.legMm / 2) + padMm, high, low(x, y, 0.71 * sizes.wallMm)) };
             });
-            bodies.push(...chain(engine, rib, sizes.wallMm, own));
+            bodies.push(...chain(engine, rib, sizes.wallMm, own, near));
             pad(rib);
           }
         }
@@ -417,37 +449,86 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
         const n = Math.max(1, Math.ceil(d / POST_MM)), bar = Array.from({ length: n + 1 }, (_, k) => ({ x: p.x + ((q.x - p.x) * k) / n, y: p.y + ((q.y - p.y) * k) / n })).map((o): Post => ({ ...o, z0: 0, z1: base(o.x, o.y, sizes.barMm) }));
         if (bar.some(({ x, y, z1 }) => !z1 && !toeAt.some((q) => Math.hypot(q.x - x, q.y - y) < sizes.toeMm))) continue;
         group[root(i)] = root(j);
-        if (d > 0.1) bodies.push(...chain(engine, bar, sizes.barMm, own));
+        if (d > 0.1) bodies.push(...chain(engine, bar, sizes.barMm, own, near));
       }
-      const rest = own(engine.Manifold.union([...bodies, ...crests])), stiff = own(engine.Manifold.union([whole, ...toes, ...bodies, ...necks]));
-      // Without the thin tops, which end below the part and do not hold it: only necks do.
-      const stands = judge(growthOf(connected(stiff), stand), stand), holds = carries(held, height, volumeGrams(whole, stand), stand, props);
-      if ((stands.verdict !== 'stands' || !holds) && anchors.length < sizes.anchors) {
+      const rest = own(engine.Manifold.union([...bodies, ...crests])), holds = carries(held, height, partGrams, stand, props);
+      // Without the thin tops, which end below the part and do not hold it: only necks do. Looked at only when they hold it. A small thing that hangs, such as a peg, does rest on the
+      // top one layer below it while it is still by itself, as on the support of a slicer: so for any part that leans the tops count as if they touched it.
+      const stands = holds ? judge(growthOf(leaning ? beside(part, connected(own(engine.Manifold.union([...toes, ...bodies, ...necks, ...crests.map((m) => own(m.translate([0, 0, 1.1 * gap])))])))) : connected(own(engine.Manifold.union([taken!.bodies[0]!.solid(), ...toes, ...bodies, ...necks]))), stand), stand) : null;
+      // More necks do not help a wall that is too thin for its height.
+      if (stands?.verdict !== 'stands' && anchors.length < sizes.anchors && !(leaning && stands?.why === 'bend')) {
         // The place farthest from those that hold it already, and not needlessly high.
         const from = held.map((h) => h.at), far = (q: Vec3): number => Math.min(40, ...from.map((h) => Math.hypot(h[0] - q[0], h[1] - q[1]))) - 0.25 * q[2];
         const pick = spots.filter((q) => from.every((h) => Math.hypot(h[0] - q.at[0], h[1] - q.at[1]) > sizes.everyMm)).reduce<(typeof spots)[number] | null>((a, b) => (!a || far(b.at) > far(a.at) ? b : a), null);
         if (pick) {
           const l = Math.hypot(pick.normal[0], pick.normal[1]), [a, b] = l > 0.05 ? [pick.normal[0] / l, pick.normal[1] / l] : [1, 0];
-          anchors.push({ skin: false, line: Array.from({ length: 13 }, (_, i) => ({ x: pick.at[0] + (i - 6) * POST_MM * a, y: pick.at[1] + (i - 6) * POST_MM * b })) });
+          anchors.push({ skin: false, line: Array.from({ length: 2 * half + 1 }, (_, i) => ({ x: pick.at[0] + (i - half) * POST_MM * a, y: pick.at[1] + (i - half) * POST_MM * b })) });
           continue;
         }
       }
-      if (stands.verdict === 'falls' || !holds) return null;
+      if (!stands || stands.verdict === 'falls' || (leaning && stands.verdict !== 'stands')) return null;
+      const left = (): number => {
+        let n = 0;
+        const reach = 0.75 * sizes.everyMm, patch = walls.length ? need : new Uint8Array(0);
+        patch.forEach((v, i) => { if (v) { const [x, y] = u.at(i); if (!tops.some((q) => Math.hypot(q.x - x, q.y - y) <= reach)) n++; } });
+        return n * CELL ** 2;
+      };
+      if (leaning?.rough) {
+        const drawn = own(engine.Manifold.union([rest, ...toes, ...necks]));
+        return { mesh: part, support: connected(drawn), marks: { finishedMm2, hiddenMm2, plateMm2 }, necks: held, walls: all.length, grams: (drawn.volume() * stand.gramsPerCm3) / 1000, leftMm2: left(), stands };
+      }
+      const made = taken ?? prepare(engine, part, own);
+      if (made.bodies.length !== 1) return null;
+      const whole = made.bodies[0]!.solid();
       // The posts were set on a grid of cells: on the exact shapes the gap is cut free wherever a corner of a wall comes too near. So nothing but the necks touches the part.
       const free = own(own(rest.subtract(whole)).subtract(own(whole.translate([0, 0, -0.75 * gap])))), pieces = free.decompose().map(own).filter((m) => m.volume() > SPECK_MM3);
       if (!pieces.length) return null;
-      const support = own(engine.Manifold.union([...pieces, ...toes, ...necks])), outside = own(support.subtract(whole)), joined = tidy(read(own(engine.Manifold.union([whole, support])), made.originalId)), alone = connected(outside);
+      let support = own(engine.Manifold.union([...pieces, ...toes, ...necks]));
+      if (leaning) {
+        // A piece that was cut loose hangs in the air: out with it, and what it should hold is counted as left.
+        const all = support.decompose().map(own), stand = all.filter((m) => m.boundingBox().min[2]! < 0.01);
+        if (stand.length < all.length) { if (!stand.length) return null; support = own(engine.Manifold.union(stand)); }
+      }
+      const outside = own(support.subtract(whole)), joined = tidy(read(own(engine.Manifold.union([whole, support])), made.originalId)), alone = connected(outside);
       const fault = edges(joined.indices);
       if (fault.open.length || fault.nonManifold.length || fault.flipped.length) return null;
-      let left = 0;
-      const reach = 0.75 * sizes.everyMm, patch = walls.length ? need : new Uint8Array(0);
-      patch.forEach((v, i) => { if (v) { const [x, y] = u.at(i); if (!tops.some((q) => Math.hypot(q.x - x, q.y - y) <= reach)) left++; } });
       return {
         mesh: { ...joined, source: joined.source.map((s) => (s < 0 ? -1 : part.source[s]!)) }, support: alone, marks: { finishedMm2, hiddenMm2, plateMm2 }, necks: held, walls: all.length,
-        grams: (outside.volume() * stand.gramsPerCm3) / 1000, leftMm2: left * CELL ** 2, stands,
+        grams: (outside.volume() * stand.gramsPerCm3) / 1000, leftMm2: left(), stands,
       };
     }
   });
+}
+/** What a closed mesh has inside, mm3. */
+function roomIn({ positions: p, indices: x }: TriMesh): number {
+  let v = 0;
+  for (let t = 0; t < x.length; t += 3) { const [a, b, c] = [3 * x[t]!, 3 * x[t + 1]!, 3 * x[t + 2]!]; v += p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) - p[a + 1]! * (p[b]! * p[c + 2]! - p[b + 2]! * p[c]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!); }
+  return v / 6;
+}
+/** Two closed meshes in one, as they are: where layers are looked at (`growthOf`) what lies in both counts once, so they need not be joined first. */
+function beside(a: TriMesh, b: TriMesh): TriMesh {
+  const n = a.positions.length / 3, positions = new Float32Array(a.positions.length + b.positions.length), indices = new Uint32Array(a.indices.length + b.indices.length);
+  positions.set(a.positions);
+  positions.set(b.positions, a.positions.length);
+  indices.set(a.indices);
+  b.indices.forEach((v, i) => { indices[a.indices.length + i] = v + n; });
+  return { positions, indices };
+}
+/** One layer round a point the part stands on, only on the side where its hidden face is: at a rim nothing lies along the skin. All round where there is no skin beside it, or nothing else: there the part lies on what shows. */
+export function halfDisc(part: TriMesh, faces: Faces, hidden: Uint8Array, x: number, y: number, high: number, r: number): Vec3[] {
+  const { positions: p, indices: q } = part;
+  let ox = 0, oy = 0, skin = false, none = true;
+  for (let t = 0; t < hidden.length; t++) for (let k = 0; k < 3; k++) {
+    const i = 3 * q[3 * t + k]!;
+    if (p[i + 2]! > 1 || Math.hypot(p[i]! - x, p[i + 1]! - y) > r) continue;
+    const sign = hidden[t] ? 1 : -1;
+    if (hidden[t]) none = false;
+    else skin = true;
+    ox += sign * faces.area[t]! * faces.normal[3 * t]!;
+    oy += sign * faces.area[t]! * faces.normal[3 * t + 1]!;
+  }
+  const from = Math.atan2(oy, ox), wide = skin && !none && Math.hypot(ox, oy) > 0 ? Math.PI / 2 : Math.PI, n = 24;
+  return Array.from({ length: n + 1 }, (_, i) => from - wide + (2 * wide * i) / n).flatMap((a) => [0, high].map((z): Vec3 => [x + r * Math.cos(a), y + r * Math.sin(a), z]));
 }
 export function connected(m: Manifold): Local {
   const g = m.getMesh(), indices = Uint32Array.from(g.triVerts);
@@ -471,6 +552,19 @@ function carries(necks: readonly { at: Vec3 }[], height: number, grams: number, 
     if (along.reduce((sum, v) => sum + pull * (edge - v), 0) < turn) return false;
   }
   return true;
+}
+
+/** What `holdLeaning` counts with, besides `ShellWaySizes`: a part smaller than `wholeMm` gets walls, pads and gaps between them that are smaller by as much, down to `leastShare` of theirs. */
+export interface LeaningSizes { wholeMm: number; leastShare: number; spotMm: number; lowMm: number; wallMm: number; nearMm: number; tipMm2: number; anchors: number; /** Ribs of tall walls, as `ribShare` and `ribMm` of `ShellWaySizes`. */ ribShare: number; ribMm: readonly [number, number] }
+/**
+ * The same support for any part that leans, not only a dome (W-65): `part` as it lies, its lowest point at z = 0. It stands on the plate, firmly by itself with the part on it,
+ * and holds the part by `hidden` faces alone (null when that cannot be). `rough`: only whether it holds and about what it takes, in a third of the time; its `support` is not cut free of the part then. A wall may run under skin where that hangs, one empty layer below, but no neck goes into it, and nothing lies along it on the plate.
+ */
+export function holdLeaning(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uint8Array | null, stand: StandSizes, sizes: ShellWaySizes, props: PropSizes, s: LeaningSizes, rough = false): ShellSupport | null {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  part.positions.forEach((v, i) => { lo[i % 3] = Math.min(lo[i % 3]!, v); hi[i % 3] = Math.max(hi[i % 3]!, v); });
+  const by = Math.min(1, Math.max(s.leastShare, Math.max(...hi.map((v, k) => v - lo[k]!)) / s.wholeMm));
+  return supported(engine, part, hidden, keepOff, { ...stand, tipMm2: s.tipMm2 }, { ...sizes, anchors: s.anchors, ribShare: s.ribShare, ribMm: s.ribMm, everyMm: by * sizes.everyMm, neckEveryMm: by * sizes.neckEveryMm, padWideMm: by * sizes.padWideMm, barMm: by * sizes.barMm, toeMm: by * sizes.toeMm }, props, { nearMm: s.nearMm, spotMm: by * s.spotMm, lowMm: by * s.lowMm, wallMm: by * s.wallMm, rough });
 }
 
 /** How a part looks with this side down, to set the tilted way beside another one. */
