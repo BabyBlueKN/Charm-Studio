@@ -41,8 +41,9 @@ export function domeOptions(known: Known, chosen: DomeKind, deg: number): WayOpt
 }
 const COUNT = ['no', 'one', 'two', 'three', 'four'];
 /** Whether a part stands while it prints as it lies, and what holds it. `held`: that is switched on. `len`: a length as it is shown. */
-export function standsWords(h: Pick<Steady, 'what' | 'now' | 'props' | 'seen' | 'grams' | 'brimMm'>, held: boolean, len: (mm: number, decimals?: number) => string): string {
+export function standsWords(h: Pick<Steady, 'what' | 'now' | 'props' | 'seen' | 'grams' | 'brimMm' | 'under'>, held: boolean, len: (mm: number, decimals?: number) => string): string {
   if (h.what === 'nothing') return 'Stands by itself while it prints.';
+  if (h.what === 'own') return `Leans on a support of its own (${gramsOf(h.grams)} of filament), so that wide layer lines are not where people look. ${h.under ? 'It also holds the underside the figure stands on, as too little of the part is hidden.' : 'It holds faces that are hidden when the parts are together.'} Break it off by hand after printing.`;
   const { verdict, why, atMm } = h.now, from = (atMm ?? 0) < 1 ? 'from its first layers on' : `from ${len(atMm!, 0)} up`, could = why === 'bend' ? `is so thin that the nozzle could push it aside ${from}` : `could ${verdict === 'falls' ? 'fall over' : 'wobble'} ${from}`, risk = `${could[0]!.toUpperCase()}${could.slice(1)}`;
   if (h.what === 'none') return `${risk}. No other side, brim or prop that was tried holds it, so leave the supports of your printing program on.`;
   if (!held) return `${risk}.`;
@@ -53,7 +54,8 @@ export function standsWords(h: Pick<Steady, 'what' | 'now' | 'props' | 'seen' | 
   return `Gets ${COUNT[h.props] ?? h.props} small ${one ? 'prop' : 'props'} (${gramsOf(h.grams)} of filament)${h.brimMm ? ` and ${brim}` : ''}: without ${them}, it ${could}. Break ${them} off by hand after printing. ${h.seen ? `${one ? 'It leaves a small mark' : `${h.seen === h.props ? 'They leave' : `${h.seen} of them ${h.seen === 1 ? 'leaves' : 'leave'}`} small marks`} on what shows.` : `${one ? 'It holds' : 'They hold'} a face that is hidden when the parts are together.`}`;
 }
 /** What is to be taken off a part before it is put together, for the assembly sheet; null for nothing. */
-export function takeOffWords(dome: 'brace' | 'tilt' | null, h: Pick<Steady, 'props' | 'brimMm'> | null): string | null {
+export function takeOffWords(dome: 'brace' | 'tilt' | null, h: Pick<Steady, 'what' | 'props' | 'brimMm'> | null): string | null {
+  if (h?.what === 'own') return 'the support it leans on';
   if (dome) return dome === 'brace' ? 'the thin brace at its back' : 'its whole support, downward';
   const bits = [...(h?.props ? [`${COUNT[h.props] ?? h.props} small ${h.props === 1 ? 'prop' : 'props'}`] : []), ...(h?.brimMm ? ['the thin brim round its foot'] : [])];
   return bits.length ? bits.join(' and ') : null;

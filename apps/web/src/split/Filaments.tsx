@@ -15,7 +15,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
-import { partNamed, useModel } from './model';
+import { noSupportNow, partNamed, useModel } from './model';
 import { ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
 import { chooseOrder, useOrder, useSplitPrinter, type Order } from './plates';
@@ -28,7 +28,7 @@ const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.rou
 
 /** All parts in one file for Bambu Studio, with these filaments. */
 function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; inks: readonly Ink[]; of: object }) {
-  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = useInks((s) => s.noSupport), said = useSaid(plan), order = useOrder((o) => o.order), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
+  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   const { spools, to } = useMemo(() => spoolsToPrint(plan, left), [plan, left]);
   useEffect(() => noteFilaments({ of: inksOf, inks, spools, to, painted }), [inksOf, inks, spools, to, painted]); // the assembly sheet tells them too
   return (

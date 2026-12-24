@@ -24,12 +24,13 @@ beforeEach(() => {
     steady: (key: string) => new Promise((r) => { stands[key] = () => r({ what: 'nothing', now: { verdict: 'stands', why: null, atMm: null }, props: 0, seen: 0, grams: 0, brimMm: 0 }); }),
     tilt: dome('tilt'),
     brace: dome('brace'),
+    twins: async () => [],
     noHolding: async () => undefined,
     links: async () => [],
     painted: async () => [],
     save: async (list: typeof saved) => { saved = list; return { name: 'parts.zip', bytes: new Uint8Array(1) }; },
   } as never);
-  useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, splitting: null, problem: null, name: 'Pebble', health: { ready: true, issues: [] } as never, now: { parts: [part('0.1'), part('0.2')], cuts: [{ part: '0' }] as never }, past: [], future: [], rest: [], joined: null, ways: null, holds: null, holding: null, pegs: { ...now().pegs, on: false }, hollow: {}, lay: { on: true, stay: [], props: true } });
+  useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, splitting: null, problem: null, name: 'Pebble', health: { ready: true, issues: [] } as never, now: { parts: [part('0.1'), part('0.2')], cuts: [{ part: '0' }] as never }, past: [], future: [], rest: [], joined: null, ways: null, holds: null, holding: [], pegs: { ...now().pegs, on: false }, hollow: {}, lay: { on: true, stay: [], props: true } });
 });
 const later = (ms = 250) => vi.advanceTimersByTimeAsync(ms);
 // Ways are looked for one after another: none is left waiting for the next test.
