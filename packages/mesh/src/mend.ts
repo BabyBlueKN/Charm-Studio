@@ -6,7 +6,8 @@
  * 2. Where more than two walls meet at one edge, each wall goes on into the one that has the same material behind it.
  * 3. Triangles that face the wrong way are turned like their neighbours.
  * 4. Holes are filled flat across their edge, in the colour beside them. A ring-shaped opening, as at the end of a tube, is filled as a ring.
- * 5. Shells without thickness go, shells that are inside out are turned, and bodies that share space become one.
+ * 5. Shells without thickness go, shells that are inside out are turned, and bodies that share space become one (in a step from before
+ *    through.ts, or where that cannot).
  *
  * It gives a model that can be cut, or none. Colours stay: each triangle is the one it was, and a new one looks like the one beside it.
  */
@@ -14,6 +15,7 @@ import { checkMesh } from './check';
 import { findBodies, pick } from './bodies';
 import { concat, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
+import { passesThrough } from './through';
 import { connect, edges, weld } from './topology';
 import { likeOf, madeLike, type MeshHealth, type Vec3 } from './types';
 
@@ -34,8 +36,8 @@ export interface Mended {
 
 type Triangles = { p: number[]; x: number[]; source: number[] };
 
-/** Null when it could not be made a sound model this way. */
-export function mend(engine: Engine, mesh: Local, sizes: MendSizes): Mended | null {
+/** Null when it could not be made a sound model this way. `joins`: false leaves bodies that share space, when that is all that is still wrong, as through.ts joins them. */
+export function mend(engine: Engine, mesh: Local, sizes: MendSizes, joins = true): Mended | null {
   const start = connect(mesh), was = checkMesh(engine, start), out = { holes: 0, doubled: 0, turned: 0, joined: 0, places: was.issues.filter((i) => i.kind !== 'self-intersecting' && i.kind !== 'open').flatMap((i) => i.at.slice(0, 20)) };
   if (was.ready) return { mesh, health: was, ...out, places: [] };
   if (was.issues.some((i) => i.kind === 'bad-numbers')) return null;
@@ -61,14 +63,14 @@ export function mend(engine: Engine, mesh: Local, sizes: MendSizes): Mended | nu
     e = edges(now.indices);
   }
   let health = checkMesh(engine, now);
-  if (health.issues.some((i) => i.kind === 'overlapping-shells')) {
+  if (joins && health.issues.some((i) => i.kind === 'overlapping-shells')) {
     const before = findBodies(now, e).bodies.length, one = joinedBodies(engine, now);
     if (!one) return null;
     now = one;
     health = checkMesh(engine, now);
     out.joined = Math.max(1, before - findBodies(now, edges(now.indices)).bodies.length);
   }
-  return health.ready ? { mesh: now, health, ...out } : null;
+  return health.ready || (!joins && passesThrough(health)) ? { mesh: now, health, ...out } : null;
 }
 
 /** Edges as the triangles and corners that use them, by their two points. */

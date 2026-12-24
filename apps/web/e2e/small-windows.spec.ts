@@ -7,6 +7,7 @@
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import { axe, reach, settle, textSize, type Fault, type Look } from './reach';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 }, actionTimeout: 60_000 });
@@ -214,6 +215,7 @@ test('3D Splitter', async ({ page }) => {
   await expect(id(page, 'model-height')).toBeVisible();
   await expect(id(page, 'model-busy')).toHaveCount(0);
   await look(page, 'Splitter, model');
+  await side(page, 'cut', 'model-cut');
   await id(page, 'model-cut-flat').click();
   await expect(id(page, 'model-cut-go')).toBeEnabled();
   await look(page, 'Splitter, cut');

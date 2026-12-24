@@ -1,3 +1,4 @@
+import { HelpMark } from '../HelpMark';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { printingDefaults } from '@charm-studio/defaults';
@@ -86,8 +87,8 @@ export function SaveExtras() {
   const total = rows.reduce<number | null>((sum, r) => sum === null || r.weight === null ? null : sum + r.weight, 0);
   const cardParts = pair && new Set([pair.stamp.id, pair.cutter.id, ...setPartsOf(project, pair.stamp.id).handleIds]);
   const materials = [...new Set(rows.filter(r => cardParts?.has(r.id)).map(r => r.material))].join(', ');
-  return <section className="save-extras finish-card" data-testid="save-extras">
-    <h4>Filament for your set</h4>
+  return <details className="save-extras finish-card" data-testid="save-extras">
+    <summary><span>Filament, cost and care card</span><small>{total === null ? 'Weight unknown' : `about ${total.toFixed(1)} g`}</small></summary>
     {!project.printing.filaments.length && <label>Filament for this estimate <select value={product} onChange={e => setProduct(e.target.value)}>
       <option value="">Choose filament</option>
       {catalog?.filaments.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
@@ -101,12 +102,11 @@ export function SaveExtras() {
         <span>{weight === null ? missing : 'about ' + weight.toFixed(1) + ' g'}{amount !== null && ' · Cost ' + amount.toFixed(2)}</span>
       </div>;
     })}
-    <p>Estimates before slicing assume solid parts. Walls and infill can change the weight and cost.</p>
-    <label>Price per kg (optional) <input type="number" min="0" step="any" value={price} onChange={e => {
+    <div className="price-line"><label>Price per kg (optional) <input type="number" min="0" step="any" value={price} onChange={e => {
       const value = e.target.value;
       setPrice(value);
       try { localStorage.setItem(priceKey, value); } catch { /* Still usable for this visit. */ }
-    }} /></label>
+    }} /></label> <HelpMark what="the estimate">Estimates before slicing assume solid parts. Walls and infill can change the weight and cost.</HelpMark></div>
     {Number(price) < 0 && <span role="status">Enter zero or a higher price.</span>}
     {pairs.length > 1 && <label>Cookie <select value={pair?.cutter.id} onChange={e => setChoice(e.target.value)}>
       {pairs.map(p => <option key={p.cutter.id} value={p.cutter.id}>{p.stamp.name}</option>)}
@@ -118,5 +118,5 @@ export function SaveExtras() {
       {pair && <CookieDownload key={pair.cutter.id} {...pair} />}
     </div>
     {pair && preview && <Paper key={pair.cutter.id} {...pair} materials={materials} card={preview === 'Care card'} />}
-  </section>;
+  </details>;
 }

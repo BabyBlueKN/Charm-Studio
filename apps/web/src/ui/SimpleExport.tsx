@@ -2,6 +2,7 @@
  * Saving for printing, in simple mode (W-16d): the parts, the printer, what has not been tested and
  * one button. It saves exactly what the all-tools page saves (`exportBambu`); only the page differs.
  */
+import { HelpMark } from './HelpMark';
 import { useMemo, useState } from 'react';
 import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-react';
 import { handleRevision, sideOf, type NodeId, type PrintSide, type Project, type SceneNode } from '@charm-studio/document';
@@ -266,7 +267,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </section>
             {parts.length > 0 && <section className="finish-card finish-untested" data-testid="export-untested">
               <h4><FlaskConical size={16} aria-hidden="true" /> {handlesOnly ? HANDLES_NOT_TESTED.title : shapesOnly ? NOT_TESTED.title : NOT_SLICED.title}</h4>
-              <p>{handlesOnly ? HANDLES_NOT_TESTED.body : shapesOnly ? `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}` : NOT_SLICED.body}</p>
+              {handlesOnly || shapesOnly ? <p>{handlesOnly ? HANDLES_NOT_TESTED.body : `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}`}</p>
+                : <p>Look it over there first. <HelpMark name="Why look it over in Bambu Studio?">{NOT_SLICED.body}</HelpMark></p>}
               {shapesOnly && !handlesOnly && (
                 <ul className="gate-list" data-testid="export-gates">
                   {GATES.map((g, i) => {

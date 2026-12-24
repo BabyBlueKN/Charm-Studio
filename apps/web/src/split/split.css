@@ -121,10 +121,11 @@
 .peg-joints ul { margin: 4px 0 0; padding: 0; list-style: none; }
 .peg-joints li { margin: 0 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .peg-joints li.on { border-color: var(--sec, var(--accent)); }
-.peg-joint { display: grid; width: 100%; min-height: 44px; padding: 4px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.peg-joint span { font-size: 15px; }
+.peg-joint { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.peg-joint span { flex: 1 0 auto; max-width: 100%; font-size: var(--fs-sm); }
+@media (pointer: coarse) { .peg-joint { min-height: 44px; } }
 .peg-joints li.on .peg-joint span { font-weight: 600; }
-.peg-joint small { color: var(--text-2); font-size: var(--fs-sm); }
+.peg-joint small { color: var(--text-2); font-size: var(--fs-xs); }
 .peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
 .peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .peg-panel .btn svg { width: 16px; height: 16px; }
@@ -200,8 +201,97 @@
 .ready-report li { display: flex; gap: 8px; font-size: var(--fs-md); line-height: 1.35; }
 .ready-report .check-ok { flex: none; margin-top: 2px; }
 .ready-stand, .ready-tool { display: grid; gap: var(--sp-2); }
+.ready-stand > .hint { display: flex; align-items: center; min-height: 32px; margin: 0; }
 .ready-more[open] { display: grid; gap: var(--sp-2); }
 .ready-more h4 { margin: var(--sp-2) 0 0; font-size: var(--fs-md); }
 .ready-first { display: flex; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-size: var(--fs-md); line-height: 1.4; }
 .ready-first svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .ready-first .btn { height: auto; min-height: 32px; margin-top: 6px; white-space: normal; }
+
+/* Four steps, each about as high as the window (W-69): the steps and the parts stay, only the step below them scrolls. */
+.model-side { gap: 0; padding: 0; overflow: hidden; }
+.side-top { display: flex; align-items: center; gap: 4px; padding: 6px var(--sp-2); }
+.side-top .place-back { flex: none; width: 32px; height: 32px; margin: 0; }
+.side-steps { flex: 1; display: grid; grid-template-columns: repeat(4, auto); gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.side-steps button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 30px; padding: 0 2px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.side-steps button[aria-selected='true'] { border-color: var(--accent); background: var(--panel); color: var(--accent); font-weight: 600; }
+.side-steps svg { width: 14px; height: 14px; color: var(--warn-text); }
+.model-side > .side-scroll { flex: 1; min-height: 0; padding: 2px var(--sp-2) var(--sp-2); overflow-y: auto; }
+.side-step { display: grid; gap: 6px; }
+.side-step[hidden] { display: none; }
+.side-scroll > .model-warning { margin-bottom: 6px; padding: 6px 8px; border-width: 1px; font-size: var(--fs-sm); }
+
+.model-side > .model-parts { max-height: 132px; margin: 0 var(--sp-2) 6px; overflow-y: auto; border-block: 1px solid var(--border); }
+.model-side .model-parts li { min-height: 32px; }
+.model-side .model-part { grid-template-columns: 12px minmax(0, 1fr) auto; min-height: 30px; padding: 0 4px; }
+.model-side .model-part i { grid-row: 1; width: 12px; height: 12px; }
+.model-side .model-part span { font-size: var(--fs-sm); }
+.model-side .model-part small { grid-column: 3; font-size: var(--fs-xs); white-space: nowrap; }
+.model-side .model-part small + small { grid-column: 2 / -1; padding-bottom: 3px; }
+.model-side .model-parts li:not(.on) small + small { display: none; }
+.model-side .model-parts .icon-btn { width: 28px; height: 28px; }
+
+.model-side :is(.hint, .check small, .choice-list small, .peg-joint small, .lay-list small, .inks small) { font-size: var(--fs-xs); }
+.model-side .hint { margin: 0; }
+.model-side .hint .help { vertical-align: middle; }
+.model-side .check { display: flex; align-items: center; gap: 8px; }
+.model-side .btn-main { min-height: 32px; margin: 2px 0; }
+/* The button that does it stays in sight while its list is long. */
+.model-side .btn-primary.btn-main { position: sticky; bottom: -7px; z-index: 1; }
+.model-side .split-ways { display: flex; flex-wrap: wrap; }
+.model-side .split-ways button { flex: 1 1 calc(50% - 4px); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
+.model-side .cut-slider { height: 26px; margin: 0; }
+.model-side .connector-pictures { margin: 2px 0; }
+.model-side .connector-pictures button { min-height: 54px; padding: 3px 2px; font-size: var(--fs-xs); }
+.model-side .connector-pictures svg { width: 38px; height: 32px; }
+.model-side .peg-joints { margin: 4px 0; }
+.model-side .peg-joint { min-height: 32px; padding: 2px 8px; align-content: center; }
+.model-side .peg-joint span { font-size: var(--fs-sm); }
+.model-side .peg-panel { gap: 2px; padding: 0 8px 6px; }
+.model-side .taper-sliders { display: grid; gap: 0; }
+.model-side .taper-row { gap: 2px; }
+.model-side .taper-row .icon-btn { width: 28px; height: 28px; }
+.place-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.place-line .btn { width: auto; }
+.model-side .more-options { margin: 0; }
+.model-side .more-options > summary { min-height: 28px; font-size: var(--fs-sm); }
+.model-side .choice-list { margin: 2px 0; }
+.model-side .choice-list li { min-height: 34px; }
+.model-side .choice-list li > span, .model-side .colour-review li > label.check > span, .model-side .plan-list .plan-name { font-size: var(--fs-sm); }
+.model-side .plan-list li { padding: 2px 0; }
+.model-side :is(.buy-head, .lay-verdict, .inks-verdict) { margin: 4px 0; font-size: var(--fs-sm); }
+.model-side .buy-head { display: flex; align-items: center; }
+.model-side :is(.lay-list, .inks, .buy-list) { margin: 2px 0; }
+.model-side :is(.lay-list, .inks) li { padding: 4px 0; font-size: var(--fs-sm); }
+.model-side .field:has(> select) { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 12px; }
+.model-side .field:has(> select) select { width: 100%; }
+@media (pointer: coarse) {
+  .side-steps button, .side-top .place-back, .model-side :is(.model-part, .btn, .check, .section-toggle, .split-ways button) { min-height: 44px; }
+  .model-side .model-parts .icon-btn, .model-side .taper-row .icon-btn { width: 44px; height: 44px; }
+  .model-side > .model-parts { max-height: 184px; }
+}
+.model-side .section-body { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.model-side .section-body > .btn:not(.btn-main), .model-side .section-body > .btn-main:not(.btn-primary) { align-self: flex-start; }
+.model-side .btn-primary.btn-main { width: 100%; justify-content: center; }
+.model-side :is(.btn, summary) { white-space: nowrap; }
+.model-side .simple-line > .hint { flex: 1; }
+.model-side .ready-jobs { gap: 4px; }
+.model-side .ready-jobs li { flex-wrap: nowrap; gap: 4px; }
+.model-side .ready-jobs .btn { min-height: 32px; padding-block: 2px; }
+.model-side .ready-job > span { display: flex; justify-content: space-between; gap: 8px; }
+.model-side .ready-job small { font-size: var(--fs-xs); }
+.model-side .ready-first { margin: 0; padding: 4px 8px; font-size: var(--fs-xs); }
+.model-side .plan-list li { min-height: 40px; gap: 4px; }
+.model-side .plan-list .plan-name { height: 22px; padding: 0 2px; }
+.model-side .plan-list small { padding-left: 3px; white-space: nowrap; }
+.model-side .plan-list .plan-take .swatch { width: 18px; height: 18px; }
+.model-side .plan-list .icon-btn { width: 28px; height: 28px; }
+.model-side .plan-list li > .help { flex: none; }
+.model-side .taper-row .help { margin-block: -2px; }
+.model-side .taper-row .field.has-slider { grid-template-columns: max-content minmax(36px, 1fr) max(78px, 7.8ch); }
+.model-side .magnet-safety { font-size: var(--fs-xs); }
+.model-side .magnet-sizes button { min-height: 36px; padding: 2px; font-size: var(--fs-sm); }
+.model-side .magnet-sizes small { font-size: var(--fs-xs); }
+.more-options > summary::before { display: inline-grid; place-items: center; height: 14px; line-height: 1; }
+/* The main button of a step stays 34 px high for the mouse; the fingers' size is above. */
+@media (pointer: fine) { .model-side .btn.btn-primary.btn-main { min-height: 34px; } }

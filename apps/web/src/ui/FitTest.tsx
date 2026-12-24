@@ -6,18 +6,20 @@ import { commands, hasFitRings, type Project } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { fitWhenReady, newProject, setSelection } from '../state/actions';
 import { useAppTab } from '../state/uiMode';
+import { HelpMark } from './HelpMark';
 
-export function FitTest() {
+/** The card for a fit test that is open. `make`: the button that makes one, for a part it is for. */
+export function FitTest({ make = false }: { make?: boolean }) {
   const project = useApp(s => s.project);
   const selection = useApp(s => s.selection);
   if (useAppTab() !== 'cookie') return null;
-  if (hasFitRings(project) || project.fitResults?.length) return <FitCard key={project.id} project={project} />;
+  if (hasFitRings(project) || project.fitResults?.length) return make ? null : <FitCard key={project.id} project={project} />;
   const eligible = selection.some(id => {
     const n = project.nodes[id];
     return (n?.kind === 'stamp' && n.settings.recess.enabled || n?.kind === 'handle') && n.settings.standard === 'V7.1';
   });
-  if (!eligible) return null;
-  return <div style={{ padding: 12 }}>
+  if (!eligible || !make) return null;
+  return <div className="simple-line">
     <button type="button" className="btn primary" data-testid="fit-test-make" onClick={async () => {
       const catalog = await loadCatalog();
       if (docStore.project !== project) return;
@@ -35,7 +37,7 @@ export function FitTest() {
       setSelection([]);
       void fitWhenReady();
     }}>Make a fit test</button>
-    <p className="hint">Opens a new design for the standard 15 mm handle.</p>
+    <HelpMark what="a fit test">Rings to try the standard 15 mm handle in. It opens as a new design.</HelpMark>
   </div>;
 }
 
@@ -57,8 +59,7 @@ function FitCard({ project }: { project: Project }) {
     choose('');
   }}>
     <strong>Handle fit test</strong>
-    <p>Print this in the filament you'll use. Try the handle in each ring. Pick the one that turns in firmly and locks without forcing.</p>
-    <p className="hint">Try the loosest ring first (+0.10). Turning can wear down the ribs. Recording a fit leaves the shapes unchanged.</p>
+    <p>Print this in the filament you'll use. Try the loosest ring first (+0.10). <HelpMark name="How does the fit test work?">Try the handle in each ring. Pick the one that turns in firmly and locks without forcing. Turning can wear down the ribs. Recording a fit leaves the shapes unchanged.</HelpMark></p>
     {([[ 'Printer', printer, setPrinter ], [ 'Filament', filament, setFilament ], [ 'Colour', colour, setColour ]] as const).map(
       ([label, value, change]) => <label key={label}>{label}
         <input required maxLength={100} value={value} onChange={e => change(e.target.value)} />

@@ -11,6 +11,7 @@ import { openPage } from '../state/pages';
 import { clearTextError, editText, useTextEdit, wordsOf } from '../state/textEdit';
 import { useLengths } from '../state/units';
 import { fonts, type FontEntry } from '../text/fonts';
+import { HelpMark } from './HelpMark';
 import { NumberField } from './NumberField';
 import { plainNotes } from './plainIssues';
 
@@ -24,15 +25,15 @@ export function TextFields({ n, locked, more = true }: { n: TextNode | StampNode
   const busy = useTextEdit((s) => s.busy[n.id] ?? false);
   const error = useTextEdit((s) => s.error[n.id]);
   const notes = useTextEdit((s) => s.notes[n.id]);
-  const page = (label: string) => (
-    <button type="button" className="btn" disabled={locked || busy} data-testid={n.kind === 'text' ? 'text-edit' : 'stamp-edit-text'} onClick={() => openPage('text', n.id)}><Type aria-hidden /> {label}</button>
+  const page = (label: string, name = label) => (
+    <button type="button" className="btn words-more" aria-label={name} disabled={locked || busy} data-testid={n.kind === 'text' ? 'text-edit' : 'stamp-edit-text'} onClick={() => openPage('text', n.id)}><Type aria-hidden /> {label}</button>
   );
   // Letters that were changed one by one are no longer what the font draws: typing would throw that away.
   if (n.kind === 'stamp' && n.artwork.design) {
     return (
       <div className="words-fields">
         <p className="readout text-quote">“{t.content}” · {t.fontName}</p>
-        <p className="hint">These letters are separate pieces now. Click one to change it. New words start again from the font.</p>
+        <p className="hint">Click a letter to change it. <HelpMark name="Why can the words not be typed here?">These letters are separate pieces now. New words start again from the font.</HelpMark></p>
         {more && page('Change the words')}
       </div>
     );
@@ -45,8 +46,9 @@ export function TextFields({ n, locked, more = true }: { n: TextNode | StampNode
       <Words key={n.id} id={n.id} content={t.content} locked={locked} />
       <FontField id={n.id} fontId={t.fontId} fontName={t.fontName} locked={locked} />
       <NumberField label="Letter size" description="The height of a capital letter" value={t.capHeightMm} min={0.5} max={500} step={0.5} slider={[4, 40]} disabled={locked} testId="words-size" onCommit={(v) => void editText(n.id, { capHeightMm: v })} />
-      <NumberField label="Letter spacing" description="Extra room between the letters. Below 0 they move closer." value={t.letterSpacingMm} min={-50} max={200} step={0.1} disabled={locked} testId="words-spacing" onCommit={(v) => void editText(n.id, { letterSpacingMm: v })} />
-      <p className="hint words-state" role="status">{busy ? 'Drawing the letters…' : ''}</p>
+      <NumberField label="Spacing" description="Extra room between the letters. Below 0 they move closer." value={t.letterSpacingMm} min={-50} max={200} step={0.1} disabled={locked} testId="words-spacing" onCommit={(v) => void editText(n.id, { letterSpacingMm: v })} />
+      {more && page('More…', 'More text settings')}
+      <p className="hint words-state sr-only" role="status">{busy ? 'Drawing the letters…' : ''}</p>
       {error && !busy && <div className="notice issue issue-error" role="alert" data-testid="words-error"><p>{L.text(error)}</p></div>}
       {!busy && looks.map((x) => (
         <div key={x.text} className="notice issue issue-warning">
@@ -54,7 +56,6 @@ export function TextFields({ n, locked, more = true }: { n: TextNode | StampNode
           {x.fix === 'thicken' && !t.thicken.enabled && <button type="button" className="btn btn-small" disabled={locked} data-testid="words-thicken" onClick={() => void editText(n.id, { thicken: { ...t.thicken, enabled: true } })}>Make them thicker</button>}
         </div>
       ))}
-      {more && page('More text settings')}
     </div>
   );
 }

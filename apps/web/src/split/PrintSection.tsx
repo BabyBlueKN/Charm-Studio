@@ -6,9 +6,10 @@ import { shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
+import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planShort, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { DotsPanel } from './DotsPanel';
@@ -47,7 +48,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
-    <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto">
+    <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto" one="cut" force={!!splitting || !!plan || !!s.dots?.plan} help={helpLines('Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
       {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : s.dots?.plan ? (
         <>
           <p className="hint" data-testid="plan-line-hint">Changing where <strong>{s.dots.plan.state.items[s.dots.plan.index]!.name || 'this part'}</strong> is cut off. Nothing is cut yet.</p>
@@ -57,14 +58,12 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
         <PlanList plan={plan} all={s.pegs.all} blocked={!!busy || !!s.finding} onCut={() => cutPlan()} />
       ) : (
         <>
-          <p className="hint">Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.</p>
           <ReadyFirst />
           <PrinterField testId="auto-printer" />
           <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />
           <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health} data-testid="auto-plan" onClick={async () => planParts(most, await plate())}><WandSparkles aria-hidden /> Plan the parts</button>
-          <button type="button" className="btn" disabled={!!busy || !health} data-testid="auto-go" onClick={() => void go()}>Cut straight to fit the printer</button>
-          {!health && <p className="hint" data-testid="auto-go-why">The model is still being checked. This takes a moment.</p>}
-          <p className="hint">“Parts, at most” counts the parts one split or plan makes, here and under “Split off an object”: the parts there are already do not count. Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.</p>
+          <button type="button" className="btn" disabled={!!busy || !health} data-testid="auto-go" onClick={() => void go()}>Only cut it to fit the printer</button>
+          {!health && <p className="hint" data-testid="auto-go-why">The model is still being checked…</p>}
         </>
       )}
     </Section>
@@ -93,7 +92,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   }
   return (
     <>
-      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own. Check each one on the model, change it if needed, then cut. Each of the others says why it is left out; you can take them too.' : 'None of these pays on its own, but you can still take any of them.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
+      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first.` : ''}</p>
       <ul className="choice-list plan-list" data-testid="plan-list">
         {items.map((item, i) => (
           <li key={i} data-testid="plan-item">
@@ -103,8 +102,9 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
             </label>
             <span className="plan-what">
               {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
-              <small>{planWhy(item)}</small>
+              {planShort(item) && <small>{planShort(item)}</small>}
             </span>
+            <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
             <button type="button" className="btn plan-join" disabled={blocked || !item.on} aria-expanded={open === i && item.on} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${JOIN_NAMES[planJoin(item, all)]}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{JOIN_NAMES[planJoin(item, all)]} <ChevronDown aria-hidden /></button>
             <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
             {open === i && item.on && (
@@ -127,11 +127,10 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
           </li>
         ))}
       </ul>
-      {items.some((i) => i.on && flatCut(i)) && <p className="hint" data-testid="plan-limb-hint">Each part shows the connector it gets. Press it to choose another one.</p>}
       {items.some(plugged) && (
         <details className="more-options">
-          <summary data-testid="plan-plug-more">More options for eyes and mouths</summary>
-          <p className="hint" data-testid="plan-plug-hint">Eyes and mouths narrow to a rounded taper that is glued into the body. Where there is less room, it gets wider or shorter.</p>
+          <summary data-testid="plan-plug-more">Eyes and mouths</summary>
+          <p className="hint" data-testid="plan-plug-hint">They get a rounded taper, glued into the body. <HelpMark name="What if there is less room?">Where there is less room, the taper gets wider or shorter.</HelpMark></p>
           <NumberField label="Taper width" description="Compared with the eye or mouth it belongs to." value={Math.round(100 * (plan.plug?.share ?? splitterDefaults.inlayPlug.shares[0]!))} min={100 * PLUG_SHARE[0]} max={100 * PLUG_SHARE[1]} step={5} unit="%" integer disabled={blocked} testId="plan-plug-width" onCommit={(v) => setPlanPlug({ share: v / 100 })} />
           <NumberField label="Taper depth" value={plan.plug?.deepMm ?? splitterDefaults.inlayPlug.deepsMm[0]!} min={PLUG_DEEP_MM[0]} max={PLUG_DEEP_MM[1]} step={0.1} disabled={blocked} testId="plan-plug-depth" onCommit={(v) => setPlanPlug({ deepMm: v })} />
         </details>
@@ -182,9 +181,9 @@ export function PrintSection() {
   const all = (of: 'before' | 'used') => list.reduce((n, p) => ({ supportMm3: n.supportMm3 + p[of].supportMm3, touchedMm2: n.touchedMm2 + p[of].touchedMm2, skinTouchedMm2: n.skinTouchedMm2 + p[of].skinTouchedMm2 }), { supportMm3: 0, touchedMm2: 0, skinTouchedMm2: 0 }), big = list.filter((p) => !p.fits);
   const needy = list.filter((p) => p.stands && p.stands.lay), propsMade = list.filter((p) => p.own && !p.tilt), propGrams = propsMade.reduce((n, p) => n + p.stands!.grams, 0);
   return (
-    <Section kind="shape" icon={Layers} title="On the plate" id="model-print">
+    <Section kind="shape" icon={Layers} title="On the plate" id="model-print" one="save" defaultOpen={false} hint={lay.on ? 'Turned the best way up' : 'As they are'} help={helpLines(`Turning looks at every way ${now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. It takes the one that needs least support, unless another leaves clearly fewer marks where they show. Files are then saved already turned.`, `The support is an estimate: it counts the space under surfaces that lean over more than ${splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.`)}>
       <label className="check"><input type="checkbox" checked={lay.on} disabled={!!busy || !health} data-testid="lay-on" onChange={(e) => setLay(e.target.checked)} /> Turn {now.parts.length > 1 ? 'each part' : 'the model'} the best way up</label>
-      {!lay.on ? <p className="hint">Looks at every way {now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. It takes the one that needs least support, unless another leaves clearly fewer marks where they show. Files are then saved already turned.</p> : (
+      {lay.on && (
         <>
           <PrinterField testId="lay-printer" />
           <p className="lay-verdict" role="status" data-testid="lay-verdict">{wayProblem ?? (!ways ? 'Looking for the best way up…' : layVerdict(all('before'), all('used')))}</p>
@@ -219,7 +218,6 @@ export function PrintSection() {
           )}
           {list.some((p) => p.own) && <p className="hint" data-testid="own-support-key"><span className="own-support" style={{ background: splitterDefaults.plates.supportColour }} aria-hidden /> On the plate, support that is broken off after printing has this colour. In the file it has the filament of its part.</p>}
           <ToPrint />
-          <p className="hint">An estimate: it counts the space under surfaces that lean over more than {splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.</p>
         </>
       )}
     </Section>

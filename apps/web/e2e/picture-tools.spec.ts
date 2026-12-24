@@ -638,3 +638,24 @@ test('points refuse a crossing and nudge a pair together', async ({ page }) => {
   expect(after.undo).toBe(before.undo + 2);
   expect(Math.min(...after.pieces.map(p => p.min[1]))).toBeCloseTo(-15.1, 4);
 });
+
+test('in a small window the picture and the 3D view share the room, and the size stays clear of the bar', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openSet(page);
+  // As wide as letters are on other machines.
+  await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  await page.getByTestId('artwork-tool-erase').click();
+  const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
+  const flat = await box(page.locator('.ws-2d')), solid = await box(page.locator('.ws-3d'));
+  expect(flat.width / (flat.width + solid.width)).toBeGreaterThan(0.45);
+  for (const width of [1024, 768]) {
+    await page.setViewportSize({ width, height: 768 });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/small-window-${width}.png` });
+    const view = await box(page.locator('.art-view')), bar = await box(page.locator('.art-bar')), strip = await box(page.getByTestId('artwork-tip')), tools = await box(page.getByTestId('artwork-tools'));
+    expect(strip.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(strip.x >= tools.x + tools.width || strip.y + strip.height <= tools.y).toBe(true);
+    expect(strip.x).toBeGreaterThanOrEqual(view.x);
+    expect(strip.x + strip.width).toBeLessThanOrEqual(view.x + view.width);
+    expect((await box(page.getByTestId('artwork-erase-size'))).width).toBeGreaterThan(40);
+  }
+});

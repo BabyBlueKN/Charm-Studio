@@ -31,7 +31,7 @@ export function GroupButtons({ stampId, design, ids, disabled, merge = false }: 
 export function UngroupPicture({ stamp, disabled }: { stamp: StampNode; disabled: boolean }) {
   const apart = useCanUngroupPicture(stamp);
   if (apart === 'no') return null;
-  return <button type="button" className="btn" disabled={disabled} title={APART} data-testid="picture-ungroup" onClick={() => void ungroup(stamp.id)}><Ungroup aria-hidden /> Ungroup</button>;
+  return <><button type="button" className="btn" disabled={disabled} data-testid="picture-ungroup" onClick={() => void ungroup(stamp.id)}><Ungroup aria-hidden /> Ungroup</button><HelpMark what="Ungroup">{APART}.</HelpMark></>;
 }
 
 /** Group and Ungroup in the right-click menu of the 3D view and the list: for these pieces, or the whole picture. */

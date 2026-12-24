@@ -51,7 +51,10 @@ test('without Bambu Studio there is no button, and the page says where to go', a
   test.setTimeout(200_000);
   const h = await host(page, false);
   await cookieSet(page);
-  await expect(id(page, 'layers-elsewhere')).toHaveText('To see the layers, open Charm Studio on the computer that has Bambu Studio.');
+  await expect(id(page, 'layers-elsewhere')).toContainText('No layers to see on this computer.');
+  await id(page, 'layers-elsewhere').getByRole('button').click();
+  await expect(page.getByTestId('help-text')).toContainText('the computer that has Bambu Studio');
+  await page.keyboard.press('Escape');
   await expect(id(page, 'layers-show')).toHaveCount(0);
   await expect(id(page, 'print-views')).toHaveCount(0);
   expect(h.sent).toEqual([]);

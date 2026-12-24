@@ -42,6 +42,10 @@ describe('line thickness, smooth lines and the inside together (W-66)', () => {
     const { d, start, facts, after } = setup(eye);
     expect(lineView(start, facts)).toMatchObject({ widthMm: null, inside: 'drawn', choices: ['drawn', 'filled', 'hollow'], tooSmall: false, note: 'filled' });
     expect(after({ inside: 'filled' }).d.entities[0]).toMatchObject({ holes: [] });
+    // An untouched picture is as drawn, also when only some of its pieces have something cut out; after a change of one they differ.
+    const [id, mark] = Object.entries(start)[0]!, whole = 'outer' in mark.was ? { ...mark, was: { ...mark.was, holes: [] } } : mark;
+    expect(lineView({ ...start, other: whole }, facts).inside).toBe('drawn');
+    expect(lineView({ [id]: { ...mark, inside: 'hollow' }, other: whole }, facts).inside).toBeNull();
     const ring = after({ inside: 'hollow' }, { widthMm: 0.8 });
     expect(ring.view).toMatchObject({ widthMm: 0.8, inside: 'hollow' });
     expect(ring.area).toBeCloseTo(Math.PI * (9 - 2.2 ** 2), 0);

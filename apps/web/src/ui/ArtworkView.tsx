@@ -770,6 +770,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   })();
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
+  const sized = d && (tool === 'erase' || tool === 'push') && (
+    <div className="art-tip sized" data-testid="artwork-tip">
+      <ToolSize key={tool} tool={tool} mm={toolMm[tool]} onSize={(mm) => setToolMm((was) => ({ ...was, [tool]: mm }))} onHold={setSizing} onDone={() => svg.current?.focus()} />
+      {picked.length > 0 && <span>{picked.length > 1 ? 'Only the chosen pieces' : 'Only the chosen piece'}</span>}
+      <span className="sr-only">{tool === 'push' ? 'Drag an edge or a line to bend it.' : 'Drag over what you want to rub out.'}</span>
+    </div>
+  );
   return (
     <div className={`art-view${ruled ? ' ruled' : ''}`} ref={host} data-testid="artwork-view" onDragOver={(e) => { if (carriesArtwork(e.dataTransfer)) { e.preventDefault(); dragTo(e, '2d'); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragEnd(); }} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
       <style>{'.art-canvas .art-piece[data-piece]:hover { fill: var(--accent); filter: brightness(1.25); } .art-canvas .art-piece.line[data-piece]:hover { fill: none; stroke: var(--accent); }'}</style>
@@ -879,6 +886,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       </svg>
       {ruled && v && <Rulers size={size} view={v} scale={scale} box={liveBox} />}
 
+      {/* A tool with a size has it right under the bar, and hangs from it, so the two never lie over each other. */}
       {simple ? (
         <div className="art-bar simple" role="toolbar" aria-label="Picture">
           <span className="art-title" title={stamp.name}>{stamp.name}</span>
@@ -886,6 +894,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           <SnapSettings />
           <button type="button" className="btn btn-small art-show-all" title={tip('Show the whole picture', 'fit')} data-testid="artwork-fit" onClick={fit}><Maximize aria-hidden /> Show all</button>
           <button type="button" className="btn btn-small btn-primary" title="Close the picture. Every change is already kept." data-testid="artwork-done" onClick={() => { clearPieces(); setPrefs({ view: '3d' }); }}><Check aria-hidden /> Done</button>
+          {sized}
         </div>
       ) : (
       <div className="art-bar" role="toolbar" aria-label="2D artwork view">
@@ -893,6 +902,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         <button type="button" className="icon-btn" title={tip('Fit the artwork in the view', 'fit')} aria-label="Fit artwork" data-testid="artwork-fit" onClick={fit}><Maximize size={14} /></button>
         {v && <span className="art-zoom" data-testid="artwork-zoom">{fmt(v.s, 1)} px/mm · grid {L.len(step)}</span>}
         <SnapSettings />
+        {sized}
       </div>
       )}
 
@@ -905,12 +915,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         <PictureActions stamp={stamp} select={() => pickTool('select')} />
       </div>
 
-      {d && tool !== 'select' && (
-        <div className={tool === 'erase' || tool === 'push' ? `art-tip sized${simple ? ' simple' : ''}` : 'art-tip'} data-testid="artwork-tip">
-          {(tool === 'erase' || tool === 'push') && <ToolSize key={tool} tool={tool} mm={toolMm[tool]} onSize={(mm) => setToolMm((was) => ({ ...was, [tool]: mm }))} onHold={setSizing} onDone={() => svg.current?.focus()} />}
+      {d && (tool === 'cut' || tool === 'points') && (
+        <div className="art-tip" data-testid="artwork-tip">
           {tool === 'points' && selected.length > 0 && <button className="btn btn-small" type="button" onClick={() => { svg.current?.focus(); savePoints({ kind: 'delete', ids: selected }); }}>Delete {selected.length === 1 ? 'point' : 'points'}</button>}
-          {(tool === 'erase' || tool === 'push') && picked.length > 0 && <span>{picked.length > 1 ? 'Only the chosen pieces' : 'Only the chosen piece'}</span>}
-          <span className={(tool === 'erase' || tool === 'push') ? 'sr-only' : undefined}>{tool === 'points' ? target ? 'Drag a point. Tap an edge to add one. Zoom for detail. Shift-click selects more. Arrows move, Insert adds.' : 'Choose a piece to see its points. Use [ or ] to browse pieces, then Tab to a point.' : waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : tool === 'cut' ? 'Draw a line across a piece. Then click the part you do not want.' : tool === 'push' ? 'Drag an edge or a line to bend it.' : 'Drag over what you want to rub out.'}</span>
+          <span>{tool === 'points' ? target ? 'Drag a point. Tap an edge to add one. Zoom for detail. Shift-click selects more. Arrows move, Insert adds.' : 'Choose a piece to see its points. Use [ or ] to browse pieces, then Tab to a point.' : waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : 'Draw a line across a piece. Then click the part you do not want.'}</span>
         </div>
       )}
 

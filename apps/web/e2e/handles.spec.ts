@@ -1,5 +1,6 @@
 /** The Handles page and the handle in the stamp's settings (owner, 2026-12-16): mixed designs and sizes on a plate, and the size of the hole. */
 import AxeBuilder from './axe';
+import { openCard } from './open';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { fileURLToPath } from 'node:url';
@@ -162,7 +163,7 @@ test('the stamp says which handle and which size, and the hole follows', async (
   await page.getByTestId('welcome-shape').click();
   await page.getByTestId('studio-shape-circle').click();
   await page.locator('.modal.simple details.more-options > summary').click();
-  await expect(page.getByTestId('studio-handle-type')).toContainText('Twist-in handle');
+  await expect(page.getByTestId('studio-handle-type')).toContainText('Twist-in');
   await page.getByTestId('studio-handle-size-more').click();
   await page.getByTestId('studio-handle-size-more').click();
   await shot(page, 'handle-choice-start');
@@ -193,7 +194,7 @@ test('the stamp says which handle and which size, and the hole follows', async (
   await expect(page.getByTestId('set-with-hole')).not.toBeChecked();
   expect(await part('handle')).toMatchObject({ standard: 'V7.1F', size: 20, error: null });
   await page.getByTestId('set-with-hole').check();
-  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in handle');
+  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in');
   r = await built(page);
   expect(r.parts.find((p) => p.kind === 'handle')).toMatchObject({ standard: 'V7.1', size: 20, error: null });
 });
@@ -214,6 +215,7 @@ test('goat handle fit test opens another tab, records a fit and saves the plate'
   });
   await id('set-with-handle').check();
   expect((await built(page)).parts).toContainEqual(expect.objectContaining({ kind: 'handle', standard: 'V7.1' }));
+  await openCard(page, 'simple-more');
   await page.getByRole('button', { name: 'Make a fit test' }).click();
   await expect(id('doc-name')).toHaveCount(2);
   const plate = await built(page);

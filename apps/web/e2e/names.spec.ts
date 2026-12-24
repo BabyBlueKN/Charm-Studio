@@ -69,7 +69,7 @@ test('three names make three stamps, one cutter and three handles, in one undo s
     const cs = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { name: string }> } }; useApp: { setState: (s: object) => void } } }).__charmStudio;
     cs.useApp.setState({ selection: cs.docStore.project.rootIds.filter((id) => cs.docStore.project.nodes[id]!.name === 'Leo stamp') });
   });
-  await expect(page.getByTestId('set-shared')).toHaveText('This stamp uses the same cutter as your other cookies.');
+  await expect(page.getByTestId('set-shared')).toHaveText('Same cutter as your other cookies.');
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await made(page)).parts.length).toBe(0);
 });

@@ -18,6 +18,14 @@ export function handleLine(o: { hole: boolean; handle: boolean; lock: boolean })
   return o.lock ? 'Glue the handle in. Without glue it comes loose with use.' : null;
 }
 
+/** The few words of `handleNote` that matter at once; the rest is behind "?". */
+export function handleShort(standard: string): string {
+  if (standard === flatHandle.revision) return 'Glue it onto the flat back of the stamp.';
+  if (isGluedMount(standard)) return 'Glue it in. Do not try it dry first.';
+  if (!isTwistLock(standard)) return 'Not print-tested yet.';
+  return twistLockSpec(standard).name === 'WedgeLock' ? 'Comes loose without glue.' : 'Not print-tested yet.';
+}
+
 export function handleNote(standard: string): string {
   if (standard === flatHandle.revision) return 'Glue this handle onto the flat back of the stamp, in the middle of the picture. Let it dry before you use it.';
   if (isGluedMount(standard)) return 'Glue this handle in. Put a little glue in the hole at the back of the stamp, push the handle in with its grip slanted and turn it until it stops. Do not try it without glue first: the first turn can make it fit looser. Let it dry before you use it.';

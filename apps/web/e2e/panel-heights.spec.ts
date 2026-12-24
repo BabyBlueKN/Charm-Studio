@@ -1,0 +1,95 @@
+/**
+ * No panel grows back (W-69, "as little scrolling as possible"): the height of what is in each panel at 1440 x 900, and a limit a
+ * tenth above what was measured on 2026-12-23 with normal and with wide letters. A new setting goes into a card that is folded, a new
+ * explanation behind "?"; only when neither will do does the number here change, and the pull request says why.
+ */
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+import { split } from './balls';
+import { side } from './side';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+test.setTimeout(240_000);
+
+/** Height of the content, px. */
+const MEASURED = {
+  'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: saving': 447,
+  'print: a cookie': 496, 'editor: a box': 790, 'settings: look': 513,
+  'splitter: prepare': 163, 'splitter: cut': 357, 'splitter: a joint': 707, 'splitter: print': 184,
+};
+const id = (page: Page, t: string) => page.getByTestId(t);
+/** The height of all that is in the box, also where it is lower than the box. */
+async function within(page: Page, what: keyof typeof MEASURED, box: string) {
+  const height = () => page.locator(box).first().evaluate((e) => {
+    const top = e.getBoundingClientRect().top - e.scrollTop, bottoms = [...e.querySelectorAll('*')].filter((c) => c.checkVisibility() && !c.closest('[popover], .sr-only')).map((c) => c.getBoundingClientRect().bottom - top);
+    return Math.round(e.scrollHeight > e.clientHeight ? e.scrollHeight : Math.max(...bottoms));
+  });
+  let last = -1;
+  await expect.poll(async () => { const h = await height(), same = h === last; last = h; return same; }, { intervals: [500] }).toBe(true);
+  if (process.env.HEIGHTS) console.log(what, last);
+  expect.soft(last, `${what}: it was ${MEASURED[what]} px`).toBeLessThanOrEqual(MEASURED[what] * 1.1);
+}
+interface Hook { docStore: { project: { nodes: Record<string, { id: string; kind: string }> } }; actions: { setSelection: (ids: string[]) => void; addPrimitive: (k: string) => Promise<unknown> }; kernel: { whenIdle: () => Promise<unknown> } }
+const choose = (page: Page, kind: string | null) => page.evaluate(async (k) => {
+  const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+  cs.actions.setSelection(Object.values(cs.docStore.project.nodes).filter((n) => n.kind === k).slice(0, 1).map((n) => n.id));
+  await cs.kernel.whenIdle();
+}, kind);
+async function start(page: Page) {
+  if (process.env.FONT) await page.addInitScript((f) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontFamily = f; }), process.env.FONT);
+  await page.goto('/');
+  await expect(id(page, 'kernel-status')).toContainText('Ready', { timeout: 60_000 });
+}
+
+test('Cookie Cutter, saving, Print and Settings', async ({ page }) => {
+  await start(page);
+  await id(page, 'welcome-picture').click();
+  await id(page, 'import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url)));
+  await expect(id(page, 'import-add')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'import-add').click();
+  await expect(id(page, 'flow-export')).toContainText('Next step', { timeout: 60_000 });
+  await choose(page, 'stamp');
+  await expect(id(page, 'piece-smooth')).toHaveValue(/\d/, { timeout: 60_000 });
+  await within(page, 'cookie: stamp', '.props');
+  await choose(page, 'cutter');
+  await within(page, 'cookie: cutter', '.props');
+  await choose(page, null);
+  await within(page, 'cookie: nothing chosen', '.props');
+  await id(page, 'flow-export').click();
+  await expect(id(page, 'export-3mf')).toBeEnabled({ timeout: 90_000 });
+  await within(page, 'cookie: saving', '.finish-body');
+  await page.keyboard.press('Escape');
+  await id(page, 'tab-print').click();
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  await within(page, 'print: a cookie', '.print-choices');
+  await page.evaluate(async () => { const at = '/src/state/settingsUi.ts'; ((await import(/* @vite-ignore */ at)) as { openSettings: (s?: string) => void }).openSettings('look'); });
+  await within(page, 'settings: look', '.set-main');
+});
+test('words, and a box in the 3D Editor', async ({ page }) => {
+  await start(page);
+  await id(page, 'welcome-name').click();
+  await id(page, 'text-content').fill('Mia');
+  await id(page, 'text-apply').click();
+  await expect(id(page, 'words-content')).toHaveValue('Mia', { timeout: 30_000 });
+  await choose(page, 'stamp');
+  await within(page, 'cookie: words', '.props');
+  await id(page, 'tab-editor').click();
+  await page.evaluate(() => (window as unknown as { __charmStudio: Hook }).__charmStudio.actions.addPrimitive('box'));
+  await choose(page, 'primitive');
+  await within(page, 'editor: a box', '.props');
+});
+test('3D Splitter: the four steps', async ({ page }) => {
+  await start(page);
+  await split(page);
+  await side(page, 'ready');
+  await within(page, 'splitter: prepare', '.side-scroll');
+  await side(page, 'cut', 'model-auto');
+  await within(page, 'splitter: cut', '.side-scroll');
+  await side(page, 'join', 'model-pegs');
+  await id(page, 'join-all-peg').click();
+  await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });
+  await id(page, 'peg-joint').first().click();
+  await within(page, 'splitter: a joint', '.side-scroll');
+  await side(page, 'save');
+  await within(page, 'splitter: print', '.side-scroll');
+});
