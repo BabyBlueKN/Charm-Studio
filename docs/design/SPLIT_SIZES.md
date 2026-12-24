@@ -47,7 +47,7 @@ All in mm unless said. "Largest" is the worst place found, "usual" what half of 
 | Pocket for a magnet 5 x 2 | depth 2.300 of 2.300 | - | |
 | Laid on the plate ("stands", "turned") and saved as STL | volume off 0.000005 mm3 of 13,833 | 0 | lowest point at 0; read back from the file |
 | Saved as STL as cut | 0 | 0 | 32-bit numbers, as the parts are held |
-| Bambu project (3MF) | 0.0000005 | - | numbers are written to a millionth of a mm (read from the writer, `num`) |
+| Bambu project (3MF) | 0.0000005 | - | numbers are written to a millionth of a mm; a wedge with no two sides alike reads back as it went in, not mirrored, and every transform in the file is a plain move (`figure.test.ts`) |
 | The same cut and connector made a second time (undo and redo, a kept split opened) | 0 | 0 | positions and triangles the same to the last bit, for a peg, a pin and a taper |
 | Saved split opened again | 0 | 0 | both figures: all 20 parts the same to the last bit, also the split of cleanup 12 made again |
 
@@ -80,7 +80,7 @@ A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under th
 | Parts running into each other at a connector | under 0.001 mm3 | | `exactSizes.test.ts` |
 | Wall of a hollow part | asked - 0.02 to asked + 0.25 mm | never thinner; thicker only by the cell it is worked out in | `exactSizes.test.ts` |
 | Depth of a magnet's pocket | asked, within 0.001 mm | | `exactSizes.test.ts` |
-| Saved file against the part | 0.0001 mm in place; volume within a millionth | | `worker.sizes.test.ts` |
+| Saved file against the part | 0.0001 mm in place (STL), 0.000001 mm (3MF); volume within a millionth | | `worker.sizes.test.ts`, `figure.test.ts` |
 | What a step that changes the shape says it moved | within 0.05 mm of what is found all over the new skin | the person decides by that number | `worker.sizes.test.ts` |
 
 ## What can go wrong, and what the app does
