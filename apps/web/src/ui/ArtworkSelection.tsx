@@ -16,7 +16,6 @@ import { ChevronLeft, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Lock, T
 import { useSimple } from '../state/uiMode';
 import { ArrangePieces } from './ArrangePieces';
 import { ThinNotice } from './DesignPieces';
-import { HelpMark } from './HelpMark';
 import { PiecePicture } from './PartPicture';
 import { pieceName } from './simpleParts';
 import { GroupButtons } from './GroupButtons';

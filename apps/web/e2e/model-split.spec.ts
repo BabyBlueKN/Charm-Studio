@@ -321,6 +321,7 @@ test('closing a model while its cut is looked at does not stop the next one, and
   await page.waitForTimeout(200);
   await page.getByTestId('model-close').click();
   await open(page, 'box 2.obj', Buffer.from(boxObj()));
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await expect(page.getByTestId('model-cut-go')).toBeVisible();
   // Escape while the parts are being made does not take the cut away.
@@ -869,6 +870,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /My ring/ }).first().click();
+    await side(page, 'join', 'model-pegs');
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
     await expect(page.getByTestId('pegs-gap')).toHaveValue('0.3');
     // Off: the parts as they were.

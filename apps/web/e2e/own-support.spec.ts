@@ -89,17 +89,16 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(dome.getByTestId('tilt-wait')).toContainText('you can go on meanwhile');
     await side(page, 'save', 'model-before-print');
     await expect(page.getByTestId('before-print-go')).toBeEnabled();
+    await side(page, 'save', 'model-print');
     await expect(own).toBeChecked({ timeout: 200_000 });
     await expect(dome).toContainText(/Standing up, with a brace: (about \d+|less than 1) g of filament to break off/);
     await expect(dome.getByRole('radio')).toHaveCount(2);
-    await side(page, 'save', 'model-print');
     await expect(dome.getByTestId('tilt-notes')).toContainText('Keep the supports of your printing program off for this part');
     await expect(dome.getByTestId('tilt-notes')).toContainText('The lowest edge, beside where it stands, may come out a little rougher.');
     await expect(dome.getByTestId('tilt-notes')).toContainText('No print has tested this yet');
     // The body without its shell is a dome too. It was not asked for, so it lies the usual way until something else is chosen.
     await expect(part('Body').getByTestId('tilt-usual')).toBeChecked({ timeout: 200_000 });
     await dome.scrollIntoViewIfNeeded();
-    await side(page, 'cut', 'model-object');
     await shot(page, `choice-${theme}`);
     await fits(page);
     await side(page, 'save', 'model-print');
@@ -114,8 +113,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('before-print-verdict')).toContainText('Nothing found', { timeout: 120_000 });
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');
     // The other way, and back with Undo.
-    await usual.check();
     await side(page, 'save', 'model-print');
+    await usual.check();
     await expect(dome.getByTestId('tilt-notes')).toHaveCount(0);
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell.stl');
     await page.getByTestId('undo').click();
@@ -146,6 +145,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await idle(page);
     const on = page.getByTestId('lay-on'), props = page.getByTestId('props-on'), stands = page.getByTestId('stands');
+    await side(page, 'save', 'model-print');
     if (!(await on.isChecked())) await on.setChecked(true, { force: true });
     await expect(stands).toHaveCount(2, { timeout: 120_000 });
     // The block stands. The arm is laid on another side, where it stands too; left as it is, it needs props.
@@ -176,6 +176,7 @@ for (const theme of ['light', 'dark'] as const) {
     const [sheet] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.getByTestId('save-sheet').click()]);
     expect(readFileSync((await sheet.path())!, 'utf8')).toMatch(/Break off by hand what was printed to hold a part up: .*small prop/);
     await idle(page);
+    await side(page, 'save', 'model-print');
     await props.uncheck();
     await expect(stands.filter({ hasText: /^Could (fall over|wobble) from/ })).toHaveCount(1);
     await side(page, 'save', 'model-print');
@@ -202,12 +203,14 @@ test('a model made ready keeps the brace of its shell, worked out again when its
   await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
   await idle(page);
   const dome = page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText('Shell', { exact: true }) }), own = dome.getByTestId('tilt-brace'), wait = dome.getByTestId('tilt-wait');
+  await side(page, 'save', 'model-print');
   await expect(own).toBeChecked({ timeout: 200_000 });
   await side(page, 'join', 'model-pegs');
   await page.getByTestId('peg-joint').first().click();
   const width = page.getByTestId(/^joint-(peg|pin)-widthMm$/), was = Number(await width.inputValue());
   await width.fill(String(was - 1));
   await width.press('Enter');
+  await side(page, 'save', 'model-print');
   await expect(wait).toBeVisible({ timeout: 60_000 });
   await expect(own).toBeChecked({ timeout: 200_000 });
   await expect(wait).toHaveCount(0, { timeout: 200_000 });

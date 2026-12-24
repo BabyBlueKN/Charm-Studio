@@ -61,7 +61,7 @@ function rowsOf(ask: JoinAsk, hand: Tune): Row[] {
     own('widthMm', { label: 'Thickness', about: 'How thick each pin is.', value: ask.widthMm, unit: 'mm', step: 0.5, ends: D.hand.pinWidthMm }),
     own('depthMm', { label: 'Length', about: 'How far it goes into the other part.', value: ask.lengthMm, unit: 'mm', step: 0.5, ends: D.hand.pinLongMm }),
     gap(ask.gapMm),
-    ...(ask.count === 2 ? [own('betweenMm', { label: 'Distance apart', about: 'From the middle of one pin to the middle of the other.', value: ask.betweenMm, unit: 'mm', step: 0.5, ends: D.hand.betweenMm })] : []),
+    ...(ask.count === 2 ? [own('betweenMm', { label: 'Apart', about: 'From the middle of one pin to the middle of the other.', value: ask.betweenMm, unit: 'mm', step: 0.5, ends: D.hand.betweenMm })] : []),
   ];
   if (ask.kind !== 'taper') return [];
   return ([
@@ -99,7 +99,7 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }:
   const at = view?.ask.at ?? ask.at, slide = (t: Tune): void => void showJoin(of, withTune(ask, t), ask), keep = (t: Change): void => keepTune(of, kind, t), level = !!on && Math.abs(on.up[2]) < 0.5;
   const [least, most] = D.hand.placeMm, ends = (k: 0 | 1): readonly [number, number] => (on ? [Math.max(least, Math.floor(on.reach[k][0])), Math.min(most, Math.ceil(on.reach[k][1]))] : [least, most]);
   const place = ([0, 1] as const).map((k): Row => ({
-    key: k ? 'up' : 'right', label: k ? (level ? 'Front and back' : 'Up and down') : 'Left and right', about: k ? (level ? 'More than 0 is toward the back.' : 'More than 0 is higher.') : 'More than 0 is to the right, seen from the front.',
+    key: k ? 'up' : 'right', label: k ? (level ? 'Front, back' : 'Up, down') : 'Left, right', about: k ? (level ? 'More than 0 is toward the back.' : 'More than 0 is higher.') : 'More than 0 is to the right, seen from the front.',
     // To a tenth, and never "-0".
     value: Math.round(10 * at[k]) / 10 || 0, unit: 'mm', step: 0.5, ends: ends(k), put: (v) => ({ at: k ? [round2(ask.at[0]), v] : [v, round2(ask.at[1])] }), back: Math.abs(ask.at[k]) < 0.05 ? null : { at: k ? [round2(ask.at[0]), 0] : [0, round2(ask.at[1])] },
   }));

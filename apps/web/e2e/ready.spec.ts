@@ -227,6 +227,7 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 90_000 });
   await idle();
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await side(page, 'join', 'model-pegs');
   await page.getByTestId('peg-joint').click();
   await expect(width).toHaveValue(String(now));
   // Opened again, Undo goes by the steps of the model: the cut, then all of the step at once.

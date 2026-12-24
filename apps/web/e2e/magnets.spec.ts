@@ -139,6 +139,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByTestId('kept-model').click();
+    await side(page, 'join', 'model-pegs');
     await expect.poll(() => joint(page, 0).innerText().catch(() => ''), { timeout: 90_000 }).toBe(line);
     expect(volume(await save(page))).toBeCloseTo(volume(files), 0);
     // And back to a glued peg: the parts as they were.

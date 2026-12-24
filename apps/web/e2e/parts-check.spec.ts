@@ -84,6 +84,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('before-print-go')).toHaveCount(0);
     await cutFlat(page);
     expect(await red(page)).toBeLessThan(0.0002);
+    await side(page, 'save', 'model-before-print');
     const go = page.getByTestId('before-print-go');
     await expect(go).toHaveText('Check the parts');
     expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(32);
