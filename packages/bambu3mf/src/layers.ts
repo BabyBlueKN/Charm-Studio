@@ -110,7 +110,7 @@ const LARGEST = 1e9;
 /** Unknown kinds of line that are named; the time left that is believed, minutes. */
 const MOST_UNKNOWN = 50, LONGEST_PRINT = 1e6;
 /** What is kept of the settings and totals in the file. */
-const KEPT = new Set(['filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number', 'machine_load_filament_time', 'machine_unload_filament_time',
+const KEPT = new Set(['filament', 'filament_colour', 'filament_type', 'filament_density', 'filament_diameter', 'total filament weight [g]', 'total layer number', 'machine_load_filament_time', 'machine_unload_filament_time',
   'line_width', 'nozzle_diameter', 'layer_height', 'support_top_z_distance', 'sparse_infill_density', 'slow_down_layer_time', 'slow_down_for_layer_cooling']);
 
 const seconds = (t: string): number => ([['d', 86400], ['h', 3600], ['m', 60], ['s', 1]] as const).reduce((n, [u, f]) => n + Number(new RegExp(`(?<!\\d)(\\d{1,7})${u}`).exec(t)?.[1] ?? 0) * f, 0);
@@ -209,7 +209,13 @@ export class LayerReader {
     // Most comments say the width of a line.
     const t = this.text.decode(b.subarray(from, Math.min(to, from + LONGEST)));
     if (!this.runs) {
-      if (t.startsWith('; EXECUTABLE_BLOCK_START')) { this.runs = true; return; }
+      if (t.startsWith('; EXECUTABLE_BLOCK_START')) {
+        this.runs = true;
+        // With only one filament on the plate no command names it, only this line: counted from 1.
+        const only = /^\d+$/.exec(this.head.get('filament') ?? ''), f = only ? Number(only[0]) - 1 : 0;
+        if (f > 0 && f < MOST_FILAMENTS) this.filament = f;
+        return;
+      }
       if (t.startsWith('; BambuStudio')) { this.head.set('made by', t.slice(2).trim()); return; }
       const m = /^; ([\w .[\]^]+?) ?[:=] (.*)$/.exec(t);
       if (m && KEPT.has(m[1]!) && !this.head.has(m[1]!)) this.head.set(m[1]!, m[2]!.trim());

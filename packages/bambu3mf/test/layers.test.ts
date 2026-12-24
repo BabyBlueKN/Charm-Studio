@@ -118,6 +118,13 @@ describe('reading the layers of a sliced plate', () => {
     expect(q.count).toBe(p.count);
   });
 
+  it('gives the plastic of a plate with one filament to that one, though no command names it', () => {
+    const one = CODE.replace('T0\n', '').replace('T1\n', ''), of = (code: string) => readLayers(bytes(code)).filaments.map((f) => f.grams > 0);
+    expect(of(one.replace('; EXECUTABLE_BLOCK_START', '; filament: 2\n; EXECUTABLE_BLOCK_START'))).toEqual([false, true]);
+    // With several, the commands say it.
+    expect(of(one.replace('; EXECUTABLE_BLOCK_START', '; filament: 1,2\n; EXECUTABLE_BLOCK_START'))).toEqual([true, false]);
+  });
+
   it('counts the plastic in the lines of each kind, and tells a purge piece by its place', () => {
     const of = (q: typeof p, k: (typeof LINE_KINDS)[number]) => q.kindGrams[LINE_KINDS.indexOf(k)]!;
     expect(of(p, 'outer-wall')).toBeCloseTo(1.6 * GRAM * 1.25, 8);
