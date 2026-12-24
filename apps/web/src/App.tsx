@@ -11,6 +11,7 @@ import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { backToList } from './ui/openPanel';
 import { SplitStart } from './ui/SplitStart';
+import { FitTestDialog } from './split/FitTestDialog';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { PrintTab } from './print/PrintTab';
@@ -227,6 +228,7 @@ export function App() {
       <SketchDialog />
       <MeasurePanel />
       <SettingsDialog />
+      <FitTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />
     </div>

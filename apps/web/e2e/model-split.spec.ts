@@ -848,9 +848,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await fits(page);
 
     await page.getByTestId('joins-more').click();
-    const [piece] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pegs-test').click()]);
-    expect(piece.suggestedFilename()).toBe('Peg test piece.stl');
-    expect(stlVolume(readFileSync(await piece.path()))).toBeGreaterThan(10_000);
+    // One test for all connectors (fit-test.spec.ts).
+    await page.getByTestId('pegs-test').click();
+    await expect(page.getByTestId('fit-test')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // More room: thinner is not needed, only a larger hole.
     await page.getByTestId('pegs-gap').fill('0.3');

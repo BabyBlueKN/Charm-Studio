@@ -61,12 +61,12 @@ export const fitList = (all: Fits): Fit[] => [...all.values()].filter((f) => !is
 export const fitOf = (all: Fits, on: FitOn): Fit | null => { const f = all.get(fitKey(on)); return f && !isEmptyFit(f) ? f : null; };
 
 /**
- * What to offer for a connector: the test of this printer, nozzle and filament (`fit`), or else one that is for something else (`other`). Without a
- * known filament it is the newest test of the printer and nozzle; the page names its filament.
+ * What to offer for a connector: the test of this printer, nozzle and filament (`fit`), or else one that is for something else (`other`). Printed in
+ * several filaments, or not known in which yet, it is the newest test that can be meant; the page names its filament.
  */
-export function fitFor(all: Fits, on: { printerId: string | null; nozzleMm: number; productId: string | null }, kind: FitKind): { fit: Fit | null; other: Fit | null } {
-  const has = fitList(all).filter((f) => f.gaps[kind] !== undefined), here = has.filter((f) => f.printerId === on.printerId && f.nozzleMm === on.nozzleMm);
-  const fit = (on.productId === null ? here[0] : here.find((f) => f.productId === on.productId)) ?? null;
+export function fitFor(all: Fits, on: { printerId: string | null; nozzleMm: number; productIds: readonly string[] | null }, kind?: FitKind): { fit: Fit | null; other: Fit | null } {
+  const has = fitList(all).filter((f) => !kind || f.gaps[kind] !== undefined), here = has.filter((f) => f.printerId === on.printerId && f.nozzleMm === on.nozzleMm);
+  const fit = here.find((f) => !on.productIds || on.productIds.includes(f.productId)) ?? null;
   return { fit, other: fit ? null : here[0] ?? has[0] ?? null };
 }
 

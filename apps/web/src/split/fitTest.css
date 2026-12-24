@@ -1,0 +1,36 @@
+/* The gap of a fit test beside the usual one, and the page of the test (W-70b). */
+.test-gap { display: grid; gap: 2px; min-width: 0; }
+.test-gap > .segmented { margin: 2px 0; }
+.test-gap > .segmented button { height: auto; min-height: 28px; padding: 2px 6px; white-space: normal; }
+.gap-which { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0; }
+.gap-which > span { min-width: 0; overflow-wrap: anywhere; }
+.gap-which .link-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
+.modal.fit-test section { margin-top: var(--sp-3); }
+.modal.fit-test h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: var(--fs-md); font-weight: 600; }
+.fit-test h3 > b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #fff); font-size: var(--fs-sm); }
+.modal.fit-test .hint { margin: 2px 0; }
+.fit-on { display: grid; grid-template-columns: 1.1fr 0.8fr 1.5fr; gap: 6px var(--sp-3); margin-top: var(--sp-3); }
+.fit-on label { display: grid; gap: 2px; min-width: 0; font-size: var(--fs-sm); }
+
+.fit-on select { width: 100%; min-width: 0; min-height: 32px; }
+.fit-save { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-3); }
+.fit-row { display: grid; grid-template-columns: 5.6em minmax(0, 1fr) 6.6em; align-items: center; gap: 4px 8px; padding: 3px 0; }
+.fit-holes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.fit-holes button { display: grid; justify-items: center; min-height: 44px; padding: 3px 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
+.fit-holes button:hover:not(:disabled) { background: var(--hover); }
+.fit-holes button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); font-weight: 600; }
+.fit-holes svg { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.fit-holes button.on svg { fill: var(--accent-ring); }
+.fit-test h3 > small { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
+.fit-row .field { grid-template-columns: minmax(0, 1fr); margin: 0; }
+/* It is the row's own name, and is read to those who do not see it. */
+.fit-row .field-label { display: none; }
+.fit-kept { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.fit-kept li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fit-kept small { display: block; color: var(--text-2); }
+@media (max-width: 520px) {
+  .fit-on { grid-template-columns: 1fr 1fr; }
+  .fit-on .wide { grid-column: 1 / -1; }
+  .fit-row { grid-template-columns: minmax(0, 1fr) 7em; }
+  .fit-row > .fit-holes { grid-column: 1 / -1; grid-row: 2; }
+}

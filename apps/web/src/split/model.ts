@@ -28,6 +28,7 @@ import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, 
 export { unitsOf } from './clean';
 import { slantedWays, type BuiltIn, type LoosePeg } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
+import type { FitGaps } from '../state/joinLists';
 import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
@@ -221,6 +222,8 @@ export interface PlanState {
   smoothedMm?: number;
   /** The model as that left it: taken back when the plan is dropped and nothing else changed. */
   after: Shown | null;
+  /** The gaps of a fit test (W-70b) that were asked for its connectors; missing: the usual one. */
+  gaps?: FitGaps;
   /** At most so many parts in all. */
   most: number;
   plate: PlateSize;
@@ -2063,7 +2066,7 @@ export const layOf = (s: ModelState, key: string): Lay | null => {
   return w ? tiltNow(s, key)?.lay ?? steadyNow(s, key)?.lay ?? laidNow(s, key)?.lies.lay ?? (holdOfPart(s, key) === 'stays' ? w.stands : w.turned) : null;
 };
 /** Which way of a part is down when it is printed, when it is turned for that. */
-const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
+export const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
   const w = s.lay.on ? waysNow(s)?.parts[key] : undefined;
   return w ? { down: tiltNow(s, key)?.down ?? steadyNow(s, key)?.down ?? laidNow(s, key)?.lies.down ?? (holdOfPart(s, key) === 'stays' ? w.now : w.best).down } : {};
 };
@@ -2315,10 +2318,10 @@ export function liesOtherwise(s: ModelState, key: string, goal: Goal): boolean {
 /** The few colours of the model in view. */
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most));
 /** The test piece for pegs, or with `magnet` the one for its pockets. */
-export async function saveTestPiece(magnet?: Magnet, like?: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<void> {
+export async function saveTestPiece(of: { magnet: Magnet } | { like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number } }): Promise<void> {
   const me = session;
   try {
-    const f = await ask((a) => (magnet ? a.magnetTest(magnet) : a.testPiece(like)));
+    const f = await ask((a) => ('magnet' in of ? a.magnetTest(of.magnet) : a.testPiece(of.like)));
     if (me !== session) return;
     downloadBytes(f.bytes, f.name);
     toast(`Saved ${f.name}. Print it as it lies, without supports.`, 'success');
@@ -2748,8 +2751,23 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || plan.edit) return;
   if (change.shellSeam && !seamOf(item)) throw new Error('The seam of this part has one place only.');
-  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...it, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) } : it)) } });
+  const all = get().pegs.all, next = { ...item, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
+  // Another connector gets the gap that was asked for that kind.
+  if (plan.gaps && planJoin(next, all) !== planJoin(item, all)) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps);
+  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? next : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
+}
+/** The numbers of a connector with the gap of a test for that kind; without one, with the usual gap. */
+function withGap(tune: Tune | undefined, kind: JoinKind, gaps: FitGaps | undefined): Tune {
+  const { gapMm: _, taper, ...rest } = tune ?? {}, { gapMm: __, ...shape } = taper ?? {}, gapMm = kind === 'none' ? undefined : gaps?.[kind], leans = { ...shape, ...(kind === 'taper' && gapMm !== undefined && { gapMm }) };
+  return { ...rest, ...(Object.keys(leans).length > 0 && { taper: leans }), ...(kind !== 'taper' && gapMm !== undefined && { gapMm }) };
+}
+/** All connectors of the plan get the gaps of a fit test, or the usual one again (null). Only when asked for. */
+export function setPlanGaps(gaps: FitGaps | null): void {
+  const s = get(), { plan } = s;
+  if (!plan || plan.edit || s.busy) return;
+  const { gaps: _, ...rest } = plan;
+  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => ({ ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined) })) } });
 }
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
 export const plugged = (i: PlanItem): boolean => i.on && !flatCut(i) && i.suggested === 'seat' && planJoin(i) === 'taper' && i.connector !== 'plug' && i.connector !== 'bars';
@@ -2840,7 +2858,9 @@ export async function cutPlan(most?: number): Promise<void> {
     // A shell is printed standing with a brace, or tilted with its own support, whichever is better, unless chosen otherwise (owner, 2026-12-23).
     if (isShell(item)) set((n) => ({ lay: { ...n.lay, tilt: { ...n.lay.tilt, [piece]: 'best' } } }));
     if (kind !== 'none') pegged = true;
-    if (item.connector !== 'auto' || kind === 'pin') holdWith(piece, was, choiceFor(kind, ownPins(item) ? piece : undefined, item.tune));
+    const chosen = item.connector !== 'auto' || kind === 'pin';
+    // A peg that nothing but its gap was asked for stays the automatic one.
+    if (chosen || Object.keys(item.tune ?? {}).length) holdWith(piece, was, chosen || kind !== 'peg' ? choiceFor(kind, ownPins(item) ? piece : undefined, item.tune) : { ...item.tune });
   };
   const goesOn = (): boolean => me === session && get().splitting === 'on';
   // The planned part and what comes of it, and not what is already cut off from it.
@@ -2923,7 +2943,7 @@ export async function cutPlan(most?: number): Promise<void> {
         }
         // Filled and connected as chosen; when that cannot be made, without a connector, then as it is cut.
         const was = new Set(get().now.parts.map((p) => p.key)), kind = item.connector === 'pin' ? 'none' : item.connector === 'taper' ? (item.suggested === 'seat' ? 'auto' : 'plug') : item.connector;
-        const tries = planTries(at, item.object, kind, gapMm, plan.plug, item.stand, item.end);
+        const tries = planTries(at, item.object, kind, item.tune?.taper?.gapMm ?? gapMm, plan.plug, item.stand, item.end);
         let last: unknown = null, cut = false;
         for (const step of tries) {
           try {

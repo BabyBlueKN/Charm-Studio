@@ -123,7 +123,7 @@ export function MagnetsForAll({ mine, chosen }: { mine: Joined | null; chosen: b
         <div role="status">{lines && <div data-testid="magnets-said">{lines.map((l) => <p className="hint" key={l}>{l}</p>)}</div>}</div>
         <NumberField label="Room around a magnet" description="On each side." value={roomOf(s)} min={least} max={most} step={0.05} alwaysMm disabled={!!s.busy} testId="magnets-room" onCommit={setMagnetRoom} />
         <p className="hint">Pockets for magnets have not been print-tested yet.</p>
-        <div className="simple-line"><button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece(size)}><Download aria-hidden /> Save the magnet test piece</button><HelpMark what="the magnet test piece">It has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Print it and type the one that fits best above.</HelpMark></div>
+        <div className="simple-line"><button type="button" className="btn" disabled={!!s.busy} data-testid="magnets-test" onClick={() => void saveTestPiece({ magnet: size })}><Download aria-hidden /> Save the magnet test piece</button><HelpMark what="the magnet test piece">It has {tests.length} pockets for a {magnetName(size)} magnet, with {tests[0]} mm of room (one dot) to {tests.at(-1)} mm ({tests.length} dots). Print it and type the one that fits best above.</HelpMark></div>
       </details>
   );
 }

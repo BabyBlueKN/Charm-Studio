@@ -1,5 +1,5 @@
 /** What holds the parts together once they are cut (CX-57): one connector for all joints, or another for one of them. */
-import { Download, Magnet as MagnetIcon, Puzzle, RotateCw } from 'lucide-react';
+import { Download, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PegShape } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
@@ -7,6 +7,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ConnectorPictures, JoinSliders, SmallerNote } from './Connectors';
+import { openFitTest } from './fitTest';
 import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
@@ -56,8 +57,7 @@ export function JointsSection() {
           <details className="more-options">
             <summary data-testid="joins-more">Room, test piece and magnets</summary>
             <NumberField label="Room around a peg" description="Around a peg or a pin, on each side." value={pegs.gapMm} min={D.gapRangeMm[0]} max={D.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
-            <p className="hint">This fit has not been print-tested yet.</p>
-            <div className="simple-line"><button type="button" className="btn" disabled={!!busy} data-testid="pegs-test" onClick={() => void saveTestPiece()}><Download aria-hidden /> Save the test piece</button><HelpMark what="the test piece">It has six holes, from {L.len(D.testGapsMm[0], 2)} (one dot) to {L.len(D.testGapsMm.at(-1)!, 2)} (six dots). Print it and type the one that fits best above.</HelpMark></div>
+            <button type="button" className="btn" data-testid="pegs-test" onClick={openFitTest}><Ruler aria-hidden /> Test how tight it fits</button>
             <MagnetsForAll mine={mine} chosen={magnets.length > 0} />
           </details>
         </>
@@ -128,7 +128,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
             </select>
           </label>
         )}
-        {fit && <button type="button" className="btn" disabled={blocked} data-testid="joint-test" onClick={() => void saveTestPiece(undefined, fit)}><Download aria-hidden /> Save a test piece</button>}
+        {fit && <button type="button" className="btn" disabled={blocked} data-testid="joint-test" onClick={() => void saveTestPiece({ like: fit })}><Download aria-hidden /> Save a test piece</button>}
         {fit && <HelpMark what="this test piece">Six holes with gaps around the one chosen here, and two loose pegs as thick as this one.</HelpMark>}
         {!isMagnet(chosen) && <button type="button" className="btn" disabled={blocked} data-testid="joint-magnet" onClick={() => chooseMagnet(key, size)}><MagnetIcon aria-hidden /> Use magnets here</button>}
         <button type="button" className="btn" disabled={blocked || !chosen} data-testid="peg-auto" onClick={() => setPegJoint(key, null)}><RotateCw aria-hidden /> Back to automatic</button>
