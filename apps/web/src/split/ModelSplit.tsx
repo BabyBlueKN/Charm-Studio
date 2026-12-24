@@ -11,7 +11,7 @@ import { useShownTheme } from '../ui/theme';
 import {
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, partNamed, propose, renamePart, repairModel, resizeModel, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
-  viewOfModel, WAYS, waysApart, type ModelPart,
+  overModel, viewOfModel, WAYS, waysApart, type ModelPart,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
 import { LINE_MOST, dot, hollowOf, reach, sizeFromFile, type JoinKind } from './recipe';
@@ -25,6 +25,8 @@ import { seamLines } from './shellSeam';
 import { BeforePrintSection } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
+import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
+import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { ConnectorPictures } from './Connectors';
 import { JointsSection } from './JointsSection';
 import { usePrinting } from '../printing/printing';
@@ -40,18 +42,21 @@ const two = (v: number): number => Math.round(v * 100) / 100;
 
 export function ModelSplit() {
   const [most, setMost] = useState<number>(splitterDefaults.autoSplit.mostParts);
-  const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name);
+  const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse'));
   return (
-    <section className="model-split" aria-label={`3D model ${name}`} data-testid="model-split">
+    <section className={`model-split${tool}`} aria-label={`3D model ${name}`} data-testid="model-split">
+      {tool && <ToolTop />}
       <div className="model-view">
         <View />
         <Busy />
-        {!opening && <ViewBar />}
+        {!opening && !tool && <ViewBar />}
+        {tool ? <ToolOver /> : !opening && <SplitToolRail most={most} />}
       </div>
-      <aside className="model-side inspector" aria-label="Cut and parts">
+      <aside className="model-side inspector" aria-label="Cut and parts" hidden={!!tool}>
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
         {!opening && <><Problem /><ReadySection /><SizeSection /><AutoSection most={most} setMost={setMost} /><AssistantSection /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><JointsSection /><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><PartsSection /></>}
       </aside>
+      {tool && <ToolPanel />}
       <SpoolsPage />
     </section>
   );
@@ -63,7 +68,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const picture = info?.picture ?? null, before = useReadyShape();
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape();
 
   useLayoutEffect(() => {
     let v: PartsView;
@@ -78,8 +83,10 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => chooseAt(id, from, way),
-        onDot: (i, act) => (act === 'remove' ? deleteDot(i) : chooseDot(i)),
+        onSpot: (id, from, way) => { if (!toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onHover: toolHover,
+        onLit: removePoint,
+        onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
         onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
         onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
@@ -175,7 +182,7 @@ function View() {
     if (way) view.current?.face(way);
   }, [dots?.plan]);
   const chosenDot = dotEdit && dots && dotEdit.of === dots.points ? dotEdit.chosen : null;
-  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()) } : null), [dots, chosenDot]);
+  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: Float32Array.from(dots.points.flat()), closed: !!dots.seam?.closed, closes: tool === 'draw' && !dots.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()) } : null), [dots, chosenDot, tool]);
   // While drawing dots: Enter closes the loop, Backspace or Delete takes the chosen dot away (Backspace the last one when none is chosen),
   // The panel takes Backspace and Delete itself, to keep the focus. Escape, undo and redo are the app's: see `cancelModel` and `undoModel`.
   useEffect(() => {
@@ -187,7 +194,7 @@ function View() {
       // Not for a window over the model, nor for what is outside it.
       if (document.querySelector('[role="dialog"], dialog[open]') || (t && t !== document.body && !t.closest('.model-split'))) return;
       if (e.key !== 'Enter' && t?.closest('.dots-panel')) return;
-      const act = { Enter: closeDots, Backspace: deleteChosenDot, Delete: () => { const s = useModel.getState(), c = s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null; if (c !== null) deleteDot(c); } }[e.key];
+      const act = { Enter: () => { if (!overModel.enter?.()) closeDots(); }, Backspace: deleteChosenDot, Delete: () => { const s = useModel.getState(), c = s.dotEdit && s.dots && s.dotEdit.of === s.dots.points ? s.dotEdit.chosen : null; if (c !== null) deleteDot(c); } }[e.key];
       if (!act) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -204,11 +211,12 @@ function View() {
     if (phase !== 'open' || !p) return;
     view.current?.fit(true);
   }, [phase, tallMm, turns]);
+  useToolView(view);
   const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${clicking ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
+    <div className={`parts-view${clicking || picking ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
       {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
     </div>

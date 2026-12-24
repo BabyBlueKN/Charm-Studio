@@ -1,5 +1,5 @@
 /** The connector between two parts (CX-57): three small pictures and None, the same wherever one is chosen, and the sliders of the one chosen. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, Smaller } from '@charm-studio/mesh';
@@ -79,7 +79,7 @@ function rowsOf(ask: JoinAsk, hand: Tune): Row[] {
  * follow them; letting go keeps the number. `of`: the joint, or the number in the plan. `made`: as it was made, null while it is not.
  * `hand`: what was chosen. A number that did not fit shows the one that did.
  */
-export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }: { of: string | number; kind: Exclude<JoinKind, 'none'>; made: JoinAsk | null; hand: Tune; smaller?: Smaller | undefined; disabled: boolean; testId: string }) {
+export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, fold = (rest) => rest }: { of: string | number; kind: Exclude<JoinKind, 'none'>; made: JoinAsk | null; hand: Tune; smaller?: Smaller | undefined; disabled: boolean; testId: string; /** Where its place and tilt go, instead of below the rest. */ fold?: (rest: ReactNode) => ReactNode }) {
   const [start, setStart] = useState<JoinAsk | null>(null), last = useRef<JoinAsk | null>(null), view = useModel((s) => (s.joinShown?.of === of && s.joinShown.live ? s.joinShown : null)), on = useModel((s) => (s.joinShown?.of === of ? s.joinShown.on : null)), plan = typeof of === 'number', gapMm = useModel((s) => s.pegs.gapMm);
   if (made?.kind === kind) last.current = made;
   const wants = !last.current || (last.current.kind === 'pin' && last.current.count === 1);
@@ -125,11 +125,14 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }:
           <button type="button" className="icon-btn" title="As many as it started with" aria-label="Set how many pins back to how it started" disabled={disabled || hand.count === undefined} data-testid={`${testId}-count-reset`} onClick={() => keep({ count: undefined })}><RotateCcw size={16} /></button>
         </div>
       )}
-      {[...rowsOf(ask, hand), ...slant].map(row)}
+      {rowsOf(ask, hand).map(row)}
+      {fold(<>
+      {slant.map(row)}
       {!!tilt && <p className="hint">The parts go together along the connector, not straight onto the cut.</p>}
       {!several && <><span className="field-label">Place</span><p className="hint">Drag it on the model, or use the sliders.</p>{place.map(row)}</>}
       {(view?.stopped || (!view && smaller?.at)) && <p className="hint" role="status" data-testid={`${testId}-edge`}>It stops here, so that a wall stays around it.</p>}
       {!several && <button type="button" className="btn" disabled={disabled || place.every((r) => !r.back)} data-testid={`${testId}-middle`} onClick={() => keep({ at: [0, 0] })}>Back to the middle</button>}
+      </>)}
       <p className="hint">The fit has not been print-tested yet: {D.gapMm} mm is a start.</p>
     </div>
   );
