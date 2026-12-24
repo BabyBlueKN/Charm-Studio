@@ -1,0 +1,27 @@
+## Changelog
+
+### 2026-12-24 - The band round a shell as a part of its own (CX-64, a trial)
+
+- **Split it for me offers the rim of a shell as an item of its own**, "Shell rim", under its shell, where the rim has another colour than the shell. It is **not ticked**: the owner decides. Ticked, the shell, its rim and the body each come out in one colour, so none of the three needs a change of filament.
+- **How it is cut.** Along the line where the two colours meet. The shell keeps a plug that goes through the ring into the body; the ring lies on a lip of 45 degrees just under the line and is held between shell and body. It gets no pegs. The shell keeps its two small pins and still prints standing with its brace. To put it together: lay the ring on the body, then push the shell through it.
+- **The line is made even**: where the colour turns off into the end of a groove of the shell it goes straight on, and the colours beside the seam are settled as for every other seam.
+- Ticking the rim ticks its shell; leaving the shell on the body unticks the rim. The ring shows "None" as its connector.
+- **Without the tick nothing changes**: both real figures come out as before, to the last bit. A split kept with a ring holds a new kind of step, which builds from before refuse to open rather than open wrongly.
+- **Known:** the ring is a saddle, not flat, so it prints with support wherever it lies (see the test results). Nothing was printed.
+
+## Test results
+
+### 2026-12-24 - The band round a shell as a part of its own (CX-64, branch `claude/white-rim`)
+
+Windows, Node and Chrome, one worker. Two real figures of the owner, which stay out of the repository. NOT printed: no fit, no seam and no hold is proven.
+
+- **The cuts there were, on the line between the two colours:** both refused ("The face across this loop would come out of the part"; "The part is too thin behind this loop for a flat face"). Hence `cutBand`.
+- **Second figure, 150 mm, the whole plan with the rim ticked** (Node; in Chrome the same 12 parts by name and size): 12 parts, all closed, one piece each. Shell 180.4 cm3, ring 23.7 cm3 (together 204.2 of the 204.6 cm3 the shell had with its rim; the rest is the room between them).
+- **Room**, measured from the ring's cut faces to the nearest face of the other part: to the shell 0.148 mm at the median, 76 % of the face between 0.14 and 0.16 mm, 2 % touching; to the body 0.150 mm at the median, 55 % between 0.14 and 0.16, 11 % touching and 9 % at 0.3 to 0.5 mm. The face to the body is the groove cut there was, which this change leaves alone.
+- **Thickness of the ring:** least section all round 20 mm2 (6.2 x 6.7 mm) where the tail comes in, 30 mm2 and more elsewhere. The check before printing names no thin wall on the shell or the ring. Measured straight in from each face, 3 % of the ring's faces have less than 1.2 mm behind them: the sharp edge of the lip and the notch for the tail.
+- **Colours:** 15 mm2 of the rim's colour stay on the shell; the ring keeps 707 mm2 of darker skin on its underside, inside the groove.
+- **Changes of filament**, counted as the plan counts them at 0.2 mm layers: the shell with its rim in one piece has 176 (lying on its opening) to 521 (standing); as two parts each prints in one filament.
+- **On the plate** (Chrome, the app's own words): the shell stands with its brace as before, about 3 g to break off. The ring: 8.6 cm3 of support, 1.3 cm2 of it on skin that shows, and "Could fall over from 2 mm up": the supports of the printing program stay on for it. Minutes are not estimated by the app and were not measured.
+- **Without the tick:** the second figure's 11 parts and the first figure's 9 parts are equal to those kept before this change in every corner, triangle and colour mark (Node). The first figure is offered no such item.
+- Unit tests: `packages/mesh/test/bandCut.test.ts` (4: volumes, hole and room on a dome on a disc, a tilted line, a line with a hook, refusals); a recipe with a `band` step read back and a damaged one refused; a band cut kept and made again the same to the last bit; the plan's ticking rule and the step it makes.
+- NOT DONE: a print. Four steps of about 1 mm stay on the hidden wall where the shell's grooves end. The flakes on the body beside the shell's groove (see SPLIT_SIZES.md) are as they were.

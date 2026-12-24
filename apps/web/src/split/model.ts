@@ -2759,8 +2759,8 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   if (!plan || !item || plan.edit) return;
   if (change.shellSeam && !seamOf(item)) throw new Error('The seam of this part has one place only.');
   // A band comes off the part it goes round: it is taken with that part, and goes when that part goes.
-  const with_ = change.on === true && item.band ? item.band.round : null, without = change.on === false && !item.band ? item.object : null;
-  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...it, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) } : with_ !== null && !it.band && it.object === with_ ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
+  const taken = change.on === true && item.band ? item.band.round : null, without = change.on === false && !item.band ? item.object : null;
+  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...it, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) } : taken !== null && !it.band && it.object === taken ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
 }
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */

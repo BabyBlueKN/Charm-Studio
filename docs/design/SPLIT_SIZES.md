@@ -79,6 +79,8 @@ Two ways to stop making the flakes of the shell were tried on 2026-12-24 and tak
 1. A tool made of the flake's own skin (a prism for every triangle, then one slab), cut out of the body and joined to the shell. The flake is one sheet from 0 to 0.4 mm thick: the tool's sides cut it into hundreds of bits and leave films thinner than the rounding of a saved number. The cut then fails its own checks (hollow, thickness, crossing), and joining so many bits stops the cutting library.
 2. The body cut once more with the same tool moved 0.1 mm its way, and what is small and under it given to the shell. It passes the checks and moves 7 flakes (0.9 mm3), but it also slices a 0.1 mm layer wherever the sheet goes through solid material, and after putting those together again the check finds more thin places than before (41 mm2 against 12). One flake of 2.5 mm3 is larger than the limit that tells a flake from a layer.
 
+The band cut of CX-64 (the rim as a ring of its own) does not change this: the flakes are made by the groove cut between shell and body, which stays as it is, and they stay on the body.
+
 What would do it: the sheet follows the skin of the bead until the bottom of the groove (or the loop is moved to where the straight sheet leaves the skin), so that no slice is made. That is a change of the tool for the rim, with a new cleanup number. The flat at the end of an eye's taper was not tried.
 
 ## The limits (error budget)
