@@ -244,10 +244,19 @@ function roomIn(b: readonly [number, number][]): number {
   return most;
 }
 
-/** A bead so many mm thick to all sides along a loop, `up` the way the piece comes off, `u` and `v` across it. */
-function beadAlong(engine: Engine, own: Own, loop: readonly Vec3[], u: Vec3, v: Vec3, up: Vec3, mm: number): Manifold {
+/** A bead so many mm thick to all sides along a loop, `up` the way the piece comes off, `u` and `v` across it. `has`: only between points that both are true. */
+function beadAlong(engine: Engine, own: Own, loop: readonly Vec3[], u: Vec3, v: Vec3, up: Vec3, mm: number, has?: readonly boolean[]): Manifold {
   const round = loop.map((q) => BEAD.map((w) => along(along(along(q, mm * w[0], u), mm * w[1], v), mm * w[2], up)));
-  return own(engine.Manifold.union(round.map((q, i) => own(engine.Manifold.hull([...q, ...round[(i + 1) % round.length]!])))));
+  return own(engine.Manifold.union(round.flatMap((q, i) => (!has || (has[i] && has[(i + 1) % round.length]) ? [own(engine.Manifold.hull([...q, ...round[(i + 1) % round.length]!]))] : []))));
+}
+
+/**
+ * The bead along a loop, `way` the side that comes off, only where the piece lies beside it. Where the wall was evened out past a sharp turn
+ * of the loop, the piece stops short of it: a bead there would give it a tongue as thin as a hair, out over the rest.
+ */
+export function beadBeside(engine: Engine, own: Own, loop: readonly Vec3[], piece: TriMesh, way: Vec3, mm: number): Manifold {
+  const skin = new TriTree(piece.positions, piece.indices), u = unit(cross(way, Math.abs(way[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0]));
+  return beadAlong(engine, own, loop, u, cross(way, u), way, mm, loop.map((q) => skin.nearest(...q, 2 * mm) < 2 * mm));
 }
 
 /**
@@ -619,8 +628,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     if (!best) throw why.first ?? new MeshError('cut-failed', 'This loop could not be cut.');
 
     if (sizes.beadMm && !sizes.tight) {
-      const { taken, rest, way } = best, u = unit(cross(way, Math.abs(way[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0])), v = cross(way, u);
-      const [hairs, beside] = rest.split(beadAlong(engine, own, points, u, v, way, sizes.beadMm)).map(own) as [Manifold, Manifold];
+      const { taken, rest } = best, [hairs, beside] = rest.split(beadBeside(engine, own, points, best.piece, best.way, sizes.beadMm)).map(own) as [Manifold, Manifold];
       // What the bead cuts loose of the rest goes with the piece as well. Where that leaves more than a crumb by itself, the cut stays as it was.
       const [stays, ...loose] = pieces(beside).sort((a, b) => b.volume() - a.volume()), [all, ...crumbs] = pieces(own(engine.Manifold.union([taken, hairs, ...loose]))).sort((a, b) => b.volume() - a.volume());
       if (stays && all && !crumbs.some((q) => q.volume() > CRUMB_MM3)) best = { ...best, taken: all, rest: stays, piece: read(all, originalId) };

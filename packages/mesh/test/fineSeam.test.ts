@@ -3,6 +3,8 @@ import { splitterDefaults as D } from '@charm-studio/defaults';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutLargeSeat, cutObject, cutRow, evenSeam, loadEngine, offSole, oneColour, ownColours, triangleArea, volume, type Engine, type TriMesh, type Vec3 } from '../src/index';
 import { outlineOf } from '../src/inlay';
+import { beadBeside } from '../src/curveCut';
+import { withSolids } from '../src/engine';
 import { TriTree } from '../src/tree';
 import { clawedFoot } from './foot';
 import { sphere } from './shapes';
@@ -62,6 +64,15 @@ it('a cut along a line leaves no hair of the piece on the rest, and is the same 
   // What the piece gained the rest lost.
   expect(volume(now.piece) + volume(now.rest)).toBeCloseTo(volume(was.piece) + volume(was.rest), 1);
 }, 60_000);
+
+it('takes no hair where the piece stops short of a turn of the line: that would be a tongue out over the rest', () => {
+  const cap = connect(sphere(20, 60)), on = pick(cap, (c) => turnOf(c) < 0.6), { parts } = cutObject(engine, cap, on), piece = parts.find((p) => p.chosen)!.mesh, line = outlineOf(cap, on)!;
+  // At one place the line goes 2 mm further out than the piece, and comes back.
+  const at = line[0]!, out = at.map((v, k) => v / 20 - AXIS[k]! * Math.cos(0.6)), tip = at.map((v, k) => v + (2 * out[k]!) / Math.hypot(...(out as Vec3))) as Vec3;
+  const reach = withSolids((own) => { const { vertProperties: p, numProp } = beadBeside(engine, own, [tip, ...line], piece, AXIS, D.seamBeadMm).getMesh(), skin = new TriTree(piece.positions, piece.indices); let most = 0; for (let i = 0; i < p.length; i += numProp) most = Math.max(most, skin.nearest(p[i]!, p[i + 1]!, p[i + 2]!, 5)); return [most, p.length]; });
+  expect(reach[1]).toBeGreaterThan(300);
+  expect(reach[0]).toBeLessThan(0.31);
+});
 
 it('the strip that joins a row of claws has one tint, and nothing on them shows the foot', () => {
   const { mesh, white } = clawedFoot(engine), claws = offSole(mesh, white, D.oneBody)!.claws, on = Uint8Array.from(mesh.source, (_, t) => Number(claws.some((c) => c.triangles[t])));
