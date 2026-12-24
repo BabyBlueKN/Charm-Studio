@@ -35,9 +35,9 @@ describe('lines drawn anew', () => {
     expect([regions.length, countHoles(regions)]).toEqual([2, 2]);
     const ring = regions.find((r) => Math.max(...r.outer.map((p) => p[0])) < 20)!, c = ring.outer.reduce((s, p) => [s[0] + p[0] / ring.outer.length, s[1] + p[1] / ring.outer.length] as Vec2, [0, 0] as Vec2);
     for (const r of [ring.outer, ring.holes[0]!]) { const d = r.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1])); expect(Math.max(...d) - Math.min(...d)).toBeLessThan(0.02); }
-    // Its sides are straight within the unevenness of the picture, and its corners pointed.
+    // Its sides are straight within a pixel (the edges drawn above sway by 0.7 from side to side), and its corners pointed.
     const frame = regions.find((r) => r !== ring)!, xs = frame.outer.map((p) => p[0]);
-    for (const p of frame.outer) expect(Math.min(Math.abs(Math.abs(p[0]) - Math.max(...xs)), Math.abs(Math.abs(p[1]) - Math.max(...xs)))).toBeLessThan(0.7 * g);
+    for (const p of frame.outer) expect(Math.min(Math.abs(Math.abs(p[0]) - Math.max(...xs)), Math.abs(Math.abs(p[1]) - Math.max(...xs)))).toBeLessThan(g);
     expect(farthest(rings(regions), rings(a.detail))).toBeLessThan(1.5 * g);
   });
 
