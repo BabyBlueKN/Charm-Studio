@@ -43,7 +43,7 @@ const { closeModel, holdsNow, modelLibrary, openKeptModel, partsToPrint, quiet, 
 const { readySizes } = await import('./readyWords');
 const desk = run.desk as Desk, plain = run.plain as ModelWorkerApi, room = { ...splitterDefaults.kept, leaveBytes: 0, settleMs: 0 };
 /** What the worker answers with from now on: with results kept in `library`, or as it was before there were any. */
-const use = (library: ResultLibrary | null, code = 'one'): ModelWorkerApi => { const api = library ? real.keptResults(plain, desk, code, library) : plain; run.model = api as unknown as Jobs; return api; };
+const workWith = (library: ResultLibrary | null, code = 'one'): ModelWorkerApi => { const api = library ? real.keptResults(plain, desk, code, library) : plain; run.model = api as unknown as Jobs; return api; };
 let n = 0;
 const store = (): ResultLibrary => new ResultLibrary(room, `results-${n++}`);
 const later = (ms = 0): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
@@ -103,19 +103,19 @@ describe('each kind of step', () => {
   it.each(kinds)('$what: from the store the same as anew, to the last bit', async ({ does, made, again, first }) => {
     const opened = async (api: ModelWorkerApi): Promise<void> => { await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check(); await first?.(api, {}); };
     // As a list of steps is made again without anything kept.
-    let api = use(null);
+    let api = workWith(null);
     await opened(api);
     let anew = structuredClone(await made(api, {}));
     if (again) { await opened(api); anew = structuredClone(await again(api, anew as never)); }
     const was = structuredClone(inside());
     // Made for the first time with a store, then opened again.
     const library = store();
-    api = use(library);
+    api = workWith(library);
     await opened(api);
     const firstTime = structuredClone(await made(api, {}));
     alike(inside(), was);
     expect(await written(library)).toBeGreaterThan(1);
-    api = use(library);
+    api = workWith(library);
     await opened(api);
     run.done.length = 0;
     const back = structuredClone(await (again ? again(api, structuredClone(firstTime) as never) : made(api, {})));
@@ -154,15 +154,15 @@ const WORK = ['cut', 'cutOut', 'pegs', 'pegs make', 'pegs tilt', 'pegs steady', 
 
 describe('a whole split with pegs, pins, a room inside and supports', () => {
   it('opens again the same without working anything out, and Undo and Redo give what was there', async () => {
-    use(null);
+    workWith(null);
     await open();
     const anew = await everything();
     const library = store();
-    use(library);
+    workWith(library);
     await open();
     alike(await everything(), anew);
     await written(library);
-    use(library);
+    workWith(library);
     run.done.length = 0;
     await open();
     expect(run.done.filter((d) => WORK.includes(d))).toEqual([]);
@@ -184,7 +184,7 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     closeModel();
   }, 240_000);
   it('finds the pegs of parts whatever was chosen for parts that are not there, and not those with another choice', async () => {
-    const library = store(), open = async (): Promise<ModelWorkerApi> => { const api = use(library); await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check(); await api.cut('0', flat(29.4), null, true); return api; };
+    const library = store(), open = async (): Promise<ModelWorkerApi> => { const api = workWith(library); await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check(); await api.cut('0', flat(29.4), null, true); return api; };
     const hand = (joints: Record<string, unknown>) => ({ layout: PEG_LAYOUT, joints }) as never, none = [null, null], pin = { mode: 'pin' }, keys = ['0.1', '0.2'];
     let api = await open();
     const was = structuredClone(await api.pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin })));
@@ -196,9 +196,9 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     alike(structuredClone(await api.pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin, '0.1.1|0.2': pin, '0.1.2|0.2': pin }))), was);
     expect(run.done).not.toContain('pegs make');
     // The same as worked out anew with them.
-    alike(structuredClone(await use(null).pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin, '0.1.1|0.2': pin, '0.1.2|0.2': pin }))), was);
+    alike(structuredClone(await workWith(null).pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin, '0.1.1|0.2': pin, '0.1.2|0.2': pin }))), was);
     run.done.length = 0;
-    await use(library).pegs(keys, 0.15, none, [], hand({ '0.1.1|0.2': pin }));
+    await workWith(library).pegs(keys, 0.15, none, [], hand({ '0.1.1|0.2': pin }));
     expect(run.done).toContain('pegs make');
   }, 240_000);
   it('keeps the pegs of a step when the next step follows at once, and not those a slider passed over', async () => {
@@ -206,7 +206,7 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     // So long that nothing here is kept for having stayed.
     sizes.settleMs = 3_600_000;
     try {
-      use(library);
+      workWith(library);
       await open(bare);
       expect(await pegs()).toBe(0);
       undoModel();
@@ -224,7 +224,7 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
       await settled();
       setPegs({ gapMm: 0.15 });
       await settled();
-      use(library);
+      workWith(library);
       await open(bare);
       undoModel();
       await settled();
@@ -235,14 +235,14 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     }
   }, 240_000);
   it.each([
-    ['damaged', async (l: ResultLibrary, name: string) => { await damage(name); return use(l); }],
-    ['of another version of the code', async (l: ResultLibrary) => use(l, 'two')],
-    ['half gone', async (l: ResultLibrary, name: string) => { await damage(name, true); return use(l); }],
+    ['damaged', async (l: ResultLibrary, name: string) => { await damage(name); return workWith(l); }],
+    ['of another version of the code', async (l: ResultLibrary) => workWith(l, 'two')],
+    ['half gone', async (l: ResultLibrary, name: string) => { await damage(name, true); return workWith(l); }],
   ] as const)('works it out as ever when what is kept is %s', async (_, spoil) => {
-    use(null);
+    workWith(null);
     await open(bare);
     const anew = sumOf(await everything()), name = `results-${n}`, library = store();
-    use(library);
+    workWith(library);
     await open(bare);
     await written(library);
     await spoil(library, name);
