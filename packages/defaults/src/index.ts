@@ -12,6 +12,8 @@ export const inventoryDefaults = {
   /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
   rollGrams: 1000,
   rollGramsRange: [1, 20_000] as const,
+  /** A filament is running low below this, g, until the person sets another number: four cookie sets in one colour (proposed by Claude, docs/design/INVENTORY.md). */
+  lowGrams: 100,
 } as const;
 
 /**
@@ -1257,8 +1259,10 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
+  /** So far below the slicer one filament can be, as a share of what it really takes, and at least in g (sliced files, docs/design/INVENTORY.md). */
+  offShare: 0.25, offGrams: 10,
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9,
-  flush: { least: 130, lighter: 450, darker: 40, flow: 12 },
+  flush: { least: 130, lighter: 450, darker: 40, flow: 12, ownDataset: 1.2 },
   supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },

@@ -79,6 +79,9 @@ export interface FilamentUse {
   settings: string;
 }
 
+/** What a file takes of one filament on all its plates, g; `of` is the filament as the project has it. */
+export interface FilamentNeed { of: Pick<FilamentSlot, 'productId' | 'vendor' | 'name' | 'colourName' | 'hex'>; grams: number }
+
 export interface BambuExportSummary {
   printer: string;
   process: string;
@@ -90,7 +93,7 @@ export interface BambuExportSummary {
 }
 
 export type BambuExportResult =
-  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[] }
+  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[]; /** With the estimate: each filament of the file, in its order. */ needs?: FilamentNeed[] }
   | { ok: false; issues: ExportIssue[] };
 
 const COOKIE_ROLES: ReadonlySet<string> = new Set(['stamp', 'cutter', 'handle']);
@@ -419,6 +422,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
   const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
+  const estimate = inp.estimate && estimatePlates({ objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) });
   return {
     ok: true,
     bytes,
@@ -432,6 +436,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
       triangles,
     },
-    ...(inp.estimate && { estimate: estimatePlates({ objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) }) }),
+    ...(estimate && { estimate, needs: slots.map(({ productId, vendor, name, colourName, hex }, i) => ({ of: { productId, vendor, name, colourName, hex }, grams: estimate.reduce((n, e) => n + (e.each[i] ?? 0), 0) })) }),
   };
 }

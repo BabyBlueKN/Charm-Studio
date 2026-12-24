@@ -111,6 +111,13 @@ describe('reading the layers of a sliced plate', () => {
     expect(p.slicerGrams).toBeCloseTo(0.3);
   });
 
+  it('counts what a printer flushes by itself, which the file only notes (X2D)', () => {
+    const q = readLayers(bytes(CODE.replace('; FLUSH_START\nG1 E20 F500\n; FLUSH_END', ';VG1 E4 F523\n; VFLUSH_START\n;VG1 E12.5 F523\n;VG1 E7.5 F523\n;VG1 Enone F523\n; VFLUSH_END')));
+    expect(q.layers[1]!.grams).toEqual([0, expect.closeTo(20.75 * GRAM, 8)]);
+    expect(q.layers[1]!.flushedGrams).toBeCloseTo(20 * GRAM, 8);
+    expect(q.count).toBe(p.count);
+  });
+
   it('counts the plastic in the lines of each kind, and tells a purge piece by its place', () => {
     const of = (q: typeof p, k: (typeof LINE_KINDS)[number]) => q.kindGrams[LINE_KINDS.indexOf(k)]!;
     expect(of(p, 'outer-wall')).toBeCloseTo(1.6 * GRAM * 1.25, 8);

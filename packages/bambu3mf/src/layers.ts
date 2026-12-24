@@ -163,6 +163,7 @@ export class LayerReader {
   private changing = false;
   /** Only this part of a change is plastic that goes out: the rest puts back what the printer pulled in by a command of its own. */
   private flushing = false;
+  private itself = false;
   private runs = false; private ended = false;
   /** The words of the last command: X Y Z E F I J, and which of them were there. */
   private readonly word = new Float64Array(7);
@@ -246,7 +247,19 @@ export class LayerReader {
     else if (t.startsWith('; CP_TOOLCHANGE_WIPE')) { this.kind = TOWER; this.changing = false; }
     else if (t.startsWith('; FLUSH_START')) this.flushing = true;
     else if (t.startsWith('; FLUSH_END')) this.flushing = false;
+    // A printer that flushes by itself (X2D): the file only notes how much.
+    else if (t.startsWith('; VFLUSH_START')) this.itself = true;
+    else if (t.startsWith('; VFLUSH_END')) this.itself = false;
+    else if (this.itself && t.startsWith(';VG1 E')) {
+      const e = Number(/^;VG1 E([\d.]+)/.exec(t)?.[1]), layer = this.found.at(-1);
+      if (layer && e > 0 && e <= LARGEST) this.flush(layer, e);
+    }
     else if (t.startsWith('; MACHINE_END_GCODE_START')) { this.ended = true; this.found.push({ z: 0, height: 0, from: this.n, to: this.n, at: this.clock, e: new Float64Array(MOST_FILAMENTS), flushed: new Float64Array(MOST_FILAMENTS), changes: 0, order: [] }); }
+  }
+  private flush(layer: { e: Float64Array; flushed: Float64Array }, e: number): void {
+    layer.e[this.filament]! += e;
+    layer.flushed[this.filament]! += e;
+    if (this.last) this.last.mm += e;
   }
   /** In thousandths of a mm. */
   private small(t: string): number {
@@ -345,11 +358,8 @@ export class LayerReader {
     const layer = this.found.at(-1);
     if (this.changing && this.last && layer && !this.ended) this.changeClock += took;
     if (e && layer && !this.ended && (!this.changing || this.flushing)) {
-      layer.e[this.filament]! += e;
-      if (this.flushing) {
-        layer.flushed[this.filament]! += e;
-        if (this.last) this.last.mm += e;
-      }
+      if (this.flushing) this.flush(layer, e);
+      else layer.e[this.filament]! += e;
     }
     if (this.seen && layer && !this.ended && !this.changing && mm > 0) this.seen({ layer: this.found.length - 1, kind: e > 0 ? this.kind : -1, part: this.part, x0: this.x, y0: this.y, x1: x, y1: y, mm, speed: this.speed });
     if (layer && !this.ended && e > 0 && mm > 0 && !this.changing) {

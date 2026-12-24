@@ -14,6 +14,8 @@ export interface PlateEstimate {
   binGrams: number;
   /** Changes of filament. */
   changes: number;
+  /** What each filament gives, g, with what is thrown away: in the order of the filaments. */
+  each: number[];
 }
 export interface EstimateFilament { hex: string; gramsPerCm3: number; /** The most it can flow, mm³/s. */ flow: number; /** A layer that takes less is slowed down, s. */ coolSeconds: number; /** Goes onto the prime tower after a change, mm³. */ primeMm3: number }
 export interface EstimateInput {
@@ -152,38 +154,64 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     for (const w of extra.slice(1)) { for (let k = 0; k < sum.seconds.length; k++) { sum.seconds[k]! += w.seconds[k]!; sum.mm3[k]! += w.mm3[k]!; } for (let f = 0; f <= count; f++) sum.byFilament[f]! += w.byFilament[f]!; }
     return { part, piece: sum };
   });
+  // A printer with two nozzles changes between them without loading anything; only a nozzle that gets another filament is flushed.
+  const nozzles = Array.isArray(settings.nozzle_diameter) ? settings.nozzle_diameter.length : 1, swap = project('machine_switch_extruder_time', 5), more = nozzles > 1 ? E.flush.ownDataset : 1;
   const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), tower = first(settings.enable_prime_tower) !== '0';
   return plates.map((plate): PlateEstimate => {
+    const each = filaments.map(() => 0);
     const here = plate.objects.map((i) => works[i]!), turns = plate.printSequence === 'by object';
-    let seconds = E.readySeconds, grams = 0, bin = 0, changes = 0, now = 0;
+    let seconds = E.readySeconds, grams = 0, bin = 0, changes = 0, now = 0, map: readonly number[] = [];
+    /** The filament that each nozzle holds. */
+    const held = new Map<number, number>();
+    const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
     /** The filaments of one layer: what is in the nozzle goes first. */
     const change = (u: number): { n: number; cool: number; mm3: number } => {
       const all = bits(u), order = [...all.filter((f) => f === now), ...all.filter((f) => f !== now)], cool = Math.max(0, ...all.map((f) => filaments[f - 1]?.coolSeconds ?? 0));
       let n = 0, mm3 = 0;
       for (const f of order) {
         if (f === now) continue;
+        const nozzle = map[f - 1] ?? 1, was = held.get(nozzle);
         if (now) {
-          const out = flushed(filaments[now - 1], filaments[f - 1]);
+          const out = was && was !== f ? more * flushed(filaments[was - 1], filaments[f - 1]) : 0;
           n++;
-          seconds += load + E.changeSeconds + out / E.flush.flow;
+          seconds += out ? load + E.changeSeconds + out / E.flush.flow : swap + E.changeSeconds;
           bin += gram(out, f);
-          grams += gram(out, f);
+          add(gram(out, f), f);
           mm3 += (filaments[f - 1]?.primeMm3 ?? 30) * E.primeShare;
         }
+        held.set(nozzle, f);
         now = f;
       }
       changes += n;
       return { n, cool, mm3 };
     };
     for (const { part, piece } of here) {
-      for (let f = 1; f <= count; f++) grams += gram(part.byFilament[f]!, f) + gram(piece?.byFilament[f] ?? 0, f);
+      for (let f = 1; f <= count; f++) add(gram(part.byFilament[f]!, f) + gram(piece?.byFilament[f] ?? 0, f), f);
       if (piece) for (let f = 1; f <= count; f++) bin += gram(piece.byFilament[f]!, f);
-      const held = part.supportMm3 * E.supportShare, f = bits(part.uses[0] ?? 0)[0] ?? 1;
-      grams += gram(held, f);
-      bin += gram(held, f);
-      seconds += held / E.supportFlow;
+      const props = part.supportMm3 * E.supportShare, f = bits(part.uses[0] ?? 0)[0] ?? 1;
+      add(gram(props, f), f);
+      bin += gram(props, f);
+      seconds += props / E.supportFlow;
     }
+    /** Which nozzle prints what: as the plate says, or as the slicer chooses it, with the least flushed. */
+    const nozzleOf = (uses: readonly number[]): readonly number[] => {
+      if (nozzles < 2) return [];
+      if (plate.filamentMapMode === 'Manual') return plate.filamentMaps ?? [];
+      const cost = (to: readonly number[]): number => {
+        const has = new Map<number, number>(); let sum = 0;
+        for (const u of uses) for (const f of bits(u).sort((a, b) => Number(has.get(to[b - 1]!) === b) - Number(has.get(to[a - 1]!) === a))) { const was = has.get(to[f - 1]!); if (was && was !== f) sum += flushed(filaments[was - 1], filaments[f - 1]); has.set(to[f - 1]!, f); }
+        return sum;
+      };
+      let best: number[] = filaments.map(() => 1), least = cost(best);
+      // One filament after another goes to the other nozzle while that helps.
+      for (let again = least > 0; again;) {
+        again = false;
+        for (const i of filaments.keys()) { const to = best.map((n, k) => (k === i ? 3 - n : n)), c = cost(to); if (c < least) { best = to; least = c; again = true; } }
+      }
+      return best;
+    };
     if (turns) {
+      map = nozzleOf(here.flatMap(({ part }) => [...part.uses]));
       for (const { part, piece } of here) for (let k = 0; k < part.tops.length; k++) {
         const { cool } = change(part.uses[k]!);
         seconds += Math.max(cool, part.seconds[k]! + (piece?.seconds[k] ?? 0));
@@ -194,20 +222,21 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       for (const { part, piece } of here) part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, s: 0 }; l.u |= part.uses[k]!; l.s += part.seconds[k]! + (piece?.seconds[k] ?? 0); heights.set(key, l); });
       const list = [...heights].sort((a, b) => a[0] - b[0]);
       let last = -1;
+      map = nozzleOf(list.map(([, l]) => l.u));
       list.forEach(([, l], k) => { if (bits(l.u).length > 1) last = k; });
       const several = new Set(list.flatMap(([, l]) => bits(l.u))).size > 1;
       list.forEach(([z, l], k) => {
         const { n, cool, mm3 } = change(l.u), h = (z - (list[k - 1]?.[0] ?? 0)) / 1000;
-        let more = 0;
+        let slower = 0;
         if (tower && several && k <= Math.max(last, 0)) {
           const built = Math.max(n ? mm3 : 0, E.towerMm2 * h);
-          more = built / (E.towerMm2S * h);
-          grams += gram(built, now || 1);
+          slower = built / (E.towerMm2S * h);
+          add(gram(built, now || 1), now || 1);
           bin += gram(built, now || 1);
         }
-        seconds += Math.max(cool, l.s + more);
+        seconds += Math.max(cool, l.s + slower);
       });
     }
-    return { seconds, grams, binGrams: bin, changes };
+    return { seconds, grams, binGrams: bin, changes, each };
   });
 }
