@@ -85,3 +85,27 @@ export function sharedBed(printable: readonly string[], perExtruder: readonly st
   if (!rects.length) return null;
   return rects.reduce((a, b) => ({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) }));
 }
+
+/** What is always kept free for a tower, mm on each side. */
+export const TOWER_RESERVE_MM = 60;
+/**
+ * Room for the tower without its brim, mm on each side: `most` filaments in one layer, the thinnest layer that has several, and the plastic of a change (`filament_prime_volume`).
+ * The same plastic in a thinner layer takes more of the plate. Measured with tools/bambu/tower-size.ts on 24 sliced blocks (A1 and X2D, 2 to 8 filaments, 0.08 to 0.2 mm, 30 mm³):
+ * up to 8 mm more than Bambu Studio took, never less than 0.5 mm below it.
+ */
+export const towerSide = (most: number, layerMm: number, changeMm3 = 30): number => (most < 2 || !(layerMm > 0) ? TOWER_RESERVE_MM : Math.max(TOWER_RESERVE_MM, 7 * Math.sqrt(((most - 1) * changeMm3) / 30 / layerMm) + 12.6));
+/** The most filaments that parts standing together use at one height, from the colours on their outsides. Heights are taken half a millimetre at a time. */
+export function mostAtOnce(parts: readonly { filament: number; mesh: { positions: ArrayLike<number>; indices: ArrayLike<number>; paint?: ArrayLike<number> } }[]): number {
+  const at: number[] = [];
+  for (const { filament, mesh: { positions: p, indices: t, paint } } of parts) {
+    let low = Infinity;
+    for (let k = 2; k < p.length; k += 3) low = Math.min(low, p[k]!);
+    for (let q = 0; q < t.length; q += 3) {
+      const z = [p[3 * t[q]! + 2]!, p[3 * t[q + 1]! + 2]!, p[3 * t[q + 2]! + 2]!], bit = 1 << (paint?.[q / 3] || filament);
+      for (let k = Math.floor(2 * (Math.min(...z) - low)), to = Math.floor(2 * (Math.max(...z) - low)); k <= to; k++) at[k] = (at[k] ?? 0) | bit;
+    }
+  }
+  let most = 0;
+  for (let u of at) { let n = 0; for (u ??= 0; u; u &= u - 1) n++; most = Math.max(most, n); }
+  return most;
+}
