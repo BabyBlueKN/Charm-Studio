@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isFull, ModelLibrary, ResultLibrary, sizeOf, sumOf, withRoom, type ResultRoom } from '../src/index';
+import { createProject } from '@charm-studio/document';
+import { FontLibrary, isFull, ModelLibrary, PrintingLibrary, ProjectStorage, ResultLibrary, ShapeShelf, sizeOf, sumOf, withRoom, type ResultRoom } from '../src/index';
 
 let n = 0;
 const room: ResultRoom = { mostBytes: 10_000, mostEachBytes: 5_000, leaveBytes: 1_000, mostOf: { pegs: 2 } };
@@ -78,6 +79,29 @@ describe('results that are kept', () => {
     expect(await l.get('k')).toBeNull();
     expect(await keys(l)).toEqual([]);
   });
+  it('one half alone is never given, and goes', async () => {
+    for (const half of ['cards', 'data'] as const) {
+      const name = `half-${half}`, l = library({}, name);
+      await l.put('k', 'f', 'step', some(100));
+      await l.put('whole', 'f', 'step', some(100));
+      const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); });
+      await new Promise((ok) => { const tx = db.transaction(half, 'readwrite'); tx.objectStore(half).delete('k'); tx.oncomplete = ok; });
+      expect(await l.get('k')).toBeNull();
+      const left = await Promise.all((['cards', 'data'] as const).map((s) => new Promise<unknown[]>((ok) => { const r = db.transaction(s).objectStore(s).getAllKeys(); r.onsuccess = () => ok(r.result); })));
+      db.close();
+      expect(left).toEqual([['whole'], ['whole']]);
+      expect(await l.get('whole')).toEqual(some(100));
+    }
+  });
+  it('are kept again after the whole store was deleted under them', async () => {
+    const l = library({}, 'deleted');
+    await l.put('k', 'f', 'step', some(100));
+    await new Promise<void>((ok, no) => { const r = indexedDB.deleteDatabase('deleted'); r.onsuccess = () => ok(); r.onerror = r.onblocked = () => no(new Error('It could not be deleted while it was open.')); });
+    expect(await l.get('k')).toBeNull();
+    expect(await l.put('k', 'f', 'step', some(100, 3))).toBe(true);
+    expect(await l.get('k')).toEqual(some(100, 3));
+    expect(await keys(l)).toEqual(['k']);
+  });
   it('take a storage of their own where the browser has that', async () => {
     const open = vi.fn(async () => ({ indexedDB }));
     vi.stubGlobal('navigator', { storageBuckets: { open } });
@@ -113,6 +137,32 @@ describe('something of the person’s own', () => {
     expect(clear).toHaveBeenCalledTimes(1);
     await expect(withRoom({ clear }, async () => { throw full(); })).rejects.toThrow('full');
     expect([isFull(full()), isFull(new Error('quota'))]).toEqual([true, false]);
+  });
+  it('the design being worked on, a shape, a font, a printer and a filament get the room of the results', async () => {
+    const clear = vi.fn(async () => undefined), real = IDBObjectStore.prototype.put;
+    let fails = 0;
+    // Each first try finds the disk full.
+    const full = () => { fails = 1; vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...a) { if (fails-- > 0) throw new DOMException('full', 'QuotaExceededError'); return real.apply(this, a); }); };
+    const storage = new ProjectStorage({ sessionId: 's', dbName: 'room-autosave', results: { clear } });
+    full();
+    expect(await storage.saveNow(createProject('Design'))).not.toBeNull();
+    expect(storage.error).toBeNull();
+    const shelf = new ShapeShelf('room-shapes', { clear });
+    full();
+    expect(await shelf.add([{ name: 'Goat', text: 'drawing', kind: 'cookie', savedAt: new Date(0).toISOString(), picture: null } as never])).toHaveLength(1);
+    expect((await shelf.list()).map((c) => c.name)).toEqual(['Goat']);
+    const fonts = new FontLibrary('room-fonts', { clear });
+    full();
+    await fonts.put({ id: 'f', family: 'F', bytes: new ArrayBuffer(4) } as never);
+    expect(await fonts.list()).toHaveLength(1);
+    const printing = new PrintingLibrary('room-printing', { clear });
+    full();
+    await printing.putFilament({ id: 'x', slot: { vendor: 'V', name: 'N', type: 'PLA', productId: 'p', colourName: 'Red', colourCode: null, hex: '#FF0000', custom: null } } as never);
+    expect(await printing.listFilaments()).toHaveLength(1);
+    expect(clear).toHaveBeenCalledTimes(4);
+    // Without anything to let go the same failure is told, as before.
+    full();
+    expect(await new ProjectStorage({ sessionId: 't', dbName: 'room-autosave-2' }).saveNow(createProject('Design'))).toBeNull();
   });
   it('a model that is deleted takes its results with it, and no others', async () => {
     const results = library(), models = new ModelLibrary('with-results', results), data = Uint8Array.from([1, 2, 3]).buffer, id = await models.add('a.glb', data, 'a', null);

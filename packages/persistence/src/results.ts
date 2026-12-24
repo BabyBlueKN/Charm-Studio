@@ -123,8 +123,8 @@ export class ResultLibrary {
       const request = factory.open(this.dbName, 1);
       request.onupgradeneeded = () => { for (const s of ['cards', 'data'] as const) request.result.createObjectStore(s, { keyPath: 'key' }); };
       const db = await wrap(request) as unknown as IDBPDatabase<ResultsDB>;
-      // A page that is deleting them, or the browser itself, need not wait for this one.
-      db.addEventListener('versionchange', () => db.close());
+      // A page that is deleting them, or the browser itself, need not wait for this one: the next use opens what is there then.
+      db.addEventListener('versionchange', () => { db.close(); this.dbp = null; });
       db.addEventListener('close', () => { this.dbp = null; });
       return db;
     })().catch((e: unknown) => { this.dbp = null; throw e; });
@@ -140,7 +140,11 @@ export class ResultLibrary {
   async get(key: string): Promise<Plain | null> {
     try {
       const tx = (await this.db()).transaction(['cards', 'data']), [card, data] = await Promise.all([tx.objectStore('cards').get(key), tx.objectStore('data').get(key)]);
-      if (!card || !data) return null;
+      if (!card || !data) {
+        // One half alone is of no use to anybody, and takes room.
+        if (card || data) await this.drop([key]);
+        return null;
+      }
       if (sumOf(data.value) !== card.sum) {
         await this.drop([key]);
         return null;

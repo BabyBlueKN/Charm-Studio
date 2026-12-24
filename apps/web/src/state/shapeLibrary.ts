@@ -11,6 +11,7 @@ import { union, type Region } from '@charm-studio/contours';
 import { readSavedCookie, savedCookie, type NodeId, type Project } from '@charm-studio/document';
 import { ShapeShelf, SHAPE_NAME_MAX, SHAPES_MAX, type NewShape, type ShapeCard } from '@charm-studio/persistence';
 import { cleanName, cookieShapeOf, piecesShapeOf, SHAPES_FILE_MAX_BYTES, shapesFileText, stampOf } from './shapesFile';
+import { splitResults } from '../split/splitResults';
 import { withDetails } from './wording';
 
 export interface SavedShape {
@@ -69,7 +70,7 @@ const oldPlace = (): Storage | null => {
 
 export const useShapeLibrary = create<LibraryState>(() => ({ cards: null, shapes: [], problem: null }));
 
-let shelf = new ShapeShelf();
+let shelf = new ShapeShelf(undefined, splitResults);
 /** Other windows of the app: told of every change, so their lists are right too. */
 const others = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('charm-studio-shapes') : null;
 if (others) others.onmessage = () => void refreshShapes();

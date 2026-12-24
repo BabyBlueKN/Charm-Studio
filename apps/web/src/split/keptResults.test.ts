@@ -39,7 +39,7 @@ await import('./pegs.worker');
 await import('./ready.worker');
 await import('./lighten.worker');
 const real = await vi.importActual<typeof import('./keptResults')>('./keptResults');
-const { closeModel, holdsNow, modelLibrary, openKeptModel, partsToPrint, quiet, redoModel, undoModel, useModel } = await import('./model');
+const { closeModel, holdsNow, modelLibrary, openKeptModel, partsToPrint, quiet, redoModel, setPegs, undoModel, useModel } = await import('./model');
 const { readySizes } = await import('./readyWords');
 const desk = run.desk as Desk, plain = run.plain as ModelWorkerApi, room = { ...splitterDefaults.kept, leaveBytes: 0, settleMs: 0 };
 /** What the worker answers with from now on: with results kept in `library`, or as it was before there were any. */
@@ -182,6 +182,39 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     alike(await everything(), less);
     expect(run.done.filter((d) => WORK.includes(d))).toEqual([]);
     closeModel();
+  }, 240_000);
+  it('keeps the pegs of a step when the next step follows at once, and not those a slider passed over', async () => {
+    const sizes = splitterDefaults.kept as { settleMs: number }, usual = sizes.settleMs, library = store(), pegs = async (): Promise<number> => { await later(150); return (await library.list()).filter((c) => c.kind === 'pegs').length; };
+    // So long that nothing here is kept for having stayed.
+    sizes.settleMs = 3_600_000;
+    try {
+      use(library);
+      await open(bare);
+      expect(await pegs()).toBe(0);
+      undoModel();
+      await settled();
+      expect(await pegs()).toBe(1);
+      setPegs({ gapMm: 0.2 });
+      await settled();
+      expect(await pegs()).toBe(1);
+      redoModel();
+      await settled();
+      expect(await pegs()).toBe(2);
+      // Those of the step come back without being worked out.
+      run.done.length = 0;
+      undoModel();
+      await settled();
+      setPegs({ gapMm: 0.15 });
+      await settled();
+      use(library);
+      await open(bare);
+      undoModel();
+      await settled();
+      expect(run.done.filter((d) => d === 'pegs make')).toHaveLength(1);
+      closeModel();
+    } finally {
+      sizes.settleMs = usual;
+    }
   }, 240_000);
   it.each([
     ['damaged', async (l: ResultLibrary, name: string) => { await damage(name); return use(l); }],

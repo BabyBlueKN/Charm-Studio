@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { loadEngine } from '../../../packages/mesh/src/engine';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
+import { side } from './side';
 
 const HOW = process.env.CHARM_REOPEN, LONG = 25 * 60_000, MiB = 2 ** 20;
 test.skip(!HOW, 'Only with CHARM_REOPEN=1 or large: it takes many minutes.');
@@ -132,7 +133,9 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
     await page.getByTestId('model-input').setInputFiles({ name: own ? 'model.glb' : 'figure.obj', mimeType: 'application/octet-stream', buffer: body });
     await expect(page.getByTestId('model-height')).toBeVisible({ timeout: LONG });
   });
+  await side(page, 'ready', 'model-ready');
   await time('make ready', () => page.getByTestId('ready-all').click());
+  await side(page, 'cut', 'model-auto');
   await time('plan', () => page.getByTestId('auto-plan').click());
   await expect(page.getByTestId('plan-list')).toBeVisible();
   const planned = await page.getByTestId('plan-item').count();
@@ -165,8 +168,10 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
   // What is kept in the browser for it (nothing in a version before this).
   say(`kept: ${await page.evaluate(async () => {
     const at = '/src/split/splitResults.ts', { splitResults } = await import(/* @vite-ignore */ at) as typeof import('../src/split/splitResults'), of: Record<string, [number, number]> = {};
-    for (const c of await splitResults.list()) { const o = (of[c.kind] ??= [0, 0]); o[0]++; o[1] += c.bytes / 2 ** 20; }
-    return Object.entries(of).map(([k, [n, mb]]) => `${k} ${n} (${mb.toFixed(0)} MiB)`).join(', ');
+    let largest = 0;
+    for (const c of await splitResults.list()) { const o = (of[c.kind] ??= [0, 0]); o[0]++; o[1] += c.bytes / 2 ** 20; largest = Math.max(largest, c.bytes / 2 ** 20); }
+    const { quota = 0, usage = 0 } = await navigator.storage.estimate();
+    return `${Object.entries(of).map(([k, [n, mb]]) => `${k} ${n} (${mb.toFixed(0)} MiB)`).join(', ')}; largest ${largest.toFixed(0)} MiB; the browser says ${(usage / 2 ** 20).toFixed(0)} MiB used of ${(quota / 2 ** 30).toFixed(0)} GiB`;
   }).catch(() => 'nothing')}`);
   const before = await sums(), saved = await project();
   await page.waitForTimeout(3000);

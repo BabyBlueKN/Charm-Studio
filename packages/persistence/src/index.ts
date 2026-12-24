@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
 import { parseProject, serializeProject, validateFilamentSlot, validatePrinterSetup, type FilamentSlot, type PrinterSetup, type Project } from '@charm-studio/document';
 import type { KeptLink } from './designs';
+import { withRoom, type ResultLibrary } from './results';
 
 export * from './designs';
 export * from './models';
@@ -112,6 +113,8 @@ export interface StorageOptions {
   sessionId?: string;
   /** IndexedDB database name (tests). */
   dbName?: string;
+  /** What goes when there is no room for the design being worked on (W-12). */
+  results?: Pick<ResultLibrary, 'clear'>;
 }
 
 export class ProjectStorage {
@@ -125,9 +128,11 @@ export class ProjectStorage {
   private kept: KeptLink | null = null;
   /** The database once it is open, for the last write of a closing page, which cannot wait. */
   private ready: IDBPDatabase<CadDB> | null = null;
+  private readonly results: Pick<ResultLibrary, 'clear'> | null;
 
   constructor(opts: StorageOptions = {}) {
     this.sid = opts.sessionId ?? ss()?.getItem(SESSION_KEY) ?? newId();
+    this.results = opts.results ?? null;
     this.dbp = openDB<CadDB>(opts.dbName ?? DB_NAME, DB_VERSION, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('autosave')) db.createObjectStore('autosave', { keyPath: 'key' });
@@ -349,7 +354,7 @@ export class ProjectStorage {
     try {
       const db = await this.dbp;
       const record = this.record(project, clean);
-      await db.put('autosave', record);
+      await withRoom(this.results, () => db.put('autosave', record));
       this.lastError = null;
       void this.prune();
       return record.savedAt;
@@ -489,7 +494,8 @@ interface FontDB extends DBSchema {
 
 export class FontLibrary {
   private dbp: Promise<IDBPDatabase<FontDB>>;
-  constructor(dbName = 'web-cad-fonts') {
+  /** `results`: what goes when there is no room for a font. */
+  constructor(dbName = 'web-cad-fonts', private readonly results: Pick<ResultLibrary, 'clear'> | null = null) {
     this.dbp = openDB<FontDB>(dbName, 1, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'id' });
@@ -497,7 +503,8 @@ export class FontLibrary {
     });
   }
   async put(f: StoredFont): Promise<void> {
-    await (await this.dbp).put('fonts', f);
+    const db = await this.dbp;
+    await withRoom(this.results, () => db.put('fonts', f));
   }
   async get(id: string): Promise<StoredFont | undefined> {
     return (await this.dbp).get('fonts', id);
@@ -533,7 +540,8 @@ interface PrintingDB extends DBSchema {
 /** Saved printer configurations and custom filaments, kept in this browser (never in project files). */
 export class PrintingLibrary {
   private dbp: Promise<IDBPDatabase<PrintingDB>>;
-  constructor(dbName = 'web-cad-printing') {
+  /** `results`: what goes when there is no room for a printer or a filament. */
+  constructor(dbName = 'web-cad-printing', private readonly results: Pick<ResultLibrary, 'clear'> | null = null) {
     this.dbp = openDB<PrintingDB>(dbName, 1, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('printers')) db.createObjectStore('printers', { keyPath: 'id' });
@@ -547,7 +555,8 @@ export class PrintingLibrary {
   async putPrinter(p: SavedPrinter): Promise<void> {
     const err = validatePrinterSetup(p.setup);
     if (err) throw new Error(err);
-    await (await this.dbp).put('printers', p);
+    const db = await this.dbp;
+    await withRoom(this.results, () => db.put('printers', p));
   }
   async removePrinter(id: string): Promise<void> {
     await (await this.dbp).delete('printers', id);
@@ -560,7 +569,8 @@ export class PrintingLibrary {
   async putFilament(f: SavedFilament): Promise<void> {
     const err = validateFilamentSlot({ ...f.slot, id: f.id, extruder: 'auto' });
     if (err) throw new Error(err);
-    await (await this.dbp).put('filaments', f);
+    const db = await this.dbp;
+    await withRoom(this.results, () => db.put('filaments', f));
   }
   async removeFilament(id: string): Promise<void> {
     await (await this.dbp).delete('filaments', id);

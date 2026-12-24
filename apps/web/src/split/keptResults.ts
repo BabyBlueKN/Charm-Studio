@@ -126,6 +126,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   out.settle = (...a) => {
     const r = plainApi.settle!(...a), mesh = desk.parts.get('0');
     recent.clear();
+    waiting = null;
     if (opened && mesh) names.set(mesh, sumOf([opened, a]));
     return r;
   };
@@ -189,6 +190,12 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   /** What was finished last, for Undo and Redo: from memory, up to a limit. */
   const recent = new Recent(splitterDefaults.kept.memoryBytes);
   let turn = 0;
+  /**
+   * Pegs that are not kept yet. They are kept once they stayed a while, or when the parts change (a cut, Undo, Redo): then they are the pegs
+   * of a step, and Undo asks for them again. With the same parts and other sizes they go: each touch of a slider gives other pegs.
+   */
+  let waiting: { key: string; of: string; kept: KeptPegs; finished: Finished } | null = null;
+  const settle = (): void => { if (waiting) keep(waiting.key, 'pegs', waiting.kept, [...waiting.kept.parts, ...waiting.kept.holed]); waiting = null; };
   out.noPegs = () => { turn++; return plainApi.noPegs!(); };
   const nameFinished = (key: string, keys: readonly string[], f: Finished, kept: KeptPegs): void => keys.forEach((k, i) => {
     // One that the pegs left alone is the same shape, so what is known of it holds here as well.
@@ -197,7 +204,9 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   });
   out.pegs = async (...a) => {
     api.noPegs();
-    const mine = ++turn, keys = a[0] as string[], before = keys.map((k) => desk.parts.get(k)), key = nameOf('pegs', before.map((m) => m && names.get(m)), a);
+    const mine = ++turn, keys = a[0] as string[], before = keys.map((k) => desk.parts.get(k)), ids = before.map((m) => m && names.get(m)), key = nameOf('pegs', ids, a), of = ids.join(' ');
+    if (waiting && waiting.of !== of) settle();
+    waiting = null;
     let known = key ? (recent.get(key) as { finished: Finished; kept: KeptPegs } | undefined) : undefined;
     if (key && !known) {
       const kept = (await library.get(key)) as KeptPegs | null;
@@ -222,8 +231,8 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
     };
     nameFinished(key, keys, finished, kept);
     recent.set(key, { finished, kept }, sizeOf(kept));
-    // Only what stays a while: each touch of a slider gives other pegs.
-    setTimeout(() => { if (desk.finished() === finished) keep(key, 'pegs', kept, [...kept.parts, ...kept.holed]); }, splitterDefaults.kept.settleMs);
+    waiting = { key, of, kept, finished };
+    setTimeout(() => { if (waiting?.finished === finished && desk.finished() === finished) settle(); }, splitterDefaults.kept.settleMs);
     return r;
   };
 
