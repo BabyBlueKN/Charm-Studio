@@ -339,7 +339,6 @@ test('Fix colours on a model painted by a picture: round spots stay round, undon
   const after = await picture(), moved = await changed(before, after);
   await shot(page, 'picture-after');
   // Along its triangles alone the spots got corners.
-  console.log('changed', moved);
   expect(moved).toBeLessThan(0.02);
   await page.getByTestId('undo').click();
   await expect(report).toHaveCount(0);

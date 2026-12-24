@@ -94,6 +94,15 @@ describe('a model painted by a picture finer than its triangles', () => {
     expect(worst).toBeLessThan(30);
   });
 
+  it('gives a small patch the colour of what is near it, so that a choice of one spot does not take a bit of another', () => {
+    // A dark dot too small for a triangle of its own beside one dark spot, and a second spot, a shade darker, on the other side.
+    const at = (deg: number): Vec3 => { const a = 2 + (deg * Math.PI) / 180; return [Math.cos(0.3) * Math.cos(a), Math.cos(0.3) * Math.sin(a), Math.sin(0.3)]; }, from = (c: Vec3, o: Vec3): number => R * Math.acos(Math.max(-1, Math.min(1, (c[0] * o[0] + c[1] * o[1] + c[2] * o[2]) / Math.hypot(...c))));
+    const other = at(170), dot = at(28), two = (c: Vec3): Rgb => (from(c, SPOT) < 5 ? [22, 22, 25] : from(c, other) < 5 ? BLACK : from(c, dot) < 0.9 ? BLACK : ORANGE), q = painted(two), { mesh } = colourLines(ball, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
+    const inDot = [...mesh.source.keys()].filter((t) => from(middle(mesh, t), dot) < 0.6);
+    expect(inDot.length).toBeGreaterThan(5);
+    for (const t of inDot) { expect(dark(shown(mesh, q, two, t))).toBe(true); expect(from(middle(ball, Math.max(mesh.source[t]!, likeOf(mesh.source[t]!))), other)).toBeGreaterThan(20); }
+  });
+
   it('finds the line with it as without it, and works the same twice', () => {
     expect(unevenColours(ball, p.rgb, p.mixed, MOST, D, along).lines).toBe(1);
     const [a, b] = [0, 1].map(() => colourLines(ball, p.rgb, p.mixed, MOST, D, along)!.mesh);

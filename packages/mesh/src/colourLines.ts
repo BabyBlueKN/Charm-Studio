@@ -514,6 +514,18 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
   const best = new Map<number, number>();
   const unlike = (s: number, c: number): number => { const m = Math.max(mesh.source[s]!, likeOf(mesh.source[s]!)); return by?.piece[s] ? far(by.rgb.subarray(3 * m, 3 * m + 3), colours[c]!) + 1000 : far(own.subarray(3 * s, 3 * s + 3), colours[c]!) + (blurred[s] || several(s) ? 1000 : 0); };
   if (dirty.some((t) => lends[t]! < 0)) for (let s = 0; s < first.length; s++) { const c = first[s]!; if (c !== NONE && (!best.has(c) || unlike(s, c) < unlike(best.get(c)!, c))) best.set(c, s); }
+  // Along the picture the nearest of those that look like it well enough. A choice is kept by the triangles that skin looks like (`packChoice`): a bit of
+  // one eye that looked like the other was cut off with that one, which then stood out too far to get its flat back.
+  if (by && best.size) {
+    const good = new Map<number, number[]>();
+    for (let s = 0; s < first.length; s++) { const b = best.get(first[s]!); if (b !== undefined && unlike(s, first[s]!) <= unlike(b, first[s]!) + sizes.shadeMost) (good.get(first[s]!) ?? good.set(first[s]!, []).get(first[s]!)!).push(s); }
+    for (const patch of groupsOf(Uint8Array.from(paint, (c, t) => (isDirty[t] && lends[t]! < 0 ? c : NONE)), near, (c) => c !== NONE)) {
+      const m = middleOf(now, patch[0]!);
+      let nearest = -1, least = Infinity;
+      for (const s of good.get(paint[patch[0]!]!) ?? []) { const d = far(m, middleOf(mesh, s)); if (d < least) [nearest, least] = [s, d]; }
+      if (nearest >= 0) for (const t of patch) lends[t] = nearest;
+    }
+  }
   const source = Int32Array.from(now.source, (s) => mesh.source[s]!), model = (s: number): number => Math.max(mesh.source[s]!, likeOf(mesh.source[s]!));
   let repaintedMm2 = 0;
   for (const t of dirty) {
