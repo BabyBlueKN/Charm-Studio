@@ -161,7 +161,7 @@ const WALLED = 0.2;
 
 /**
  * A piece cut along a loop has a flat floor that lies apart from the other part, and slanted walls round it. The walls lean the way the
- * whole face looks to one side where they are not the same all round: behind a slanted edge (Squirtle's left arm 14 degrees, its legs 10),
+ * whole face looks to one side where they are not the same all round: behind a slanted edge (one figure's left arm 14 degrees, its legs 10),
  * or open where a root leaves the plug beside it. So pegs stand square to the flat floor: the way the piece comes off. A floor is what
  * looks the way of the whole face to within `flat`, and it is at least `floor` of the face. Joints of less than `leastMm2`, where three
  * parts meet in a corner, are as they were, and so are those without such a floor.

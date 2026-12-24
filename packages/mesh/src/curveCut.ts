@@ -169,14 +169,14 @@ const LEAST_STEPS = 64;
 const CRUMB_MM3 = 1e-3;
 /**
  * A speck of the rest that hangs on nothing once the recess is made deeper and wider: smaller than a printer can lay down, it is left
- * away. (Squirtle's left arm was cut flat for one of 0.0014 mm3.) A cut with a larger speck was refused, never kept, so none is made otherwise.
+ * away. (One figure's left arm was cut flat for one of 0.0014 mm3.) A cut with a larger speck was refused, never kept, so none is made otherwise.
  */
 const SPECK_MM3 = 0.05;
 /** Of the flat floor, the share that may differ from that of the tool: none but for rounding. */
 const FLOOR_OFF = 1e-3;
 /**
  * The same for the rim of a shell, tried only when the cut cannot be made with a whole floor: a part cut off before it may have left a small
- * hole there (the pocket round the root of a tail, 0.2 % of the floor of Squirtle's shell). Such a cut was refused before, never kept.
+ * hole there (the pocket round the root of a tail, 0.2 % of the floor of one figure's shell). Such a cut was refused before, never kept.
  */
 const RIM_FLOOR_OFF = 0.01;
 /** Corners round a cone. */

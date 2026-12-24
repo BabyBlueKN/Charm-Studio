@@ -110,9 +110,9 @@ export const splitterDefaults = {
      * `straightMm` left straight, so a part standing on its cut face prints the roof of its hole without support (measured on a
      * 20 mm peg, 12 mm deep: a level roof counts as 4.9 cm3 of support, slanted over a quarter 1.3 cm3, to a point none). The pegs
      * are loose and glued in, as the small ones. `flat`: how exactly a face has to face one way to count as flat; 0.9 so that the flat
-     * back of an eye or a mouth with its 45 degree seat counts (measured on Squirtle: each eye then takes one 5 mm peg, 2.5 to 3.75 mm
+     * back of an eye or a mouth with its 45 degree seat counts (measured on a real figure: each eye then takes one 5 mm peg, 2.5 to 3.75 mm
      * into each part, where small pegs found no room; the mouth one 12 mm peg in place of two of 5 mm). Lowered to 0.6 for the limbs
-     * cut along their edge (`edgeCut`), whose joint is a flat floor with a 45 degree wall all round (measured on Squirtle, 150 mm:
+     * cut along their edge (`edgeCut`), whose joint is a flat floor with a 45 degree wall all round (measured on a real figure, 150 mm:
      * at 0.9 each such limb took two pegs of 5 or 6 mm beside the middle, at 0.75 one arm still did, at 0.6 each takes one peg in the
      * middle of its floor: the arms 16 mm, the legs 10 mm). NOT TESTED in print.
      */
