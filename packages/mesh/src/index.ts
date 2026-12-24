@@ -26,7 +26,7 @@ export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, support
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
-export { asSaved, CLEANUP, evenIn, tidyIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { asSaved, CLEANUP, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf } from './limbs';
 export { endOf, offSole, oneBody, scoredAt, shadesOf, type OneBodySizes, type Stand } from './oneBody';

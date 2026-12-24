@@ -360,7 +360,9 @@ export const splitterDefaults = {
    * triangles within `bandMm`, counts it), so the cut is not closed straight above the rim: it goes on outward through the groove
    * (`groove`, packages/mesh/src/curveCut.ts), `reachMm` far, the way the skin within `bandMm` of the rim opens, evened over `evenMm`,
    * rising outward by `riseDeg` and falling by `fallDeg` at most. What is joined to both sides across the groove, the root of a tail
-   * that goes through under the rim, is cut through beside the rim: up to `farShare` of the seam may lie further than
+   * that goes through under the rim, is cut through beside the rim (`clean`, cleanup 14: the sheet turns, in steps of `stepDeg` and as
+   * steep as `riseDeg`, to where it goes through least material, and a line on the side of a groove goes on to its bottom, up to `foldMm`
+   * further in; so no flakes and threads of the rim stay on the body): up to `farShare` of the seam may lie further than
    * `curveCut.nearMm` from the rim (4% on that turtle, 20 mm at most, round the root of its tail). A shell that does not come off
    * so is cut flat as before. A tail cut along its own edge comes off before the shell, and the rim goes straight across where
    * it sat, so nothing of it stays on the shell; only what is left of a limb cut flat goes with the rim. NOT TESTED in print.
@@ -382,7 +384,7 @@ export const splitterDefaults = {
    * ticked to begin with. Measured on one figure of 150 mm; NOT TESTED in print.
    */
   bandCut: { edgeMm: 1.2, lipMm: 1.5, leanDeg: 25, straightMm: 12, offMm: 0.6, sheetMm: 3, riseDeg: 30, bandMm: 2, evenMm: 3, gapMm: 0.15, ledgeMm: 0.2, stepMm: 1, mostSteps: 480, nearMm: 1.5, farShare: 0.15, leastShare: 0.005, leastArea: 0.08, mostArea: 0.6, leastRound: 0.6 },
-  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
+  edgeCut: { kinds: ['arm', 'leg', 'tail'] as readonly string[], grooveShare: 0.5, stepMm: 1, evenMm: 3, outMm: 0.5, shell: true, rimShare: 0.5, leastLeft: 0.05, smoothMm: 2, bandMm: 2, away: -0.3, groove: { reachMm: 12, bandMm: 2, riseDeg: 75, fallDeg: 45, evenMm: 3, farShare: 0.1 }, clean: { riseDeg: 88, clear: { stepDeg: 4, turnMm: 0.1, awayMm: 0.002, foldMm: 1 } }, clear: { leanDeg: 50, reachMm: 12, mostShare: 0.25, leastMm2: 100, leastShare: 0.5, skinMm: 2, care: 0.5, colourShare: 0.04 } },
   /**
    * Flat cuts that print (packages/mesh/src/flatCut.ts): a limb's plane is turned by `turns` degrees to `ways` sides and moved along
    * the limb by `moves` radii of the joint, and the one is taken with which the limb, standing on its cut face, needs least support;
