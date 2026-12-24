@@ -105,7 +105,7 @@ const slice = (file: string): Promise<string[]> => {
       const code = z[`Metadata/plate_${k + 1}.gcode`], about = per[k] ?? '';
       if (!code) return `${name} plate ${k + 1}: no G-code`;
       const grams = [...about.matchAll(/used_g="([0-9.]+)"/g)].reduce((n, m) => n + Number(m[1]), 0), hours = Number(/key="prediction" value="([0-9.]+)"/.exec(about)?.[1]) / 3600;
-      return `${name} plate ${k + 1}: ${grams.toFixed(1)} g, ${hours.toFixed(1)} h, ${read(strFromU8(code), pieces, objects)}`;
+      return `${name} plate ${k + 1}: ${grams.toFixed(1)} g, ${hours.toFixed(2)} h, ${read(strFromU8(code), pieces, objects)}`;
     }));
   }));
 };

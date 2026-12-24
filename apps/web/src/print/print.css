@@ -198,3 +198,8 @@
 .print-shapes .print-card svg { flex: none; color: var(--text-2); }
 .print-shapes .print-card.on svg { color: var(--accent); }
 .print-shapes > .print-hint { padding-top: 0; }
+/* Below each other: the picture on the left, the words beside it. */
+@container choices (max-width: 24em) {
+  .print-shapes .print-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); }
+  .print-shapes .print-card svg { grid-row: 1 / 4; }
+}
