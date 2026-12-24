@@ -62,8 +62,6 @@ export interface PrintingUiState {
   activePlate: number;
   /** Bambu Studio export dialog open. */
   exportOpen: boolean;
-  /** The page with the spools the user owns is open. */
-  spoolsOpen: boolean;
   /** An export is being built. */
   exporting: boolean;
   /** Print settings in saved cookie files, and their quality (owner, 2026-12-19). */
@@ -81,7 +79,6 @@ export const usePrinting = create<PrintingUiState>(() => ({
   dialog: null,
   activePlate: 0,
   exportOpen: false,
-  spoolsOpen: false,
   exporting: false,
   exportQuality: savedQuality(),
   lastExport: null,
@@ -102,6 +99,8 @@ export const savesShapesOnly = (p: Project, q: ExportQuality = usePrinting.getSt
 export const library = new PrintingLibrary();
 
 let loading: Promise<BambuCatalog | null> | null = null;
+/** As it is in the app: with the filaments of one's own that it does not know (inventory/stock.ts). */
+const inUse = (c: BambuCatalog | null): BambuCatalog | null => c && usePrinting.getState().catalog;
 /** Load the bundled catalog (once). */
 export function loadCatalog(): Promise<BambuCatalog | null> {
   loading ??= import('@charm-studio/catalog/bambu')
@@ -115,7 +114,7 @@ export function loadCatalog(): Promise<BambuCatalog | null> {
       usePrinting.setState({ catalogError: e instanceof Error ? e.message : String(e) });
       return null;
     });
-  return loading;
+  return loading.then(inUse);
 }
 
 let loadingVendors: Promise<BambuCatalog | null> | null = null;
@@ -136,7 +135,7 @@ export function loadVendorCatalog(): Promise<BambuCatalog | null> {
       return null;
     }
   })();
-  return loadingVendors;
+  return loadingVendors.then(inUse);
 }
 
 const usesVendors = (p: Project) => p.printing.filaments.some((f) => isVendorId(f.productId));

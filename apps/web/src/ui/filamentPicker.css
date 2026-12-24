@@ -49,8 +49,8 @@
 .filament-owned { flex: none; width: 14px; height: 14px; margin-left: auto; color: var(--accent); }
 .filament-colour > small { flex: none; margin-left: auto; font-size: 12px; }
 .filament-groups .link-btn, .filament-groups > .btn { margin: 6px 0 0 5px; font-size: 12px; }
-.mine-tools textarea { width: 100%; height: auto; padding: 8px; resize: vertical; }
-.mine-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.mine-more { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.mine-more > .hint { margin: 0; }
 .filament-off { display: grid; gap: 8px; justify-items: start; }
 .segmented.mine-switch button { height: auto; min-height: 34px; padding: 2px 4px; line-height: 1.2; white-space: normal; }
 .inspector .mine-switch button { font-size: var(--fs-md); }
@@ -65,7 +65,7 @@
 }
 @media (max-width: 860px) { .printing-grid:has(.filament-two) { grid-template-columns: minmax(0, 1fr); } }
 .filament-colour:has([data-finish]) { height: 42px; }
-.filament-colour-name[data-finish]::after { content: attr(data-finish); display: block; color: var(--text-2); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.filament-colour-name[data-finish]::after { content: attr(data-finish); display: block; color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .swatch[data-finish] { position: relative; }
 .swatch[data-finish]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .swatch:is([data-finish^="Silk"], [data-finish="Metal"])::after { background: linear-gradient(45deg, var(--scrim), transparent 32%, color-mix(in srgb, var(--panel) 65%, transparent) 48%, transparent 65%, var(--scrim)); }

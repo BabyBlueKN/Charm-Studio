@@ -1,4 +1,4 @@
-import { colourDescription, FinishFilter, Swatch, withFinish } from './FilamentFinish';
+import { colourDescription, colourLine, FinishFilter, Swatch, withFinish } from './FilamentFinish';
 /**
  * Choosing a filament (W-22): search, brand and material, recently used, colours with their names,
  * and one sentence that says whose print settings the saved file will use. The other vendors'
@@ -11,9 +11,10 @@ import { printingDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, PrinterSetup } from '@charm-studio/document';
 import { coloursFor, readRecent, searchFilaments, storeRecent, withRecent, type RecentFilament } from '../printing/filamentSearch';
 import { ownedProducts, useOwned } from '../printing/ownedFilaments';
+import { plainCatalogue } from '../inventory/known';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useApp } from '../state/app';
-import { MineSwitch, MyFilamentTools, useMine } from './MyFilaments';
+import { AddFilaments, MineSwitch, useMine } from './MyFilaments';
 import './filamentPicker.css';
 
 const LIST_STEP = 40;
@@ -64,7 +65,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
         {shown.map((c) => (
           <button key={`${c.code} ${c.name}`} type="button" className="filament-colour" title={`${c.name} ${c.code} · ${colourDescription(p, c)}`} aria-description={colourDescription(p, c)} aria-label={`${p.name} ${c.name}${c.translucent ? ', see-through' : ''}`} onClick={() => onPick(p, c)}>
             <Swatch p={p} c={c} />
-            <span className="filament-colour-name" data-finish={colourDescription(p, c)}>{c.name}</span>
+            <span className="filament-colour-name" data-finish={colourLine(p, c)}>{c.name}</span>
           </button>
         ))}
         {colours.length === 0 && <button type="button" className="btn" onClick={() => onPick(p, null)}>Add without a colour</button>}
@@ -97,14 +98,14 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
   const machine = useMemo(() => (printer ? checkSetup(cat, printer).preset : null), [cat, printer]);
   const mine = useMine() && !own;
   const owned = useOwned((s) => s.list);
-  const source = useMemo(() => (mine ? ownedProducts(cat.filaments, owned) : cat.filaments), [cat, mine, owned]);
-  const brands = useMemo(() => [...new Set(cat.filaments.map((f) => f.vendor))], [cat]);
+  const source = useMemo(() => (mine ? ownedProducts(cat.filaments, owned) : plainCatalogue(cat)), [cat, mine, owned]);
+  const brands = useMemo(() => [...new Set((mine ? cat.filaments : plainCatalogue(cat)).map((f) => f.vendor))], [cat, mine]);
   const materials = useMemo(() => {
     const types = [...new Set(cat.filaments.map((f) => f.type))].sort();
     return [...FIRST_MATERIALS.filter((t) => types.includes(t)), ...types.filter((t) => !FIRST_MATERIALS.includes(t))];
   }, [cat]);
   const found = useMemo(() => searchFilaments(withFinish(source, finish), { text, brand, material }), [source, finish, text, brand, material]);
-  const usable = useMemo(() => (machine ? found.filter((f) => presetFor(f, machine.name)) : found), [found, machine]);
+  const usable = useMemo(() => (machine && !own ? found.filter((f) => presetFor(f, machine.name)) : found), [found, machine, own]);
   const list = showAll ? found : usable;
   const without = found.length - usable.length;
   const product = list.find((f) => f.id === picked) ?? list[0];
@@ -134,7 +135,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
     <fieldset className="section filament-picker" data-testid="filament-picker">
       <legend>Add a filament</legend>
       {!own && <MineSwitch onChange={() => change(() => { setBrand(''); setMaterial(''); setFinish(''); })} />}
-      {mine && <MyFilamentTools />}
+      {mine && <AddFilaments />}
       <label className="filament-search">
         <Search size={16} aria-hidden="true" />
         <input type="search" className="text-input" placeholder="Brand, name or colour" aria-label="Search filaments by brand, name or colour" value={text} onChange={(e) => change(() => setText(e.target.value))} data-testid="filament-search" />

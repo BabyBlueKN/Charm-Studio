@@ -5,7 +5,7 @@
  * that is opened again, it goes on where it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Pencil, Redo2, Smartphone, SquarePlus, Undo2 } from 'lucide-react';
+import { ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Package, Pencil, Redo2, Smartphone, SquarePlus, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
@@ -13,6 +13,8 @@ import { flowIssues } from '../state/flow';
 import { setPrefs } from '../state/workspace';
 import { ContextMenu, MenuButton } from '../ui/ContextMenu';
 import type { EditTool } from '../ui/importEdits';
+import { PhoneInventory } from '../inventory/InventoryTab';
+import { openInventory, useInventory } from '../inventory/open';
 import { MainButton } from '../ui/MainButton';
 import { RecoveryDialog, Toasts } from '../ui/Overlays';
 import { useShownTheme } from '../ui/theme';
@@ -72,6 +74,7 @@ export function Phone({ computer }: { computer: () => void }) {
   const there = project.rootIds.length > 0;
   const [step, setStep] = useState<Step>(there ? 'make' : 'cookie'), [way, setWay] = useState<Way>('shape'), [tab, setTab] = useState<Tab>('size');
   const [tool, setTool] = useState<EditTool | null>(null), [hint, setHint] = useState<string | null>(null), [word, setWord] = useState<string | null>(null), [home, setHome] = useState(false);
+  const inventory = useInventory((s) => s.onPhone);
   const [bar, setBar] = useState<HTMLElement | null>(null), [over, setOver] = useState<HTMLElement | null>(null);
 
   const title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
@@ -119,6 +122,7 @@ export function Phone({ computer }: { computer: () => void }) {
       <MenuButton className="phone-menu" title="Menu" menu="Menu" words={false} testId="phone-menu" label={<Menu aria-hidden />} entries={() => [
         { label: 'New cookie', icon: CirclePlus, run: () => { setWay('shape'); go('cookie'); } },
         { label: 'My designs', icon: Images, run: () => { setWay('mine'); go('cookie'); } },
+        { label: 'Inventory', hint: 'What you have at home', icon: Package, run: openInventory },
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
         !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
@@ -160,6 +164,7 @@ export function Phone({ computer }: { computer: () => void }) {
       // Safari does not focus a button that is tapped, so the dialog has nothing to go back to.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.phone-menu')?.focus());
     }} />}
+    {inventory && <PhoneInventory />}
     <ContextMenu /><Toasts /><RecoveryDialog device="phone" />
   </div></div>;
 }

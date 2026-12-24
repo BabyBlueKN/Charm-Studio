@@ -1,17 +1,13 @@
-/** Which filaments the colours of a model need: what is at hand, and what to buy. And the page with the spools the user owns. */
+/** Which filaments the colours of a model need: what is at hand, and what to buy. */
 import { useEffect, useMemo } from 'react';
-import { ArrowLeft, Copy, Download, Palette, SwatchBook, Trash2 } from 'lucide-react';
+import { Copy, Download, Palette, SwatchBook } from 'lucide-react';
 import { findSpool, type BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
-import { changeOwned, useOwned, withRolls } from '../printing/ownedFilaments';
+import { useOwned } from '../printing/ownedFilaments';
 import { FINISHES, nearness, spoolName, spoolsToPrint, toBuy, type Finish, type InkPlan } from '../printing/spools';
 import { toast } from '../state/app';
-import { closePages, openPage } from '../state/pages';
-import { useLists } from '../state/sharedLists';
-import { dialogFocus } from '../ui/dialogFocus';
-import { FilamentPicker } from '../ui/FilamentPicker';
-import { MyFilamentTools, Rolls } from '../ui/MyFilaments';
+import { openInventory } from '../inventory/open';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
@@ -96,7 +92,7 @@ export function FilamentSection() {
           <p className={plan?.length && !missing ? 'inks-verdict good' : 'inks-verdict'} role="status" data-testid="inks-verdict">
             {found?.failed ?? catalogError ?? (!plan ? 'Looking at the colours…' : !owned.length ? `The model has ${plan.length} ${plan.length === 1 ? 'colour' : 'colours'}. Add your filaments to see which you have.` : plan.length > 0 && !missing ? `You have a filament for ${plan.length === 1 ? 'its one colour' : `all ${plan.length} colours`}.` : !plan.length ? 'No colour is needed.' : plan.length === 1 ? 'Its one colour is missing.' : `${missing} of ${plan.length} colours ${missing === 1 ? 'is' : 'are'} missing.`)}
           </p>
-          <button type="button" className="btn btn-main" data-testid="spools-open" onClick={() => openPage('spools')}><SwatchBook aria-hidden /> My filaments ({owned.length})</button>
+          <button type="button" className="btn btn-main" data-testid="spools-open" onClick={openInventory}><SwatchBook aria-hidden /> My filaments ({owned.length})</button>
           {all && inks && (
             <ul className="inks" data-testid="inks">
               {all.map((p, i) => {
@@ -133,60 +129,5 @@ export function FilamentSection() {
         </>
       )}
     </Section>
-  );
-}
-
-/** The spools the user owns. */
-export function SpoolsPage() {
-  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useOwned((o) => o.list), shared = useLists((l) => l.offered);
-  const others = owned.some((o) => o.productId.startsWith('v:'));
-  useEffect(() => { if (open && others) void loadVendorCatalog(); }, [open, others]);
-  useEffect(() => {
-    if (!open) return;
-    void loadCatalog();
-    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') closePages(); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [open]);
-  if (!open) return null;
-  const kept = (ok: boolean): true => {
-    if (!ok) toast('This browser does not keep the list. It lasts until you close the page.', 'warning');
-    return true;
-  };
-  const set = (o: { productId: string; colour: string }, rolls: number): true => kept(changeOwned((l) => withRolls(l, o.productId, o.colour, rolls)));
-  return (
-    <div className="modal-backdrop page">
-      <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="My filaments" data-testid="spools-page" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
-        <div className="modal-head">
-          <button type="button" className="btn" data-testid="spools-back" onClick={closePages}><ArrowLeft aria-hidden /> Back</button>
-          <h2>My filaments</h2>
-        </div>
-        {error && <p className="hint">The list of filaments did not load. Reload the page to try again.</p>}
-        {cat && (
-          <div className="printing-grid">
-            <fieldset className="section">
-              <legend>What I have</legend>
-              {!owned.length && <p className="hint">Nothing yet. Find your filament beside this list and click its colour.</p>}
-              <ul className="spools" data-testid="spools">
-                {owned.map((o) => {
-                  const s = findSpool(cat.filaments, o.productId, o.colour), name = s ? spoolName(s) : o.colour;
-                  return (
-                    <li key={`${o.productId} ${o.colour}`} data-testid="spool">
-                      <span className="swatch" style={{ background: s?.hex ?? 'transparent' }} />
-                      <span>{name}{!s && <small>Loading it, or no longer in the list</small>}</span>
-                      <label className="filament-rolls">Rolls <Rolls rolls={o.rolls} set={(n) => set(o, n)} label={`Rolls of ${name}`} /></label>
-                      <button type="button" className="icon-btn" aria-label={`Remove ${name}`} title="Remove" onClick={() => set(o, 0)}><Trash2 size={16} /></button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <MyFilamentTools />
-              {!shared && <p className="hint">Kept in this browser on this computer.</p>}
-            </fieldset>
-            <FilamentPicker cat={cat} own to="your filaments" onAdd={(slot) => (slot.productId && slot.colourName !== 'Unspecified' ? set({ productId: slot.productId, colour: slot.colourName }, owned.find((o) => o.productId === slot.productId && o.colour === slot.colourName)?.rolls ?? 1) : (toast('Choose a colour.', 'warning'), false))} />
-          </div>
-        )}
-      </div>
-    </div>
   );
 }

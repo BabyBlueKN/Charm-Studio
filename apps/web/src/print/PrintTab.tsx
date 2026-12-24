@@ -9,7 +9,6 @@ import { loadCatalog, usePrinting } from '../printing/printing';
 import { useApp } from '../state/app';
 import { APP_TABS, useWorkspaceId } from '../state/uiMode';
 import { modelInView, useModel } from '../split/model';
-import { SpoolsPage } from '../split/Filaments';
 import { goToTab } from '../ui/AppTabs';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
@@ -35,7 +34,6 @@ export function PrintTab({ inert }: { inert: boolean }) {
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
   const name = APP_TABS.find((t) => t.id === space)!.label;
   return (
-    <>
       <section className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
         {model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
           <Nothing title="There is nothing to print yet" go={name} onGo={() => goToTab(space)}>
@@ -43,9 +41,6 @@ export function PrintTab({ inert }: { inert: boolean }) {
           </Nothing>
         )}
       </section>
-      {/* The page with the filaments at home, which the Splitter has too. */}
-      <SpoolsPage />
-    </>
   );
 }
 
