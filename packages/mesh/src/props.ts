@@ -280,7 +280,7 @@ interface Way { skin: boolean; brim: boolean; props: boolean }
 const ORDER: readonly Way[] = [{ props: true, skin: false, brim: false }, { props: false, skin: false, brim: true }, { props: true, skin: false, brim: true }, { props: true, skin: true, brim: false }, { props: true, skin: true, brim: true }];
 
 /**
- * What makes a part stand as it lies on the plate, its lowest point at z = 0: props, a brim, or both; null when nothing does. `part.source`: less than 0 for a cut
+ * What makes a part stand as it lies on the plate, its lowest point at z = 0: props, a brim, or both; null when nothing does. `part.source`: -1 for a cut
  * face, which is not seen; `keepOff`: 1 for each triangle where another part comes to lie, or that may not be marked for another reason.
  * `only`: the first so many of the ways to do it (see `ORDER`). A part that stands comes back with no prop.
  */
@@ -290,7 +290,7 @@ export function propsFor(engine: Engine, part: Local, stand: StandSizes, sizes: 
   if (Math.abs(low) > ON_PLATE_MM) throw new MeshError('bad-file', 'The part has to lie on the plate, its lowest point at z = 0.');
   const g = growthOf(part, stand), plain = judge(g, stand);
   if (plain.verdict === 'stands') return { stands: plain, brimMm: 0, props: [], grams: 0, mesh: part, order: 0 };
-  const { positions: p, indices: x } = part, hidden = Uint8Array.from(part.source, (s) => Number(s < 0)), open = openColumns(g, sizes.leastMm / 2);
+  const { positions: p, indices: x } = part, hidden = Uint8Array.from(part.source, (s) => Number(s === -1)), open = openColumns(g, sizes.leastMm / 2);
   const face = (t: number): Vec3 => { const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!]; return unit(cross([p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!])); };
   let tree: TriTree | undefined;
   const places = new Map<Point, boolean>(), good = (q: Point): boolean => {
@@ -444,7 +444,7 @@ export interface SteadyResult {
  * side that costs little more. `ways`: how many other sides are tried with props, at most.
  */
 export function steady(engine: Engine, part: Local, stand: StandSizes, way: WaySizes, waySizes: StandWaySizes, sizes: PropSizes, keepOff: Uint8Array | null = null, ways = 3): SteadyResult {
-  const hidden = Uint8Array.from(part.source, (s) => Number(s < 0)), { now, better, tried } = standingWay(part, hidden, stand, way, waySizes);
+  const hidden = Uint8Array.from(part.source, (s) => Number(s === -1)), { now, better, tried } = standingWay(part, hidden, stand, way, waySizes);
   const base = { now, down: now.down, way: now.way, stands: now.stands, made: null };
   if (now.stands.verdict === 'stands') return { ...base, what: 'nothing' };
   if (better?.stands.verdict === 'stands') return { ...base, what: 'turn', down: better.down, way: better.way, stands: better.stands };

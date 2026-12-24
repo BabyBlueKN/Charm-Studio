@@ -1,5 +1,5 @@
 /** Drawing in the whole window (W-63, slice 4): the page, dragging, and that a drawing stays with its design. */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { openSketch } from './ribbon';
 

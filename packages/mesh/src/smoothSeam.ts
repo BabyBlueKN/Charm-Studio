@@ -33,6 +33,8 @@ export interface EvenSeamSizes {
   cornerMm: number;
   /** A speck of the choice, or a hole in it, smaller than this goes with what is around it, mm2: no cut could follow its edge. */
   speckMm2: number;
+  /** A ring too short for `evenMm` is made even with a line as stiff as it can bear, down to this, mm; 0 or none: it stays as it is. */
+  leastEvenMm?: number;
 }
 export interface SeamColourSizes {
   /** A sliver of the other side's colour is recoloured when it lies within this of the seam, mm. */
@@ -85,7 +87,7 @@ const PULL = 4, PULLS = 8;
 const SHORT = 2;
 
 /** The edge of what is chosen on the skin, its area on the left: closed rings, and stretches that end at faces made by earlier cuts. */
-function edgesOf({ indices: x, source }: Local, on: Uint8Array, near: Int32Array): { corners: number[]; closed: boolean }[] {
+export function edgesOf({ indices: x, source }: Local, on: Uint8Array, near: Int32Array): { corners: number[]; closed: boolean }[] {
   const next = new Map<number, number[]>(), into = new Map<number, number>(), n = x.length / 3;
   for (let t = 0; t < n; t++) {
     if (!on[t] || source[t] === -1) continue;
@@ -180,8 +182,9 @@ function offLine(q: Vec3, line: readonly Vec3[], closed: boolean, i: number, rea
 
 /** One even line through one edge. */
 /** `folds`: for each point of the edge, whether the surface folds along it there. */
-function evenLine(edge: readonly Vec3[], closed: boolean, sizes: EvenSeamSizes, folds: readonly boolean[]): EvenLine {
-  const long = edge.reduce((s, q, i) => s + (closed || i ? far(q, edge[(i + edge.length - 1) % edge.length]!) : 0), 0);
+function evenLine(edge: readonly Vec3[], closed: boolean, wanted: EvenSeamSizes, folds: readonly boolean[]): EvenLine {
+  const long = edge.reduce((s, q, i) => s + (closed || i ? far(q, edge[(i + edge.length - 1) % edge.length]!) : 0), 0), bears = long / (SHORT * Math.PI);
+  const sizes = closed && wanted.leastEvenMm && bears >= wanted.leastEvenMm && bears < wanted.evenMm ? { ...wanted, evenMm: bears, mostMm: Math.min(wanted.mostMm, bears / 2) } : wanted;
   if (long < SHORT * Math.PI * sizes.evenMm && closed) return { points: [...edge], closed, corners: [], offMm: 0 };
   const raw = inSteps(edge, closed, sizes.stepMm), n = raw.length, ones = new Float64Array(n).fill(1), none = new Set<number>(), stiffness = (mm: number): number => (mm / (2 * sizes.stepMm)) ** 4;
   // Corners: where the line without its teeth turns sharply, each at the sharpest place of its turn.
@@ -272,14 +275,14 @@ class Stretches {
  * The edge of a choice made even, and the surface divided on it (see the top of this file). Null when there is nothing to make even
  * (no edge on the skin), or when the line could not be laid without changing what is chosen elsewhere: then the choice stays as it is.
  * Where the choice ends at a face made by an earlier cut (source -1), its edge is that of the cut and stays. `end`: there it ends
- * exactly on a plane.
+ * exactly on a plane. `which`: only these stretches of the edge, given by their points; the others stay as they are.
  */
-export function evenSeam(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, end: SeamEnd | null = null): EvenSeam | null {
+export function evenSeam(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, end: SeamEnd | null = null, which?: (corners: readonly number[]) => boolean): EvenSeam | null {
   if (end) return endedAt(mesh, chosen, sizes, end);
   const near = neighboursOf(mesh.indices, mesh.positions.length / 3);
-  const whole = withoutPinholes(mesh, chosen, sizes.speckMm2, near);
+  const whole = sizes.speckMm2 ? withoutPinholes(mesh, chosen, sizes.speckMm2, near) : chosen;
   for (const by of [1, 0.6, 0.35]) {
-    const made = attempt(mesh, whole, { ...sizes, evenMm: by * sizes.evenMm }, near);
+    const made = attempt(mesh, whole, { ...sizes, evenMm: by * sizes.evenMm }, near, which);
     if (made !== 'no') return made;
   }
   return null;
@@ -383,10 +386,11 @@ function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, was: (t
   return { mesh: { positions: Float32Array.from([...p, ...more]), indices: Uint32Array.from(tris), source: Int32Array.from(from) }, on: Uint8Array.from(on) };
 }
 
-function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: Int32Array): EvenSeam | null | 'no' {
+function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: Int32Array, which?: (corners: readonly number[]) => boolean): EvenSeam | null | 'no' {
   const { positions: p, indices: x, source } = mesh, n = x.length / 3, points = p.length / 3, corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
-  const edges = edgesOf(mesh, chosen, near);
+  const all = edgesOf(mesh, chosen, near), edges = which ? all.filter((e) => which(e.corners)) : all, stays = new Set<number>();
   if (!edges.length) return null;
+  if (edges.length < all.length) for (const { corners, closed } of all) if (!which!(corners)) corners.forEach((v, i) => { if (closed || i + 1 < corners.length) stays.add(v * points + corners[(i + 1) % corners.length]!); });
   const first = new Int32Array(points + 1);
   for (const v of x) first[v + 1]!++;
   for (let v = 0; v < points; v++) first[v + 1]! += first[v]!;
@@ -424,6 +428,8 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
   // the side it was on; which side of the line it lies on by its place is only asked nearer to it.
   const was = new Int8Array(points), sure = lines.reduce((m, l) => Math.max(m, l.offMm), 0) + 0.1;
   for (let t = 0; t < n; t++) if (band[t]) for (let k = 0; k < 3; k++) { const v = x[3 * t + k]!; if (at[v]! > 0) was[v] = chosen[t] ? 1 : -1; }
+  // Points of a stretch that stays belong to both sides: only where they lie says on which side of the line they are.
+  if (edges.length < all.length) for (const { corners } of all) if (!which!(corners)) for (const v of corners) was[v] = 0;
   const f = new Float64Array(points).fill(NaN), normal = new Float64Array(p.length);
   for (let t = 0; t < n; t++) if (band[t]) {
     const [a, b, c] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], q = cross(sub(corner(b), corner(a)), sub(corner(c), corner(a)));
@@ -433,7 +439,7 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
     const v = x[3 * t + k]!;
     if (f[v]! === f[v]!) continue;
     const d = at[v] === Infinity ? null : stretches.side(corner(v), unit([normal[3 * v]!, normal[3 * v + 1]!, normal[3 * v + 2]!]));
-    if (d === null) f[v] = was[v]! * reach || NaN;
+    if (d === null) f[v] = was[v]! * reach || (stays.size ? 0 : NaN);
     else f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && Math.abs(d) > sure ? was[v]! * Math.abs(d) : d;
   }
   // The ends of a line lie on the edge of a cut face, and stay there.
@@ -460,6 +466,7 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
   for (let t = 0; t < now.length; t++) for (let k = 0; k < 3; k++) {
     const o = beside[3 * t + k]!;
     if (o < 0 || now[o] === now[t] || source[from[t]!] === -1 || source[from[o]!] === -1) continue;
+    if (stays.size) { const a = out.indices[3 * t + k]!, b = out.indices[3 * t + ((k + 1) % 3)]!; if (a < points && b < points && stays.has(now[t] ? a * points + b : b * points + a)) continue; }
     if (!zero(out.indices[3 * t + k]!) || !zero(out.indices[3 * t + ((k + 1) % 3)]!)) return 'no';
   }
   return { mesh: out, on: now, lines, offMm: lines.reduce((m, l) => Math.max(m, l.offMm), 0) };

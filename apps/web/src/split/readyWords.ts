@@ -1,0 +1,123 @@
+/** Get your model ready (CX-62): its settings, its buttons, and what it did, in words. Plain functions, without the app around them. */
+import { splitterDefaults } from '@charm-studio/defaults';
+import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes } from '@charm-studio/mesh';
+import type { Found } from './readyJob';
+import type { CutStep, ReadyStep } from './recipe';
+
+/** The settings of now. A step keeps those it was made with, so it is made again the same. */
+export function readySizes(): ReadySizes {
+  const { ready: { mend, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
+  return { mend: { ...mend }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+}
+
+/** The buttons, each with the jobs it does. */
+export const READY_BUTTONS = [
+  { id: 'smooth', title: 'Smooth and repair', jobs: ['repair', 'smooth'] },
+  { id: 'colours', title: 'Fix colours', jobs: ['colours'] },
+  { id: 'loose', title: 'Remove loose bits', jobs: ['loose'] },
+  { id: 'simplify', title: 'Simplify', jobs: ['simplify'] },
+] as const satisfies readonly { id: string; title: string; jobs: readonly ReadyJob[] }[];
+export type ReadyButton = (typeof READY_BUTTONS)[number]['id'];
+
+const count = (n: number, one: string, more = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
+const readySteps = (cuts: readonly CutStep[]): ReadyStep[] => cuts.filter((c): c is ReadyStep & CutStep => 'ready' in c);
+/** Whether the model was simplified or made lighter already: a second time would move the surface further than it may. */
+export const simplified = (cuts: readonly CutStep[]): boolean => cuts.some((c) => 'lighten' in c || ('ready' in c && !!c.ready.done?.simplify));
+/** The jobs already done to the model. */
+export function readyDone(cuts: readonly CutStep[]): ReadyJob[] {
+  const done = readySteps(cuts).map((c) => c.ready.done);
+  return READY_JOBS.filter((j) => done.some((d) => d?.[j]) || (j === 'simplify' && simplified(cuts)));
+}
+/** What the button for all of it would do now. Nothing twice, but for a fault that is still there. */
+export const readyToDo = (look: Found, cuts: readonly CutStep[]): ReadyJob[] => readyPlan({ ...look, places: {}, faces: [] }, readyDone(cuts));
+
+const percent = (from: number, to: number): number => Math.round(100 * (1 - to / from));
+const moved = (mm: number): string => `nothing moved more than ${Math.max(0.01, Math.ceil(mm * 100 - 1e-6) / 100)} mm`;
+/** What one step did, a line for each thing. `from`: the triangles before all of it. */
+export function doneLines({ repair, loose, smooth, colours, simplify }: ReadyDone, from?: number): string[] {
+  const out: string[] = [];
+  if (repair) {
+    if (repair.holes) out.push(`Filled ${count(repair.holes, 'hole')}`);
+    if (repair.doubled) out.push('Took away surface that was there twice');
+    if (repair.turned) out.push('Turned surface that was inside out');
+    if (repair.joined) out.push(`Joined ${count(repair.joined + 1, 'piece')} that ran into each other`);
+    if (!(repair.holes || repair.doubled || repair.turned || repair.joined)) out.push('Closed small gaps in the surface');
+  }
+  if (loose) {
+    if (loose.crumbs) out.push(`Removed ${count(loose.crumbs, 'loose crumb')}`);
+    if (loose.hollows) out.push(`Filled ${count(loose.hollows, 'hidden hollow')} inside`);
+  }
+  if (smooth) {
+    if (smooth.places) out.push(`${count(smooth.places, 'rough place')} made smooth`);
+    if (smooth.levels) out.push('Flat facets made round');
+  }
+  if (colours) {
+    if (colours.lines) out.push(`${count(colours.lines, 'colour line')} made even`);
+    if (colours.specks) out.push(`${count(colours.specks, 'speck')} of colour cleaned away`);
+    if (!colours.lines && !colours.specks) out.push('Blended colours cleaned');
+  }
+  if (simplify) {
+    const less = percent(from ?? simplify.before, simplify.after);
+    // The jobs before it made triangles too: only what is fewer than at the start is called fewer.
+    out.push(less < 1 ? `Kept light: ${count(simplify.after, 'triangle')}, ${moved(simplify.movedMm)}` : `${less >= 45 && less <= 55 ? 'Half as many triangles' : `${less} % fewer triangles`}, ${moved(simplify.movedMm)}`);
+  }
+  return out;
+}
+const NAMES: Record<ReadyJob, string> = { repair: 'repairs', loose: 'loose bits', smooth: 'smoothing', colours: 'colours', simplify: 'simplifying' };
+const listed = (l: string[]): string => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+/** What was done to the model in all, what it did not need, and what was left as it was. */
+export function readyReport(cuts: readonly CutStep[]): { done: string[]; not: string | null; left: string | null } | null {
+  const steps = readySteps(cuts).filter((c) => c.ready.done);
+  if (!steps.length) return null;
+  const asked = new Set(steps.flatMap((c) => c.ready.jobs)), did = readyDone(cuts), left = READY_JOBS.filter((j) => !did.includes(j) && steps.some((c) => c.ready.done!.left?.includes(j)));
+  // Only after the button for all of it: it looked for everything.
+  const not = steps.some((c) => c.ready.all) ? READY_JOBS.filter((j) => !did.includes(j) && !left.includes(j) && !asked.has(j)) : [];
+  return {
+    done: steps.flatMap((c) => doneLines(c.ready.done!, c.ready.from)),
+    not: not.length ? `Not needed: ${listed(not.map((j) => NAMES[j]))}.` : null,
+    left: left.length ? `Left as it was, as it could not be changed without harm: ${listed(left.map((j) => NAMES[j]))}.` : null,
+  };
+}
+
+export type ButtonState = { text: string; todo: boolean };
+/** What stands beside a button: what there is to do, Done, or Not needed. */
+export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep[]): ButtonState {
+  const done = readyDone(cuts), { jobs } = READY_BUTTONS.find((b) => b.id === id)!, was = (jobs as readonly ReadyJob[]).some((j) => done.includes(j));
+  const rest = (text: string): ButtonState => (was ? { text: 'Done', todo: false } : { text, todo: !!text });
+  const none: ButtonState = { text: was ? 'Done' : 'Not needed', todo: false };
+  if (id === 'smooth') {
+    if (!look.sound && !look.mendable) return { text: 'Cannot be repaired here', todo: false };
+    if (look.repair) {
+      const { holes, joined } = look.repair;
+      return { text: holes ? count(holes, 'hole') : joined ? 'Pieces run into each other' : 'Broken surface', todo: true };
+    }
+    if (!look.smooth) return none;
+    return rest(look.smooth.places ? count(look.smooth.places, 'rough place') : 'Flat facets show');
+  }
+  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : count(look.colours.specks, 'speck')) : none;
+  if (id === 'loose') return look.loose ? rest(count(look.loose.crumbs + look.loose.hollows, 'bit')) : none;
+  if (simplified(cuts)) return { text: 'Done', todo: false };
+  return look.simplify ? { text: count(look.simplify.triangles, 'triangle'), todo: true } : none;
+}
+/** Why it is worth doing first, in one sentence for Split it for me; null when there is nothing that would spoil a split. */
+export function readyFirst(look: Found | null, cuts: readonly CutStep[]): string | null {
+  if (!look) return null;
+  const todo = readyToDo(look, cuts), what = [...(todo.includes('repair') ? ['faults to repair'] : []), ...(todo.includes('loose') ? ['loose bits'] : []), ...(todo.includes('smooth') ? [look.smooth!.facets ? 'flat facets' : 'rough places'] : []), ...(todo.includes('colours') ? ['uneven colour lines'] : [])];
+  if (!what.length) return null;
+  return `This model has ${listed(what)}. ${look.sound ? 'It splits better when it is made ready first.' : 'It has to be made ready before it can be split.'}`;
+}
+const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
+export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage): string => (stage ? `Simplifying, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage]}…` : STAGES[job]);
+
+/** What each fault is, for someone who does not know the words, and whether the app gets past it. */
+export const FAULT_WORDS: Record<MeshIssueKind, { what: string; blocks: boolean }> = {
+  'bad-numbers': { what: 'Damaged numbers in the file', blocks: true },
+  open: { what: 'Holes or gaps in the surface', blocks: true },
+  'non-manifold': { what: 'Surfaces that meet in a way no real object can', blocks: true },
+  flipped: { what: 'Surface turned inside out', blocks: true },
+  duplicates: { what: 'Surface that is there twice', blocks: true },
+  'inside-out': { what: 'Pieces that are inside out', blocks: true },
+  flat: { what: 'Pieces with no thickness', blocks: true },
+  'overlapping-shells': { what: 'Pieces that run into each other', blocks: true },
+  'self-intersecting': { what: 'Surface that passes through itself', blocks: false },
+};
