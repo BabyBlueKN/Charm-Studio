@@ -1,0 +1,138 @@
+/** The lines between two colours inside a part (CX-61), on balls painted triangle by triangle. */
+import { splitterDefaults } from '@charm-studio/defaults';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { checkMesh, colourLines, connect, likeOf, liesUpon, loadEngine, triangleArea, volume, type ColourLines, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { neighboursOf } from '../src/regions';
+import { sphere } from './shapes';
+
+let engine: Engine;
+beforeAll(async () => { engine = await loadEngine(); });
+
+type Local = TriMesh & { source: Int32Array };
+type Rgb = [number, number, number];
+const D = splitterDefaults.colourLines, R = 20, ORANGE: Rgb = [220, 110, 40], BLACK: Rgb = [15, 15, 18], WHITE: Rgb = [245, 245, 245], GREY: Rgb = [130, 130, 131], BLUE: Rgb = [40, 90, 200];
+const middle = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+/** Across the rows of the ball, so that every edge is all teeth. */
+const AXIS: Vec3 = [Math.sqrt(1 - 0.36 - 0.25), 0.6, 0.5], turnOf = (c: Vec3): number => Math.acos((c[0] * AXIS[0] + c[1] * AXIS[1] + c[2] * AXIS[2]) / Math.hypot(...c));
+const painted = (mesh: Local, colour: (c: Vec3) => Rgb): Uint8Array => Uint8Array.from({ length: mesh.source.length }, (_, t) => t).reduce((out, _, t) => (out.set(colour(middle(mesh, t)), 3 * t), out), new Uint8Array(3 * mesh.source.length));
+const shown = (mesh: Local, rgb: Uint8Array, t: number): string => { const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!)); return [...rgb.subarray(3 * s, 3 * s + 3)].join(); };
+/** How much skin has a colour, and the points where it ends. */
+function patch(mesh: Local, rgb: Uint8Array, colour: Rgb): { mm2: number; edge: Vec3[] } {
+  const near = neighboursOf(mesh.indices, mesh.positions.length / 3), is = colour.join(), edge: Vec3[] = [];
+  let mm2 = 0;
+  for (let t = 0; t < mesh.source.length; t++) if (shown(mesh, rgb, t) === is) {
+    mm2 += triangleArea(mesh.positions, mesh.indices, t);
+    for (let k = 0; k < 3; k++) if (shown(mesh, rgb, near[3 * t + k]!) !== is) { const v = 3 * mesh.indices[3 * t + k]!; edge.push([mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!]); }
+  }
+  return { mm2, edge };
+}
+const spread = (edge: Vec3[]): number => { const d = edge.map((q) => R * turnOf(q)); return Math.max(...d) - Math.min(...d); };
+const lines = (mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null = null): ColourLines | null => colourLines(mesh, rgb, mixed, splitterDefaults.filaments.most, D);
+const ball = connect(sphere(R, 72));
+
+describe('lines where two colours meet inside a part', () => {
+  it('makes a jagged border one even line, and leaves the shape as it was', () => {
+    const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), was = patch(ball, rgb, BLACK), made = lines(ball, rgb)!, now = patch(made.mesh, rgb, BLACK);
+    expect(spread(was.edge)).toBeGreaterThan(0.9);
+    expect(spread(now.edge)).toBeLessThan(0.45);
+    expect(now.mm2 / was.mm2).toBeCloseTo(1, 1);
+    expect(made).toMatchObject({ lines: 1, specks: 0 });
+    expect(made.places).toHaveLength(1);
+    expect(checkMesh(engine, made.mesh).ready).toBe(true);
+    expect(volume(made.mesh)).toBeCloseTo(volume(ball), 1);
+    // Every triangle lies on or looks like one of the original.
+    expect([...made.mesh.source].every((s) => Math.max(s, likeOf(s)) >= 0 && Math.max(s, likeOf(s)) < ball.source.length)).toBe(true);
+  });
+
+  it('leaves no splinters beside the line: what it made is about as coarse as what was there', () => {
+    const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), { mesh } = lines(ball, rgb)!, { positions: p, indices: x } = mesh;
+    let short = Infinity, low = Infinity;
+    for (let t = 0; t < mesh.source.length; t++) {
+      const sides = [0, 1, 2].map((k) => { const [a, b] = [3 * x[3 * t + k]!, 3 * x[3 * t + ((k + 1) % 3)]!]; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); });
+      short = Math.min(short, ...sides);
+      low = Math.min(low, (2 * triangleArea(p, x, t)) / Math.max(...sides));
+    }
+    // Without it: 0.007 and 0.0055. A side that cannot go without folding the surface stays, so not all of them reach the size asked for.
+    expect(short).toBeGreaterThan(D.splinterMm / 2);
+    expect(low).toBeGreaterThan(D.splinterMm / 3);
+  });
+
+  it('still knows which triangle of the model as it was opened each one lies on', () => {
+    const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), { mesh } = lines(ball, rgb)!, on = liesUpon(mesh, ball);
+    let changed = 0;
+    on.forEach((s, t) => {
+      expect(s).toBeGreaterThanOrEqual(0);
+      expect(Math.hypot(...middle(mesh, t).map((v, k) => v - middle(ball, s)[k]!))).toBeLessThan(1.5);
+      if (rgb[3 * s] !== rgb[3 * Math.max(mesh.source[t]!, likeOf(mesh.source[t]!))]) changed++;
+    });
+    // Along the teeth it looks like the other side now, and the plan of the parts still sees what was there.
+    expect(changed).toBeGreaterThan(0);
+  });
+
+  it('finds nothing to do on what it made, on one colour, and on a ball without colours that differ', () => {
+    const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE));
+    expect(lines(lines(ball, rgb)!.mesh, rgb)).toBeNull();
+    expect(lines(ball, painted(ball, () => ORANGE))).toBeNull();
+    expect(lines(ball, painted(ball, (c) => (c[2] > 0 ? ORANGE : [200, 100, 38])))).toBeNull();
+  });
+
+  it('keeps an eye: a highlight in a pupil in an iris, each with its size and all of them even', () => {
+    const rgb = painted(ball, (c) => { const d = R * turnOf(c); return d < 1.6 ? WHITE : d < 5 ? BLACK : d < 8 ? BLUE : ORANGE; }), made = lines(ball, rgb)!;
+    for (const colour of [WHITE, BLACK, BLUE, ORANGE]) {
+      const was = patch(ball, rgb, colour).mm2, now = patch(made.mesh, rgb, colour).mm2;
+      expect(now / was, colour.join()).toBeGreaterThan(0.85);
+      expect(now / was, colour.join()).toBeLessThan(1.15);
+    }
+    expect(spread(patch(made.mesh, rgb, WHITE).edge)).toBeLessThan(0.75 * spread(patch(ball, rgb, WHITE).edge));
+    expect(made.lines).toBe(3);
+    expect(checkMesh(engine, made.mesh).ready).toBe(true);
+  });
+
+  it('keeps the corners of a square and a thin stripe', () => {
+    const u: Vec3 = [Math.SQRT1_2, -Math.SQRT1_2, 0], across = (c: Vec3): [number, number] => [c[0] * u[0] + c[1] * u[1], c[2]], front = (c: Vec3): boolean => c[0] + c[1] > 0;
+    const square = painted(ball, (c) => (front(c) && across(c).every((v) => Math.abs(v) < 7) ? BLACK : ORANGE)), a = lines(ball, square)!, edge = patch(a.mesh, square, BLACK).edge;
+    for (const [x, y] of [[7, 7], [7, -7], [-7, 7], [-7, -7]]) expect(Math.min(...edge.map((q) => { const [v, w] = across(q); return Math.hypot(v - x!, w - y!); }))).toBeLessThan(1.4);
+    const stripe = painted(ball, (c) => (Math.abs(R * turnOf(c) - 12) < 0.7 ? BLACK : ORANGE)), was = patch(ball, stripe, BLACK).mm2, now = patch(lines(ball, stripe)?.mesh ?? ball, stripe, BLACK).mm2;
+    expect(now / was).toBeGreaterThan(0.85);
+    expect(now / was).toBeLessThan(1.15);
+  });
+
+  it.each(['does not let the shade of a claw run over the sharp edge onto the sole under it', 'keeps the shade of the sole beside a claw that lies flush with it'])('%s', (name) => {
+    const flush = name.startsWith('keeps');
+    // The front (y = 0) and the bottom (z = 0) of a block, each half claw or sole and half skin. Both are one grey, the sole darker; beside the skin its triangles are blurred.
+    const N = 40, S = 20, at = new Map<string, number>(), pos: number[] = [], idx: number[] = [], id = (q: number[]): number => { const k = q.join(); if (!at.has(k)) { at.set(k, pos.length / 3); pos.push(...q.map((v) => (v * S) / N)); } return at.get(k)!; };
+    for (const axis of [0, 1, 2]) for (const side of [0, N]) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const on = (a: number, b: number): number => { const q = [0, 0, 0]; q[axis] = side; q[(axis + 1) % 3] = a; q[(axis + 2) % 3] = b; return id(q); }, [a, b, c, d] = [on(i, j), on(i + 1, j), on(i + 1, j + 1), on(i, j + 1)];
+      idx.push(...(side ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
+    }
+    const block = connect({ positions: Float32Array.from(pos), indices: Uint32Array.from(idx) }), CLAW: Rgb = [174, 170, 165], SOLE: Rgb = [138, 134, 129], sole = (c: Vec3): boolean => c[2] < 0.01 && c[0] < S / 2;
+    const rgb = painted(block, (c) => (sole(c) && !(flush && c[1] < 4) ? SOLE : c[0] < S / 2 ? CLAW : ORANGE)), mixed = Uint8Array.from({ length: block.source.length }, (_, t) => { const c = middle(block, t); return Number(sole(c) && c[0] > S / 2 - 1); });
+    const made = lines(block, rgb, mixed)!;
+    expect(checkMesh(engine, made.mesh).ready).toBe(true);
+    for (let t = 0; t < made.mesh.source.length; t++) if (middle(made.mesh, t)[2] < 0.01 && (!flush || middle(made.mesh, t)[1] > 4)) expect(shown(made.mesh, rgb, t)).not.toBe(CLAW.join());
+    const beside = made.mesh.source.filter((s) => s < -1).length;
+    expect(beside).toBeGreaterThan(0);
+  });
+
+  it('shares a rim that is a blend of its two sides between them, and gives a speck what is around it', () => {
+    // Triangles on the line have the mean of black and white, and several colours each.
+    const blend = (c: Vec3): boolean => Math.abs(R * turnOf(c) - 8) < 0.45, speck = turnOf(middle(ball, 9000));
+    const rgb = painted(ball, (c) => (blend(c) ? GREY : turnOf(c) === speck ? BLUE : R * turnOf(c) < 8 ? BLACK : WHITE)), mixed = Uint8Array.from({ length: ball.source.length }, (_, t) => Number(blend(middle(ball, t))));
+    expect(patch(ball, rgb, GREY).mm2).toBeGreaterThan(20);
+    const made = lines(ball, rgb, mixed)!;
+    expect(patch(made.mesh, rgb, GREY).mm2).toBe(0);
+    expect(patch(made.mesh, rgb, BLUE).mm2).toBe(0);
+    expect(made.specks).toBeGreaterThan(0);
+    expect(spread(patch(made.mesh, rgb, BLACK).edge)).toBeLessThan(0.6);
+    // A grey ring that is wide enough to be meant stays, and so does a thin one of one colour between two sides of the same.
+    const ring = painted(ball, (c) => { const d = R * turnOf(c); return d < 6 ? BLACK : d < 9 ? GREY : WHITE; });
+    expect(patch(lines(ball, ring)!.mesh, ring, GREY).mm2 / patch(ball, ring, GREY).mm2).toBeCloseTo(1, 1);
+  });
+
+  it('leaves the edge of a face made by a cut alone', () => {
+    const cut: Local = { ...ball, source: Int32Array.from(ball.source, (s, t) => (middle(ball, t)[2] < -10 ? -1 : s)) }, rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), made = lines(cut, rgb)!;
+    const count = (m: Local): number => m.source.filter((s) => s === -1).length;
+    expect(count(made.mesh)).toBe(count(cut));
+    expect(made.lines).toBe(1);
+  });
+});

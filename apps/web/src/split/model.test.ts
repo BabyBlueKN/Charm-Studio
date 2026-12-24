@@ -151,7 +151,7 @@ describe('check before printing', () => {
   /** A worker whose check gives what `answer` does; what it was asked is kept. */
   const checker = (answer: (stage?: (s: unknown) => void) => Promise<PartsFault[] | null>) => {
     const asked: { list: unknown; pegs: boolean }[] = [], said = { stopped: 0 };
-    workerForTest({ checkParts: (list: unknown, pegs: boolean, stage: (s: unknown) => void) => { asked.push({ list, pegs }); return answer(stage); }, noCheck: async () => { said.stopped++; }, noLighten: async () => undefined, noPegs: async () => undefined } as never);
+    workerForTest({ checkParts: (list: unknown, pegs: boolean, stage: (s: unknown) => void) => { asked.push({ list, pegs }); return answer(stage); }, noReady: async () => undefined, noCheck: async () => { said.stopped++; }, noLighten: async () => undefined, noPegs: async () => undefined } as never);
     return { asked, said };
   };
   beforeEach(() => {
@@ -217,7 +217,7 @@ describe('check before printing', () => {
   it('does not wait for the pegs any longer once it is stopped', async () => {
     const { asked } = checker(async () => []);
     // Pegs that never get ready.
-    workerForTest({ pegs: () => new Promise(() => undefined), noCheck: async () => undefined, noLighten: async () => undefined, noPegs: async () => undefined } as never);
+    workerForTest({ pegs: () => new Promise(() => undefined), noReady: async () => undefined, noCheck: async () => undefined, noLighten: async () => undefined, noPegs: async () => undefined } as never);
     useModel.setState((s) => ({ pegs: { ...s.pegs, on: true } }));
     const done = tryParts();
     await vi.advanceTimersByTimeAsync(0);

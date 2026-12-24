@@ -1,6 +1,6 @@
 /** W-14: the properties show what fits the thing that is chosen: words, a piece or a line of the picture, a side of a part, or several parts. */
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the page's own test handle */
 const cs = <T = any>(page: Page, f: (cs: any, a: any) => unknown, a?: unknown) => page.evaluate(`(${f.toString()})(window.__charmStudio, ${JSON.stringify(a ?? null)})`) as Promise<T>;
