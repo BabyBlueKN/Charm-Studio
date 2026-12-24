@@ -120,12 +120,13 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
 
   // One part by hand is left alone by the choice for all.
-  await id(page, 'print-by-hand').locator('summary').click();
-  const row = id(page, 'print-part-way').first(), pick = row.getByTestId('print-part-way-choice');
+  await expect(page.locator('.print-choices details')).toHaveCount(0);
+  await id(page, 'set-part-choice').selectOption({ index: 1 });
+  const row = id(page, 'print-part-way'), pick = row.getByTestId('print-part-way-choice');
   await expect(pick).toHaveValue('all');
   await pick.selectOption('simple');
   await expect(row.getByTestId('print-part-back')).toBeVisible();
-  await expect(id(page, 'print-by-hand').locator('summary')).toContainText('1 chosen by hand');
+  await expect(id(page, 'print-by-hand')).toContainText('Part 1 lies as chosen under “For one part only”.');
   await way(page, 'strong').click();
   await expect(pick).toHaveValue('simple');
   await way(page, 'looks').click();
@@ -143,9 +144,9 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await id(page, 'tab-print').click();
   await laid(page);
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
-  await expect(id(page, 'print-by-hand').locator('summary')).toContainText('1 chosen by hand');
+  await expect(id(page, 'print-by-hand')).toContainText('Part 1 lies as chosen under “For one part only”.');
   same(await file(page, 'print-save'), mixed);
-  await id(page, 'print-by-hand').locator('summary').click();
+  await id(page, 'set-part-choice').selectOption({ index: 1 });
   await id(page, 'print-part-back').click();
   await expect(id(page, 'print-part-back')).toHaveCount(0);
   await laid(page);
@@ -182,9 +183,8 @@ for (const theme of ['light', 'dark'] as const) test(`with the keyboard, in a sm
   await expect(id(page, 'help-text')).toContainText('Best looking');
   await shot(page, `ways-help-${theme}`, `Print tab: what the three ways are, behind the question mark (1024 x 640, ${theme})`);
   await page.keyboard.press('Escape');
-  await id(page, 'print-by-hand').locator('summary').focus();
-  await page.keyboard.press('Enter');
-  await id(page, 'print-part-way-choice').first().selectOption('strong');
+  await id(page, 'set-part-choice').selectOption({ index: 1 });
+  await id(page, 'print-part-way-choice').selectOption('strong');
   await expect(id(page, 'print-part-back')).toBeVisible();
   await laid(page);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);

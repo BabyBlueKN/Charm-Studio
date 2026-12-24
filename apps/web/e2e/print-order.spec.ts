@@ -77,6 +77,19 @@ test('painted parts are saved together, on a plate each, or one after another wi
   expect((await save(page, 'editor-turns-small')).pieces).toBe(2);
   await page.getByTestId('editor-order').selectOption({ label: 'One part on each plate' });
   expect(await save(page, 'editor-plates')).toEqual({ orders: [undefined, undefined, undefined], objects: [1, 1, 1], pieces: 0 });
+  // The Print page has the same choice, and says what each takes.
+  await page.getByTestId('to-print').last().click();
+  await expect(page.getByTestId('print-order-choice')).toHaveAttribute('data-known', 'true', { timeout: 90_000 });
+  await expect(page.getByTestId('print-order-plates')).toHaveAttribute('aria-checked', 'true');
+  for (const o of ['layers', 'normal', 'plates']) await expect(page.getByTestId(`print-order-${o}`)).toHaveAttribute('aria-label', /: \d+ changes of filament, about .+, about \d+ g$/);
+  await page.getByTestId('print-order-normal').click();
+  await expect(page.getByTestId('purge-card')).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId('purge-off').click();
+  await expect(page.getByTestId('print-purge-none')).toBeVisible();
+  await expect(page.getByTestId('purge-card')).toHaveCount(0);
+  await page.getByTestId('tab-editor').click();
+  await openSave();
+  await expect(page.getByTestId('editor-purge')).toHaveValue('bare');
   await page.getByTestId('editor-order').selectOption({ label: 'All parts together' });
   expect(await save(page, 'editor-layers')).toEqual({ orders: [undefined], objects: [3], pieces: 0 });
   await page.getByTestId('editor-order').selectOption({ label: 'One part after another' });

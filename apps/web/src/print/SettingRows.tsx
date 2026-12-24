@@ -1,0 +1,158 @@
+/**
+ * The settings of the Print page (W-65): one row each, at the value of the chosen profile until it is changed, with a way back beside it.
+ * What a setting is, and the word the slicer has for it, is behind its "?". Which keys of the file each one writes: `ownChanges.ts`.
+ */
+import { useEffect, useId, useMemo, type ReactNode } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { create } from 'zustand';
+import { ownPrintDefaults } from '@charm-studio/defaults';
+import { ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
+import { profileInWorker } from '../export/client';
+import { HelpMark, helpLines } from '../ui/HelpMark';
+import { NumberField } from '../ui/NumberField';
+import { Pick as Choose, Segments } from './parts';
+import './settings.css';
+
+/** What the rows show and change. */
+export interface SettingsHost {
+  /** The values of the profile; null while they are not known. */
+  base: SettingsNow | null;
+  plan: PrintPlan | null;
+  process: Settings;
+  /** Those that this nozzle can print. */
+  own: OwnChanges;
+  /** With those that wait for another nozzle. */
+  wanted: OwnChanges;
+  disabled: boolean;
+  /** Null takes a change back. `part`: for that part alone. */
+  change: (part: string | null, key: OwnKey, value: string | null) => void;
+  /** All of them at once. */
+  setAll: (own: OwnChanges) => void;
+}
+/** How many settings differ from the profile, and those of one part. */
+export const countOf = (o: OwnChanges): number => Object.keys(o.all).length + Object.values(o.parts).reduce((n, v) => n + Object.keys(v).length, 0);
+
+/* ------------------------------------------------------------------ the profile's own values */
+
+/** All values of a profile, by its name. The whole list of profiles is large, so it stays in the worker that writes the files. */
+const useProfiles = create<Readonly<Record<string, Settings>>>(() => ({}));
+const asked = new Set<string>();
+/** `fixed`: parts that keep settings of their own; the same object as long as they are the same. */
+export function useBase(planned: PlanResult | null, fixed?: ReadonlySet<string>): Known {
+  const plan = planned?.ok ? planned.plan : null, name = plan?.process.name, values = useProfiles((s) => (name ? s[name] : undefined));
+  useEffect(() => {
+    if (!name || values || asked.has(name)) return;
+    asked.add(name);
+    void profileInWorker(name).then((v) => useProfiles.setState({ [name]: v }), () => void asked.delete(name));
+  }, [name, values]);
+  return useMemo(() => ({ plan, process: { ...plan?.process.settings, ...values }, base: plan && values ? settingsNow(plan, values, fixed) : null }), [plan, values, fixed]);
+}
+type Known = Pick<SettingsHost, 'base' | 'plan' | 'process'>;
+
+/* ------------------------------------------------------------------ the words */
+
+const slicer = (word: string): string => `In Bambu Studio: ${word}.`;
+const PATTERNS: Readonly<Record<string, string>> = { grid: 'Grid', gyroid: 'Waves (gyroid)', cubic: 'Cubes', triangles: 'Triangles', honeycomb: 'Honeycomb', line: 'Lines', lightning: 'Only under the top (lightning)', concentric: 'Rings', 'zig-zag': 'Straight lines' };
+const YES = { '0': 'No', '1': 'Yes' };
+interface Words { label: string; help: string; slicer: string; unit?: string; names?: Readonly<Record<string, string>> }
+export const WORDS: Readonly<Record<OwnKey, Words>> = {
+  layer_height: { label: 'Layer height', help: 'Thin layers look smoother and take longer.', slicer: 'Layer height', unit: 'mm' },
+  fine_layer_height: { label: 'Fine layers', help: 'The thin layers where the picture and the cutting edge are.', slicer: 'Height range Modifier', unit: 'mm' },
+  wall_loops: { label: 'Walls', help: 'How many lines go around each layer. More make a part stronger.', slicer: 'Wall loops', unit: 'count' },
+  top_shell_layers: { label: 'Solid on top', help: 'How many layers under a flat top are filled without gaps. With too few the filling shows through.', slicer: 'Top shell layers', unit: 'count' },
+  bottom_shell_layers: { label: 'Solid below', help: 'How many layers at the bottom are filled without gaps.', slicer: 'Bottom shell layers', unit: 'count' },
+  sparse_infill_density: { label: 'Filling', help: 'How much of the inside is plastic. 15 % is enough for most figures; more takes longer.', slicer: 'Sparse infill density', unit: '%' },
+  sparse_infill_pattern: { label: 'Pattern', help: 'How the inside is drawn. Waves and cubes hold in every direction. A filling of 100 % takes only straight lines or rings.', slicer: 'Sparse infill pattern', names: PATTERNS },
+  brim_type: { label: 'Brim', help: 'One thin layer around the foot of a part that helps it stay on the plate. Pull it off after printing.', slicer: 'Brim type', names: { auto_brim: 'Where needed', no_brim: 'None', outer_only: 'A ring around it', brim_ears: 'Ears placed by hand' } },
+  brim_width: { label: 'Width of the ring', help: 'A wider ring holds better.', slicer: 'Brim width', unit: 'mm' },
+  seam_position: { label: 'Seam', help: 'Each layer starts somewhere, and the starts leave a fine line. Here you say where.', slicer: 'Seam position', names: { aligned: 'In one line', back: 'At the back', nearest: 'At the nearest corner', random: 'Scattered' } },
+  ironing_type: { label: 'Smooth the top', help: 'The hot nozzle goes over flat tops once more. They get even and shiny, and it takes longer.', slicer: 'Ironing Type', names: { 'no ironing': 'No', topmost: 'Only the very top', top: 'Every flat top' } },
+  support_on_build_plate_only: { label: 'Stands on', help: 'Support that stands on the part itself leaves marks there.', slicer: 'On build plate only', names: { '0': 'Plate and parts', '1': 'Plate only' } },
+  support_threshold_angle: { label: 'Slopes below', help: 'Slopes flatter than this get support. 0° lies flat, 90° stands upright.', slicer: 'Threshold angle', unit: 'deg' },
+  support_top_z_distance: { label: 'Gap to the part', help: 'A wide gap comes off easily. A narrow one leaves a smoother underside and holds on harder.', slicer: 'Top Z distance', unit: 'mm' },
+  support_interface_top_layers: { label: 'Dense layers', help: 'Close layers of support right under the part. More of them leave a smoother underside.', slicer: 'Top interface layers', unit: 'count' },
+  enable_prime_tower: { label: 'Prime tower', help: 'A small tower that takes the first plastic after every change of colour. Without it colours may smear into each other.', slicer: 'Prime tower', names: YES },
+  flush_into_infill: { label: 'Rinse inside the parts', help: 'What is flushed at a change of colour goes into the filling where it can, so less is thrown away. It may show through thin walls.', slicer: 'Flush into objects\' infill', names: YES },
+  initial_layer_print_height: { label: 'First layer', help: 'How thick it is. A thicker first layer forgives a plate that is not quite level.', slicer: 'Initial layer height', unit: 'mm' },
+  initial_layer_speed: { label: 'First layer speed', help: 'Slower helps the first layer to stick. The lines that fill it follow, a little faster.', slicer: 'the page Speed, Initial layer', unit: 'mm/s' },
+  speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
+};
+/** A value as it is said beside the way back. */
+export const valueWords = (key: OwnKey, v: string): string => { const { names, unit } = WORDS[key]; return names?.[v] ?? `${Number.parseFloat(v)}${unit === 'deg' ? '°' : unit === '%' ? ' %' : unit && unit !== 'count' ? ` ${unit}` : ''}`; };
+const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infill_density' ? '%' : ''}`;
+
+/* ------------------------------------------------------------------ rows */
+
+/** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
+export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => (part === null ? base?.all[key] ?? null : own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null);
+const changedOf = ({ own }: SettingsHost, key: OwnKey, part: string | null): string | null => (part === null ? own.all : own.parts[part])?.[key] ?? null;
+/** What is printed now. */
+export const valueOf = (h: SettingsHost, key: OwnKey, part: string | null = null): string | null => changedOf(h, key, part) ?? startOf(h, key, part);
+
+/** For someone at the keyboard: where to go on when the button that was pressed goes away with what it did. The first of these that is there. */
+export const goOn = (...to: string[]): void => { requestAnimationFrame(() => { for (const s of to) { const el = document.querySelector<HTMLElement>(s); if (el) { el.focus({ preventScroll: true }); return; } } }); };
+/** A press of Enter or the space bar, not of a mouse or finger. */
+export const byKey = (e: { detail: number }): boolean => e.detail === 0;
+const idOf = (k: OwnKey, part: string | null): string => `${part === null ? 'set' : 'part'}-${k}`;
+/** One line, with the way back in the margin before it. */
+function Row({ h, k, part, start, children }: { h: SettingsHost; k: OwnKey; part: string | null; start: string | null; children: ReactNode }) {
+  const changed = changedOf(h, k, part) !== null, to = start === null ? 'the profile' : valueWords(k, start), { label } = WORDS[k];
+  return (
+    <div className={`print-set-row${changed ? ' changed' : ''}`} data-testid={idOf(k, part)} data-changed={changed}>
+      {children}
+      {changed && <button type="button" className="print-set-back" disabled={h.disabled} aria-label={`${label}: back to ${to}`} title={`Back to ${to}`} data-testid={`${idOf(k, part)}-back`} onClick={(e) => { h.change(part, k, null); if (byKey(e)) goOn(...['input[data-testid$="-value"]', 'select', '[aria-checked="true"]'].map((s) => `[data-testid="${idOf(k, part)}"] ${s}`)); }}><RotateCcw aria-hidden /></button>}
+    </div>
+  );
+}
+interface RowOf { h: SettingsHost; k: OwnKey; part?: string | null }
+const same = (a: string, b: string | null): boolean => b !== null && (a === b || Math.abs(Number.parseFloat(a) - Number.parseFloat(b)) < 1e-9);
+/** A number with its slider. Its ends are those of the printer and the nozzle. */
+export function NumberRow({ h, k, part = null, label }: RowOf & { label?: string }) {
+  const w = WORDS[k], limits = h.plan && ownLimits(k, h.plan.machinePreset, h.process), start = startOf(h, k, part), now = valueOf(h, k, part), say = label ?? w.label;
+  if (!limits) return null;
+  if (now === null) {
+    const first = Object.values(h.base?.parts ?? {}).flatMap((p) => p[k] ?? [])[0];
+    return <Row h={h} k={k} part={part} start={start}><p className="print-set-mixed"><span>{say}</span><span>Different for each part{first && <> <button type="button" className="link-btn" disabled={h.disabled} aria-label={`${say}: one for all parts`} onClick={() => h.change(part, k, first)}>One for all</button></>}</span></p></Row>;
+  }
+  return (
+    <Row h={h} k={k} part={part} start={start}>
+      <NumberField label={say} description={`${w.help} ${slicer(w.slicer)}`} value={Number.parseFloat(now)} unit={w.unit ?? 'mm'} alwaysMm min={limits.min} max={limits.max} step={limits.step} integer={w.unit === 'count'} disabled={h.disabled} slider={[limits.min, limits.max]} testId={`${idOf(k, part)}-value`}
+        onCommit={(v) => { const to = written(k, v); h.change(part, k, same(to, start) ? null : to); }} />
+    </Row>
+  );
+}
+const helpOf = (k: OwnKey): ReactNode => helpLines(WORDS[k].help, slicer(WORDS[k].slicer));
+/** One of a list. `only`: those that count here. */
+export function ChoiceRow({ h, k, part = null, only }: RowOf & { only?: readonly string[] }) {
+  const w = WORDS[k], start = startOf(h, k, part), now = valueOf(h, k, part), all = (only ?? ownChoices(k) ?? []) as readonly string[], shown = [...new Set(only ? all : [...(start === null ? [] : [start]), ...(now === null ? [] : [now]), ...all])].sort((a, b) => all.indexOf(a) - all.indexOf(b));
+  const value = now === null ? '' : only && !only.includes(now) ? only[0]! : now;
+  return (
+    <Row h={h} k={k} part={part} start={start}>
+      <Choose label={w.label} help={helpOf(k)} value={value} options={[...(value === '' ? [{ id: '', name: 'Different for each part' }] : []), ...shown.map((id) => ({ id, name: w.names?.[id] ?? id }))]} disabled={h.disabled} testId={`${idOf(k, part)}-value`} onChoose={(v) => { if (v) h.change(part, k, v === start ? null : v); }} />
+    </Row>
+  );
+}
+/** On or off. */
+export function SwitchRow({ h, k }: RowOf) {
+  const id = useId(), w = WORDS[k], start = startOf(h, k), on = valueOf(h, k) === '1';
+  return (
+    <Row h={h} k={k} part={null} start={start}>
+      <div className="print-row">
+        <span><label htmlFor={id}>{w.label}</label><HelpMark what={w.label}>{helpOf(k)}</HelpMark></span>
+        <input id={id} type="checkbox" checked={on} disabled={h.disabled} data-testid={`set-${k}-value`} onChange={(e) => { const to = e.target.checked ? '1' : '0'; h.change(null, k, to === start ? null : to); }} />
+      </div>
+    </Row>
+  );
+}
+/** Slower, normal or faster than the profile. */
+export function SpeedRow({ h }: { h: SettingsHost }) {
+  const w = WORDS.speed, now = valueOf(h, 'speed') ?? '1', { slower, faster } = ownPrintDefaults.speed;
+  return (
+    <Row h={h} k="speed" part={null} start="1">
+      <div className="print-row">
+        <span><span>{w.label}</span><HelpMark what={w.label}>{helpOf('speed')}</HelpMark></span>
+        <Segments label={w.label} value={now} options={[String(slower), '1', String(faster)].map((id) => ({ id, name: w.names![id]! }))} disabled={h.disabled} testId="set-speed-value" onChoose={(v) => h.change(null, 'speed', v === '1' ? null : v)} />
+      </div>
+    </Row>
+  );
+}
