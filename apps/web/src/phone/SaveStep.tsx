@@ -6,7 +6,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, CircleAlert, CircleCheck, Clock, FileBox, Info, Palette, Printer, SlidersHorizontal, Square, TriangleAlert } from 'lucide-react';
+import { NeedLine, NeedsOf, NeedWarning, useNeeds } from '../inventory/NeedLine';
 import { DesignPrinter, OrderAndCosts } from '../print/DesignPrint';
+import { useDesignCosts } from '../print/designCosts';
+import { designSubject } from '../printing/ownPrint';
 import type { DesignColour } from '../print/designChoices';
 import { printColourWith, useDesignPrint } from '../print/designSource';
 import { forgetLayers, gramWords, lookForSlicer, openLayers, sameOf, showLayers, stopLayers, timeWords, useLayers } from '../print/layers';
@@ -51,6 +54,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar }: {
   const catalog = usePrinting((s) => s.catalog), noList = usePrinting((s) => !!s.catalogError), exporting = usePrinting((s) => s.exporting);
   const { project, quality, shapes, placement, plates, colours, printer, handlesOnly, ask, issues: wrong, wait, sliced } = useDesignPrint(catalog, noList);
   const { there, run, kept, problem, open } = useLayers();
+  const needs = useNeeds(useDesignCosts(catalog, wait === null && !exporting, sliced.none === undefined ? sliced.of : null, true).now, sliced.none === undefined ? sliced.subject : designSubject(project));
   const [list, setList] = useState<List | null>(null), [key, setKey] = useState<string | null>(null), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null), [colour, setColour] = useState<string | null>(null);
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
   // A phone has little memory: the layers go with the step, and at once when something changes.
@@ -78,7 +82,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar }: {
   const sheet = list === 'time' && layers && sliced.none === undefined ? <Sheet title="Time and filament" onClose={close} testId="phone-sheet"><LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={(b) => { setBy(b); openLayers(true); }} names={sliced.names} own={false} /></Sheet>
     : list === 'look' && layers ? <Sheet title="Look at these" onClose={close} testId="phone-sheet"><LookAtThese titled plate={layers} own={false} subject={`design ${project.id}`} old={false} onShow={(place) => { setLook({ plate: layers, place }); openLayers(true); }}
       others={layered.flatMap((p) => { const count = p === plate ? 0 : looksOf(kept!.plates.get(p.key)!).length; return count ? [{ name: p.name, count }] : []; })} /></Sheet>
-      : list === 'filament' ? <Filaments colours={colours} at={colour} setAt={setColour} onClose={close} onPick={(on, id, c) => { if (printColourWith(usePrinting.getState().catalog, on, id, c)) setColour(null); }} />
+      : list === 'filament' ? <NeedsOf of={needs}><Filaments colours={colours} at={colour} setAt={setColour} onClose={close} onPick={(on, id, c) => { if (printColourWith(usePrinting.getState().catalog, on, id, c)) setColour(null); }} /></NeedsOf>
         : list === 'printer' ? <Sheet title={ask ? 'Which printer do you have?' : 'Printer and order'} onClose={close} testId="phone-sheet"><DesignPrinter catalog={catalog} only={ask} />{!ask && <OrderAndCosts catalog={catalog} ready={wait === null} of={of} />}</Sheet>
           : list === 'files' ? <Sheet title="Other files" onClose={close} testId="phone-sheet">
             <button type="button" disabled={!ready || pressing} onClick={() => { close(); saving.run('design'); }}>The design itself<small>To go on with it on your computer</small></button>
@@ -98,6 +102,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar }: {
       {more.map((i, k) => <div key={k} role="alert"><Problem message={i.message} severity="error" /></div>)}
       {plates.problem && <Problem severity="warning" message={plates.problem} />}
       {placement.length > 0 && !shapes && <button type="button" disabled={exporting} data-testid="print-arrange" onClick={() => void arrangeAll()}>Arrange for me</button>}
+      <NeedWarning needs={needs} />
       <div className="phone-tiles">
         {layers && tile('time', <Clock aria-hidden />, timeWords(layers.seconds), `${gramWords(layers.grams)} of filament`)}
         {layers && tile('look', <Tone aria-hidden />, looks.length ? `${looks.length} to look at` : 'Nothing found', worst?.line ?? 'Worked out, not printed', worst ? `grade-${worst.grade}` : 'fine')}
@@ -139,7 +144,8 @@ function Filaments({ colours, at, setAt, onPick, onClose }: { colours: readonly 
   const row = ({ key, where, now }: Pick<DesignColour, 'key' | 'where' | 'now'>, choose: string): ReactNode => <button key={key} type="button" className="phone-spool" data-testid="phone-spool" onClick={() => { useOwned.setState({ mine: null }); setAt(key); }}><i style={{ background: now?.hex ?? 'transparent' }} aria-hidden /><span><b>{where}</b><small>{now ? shortSpool(now.name, now.colour) : choose}</small></span><ChevronRight aria-hidden /></button>;
   return <Sheet title="Filament" onClose={onClose} testId="phone-sheet">
     {colours.map((q) => <div key={q.key}>{row(q, 'Choose')}
-      {q.have === false && <p className="phone-near">Not at home.{q.near && <button type="button" onClick={() => onPick(q.on, q.near!.spool.productId, q.near!.spool.colour)}>Use {shortSpool(q.near.spool.product, q.near.spool.colour)}</button>}</p>}</div>)}
+      {q.have === false && <p className="phone-near">Not at home.{q.near && <button type="button" onClick={() => onPick(q.on, q.near!.spool.productId, q.near!.spool.colour)}>Use {shortSpool(q.near.spool.product, q.near.spool.colour)}</button>}</p>}
+      <NeedLine now={q.now} onPick={(s) => onPick(q.on, s.productId, s.colour)} /></div>)}
     {all && row(all, 'One filament for all of them')}
   </Sheet>;
 }

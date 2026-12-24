@@ -1,6 +1,6 @@
 /** Inventory, Filaments (W-71): what someone has at home, with brand, colour, rolls and grams left, and the ways to add to it. The list is Filaments.csv; stock.ts keeps it. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronDown, Download, FileUp, ListPlus, PenLine, Plus, Search, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronDown, Download, FileUp, ListPlus, PenLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { downloadBytes } from '@charm-studio/io';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
@@ -12,13 +12,15 @@ import { HelpMark } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { SharedLine } from '../ui/SharedLine';
 import { CheckTable } from './CheckTable';
-import { Fields, GramsLeft, Rolls } from './Fields';
+import { Draft, Fields, GramsLeft, Rolls } from './Fields';
 import { decodeText } from './csv';
 import { FILAMENTS, gramsLeft, NEW_FILAMENT, type Filament } from './filaments';
 import { readGiven, type Reading } from './given';
 import { canChoose, rowOf, type Ref } from './known';
 import { tell, useInventory } from './open';
 import { kilos, spoken, StockName, words } from './parts';
+import { Done, WaitingAll } from './SavedPrints';
+import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
 import { addRows, removeRow, setRow, takeBack, takeList, useStock, type Row } from './stock';
 import { writeTable } from './table';
 
@@ -72,15 +74,18 @@ export function FilamentsPage() {
 
 function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   const rows = useStock((s) => s.rows), refs = useStock((s) => s.refs), offered = useLists((s) => s.offered), bad = useLists((s) => s.file.bad);
+  const planned = usePlanned(), lowGrams = useLow((s) => s.grams), [onlyLow, setOnlyLow] = useState(false);
+  /** What is used up is no longer running low. */
+  const low = rows.filter((r) => r.item.rolls > 0 && gramsLeft(r.item) - planned(r) < lowGrams), some = onlyLow && low.length > 0 ? low : rows;
   const [text, setText] = useState(''), [open, setOpen] = useState<string | null>(null), file = useRef<HTMLInputElement>(null), order = useRef<string[]>([]);
   const shown = useMemo(() => {
     const want = fold(text).split(/\s+/).filter(Boolean), hex = (r: Row): string => (refs.get(r.key)?.spool.hex ?? r.item.hex).join(' ');
-    const all = rows.filter((r) => { const has = fold([r.item.brand, r.item.product, r.item.material, r.item.colour, r.item.code, hex(r), r.item.shop, r.item.notes].join(' ')); return want.every((w) => has.includes(w)); }).sort(byName);
+    const all = some.filter((r) => { const has = fold([r.item.brand, r.item.product, r.item.material, r.item.colour, r.item.code, hex(r), r.item.shop, r.item.notes].join(' ')); return want.every((w) => has.includes(w)); }).sort(byName);
     // While one is open, nothing moves under the hand: a new name is sorted in later.
     if (open) all.sort((a, b) => { const at = (r: Row) => { const i = order.current.indexOf(r.key); return i < 0 ? Infinity : i; }; const x = at(a), y = at(b); return x === y ? 0 : x - y; });
     order.current = all.map((r) => r.key);
     return all;
-  }, [rows, refs, text, open]);
+  }, [some.map((r) => r.key).join(), rows, refs, text, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (key: string, item: Filament): string | null => {
     if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
     const r = setRow(key, item);
@@ -128,27 +133,42 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
         {add}{input}
       </div>
       {faults}
+      <WaitingAll />
+      <Low low={low} only={onlyLow && low.length > 0} setOnly={setOnlyLow} />
       <div className="stock-top" aria-hidden><span>Filament</span><span>Colour</span><span>Rolls</span><span>Grams left</span></div>
       <ul className="stock-list" data-testid="stock-list">
-        {shown.map((r) => <Line key={r.key} r={r} at={refs.get(r.key)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} set={(f) => set(r.key, f)} remove={() => remove(r)} />)}
+        {shown.map((r) => <Line key={r.key} r={r} planned={planned(r)} low={low.includes(r)} at={refs.get(r.key)} open={open === r.key} onOpen={() => setOpen(open === r.key ? null : r.key)} set={(f) => set(r.key, f)} remove={() => remove(r)} />)}
       </ul>
       {!shown.length && <p className="hint" role="status">Nothing on your list matches. Try fewer words.</p>}
     </section>
   );
 }
 
-/** What was just done, with the way back. */
-function Done() {
-  const done = useInventory((s) => s.done);
-  return <span role="status" className="stock-done" data-testid="stock-done">{done && <>{done.text} <button type="button" className="link-btn" data-testid="stock-undo" onClick={() => { done.undo(); tell(null); }}>Undo</button></>}</span>;
+/** What is planned for each row, g: what saved prints that wait still take of it. */
+function usePlanned(): (r: Row) => number {
+  const jobs = useWaiting((s) => s.jobs), cat = usePrinting((s) => s.catalog), refs = useStock((s) => s.refs);
+  return useMemo(() => { const all = plannedFor(jobs, cat); return (r) => { const at = refs.get(r.key); return (at && all.get(keyOfSpool(at))) ?? 0; }; }, [jobs, cat, refs]);
 }
 
-function Line({ r, at, open, onOpen, set, remove }: { r: Row; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament) => string | null; remove: () => void }) {
+/** Which filaments are running low, and from how many grams on. */
+function Low({ low, only, setOnly }: { low: readonly Row[]; only: boolean; setOnly: (on: boolean) => void }) {
+  const grams = useLow((s) => s.grams), names = low.slice(0, 2).map((r) => `${r.item.product || r.item.material} ${r.item.colour}`.trim());
+  return (
+    <div className={`stock-low${low.length ? ' some' : ''}`} data-testid="stock-low">
+      {low.length > 0 ? <TriangleAlert aria-hidden /> : null}
+      <span role="status">{low.length ? <><strong>Running low:</strong> {names.join(', ')}{low.length > 2 && ` and ${low.length - 2} more`}</> : 'Nothing is running low'}</span>
+      {(low.length > 2 || only) && <button type="button" className="link-btn" aria-pressed={only} data-testid="stock-low-only" onClick={() => setOnly(!only)}>{only ? 'Show all' : 'Show them'}</button>}
+      <label>Low is below <Draft value={String(grams)} inputMode="numeric" aria-label="Running low below, in grams" data-testid="stock-low-grams" set={(v) => { const n = Number(v.trim()); if (!/^\d{1,4}$/.test(v.trim()) || n > 5000) return 'Write the grams, from 0 to 5000.'; setLow(n); return null; }} /> g</label>
+    </div>
+  );
+}
+
+function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; planned: number; low: boolean; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament) => string | null; remove: () => void }) {
   const f = r.item, name = spoken(f);
   return (
     <li className={`stock-row${f.rolls ? '' : ' used'}${open ? ' open' : ''}`} data-testid="stock-row">
       <div className="stock-line">
-        <StockName item={f} at={at} />
+        <StockName item={f} at={at} planned={planned} low={low} />
         <Rolls item={f} set={set} name={name} />
         <GramsLeft item={f} set={set} name={name} />
         <button type="button" className="icon-btn stock-open" aria-expanded={open} aria-label={`More about ${name}`} title="More about it" data-testid="stock-open" onClick={onOpen}><ChevronDown aria-hidden /></button>

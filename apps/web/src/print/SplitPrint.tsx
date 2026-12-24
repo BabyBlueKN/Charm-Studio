@@ -21,6 +21,7 @@ import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { figureCostInWorker } from '../export/client';
 import { putPiece } from '../printing/purgePlaces';
+import { useNeeds } from '../inventory/NeedLine';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
 import { costNote, moreTime, postNote, useCosts } from './costs';
@@ -80,6 +81,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
     return job && figureCostInWorker({ key: plates.key!, plain: !job.painted, catalog: job.catalog, printerId: job.printerId, filaments: job.filaments, ...orderOf(job), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(tip && tip !== '-' && { post: Number(tip) }) });
   } });
+  const needs = useNeeds(costs[wayId(row, way.strategy)], subject);
   // The prime tower and the purge pieces have outside walls too.
   const more = printEstimateDefaults.gloss[painted ? 'painted' : 'plain'];
   const post: PostFix = (tip) => {
@@ -135,7 +137,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   /** One row for each filament: colours that share one are one filament in the file, without a change between them. */
   const rows = [...lines.reduce((m, c) => { const k = to?.to[c.at] ?? 0; return m.set(k, [...(m.get(k) ?? []), c]); }, new Map<number, (typeof lines)[number][]>()).values()];
   const colourRow = (c: (typeof lines)[number], inGroup: boolean) => (
-    <ColourRow key={c.key} line={{ ...c, ...(left.includes(c.key) && { where: `${c.where} (takes the nearest)` }), ...(inGroup && { have: null }) }} open={open === c.key} disabled={fixed} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(spool) => give([c.key], spool)}>
+    <ColourRow key={c.key} inOne={inGroup} line={{ ...c, ...(left.includes(c.key) && { where: `${c.where} (takes the nearest)` }), ...(inGroup && { have: null }) }} open={open === c.key} disabled={fixed} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(spool) => give([c.key], spool)}>
       <label className="check"><input type="checkbox" checked={left.includes(c.key)} data-testid="print-leave" onChange={(e) => setInks({ left: e.target.checked ? [...left, c.key] : left.filter((h) => h !== c.key) })} /> Leave this colour out: it takes the nearest of the others</label>
     </ColourRow>
   );
@@ -163,7 +165,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const on: PrintsOn | null = model ? { modelId: model.id, nozzleMm: way.nozzleMm, bedType: way.bedType ?? model.bedTypes.default } : null;
   const names = new Map((plan ?? []).flatMap((p) => { const b = p.has ? p.own : p.buy[0]; return b ? [[b.spool.hex.toUpperCase(), shortSpool(b.spool.product, b.spool.colour)] as const] : []; }));
   return (
-    <PrintPage name={s.name} on={name ? `${name}, ${way.nozzleMm} mm` : null} sliced={{ subject: `model ${s.id}`, of, make: () => makeSplit(catalog!, plan!), printer: name ?? null, names, own: support === 'own' && !!plates.own, note: (...a) => <>{note(...a)}{postRows}</>, post }} purge={{ disabled: fixed, move: (part, at) => putPiece(subject, part, at), off: () => chooseOrder('bare') }} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
+    <PrintPage subject={subject} needs={needs} name={s.name} on={name ? `${name}, ${way.nozzleMm} mm` : null} sliced={{ subject: `model ${s.id}`, of, make: () => makeSplit(catalog!, plan!), printer: name ?? null, names, own: support === 'own' && !!plates.own, note: (...a) => <>{note(...a)}{postRows}</>, post }} purge={{ disabled: fixed, move: (part, at) => putPiece(subject, part, at), off: () => chooseOrder('bare') }} shown={plates.shown} stage={plates.problem ? 'The parts do not lie on a plate like this.' : !printer || (plan && plan.length <= left.length) ? null : opening ? 'Getting the model ready…' : plates.working ? busy ?? 'Working on the plates…' : null}
       saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: said && `Saved. ${said}` }}>
       {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}{plates.problem && several && <button type="button" className="btn" data-testid="print-plain" onClick={() => setInks({ painted: false })}>One colour for each part</button>}</Problem></div>}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}

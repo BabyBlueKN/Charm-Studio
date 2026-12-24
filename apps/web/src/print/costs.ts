@@ -44,7 +44,7 @@ export function useCosts({ basis, ways, now, of, cost, ready }: { basis: readonl
   useEffect(() => {
     if (!kept || !of || !sameOf(of, kept.of)) return;
     const plates = [...kept.plates.values()], sum = (f: (p: (typeof plates)[number]) => number): number => plates.reduce((n, p) => n + f(p), 0);
-    put(basis, now, { seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false });
+    put(basis, now, { seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false, uses: kept.made.files.flatMap((f) => f.job?.uses ?? []) });
   }, [kept, now, stays]); // eslint-disable-line react-hooks/exhaustive-deps
   return known;
 }

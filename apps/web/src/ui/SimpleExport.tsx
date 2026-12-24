@@ -25,6 +25,10 @@ import { ToPrint } from './ToPrint';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { filamentWhenNone, plateHandlesOf } from '@charm-studio/bambu3mf';
+import { NeedList, NeedWarning, useNeeds } from '../inventory/NeedLine';
+import { WaitingHere } from '../inventory/SavedPrints';
+import { useDesignCosts } from '../print/designCosts';
+import { designSubject } from '../printing/ownPrint';
 import { PrintOrder } from './PrintOrder';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
@@ -91,6 +95,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   // The same conditions as the all-tools page.
   const ready = shapesOnly ? current && !failed.length && parts.length > 0 && parts.length === rep.parts : rep.ready;
   const waiting = !current || !cat;
+  const subject = designSubject(project), needs = useNeeds(useDesignCosts(cat, ready && !exporting, null, true).now, subject);
   const other = shapesOnly
     ? []
     : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
@@ -177,6 +182,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             {picksQuality && !done && parts.length > 0 && <><QualityPicker disabled={exporting} />{!shapesOnly && <CutterNote plan={rep.plan} />}</>}
             <PrintOrder />
             {parts.length > 0 && !done && <ToPrint />}
+            {!done && <NeedList needs={needs} />}
+            {!exporting && <WaitingHere subject={subject} />}
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (
@@ -280,6 +287,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </section>}
           </aside>
         </div>
+        {!done && <NeedWarning needs={needs} />}
         <div className="modal-actions finish-actions">
           <span className="hint">{!parts.length ? '' : done ? 'You can come back and save again at any time.' : shapesOnly && !handlesOnly ? 'Saves the shapes only. You choose the printer in Bambu Studio.' : 'Saves a 3MF file for Bambu Studio. Your design stays open.'}</span>
           {done ? (

@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, createProject, DocumentStore, parseProject, serializeProject } from '@charm-studio/document';
 import { DESIGNS_PATH as AT, DesignFolder, designRequests, designSettings, LIMITS, LISTS, listsSetting, type Limits } from './designFolder';
 import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventory/filaments';
+import { jobOf, JOBS, type Job } from '../apps/web/src/inventory/jobs';
+import { readSent, toSend } from '../apps/web/src/inventory/table';
 import { readShapesFile } from '../apps/web/src/state/shapesFile';
 // @ts-expect-error plain JavaScript, run by node as it is
 import { appServer } from './host.mjs';
@@ -560,43 +562,71 @@ describe('Filaments.csv, changed by hand (W-71)', () => {
   });
 });
 
+describe('saved prints that wait (W-71)', () => {
+  const job = (id: string, grams: number): Job => jobOf({ id, name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: 'Example', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams }] })!;
+  const sent = (rows: [Job, number][], removed: { key: string; at: number }[] = []) => ({ ...toSend(JOBS, []), rows: rows.map(([item, at]) => ({ key: item.id, at, item })), removed }) as unknown as Record<string, unknown>;
+
+  it('are joined from two devices, each design once, and stay after a restart', async () => {
+    const f = await DesignFolder.open(folder);
+    await Promise.all([f.joinPrints(sent([[job('design a', 84), 10]])), f.joinPrints(sent([[job('design a', 90), 20], [job('design b', 12), 5]]))]);
+    await f.joinPrints(sent([], [{ key: 'design b', at: 30 }]));
+    // An earlier list takes nothing away and brings nothing back.
+    await f.joinPrints(sent([[job('design a', 84), 10], [job('design b', 12), 5]]));
+    const there = readSent(JOBS, await (await DesignFolder.open(folder)).prints())!;
+    expect([...there.values()].map((e) => [e.key, e.at, e.item?.uses[0]!.grams])).toEqual([['design a', 20, 90], ['design b', 30, undefined]]);
+    expect(files()).toEqual(['saved-prints.json']);
+  });
+
+  it('C, D and E: only what the app can read, not too many, and a broken file is never replaced', async () => {
+    const f = await DesignFolder.open(folder), good = job('design a', 84);
+    for (const bad of [{}, { ...sent([]), kind: 'filaments' }, sent([[{ ...good, id: '../a\n' } as Job, 1]]), sent([[{ ...good, uses: [{ of: { ...good.uses[0]!.of, hex: 'url(x)' }, grams: 1 }] }, 1]]), sent([[{ ...good, uses: [{ ...good.uses[0]!, grams: -1 }] }, 1]]), sent([[{ ...good, uses: [{ ...good.uses[0]!, more: 1 }] } as unknown as Job, 1]])]) {
+      expect(() => f.joinPrints(bad), JSON.stringify(bad)).toThrow('not-a-design');
+    }
+    await f.joinPrints(sent(Array.from({ length: JOBS.most }, (_, i): [Job, number] => [job(`design ${i}`, 1), 1])));
+    await expect(f.joinPrints(sent([[good, 1]]))).rejects.toEqual(word('full'));
+    writeFileSync(join(folder, LISTS.prints), '{"format":');
+    await expect(f.joinPrints(sent([[good, 1]]))).rejects.toEqual(word('broken'));
+    expect(readFileSync(join(folder, LISTS.prints), 'utf8')).toBe('{"format":');
+  });
+});
+
 describe('who may ask for my filaments and my shapes', () => {
-  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read']] as const;
+  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['GET', '/prints'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['POST', '/prints']] as const;
   const all = async (s: Awaited<ReturnType<typeof serve>>, over: Record<string, string | undefined>) => {
     const codes = [];
-    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : { ids: [S1] }))).code);
+    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : p === '/prints' ? toSend(JOBS, [{ key: 'design a', at: 1, item: jobOf({ id: 'design a', name: 'Bunny', about: true, uses: [{ of: { productId: null, vendor: '', name: 'PLA Test', colourName: 'Blue', hex: '#1F79E5' }, grams: 84 }] }) }]) : { ids: [S1] }))).code);
     return codes;
   };
 
   it('the owner, at the address of the app', async () => {
     const s = await serve({}, true, true);
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true,"lists":true}');
-    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200]);
-    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-shapes.json']);
+    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200, 200, 200]);
+    expect(files()).toEqual(['Filaments.csv', 'filaments-times.json', 'my-shapes.json', 'saved-prints.json']);
     // The designs work beside them.
     expect((await s.save()).code).toBe(200);
   });
 
   it('G and H: nobody else, nobody from Funnel, and no other website', async () => {
-    const s = await serve({}, true, true), no = [403, 403, 403, 403, 403];
+    const s = await serve({}, true, true), no = [403, 403, 403, 403, 403, 403, 403];
     for (const over of [{ 'Tailscale-User-Login': undefined }, { 'Tailscale-User-Login': 'other@example.com' }, { 'Tailscale-Funnel-Request': '?1' }, { Origin: 'https://evil.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': undefined }, { 'X-Charm-Designs': undefined }, { Host: 'evil.example' }]) {
       expect(await all(s, over), JSON.stringify(over)).toEqual(no);
     }
     expect((await s.ask('GET', '/__charm_status', { ...s.good, 'Tailscale-User-Login': 'other@example.com' })).body).toBe('{}');
-    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual([200, 200, 415, 415, 415]);
+    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual([200, 200, 200, 415, 415, 415, 415]);
     for (const method of ['PUT', 'DELETE', 'PATCH']) expect((await s.ask(method, `${AT}/filaments`, s.writes)).code).toBe(405);
     expect(files()).toEqual([]);
   });
 
   it('D: too much in one go is not read to its end', async () => {
-    const s = await serve({ filaments: 1000, shapes: 1000 }, true, true), long = 'x'.repeat(5000);
-    for (const p of ['/filaments', '/shapes', '/shapes/read']) expect((await s.ask('POST', `${AT}${p}`, s.writes, JSON.stringify({ long }))).code, p).toBe(413);
+    const s = await serve({ filaments: 1000, prints: 1000, shapes: 1000 }, true, true), long = 'x'.repeat(5000);
+    for (const p of ['/filaments', '/prints', '/shapes', '/shapes/read']) expect((await s.ask('POST', `${AT}${p}`, s.writes, JSON.stringify({ long }))).code, p).toBe(413);
   });
 
   it('I and J: answers are data only, and neither they nor the log hold a path, a name or the login', async () => {
     const logs = (['log', 'info', 'warn', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => undefined));
     const s = await serve({}, true, true);
-    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200]);
+    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200, 200, 200]);
     const read = await s.ask('GET', `${AT}/filaments`, s.good);
     expect(read.headers).toMatchObject({ 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'cross-origin-resource-policy': 'same-origin' });
     expect(read.headers['content-disposition']).toContain('attachment');
@@ -612,7 +642,7 @@ describe('who may ask for my filaments and my shapes', () => {
   it('K: off unless its own switch says so, also when the designs are on', async () => {
     const s = await serve();
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true}');
-    expect(await all(s, {})).toEqual([404, 404, 404, 404, 404]);
+    expect(await all(s, {})).toEqual([404, 404, 404, 404, 404, 404, 404]);
     expect(files()).toEqual([]);
     expect([listsSetting({}), listsSetting({ CHARM_DESIGNS_LISTS: ' ' }), listsSetting({ CHARM_DESIGNS_LISTS: 'on' })]).toEqual([false, false, true]);
     for (const wrong of ['1', 'true', 'off', 'ON']) expect(() => listsSetting({ CHARM_DESIGNS_LISTS: wrong })).toThrow('CHARM_DESIGNS_LISTS');
