@@ -97,7 +97,8 @@ for (const theme of ['light', 'dark'] as const) test('time, filament, what to lo
   await scan(page);
   await id(page, 'look-show').first().tap();
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__charmStudio.layers!.ringAt())).not.toBeNull();
-  expect(await layer(page)).toBeLessThan(40);
+  // The slider follows the ring a moment later on a slow computer.
+  await expect.poll(() => layer(page)).toBeLessThan(40);
   await shot(page, `look-${theme}`);
   await expect(id(page, 'phone-sheet')).toBeVisible();
   await close(page);
@@ -146,10 +147,14 @@ async function fingers(page: Page) {
   await send('touchStart', [-30, 0], [30, 0]);
   await send('touchMove', [-45, 0], [45, 0]);
   await send('touchMove', [-60, 0], [60, 0]);
+  await page.waitForTimeout(60);
   await send('touchEnd');
   expect((await view()).far).toBeLessThan(turned.far * 0.8);
 
+  // Straight after a gesture Chrome may swallow a tap, so a hand's moment lies between.
+  await page.waitForTimeout(400);
   await id(page, 'phone-files').tap();
+  await expect(id(page, 'phone-sheet')).toBeVisible();
   await settle(page);
   const head = (await page.locator('.phone-sheet-head h2').boundingBox())!, from = [head.x + 40 - x, head.y + 10 - y] as [number, number];
   await send('touchStart', from);
