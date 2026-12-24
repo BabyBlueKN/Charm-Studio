@@ -5,9 +5,10 @@ import type { BambuCatalog } from '@charm-studio/catalog';
 import { figureLookInWorker } from '../export/client';
 import type { FigureLook } from '../export/shownPart';
 import type { InkPlan } from '../printing/spools';
-import { splitJob, useInks } from '../split/inkChoice';
+import { splitJob, splitSubject, useInks } from '../split/inkChoice';
 import { orderOf, partsToPrint, useModel } from '../split/model';
-import { plateOf, useOrder, useSplitPrinter } from '../split/plates';
+import { plateOf, useOrder, useSplitPrinter, useSplitWay } from '../split/plates';
+import { useOwnOf } from '../printing/ownPrint';
 import type { PlatesShown } from './plates';
 
 interface Look { of: readonly unknown[]; look: FigureLook; /** How many parts bring support of their own, or a brim. */ own: number }
@@ -17,8 +18,8 @@ useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open'
 const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
 export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number } {
-  const { now, pegs, hollow, lay, names, phase, health } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), { last, working } = useLook();
-  const of = [now, pegs, hollow, lay, names, plan, left, painted, noSupport, most, printer, order], fresh = same(of, last?.of);
+  const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), way = useSplitWay(), changes = useOwnOf(splitSubject(id)), { last, working } = useLook();
+  const of = [now, pegs, hollow, lay, names, plan, left, painted, noSupport, most, printer, order, way, changes], fresh = same(of, last?.of);
   useEffect(() => {
     if (fresh || !catalog || !plan || !printer || phase !== 'open' || !health?.ready) return;
     let gone = false;

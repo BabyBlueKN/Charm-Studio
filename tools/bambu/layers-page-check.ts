@@ -95,17 +95,8 @@ async function plates(page: Page): Promise<number> {
 }
 /** All plates together, and the file as it is saved: what the page says. */
 async function sum(page: Page, what: string): Promise<{ changes: number; grams: number; thrown: number; hours: number }> {
-  let changes = 0, grams = 0, thrown = 0, hours = 0;
-  const all = page.getByTestId('print-plate');
-  for (let k = 0; k < await all.count(); k++) {
-    await all.nth(k).click();
-    const say = (i: string): Promise<string> => page.getByTestId(i).innerText();
-    changes += Number(await say('layers-changes'));
-    grams += parseFloat(await say('layers-grams'));
-    thrown += parseFloat(await say('layers-thrown'));
-    const t = await say('layers-time');
-    hours += Number(/(\d+) h/.exec(t)?.[1] ?? 0) + Number(/(\d+) min/.exec(t)?.[1] ?? 0) / 60;
-  }
+  const say = (i: string): Promise<string> => page.getByTestId(i).innerText(), t = await say('layers-time');
+  const changes = Number(await say('layers-changes')), grams = parseFloat(await say('layers-grams')), thrown = parseFloat(await say('layers-thrown')), hours = Number(/(\d+) h/.exec(t)?.[1] ?? 0) + Number(/(\d+) min/.exec(t)?.[1] ?? 0) / 60;
   console.log(`  ${what}: ${changes} changes, ${thrown.toFixed(0)} of ${grams.toFixed(0)} g thrown away, ${hours.toFixed(1)} h`);
   return { changes, grams, thrown, hours };
 }
@@ -118,7 +109,7 @@ async function joins(page: Page, words: string): Promise<void> {
     let at = -1;
     for (let k = 0, g = 0; k < await all.count(); k++) {
       await all.nth(k).click();
-      const now = parseFloat(await page.getByTestId('layers-thrown').innerText());
+      const now = (await page.getByTestId('layers-bin').locator('.print-row strong').allInnerTexts()).reduce((s, g) => s + parseFloat(g), 0);
       if (await page.getByTestId('layers-fewer').count() && now > g) [at, g] = [k, now];
     }
     if (at < 0) { console.log('  nothing more is offered'); break; }
@@ -189,7 +180,6 @@ try {
     await page.waitForTimeout(1500);
     await page.getByTestId('import-add').click();
     await page.getByTestId('tab-print').click();
-    if (arg('--nozzle')) await page.getByTestId('print-more').locator('summary').click();
     if (arg('--nozzle')) await page.getByTestId('print-nozzle').selectOption(arg('--nozzle')!);
     await show(page, 'cookie set');
     await plates(page);

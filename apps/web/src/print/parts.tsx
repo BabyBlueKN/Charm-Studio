@@ -74,7 +74,7 @@ export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPic
       </div>
       {have === false && (
         <p className="print-missing" data-testid="print-missing">
-          <strong>Not at home.</strong>{near && <> Nearest you have: {shortSpool(near.spool.product, near.spool.colour)}, {near.words}. <button type="button" className="link-btn" disabled={disabled} data-testid="print-use-near" onClick={() => onNear({ productId: near.spool.productId, colour: near.spool.colour })}>Use it</button></>}
+          <strong>Not at home.</strong>{near && <> Nearest: {shortSpool(near.spool.product, near.spool.colour)}, {near.words}. <button type="button" className="link-btn" disabled={disabled} data-testid="print-use-near" onClick={() => onNear({ productId: near.spool.productId, colour: near.spool.colour })}>Use it</button></>}
         </p>
       )}
       {open && (
