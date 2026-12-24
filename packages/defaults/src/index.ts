@@ -531,6 +531,11 @@ export const splitterDefaults = {
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
   },
+  /**
+   * The thin post beside a tip that may stay soft (W-70e, packages/bambu3mf/src/post.ts), for figures: a hollow square of up to `walls` walls, as wide as
+   * the time of a layer asks for. Sizes from sliced files (tools/bambu/even-check.ts). NOT TESTED in print. Its foot is that of the purge piece.
+   */
+  post: { tipSeconds: 1.2, leastMm: 6, mostMm: 25, slender: 8, walls: 4, roomMm: 4, showsMm: 2 },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /**
