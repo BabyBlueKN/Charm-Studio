@@ -4,6 +4,7 @@
  * are folded is remembered in this browser.
  */
 import { useState, type ReactNode } from 'react';
+import { HelpMark } from './HelpMark';
 import { ChevronDown, Image, Move, Palette, Puzzle, RotateCw, Ruler, Shapes, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 
 /** What a section is about. The colours are the --sec-* tokens in workspace.css. */
@@ -31,8 +32,9 @@ function save(s: Set<string>): void {
 /**
  * `defaultOpen={false}` starts folded (for settings most people never change); opening it is then
  * remembered as "+key" in the same store. `id` is also the toggle's test id (`section-<id>`).
+ * `hint`: its value while it is folded, on the line of the title. `help`: what it is, behind "?".
  */
-export function Section({ title, children, id, defaultOpen = true, hint, kind = 'more', icon }: { title: string; children: ReactNode; id?: string; defaultOpen?: boolean; hint?: string; kind?: SectionKind; icon?: LucideIcon }) {
+export function Section({ title, children, id, defaultOpen = true, hint, help, kind = 'more', icon }: { title: string; children: ReactNode; id?: string; defaultOpen?: boolean; hint?: ReactNode; help?: ReactNode; kind?: SectionKind; icon?: LucideIcon }) {
   const key = id ?? title;
   const mark = defaultOpen ? key : `+${key}`;
   const [open, setOpen] = useState(() => (defaultOpen ? !load().has(mark) : load().has(mark)));
@@ -51,9 +53,11 @@ export function Section({ title, children, id, defaultOpen = true, hint, kind = 
       <h3 className="section-head">
         <button type="button" className="section-toggle" aria-expanded={open} onClick={toggle} data-testid={`section-${key}`}>
           <Icon className="section-icon" aria-hidden />
-          <span className="section-name">{title}{!open && hint && <small className="section-hint">{hint}</small>}</span>
+          <span className="section-name">{title}</span>
+          {!open && hint && <small className="section-hint">{hint}</small>}
           <ChevronDown className="section-chevron" aria-hidden />
         </button>
+        {help && <HelpMark what={title}>{help}</HelpMark>}
       </h3>
       {open && <div className="section-body">{children}</div>}
     </div>
