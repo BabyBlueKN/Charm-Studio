@@ -127,11 +127,13 @@ function loft(engine: Engine, rings: Vec3[][], u: Vec3, v: Vec3): Manifold {
  * A closed line with what stands out of it taken back. Each point is held against the line evened out over `straightMm`; an evened
  * line lies inside every bend, so what counts is how much further off a point lies than the points round it do (the middle one of
  * them, each way). More than `offMm`, and the point goes to where the points round it would have it: the line passes over the end of
- * a groove as it runs beside it. Three times, as the evened line is pulled toward such a place at first.
+ * a groove as it runs beside it. Three times, as the evened line is pulled toward such a place at first. A point just under `offMm` stays
+ * where it is, beside one that went, so in the end each such place is bridged by one smooth curve, from a third of `straightMm` before it
+ * to as far behind it, in the directions the line has there: a step in the line would go down the whole wall of the cut.
  */
 export function evenLine(line: readonly Vec3[], stepMm: number, most: number, straightMm: number, offMm: number): Vec3[] {
   let points = evenly(line, stepMm, most);
-  const n = points.length, rounds = Math.max(1, Math.round((straightMm / stepMm) ** 2 / 2)), reach = Math.max(2, Math.round(straightMm / stepMm));
+  const went = new Uint8Array(points.length), n = points.length, rounds = Math.max(1, Math.round((straightMm / stepMm) ** 2 / 2)), reach = Math.max(2, Math.round(straightMm / stepMm));
   for (let round = 0; round < 3 && straightMm > 0; round++) {
     let even = points, moved = 0;
     for (let r = 0; r < rounds; r++) even = even.map((q, i) => [0, 1, 2].map((k) => (even[(i + n - 1) % n]![k]! + 2 * q[k]! + even[(i + 1) % n]![k]!) / 4) as Vec3);
@@ -140,11 +142,31 @@ export function evenLine(line: readonly Vec3[], stepMm: number, most: number, st
       const usual = [0, 1, 2].map((k) => { const round: number[] = []; for (let j = -reach; j <= reach; j++) round.push(off[(i + j + n * reach) % n]![k]!); return round.sort((x, y) => x - y)[reach]!; });
       if (Math.hypot(off[i]![0]! - usual[0]!, off[i]![1]! - usual[1]!, off[i]![2]! - usual[2]!) <= offMm) return q;
       moved++;
+      went[i] = 1;
       return [even[i]![0] + usual[0]!, even[i]![1] + usual[1]!, even[i]![2] + usual[2]!];
     });
     if (!moved) break;
   }
-  return points;
+  return bridged(points, went, Math.max(1, Math.round(straightMm / stepMm / 3)));
+}
+
+/** The stretches of a closed line marked in `went`, and `beside` points on each side of them, each as one smooth curve between what is left (Hermite, as long at its ends as an arc between the two directions has it). A stretch of more than a third of the line stays as it is. */
+function bridged(points: readonly Vec3[], went: Uint8Array, beside: number): Vec3[] {
+  const n = points.length, mark = went.map((_, i) => { for (let j = -beside; j <= beside; j++) if (went[(i + j + n) % n]) return 1; return 0; }), out = [...points], at = (i: number): Vec3 => points[((i % n) + n) % n]!;
+  for (let i = 0; i < n; i++) {
+    if (!mark[i] || mark[(i + n - 1) % n]) continue;
+    let count = 1;
+    while (count < n && mark[(i + count) % n]) count++;
+    if (count > n / 3) continue;
+    const a = at(i - 1), b = at(i + count), from = at(i - 1 - beside), to = at(i + count + beside);
+    const d0 = unit([a[0] - from[0], a[1] - from[1], a[2] - from[2]]), d1 = unit([to[0] - b[0], to[1] - b[1], to[2] - b[2]]);
+    const long = (2 * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])) / (1 + Math.sqrt(Math.max(0, 1 + dot(d0, d1)) / 2));
+    for (let k = 0; k < count; k++) {
+      const t = (k + 1) / (count + 1), t2 = t * t, t3 = t2 * t, p = 2 * t3 - 3 * t2 + 1, q = 3 * t2 - 2 * t3, r = (t3 - 2 * t2 + t) * long, s = (t3 - t2) * long;
+      out[(i + k) % n] = [0, 1, 2].map((c) => p * a[c]! + q * b[c]! + r * d0[c]! + s * d1[c]!) as Vec3;
+    }
+  }
+  return out;
 }
 
 /**
