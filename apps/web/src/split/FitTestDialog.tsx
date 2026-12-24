@@ -75,7 +75,7 @@ function FitTest() {
           </select></label>
         </div>
         <section>
-          <h3><b>1</b> Print the piece <small>about 14 g, 50 minutes</small> <HelpMark name="How do I print it?">{helpLines('Use the same filament and the same settings as for your figure. The file has them already.', 'Print it as it lies, without support. Take off any rim at the edges of the holes, as you would on the figure.')}</HelpMark></h3>
+          <h3><b>1</b> Print the piece <small>about 14 g, 50 min</small> <HelpMark name="How do I print it?">{helpLines('Use the same filament and the same settings as for your figure. The file has them already.', 'Print it as it lies, without support. Take off any rim at the edges of the holes, as you would on the figure.')}</HelpMark></h3>
           <div className="fit-save">
             <button type="button" className="btn btn-primary" disabled={!on || !ready || busy || saving} data-testid="fit-save" onClick={() => void save()}><Download aria-hidden /> {saving ? 'Making it…' : 'Save for Bambu Studio'}</button>
             <span className="hint">Same filament and settings as your figure.</span>

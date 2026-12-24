@@ -300,6 +300,8 @@ const rolls = (filaments: object[], removed: object[] = []) => ({ format: 'charm
 const square = (w = 5) => [{ outer: [[0, 0], [w, 0], [w, 5], [0, 5]], holes: [] }];
 const shape = (over: object = {}) => ({ id: S1, at: T, name: 'Star', kind: 'pieces', savedAt: '2026-12-24T10:00:00.000Z', drawing: square(), ...over });
 const send = (shapes: object[], removed: object[] = []) => ({ shapes, removed });
+const fits = (tests: object[], removed: object[] = []) => ({ format: 'charm-studio-fit-tests', version: 1, tests, removed });
+const fit = (over: object = {}) => ({ printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10', gaps: { peg: 0.18 }, at: T, ...over });
 const at = (kind: keyof typeof LISTS) => join(folder, LISTS[kind]);
 const kept = (kind: keyof typeof LISTS) => JSON.parse(readFileSync(at(kind), 'utf8')) as Record<string, { id: string; name: string; colour: string }[]>;
 
@@ -452,33 +454,65 @@ describe('my filaments and my shapes in the folder', () => {
   });
 });
 
+describe('the fit tests in the folder (W-70b)', () => {
+  it('are one small file of a fixed name, joined with what is there, and nothing that is sent is part of a path', async () => {
+    const f = await DesignFolder.open(folder);
+    expect([await f.fits(), files()]).toEqual([fits([]), []]);
+    await f.joinFits(fits([fit(), fit({ printerId: '../../secret', productId: 'C:\\secret' })]));
+    await f.joinFits(fits([fit({ at: T - 1, gaps: { peg: 0.3 } })]));
+    await f.joinFits(fits([]));
+    expect([files(), readdirSync(root)]).toEqual([['my-fit-tests.json'], ['Charm Studio']]);
+    expect(kept('fits').tests).toHaveLength(2);
+    expect(kept('fits').tests![0]).toEqual(fit());
+    expect(await (await DesignFolder.open(folder)).fits()).toEqual(await f.fits());
+    // Fields that are none of a test are not kept.
+    await f.joinFits(fits([fit({ at: T + 1, note: 'more', gaps: { peg: 0.2, script: 1 } })]));
+    expect(readFileSync(at('fits'), 'utf8')).not.toMatch(/note|script/);
+    expect((await f.list()).designs).toEqual([]);
+  });
+  it('refuses what is no test, a link in its place, a damaged file, and one that would get too big', async () => {
+    const f = await DesignFolder.open(folder), good = async () => f.joinFits(fits([fit()]));
+    for (const bad of [null, [], {}, fits([fit({ gaps: { peg: 9 } })]), fits([fit({ gaps: {} })]), fits([fit({ printerId: 'x'.repeat(61) })]), fits(Array.from({ length: 501 }, (_, i) => fit({ productId: `p${i}` })))]) expect(() => f.joinFits(bad), JSON.stringify(bad)?.slice(0, 80)).toThrow('not-a-design');
+    expect(files()).toEqual([]);
+    for (const from of [0, 300]) await f.joinFits(fits(Array.from({ length: from ? 200 : 300 }, (_, i) => fit({ productId: `p${from + i}` }))));
+    await expect(f.joinFits(fits([fit()]))).rejects.toEqual(word('full'));
+    writeFileSync(at('fits'), '{"format":"charm-studio-fit-tests"');
+    await expect(good()).rejects.toEqual(word('broken'));
+    rmSync(at('fits'));
+    mkdirSync(join(root, 'outside'));
+    symlinkSync(join(root, 'outside'), at('fits'), 'junction');
+    await expect(good()).rejects.toEqual(word('broken'));
+    expect(readdirSync(join(root, 'outside'))).toEqual([]);
+  });
+});
+
 /** As "Open a list" reads it. */
 const parseSaved = (text: string) => (JSON.parse(text) as { filaments: { colour: string; rolls: number }[] }).filaments.map((r) => `${r.colour} ${r.rolls}`).sort();
 
 describe('who may ask for my filaments and my shapes', () => {
-  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read']] as const;
+  const paths = [['GET', '/filaments'], ['GET', '/shapes'], ['POST', '/filaments'], ['POST', '/shapes'], ['POST', '/shapes/read'], ['GET', '/fits'], ['POST', '/fits']] as const;
   const all = async (s: Awaited<ReturnType<typeof serve>>, over: Record<string, string | undefined>) => {
     const codes = [];
-    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : { ids: [S1] }))).code);
+    for (const [method, p] of paths) codes.push((await s.ask(method, `${AT}${p}`, { ...(method === 'POST' ? s.writes : s.good), ...over }, method === 'GET' ? '' : JSON.stringify(p === '/fits' ? fits([fit()]) : p === '/filaments' ? rolls([roll('Plum')]) : p === '/shapes' ? send([shape()]) : { ids: [S1] }))).code);
     return codes;
   };
 
   it('the owner, at the address of the app', async () => {
     const s = await serve({}, true, true);
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true,"lists":true}');
-    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200]);
-    expect(files()).toEqual(['my-filaments.json', 'my-shapes.json']);
+    expect(await all(s, {})).toEqual(paths.map(() => 200));
+    expect(files()).toEqual(['my-filaments.json', 'my-fit-tests.json', 'my-shapes.json']);
     // The designs work beside them.
     expect((await s.save()).code).toBe(200);
   });
 
   it('G and H: nobody else, nobody from Funnel, and no other website', async () => {
-    const s = await serve({}, true, true), no = [403, 403, 403, 403, 403];
+    const s = await serve({}, true, true), no = paths.map(() => 403);
     for (const over of [{ 'Tailscale-User-Login': undefined }, { 'Tailscale-User-Login': 'other@example.com' }, { 'Tailscale-Funnel-Request': '?1' }, { Origin: 'https://evil.example' }, { Origin: 'null' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'Sec-Fetch-Site': undefined }, { 'X-Charm-Designs': undefined }, { Host: 'evil.example' }]) {
       expect(await all(s, over), JSON.stringify(over)).toEqual(no);
     }
     expect((await s.ask('GET', '/__charm_status', { ...s.good, 'Tailscale-User-Login': 'other@example.com' })).body).toBe('{}');
-    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual([200, 200, 415, 415, 415]);
+    expect(await all(s, { 'Content-Type': 'text/plain' })).toEqual([200, 200, 415, 415, 415, 200, 415]);
     for (const method of ['PUT', 'DELETE', 'PATCH']) expect((await s.ask(method, `${AT}/filaments`, s.writes)).code).toBe(405);
     expect(files()).toEqual([]);
   });
@@ -491,7 +525,7 @@ describe('who may ask for my filaments and my shapes', () => {
   it('I and J: answers are data only, and neither they nor the log hold a path, a name or the login', async () => {
     const logs = (['log', 'info', 'warn', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => undefined));
     const s = await serve({}, true, true);
-    expect(await all(s, {})).toEqual([200, 200, 200, 200, 200]);
+    expect(await all(s, {})).toEqual(paths.map(() => 200));
     const read = await s.ask('GET', `${AT}/filaments`, s.good);
     expect(read.headers).toMatchObject({ 'content-type': 'application/json; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'cross-origin-resource-policy': 'same-origin' });
     expect(read.headers['content-disposition']).toContain('attachment');
@@ -506,7 +540,7 @@ describe('who may ask for my filaments and my shapes', () => {
   it('K: off unless its own switch says so, also when the designs are on', async () => {
     const s = await serve();
     expect((await s.ask('GET', '/__charm_status', s.good)).body).toBe('{"designs":true}');
-    expect(await all(s, {})).toEqual([404, 404, 404, 404, 404]);
+    expect(await all(s, {})).toEqual(paths.map(() => 404));
     expect(files()).toEqual([]);
     expect([listsSetting({}), listsSetting({ CHARM_DESIGNS_LISTS: ' ' }), listsSetting({ CHARM_DESIGNS_LISTS: 'on' })]).toEqual([false, false, true]);
     for (const wrong of ['1', 'true', 'off', 'ON']) expect(() => listsSetting({ CHARM_DESIGNS_LISTS: wrong })).toThrow('CHARM_DESIGNS_LISTS');
