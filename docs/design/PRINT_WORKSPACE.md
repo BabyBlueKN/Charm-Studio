@@ -219,7 +219,7 @@ The weight stays. What is still slower are slopes that lean out, and layers too 
 
 **A filling that does not cross itself** is not the start: gyroid took 16 and 23 % more time in one colour each for 4 and 5 % fewer moves over walls, cross hatch 12 %. Both are in the list of patterns.
 
-() => `**"Print two" and a slower end were not built: they do not cure a soft tip.** The profile wants 6 s for a layer. Neither figure has a tip that the page warns of, in any order, so a needle of 30 mm with a low cone beside it was sliced, and the plates of the figures where over 5 % of the layers are too short.
+**"Print two" and a slower end were not built: they do not cure a soft tip.** The profile wants 6 s for a layer. Neither figure has a tip that the page warns of, in any order, so a needle of 30 mm with a low cone beside it was sliced, and the plates of the figures where over 5 % of the layers are too short.
 
 | Tried | Needle: shortest layer | Too short | More | Small parts of figure 1 (two plates) | Small parts of figure 2 |
 |---|---|---|---|---|---|
@@ -229,7 +229,26 @@ The weight stays. What is still slower are slopes that lean out, and layers too 
 | Down to 5 mm/s in place of 20 | 2.1 s | 51 | 2 min | 2.0 s, 26 of 138 | 5.5 s, 7 of 106 |
 | A square post beside it, 8 mm wide, as tall | 5.8 s | 0 | 6 min, 1.3 g | not comparable: one post for two plates | 6.3 s, 0 of 106 |
 
-A tip has so little line in a layer that a second one, or a slower nozzle, adds only tenths of a second. Two help where the layers are nearly long enough already, and there is no warning there. **A thin post as tall as the tip does what was wanted**, for less plastic than a second part; it is a proposal, not built. The words behind "Tip may stay soft" now say so.`
+A tip has so little line in a layer that a second one, or a slower nozzle, adds only tenths of a second. Two help where the layers are nearly long enough already, and there is no warning there. **A thin post as tall as the tip does what was wanted**, for less plastic than a second part; it is built, see below.
+
+## A thin post beside a soft tip (W-70e, 2026-12-24)
+
+For split figures, "Tip may stay soft" has one button, "Add a thin post", with its minutes and grams beside it. The post is a hollow square as tall as its part, 4 mm clear of it, with the foot of the purge piece. **Nothing was printed**; read from G-code with `tools/bambu/even-check.ts --tips [--colours] --post`, plain shapes, A1, 0.4 mm, PLA Basic (6 s a layer):
+
+| Plate | Shortest layer | Layers too short | Minutes | Grams |
+|---|---|---|---|---|
+| Needle of 30 mm and a low cone, one colour | 1.7 to 5.5 s | 87 to 10 of 145 | 21 to 27 | 2.7 to 4.3 |
+| Needle, cone and drum, painted, all together | 1.6 to 5.5 s | 52 to 10 of 145 | 152 to 158 | 38.4 to 40.0 |
+| The same, one after another, post beside the needle | needle no longer named, the cone still is (0.1 s) | 91 to 34 of 285 | 61 to 68 | 19.2 to 20.8 |
+
+- **Size** (`packages/bambu3mf/src/post.ts`, `splitterDefaults.post`): as much wall in a layer as the slowest speed of the filament's profile draws in the time the profile wants, less 1.2 s for the tip itself; 2 to 4 walls, no filling, no roof; at least an eighth of its height wide, at most 25 mm. For the needle 8 mm with 4 walls. Wider did not make the shortest layer longer.
+- **Filament**: the tip's from the top down, below it one that the part prints in that layer anyway, so there is no change of filament more.
+- **Place**: it is a volume of its part's object, so it is printed with it in every order, and part, post and purge piece are laid out as one. Where the two take the least room; of equal places the nearest to the tip.
+- **It follows**: only "this part has a post" is kept (`thin_post`, a value of the Print page for one part, in this browser). Size and place are worked out each time from the part as it lies. It is never in the design file. "Remove" stands where it was added, and under "Order and support".
+- **No button, one line instead**, where the part is too tall for a post of 25 mm, the filament is not slowed down to cool, or the plate has no room. A post that loses its place later is left out, and its row says so.
+- One after another each tip needs a post of its own; all together one beside the tallest does for the plate.
+- The minutes and grams beside the button are our estimate times 0.55 and 0.7 (`printEstimateDefaults.post`), fitted on these three plates only. On the small parts of figure 2, where many layers are nearly long enough, it says about 5 min and the slicer 2 (shortest layer 5.4 to 6.1 s, 7 to 0 too short).
+- Not there: designs of the 3D Editor (the row has no button), cookie parts, handles and locks.
 
 ## Look at these (slice 4, 2026-12-23)
 
@@ -241,7 +260,7 @@ One list under the figures of a plate, one line for each fault, the worst first;
 | Long bridge may sag | Held at both ends, over 25 mm | Add support, where it is off |
 | May be knocked over, may wobble | The check of the 3D Splitter (`mesh/src/stand.ts`), with the brim that is in the file. Not where support begins to carry the part below 3 mm, or below the place where it would tip | Add a brim (a design), where that is enough by the same check; what the 3D Splitter worked out (a figure) |
 | Hardly touches the plate | Under 25 mm² and a tenth of the widest layer, over 6 mm high | Add a brim (a design) |
-| Tip may stay soft | Layers that take under 0.4 of the time the filament's profile wants, over 3 mm of height | none |
+| Tip may stay soft | Layers that take under 0.4 of the time the filament's profile wants, over 3 mm of height | Add a thin post (a figure) |
 | Support marks what shows | Support ends under skin that shows, at least 30 mm² on a part. Split figures only: `source` -1 is a hidden cut face, all else shows | Our own support, where it was worked out to mark less |
 | 310 of 428 g is thrown away | More than half, or 50 g and a third | Fewer filaments (as before); one on each plate, where that saves 10 g |
 | Too thin to print somewhere, and what else Bambu Studio warns of | In its own words only when the layers do not show the same | none: it does not say where |

@@ -1,11 +1,11 @@
 /** A part as it goes into the file, as something to draw: every triangle in the colour of its filament. */
-import type { BambuExportResult, ExportIssue, OrderPart, PartPlace, PieceBlock, PlateEstimate } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, ExportIssue, OrderPart, PartPlace, PieceBlock, PlateEstimate, PostBlock } from '@charm-studio/bambu3mf';
 import type { PartShape } from '@charm-studio/render';
 
 export interface ShownPart { shape: PartShape; /** The colour of the part's own filament. */ tint: string; /** Its filaments, counted from 1. */ filaments: number[] }
 export type FigureLook =
   | { ok: false; issues: ExportIssue[] }
-  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[]; /** The purge pieces that stand beside them. */ blocks: PieceBlock[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number };
+  | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[]; /** The purge pieces that stand beside them. */ blocks: PieceBlock[]; /** The thin posts beside parts. */ posts: PostBlock[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number };
 
 /** What it takes to print something in one way. `about`: worked out here, not by the slicer. `problem`: it cannot be printed like that, and why. */
 export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean } | { problem: string };
