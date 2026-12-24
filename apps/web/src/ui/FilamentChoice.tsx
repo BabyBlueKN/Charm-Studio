@@ -136,7 +136,7 @@ export function FilamentChoice({ ids, disabled, ink, other }: { ids: readonly No
                   const on = f.id === slot?.productId && c.name === slot.colourName;
                   const rolls = have.get(`${f.id} ${c.name}`) ?? 0;
                   return (
-                    <button key={`${c.code} ${c.name}`} type="button" className={`filament-colour${on ? ' on' : ''}`} aria-pressed={on} disabled={disabled} title={`${f.name} ${c.name} · ${colourDescription(f, c)}${c.code ? ` (${c.code})` : ''}${rolls ? `, you have ${rolls === 1 ? '1 roll' : `${rolls} rolls`}` : ''}`} aria-description={colourDescription(f, c)} aria-label={`${f.name} ${c.name}${rolls && !mine ? ', you have this one' : ''}`} onClick={() => pick(f, c)}>
+                    <button key={`${c.code} ${c.name}`} type="button" className={`filament-colour${on ? ' on' : ''}`} aria-pressed={on} disabled={disabled} title={`${f.name} ${c.name} · ${colourDescription(f, c)}${c.code ? ` (${c.code})` : ''}${rolls ? `, you have ${rolls === 1 ? '1 roll' : `${rolls} rolls`}` : ''}`} aria-description={colourDescription(f, c)} aria-label={`${f.name} ${c.name}${rolls && !mine ? ', you have this one' : rolls > 1 ? ` ×${rolls}` : ''}`} onClick={() => pick(f, c)}>
                       <Swatch p={f} c={c} />
                       <span className="filament-colour-name" data-finish={colourDescription(f, c)}>{c.name}</span>
                       {rolls > 0 && !mine && <Check className="filament-owned" aria-hidden />}

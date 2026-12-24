@@ -12,12 +12,14 @@ import { docStore, toast } from '../state/app';
 import { featuredShapes, findShapes, libraryFile, libraryGroups, libraryShapes, libraryUrl, mineId } from '../state/cookieLibrary';
 import { keepDesign, openDesignId } from '../state/designs';
 import { copyDesigns, useShared } from '../state/sharedDesigns';
+import { useLists } from '../state/sharedLists';
 import { openCookieShape, refreshShapes, shapeProblem, shapesFromFile, useShapeLibrary } from '../state/shapeLibrary';
 import { plural } from '../state/wording';
 import { fonts } from '../text/fonts';
 import { DesignPictureView, onlyHere, useDesigns, whenKept } from '../ui/MyDesigns';
 import { ShapePicture } from '../ui/MyShapes';
 import { HelpMark } from '../ui/HelpMark';
+import { SharedLine } from '../ui/SharedLine';
 import { boundsOfRegions, regionsPath } from '../ui/StartParts';
 import { newDesign, openFile, openMine, source, type Source } from './cookie';
 import { Fold } from './Fold';
@@ -150,6 +152,8 @@ function Name({ onChoose, bar }: Chosen) {
 function Mine({ onChoose, onOpened, bar, goOn }: Chosen) {
   const [turn, setTurn] = useState(0), [all, setAll] = useState(false), [busy, setBusy] = useState(false);
   const designs = useDesigns(turn), shapes = useShapeLibrary((s) => s.cards), problem = useShapeLibrary((s) => s.problem), shared = useShared((s) => s.offered), away = useShared((s) => s.away);
+  // Shapes that the folder has too are safe there.
+  const shapesHere = useLists((s) => !s.offered || s.shapes !== null) && !!shapes?.length;
   useEffect(() => {
     // The open design as it is now, too.
     void keepDesign().then(() => { setTurn((t) => t + 1); void copyDesigns(); });
@@ -196,6 +200,7 @@ function Mine({ onChoose, onOpened, bar, goOn }: Chosen) {
     </div>}
     {!!shapes?.length && <>
       <h3>My shapes</h3>
+      <SharedLine kind="shapes" />
       <div className="phone-mine" data-testid="phone-my-shapes">
         {first(shapes).map((c) => <button key={c.id} type="button" disabled={busy} onClick={() => openShape(c)}><ShapePicture picture={c.picture} />{c.name}</button>)}
       </div>
@@ -207,6 +212,6 @@ function Mine({ onChoose, onOpened, bar, goOn }: Chosen) {
     {shared && <p>Your designs are the same here and on your computer.{away ? ' It cannot be reached now; this is tried again by itself.' : ''}</p>}
     {inBar(bar, goOn)}
     {!shared ? <Fold title="Kept on this phone only"><p>If you do not come back here for a week, the phone may delete them. Send the ones you want to keep to your computer.</p></Fold>
-      : (designs?.some((c) => c.waiting) || !!shapes?.length) && <p>{[designs?.some((c) => c.waiting) && `Designs marked “${onlyHere()}”`, shapes?.length && 'My shapes'].filter(Boolean).join(' and ')} are kept on this phone only. If you do not come back here for a week, the phone may delete them.</p>}
+      : (designs?.some((c) => c.waiting) || shapesHere) && <p>{[designs?.some((c) => c.waiting) && `Designs marked “${onlyHere()}”`, shapesHere && 'My shapes'].filter(Boolean).join(' and ')} are kept on this phone only. If you do not come back here for a week, the phone may delete them.</p>}
   </>;
 }

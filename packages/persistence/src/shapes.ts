@@ -16,12 +16,29 @@ export interface ShapeCard {
   kind: 'cookie' | 'pieces';
   /** SVG path data, never markup. */
   picture: { box: string; size: number; outline: string; detail: string };
+  /** When it was last added or renamed (ms), to join My shapes of two devices. None for one kept before that was noted. */
+  at?: number;
 }
+/** What was never timed: anything that is timed is later. */
+export const UNTIMED = 1;
+/** Far away; keeps a wrong clock or a broken file from counting on without end. */
+export const TIME_MAX = Date.UTC(2100, 0, 1);
+/** The time of a change. Always later than what it changes, also when the clock of the other device is ahead. */
+export const later = (seen = 0, now = Date.now()): number => Math.min(TIME_MAX, Math.max(Math.round(now), seen + 1));
+
 export type NewShape = Omit<ShapeCard, 'id'> & { /** Only to put a deleted shape back, or to take one over once. */ id?: string; text: string };
+
+/** A shape from the other device; `whole` when it is not here yet. */
+export type TakenShape = Pick<ShapeCard, 'id' | 'name'> & { at: number; whole?: Omit<ShapeCard, 'id' | 'name' | 'at'> & { text: string } };
 
 export const SHAPE_NAME_MAX = 60;
 /** The most shapes kept; one file holds as many, so all of them always fit in one. */
 export const SHAPES_MAX = 500;
+
+/** A row beside the drawings: what was removed since the shapes are the same on two devices. Beside them, so that both change in one step. */
+const REMOVED = '#removed';
+interface Removed { /** They have been joined with those of the other device. */ joined: boolean; at: Record<string, number> }
+const removedOf = (row: { text: string } | undefined): Removed => (row ? (JSON.parse(row.text) as Removed) : { joined: false, at: {} });
 
 interface ShapesDB extends DBSchema {
   cards: { key: string; value: ShapeCard };
@@ -29,7 +46,7 @@ interface ShapesDB extends DBSchema {
 }
 
 /** `name`, or `name 2`, `name 3`… when it is taken. */
-function freeName(name: string, taken: ReadonlySet<string>): string {
+export function freeName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(name)) return name;
   for (let i = 2; ; i++) {
     const end = ` ${i}`, next = name.slice(0, SHAPE_NAME_MAX - end.length).replace(/[\uD800-\uDBFF]$/, '') + end;
@@ -91,21 +108,70 @@ export class ShapeShelf {
     return cards.flatMap((c) => (texts.has(c.id) ? [{ ...c, text: texts.get(c.id)! }] : [])).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** What the other device has to know: the cards, and when which shape was removed. */
+  async marks(): Promise<{ cards: ShapeCard[]; removed: Record<string, number> }> {
+    const tx = (await this.db()).transaction(['cards', 'data']);
+    const [cards, row] = await Promise.all([tx.objectStore('cards').getAll(), tx.objectStore('data').get(REMOVED)]);
+    return { cards, removed: removedOf(row).at };
+  }
+
+  /**
+   * Take over what the folder on the computer has, as far as it is later than what is here. Its names are different from each other
+   * already. A shape that comes without its drawing and is not here is left out. True when something changed.
+   */
+  take(shapes: readonly TakenShape[], gone: readonly { id: string; at: number }[]): Promise<boolean> {
+    return this.change(async ({ cards, data }) => {
+      const here = new Map((await cards.getAll()).map((c) => [c.id, c])), removed = removedOf(await data.get(REMOVED));
+      let did = false;
+      for (const { id, at } of gone) {
+        const card = here.get(id);
+        if (card && (card.at ?? UNTIMED) >= at) continue;
+        removed.at[id] = Math.max(at, removed.at[id] ?? 0);
+        if (!card) continue;
+        here.delete(id);
+        await Promise.all([cards.delete(id), data.delete(id)]);
+        did = true;
+      }
+      for (const { id, name, at, whole } of shapes) {
+        const card = here.get(id);
+        if (card) {
+          if ((card.at ?? UNTIMED) > at || (card.at === at && card.name === name)) continue;
+          await cards.put({ ...card, name, at });
+        } else {
+          if (!whole || (removed.at[id] ?? 0) > at) continue;
+          if (here.size >= SHAPES_MAX) throw new ShapesFullError();
+          const { text, ...rest } = whole, made = { ...rest, id, name, at };
+          here.set(id, made);
+          await cards.put(made);
+          await data.put({ id, text });
+        }
+        delete removed.at[id];
+        did = true;
+      }
+      await data.put({ id: REMOVED, text: JSON.stringify({ joined: true, at: removed.at }) });
+      return did;
+    });
+  }
+
   /** Keep shapes beside those that are there: a name that is taken gets a number. An id that is there already is left alone. */
   add(shapes: readonly NewShape[]): Promise<ShapeCard[]> {
     return this.change(async ({ cards, data }) => {
-      const now = await cards.getAll();
+      const now = await cards.getAll(), removed = removedOf(await data.get(REMOVED));
       const ids = new Set(now.map((c) => c.id)), names = new Set(now.map((c) => c.name));
       const made: ShapeCard[] = [];
       for (const { text, id = newId('s'), ...rest } of shapes) {
-        if (ids.has(id)) continue;
+        const gone = removed.at[id] ?? 0, at = rest.at ?? later(gone);
+        if (ids.has(id) || at <= gone) continue;
         if (ids.size >= SHAPES_MAX) throw new ShapesFullError();
-        const card: ShapeCard = { ...rest, id, name: freeName(rest.name, names) };
+        const card: ShapeCard = { ...rest, id, name: freeName(rest.name, names), at };
         ids.add(id);
         names.add(card.name);
         made.push(card);
         await cards.put(card);
         await data.put({ id, text });
+        if (!gone) continue;
+        delete removed.at[id];
+        await data.put({ id: REMOVED, text: JSON.stringify(removed) });
       }
       return made;
     });
@@ -116,7 +182,7 @@ export class ShapeShelf {
     return this.change(async ({ cards }) => {
       const now = await cards.getAll(), card = now.find((c) => c.id === id);
       if (!card) return null;
-      const next = { ...card, name: freeName(name, new Set(now.filter((c) => c.id !== id).map((c) => c.name))) };
+      const next = { ...card, name: freeName(name, new Set(now.filter((c) => c.id !== id).map((c) => c.name))), at: later(card.at) };
       await cards.put(next);
       return next;
     });
@@ -125,8 +191,10 @@ export class ShapeShelf {
   /** Delete one shape. Returns it, to put it back with `add`; null when it was gone already. */
   remove(id: string): Promise<(ShapeCard & { text: string }) | null> {
     return this.change(async ({ cards, data }) => {
-      const [card, d] = await Promise.all([cards.get(id), data.get(id)]);
+      const [card, d, removed] = await Promise.all([cards.get(id), data.get(id), data.get(REMOVED).then(removedOf)]);
       await Promise.all([cards.delete(id), data.delete(id)]);
+      // Until the first joining nothing is noted: that one keeps everything.
+      if (card && removed.joined) await data.put({ id: REMOVED, text: JSON.stringify({ joined: true, at: { ...removed.at, [id]: later(card.at) } }) });
       return card && d ? { ...card, text: d.text } : null;
     });
   }
