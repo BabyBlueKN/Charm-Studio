@@ -51,7 +51,7 @@ test('without Bambu Studio there is no button, and the page says where to go', a
   test.setTimeout(200_000);
   const h = await host(page, false);
   await cookieSet(page);
-  await expect(id(page, 'layers-elsewhere')).toContainText('No layers to see on this computer.');
+  await expect(id(page, 'layers-elsewhere')).toContainText('No layers here');
   await id(page, 'layers-elsewhere').getByRole('button').click();
   await expect(page.getByTestId('help-text')).toContainText('the computer that has Bambu Studio');
   await page.keyboard.press('Escape');
@@ -132,7 +132,8 @@ test('the layers of the file that is saved, through all of them, until something
   // Without settings there is nothing to slice.
   await id(page, 'view-choices').click();
   await id(page, 'print-quality-shapes').click();
-  await expect(id(page, 'layers-none')).toContainText('Only the shapes are saved');
+  await id(page, 'layers-none').getByRole('button').click();
+  await expect(page.getByTestId('help-text')).toContainText('Only the shapes are saved');
   await expect(id(page, 'layers-show')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -187,12 +188,17 @@ test('one row for each filament; where most is thrown away, alike shades can be 
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
-  await id(page, 'print-painted').selectOption('painted');
+  await id(page, 'print-order-layers').click();
   await id(page, 'print-support').selectOption('none');
   const row = page.locator('[data-testid=print-colours] > .print-colour-list > li');
   await expect(row).toHaveCount(3);
   await layers(page);
   expect(filaments(h.sent[0]!)).toBe(3);
+  // The order that is on has the figures of the slicer now, the others still the estimate.
+  await id(page, 'view-choices').click();
+  await expect(id(page, 'print-order-layers')).toHaveAttribute('data-about', 'false');
+  await expect(id(page, 'print-order-normal')).toHaveAttribute('data-about', 'true', { timeout: 60_000 });
+  await id(page, 'view-layers').click();
   await expect(id(page, 'layers-fewer').locator('p')).toHaveText(/^Print .+ in .+ too: saves about \d+ g and \d+ (minutes|hours)\.$/);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   await shot(page, 'fewer-1440');

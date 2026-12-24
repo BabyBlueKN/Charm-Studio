@@ -11,6 +11,7 @@ import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
 
 import { BAMBU_STUDIO_VERSION } from './version';
+import { estimatePlates, type PlateEstimate } from './estimate';
 import { excludedRects, placePrimeTower, sharedBed, type Rect } from './tower';
 
 /**
@@ -64,6 +65,8 @@ export interface BambuExportInput {
   machineState?: Readonly<Record<string, string | readonly string[]>>;
   /** Checks and lays out all that a file needs, without writing it: `bytes` is empty. For looking at the plates before saving. */
   layoutOnly?: boolean;
+  /** Also says about how long each plate takes and what it weighs. */
+  estimate?: boolean;
 }
 
 export interface FilamentUse {
@@ -87,7 +90,7 @@ export interface BambuExportSummary {
 }
 
 export type BambuExportResult =
-  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[] }
+  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[]; /** Of each plate; only when asked for. */ estimate?: PlateEstimate[] }
   | { ok: false; issues: ExportIssue[] };
 
 const COOKIE_ROLES: ReadonlySet<string> = new Set(['stamp', 'cutter', 'handle']);
@@ -223,7 +226,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // Settings that came with an opened file: its objects of several parts are one object again.
   const file = plan.fromFile;
   const inTurn = inp.inTurn ?? (file?.inTurn.length ? new Set(file.inTurn) : undefined);
-  const noTower = file !== undefined && plan.globalSettings.enable_prime_tower === '0';
+  const noTower = plan.globalSettings.enable_prime_tower === '0';
   const partOf = new Map((file?.partOf ?? []).filter(([id, main]) => inp.meshes.has(id) && inp.meshes.has(main) && inp.plateOf.get(id) === inp.plateOf.get(main)));
   const joined = new Set<ObjectInput>(), copyOf = new Map(file?.copyOf), firsts = new Map<string, number>();
   /** Filaments that begin at a height, by plate. */
@@ -310,9 +313,10 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
     if (inTurn?.has(k) || new Set([...filamentsOf(on, joined), ...later(k)]).size < 2) continue;
+    // Without a tower every part may have its own layers.
+    if (noTower) continue;
     if (file) {
       // The file may have been sliced like this, so it is saved, and the user is told what to expect. Only heights count: a range may also just have more walls.
-      if (noTower) continue;
       const heights = (o: (typeof on)[number]) => {
         const base = Number(o.settings.layer_height ?? plan.structuralLayerMm);
         return JSON.stringify([o.layers ?? '', base, o.ranges.filter((r) => r.settings.layer_height !== undefined && Number(r.settings.layer_height) !== base).map((r) => [r.minZ, r.maxZ, Number(r.settings.layer_height)])]);
@@ -419,5 +423,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
       triangles,
     },
+    ...(inp.estimate && { estimate: estimatePlates({ objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) }) }),
   };
 }

@@ -135,6 +135,15 @@ describe('a figure printed one part after another', () => {
     expect(r.turns).toMatchObject({ plates: 0, pieces: 0, purgeMm3: 0 });
     expect(read(r.bytes).cfg).not.toContain('by object');
   });
+  it('puts a part too large for its piece on a plate of its own, with room for the prime tower', () => {
+    // Two far apart areas: the piece would have to stand further away than they are from each other.
+    const wide: FigurePart = { ...part([{ at: [0, 0, 0, 60, 120, 40] }, { at: [180, 0, 0, 240, 120, 40], filament: 3 }]), name: 'Wide' };
+    const r = make([wide, two('Body', 30), two('Head', 20)], { inTurn: true });
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    expect(r.turns).toMatchObject({ plates: 1, pieces: 2 });
+    const plates = [...read(r.bytes).cfg.matchAll(/<plate>[\s\S]*?<\/plate>/g)].map((m) => [/key="print_sequence" value="([^"]+)"/.exec(m[0])?.[1], m[0].split('key="object_id"').length - 1]);
+    expect(plates).toEqual([['by object', 2], ['by layer', 1]]);
+  });
   it('says which part has no room for its piece', () => {
     const r = make([two('Wide', 235)], { inTurn: true });
     expect(r.ok).toBe(false);

@@ -142,7 +142,8 @@ export function withPetgLimit(result: PlanResult, project: Project): PlanResult 
 export const CUTTER_NOTE = 'It prints slowly, most of all in the last 5 mm, for a clean cutting edge. This has not been tested in print yet.';
 const CUTTER_SHARES = 'It prints slowly, for a clean cutting edge, but with the same layers as the other parts, because this plate has more than one filament. This has not been tested in print yet.';
 
-const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'brim_ears', full: 'outer_only' };
+/** `ears` was offered until 2026-12-24. Bambu Studio only makes ears that somebody placed by hand, so such a part never had a brim. */
+const BRIM: Record<PartBrim, string> = { none: 'no_brim', ears: 'no_brim', full: 'outer_only' };
 const IRONING: Record<PartIroning, string> = { off: 'no ironing', topmost: 'topmost', top: 'top' };
 
 /**
@@ -222,6 +223,6 @@ export function saveQuality(q: ExportQuality): void {
   }
 }
 
-/** What a saved file with settings is called: the quality, and that it is not sliced or tested. */
-export const qualitySuffix = (q: ExportQuality): string =>
-  q === 'shapes' ? '-GeometryOnly' : `-${EXPORT_QUALITIES.find((x) => x.id === q)!.name.split(/\s+/).map((w) => w[0]!.toUpperCase() + w.slice(1)).join('')}-NotSliced`;
+/** What a saved file with settings is called: the quality, whether settings of the user's own are in it, and that it is not sliced or tested. */
+export const qualitySuffix = (q: ExportQuality, own = false): string =>
+  q === 'shapes' ? '-GeometryOnly' : `-${EXPORT_QUALITIES.find((x) => x.id === q)!.name.split(/\s+/).map((w) => w[0]!.toUpperCase() + w.slice(1)).join('')}${own ? '-OwnSettings' : ''}-NotSliced`;

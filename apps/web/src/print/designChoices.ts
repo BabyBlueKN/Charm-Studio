@@ -1,9 +1,11 @@
 /** The choices of the Print page for a design: what they are now, and what they change in it. The same settings as in the older windows. */
 import { filamentById, findSpool, nearestSpools, slotFor, type BambuCatalog, type FilamentColour, type FilamentProduct } from '@charm-studio/catalog';
+import { NO_CHANGES, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
 import { commands, hasFixedPrintPart, type FilamentSlot, type NodeId, type PartSupport, type Project, type SceneNode, type StrategyKind } from '@charm-studio/document';
 import { nearness } from '../printing/spools';
 import type { OwnedFilament } from '../printing/ownedFilaments';
 import { slotOf } from '../printing/printing';
+import { changeOwn, designSubject, fixedIds, setOwn } from '../printing/ownPrint';
 import { docStore } from '../state/app';
 import type { ColourLine } from './parts';
 
@@ -31,6 +33,53 @@ export function supportOf(p: Project): PartSupport | 'mixed' | null {
 export const setSupportOfAll = (support: PartSupport): void => docStore.oneStep(() => {
   for (const n of printedNodes(docStore.project)) commands.setSupport(docStore, n.id, support);
 });
+
+// ---------------------------------------------------------------- settings that a part of a design has a place for
+
+type Extras = Parameters<typeof commands.setPrintExtras>[2];
+/** Brim, seam and smoothing live in the part, by names of their own; the other settings in this browser (`ownPrint.ts`). */
+const IN_PART: Partial<Record<OwnKey, { field: keyof Extras; names: Readonly<Record<string, string>> }>> = {
+  brim_type: { field: 'brim', names: { no_brim: 'none', outer_only: 'full' } },
+  seam_position: { field: 'seam', names: { back: 'back', nearest: 'nearest', random: 'random' } },
+  ironing_type: { field: 'ironing', names: { 'no ironing': 'off', topmost: 'topmost', top: 'top' } },
+};
+const inPart = (n: SceneNode, k: OwnKey): string | null => { const p = IN_PART[k]!, v = n[p.field] === 'ears' ? 'none' : n[p.field]; return v ? Object.keys(p.names).find((s) => p.names[s] === v) ?? null : null; };
+/** The parts that these settings are for: not handles and locks, which keep their own. */
+export const settableNodes = (p: Project, fixed = fixedIds(p)): SceneNode[] => printedNodes(p).filter((n) => !fixed.has(n.id));
+/** The design without them: what the profile alone would print. Parts of an opened file keep theirs, as they came with it. */
+export const withoutExtras = (p: Project): Project => ({ ...p, nodes: Object.fromEntries(Object.entries(p.nodes).map(([id, n]) => { if (!n.brim && !n.seam && !n.ironing) return [id, n]; const { brim: _b, seam: _s, ironing: _i, ...rest } = n; return [id, rest as SceneNode]; })) });
+/** The changes of a design, those in its parts too: of all parts where they agree, else of each. */
+export function changesOf(p: Project, own: OwnChanges): OwnChanges {
+  const nodes = settableNodes(p), all: Partial<Record<OwnKey, string>> = { ...own.all }, parts: Record<string, OwnValues> = { ...own.parts };
+  for (const k of Object.keys(IN_PART) as OwnKey[]) {
+    const values = nodes.map((n) => inPart(n, k));
+    if (values[0] && values.every((v) => v === values[0])) all[k] = values[0];
+    else values.forEach((v, i) => { if (v) parts[nodes[i]!.id] = { ...parts[nodes[i]!.id], [k]: v }; });
+  }
+  return { all, parts };
+}
+/** One change of a design, for all its parts or for one; null takes it back. One step to undo where it is kept in the parts. */
+export function changeDesign(part: string | null, key: OwnKey, value: string | null, inFile: boolean): void {
+  const p = docStore.project, kept = inFile ? undefined : IN_PART[key], name = value === null ? null : kept?.names[value];
+  if (kept) docStore.oneStep(() => {
+    for (const n of settableNodes(p)) if (part === null || n.id === part) commands.setPrintExtras(docStore, n.id, { [kept.field]: name ?? null });
+  });
+  // What a part has no name for, such as the usual brim where the profile has none.
+  changeOwn(designSubject(p), part, key, kept && name !== undefined ? null : value);
+}
+/** All changes at once: those of a profile of one's own, or none. */
+export function setDesignChanges(next: OwnChanges, inFile: boolean): void {
+  const p = docStore.project, all: Partial<Record<OwnKey, string>> = { ...next.all }, parts: Record<string, OwnValues> = { ...next.parts };
+  if (!inFile) docStore.oneStep(() => {
+    for (const n of settableNodes(p)) commands.setPrintExtras(docStore, n.id, Object.fromEntries((Object.keys(IN_PART) as OwnKey[]).map((k) => { const { field, names: to } = IN_PART[k]!, v = next.parts[n.id]?.[k] ?? next.all[k]; return [field, (v !== undefined && to[v]) || null]; })) as Extras);
+  });
+  if (!inFile) for (const k of Object.keys(IN_PART) as OwnKey[]) {
+    const { names: to } = IN_PART[k]!;
+    if (all[k] !== undefined && to[all[k]]) delete all[k];
+    for (const [id, v] of Object.entries(parts)) if (v[k] !== undefined && to[v[k]]) { const { [k]: _, ...rest } = v; parts[id] = rest; }
+  }
+  setOwn(designSubject(p), { ...NO_CHANGES, all, parts: Object.fromEntries(Object.entries(parts).filter(([, v]) => Object.keys(v).length)) });
+}
 
 // ---------------------------------------------------------------- colours
 
