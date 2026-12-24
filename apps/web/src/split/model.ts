@@ -1076,7 +1076,58 @@ export function clearChoice(): void {
 /** How wide each thing chosen would be at each of its steps, mm. */
 export const choiceWidths = (): Promise<number[][]> => { const { choice } = get(); return ask(async (a) => (choice ? Promise.all(choice.picks.map((p) => a.widths(choice.part, p.triangle))) : [])); };
 /** Escape: one step back from what is being set up. */
+/** While a splitting tool is open (CX-56, `cutTool.ts`), Escape, undo, redo and Enter are its own; true: taken. */
+export const overModel: { cancel?: () => boolean; undo?: () => boolean; redo?: () => boolean; enter?: () => boolean } = {};
+/** Nothing is being set up any more but `more`. */
+export function clearWork(more: Partial<ModelState> = {}): void {
+  asked++;
+  drag = null;
+  clearTimeout(looking);
+  set({ ...IDLE, pegPick: null, ...more });
+}
+/** Dots put down by code: a closed loop on a part, to be moved like ones by hand. */
+export function putDots(part: string, points: Vec3[]): void {
+  clearWork({ selected: part, dots: { part, points: points.map((p) => [...p] as Vec3), closed: true, groove: false, seam: null } });
+  redrawSeam();
+}
+/** The loop is open again, as one edit. */
+export const openDots = (): void => void editDots(() => { const d = get().dots; if (d?.closed) changeDots({ ...loopOf(d), closed: false }, null); });
+/** One step back or forth among the steps of the model, whatever tool is open. */
+export const stepModel = (from: 'past' | 'future'): void => step(from);
+/**
+ * Makes a cut and holds its parts, in one step to undo. `hold`: what is chosen for the joint of a piece and the body it came off; null: nothing.
+ * Gives the names of both, or the exact places when the cut goes through others than those chosen from; null when it was not made.
+ */
+export async function cutWith(cut: CutStep, of: number, hold: ((piece: string, body: string) => HandChoice) | null): Promise<{ piece: string; body: string } | { places: PlaceData[] } | null> {
+  const s = get(), me = session, was = new Set(s.now.parts.map((p) => p.key)), old = s.now.parts.find((p) => p.key === cut.part);
+  if (!old || s.busy || !s.health?.ready) return null;
+  cutting = me;
+  set({ busy: 'Cutting…', problem: null });
+  try {
+    const places = await make(cut, of);
+    if (me !== session) return null;
+    if (places) { set({ busy: null }); return { places }; }
+    const made = get().now.parts.filter((p) => !was.has(p.key)), size = (p: ModelPart): number => p.volumeMm3, largest = made.reduce((a, b) => (size(b) > size(a) ? b : a));
+    // A piece cut off along a line has moved away; a straight cut moves both sides, and the largest is the body.
+    const body = 'plane' in cut ? largest : made.find((p) => p.way === old.way) ?? largest, rest = made.filter((p) => p !== body), piece = rest.reduce((a, b) => (size(b) > size(a) ? b : a), rest[0]!);
+    done(cut.part);
+    if (hold && piece) {
+      if (!get().pegs.on) setPegs({ on: true });
+      holdJoints(Object.fromEntries(rest.map((p) => [jointKey(p.key, body.key), hold(p.key, body.key)])));
+      keep();
+    }
+    set({ selected: (piece ?? body).key });
+    return { piece: (piece ?? body).key, body: body.key };
+  } catch (e) {
+    if (me === session) fail(e);
+    return null;
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
+
 export function cancelModel(): void {
+  if (overModel.cancel?.()) return;
   if (get().plan && !get().plan!.edit) dropPlan();
   else if (get().plan?.edit) cancelPlanEdit();
   else if (get().choice) clearChoice();
@@ -1624,6 +1675,13 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
     said = `Cut along the loop. The piece stands on a flat face of ${Math.round(r.floorMm2)} mm² that goes ${r.depthMm.toFixed(1)} mm into the part.`;
+  } else if ('outline' in step) {
+    const r = await ask((a) => a.outlineCut(step.part, step.outline, fix)), n = r.way;
+    if (me !== session) return null;
+    seams = r.seams;
+    stored = step;
+    // The piece moves out the way it comes off, the rest stays.
+    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
   } else if ('loop' in step) {
     const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix)), n = r.plane.normal;
     if (me !== session) return null;
@@ -1809,8 +1867,12 @@ function dropFuture(): void {
 }
 /** What was chosen before a cut holds the joints it made: between `piece`, which came off, and the rest. It goes with the step, so Undo takes both back. */
 function holdWith(piece: string, was: ReadonlySet<string>, choice: HandChoice): void {
+  holdJoints(Object.fromEntries(get().now.parts.map((p) => p.key).filter((k) => k !== piece && !was.has(k)).map((k) => [jointKey(piece, k), choice])));
+}
+/** The same for joints by their keys. */
+function holdJoints(joints: Record<string, HandChoice>): void {
   set((n) => {
-    const others = n.now.parts.map((p) => p.key).filter((k) => k !== piece && !was.has(k)), { pegs } = withJoints(n.pegs, Object.fromEntries(others.map((k) => [jointKey(piece, k), choice])), { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
+    const { pegs } = withJoints(n.pegs, joints, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
     return { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p.of ?? p, pegs: { there: p.pegs?.there ?? n.pegs, here: pegs } } : p)) };
   });
 }
@@ -2166,10 +2228,10 @@ function step(from: 'past' | 'future', anyway = false): void {
   keep();
 }
 /** While drawing dots, the steps are those of the dots. */
-export const undoModel = (): void => (get().dots ? undoDots() : step('past'));
+export const undoModel = (): void => void (overModel.undo?.() || (get().dots ? undoDots() : step('past')));
 /** Takes back the last step, also while busy with the work that made it. */
 const takeBack = (): void => step('past', true);
-export const redoModel = (): void => (get().dots ? redoDots() : step('future'));
+export const redoModel = (): void => void (overModel.redo?.() || (get().dots ? redoDots() : step('future')));
 
 export function renamePart(key: string, name: string): void {
   const clean = name.trim().slice(0, 80), names = { ...get().names };
@@ -2191,7 +2253,7 @@ const recipeNow = (): Recipe => {
   return { version: recipeVersion(s.pegs), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, cuts: [...cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
-export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'pointIn' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
+export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'pointIn' | 'around' | 'held' | 'seeing' | 'dotsShown'> | null } = { picture: null, view: null };
 // For measuring memory in the browser (CX-35h, `e2e/split-memory.spec.ts`), on the dev server only: what the model worker's library
 // holds, in bytes (0 with no model open), and what the 3D view holds.
 if (import.meta.env.DEV && typeof window !== 'undefined') {

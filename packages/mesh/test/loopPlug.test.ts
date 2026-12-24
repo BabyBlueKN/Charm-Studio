@@ -125,6 +125,14 @@ describe('a part cut off along a loop, with a plug that has the outline of the c
     sound(rod, cut);
   });
 
+  it('takes a loop that turns back on itself where the skin is steep, as at an armpit', () => {
+    // Up the side of a ball and back by a hair: seen along the way, the two stretches lie almost on each other.
+    const ball = meshOf(engine.Manifold.sphere(20, 96)), tree = new TriTree(ball.positions, ball.indices), on = (a: number, z: number): Vec3 => hitOn(tree, [0, 0, z], [Math.cos(a), Math.sin(a), 0])!;
+    const up = (a: number): number => 6 + 4 * Math.cos(2 * a), loop = Array.from({ length: 80 }, (_, i): Vec3[] => { const a = (2 * Math.PI * i) / 80; return i === 13 ? [on(a, up(a)), on(a - 0.016, up(a) + 0.32), on(a - 0.02, up(a) + 0.4)] : [on(a, up(a))]; }).flat();
+    const plan = planOf(ball, loop, { toward: [0, 0, 1] });
+    expect(plan.flat).toBe(false);
+    for (const plug of [null, PLUG]) sound(ball, cutOf(plan, plug));
+  });
   it('gives a long thin cut a long thin plug', () => {
     const model = meshOf(engine.Manifold.cube([44, 9, 40], true).refineToLength(3)), cut = cutOf(planOf(model, around(model, [0, 0, 5.3], undefined, 180)), PLUG);
     sound(model, cut);

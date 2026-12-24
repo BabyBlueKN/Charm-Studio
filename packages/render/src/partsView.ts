@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
+import { LightUp, LIT, skinLine, type LitPoint, type LitShape } from './lightUp';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
 export interface PartShape {
@@ -48,6 +49,10 @@ export interface PartsViewEvents {
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
   onSpot(id: string, from: Vec3, way: Vec3): void;
+  /** A click on one of the points of `setLit`, while choosing. */
+  onLit?(index: number): void;
+  /** While hovering is on (`setHovering`): the pointer rests on a part, as a ray like `onSpot`; `id` is empty off all parts, and when the pointer left. */
+  onHover?(id: string, from: Vec3, way: Vec3): void;
   /** While looping: a loop drawn around a place of a part, as the eye and the ways from it through the loop, in the part's own place. */
   onLoop?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While stroking: a line drawn across a part, as the eye and the ways from it through the line's points, in the part's own place. */
@@ -67,7 +72,7 @@ export interface PartsViewEvents {
   onSeamInsert?(gap: number, id: string, from: Vec3, way: Vec3): void;
 }
 /** A seam drawn dot by dot, as `setSeam` shows it: in the part's own place, x, y, z one after the other. `chosen`: the dot lit up. */
-export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boolean; chosen?: number | null; /** The dots the line was worked out for, when those are no longer `dots`: gaps are told by them. */ through?: Float32Array }
+export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boolean; chosen?: number | null; /** The dots the line was worked out for, when those are no longer `dots`: gaps are told by them. */ through?: Float32Array; /** A click on the first dot closes the loop: it is larger, and grows when the pointer is near. */ closes?: boolean }
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
 /** Parts as they lie on the plates: turned by the rows of `turn`, then moved to `at`. Plates by their middle. */
@@ -88,6 +93,21 @@ export const FLAT_BELOW = 20000;
 const PICKS = 25;
 
 interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> }
+
+/** The pointer has to stay about this long before what is under it is looked up, ms. */
+const HOVER_MS = 40;
+/** The first dot of a loop that can be closed, and with the pointer on it, px. */
+const FIRST_PX = { rest: 17, near: 26 };
+let dotDrawn: THREE.Texture | null = null;
+/** A white dot with a rim in the colour of the line, so that it shows on a white model too. */
+function dotPicture(): THREE.Texture {
+  if (dotDrawn) return dotDrawn;
+  const c = document.createElement('canvas'), g = (c.width = c.height = 64, c.getContext('2d'))!;
+  for (const [colour, r] of [['#a3123c', 31], ['#ffffff', 21]] as const) { g.fillStyle = colour; g.beginPath(); g.arc(32, 32, r, 0, 2 * Math.PI); g.fill(); }
+  dotDrawn = new THREE.CanvasTexture(c);
+  dotDrawn.colorSpace = THREE.SRGBColorSpace;
+  return dotDrawn;
+}
 
 /** How far from the eye something on a skin this far away may be to count as before it, mm: the seam is drawn half a percent nearer than it is. */
 const reaches = (skin: number): number => 1.005 * skin + 0.5;
@@ -137,6 +157,13 @@ export class PartsView {
   private pressed: { index: number; at: Px } | null = null;
   /** The pointer, not pressed, to be looked at with the next picture. */
   private hover: { at: Px; wait: number } | null = null;
+  /** The first dot of a loop that a click on it closes. */
+  private firstDot: THREE.PointsMaterial | null = null;
+  private readonly lit = new LightUp();
+  private litOf: string | null = null;
+  private litPoints: readonly LitPoint[] = [];
+  private hovering = false;
+  private resting: { at: Px; wait: ReturnType<typeof setTimeout> } | null = null;
   /** Kept for all the pictures of one pixel: a colour for each number, and one that shows how far away things are. */
   private readonly numbers: THREE.ShaderMaterial[] = [];
   private readonly depth = new THREE.ShaderMaterial({
@@ -173,7 +200,7 @@ export class PartsView {
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay, this.lit.group);
     this.plates.visible = false;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
@@ -186,6 +213,7 @@ export class PartsView {
     canvas.addEventListener('pointermove', this.onMove);
     canvas.addEventListener('pointerup', this.onUp);
     canvas.addEventListener('pointercancel', this.onCancel);
+    canvas.addEventListener('pointerleave', this.onLeave);
     canvas.addEventListener('keydown', this.onKey);
     canvas.addEventListener('webglcontextrestored', () => this.draw());
     this.resize = new ResizeObserver(() => this.fitCanvas());
@@ -446,6 +474,52 @@ export class PartsView {
     if (on) this.renderer.domElement.focus({ preventScroll: true });
   }
 
+  /** While on, `onHover` tells what the pointer rests on. */
+  setHovering(on: boolean): void {
+    this.hovering = on;
+    if (!on) this.stopRest();
+  }
+  private stopRest(): void {
+    clearTimeout(this.resting?.wait);
+    this.resting = null;
+  }
+  private readonly onLeave = (): void => {
+    this.stopRest();
+    if (this.hovering) this.events.onHover?.('', [0, 0, 0], [0, 0, 1]);
+  };
+  /** Asked for once the pointer has moved, a few times a second at most: each is a picture of the parts to read. */
+  private rest(at: Px): void {
+    if (this.resting) return void (this.resting.at = at);
+    const mine = (this.resting = { at, wait: setTimeout(() => {
+      this.resting = null;
+      if (this.gone || !this.hovering || this.down || this.dragging || this.grabbed) return;
+      const hit = this.pick(mine.at[0], mine.at[1]);
+      if (!hit || !('part' in hit)) return void this.events.onHover?.('', [0, 0, 0], [0, 0, 1]);
+      const { from, way } = this.rayTo(hit.part, mine.at);
+      this.events.onHover?.(hit.part, from, way);
+    }, HOVER_MS) });
+  }
+  /** What a click would take, lit up on a part, and the points put there; null: nothing. */
+  setLit(id: string | null, shape: LitShape | null, points: readonly LitPoint[]): void {
+    this.litOf = id;
+    this.lit.show(id ? shape : null);
+    if (!id) this.lit.show(null, true);
+    this.litPoints = id ? points : [];
+    this.lit.put(this.litPoints);
+    this.restyle();
+  }
+  /** What was taken, on the same part: strongly coloured, with the line of its cut. */
+  setTaken(shape: LitShape | null): void {
+    this.lit.show(shape, true);
+    this.restyle();
+  }
+  /** The point of `setLit` a click means: the nearest one within reach that the parts do not hide; -1 for none. */
+  private litAt([x, y]: Px): number {
+    if (!this.lit.group.visible) return -1;
+    const shown = this.onScreen(Float32Array.from(this.litPoints.flatMap((p) => p.at)), this.lit.group);
+    return dotsNear(shown.map((p) => p && [p[0], p[1]]), [x, y], DOT_REACH.mouse).find((i) => shown[i]![2] <= reaches(this.depthAt(shown[i]![0], shown[i]![1]))) ?? -1;
+  }
+
   /** While on, a click puts a dot on the part (`onSpot`), as for choosing. */
   setDotting(on: boolean): void {
     if (on === this.dotting) return;
@@ -464,15 +538,23 @@ export class PartsView {
       // A hair's breadth before the skin, so that it is not hidden in it.
       const before = (shader: { vertexShader: string }): void => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = projectionMatrix * vec4(0.995 * mvPosition.xyz, 1.0);'); };
       // Transparent, though they are not: so they are drawn after a model faded by See inside, which would else be painted over them.
-      const line = new THREE.BufferGeometry(), dots = new THREE.BufferGeometry();
-      line.setAttribute('position', new THREE.BufferAttribute(seam.line, 3));
+      const dots = new THREE.BufferGeometry(), n = seam.line.length / 3, pairs = Array.from({ length: Math.max(0, seam.closed ? n : n - 1) }, (_, i) => [...seam.line.subarray(3 * i, 3 * i + 3), ...seam.line.subarray(3 * ((i + 1) % n), 3 * ((i + 1) % n) + 3)]).flat();
       dots.setAttribute('position', new THREE.BufferAttribute(seam.dots, 3));
-      const stroke = new THREE.LineBasicMaterial({ color: '#ff3b6b', transparent: true, depthWrite: false }), spot = new THREE.PointsMaterial({ color: '#ffffff', size: 9, sizeAttenuation: false, transparent: true, depthWrite: false });
-      stroke.onBeforeCompile = spot.onBeforeCompile = before;
-      const drawn = seam.closed ? new THREE.LineLoop(line, stroke) : new THREE.Line(line, stroke), marks = new THREE.Points(dots, spot);
-      drawn.renderOrder = 6;
+      const spot = new THREE.PointsMaterial({ map: dotPicture(), size: 11, sizeAttenuation: false, transparent: true, depthWrite: false });
+      spot.onBeforeCompile = before;
+      const marks = new THREE.Points(dots, spot);
       marks.renderOrder = 7;
-      this.seam.add(drawn, marks);
+      this.seam.add(marks);
+      if (pairs.length) { const drawn = skinLine(pairs, LIT.cut, 3); drawn.renderOrder = 6; this.seam.add(drawn); }
+      if (seam.closes && !seam.closed && seam.dots.length >= 9) {
+        const one = new THREE.BufferGeometry(), big = new THREE.PointsMaterial({ map: dotPicture(), size: FIRST_PX.rest, sizeAttenuation: false, transparent: true, depthWrite: false });
+        one.setAttribute('position', new THREE.BufferAttribute(seam.dots.slice(0, 3), 3));
+        big.onBeforeCompile = before;
+        const first = new THREE.Points(one, big);
+        first.renderOrder = 8;
+        this.seam.add(first);
+        this.firstDot = big;
+      }
       const c = seam.chosen ?? -1;
       if (c >= 0 && c < seam.dots.length / 3) {
         const one = new THREE.BufferGeometry(), lit = new THREE.PointsMaterial({ color: '#2f6bff', size: 15, sizeAttenuation: false, transparent: true, depthWrite: false });
@@ -492,7 +574,7 @@ export class PartsView {
       c.material.dispose();
       c.removeFromParent();
     }
-    this.seamNow = this.seamPlaces = null;
+    this.seamNow = this.seamPlaces = this.firstDot = null;
   }
 
   /** Where the dots and the line of the seam are on the screen now, pixels from the top left of the view (null when not in it), for tests. */
@@ -599,7 +681,7 @@ export class PartsView {
     const { laid, apart } = this, eye = this.camera.position.clone(), target = this.controls.target.clone(), { near, far } = this.camera;
     this.setLaid(null);
     this.setApart(sight.apart);
-    const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, ...(marks ? [] : [this.places, this.choice, this.seam])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, ...(marks ? [] : [this.places, this.choice, this.seam, this.lit.group])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     for (const o of helpers) o.visible = false;
     // Pictures show the model as it is, not faded.
     const level = this.see.level;
@@ -647,6 +729,8 @@ export class PartsView {
     this.endDrag();
     this.stopHover();
     this.dropSeam();
+    this.stopRest();
+    this.lit.dispose();
     this.depth.dispose();
     for (const m of this.numbers) m.dispose();
     this.see.dispose();
@@ -750,6 +834,9 @@ export class PartsView {
     const seamOn = this.seamOf ? this.shown.get(this.seamOf) : undefined;
     this.seam.visible = !!seamOn?.item.visible;
     if (seamOn) this.seam.position.copy(seamOn.group.position);
+    const litOn = this.litOf ? this.shown.get(this.litOf) : undefined;
+    this.lit.group.visible = !!litOn?.item.visible;
+    if (litOn) this.lit.group.position.copy(litOn.group.position);
     const c = this.cutting, s = c && this.shown.get(c.id);
     this.sheet.visible = !!s && s.item.visible;
     if (c && s) {
@@ -827,7 +914,7 @@ export class PartsView {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
     for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const m = (this.numbers[i] ??= new THREE.ShaderMaterial({
         uniforms: { number: { value: new THREE.Vector2(((i + 1) & 255) / 255, (((i + 1) >> 8) & 255) / 255) } },
@@ -882,9 +969,9 @@ export class PartsView {
     return new THREE.Vector3((2 * x) / this.host.clientWidth - 1, 1 - (2 * y) / this.host.clientHeight, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
   }
   /** Points of the seam (in the part's own place) on the screen: pixels from the top left, and how far from the eye, mm; null when not in view. */
-  private onScreen(points: ArrayLike<number>): ([number, number, number] | null)[] {
+  private onScreen(points: ArrayLike<number>, on: THREE.Object3D = this.seam): ([number, number, number] | null)[] {
     this.camera.updateMatrixWorld();
-    const { clientWidth: w, clientHeight: h } = this.host, off = this.seam.position, out: ([number, number, number] | null)[] = [], v = new THREE.Vector3();
+    const { clientWidth: w, clientHeight: h } = this.host, off = on.position, out: ([number, number, number] | null)[] = [], v = new THREE.Vector3();
     for (let i = 0; i + 2 < points.length; i += 3) {
       v.set(points[i]! + off.x, points[i + 1]! + off.y, points[i + 2]! + off.z);
       const far = v.distanceTo(this.camera.position);
@@ -901,7 +988,8 @@ export class PartsView {
     const s = this.seamNow;
     if (!s || !this.seam.visible) return -1;
     const shown = this.onScreen(s.dots), reach = touch ? DOT_REACH.touch : DOT_REACH.mouse;
-    if (this.see.level < 1) return dotMeant(shown, at, reach);
+    // Only when the viewer asked to see inside: faded for a cut that is checked, a dot of the far side is not taken by mistake (CX-56).
+    if (this.see.isOn && this.see.level < 1) return dotMeant(shown, at, reach);
     return dotsNear(shown.map((p) => p && [p[0], p[1]]), at, reach).find((i) => shown[i]![2] <= reaches(this.depthAt(shown[i]![0], shown[i]![1]))) ?? -1;
   }
   /**
@@ -928,7 +1016,7 @@ export class PartsView {
   /** How far from the eye the skin of a part is at a point of the view, mm; Infinity where there is none. Read from a picture of one pixel, as `pick`. */
   private depthAt(x: number, y: number): number {
     const counted = [...this.shown.values()].filter((s) => s.group.visible && !s.item.loose), meshes = counted.flatMap((s) => [s.skin, s.cut] as THREE.Mesh[]), own = meshes.map((m) => m.material);
-    const background = this.scene.background, hidden = [this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const background = this.scene.background, hidden = [this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     this.depth.uniforms['most']!.value = this.camera.far;
     for (const m of meshes) m.material = this.depth;
     for (const o of hidden) o.visible = false;
@@ -1002,7 +1090,10 @@ export class PartsView {
     const h = (this.hover = { at, wait: requestAnimationFrame(() => {
       this.hover = null;
       if (this.gone || !this.dotting || this.dragging || this.down) return;
-      this.renderer.domElement.style.cursor = this.dotAt(h.at, false) >= 0 ? 'grab' : this.gapAt(h.at, false) !== null ? 'copy' : 'crosshair';
+      const dot = this.dotAt(h.at, false), near = dot === 0 && !!this.firstDot;
+      this.renderer.domElement.style.cursor = near ? 'pointer' : dot >= 0 ? 'grab' : this.gapAt(h.at, false) !== null ? 'copy' : this.dotBehind(h.at, false) >= 0 ? 'pointer' : 'crosshair';
+      const size = near ? FIRST_PX.near : FIRST_PX.rest;
+      if (this.firstDot && this.firstDot.size !== size) { this.firstDot.size = size; this.draw(); }
     }) });
   }
   private readonly onKey = (e: KeyboardEvent): void => {
@@ -1081,6 +1172,7 @@ export class PartsView {
       if (Math.hypot(at[0] - this.pressed.at[0], at[1] - this.pressed.at[1]) > 4) this.pressed = null;
     }
     if (this.dotting && !this.down && !e.buttons && this.seamNow && e.pointerType !== 'touch') this.hoverAt(this.place(e));
+    if (this.hovering && !e.buttons && e.pointerType !== 'touch') this.rest(this.place(e));
     if (this.loop) {
       const at = this.place(e), last = this.loop.points[this.loop.points.length - 1]!;
       if (Math.hypot(at[0] - last[0], at[1] - last[1]) < 3) return;
@@ -1138,7 +1230,11 @@ export class PartsView {
         const { from, way } = this.rayTo(hit.part, to);
         return void this.events.onSeamInsert?.(gap, hit.part, from, way);
       }
+      const behind = this.dotBehind(to, touch);
+      if (behind >= 0) return this.turnToDot(behind);
     }
+    const lit = this.choosing ? this.litAt(to) : -1;
+    if (lit >= 0) return void this.events.onLit?.(lit);
     if (this.choosing || this.dotting) return void this.spot(to[0], to[1]);
     const hit = this.pick(to[0], to[1], true);
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
@@ -1214,6 +1310,32 @@ export class PartsView {
     if (side.length() < 0.3) side.set(0, 0, 1).addScaledVector(w, -w.z);
     if (side.length() < 0.3) side.set(0, -1, 0);
     this.turnTo(side.normalize().multiplyScalar(0.7).addScaledVector(w, 0.7));
+  }
+  /** Turns so that a cut is seen as a face, not from its edge: a little from the side the piece comes off to (`way`), never from under the plate. Gives where it was looked from before, and now. */
+  seeCut(way: Vec3, { middle, radiusMm }: { middle: Vec3; radiusMm: number }): { was: Vec3; now: Vec3 } {
+    const w = new THREE.Vector3(...way).normalize(), from = this.camera.position.clone().sub(this.controls.target), far = from.length(), was = from.toArray() as Vec3, now = from.normalize();
+    w.z = Math.abs(w.z);
+    const along = now.dot(w);
+    if (along <= 0.4) {
+      const side = now.clone().addScaledVector(w, -along);
+      if (side.length() < 0.3) side.set(0, -1, 0).addScaledVector(w, w.y);
+      now.copy(side.normalize().multiplyScalar(0.8).addScaledVector(w, 0.6));
+    }
+    // Closer, with enough round it to know where it is.
+    const near = (radiusMm * 4) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
+    this.turnTo(now.setLength(Math.min(far, Math.max(near, far / 4))), new THREE.Vector3(...middle));
+    return { was, now: now.toArray() as Vec3 };
+  }
+  /** Turns until a dot of the far side is in front: dragged from here it would jump to the skin before it. */
+  private turnToDot(index: number): void {
+    const dots = this.seamNow!.dots, n = dots.length / 3, at = (i: number): THREE.Vector3 => new THREE.Vector3(dots[3 * i], dots[3 * i + 1], dots[3 * i + 2]), middle = new THREE.Vector3();
+    for (let i = 0; i < n; i++) middle.addScaledVector(at(i), 1 / n);
+    const now = this.camera.position.clone().sub(this.controls.target).normalize(), out = at(index).sub(middle);
+    if (out.length() > 1e-6) this.turnTo(now.multiplyScalar(0.3).add(out.normalize()));
+  }
+  /** While a cut is checked: the dot under the pointer that lies on the far side. */
+  private dotBehind(at: Px, touch: boolean): number {
+    return this.seamNow && this.see.focusNow && !(this.see.isOn && this.see.level < 1) ? dotMeant(this.onScreen(this.seamNow.dots), at, touch ? DOT_REACH.touch : DOT_REACH.mouse) : -1;
   }
   /** Goes to a marked place: looks at it from `way`, near enough to see it well, and far enough to see where on the model it is. */
   showPlace(id: number, way: Vec3): void {

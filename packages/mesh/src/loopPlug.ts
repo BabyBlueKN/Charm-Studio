@@ -503,6 +503,8 @@ function skinOf(mesh: TriMesh): Skin {
   }
   return s;
 }
+/** Builds that ahead of the first loop, while nobody waits for it. */
+export const readyForLoops = (mesh: TriMesh): void => void skinOf(mesh);
 
 /** The plane across what a loop goes round (as `planeOf` of a seam), and how much it goes round. */
 function planeAcross(points: readonly Vec3[]): { normal: Vec3; point: Vec3; unevenMm: number; widthMm: number; roundMm2: number } {
@@ -1191,7 +1193,8 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
         return [q[0] + (by * x) / l, q[1] + (by * y) / l];
       });
       const sound = (rim: P2[]): boolean => !crossing(rim) && rim.every((q, i) => { const j = (i + 1) % nP, turn = (a: P2, b: P2, e: P2): number => (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]); return turn(P[i]!, rim[i]!, P[j]!) > 0 && turn(rim[i]!, rim[j]!, P[j]!) > 0; });
-      const rim = [OUT_MM, OUT_MM / 3, OUT_MM / 10].map(edgeOf).find(sound);
+      // Where the seam runs steeply along the way and turns back, as at an armpit, only a very small one lies outside all round.
+      const rim = [OUT_MM, OUT_MM / 3, OUT_MM / 10, OUT_MM / 30, OUT_MM / 100].map(edgeOf).find(sound);
       if (!rim) throw stop('cut-failed', 'The cut along this loop could not be built. Draw the loop a little differently.');
       const dip = w.plane ? 0 : OUT_MM;
       rim.forEach(([a, b], i) => pos.push(...at(a, b, w.plane ? w.plane[0] * a + w.plane[1] * b : c[i]! - dip)));

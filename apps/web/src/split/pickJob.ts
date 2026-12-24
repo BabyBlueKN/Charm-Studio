@@ -1,0 +1,72 @@
+/** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
+import { splitterDefaults } from '@charm-studio/defaults';
+import { choiceShape, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+
+/** What lights up, in the part's own place. */
+export interface PickShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
+/** A thing with a name, to choose without pointing at it, and a triangle in it. */
+export interface PickName { name: string; triangle: number }
+export interface PickTouch { triangle: number; at: Vec3 }
+/** What was chosen, without its triangles. `loops`: how many closed edges it has; a cut goes along the longest. */
+export interface PickArea { kind: PickedArea['kind']; side: PickedArea['side']; name: string | null; areaMm2: number; loops: number; way: Vec3 }
+export interface PickShown {
+  shape: PickShape | null;
+  reason: PickReason | null;
+  /** Points that gave nothing, by their place among those that add. */
+  missed: { point: number; reason: PickReason }[];
+  areas: PickArea[];
+  /** The longest edge of the largest area: the line to cut along. */
+  loop: Vec3[] | null;
+}
+
+const D = splitterDefaults;
+export const pickSizes = (): PickSizes => ({ ...D.pick, mostColours: D.filaments.most, limbs: D.limbs, limbEdge: { ...D.limbEdge, outlineMm: D.partPlan.outlineMm }, loop: D.edgeCut });
+
+export class PickJob {
+  readonly model: PickModel;
+  private readonly near: Int32Array;
+  private readonly on: Uint8Array;
+  constructor(private readonly mesh: TriMesh, colours: Uint8Array | null) {
+    this.model = pickModel(mesh, pickSizes(), { colours });
+    this.near = this.model.inner?.tree.neighbours ?? neighboursOf(mesh.indices, mesh.positions.length / 3);
+    this.on = new Uint8Array(mesh.indices.length / 3);
+  }
+  /** What was found that has a name, the arms and legs first; of two with the same name both, told apart by a number. */
+  names(): PickName[] {
+    const list: PickName[] = [];
+    this.model.things.forEach((g) => {
+      if (!g.name) return;
+      const same = list.filter((q) => q.name.replace(/ \d+$/, '') === g.name).length;
+      // One that a click on takes this very thing.
+      const own = g.triangles.find((t) => thingAt(this.model, t) === this.model.things.indexOf(g));
+      if (own !== undefined) list.push({ name: same ? `${g.name} ${same + 1}` : g.name, triangle: own });
+    });
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  /** The triangle under a click, and the place on it. */
+  touch(from: Vec3, way: Vec3): PickTouch | null {
+    const t = rayHit(this.mesh, from, way), { positions: p, indices: x } = this.mesh;
+    if (t < 0) return null;
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((i) => p[3 * x[3 * t + k]! + i]!)) as [Vec3, Vec3, Vec3], u = b.map((v, i) => v - a[i]!), v = c.map((q, i) => q - a[i]!);
+    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], dot = (q: readonly number[]): number => q[0]! * n[0]! + q[1]! * n[1]! + q[2]! * n[2]!;
+    const far = (dot(a) - dot(from)) / dot(way);
+    return { triangle: t, at: from.map((q, i) => q + far * way[i]!) as Vec3 };
+  }
+  /** What a click there would take. `had`: what is lit up already, so that it is not sent again. */
+  under(from: Vec3, way: Vec3, had: number): { thing: number; shape: PickShape | null } {
+    const hit = this.touch(from, way), thing = hit ? thingAt(this.model, hit.triangle) : -1;
+    if (thing < 0 || thing === had) return { thing, shape: null };
+    const { triangles } = this.model.things[thing]!;
+    for (const t of triangles) this.on[t] = 1;
+    const shape = choiceShape(this.mesh, this.near, this.on);
+    for (const t of triangles) this.on[t] = 0;
+    return { thing, shape };
+  }
+  pick(points: readonly { triangle: number; out: boolean }[]): PickShown {
+    const r = pickPart(this.model, { add: points.filter((p) => !p.out).map((p) => p.triangle), out: points.filter((p) => p.out).map((p) => p.triangle) });
+    return {
+      shape: r.areas.length ? choiceShape(this.mesh, this.near, r.on) : null, reason: r.reason, missed: r.missed,
+      areas: r.areas.map(({ kind, side, name, areaMm2, edges, way }) => ({ kind, side, name, areaMm2, loops: edges.length, way })), loop: r.areas[0]?.edges[0]?.points ?? null,
+    };
+  }
+}
