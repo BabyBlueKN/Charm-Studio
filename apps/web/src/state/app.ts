@@ -5,6 +5,7 @@ import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { keepDesign } from './designs';
+import { splitResults } from '../split/splitResults';
 import { emptyDesign } from './lastPrinter';
 
 /** What `openImport` hands the picture page. */
@@ -111,7 +112,7 @@ export const docStore = new DocumentStore(emptyDesign());
 /** Revision of the empty document this page starts with; startup loads never replace later edits. */
 export const initialRevision = docStore.revision;
 export const kernel = new KernelClient();
-export const storage = new ProjectStorage();
+export const storage = new ProjectStorage({ results: splitResults });
 export const viewportRef: { current: Viewport | null } = { current: null };
 
 export const useApp = create<AppState>(() => ({

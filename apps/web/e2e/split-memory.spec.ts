@@ -81,6 +81,8 @@ test('a painted figure of 400,000 triangles, split by colour and then at the joi
   await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: LONG });
   const parts = page.getByTestId('model-part'), all: Held[] = [await measure(page, 'opened', 0)];
   for (let round = 1; round <= ROUNDS; round++) {
+    // Nothing of the round before is taken from the browser's store (W-12): each round does all the work.
+    await page.evaluate(async () => { const at = '/src/split/splitResults.ts', { splitResults } = await import(/* @vite-ignore */ at) as typeof import('../src/split/splitResults'); await splitResults.clear(); });
     const t0 = Date.now();
     await side(page, 'cut', 'model-object');
     await page.getByTestId('auto-colour').click();
@@ -113,8 +115,8 @@ test('a painted figure of 400,000 triangles, split by colour and then at the joi
     all.push(await measure(page, 'undone', round));
   }
   expect(errors).toEqual([]);
-  // Each step weighs the same in every round as in the first: nothing is kept from one round to the next. The library never gives
-  // memory back, so it must be exactly the same; the rest within a little, for what the browser collects in its own time.
+  // Each step weighs the same in every round as in the first: nothing is kept from one round to the next. The library is
+  // let go after a step when it is large (`restEngine.ts`), so it must be exactly the same; the rest within a little, for what the browser collects in its own time.
   for (const step of ['colour', 'joints', 'undone']) {
     const [first, ...later] = all.filter((h) => h.step === step);
     for (const h of later) {
