@@ -191,6 +191,12 @@ function filamentsOf(objects: readonly ObjectInput[], joined: ReadonlySet<Object
   return [...out].sort((a, b) => a - b);
 }
 
+/** How long a layer in this filament needs to cool, s, and the slowest the nozzle goes for that, mm/s. Null: it is not slowed down, or its profile is not known. */
+export function coolingOf({ catalog, presets, vendorPresets, plan }: Pick<BambuExportInput, 'catalog' | 'presets' | 'vendorPresets' | 'plan'>, slot: FilamentSlot): { seconds: number; slowestMmS: number } | null {
+  const f = filamentInput(catalog, presets, vendorPresets ?? null, plan.machinePreset.name, slot, [])?.input, of = (k: string): number => Number.parseFloat(String([f?.overrides[k] ?? f?.preset[k] ?? 0].flat()[0]));
+  return of('slow_down_for_layer_cooling') && of('slow_down_layer_time') > 0 && of('slow_down_min_speed') > 0 ? { seconds: of('slow_down_layer_time'), slowestMmS: of('slow_down_min_speed') } : null;
+}
+
 export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const { project, catalog, presets, plan, geometry } = inp;
   const issues: ExportIssue[] = [];
