@@ -28,3 +28,5 @@
 ### 2026-12-24 - Six sides at the bottom right of the 3D Splitter
 
 - One new test in the browser, also in Verdana: every side by click and by key at the distance that shows all of the model, a number typed in a field stays a number, the cut stays as near while it is checked, axe, and nothing over anything else in the four steps of the side panel and in a tool, at 1440 x 900, 1024 x 768 and 768 x 1024 and at what 125 % leaves of the first two.
+- With the shorter side panel merged in: 373 unit tests of the 3D view, the 3D Splitter, its engine parts, shortcuts and lessons passed (3 skipped, they are run by hand). In the browser all 53 tests of the 3D Splitter passed, and those of cutting along a colour, joints, magnets, making a model ready, supports, checking parts, the Print tab, lessons, small windows and workspaces. Four tests failed at first because the new buttons and pictures lie over the view: they looked for a colour in the small pictures, or clicked where the tools now are. They look at the model only and click beside the tools now, and passed.
+- Not looked at: the six pictures on a figure of 400,000 triangles, and how long they take there.
