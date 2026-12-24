@@ -33,7 +33,7 @@ const ARMS = 2.5;
 /** A run of a line that turns less than this (rad) over at least this length (mm) is straight: it moves or turns as a whole. */
 const STRAIGHT = 0.1, RUN = 6;
 /** Rounds of making room; what is still missing afterwards (mm) and does not count. */
-const ROUNDS = 600, MISS = 0.03;
+const ROUNDS = 600, MISS = 0.03, NEAR = 0.008, HOPE = 0.15;
 /** How readily a long line moves compared with a small part. */
 const LONG = 0.3;
 /** How much a small part keeps of its way per round: it is drawn back to its place, so that it does not wander off along a line. */
@@ -184,16 +184,17 @@ export function penned(a: Region[], all: Drawing, fair: FairOptions, least: numb
   const d: Drawing = { strokes: all.strokes.filter((s) => s.p.some((q) => a.some((g) => within(g, q))) && !hair(s)), areas: all.areas.filter((x) => touching([x], a, 1e-6).length > 0) };
   if (!d.strokes.length) return null;
   const wide = least + contourDefaults.thickenCentreLineMarginMm;
-  let short = 0;
+  let short = 0, stuck = false;
   // With too little room small crosses grow less, or not at all, and then what is inside a ring gets a little smaller first. Then every thin line gives way by the
   // same, down to the least that prints.
   for (const [w, arms, tight] of [[wide, ARMS, false], [wide, 0.8 * ARMS, false], [wide, 0, false], [wide, 0, true], [least, 0, true]] as const) {
-    // Far too little room: the steps in between do not make up for that.
-    if (short > 0.3 && w === wide && (arms || !tight)) continue;
+    // Far too little room: smaller crosses do not make up for that, and beyond a point nothing does.
+    if (short > 1) return null;
+    if (w === wide && (short > HOPE && arms || (short > 0.3 || stuck) && !tight)) continue;
     const r = drawn(a, d, fair, w, gap, arms * w, tight);
-    if (!r) continue;
     short = r.miss;
-    if (short <= MISS) return { regions: r.regions, moved: r.moved };
+    stuck = !r.regions && short <= MISS;
+    if (r.regions && short <= MISS) return { regions: r.regions, moved: r.moved };
   }
   return null;
 }
@@ -238,7 +239,7 @@ function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i:
   });
 }
 
-function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: boolean): { regions: Region[]; moved: number[]; miss: number } | null {
+function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: boolean): { regions: Region[] | null; moved: number[]; miss: number } {
   const grain = fair.grainMm, small = 5 * (pen + gap);
   const outline = new EdgeIndex(union(a.map((g) => ({ outer: g.outer, holes: [] })), []).map((g) => g.outer), 0.5);
   // Which shape each line belongs to, and which small shapes move as one: those inside a ring go with it.
@@ -422,9 +423,9 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
       else if (!last) for (const side of [0, 1] as const) for (let k = 0; k < r.now.length; k++) r.want[side][k] = r.want[side][k]! * (loose ? 0.995 : 1) + best[side][k]!;
     });
     if (miss < 0.98 * least) { least = miss; since = round; }
-    if (last || miss < 0.004) break;
+    if (last || miss < NEAR) break;
     // What was asked for early on and is no longer needed fades away; towards the end nothing does.
-    if (round - since > 60 || round > 0.6 * ROUNDS) { if (!loose && round - since > 60) break; if (loose) { loose = false; since = round; least = miss; } }
+    if (round - since > 60 || round > 0.6 * ROUNDS) { if (!loose && round - since > 60) break; if (loose && least > HOPE) return { regions: null, moved: [], miss: least }; if (loose) { loose = false; since = round; least = miss; } }
     for (const [part, b] of push) { const t = parts.get(part)!.t, back = loose ? HOME : 1; t[0] = t[0] * back + b[0] + b[1]; t[1] = t[1] * back + b[2] + b[3]; }
   }
 
@@ -456,6 +457,6 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
   ink = ink.map((g) => ({ outer: g.outer, holes: g.holes.filter((h) => Math.abs(ringArea(h)) > crumb) }));
   // The same shapes with the same holes, but for one that is smaller than the least gap can show.
   const tiny = a.reduce((n, g) => n + g.holes.filter((h) => Math.abs(ringArea(h)) < 2 * gap * gap).length, 0), holes = countHoles(a) - countHoles(ink);
-  return ink.length === a.length && holes >= 0 && holes <= tiny ? { regions: ink, moved, miss } : null;
+  return ink.length === a.length && holes >= 0 && holes <= tiny ? { regions: ink, moved, miss } : { regions: null, moved, miss };
 }
 
