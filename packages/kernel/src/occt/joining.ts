@@ -19,8 +19,8 @@ const SAME_BODY = 1e-6;
 
 export type Joining = 'common' | 'cut' | 'fuse';
 
-/** The result is new; both shapes stay the caller's. */
-export function joined(a: Shape3D, b: Shape3D, how: Joining): Shape3D {
+/** The result is new; both shapes stay the caller's. `merge` off: the faces stay as they are, which is faster. */
+export function joined(a: Shape3D, b: Shape3D, how: Joining, merge = how !== 'common'): Shape3D {
   const oc = getOC(), Maker = { common: oc.BRepAlgoAPI_Common, cut: oc.BRepAlgoAPI_Cut, fuse: oc.BRepAlgoAPI_Fuse }[how];
   const made = new Maker(a.wrapped as never, b.wrapped as never);
   try {
@@ -28,7 +28,7 @@ export function joined(a: Shape3D, b: Shape3D, how: Joining): Shape3D {
     if (made.HasErrors()) throw new Error('These two shapes could not be joined or cut. Move one of them a little.');
     const plain = castAndDelete(made.Shape()) as Shape3D;
     // What two shapes share has no faces that were not there before: nothing to merge.
-    if (how === 'common') return plain;
+    if (!merge) return plain;
     let merged: Shape3D | null = null;
     try {
       made.SimplifyResult(true, true, ONE_PLANE);
