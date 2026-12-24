@@ -4,6 +4,7 @@
  */
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import type { LinesShown } from '@charm-studio/render';
+import type { Fault } from './lookFor';
 
 /** In the order they are listed. A line has the number of its place here. */
 export const LINE_GROUPS = ['outside', 'inside', 'air', 'skin', 'filling', 'support', 'tower', 'piece', 'brim', 'other'] as const;
@@ -23,12 +24,17 @@ export interface Thrown { flushed: number; tower: number; piece: number; support
 export interface Changing {
   /** The filaments of each layer, in the order they begin. */
   order: number[][];
+  /** The same for each part by itself: what it would be on a plate of its own. Layers without it are left out. */
+  parts: number[][][];
   /** Flushed at a change from one filament to another, on average. */
   flushes: { from: number; to: number; count: number; grams: number }[];
   /** For one change; and for all lines of the tower and the purge pieces. */
   changeSeconds: number;
   binSeconds: number;
 }
+/** What Bambu Studio warned of while slicing, as one of these words (tools/slicer.ts). `other`: something that is not known here. */
+export const SLICER_WORDS = ['floating', 'leans-out', 'empty-layer', 'unsupported', 'other'] as const;
+export type SlicerWord = (typeof SLICER_WORDS)[number];
 export interface ShownLayer { /** Top of the layer above the plate, mm. */ z: number; /** Its lines, up to but without `to`. */ from: number; to: number }
 export interface ShownPlate {
   layers: ShownLayer[];
@@ -52,6 +58,24 @@ export interface ShownPlate {
   inTurn: boolean;
   /** Names of kinds of line that are not known here. */
   unknown: string[];
+  /** What may go wrong: from the layers (`lookFor.ts`), and in the slicer's words. */
+  faults: Fault[];
+  words: SlicerWord[];
+}
+/** The filaments of each layer for each part by itself, in the order they begin. */
+function byPart(p: SlicedPlate): number[][][] {
+  const all: number[][][] = p.parts.map(() => []);
+  for (const l of p.layers) {
+    const here = new Map<number, number[]>();
+    for (let i = l.from; i < l.to; i++) {
+      if (GROUP_OF[LINE_KINDS[p.kind[i]!]!] === 'tower' || GROUP_OF[LINE_KINDS[p.kind[i]!]!] === 'piece') continue;
+      const list = here.get(p.part[i]!), f = p.filament[i]!;
+      if (!list) here.set(p.part[i]!, [f]);
+      else if (list.at(-1) !== f && !list.includes(f)) list.push(f);
+    }
+    for (const [k, list] of here) all[k]!.push(list);
+  }
+  return all.filter((q, k) => p.parts[k] !== 0 && q.length > 0);
 }
 
 export function showPlate(p: SlicedPlate, large = LARGE_PLATE): ShownPlate {
@@ -100,8 +124,8 @@ export function showPlate(p: SlicedPlate, large = LARGE_PLATE): ShownPlate {
     filaments: p.filaments.flatMap(({ type, colour, grams }, at) => (grams > 0 ? [{ at, type, colour, grams: scale * grams }] : [])),
     seconds: p.seconds, grams: p.slicerGrams || ours, slicerLayers: p.slicerLayers, changes: p.layers.reduce((s, l) => s + l.changes, 0),
     thrown: { flushed: scale * p.layers.reduce((s, l) => s + l.flushedGrams, 0), tower: of('tower'), piece: of('piece'), support: of('support'), brim: of('brim') },
-    changing: { order: p.layers.map((l) => l.order), flushes: p.flushes.map((f) => ({ ...f, grams: scale * f.grams })), changeSeconds: p.changeSeconds, binSeconds: p.kindSeconds.reduce((s, v, k) => (LINE_KINDS[k] === 'tower' || LINE_KINDS[k] === 'piece' ? s + v : s), 0) },
-    inTurn: p.layers.some((l, k) => k > 0 && l.z < p.layers[k - 1]!.z - 0.001), unknown: p.unknown,
+    changing: { order: p.layers.map((l) => l.order), parts: byPart(p), flushes: p.flushes.map((f) => ({ ...f, grams: scale * f.grams })), changeSeconds: p.changeSeconds, binSeconds: p.kindSeconds.reduce((s, v, k) => (LINE_KINDS[k] === 'tower' || LINE_KINDS[k] === 'piece' ? s + v : s), 0) },
+    inTurn: p.layers.some((l, k) => k > 0 && l.z < p.layers[k - 1]!.z - 0.001), unknown: p.unknown, faults: [], words: [],
   };
 }
 /** Everything in it that a worker can hand over instead of copying. */

@@ -3,10 +3,14 @@ import type { Vec3 } from '@charm-studio/core';
 import type { PrintSide } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import type { PartShape } from '@charm-studio/render';
+import type { LookPart } from '../printing/lookFor';
 
-export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3 }
+export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3; /** 1 for each triangle that is a hidden face of a cut, where that is known. */ hidden?: Uint8Array }
 export interface PrintPlate { key: string; /** Its number in the file, counted from 1; `side`: which file, where stamps and cutters are apart. */ plate: number; side?: PrintSide; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number }
 export interface PlatesShown { widthMm: number; depthMm: number; plates: PrintPlate[] }
+/** The parts of a plate for `lookFor`, from its front left corner. */
+export const lookParts = (parts: readonly PlatePart[], { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): LookPart[] =>
+  parts.map(({ id, name, shape, at, hidden }) => ({ id, name, positions: shape.positions, indices: shape.indices, by: [at[0] + widthMm / 2, at[1] + depthMm / 2, at[2]], ...(hidden && { hidden }) }));
 
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) || 0) as [number, number, number];
 

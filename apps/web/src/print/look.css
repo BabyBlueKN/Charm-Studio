@@ -1,0 +1,20 @@
+/* "Look at these" (W-65, slice 4): one line for each fault. */
+.look > h2 { display: flex; align-items: center; gap: var(--sp-2); }
+.look > ul { margin: 0; padding: 0; list-style: none; }
+.look-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.look-row > .lucide { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+.look-row.grade-3 > .lucide { color: var(--error); }
+.look-row.grade-2 > .lucide { color: var(--warn); }
+.look-row > p { flex: 1 1 0; min-width: min(9em, 60%); line-height: 1.35; overflow-wrap: anywhere; }
+.look-row > .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }
+.look-row.on > .link-btn { font-weight: 600; }
+.look-row > .look-fix { height: auto; min-height: 32px; margin: 0 0 var(--sp-2) calc(var(--icon-sm) + var(--sp-2)); white-space: normal; text-align: left; }
+.look-row > .print-fewer, .look-row > .print-hint { flex: 1 1 100%; margin-bottom: var(--sp-2); }
+.look > .link-btn { min-height: 32px; font-size: var(--fs-sm); }
+
+/* The "?" of the whole app comes with W-69 (visual.css). These are its rules, word for word: delete them once it is there. */
+.help { display: inline-flex; flex: none; vertical-align: middle; }
+.help-mark { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -6px -4px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--text-2); cursor: pointer; }
+.help-mark > span { display: grid; place-items: center; width: 24px; height: 24px; transform: scale(0.84); border: 1.5px solid currentColor; border-radius: 50%; background: var(--panel); font-size: 14px; font-weight: 700; line-height: 1; }
+.help-mark:hover > span, .help-mark[aria-expanded='true'] > span { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.help-text { position: fixed; inset: auto; z-index: 1000; width: max-content; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); font-weight: 400; font-style: normal; line-height: 1.45; letter-spacing: normal; text-align: left; text-transform: none; white-space: normal; cursor: default; user-select: text; }

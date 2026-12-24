@@ -16,9 +16,12 @@ import type { Made } from '../printing/madeFiles';
 import type { ShownPlate } from '../printing/shownLayers';
 import { DesignPrint } from './DesignPrint';
 import { forgetLayers, lookForSlicer, openLayers, sameOf, showLayers, stopLayers, timeWords, useLayers, gramWords, type LayersSource } from './layers';
+import type { Place } from '../printing/lookFor';
 import { LayersFacts, LayersStage, type ColourBy } from './LayersPanel';
+import { LookAtThese } from './LookAtThese';
+import { looksOf } from './looks';
 import { PlatePicture, PlateStage } from './PlateStage';
-import type { PlatesShown } from './plates';
+import { lookParts, type PlatesShown } from './plates';
 import { SplitPrint } from './SplitPrint';
 import { plateWords } from './words';
 import './print.css';
@@ -65,7 +68,7 @@ export interface Saving {
 export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode }) | { none: string };
 /** The three columns. `stage`: what is said over the plate, such as that it is being worked out. */
 export function PrintPage({ name, shown, stage, saving, sliced, children }: { name: string; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; children: ReactNode }) {
-  const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind');
+  const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
   const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
   // What it works on is no longer what is printed: the answer would be of no use.
@@ -75,7 +78,7 @@ export function PrintPage({ name, shown, stage, saving, sliced, children }: { na
   useEffect(() => { wasFresh.current = fresh; }, [fresh]);
   useEffect(() => () => { if (useLayers.getState().kept && !wasFresh.current) forgetLayers(); }, []);
   useEffect(() => { if (other) forgetLayers(); }, [other]);
-  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side })) }); };
+  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, look: () => lookParts(p.parts, shown!) })) }); };
   const canShow = there === true && sliced.none === undefined, { busy } = saving;
   const saved = saving.said ?? (fresh ? null : saving.wait), said = saved ?? (fresh ? 'This file is the one whose layers you see. That is worked out, not printed: look at it all before you print.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print: this page does not slice.');
   return (
@@ -94,7 +97,7 @@ export function PrintPage({ name, shown, stage, saving, sliced, children }: { na
         </div>
       </aside>
       <div className="print-stage">
-        {layers && shown && plate ? <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} /> : shown && plate && <PlateStage shown={shown} plate={plate} />}
+        {layers && shown && plate ? <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} look={look} /> : shown && plate && <PlateStage shown={shown} plate={plate} />}
         <p className="print-note" role="status" data-testid="print-stage-note" hidden={!stage && !(looking && (!fresh || !layers))}>{looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage}</p>
       </div>
       <aside className="print-side" aria-label="How to print it">
@@ -104,7 +107,8 @@ export function PrintPage({ name, shown, stage, saving, sliced, children }: { na
           </div>
         )}
         <div className="print-choices" hidden={looking}>{children}</div>
-        {looking && <div className="print-choices" data-testid="layers-side" data-old={!fresh}>{layers && sliced.none === undefined ? <LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={setBy} names={sliced.names} own={sliced.own === true} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
+        {looking && <div className="print-choices" data-testid="layers-side" data-old={!fresh}>{layers && sliced.none === undefined ? <LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={setBy} names={sliced.names} own={sliced.own === true} note={<LookAtThese plate={layers} subject={sliced.subject} old={!fresh} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
+          others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l).length : 0; return count ? [{ name: p.name, count }] : []; })} />} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
           {there === false && <p data-testid="layers-elsewhere">To see the layers, open Charm Studio on the computer that has Bambu Studio.</p>}
