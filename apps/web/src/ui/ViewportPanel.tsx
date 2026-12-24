@@ -309,7 +309,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   useEffect(() => {
     if (view !== '3d' || !selectedPieces.length) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || typing(e.target) || openedPage() || useApp.getState().helpOpen || useApp.getState().tool !== 'select' || useWorkspace.getState().lineCut || document.querySelector('[role="menu"], [role="dialog"]')) return;
+      if (e.key !== 'Escape' || typing(e.target) || openedPage() || useApp.getState().helpOpen || useApp.getState().tool !== 'select' || useWorkspace.getState().lineCut || document.querySelector('[role="menu"], [role="dialog"], .help-text')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       clearPieces();

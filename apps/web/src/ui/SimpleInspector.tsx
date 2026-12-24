@@ -40,6 +40,7 @@ import { PartHead } from './PartHead';
 import { PictureLooks } from './PictureLooks';
 import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
+import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { UngroupPicture } from './GroupButtons';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, handleShort, holeNote } from './handleWords';
 import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
@@ -205,6 +206,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
   const picture = n.kind === 'stamp' && (
     <Section kind="picture" title={words ? 'Text' : 'Picture'} id="simple-picture">
       {words && <TextFields n={n} locked={locked} />}
+      <ChangeDrawing stamp={n} disabled={locked} />
       <Depth stamp={n} locked={locked} />
       {(!words || n.artwork.design) && <StampLines stamp={n} locked={locked} />}
       <div className="group-row"><UngroupPicture stamp={n} disabled={locked} /></div>
@@ -220,7 +222,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
         <Section kind="size" title="Size" id="simple-size">
           {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
           {n.kind === 'cutter' ? <CutterSizes n={n} locked={locked} /> : stamp && <StampGap stamp={stamp} />}
-          {stamp && n.kind === 'cutter' && <SetButtons stamp={stamp} />}
+          {stamp && n.kind === 'cutter' && <><SetButtons stamp={stamp} /><ChangeDrawing stamp={stamp} disabled={stampLocked} /></>}
         </Section>
       )}
       {/* Under the sliders that cause them: these come and go after a change and must not push a slider away from the pointer. */}

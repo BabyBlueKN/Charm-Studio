@@ -105,6 +105,7 @@ Every edit is a command that runs inside `document.transact(label, draft => ...)
 ### 4.2 Persistence and migration
 - Native file: `.wcad` JSON (UTF-8), `{ format:'charm-studio-project', schemaVersion, project }`. Files written before the rename (`format:'web-cad-project'`) still open. Browser storage (IndexedDB `web-cad`, `web-cad-fonts`, `web-cad-printing` and the `web-cad:` session keys) keeps its old names so existing autosaves survive. Later versions may become a zip with embedded assets.
 - `migrations[n]` upgrades schema n → n+1; loading always runs the chain. Unknown future versions are refused with a clear message.
+- Schema 29 lets a design remember two things (`packages/document/src/remembers.ts`): the drawing of a drawn cookie (`artwork.drawing`: the sketch, and a mark of the outlines made from it) and what Ungroup took apart (`design.ungrouped`: the first outlines, written as runs of the points of their pieces, with any other point as it is). A design with neither is still written as 28. Both are checked by themselves on loading: one that is broken, too large or no longer true is dropped, never the design. The kernel and the export never read them.
 - Autosave: debounced (1 s) to IndexedDB after every committed transaction; on startup, an unclean shutdown offers recovery.
 - All loaded files are validated against a schema before use (never `eval`, never trust shape).
 
