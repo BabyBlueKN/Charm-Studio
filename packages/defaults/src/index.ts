@@ -1293,7 +1293,7 @@ export const leaningDefaults = { wholeMm: 60, leastShare: 0.4, spotMm: 3, lowMm:
  * How the parts should lie: best looking, simple or strong (W-65, packages/mesh/src/goalWay.ts, where each number is explained). Lead defaults,
  * chosen on two real figures by looking at them: NOTHING HERE HAS BEEN PRINTED.
  * - `flatDeg`: as in `shellWayDefaults`.
- * - `supportGrams`: fitted to tree support in Bambu Studio (A1, 0.2 mm Standard, PLA Basic): 2.6, 2.0, 0.4 and 0.2 g where this gives 3.4, 2.0, 0.3 and 0.2.
+ * - `supportGrams`: fitted to tree support in Bambu Studio (A1, 0.2 mm Standard, PLA Basic) of eight parts, its round lines counted too: 14.7, 8.6, 1.0, 0.9, 0.7, 0.7, 0.2 and 0.1 g where this gives 14.1, 8.3, 1.1, 1.0, 0.6, 1.2, 0.2 and 0.2.
  * - `domeMm2`: what a dome has to gain by a support of our own, in skin that shows: a shell does, an eye does not.
  * - `leanShare`, `leanMm2`: a lean has to take at least 1.5 cm2 (about a thumbnail) and two fifths off what spoils the look. Less than that is hard to see beside the rest,
  *   and a support has to be broken off for it.
@@ -1302,8 +1302,8 @@ export const leaningDefaults = { wholeMm: 60, leastShare: 0.4, spotMm: 3, lowMm:
  */
 export const goalWayDefaults = {
   roughDeg: 45, roughTimes: 0.5, mmMm2: 0.5, leanShare: 0.4, leanMm2: 150, leanMarksMm2: 10, leans: 5, leanEnough: 0.85, leanHeld: 0.25, leanBeside: 0.4,
-  flatDeg: 25, supportGrams: 0.0018, markTimes: 2, gramMm2: 5, leastShare: 0.2, leastMm2: 40, underTimes: 0.33, underMm: 4, underDeg: 45,
-  acrossShare: 0.5, weakFrom: 8, outTimes: 1.25, besideShare: 0.4, leastMm3: 15, strongNear: 0.1, seatShare: 0.35, firmMm2: 20, loose: 1.4, firmGrams: 4, domeMm2: 300, tries: 6, apartDeg: 12,
+  flatDeg: 25, supportGrams: 0.0075, markTimes: 2, gramMm2: 5, leastShare: 0.2, leastMm2: 40, underTimes: 0.33, underMm: 4, underDeg: 45,
+  acrossShare: 0.5, weakFrom: 8, outTimes: 1.25, besideShare: 0.4, leastMm3: 15, strongNear: 0.1, seatShare: 0.35, firmMm2: 20, loose: 1.4, firmGrams: 16, domeMm2: 300, tries: 6, apartDeg: 12,
 } as const;
 
 /**

@@ -141,6 +141,33 @@ describe('all parts laid for a purpose', () => {
   });
 });
 
+describe('a part that leans', () => {
+  it('stands on a support of its own in the files, with that of the printing program off, and only once it was chosen', async () => {
+    // As small as an eye, so that no brace of a shell is worth it.
+    const { Manifold: M } = await loadEngine(), g = M.sphere(1, 96).scale([13.5, 13.5, 7]).translate([0, 0, 7]).getMesh();
+    const eye = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer, lay = { on: true, stay: [] };
+    vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Eye' }, fileName: 'eye.stl', data: eye, recipe: { version: 1, tallMm: 14, turns: 0, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 7] }, at: null }], names: { '0.2': 'Front', '0.1': 'Back' }, lay } } as never);
+    await openKeptModel('kept');
+    await quiet();
+    expect([now().problem, now().rest]).toEqual([null, []]);
+    const before = await files(), lies = layOf(now(), TOP);
+    compareGoals(true);
+    await vi.waitFor(() => { for (const k of [TOP, LOW]) expect(costNow(now(), k, 'looks'), k).not.toBeNull(); }, { timeout: 100_000 });
+    expect(await files()).toEqual(before);
+    setGoal('looks');
+    const got = await files(), laid = holdsNow(now())[TOP]!.goals!.laid.looks!;
+    // Exactly made, since it was chosen.
+    expect(laid).toMatchObject({ what: 'own', now: { verdict: 'stands' } });
+    expect(laid.rough).toBeUndefined();
+    expect(laid.support!.positions.length).toBeGreaterThan(100);
+    expect(layOf(now(), TOP)).not.toEqual(lies);
+    expect(Object.keys(got).sort()).toEqual(['Back', 'Front (own support)']); // the lower one is seen only from below
+    expect(run.said.at(-1)).toContain('Front has its own support: turn supports off for it there');
+    setGoal('simple');
+    expect(await files()).toEqual(before);
+  }, 200_000);
+});
+
 describe('the words', () => {
   const mm = (v: number): string => `${Math.round(v)} mm`;
   it('say about what each costs, in the same order', () => {

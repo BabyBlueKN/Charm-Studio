@@ -35,7 +35,7 @@ Plates on the left, the plate in the middle, choices on the right, one main butt
 
 | | What it does | What it costs |
 |---|---|---|
-| **Best looking** | Marks and wide layer steps go where nobody looks; a dome is tilted and gets its own support | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
+| **Best looking** | Marks and wide layer steps go where nobody looks: a rounded part leans on a support of its own, a dome is tilted or gets its brace | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
 | **Simple** | Least support, flat and firm on the plate | Layer steps where they fall |
 | **Strong** | Layers run along the pull; more walls and thinner layers where it is narrow | Asks where it is held and pulled. More filament. Never a number of kilograms |
 
@@ -124,7 +124,11 @@ About a day each, each useful alone.
 One choice for all parts of a split figure. None is chosen at first, and then the parts lie, and the files are, as before. Cookie parts are not asked: the standard says how they lie.
 
 - **What shows** comes from the cuts, never from colour: a face with `source` -1 was made by a cut and is hidden, and so is what the figure stands on. Skin that faces steeply down is seen only from below and counts a third.
-- **Best looking:** fewest marks and wide layer lines (skin flatter than 25°) on what shows, then least support. A dome takes the better of its brace and 45°, when that gains 3 cm² or more. A part is never stood on a point for its looks.
+- **Best looking:** fewest marks and wide layer lines (skin flatter than 25°) on what shows, then least support. A dome takes the better of its brace and 45°, when that gains 3 cm² or more. Any other part leans when a support of our own holds it and it is clearly better: 1.5 cm² (a thumbnail) and two fifths less of what spoils the look, with 5 mm² for each gram of support and half a square millimetre for each millimetre of height against it, and no more marks where people look. Less than that is hard to see beside the rest, and a support has to be broken off for it.
+- **The support for leaning** (`holdLeaning` in `packages/mesh/src/shellWay.ts`) is the one of the tilted shell, made finer for small parts: thin walls on feet with one empty layer below the part, and small necks into hidden faces. Every tip that would start in the air gets something under it. Hidden faces that are too steep for that get the brace of the shell beside them. Hidden faces are tried first; then also the underside that the figure stands on, and the page says so.
+- **Parts that belong together** are found by their shape, as mirror images side by side, and lie mirrored; if the support of one cannot be made, both lie as for Simple.
+- **Nothing that is likely to fall over is chosen:** each way is judged layer by layer with its support, and else the part lies as for Simple.
+- **First about, then exactly:** all three choices are worked out with a rough support, a few parts at once and the largest first; the exact support is made for the chosen one only.
 - **Simple:** flat and firm on the plate, with little support. The usual way where that is firm already.
 - **Strong:** layers along the pull at the narrowest places, found by cutting the part in slices in many directions. A part that sits in a seat has none. The page never gives a load.
 - **For Simple and Strong** a dome gets its brace only when it would fall over without.
@@ -132,7 +136,7 @@ One choice for all parts of a split figure. None is chosen at first, and then th
 
 **Computed:** the space below overhangs, marks, wide lines, height, narrow sections and the angle of the layers there. **Rules of thumb:** grams of support (fitted to five slices with tree support), what a mark counts against a wide line, when a place counts as narrow. Nothing has been printed.
 
-**Open:** a large part that is no dome, such as a rounded body, stays flat with wide lines on top, because nothing we build holds it leaning. Hours are not given, only the height.
+**Open:** a large body whose hidden faces are few or look sideways stays as for Simple, because nothing we build holds it leaning. Hours are not given, only the height. How well the support breaks off is not known.
 
 ## Proof of the layers (2026-12-23)
 

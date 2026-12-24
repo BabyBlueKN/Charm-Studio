@@ -278,7 +278,7 @@ export function goalWays(mesh: TriMesh, shows: Uint8Array, usual: Vec3, lay: Way
   };
   const first = closely(know(more([usual])[0]!)), as = first, now = counted(first, badly);
   /* Simple: hardly any support, low, few marks; and flat and firm on the plate, which the usual way need not be. */
-  const plain = (w: Known): number => w.grams + 0.02 * w.heightMm + w.marksMm2 / 300;
+  const plain = (w: Known): number => w.grams + 0.08 * w.heightMm + w.marksMm2 / 75;
   /* Strong: layers along the pull, and of ways that are as good in that the one with least support. */
   const most = Math.max(as.along, ...known.map((w) => w.along));
   return {

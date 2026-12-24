@@ -2,11 +2,13 @@
 
 ### 2026-12-23 - Print: how should the parts lie? (W-65, slice 6)
 
-- **One choice for all parts of a split figure:** Best looking, Simple or Strong. Each says what it does with these parts and what it costs: support, marks where people look, wide layer lines, and the height of the tallest part. All of it is an estimate.
-- **Best looking** puts marks and wide lines where nobody looks, and gives a shell its brace or 45° support. **Simple** lays parts flat and firm. **Strong** lays a part so that its layers run along its thin places. When two come to the same, the page says so.
+- **One choice for all parts of a split figure,** three names in one row: Best looking, Simple or Strong. Below it one short line says what the chosen one costs: support, marks where people look, wide layer lines, and the height of the tallest part. What the three do, with the costs of each, is behind the "?". All of it is an estimate.
+- **Best looking** leans a rounded part so that wide layer lines leave the skin that people look at, and holds it with a support of our own that stands on the plate and touches hidden faces only. Where there are not enough of these it also holds the underside of the figure, and says so. Two eyes, arms or legs get the same, mirrored. A part leans only when that is clearly better: at least 1.5 cm² (about a thumbnail) and two fifths less of what spoils the look, after the price of the support and the height. A shell gets its brace or 45° support as before.
+- **Simple** lays parts flat and firm. **Strong** lays a part so that its layers run along its thin places. When two come to the same, the page says so.
+- **No choice lays a part so that it is likely to fall over.** Where nothing of ours holds it for a choice, it lies as for Simple.
 - **One part by hand:** choose otherwise for one part under "Choose for one part". It is marked as chosen by hand, the choice for all leaves it alone, and one button gives it back.
 - Each choice is one step to undo and is kept with the split. A split from before opens as it was and gives the same files until you choose.
-- When nothing we make holds a part the way it lies, the page says that it may fall over.
+- When a part would fall over however it is laid, the page says so.
 - Cookie parts are not asked: the standard says how they lie.
 
 ## Test results
