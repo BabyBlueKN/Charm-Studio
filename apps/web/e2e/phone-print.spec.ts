@@ -153,7 +153,9 @@ async function fingers(page: Page) {
   await settle(page);
   const head = (await page.locator('.phone-sheet-head h2').boundingBox())!, from = [head.x + 40 - x, head.y + 10 - y] as [number, number];
   await send('touchStart', from);
-  for (const d of [20, 60, 120]) await send('touchMove', [from[0], from[1] + d]);
+  // As slowly as a hand: after a flick at no time at all Chrome swallows the tap that comes next.
+  for (let d = 5; d <= 120; d += 5) { await send('touchMove', [from[0], from[1] + d]); await page.waitForTimeout(16); }
+  await page.waitForTimeout(60);
   await send('touchEnd');
   await expect(id(page, 'phone-sheet')).toHaveCount(0);
   await cdp.detach();

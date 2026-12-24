@@ -331,6 +331,7 @@
   .phone .phone-tiles { grid-template-columns: minmax(0, 1fr); }
   .phone .stamp-type-choices button { flex-direction: column; text-align: center; }
   .phone-tip > .phone-line { display: block; }
+  .phone .check { flex-wrap: wrap; gap: 0 0.25rem; }
   .phone h1 > span { font-size: 0.8em; line-height: 1.15; white-space: normal; }
   .phone-steps { font-size: 0.5625rem; }
   .phone header { flex-wrap: wrap; justify-content: space-between; }
