@@ -2,21 +2,31 @@
 
 ### 2026-12-23 - A large split opens again in seconds (W-12)
 
-- **A split figure that was worked out once opens again quickly:** what each step made is kept in the browser and taken from there. A figure of 390,000 triangles in 12 parts took minutes and now takes about ten seconds.
-- **Undo, Redo and a connector set back to what it was are quick too:** pegs, supports and what holds the parts come from memory, and need no waiting after the parts are there.
-- **It is only a shortcut.** When it is missing, damaged, half written or from another version of the app, everything is worked out as before, with the same result. So the first opening after an update of the app takes as long as it did.
-- **It never takes room from your own designs.** It holds 1.5 GB at most, the longest unused goes first, it stops while the browser has less than 2 GB left for the app, and it goes when a design or a model needs the room. Deleting a model deletes what belongs to it. It stays in this browser.
+- **A split figure that was worked out once opens again quickly:** what each step made is kept in the browser and taken from there. Two figures of 12 parts took two to four minutes; now they take five to eight seconds.
+- **Undo, Redo and a connector set back to what it was are quick too,** about one second instead of half a minute, also right after opening.
+- **A split takes less memory:** the cutting library is let go when it has grown large. With a large figure the tab holds about 1 GB instead of 2.
+- **It is only a shortcut.** When it is missing, damaged, half written or from another version of the app, everything is worked out as before, with the same result. So the first opening after an update of the app that changes how a split is made takes as long as it did.
+- **It never takes room from your own designs.** It holds 1.5 GB at most, the longest unused goes first, and all of it goes when a design, a model, a shape, a font or a printer needs the room. Deleting a model deletes what belongs to it. It stays in this browser.
+- Not faster: anything that is asked for the first time, such as another size of the connector (25 to 60 seconds on a large figure).
 - A saved design is as before: same file, same format, and it opens on other computers and in older versions.
 
 ## Test results
 
-### 2026-12-23 - A large split opens again in seconds (W-12)
+### 2026-12-24 - A large split opens again in seconds (W-12)
 
-- UNFINISHED: a second own figure, the memory of the tab after `restEngine.ts`, the room really used in the browser, and the long suites are still to be done.
-- Times in Chrome on the busy PC (load 74 to 100 %, other programs used it too), until all is worked out, before and after:
-  - Made-up figure, about 400,000 triangles, 12 parts: opened again 121.6 s and 9.4 s; Undo 25.5 and 1.8; Redo 33.4 and 2.0; four times Undo 11.4 and 2.2; four times Redo 46.7 and 3.9; a connector set back to what it was 45.1 and 0.9.
-  - A real figure (not in the repository), 393,778 triangles, 12 parts: opened again 324.2 s and 12.6 s; Undo 73.0 and 1.5; Redo 64.1 and 1.9; four times Undo 34.0 and 58.6 (that state had not been worked out before); four times Redo 53.0 and 2.6; the connector 49.3 and 1.3.
-  - Not faster: anything that is asked for the first time, such as another size of the connector (45 to 80 s on the real figure).
-- The same parts: sums of every part, step, colour list, name, connector, way up, support and STL (33 and 35 sums) are equal between the version before and this one, worked out anew and from what is kept, on both figures. All 20 files in the saved 3MF are equal before and after opening again.
-- PASS - `keptResults.test.ts` (19: each of 14 kinds of step, a whole split, damaged, of another version, half gone), the store with the model library (49), the version of the code (3), `quick-reopen.spec.ts` in Chrome (1), type check and lint of the changed files.
-- The tab holds 2,040 MiB with the real figure, 2,067 before: 1,047 of it is the memory of the cutting library. `restEngine.ts` lets that go; NOT MEASURED yet in the browser.
+- Two real figures (not in the repository), 12 parts each, in Chrome on a shared PC, until all is worked out. Each is one run of the version before and one of this one, not at the same load (figure 1 at 50 to 90 % both; figure 2 at 22 to 70 % before and 55 to 96 % after, so its gain is rather larger than shown):
+
+| | Figure 1 before | Figure 1 now | Figure 2 before | Figure 2 now |
+|---|---|---|---|---|
+| Opened again, first and second time | 224.9 / 146.9 s | 5.0 / 4.6 s | 158.2 / 147.6 s | 7.3 / 5.7 s |
+| Undo / Redo | 34.6 / 49.7 s | 1.0 / 0.9 s | 40.0 / 35.6 s | 1.2 / 1.1 s |
+| Undo / Redo right after opening | 34.7 / 48.9 s | 1.0 / 0.9 s | 28.6 / 28.6 s | 1.8 / 1.1 s |
+| The connector as it was before | 49.7 s | 0.9 s | 26.1 s | 1.1 s |
+| Tab in use / opened again | 1,116 / 1,153 MiB | 1,094 / 708 MiB | 2,075 / 2,074 MiB | 1,044 / 965 MiB |
+| Kept in the browser | nothing | 64 MiB | nothing | 139 MiB |
+
+- The same parts: all sums of the parts, steps, names, connectors, ways up, supports and STL are equal between the version before and this one, worked out anew and from what is kept, after both openings (34 sums on figure 1, 35 on figure 2). The 20 files in the saved 3MF are equal within each run.
+- Figure 1 was measured before the last correction (which kept connectors are found after Undo); that correction changes no part. The cutting library held 1,047 MiB with figure 2 before and 58 MiB now; with figure 1 it never grew large enough to be let go.
+- Found and corrected while measuring: the first Undo after opening figure 2 took 41.5 s, because choices for parts that were no longer there hid the kept connectors; now 1.8 s. The new test fails without the correction.
+- PASS in Chrome, `quick-reopen-faults.spec.ts` (7): a bit changed, cut short, one half gone, meshes with a hole, other code; the store emptied, deleted or taken away while a model opens; no room, and a store that refuses everything; two tabs at once; a page closed 0 to 6 s into a cut, while keeping and while opening; the same file smaller, turned or with another connector; a window that forgets. Each time the parts are those of a browser with nothing kept, and nothing is said.
+- NOT TESTED: a disk that is really full (Chrome was told to give no more room), and Edge, Firefox and Safari.
