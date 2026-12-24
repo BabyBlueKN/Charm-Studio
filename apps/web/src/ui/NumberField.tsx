@@ -44,7 +44,7 @@ export function NumberField({ label, description, value: stored, decimals, unit 
   // Everything below is in the unit on screen; only `commitValue` goes back to millimetres.
   const value = stored === null ? null : toShown(stored, shownIn);
   const step = shownStep(storedStep, shownIn);
-  const exactText = (v: number | null) => v === null ? '' : inches ? fmt(v) : String(v);
+  const exactText = (v: number | null) => v === null ? '' : inches ? fmt(v) : String(denoise(v));
   const display = value === null ? '' : decimals === undefined || inches ? fmt(value) : value.toFixed(decimals);
   const [text, setText] = useState(display);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +69,7 @@ export function NumberField({ label, description, value: stored, decimals, unit 
     if (integer && !Number.isInteger(v)) return setError('Enter a whole number'), false;
     // An inch is shown rounded: the number on screen always stands for the size that is stored, so
     // typing it again changes nothing.
-    const same = value !== null && (inches ? fmt(v) === fmt(value) : Math.abs(v - value) < 1e-12);
+    const same = value !== null && (exactText(v) === exactText(value) || (!inches && Math.abs(v - value) < 1e-12));
     const next = toStored(v, shownIn);
     if (!same && min !== undefined && next < min) return setError(`Minimum is ${shownLimit(min, shownIn, 'min')}`), false;
     if (!same && max !== undefined && next > max) return setError(`Maximum is ${shownLimit(max, shownIn, 'max')}`), false;

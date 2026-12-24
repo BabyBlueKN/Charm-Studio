@@ -456,12 +456,11 @@ function trimGrowth(r: Region[], a: Region[], edges: EdgeIndex, w: number, gap: 
 /**
  * Fair curves for the edges that grew. The drawing's own edges keep their points, apart from short
  * bits between two grown parts; no curve cuts into the drawing. Where a curve would leave a part
- * thinner, or a gap narrower, than growing had made it, it keeps closer to the grown edge. `gaps`:
- * the drawing's own narrow gaps (growing leaves no others).
+ * thinner, or a gap narrower, than growing had made it, it keeps closer to the grown edge.
  */
-function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptions, w: number, gap: number, gaps: Region[]): Region[] {
+function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptions, w: number, gap: number): Region[] {
   // Only a sharp turn is a corner here: the shallow ones are where one step of growth met another.
-  const o = { ...drawn, tipsAsTheyAre: true, grainMm: Math.min(GROWTH_GRAIN, drawn.grainMm), cornerAngleDeg: Math.max(60, drawn.cornerAngleDeg), toleranceMm: GROWTH_TOL, waveMm: GROWTH_WAVE };
+  const o = { ...drawn, tipsAsTheyAre: true, grainMm: Math.min(GROWTH_GRAIN, drawn.grainMm), cornerAngleDeg: Math.max(60, drawn.cornerAngleDeg), toleranceMm: GROWTH_TOL, waveMm: GROWTH_WAVE, done: new Map<string, [number, number][]>() };
   const key = (p: readonly [number, number]) => Math.round(p[0] * SCALE) * 2 ** 26 + Math.round(p[1] * SCALE);
   const own = new Set(edges.rings.flatMap((x) => x.map(key)));
   const least = 12 * o.grainMm, boxes = a.map(bb);
@@ -483,9 +482,9 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
   const mine = r.map((g) => a.filter((_, i) => hit(boxes[i]!, bb(g)) && touching([a[i]!], [g], 1e-9).length));
   // A mere rim around the drawing is as smooth as the drawing.
   const rim = r.map((g, k) => totalArea(difference([g], offset(mine[k]!, 0.04))) < 1e-4);
-  const pass = (g: Region, k: number, shareAt?: (p: readonly [number, number]) => number): Region => {
+  const pass = (g: Region, k: number, shareAt?: (p: readonly [number, number]) => number, wideAt?: (p: readonly [number, number]) => boolean): Region => {
     if (rim[k] || grown[k]!.every((x) => x.every(Boolean))) return g;
-    const old = [g.outer, ...g.holes], curves = untilClear([g.outer, ...g.holes], shareAt ? { ...o, shareAt } : o, (x) => x,
+    const old = [g.outer, ...g.holes], curves = untilClear([g.outer, ...g.holes], shareAt ? { ...o, shareAt, wideAt } : o, (x) => x,
       (x, q, i) => {
         // A small part keeps its shape: the curve's freedom goes with the length of the edge.
         const len = x.reduce((s, p, j) => s + Math.hypot(p[0] - x[(j + 1) % x.length]![0], p[1] - x[(j + 1) % x.length]![1]), 0);
@@ -517,45 +516,49 @@ function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptio
   };
   let next = r.map((g, k) => pass(g, k));
   let held: { b: B; share: number }[] = [];
-  const seek = (x: Region[], spaces: boolean) => [w > 0 ? thinParts(x, w, FIND_TOL) : [], spaces && gap > 0 ? narrowGaps(x, gap, FIND_TOL) : []] as const;
+  const seek = (x: Region[]) => [w > 0 ? thinParts(x, w, FIND_TOL) : [], gap > 0 ? narrowGaps(x, gap, FIND_TOL) : []] as const;
   // Only around the places that were changed: what grew, later what is held.
   const added = difference(r, a).filter((x) => regionArea(x) > 1e-5).map((x) => pad(bb(x), Math.max(w, gap)));
-  const seen = (x: Region[], spaces = true) => {
-    const spots = held.length ? held.map((q) => q.b) : added;
+  const seen = (x: Region[], spots = held.length ? held.map((q) => q.b) : added) => {
     const reach = 2 * Math.max(w, gap) + 1, inner = union(spots.map((q) => box(q)), []), wide = union(spots.map((q) => box(pad(q, reach))), []);
-    return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide), spaces).map((q) => touching(q, inner, 1e-9));
+    return seek(totalArea(wide) > 0.6 * totalArea(all) ? x : intersection(x, wide)).map((q) => touching(q, inner, 1e-9));
   };
   const all = [box(bounds(r)!)];
   let before: Region[][] | undefined;
-  for (const share of [0.3, 0.05]) {
+  // A line left too thin first gets a curve that swings out farther (`shareAt` 1, `wideAt`); then the curves keep closer to the grown edge.
+  for (const share of [0, 0.3, 0.05]) {
     const now = seen(next).map((x) => x.filter((q) => regionArea(q) > 1e-3));
     if (!now.some((x) => x.length)) break;
-    // Looked up before anything is held, so around all that grew.
-    before ??= [offset(seen(r, false)[0]!, 3 * FIND_TOL), gaps];
-    const worse = now.flatMap((x, i) => difference(x, before![i]!)).filter((x) => regionArea(x) > 1e-3).map((x) => pad(bb(x), Math.max(w, gap)));
+    // Looked up before anything is held, and only where something was found: what is held later lies there too.
+    // A wedge the drawing has may not become a narrower one either.
+    if (!before) { const [thin, spaces] = seen(r, now.flat().map((q) => pad(bb(q), Math.max(w, gap)))); before = [offset(thin!, 3 * FIND_TOL), offset(spaces!, 0.005)]; }
+    const worse = now.flatMap((x, i) => difference(x, before![i]!).filter((q) => regionArea(q) > (i ? 3e-4 : 1e-3)).map((q) => ({ b: pad(bb(q), Math.max(w, gap)), share: share || (i ? 0.3 : 1) })));
     if (!worse.length) break;
-    held = [...held, ...worse.map((b) => ({ b, share }))];
+    held = [...held, ...worse];
+    const on = (p: readonly [number, number]) => held.some((x) => p[0] >= x.b.min[0] && p[0] <= x.b.max[0] && p[1] >= x.b.min[1] && p[1] <= x.b.max[1]);
     const at = (p: readonly [number, number]) => held.reduce((m, x) => (p[0] >= x.b.min[0] && p[0] <= x.b.max[0] && p[1] >= x.b.min[1] && p[1] <= x.b.max[1] ? Math.min(m, x.share) : m), 1);
-    next = r.map((g, k) => (held.some((x) => hit(x.b, bb(g))) ? pass(g, k, at) : next[k]!));
+    next = r.map((g, k) => (held.some((x) => hit(x.b, bb(g))) ? pass(g, k, at, (p) => on(p) && at(p) === 1) : next[k]!));
   }
   return next;
 }
 
-/** Slits and spikes of hundredths of a millimetre, left where grown edges met: two upright edges a hair apart on the wall. */
-function withoutNeedles(r: Region[]): Region[] {
-  /** Take away the inward corners right beside point k. */
-  const reflex = (q: Ring, k: number): boolean => {
+/**
+ * Slits and spikes of hundredths of a millimetre, left where grown edges met: two upright edges a hair
+ * apart on the wall. `spare`: all the drawing that may go for it, together; `thicken` calls more than
+ * a little over that a loss.
+ */
+function withoutNeedles(r: Region[], spare: { mm2: number }): Region[] {
+  const NEEDLE = 0.3, CUT = 0.1, ADDS = 0.01, TAKES = 2e-5;
+  /** Take away the inward corners right beside point k, no farther apart than the needle there is long, some times over. */
+  const reflex = (q: Ring, k: number, needle: number): boolean => {
     for (const d of [-1, 1]) {
       const n = q.length, j = (k + d + n) % n, a = q[(j + n - 1) % n]!, b = q[j]!, c = q[(j + 1) % n]!;
-      if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) >= 0 || Math.hypot(c[0] - a[0], c[1] - a[1]) > 0.3) continue;
+      if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) >= 0 || Math.hypot(c[0] - a[0], c[1] - a[1]) > Math.min(NEEDLE, 6 * needle)) continue;
       q.splice(j, 1);
       return true;
     }
     return false;
   };
-  // All the drawing that may go for it, together (mm²): `thicken` calls more than twice this a loss.
-  let spare = 4e-5;
-  const NEEDLE = 0.3, ADDS = 0.01, TAKES = 2e-5;
   const clean = (ring: Ring): Ring => {
     const q = [...ring];
     for (let i = 0, still = 0; q.length > 4 && still < q.length; ) {
@@ -564,12 +567,12 @@ function withoutNeedles(r: Region[]): Region[] {
       const turn = u[0] * v[1] - u[1] * v[0], along = u[0] * v[0] + u[1] * v[1], short = Math.min(Math.hypot(...u), Math.hypot(...v));
       // A sharp point back on itself, or a step too small to be one. A left turn is material: hardly any may go.
       const sharp = Math.abs(Math.atan2(turn, along)) > (short < 0.004 ? 0.4 : 2.4);
-      if (sharp && short < NEEDLE && Math.abs(turn) / 2 < (turn > 0 ? Math.min(TAKES, spare) : ADDS)) {
-        if (turn > 0) spare -= turn / 2;
+      if (sharp && short < NEEDLE && Math.abs(turn) / 2 < (turn > 0 ? Math.min(TAKES, spare.mm2) : ADDS)) {
+        if (turn > 0) spare.mm2 -= turn / 2;
         q.splice(k, 1);
         i = Math.max(0, k - 2);
         still = 0;
-      } else if (turn > 0 && short < NEEDLE && Math.abs(Math.atan2(turn, along)) > 2.4 && reflex(q, k)) {
+      } else if (turn > 0 && short < NEEDLE && Math.abs(Math.atan2(turn, along)) > 1.75 && reflex(q, k, short)) {
         // A tip of the drawing sticking out of its grown end: nothing of it may go, so the end is filled up to it.
         i = Math.max(0, k - 3);
         still = 0;
@@ -577,8 +580,23 @@ function withoutNeedles(r: Region[]): Region[] {
     }
     return q;
   };
+  /** An inward corner cut off by a rim of a few hundredths: back to where the edges beside it meet. */
+  const square = (ring: Ring): Ring => {
+    const q = [...ring];
+    for (let i = 0; i < q.length && q.length > 4; i++) {
+      const n = q.length, a = q[(i + n - 1) % n]!, b = q[i]!, c = q[(i + 1) % n]!, d = q[(i + 2) % n]!;
+      const u = [b[0] - a[0], b[1] - a[1]] as const, m = [c[0] - b[0], c[1] - b[1]] as const, v = [d[0] - c[0], d[1] - c[1]] as const, short = Math.hypot(...m);
+      const t = Math.atan2(u[0] * m[1] - u[1] * m[0], u[0] * m[0] + u[1] * m[1]), s = Math.atan2(m[0] * v[1] - m[1] * v[0], m[0] * v[0] + m[1] * v[1]);
+      if (short > CUT || t > -0.4 || s > -0.4 || t + s < -2.6) continue;
+      const k = (m[0] * v[1] - m[1] * v[0]) / (u[0] * v[1] - u[1] * v[0]);
+      if (!(k > 0) || k * Math.hypot(...u) > 1.5 * short) continue;
+      q[i] = [b[0] + u[0] * k, b[1] + u[1] * k];
+      q.splice((i + 1) % n, 1);
+    }
+    return q;
+  };
   return r.map((g) => {
-    const next = { outer: clean(g.outer), holes: g.holes.map(clean) };
+    const next = { outer: square(clean(g.outer)), holes: g.holes.map((x) => square(clean(x))) };
     return [next.outer, ...next.holes].every((x, i) => x.length === [g.outer, ...g.holes][i]!.length) || !validateRegions([next]).valid ? g : next;
   });
 }
@@ -677,7 +695,9 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   if (r !== a) r = separateTouches(r, a);
   if (r !== a && o.fair) {
     const rings = a.flatMap((g) => [g.outer, ...g.holes]), edges = new EdgeIndex(rings, 0.3);
-    r = withoutNeedles(fairGrowth(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), a, edges, o.fair, w, o.minGapMm, gapsBefore));
+    // Before as well: a curve takes its direction from the edge it leaves, and a fold of no width there turns it round.
+    const spare = { mm2: 4e-5 }, trimmed = withoutNeedles(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), spare);
+    r = withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm), spare);
   }
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
