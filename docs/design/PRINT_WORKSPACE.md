@@ -168,7 +168,7 @@ Owner, 2026-12-23: printed one after another the prime tower goes, and the colou
 - **Room for the print head** between parts comes from the printer's profile, and nothing on the page can make it less. The page says it in one line: "The print head has its room: 74 mm between parts."
 - **A part too large together with its piece** gets a plate of its own with Bambu Studio's tower. Before, the whole order was refused.
 
-**Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value.
+**Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value. When a peg or a pin of the design stands up in such a filament, the line says that it can snap; it is advice and changes nothing. "Test how tight it fits" under "Order and support" opens the test piece ([SPLIT_SIZES](SPLIT_SIZES.md)).
 
 ## How the parts lie (slice 6)
 
