@@ -9,6 +9,10 @@ import type { Region, Ring, Vec2 } from './types';
 const SAME_MM = 3e-4;
 /** A point left by a cut is dropped when the outline runs on this straight without it. */
 const STRAIGHT_MM = 5e-4;
+/** ... and this near to it, it is on it to rounding. */
+const ON_EDGE_MM = 1e-4;
+/** A piece that ends in another one leaves the shared edge this near to where they touch. */
+const BESIDE_MM = 0.05;
 /** A hole smaller than this (mm²) is a speck between two edges that met to rounding. */
 const SPECK_MM2 = 1e-3;
 /** Radius of the bridge where artwork meets itself at a single point, which has no solid of its own. */
@@ -93,22 +97,35 @@ export function joinTouching(rs: Region[]): Region[] {
     const k = cellKey(Math.round(p[0] / CELL_MM), Math.round(p[1] / CELL_MM));
     near.set(k, [...(near.get(k) ?? []), p]);
   }
-  const ofSeam = (p: Vec2) => {
-    for (const x of new Set([Math.round((p[0] - STRAIGHT_MM) / CELL_MM), Math.round((p[0] + STRAIGHT_MM) / CELL_MM)]))
-      for (const y of new Set([Math.round((p[1] - STRAIGHT_MM) / CELL_MM), Math.round((p[1] + STRAIGHT_MM) / CELL_MM)]))
-        if (near.get(cellKey(x, y))?.some((q) => apart(p, q) < STRAIGHT_MM)) return true;
+  const ofSeam = (p: Vec2, far: number) => {
+    for (const x of new Set([Math.round((p[0] - far) / CELL_MM), Math.round((p[0] + far) / CELL_MM)]))
+      for (const y of new Set([Math.round((p[1] - far) / CELL_MM), Math.round((p[1] + far) / CELL_MM)]))
+        if (near.get(cellKey(x, y))?.some((q) => apart(p, q) < far)) return true;
     return false;
   };
-  const tidy = (q: Ring): Ring => {
-    const out = [...q];
+  const name = ([x, y]: Vec2) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)}`;
+  // A point two pieces have in common, where both run along the same edge, was drawn: they lie over each other there (contours/breakLines.ts).
+  const ways = new Map<string, [Vec2, Vec2][]>(), drawn = new Set<string>();
+  const way = (p: Vec2, q: Vec2): Vec2 => { const l = apart(p, q) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+  const alike = (u: Vec2, v: Vec2) => u[0] * v[0] + u[1] * v[1] > 0.9999;
+  for (const q of rs.flatMap(ringsOf)) q.forEach((p, i) => {
+    const k = name(p), now: [Vec2, Vec2] = [way(q[(i + q.length - 1) % q.length]!, p), way(p, q[(i + 1) % q.length]!)], known = ways.get(k);
+    if (known?.some(([from, to]) => alike(from, now[0]) || alike(to, now[1]))) drawn.add(k);
+    ways.set(k, [...(known ?? []), now]);
+  });
+  /** A point the pieces have and the joined outline does not need: at a seam, or where two outlines cross on what was one edge. */
+  const spare = (p: Vec2, far: number) => { const k = name(p); return !drawn.has(k) && (!ways.has(k) || ofSeam(p, far)); };
+  const within = (q: Ring, by: number, far: number): Ring => {
+    const out = [...q], at = (i: number) => out[(i + out.length) % out.length]!;
     for (let i = 0; i < out.length && out.length > 3; ) {
-      const a = out[(i + out.length - 1) % out.length]!, b = out[(i + 1) % out.length]!;
-      const { along, beside, len } = onEdge({ region: 0, ring: 0, i: 0, n: 0, a, b }, out[i]!);
-      if (ofSeam(out[i]!) && beside < STRAIGHT_MM && along > -SAME_MM && along < len + SAME_MM) out.splice(i, 1);
+      const { along, beside, len } = onEdge({ region: 0, ring: 0, i: 0, n: 0, a: at(i - 1), b: at(i + 1) }, at(i));
+      if (beside < by && along > -SAME_MM && along < len + SAME_MM && spare(at(i), far)) out.splice(i, 1);
       else i++;
     }
     return out;
   };
+  // Those on the edge to rounding go first: right beside a corner of the shape, the corner would go instead.
+  const tidy = (q: Ring): Ring => within(within(q, ON_EDGE_MM, BESIDE_MM), STRAIGHT_MM, STRAIGHT_MM);
   return merged.map((g) => ({ outer: tidy(g.outer), holes: g.holes.filter((h) => Math.abs(ringArea(h)) > SPECK_MM2).map(tidy) }));
 }
 

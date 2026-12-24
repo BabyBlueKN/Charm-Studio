@@ -449,7 +449,9 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       ]);
       return;
     }
-    showObjectMenu(e.clientX, e.clientY, id);
+    // On a piece of a picture the menu has that piece, or all chosen ones when it is one of them.
+    const under = pieceUnder(hit)?.ids, chosen = useWorkspace.getState().pieceSel.ids;
+    showObjectMenu(e.clientX, e.clientY, id, under ? { pieces: under.some((x) => chosen.includes(x)) ? chosen : under } : {});
   };
 
   return (
