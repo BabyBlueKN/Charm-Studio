@@ -166,3 +166,61 @@ test('pressed as soon as the model is there, it does just what it does later', a
   expect(said[1]).toBe(said[0]);
   expect(files[1]!.equals(files[0]!)).toBe(true);
 });
+
+test('a connector on a model made ready: seen through it, its sliders work, each undone by itself, and kept', async ({ page, baseURL }) => {
+  const dev = baseURL!.startsWith('http://localhost:'), idle = () => expect(page.getByTestId('peg-joints')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 }), width = page.getByTestId('joint-peg-widthMm'), report = page.getByTestId('ready-report');
+  const joint = () => page.evaluate(() => { const t = (window as unknown as { __charmStudio: { splitter: { joint(): { ask: { widthMm?: number } } | null; seeing(): { model: number; focus: { shapes: string[] } | null } } } }).__charmStudio.splitter, v = t.seeing(); return { width: t.joint()?.ask.widthMm, model: v.model, shapes: v.focus?.shapes.map((q) => q.split(' ')[0]).sort() }; });
+  await start(page, 'light');
+  await open(page, 'bad ball.obj', badBall(160));
+  await page.getByTestId('ready-all').click({ timeout: 60_000 });
+  await expect(report).toContainText('Filled 1 hole', { timeout: 90_000 });
+  const said = (await report.textContent())!;
+  await page.getByTestId('model-cut-flat').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 60_000 });
+  await page.getByTestId('join-all-peg').click();
+  await idle();
+  await page.getByTestId('peg-joint').click();
+  await expect(width).toBeVisible();
+  // Seen through the model: only the faces of the cut, not the skin that was painted anew. Both halves lie on the cut, so the peg is loose, with a hole in each.
+  if (dev) await expect.poll(async () => { const { model, shapes } = await joint(); return { model, shapes }; }).toEqual({ model: 0.25, shapes: ['face', 'face', 'hole', 'hole', 'plug'] });
+  const was = Number(await width.inputValue()), b = (await page.getByTestId('joint-peg-widthMm-slider').scrollIntoViewIfNeeded(), (await page.getByTestId('joint-peg-widthMm-slider').boundingBox())!);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width * 0.2, b.y + b.height / 2, { steps: 4 });
+  const now = Number(await width.inputValue());
+  expect(now).not.toBe(was);
+  if (dev) await expect.poll(async () => (await joint()).width).toBe(now);
+  await page.mouse.up();
+  await idle();
+  await expect(width).toHaveValue(String(now));
+  // Undo takes back the slider alone: the cut and the step stay.
+  const undo = page.getByTestId('undo');
+  await undo.click();
+  await idle();
+  await expect(width).toHaveValue(String(was));
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await page.getByTestId('redo').click();
+  await idle();
+  await expect(width).toHaveValue(String(now));
+  // Kept, and opened again as it was.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 90_000 });
+  await idle();
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await page.getByTestId('peg-joint').click();
+  await expect(width).toHaveValue(String(now));
+  // Opened again, Undo goes by the steps of the model: the cut, then all of the step at once.
+  await undo.click();
+  await expect(page.getByTestId('model-part')).toHaveCount(0);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await expect(report).toHaveText(said);
+  await expect(page.getByTestId('model-faults')).toHaveCount(0);
+  await undo.click();
+  await expect(report).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await expect(page.getByTestId('model-faults')).toBeVisible();
+});
