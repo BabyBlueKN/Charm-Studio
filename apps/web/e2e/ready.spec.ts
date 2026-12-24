@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { sphere } from '../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
+import { bare } from './bare';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -96,13 +97,16 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('auto-plan')).toBeEnabled();
     await expect(page.getByTestId('ready-first')).toHaveCount(0);
     // Before and after, on the model.
-    const view = page.getByTestId('parts-view'), now = await view.screenshot();
+    const view = page.getByTestId('parts-view');
+    // The picture to compare with is one that stands still: a slow computer still draws here.
+    let now = await view.screenshot(bare);
+    await expect.poll(async () => { const was = now; now = await view.screenshot(bare); return now.equals(was); }, { intervals: [500] }).toBe(true);
     await side(page, 'ready', 'model-ready');
     await page.getByTestId('ready-before').click();
     await expect(page.getByTestId('ready-before')).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(async () => (await view.screenshot()).equals(now)).toBe(false);
+    await expect.poll(async () => (await view.screenshot(bare)).equals(now)).toBe(false);
     await page.getByTestId('ready-after').click();
-    await expect.poll(async () => (await view.screenshot()).equals(now)).toBe(true);
+    await expect.poll(async () => (await view.screenshot(bare)).equals(now)).toBe(true);
     await shot(page, `done-${theme}`);
     await fits(page);
     expect(await cutOff(page)).toEqual([]);

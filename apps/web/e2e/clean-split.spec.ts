@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
+import { bare } from './bare';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -71,7 +72,7 @@ async function fits(page: Page) {
 /** Looks for a spot of one colour in the 3D view, and clicks its middle. */
 async function clickOn(page: Page, is: (c: [number, number, number]) => boolean) {
   const box = (await page.getByTestId('parts-view').boundingBox())!;
-  const spots = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+  const spots = await page.screenshot({ ...bare, clip: box }).then((png) => page.evaluate(async (src) => {
     const i = new Image();
     i.src = src;
     await i.decode();
@@ -88,7 +89,7 @@ async function clickOn(page: Page, is: (c: [number, number, number]) => boolean)
 const red = ([r, g, b]: [number, number, number]) => r > 1.6 * g && r > 1.6 * b && r > 90;
 /** How much of the 3D view has a colour, whatever the light on it, in pixels, and how wide that reaches. */
 async function coloured(page: Page, colour: [number, number, number]): Promise<{ pixels: number; wide: number }> {
-  const png = await page.screenshot({ clip: (await page.getByTestId('parts-view').boundingBox())! }), all = colour[0] + colour[1] + colour[2];
+  const png = await page.screenshot({ ...bare, clip: (await page.getByTestId('parts-view').boundingBox())! }), all = colour[0] + colour[1] + colour[2];
   return page.evaluate(async ([src, want]) => {
     const i = new Image();
     i.src = src;

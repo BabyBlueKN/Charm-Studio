@@ -163,7 +163,7 @@ test('changed keys work in the 2D artwork view, on pieces, and never on the stam
   expect((await nodes(page))[0]!.pieces).toBe(2);
   // Focus outside the editor with pieces selected: the same.
   await page.keyboard.press('Control+a');
-  await page.getByTestId('toggle-flow').focus();
+  await page.getByTestId('toggle-right').focus();
   await page.keyboard.press('j');
   await expect.poll(async () => (await nodes(page))[0]!.pieces).toBe(4);
   // Delete with its new key removes the copies, not the stamp.
@@ -184,8 +184,12 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
   const right = page.locator('.props');
   // How wide the properties are: they lie over the edge of the view.
   const width = async () => -Math.round((await right.boundingBox())!.width);
-  // The properties are there once something is chosen.
-  await page.evaluate(() => { const w = (window as unknown as { __charmStudio: { docStore: unknown; commands: { addPrimitive: (...a: unknown[]) => string }; actions: { setSelection: (ids: string[]) => void } } }).__charmStudio; w.actions.setSelection([w.commands.addPrimitive(w.docStore, 'box', {})]); });
+  // The properties are there once something is chosen; the 2D view is there for a stamp.
+  await page.evaluate(() => {
+    const w = (window as unknown as { __charmStudio: { docStore: unknown; commands: { addCookieSet: (...a: unknown[]) => { stampId: string } }; actions: { setSelection: (ids: string[]) => void } } }).__charmStudio;
+    const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
+    w.actions.setSelection([w.commands.addCookieSet(w.docStore, { name: 'Bar', artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } }).stampId]);
+  });
   await page.waitForTimeout(300);
   const usual = await width();
 

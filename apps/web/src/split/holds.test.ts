@@ -22,7 +22,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { chooseJoints, holdsNow, jointKey, layOf, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setTilt, supportNow, tiltNow, undoModel, useModel } = await import('./model');
+const { chooseJoints, holdsNow, jointKey, layOf, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setPegs, setTilt, supportNow, tiltNow, undoModel, useModel } = await import('./model');
 
 let data: ArrayBuffer;
 beforeAll(async () => {
@@ -195,6 +195,23 @@ describe('a dome standing up, with a brace', () => {
     setTilt(TOP!, true);
     undoModel();
     expect(tiltNow(useModel.getState(), TOP!)!.kind).toBe('brace');
+  }, 200_000);
+});
+
+describe('the best way up of a dome', () => {
+  it('is still looked for when it was asked for while connectors were being placed that then find no room', async () => {
+    await open({ on: true, stay: [] });
+    const S = useModel.getState, pegs = run.model['pegs']!;
+    expect([S().pegs.on, !!S().ways, S().lay.tilt]).toEqual([false, true, undefined]);
+    run.model['pegs'] = () => { throw new Error('The connectors have no room here.'); };
+    try {
+      setPegs({ on: true });
+      // Asked for before it is known that they cannot be placed: until then nothing is laid out.
+      setTilt(TOP!, 'best');
+      await vi.waitFor(() => expect(S().pegProblem).toContain('no room'), { timeout: 20_000 });
+      // The parts lie as they did, so the ways up found before still hold: the search for the dome goes on by itself.
+      await vi.waitFor(() => { const h = holdsNow(S())[TOP!]; expect([!!h?.tilt, !!h?.brace, S().lay.tilt?.[TOP!] === 'best', S().holding]).toEqual([true, true, false, []]); }, { timeout: 120_000, interval: 200 });
+    } finally { run.model['pegs'] = pegs; }
   }, 200_000);
 });
 

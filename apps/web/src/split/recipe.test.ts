@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, sizeGuessWords, sizeSource, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -564,4 +564,16 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   expect(testGapsFor(0.15)).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3]);
   expect(testGapsFor(0)).toEqual([0, 0.05, 0.1, 0.15, 0.2, 0.25]);
   expect(read({ ...pegs, all: 'bars' })).toBeNull();
+});
+
+it('reads back a cut along a line with its plug and its sizes, and refuses one that is damaged', () => {
+  const line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), sizes = outlineSizes(), shape = { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15 };
+  const good = { line, way: [0, 0, 1], shape, on: 'body', sizes }, r = (outline: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', outline, seams: true }], names: {} });
+  const { way: _, ...free } = good;
+  for (const o of [good, free, { ...good, shape: null }, { ...good, on: 'part' }]) expect(readRecipe(structuredClone(r(o)))).toEqual(r(o));
+  for (const bad of [null, {}, { ...good, line: line.slice(0, 2) }, { ...good, line: [...line, [1, 2]] }, { ...good, way: [0, 0, 0] }, { ...good, on: 'both' }, { ...good, shape: undefined }, { ...good, shape: { ...shape, heightMm: -1 } }, { ...good, shape: { ...shape, coverShare: 2 } },
+    { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, wallMm: 'x' } }, { ...good, sizes: { ...sizes, tiltsDeg: 5 } }, { ...good, sizes: { ...sizes, tiltsDeg: ['a'] } }]) expect(readRecipe(r(bad))).toBeNull();
+  // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
+  expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
+  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 13 });
 });

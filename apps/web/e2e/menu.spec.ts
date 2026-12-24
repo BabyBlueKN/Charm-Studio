@@ -4,9 +4,11 @@
  */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { ribbonTool, WITH_STEPS } from './ribbon';
 import { setTheme } from './theme';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
+test.use({ storageState: WITH_STEPS });
 const errors: string[] = [];
 
 test.beforeEach(async ({ page }) => {
@@ -336,14 +338,14 @@ test('menus under buttons and submenus: mouse, keys, reasons, and always inside 
   await create.click();
   await expect(menu).toBeVisible();
   await expect(create).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByTestId('open-studio')).toContainText('Heart, star');
+  await expect(page.getByTestId('create-open')).toContainText('STL, OBJ');
   await create.click();
   await expect(menu).toHaveCount(0);
   await expect(create).toHaveAttribute('aria-expanded', 'false');
   // By key: opens, Escape gives the keyboard back to the button.
   await create.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('open-studio')).toBeFocused();
+  await expect(page.getByTestId('create-open')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(create).toBeFocused();
 
@@ -415,7 +417,7 @@ test('several parts: line up by picture, and keep the last one in place', async 
   const xs = () => page.evaluate(() => { const s = window.__charmStudio!; return (s.useApp!.getState().selection as string[]).map((id) => (s.docStore!.project.nodes[id] as unknown as P).transform.position[0]); });
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
-  await page.getByTestId('rb-copy').or(page.getByTestId('tool-rail').getByTitle(/^Copy/)).first().click();
+  await ribbonTool(page, 'copies', 'rb-copy');
   await page.evaluate(() => {
     const s = window.__charmStudio!;
     const boxes = (Object.values(s.docStore!.project.nodes) as unknown as P[]).filter((n) => n.kind === 'primitive').map((n) => n.id);

@@ -1,0 +1,143 @@
+/* The splitting tools of the 3D Splitter (CX-56): their buttons beside the model, and the open one over the whole window. */
+.tool-rail-3d[hidden] { display: none; }
+.tool-rail-3d { position: absolute; left: var(--sp-3); top: var(--sp-3); z-index: 3; display: grid; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-float); }
+.tool-choice { position: relative; }
+.tool-choice > button { display: grid; align-content: center; justify-items: center; gap: 4px; width: max(84px, 6.4em); min-height: 60px; padding: 6px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer; }
+.tool-choice > button svg { width: 22px; height: 22px; color: var(--accent); }
+.tool-choice > button:hover:not(:disabled) { border-color: var(--accent); background: var(--panel-2); }
+.tool-choice > button:disabled { color: var(--text-2); cursor: default; }
+.tool-choice > button:disabled svg { color: inherit; }
+/* The one that does it all is the main one. */
+.tool-choice:first-child > button:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.tool-choice:first-child > button:not(:disabled) svg { color: inherit; }
+.tool-choice:first-child > button:hover:not(:disabled) { background: var(--accent-hover); }
+.tool-about { position: absolute; left: calc(100% + 10px); top: 0; width: 190px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s 0.25s, visibility 0s 0.25s; }
+.tool-about p { margin: 6px 2px 0; font-size: var(--fs-sm); line-height: 1.4; }
+.tool-choice:hover > button:not(:disabled) + .tool-about, .tool-choice > button:focus-visible + .tool-about { visibility: visible; opacity: 1; }
+.tool-choice:last-child .tool-about, .tool-choice:nth-child(3) .tool-about { top: auto; bottom: 0; }
+
+/* The whole window. Toasts (80), the text of a "?" (1000) and dialogs (60) stay over it. */
+.model-split.tool-open { position: fixed; inset: 0; z-index: 50; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(280px, 26em, 40vw); }
+/* With the mouse no ring in the middle and no frame: those are for the keys. */
+.by-mouse .parts-canvas:focus-visible { outline: none; }
+.by-mouse .parts-view.choosing::after { display: none; }
+.model-side[hidden] { display: none; }
+.tool-open > .model-view { grid-area: 2 / 1; }
+.tool-top { grid-area: 1 / 1 / 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-3); min-height: 52px; padding: 6px var(--sp-3); border-bottom: 1px solid var(--border); background: var(--panel); }
+.tool-top .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; }
+.tool-top .btn svg { width: 16px; height: 16px; }
+.tool-top h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
+.tool-steps { flex: 1; display: flex; justify-content: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--fs-md); }
+.tool-steps li { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-2); white-space: nowrap; }
+.tool-steps li + li::before { content: ''; width: clamp(8px, 3vw, 48px); height: 2px; margin-right: 2px; background: var(--border-strong); }
+.tool-steps i { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border: 1.5px solid var(--border-strong); border-radius: 50%; font-size: 13px; line-height: 1; font-style: normal; font-weight: 700; }
+.tool-steps i svg { width: 15px; height: 15px; }
+.tool-steps .now { color: var(--text); font-weight: 600; }
+.tool-steps .now i { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.tool-steps .past i { border-color: var(--accent); color: var(--accent); }
+.tool-history { display: flex; gap: 2px; }
+.tool-history .icon-btn { width: 36px; height: 36px; color: var(--text); }
+.tool-history .icon-btn:disabled { opacity: 0.4; cursor: default; }
+
+.tool-panel.inspector { grid-area: 2 / 2; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel); --sec: var(--accent); --sec-line: var(--border-strong); }
+.tool-body { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: var(--sp-3); overflow-y: auto; }
+.tool-body > * { flex: none; margin: 0; }
+.tool-end { display: grid; gap: 8px; padding: var(--sp-3); border-top: 1px solid var(--border); }
+.tool-panel .tool-end .btn-main { width: 100%; height: auto; min-height: 44px; font-size: var(--fs-md); }
+.tool-end .tool-finish { min-height: 40px; justify-content: center; }
+.tool-asks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tool-asks p { grid-column: 1 / -1; margin: 0; font-size: var(--fs-md); }
+.tool-asks .btn { min-height: 40px; justify-content: center; }
+.tool-card { padding: 4px 6px 8px 10px; border-radius: var(--radius); background: var(--panel-2); }
+.tool-card.folded { padding-bottom: 4px; }
+.tool-card-head { display: flex; align-items: center; }
+.tool-card-fold { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; }
+.tool-card-fold svg { width: 16px; height: 16px; transition: transform 0.15s; }
+.tool-card.folded .tool-card-fold svg { transform: rotate(-90deg); }
+.tool-card p { margin: 4px 0 0; font-size: var(--fs-md); line-height: 1.4; }
+.tool-picture { display: block; width: 100%; max-height: 104px; border-radius: var(--radius-sm); background: var(--bg); }
+.tool-line { font-size: var(--fs-md); line-height: 1.4; }
+.tool-body .hint { padding: 0; }
+.tool-either { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
+.tool-either button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 4px 8px; border: 0; background: var(--panel); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
+.tool-either button + button { border-left: 1px solid var(--border-strong); }
+.tool-either button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tool-either button:disabled { color: var(--text-2); cursor: default; }
+.tool-either button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.tool-either button.on:focus-visible { outline-color: var(--on-accent); }
+.tool-either svg { width: 17px; height: 17px; }
+.tool-points { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; list-style: none; }
+.tool-points button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 16px; background: none; color: var(--text); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.tool-points svg { width: 14px; height: 14px; }
+.tool-points .is-add svg:first-child { color: #1a8f49; }
+.tool-points .is-out svg:first-child { color: #c2255c; }
+.tool-named { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-2); }
+.tool-named select { min-width: 0; height: 32px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--field); color: var(--text); }
+.tool-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tool-ways button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 4px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); cursor: pointer; }
+.tool-ways button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.tool-ways svg { width: 16px; height: 16px; }
+.tool-slide { display: grid; grid-template-columns: 1fr auto 1fr; font-size: var(--fs-sm); color: var(--text-2); }
+.tool-slide input[type='range'] { grid-column: 1 / -1; height: 32px; margin: 0; accent-color: var(--accent); }
+.tool-slide output { color: var(--text); font-weight: 600; }
+.tool-slide span:last-child { text-align: right; }
+.tool-places { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; font-size: var(--fs-md); }
+.tool-places .check { min-height: 32px; align-items: center; }
+.tool-dot { justify-content: center; min-height: 36px; gap: 6px; }
+.tool-dot svg { width: 16px; height: 16px; }
+.tool-panel .taper-sliders { display: grid; gap: 2px; }
+/* With large letters too the number is all to be seen. */
+.tool-panel.inspector .field.has-slider { grid-template-columns: minmax(0, 7em) minmax(56px, 1fr) minmax(88px, 6.2em); font-size: var(--fs-md); --field-w: 88px; }
+.tool-panel.inspector :is(.field-label, .field-input input) { font-size: var(--fs-md); }
+.tool-panel .connector-pictures { margin: 0; }
+.tool-panel .connector-pictures button { min-height: 62px; padding: 4px 2px; }
+.tool-more { border-top: 1px solid var(--border); }
+.tool-more summary { display: flex; align-items: center; justify-content: space-between; min-height: 36px; font-size: var(--fs-sm); font-weight: 600; list-style: none; cursor: pointer; }
+.tool-more summary::-webkit-details-marker { display: none; }
+.tool-more summary svg { width: 16px; height: 16px; transition: transform 0.15s; }
+.tool-more[open] summary svg { transform: rotate(180deg); }
+.tool-name { display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); }
+.tool-name input { height: 40px; font-size: var(--fs-md); color: var(--text); }
+.tool-problem { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--radius-sm); font-size: var(--fs-md); }
+.tool-problem p { margin: 0; line-height: 1.4; }
+.tool-problem .btn { justify-self: start; min-height: 36px; gap: 6px; }
+.tool-problem .btn svg { width: 16px; height: 16px; }
+
+
+/* The small pictures. One turn is slow enough to follow, and nothing moves for who asked for that. */
+.tool-picture .toy, .tool-picture .limb { fill: var(--text-2); fill-opacity: 0.55; }
+.tool-picture .toy > * { fill-opacity: 1; }
+.tool-picture .toy { opacity: 0.55; }
+.tool-picture .ink { fill: var(--panel); }
+.tool-picture .hand path { fill: var(--text); stroke: var(--panel); stroke-width: 1; }
+.tool-picture .hand { transform: translate(92px, 40px); }
+.tool-picture .line { fill: none; stroke: #ff3b6b; stroke-width: 2; }
+.tool-picture .dot { fill: #fff; stroke: #a3123c; stroke-width: 1.2; }
+.tool-picture .peg { fill: var(--accent); }
+.tool-picture .tick { fill: none; stroke: #1a8f49; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.tool-picture.is-click .off .limb, .tool-picture.is-done .off .limb { fill: #d98e00; fill-opacity: 1; }
+.tool-picture.is-check .off, .tool-picture.is-done .off { transform: translate(9px, 0); }
+.tool-picture.is-straight .hand { transform: translate(90px, 36px); }
+@media (prefers-reduced-motion: no-preference) {
+  .tool-picture.moves .hand { animation: tool-hand 4s ease-in-out 3; }
+  .tool-picture.moves.is-click .off .limb { animation: tool-light 4s 3; }
+  .tool-picture.moves.is-draw .dot { animation: tool-dot 4s 3 both; }
+  .tool-picture.moves.is-draw .line { stroke-dasharray: 60; animation: tool-draw 4s linear 3; }
+  .tool-picture.moves.is-check .off, .tool-picture.moves.is-done .off { animation: tool-off 4s ease-in-out 3; }
+  .tool-picture.moves.is-straight .cut { animation: tool-cut 4s ease-in-out 3; }
+}
+@keyframes tool-hand { 0%, 100% { transform: translate(108px, 58px); } 35%, 75% { transform: translate(92px, 40px); } 40% { transform: translate(92px, 42px); } }
+@keyframes tool-light { 0%, 36%, 100% { fill: var(--text-2); fill-opacity: 0.55; } 40%, 92% { fill: #d98e00; fill-opacity: 1; } }
+@keyframes tool-dot { 0% { opacity: 0; } 6%, 60% { opacity: 1; } 75%, 100% { opacity: 0; } }
+@keyframes tool-draw { 0% { stroke-dashoffset: 60; } 55%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 60; } }
+@keyframes tool-off { 0%, 30%, 100% { transform: translate(0, 0); } 55%, 85% { transform: translate(10px, 0); } }
+@keyframes tool-cut { 0%, 100% { transform: translateY(-14px); } 50% { transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .tool-card-fold svg, .tool-more summary svg, .tool-about { transition: none; } }
+@media (pointer: coarse) {
+  .tool-top .btn, .tool-history .icon-btn, .tool-either button, .tool-points button, .tool-ways button, .tool-named select, .tool-more summary, .tool-card-fold, .tool-problem .btn, .tool-asks .btn { min-height: 44px; }
+  .tool-history .icon-btn { width: 44px; }
+  .tool-points button { min-width: 44px; }
+}
+@media (max-height: 840px) { .tool-card .tool-picture { max-height: 64px; } }
+/* Large letters or a narrow window: the names of the steps that are not the one now make way. */
+@media (max-width: 1100px) { .tool-steps li:not(.now) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

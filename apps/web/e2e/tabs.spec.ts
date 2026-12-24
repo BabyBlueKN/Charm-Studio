@@ -1,7 +1,7 @@
 /** W-20a, W-61: the workspaces, the places inside them, and the tool panel of the 3D Editor. Nothing is cut off at any width or with a wide font. */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
-import { openView } from './ribbon';
+import { openTools, openView, ribbonTool } from './ribbon';
 
 const tab = (page: Page, id: 'cookie' | 'splitter' | 'editor' | 'print' | 'inventory') => page.getByTestId(`tab-${id}`);
 const design = (page: Page) => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
@@ -98,25 +98,28 @@ test('Sketch: each tool opens, and what was drawn is shown in the 3D Editor', as
 });
 
 test('3D tools: they work, say why when they cannot be used, fold, and a hidden group is one button', async ({ page }) => {
+  await openTools(page, 'combine', 'rb-hole');
   await expect(page.getByTestId('rb-hole')).toBeDisabled();
   await expect(page.getByTestId('rb-hole')).toHaveAttribute('title', /Select an object first/);
   await addShape(page, 'box');
-  await page.getByTestId('rb-hole').click();
+  await ribbonTool(page, 'combine', 'rb-hole');
+  // The tool is chosen, so its group closes again.
+  await expect(page.getByTestId('rb-hole')).toHaveCount(0);
   const roles = () => page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).map((n) => (n as { role?: string }).role));
   expect(await roles()).toEqual(['hole']);
-  await page.getByTestId('rb-solid').click();
-  await page.getByTestId('rb-copy').click();
+  await ribbonTool(page, 'combine', 'rb-solid');
+  await ribbonTool(page, 'copies', 'rb-copy');
   expect(await roles()).toEqual(['solid', 'solid']);
-  await page.getByTestId('rb-mirror').click();
+  await ribbonTool(page, 'copies', 'rb-mirror');
   await page.getByRole('menuitem', { name: 'Left and right' }).click();
   await page.getByTestId('rb-measure').click();
   await expect(page.getByTestId('rb-measure')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('rb-measure').click();
 
-  await page.evaluate(() => localStorage.setItem('charm-studio:ribbon', JSON.stringify({ order: ['measure', 'shapes'], hidden: ['edges'] })));
+  await page.evaluate(() => localStorage.setItem('charm-studio:ribbon', JSON.stringify({ order: ['measure', 'shapes'], hidden: ['edges'], names: true })));
   await page.reload();
   await expect(page.getByTestId('tool-rail').locator('section').nth(1)).toHaveAttribute('aria-label', 'Measure');
-  // A group folds, and stays folded.
+  // With names a group folds, and stays folded.
   await page.getByTestId('rb-head-shapes').click();
   await expect(page.getByTestId('rb-box')).toHaveCount(0);
   await page.reload();
@@ -125,7 +128,7 @@ test('3D tools: they work, say why when they cannot be used, fold, and a hidden 
   await expect(page.getByTestId('rb-box')).toBeVisible();
   await expect(page.getByTestId('rb-group-edges')).toHaveCount(0);
   // The others are one button at the end; a menu inside it keeps it open.
-  await page.evaluate(() => localStorage.setItem('charm-studio:ribbon', JSON.stringify({ order: ['measure', 'shapes'], hidden: ['edges', 'copies'] })));
+  await page.evaluate(() => localStorage.setItem('charm-studio:ribbon', JSON.stringify({ order: ['measure', 'shapes'], hidden: ['edges', 'copies'], names: true })));
   await page.reload();
   const rail = page.getByTestId('tool-rail');
   await page.locator('[role="treeitem"]').first().click();
@@ -147,6 +150,8 @@ test('3D tools: they work, say why when they cannot be used, fold, and a hidden 
 });
 
 test('a page covers the tools, with the open designs and the steps above it; another workspace closes it', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('charm-studio:workspace', '{"stepsOpen":true}'));
+  await page.reload();
   await page.getByTestId('flow-start').click();
   await expect(page.getByTestId('studio')).toBeVisible();
   const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
@@ -180,7 +185,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       }
     }
     expect(bad).toEqual([]);
-    await page.getByTestId('rb-fillet').click();
+    await ribbonTool(page, 'edges', 'rb-fillet');
     await expect.poll(() => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project).includes('"fillet"'))).toBe(true);
   });
 }

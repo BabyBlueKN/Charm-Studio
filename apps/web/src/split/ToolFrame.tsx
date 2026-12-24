@@ -1,0 +1,361 @@
+/**
+ * The splitting tools on the screen (CX-56): their four buttons beside the model, and for the one that is open the whole window: three steps on
+ * top, the model, and one small panel with what is needed now. What they do is in `cutTool.ts`.
+ */
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ArrowLeft, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
+import type { Vec3 } from '@charm-studio/core';
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { PlugShape } from '@charm-studio/mesh';
+import type { PartsView } from '@charm-studio/render';
+import { loadCatalog } from '../printing/printing';
+import { useKeyLabels } from '../state/keyBindings';
+import { useLengths } from '../state/units';
+import { HelpMark, helpLines } from '../ui/HelpMark';
+import { NumberField } from '../ui/NumberField';
+import { ConnectorPictures, JoinSliders } from './Connectors';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
+import { toolCut } from './joinView';
+import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, followGrooves, partNamed, planParts, renamePart, togglePlace, useModel, WAYS } from './model';
+import { plateOf, useSplitPrinter } from './plates';
+import { dot, reach, TAPER_RANGE } from './recipe';
+import { ToolPicture, type PictureOf } from './ToolPictures';
+import './tools.css';
+
+const NAMES: Record<ToolKind, string> = { click: 'Click a part', draw: 'Draw around it', straight: 'Straight cut' };
+const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof Scissors }[] = [
+  { of: 'split', name: 'Split it for me', about: 'The app plans the cuts. You look at them before anything is cut.', icon: WandSparkles },
+  { of: 'click', name: NAMES.click, about: 'Click an arm, a tail or an eye, and it comes off.', icon: MousePointerClick },
+  { of: 'draw', name: NAMES.draw, about: 'Put dots around it, and it is cut along that line.', icon: Spline },
+  { of: 'straight', name: NAMES.straight, about: 'Cut straight through: level, upright or at a slant.', icon: Scissors },
+];
+
+/** The four tools beside the model. `most`: how many parts Split it for me may make. */
+export function SplitToolRail({ most }: { most: number }) {
+  const ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate), id = useId();
+  // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
+  const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
+  // A model just opened is looked over by itself, once, so that the first click need not wait for it.
+  const model = useModel((s) => s.id), looked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || !model || looked.current === model) return;
+    const soon = setTimeout(() => { looked.current = model; lookAhead(); }, 1500);
+    return () => clearTimeout(soon);
+  }, [ready, model]);
+  const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id)); };
+  return (
+    <div className="tool-rail-3d" role="group" aria-label="Ways to split" data-testid="split-rail" hidden={away}>
+      {RAIL.map(({ of, name, about, icon: Icon }) => (
+        <div className="tool-choice" key={of}>
+          <button type="button" disabled={!ready} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span>{name}</span></button>
+          <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p>{about}</p></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const STEPS: Record<ToolKind, readonly [string, string, string]> = { click: ['Choose', 'Check the cut', 'Done'], draw: ['Draw', 'Check the cut', 'Done'], straight: ['Place', 'Check the cut', 'Done'] };
+/** What is behind the model while a tool is open cannot be reached: only the tool and what the app has to say. */
+function useWholeWindow(section: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const mine = section.current?.closest('.model-split'), others = [...(mine?.parentElement?.children ?? [])].filter((e): e is HTMLElement => e instanceof HTMLElement && e !== mine && !e.inert && !e.matches('.toasts, [role="dialog"], .modal-backdrop'));
+    for (const e of others) e.inert = true;
+    return () => { for (const e of others) e.inert = false; };
+  }, [section]);
+}
+/** The bar on top: out or back, the three steps, undo and redo. */
+export function ToolTop() {
+  const s = useCutTool(), m = useModel(), { back, forth } = toolSteps(s, m), top = useRef<HTMLElement>(null), kind = s.kind!, at = ['choose', 'check', 'done'].indexOf(s.step);
+  const { tip } = useKeyLabels();
+  useWholeWindow(top);
+  // Back to the button it was opened with.
+  const opened = useRef(kind);
+  opened.current = kind;
+  useEffect(() => () => { const of = opened.current; setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-testid="tool-${of}"]`)?.focus(); }, 0); }, []);
+  const [Icon, word] = at === 0 ? [X, 'Cancel'] as const : at === 1 ? [ArrowLeft, 'Back'] as const : [Check, 'Finish'] as const;
+  return (
+    <header className="tool-top" ref={top} data-testid="tool-top">
+      <button type="button" className="btn" disabled={!!m.busy} title={`${word} (Esc)`} data-testid="tool-back" onClick={() => void cancelTool()}><Icon aria-hidden /> {word}</button>
+      <h2>{NAMES[kind]}</h2>
+      <ol className="tool-steps" aria-label="Steps">
+        {STEPS[kind].map((name, i) => <li key={name} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><i aria-hidden>{i < at ? <Check /> : i + 1}</i><span>{name}</span></li>)}
+      </ol>
+      <div className="tool-history">
+        <button type="button" className="icon-btn" title={tip('Undo', 'undo')} aria-label="Undo" disabled={!back} data-testid="tool-undo" onClick={() => void undoTool()}><Undo2 size={18} /></button>
+        <button type="button" className="icon-btn" title={tip('Redo', 'redo')} aria-label="Redo" disabled={!forth} data-testid="tool-redo" onClick={() => void redoTool()}><Redo2 size={18} /></button>
+      </div>
+    </header>
+  );
+}
+
+const FOLDED = 'charm-studio-tool-card';
+/** What to do now, with a short moving picture. Folded, it stays so. */
+function Card({ of, children, help }: { of: PictureOf; children: string; help: ReactNode }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(FOLDED) !== 'folded'; } catch { return true; } });
+  const fold = (): void => { setOpen(!open); try { localStorage.setItem(FOLDED, open ? 'folded' : 'open'); } catch { /* not kept then */ } };
+  return (
+    <section className={`tool-card${open ? '' : ' folded'}`} data-testid="tool-card">
+      <div className="tool-card-head">
+        <button type="button" className="tool-card-fold" aria-expanded={open} data-testid="tool-card-fold" onClick={fold}><ChevronDown aria-hidden /> What to do</button>
+        <HelpMark name="How does this work?" testId="tool-help">{help}</HelpMark>
+      </div>
+      {open && <><ToolPicture of={of} moves /><p data-testid="tool-says">{children}</p></>}
+    </section>
+  );
+}
+/** One of two, side by side. */
+function Either<T extends string>({ label, value, of, disabled, onChoose, testId }: { label: string; value: T; of: readonly { value: T; name: string; icon?: ReactNode; disabled?: boolean; title?: string }[]; disabled?: boolean; onChoose: (v: T) => void; testId: string }) {
+  return (
+    <div className="tool-either" role="radiogroup" aria-label={label} data-testid={testId}>
+      {of.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} disabled={disabled || o.disabled} title={o.title} data-testid={`${testId}-${o.value}`} onClick={() => { if (value !== o.value) onChoose(o.value); }}>{o.icon}{o.name}</button>)}
+    </div>
+  );
+}
+function Fold({ title, children, testId }: { title: string; children: ReactNode; testId: string }) {
+  return <details className="tool-more" data-testid={testId}><summary>{title}<ChevronDown aria-hidden /></summary>{children}</details>;
+}
+
+/* ------------------------------------------------------------------ step one */
+
+function ChooseClick() {
+  const s = useCutTool(), busy = useModel((m) => !!m.busy), out = leavesOut(s), some = s.points.some((p) => !p.out), areas = s.picked?.areas ?? [], area = areas[0];
+  const name = areas.length === 1 ? area!.name ?? 'This part' : areas.length ? `${areas.length} places` : null;
+  return (
+    <>
+      <Card of="click" help={helpLines('What a click would take lights up under the pointer.', 'Another click adds to it. Leave out, or Shift and a click, takes a place away again.', 'A click on a point you put there removes it.', 'Turn the model by dragging, zoom with the wheel.')}>Click what should come off. Click again to add more.</Card>
+      <Either label="What a click does" value={out ? 'out' : 'add'} testId="tool-does" onChoose={(v) => setOut(v === 'out')}
+        of={[{ value: 'add', name: 'Add', icon: <CirclePlus aria-hidden className="is-add" /> }, { value: 'out', name: 'Leave out', icon: <CircleMinus aria-hidden className="is-out" />, disabled: !some, title: 'Or hold Shift and click' }]} />
+      {s.points.length > 0 && (
+        <ul className="tool-points" aria-label="Your clicks" data-testid="tool-points">
+          {s.points.map((p, i) => <li key={i}><button type="button" className={p.out ? 'is-out' : 'is-add'} disabled={busy} aria-label={`Take click ${i + 1} away (${p.out ? 'left out' : 'added'})`} title="Take this click away" data-testid={`tool-point-${i}`} onClick={() => removePoint(i)}>{p.out ? <CircleMinus aria-hidden /> : <CirclePlus aria-hidden />}{i + 1}<X aria-hidden /></button></li>)}
+        </ul>
+      )}
+      <p className="tool-line" role="status" data-testid="tool-chosen">{name ? <><strong>{name}</strong> {areas.length > 1 ? 'chosen. One comes off at a time: the largest first.' : 'is chosen.'}</> : 'Nothing is chosen yet.'}</p>
+      {s.names.length > 0 && !some && (
+        <label className="tool-named">Or by name
+          <select value="" disabled={busy} data-testid="tool-named" onChange={(e) => { const one = s.names[Number(e.target.value)]; if (one) pickNamed(one); }}>
+            <option value="" disabled>Choose…</option>
+            {s.names.map((n, i) => <option key={n.name} value={i}>{n.name}</option>)}
+          </select>
+        </label>
+      )}
+    </>
+  );
+}
+function ChooseDraw() {
+  const n = useModel((m) => m.dots?.points.length ?? 0), groove = useModel((m) => !!m.dots?.groove), busy = useModel((m) => !!m.busy);
+  return (
+    <>
+      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Follow grooves on, the line settles into a groove near it.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
+      <p className="tool-line" role="status" data-testid="tool-dots">{n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
+      <label className="check"><input type="checkbox" checked={groove} disabled={busy} data-testid="tool-groove" onChange={(e) => followGrooves(e.target.checked)} /> Follow grooves</label>
+    </>
+  );
+}
+const STRAIGHT: { way: keyof typeof WAYS; name: string; ends: readonly [string, string] }[] = [{ way: 'flat', name: 'Level', ends: ['Bottom', 'Top'] }, { way: 'side', name: 'Left and right', ends: ['Left', 'Right'] }, { way: 'front', name: 'Front and back', ends: ['Front', 'Back'] }];
+function ChooseStraight() {
+  const L = useLengths(), m = useModel(), { plane, places, kept, drawing } = m, busy = !!m.busy, part = m.now.parts.find((p) => p.key === m.selected), way = plane && STRAIGHT.find((w) => WAYS[w.way] === plane.normal), ends = part && plane ? reach(part, plane.normal) : null, long = ends ? ends[1] - ends[0] : 1, at = plane && ends ? (dot(plane.point, plane.normal) - ends[0]) / long : 0;
+  return (
+    <>
+      <Card of="straight" help={helpLines('The red places are where it cuts. Click one in the picture to leave it whole.', 'Draw a line: press beside the model, draw across it and let go. The cut goes straight in, the way you look.')}>Choose a way, then move the cut with the slider.</Card>
+      <div className="tool-ways" role="group" aria-label="Which way to cut">
+        {STRAIGHT.map((w) => <button key={w.way} type="button" aria-pressed={way === w} className={way === w ? 'on' : ''} disabled={busy} data-testid={`tool-way-${w.way}`} onClick={() => aim(WAYS[w.way])}>{w.name}</button>)}
+        <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={busy} data-testid="tool-way-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>
+      </div>
+      {drawing && <p className="tool-line" role="status">Draw a line across the model.</p>}
+      {plane && ends && (
+        <div className="tool-slide">
+          <input type="range" className="cut-slider" min={0} max={1000} value={Math.round(1000 * at)} aria-label="Move the cut" aria-valuetext={L.len(at * long, 1)} disabled={busy} data-testid="tool-slide" onChange={(e) => aim(plane.normal, Number(e.target.value) / 1000)} />
+          <span>{way?.ends[0] ?? 'One side'}</span><output>{L.len(at * long, 1)}</output><span>{way?.ends[1] ?? 'The other'}</span>
+        </div>
+      )}
+      {places?.length === 0 && <p className="tool-line" role="status">The cut does not go through this part. Move it.</p>}
+      {(places?.length ?? 0) > 1 && (
+        <fieldset className="tool-places" data-testid="tool-places">
+          <legend>It cuts {places!.length} places</legend>
+          {places!.map((p, i) => <label key={p.id} className="check"><input type="checkbox" checked={!kept.includes(p.id)} disabled={busy} onChange={() => togglePlace(p.id)} /> Place {i + 1}</label>)}
+        </fieldset>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ step two */
+
+const two = (v: number): number => Math.round(v * 100) / 100, PLUG = splitterDefaults.loopPlug;
+const PLUG_ROWS = [
+  { key: 'heightMm', label: 'Height', unit: 'mm', step: 0.5, by: 1, about: 'How far it goes into the other part.' },
+  { key: 'taperDeg', label: 'Taper', unit: 'deg', step: 1, by: 1, about: 'How much its sides lean in.' },
+  { key: 'coverShare', label: 'Size', unit: '%', step: 1, by: 100, about: 'How much of the cut face it covers.' },
+  { key: 'gapMm', label: 'Gap', unit: 'mm', step: 0.05, by: 1, about: 'Room around it, on each side.' },
+] as const satisfies readonly { key: keyof PlugShape; label: string; unit: string; step: number; by: number; about: string }[];
+/** The numbers of a plug that has the outline of an uneven cut. */
+function PlugSliders({ shape, disabled }: { shape: PlugShape; disabled: boolean }) {
+  return (
+    <div className="taper-sliders" data-testid="tool-plug">
+      {PLUG_ROWS.map(({ key, label, unit, step, by, about }) => {
+        const ends = [TAPER_RANGE[key][0] * by, TAPER_RANGE[key][1] * by] as const, same = Math.abs(shape[key] - PLUG[key]) < 1e-6;
+        return (
+          <div className="taper-row" key={key}>
+            <NumberField label={label} description={about} value={two(shape[key] * by)} unit={unit} min={ends[0]} max={ends[1]} step={step} slider={ends} disabled={disabled} testId={`tool-plug-${key}`} onSlide={(v) => void slidePlug({ [key]: v / by })} onCommit={(v) => changeJoin({ shape: { ...shape, [key]: v / by } })} />
+            <button type="button" className="icon-btn" title={`${label} as it started`} aria-label={`Set ${label} back to how it started`} disabled={disabled || same} data-testid={`tool-plug-${key}-reset`} onClick={() => changeJoin({ shape: { ...shape, [key]: PLUG[key] } })}><RotateCcw size={16} /></button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+const HOLDER = { peg: 'Peg', pin: 'Pins', taper: 'Taper' } as const;
+function CheckCut() {
+  const { kind, cut, join, plug, smaller, working } = useCutTool(), busy = useModel((m) => !!m.busy), chosen = useModel((m) => (m.dotEdit && m.dots && m.dotEdit.of === m.dots.points ? m.dotEdit.chosen : null));
+  const stands = !cut || !join ? null : plug?.plug ? plug.needsMm3[join.on] : join.kind === 'none' || join.on === 'body' ? cut.standsMm3 : null;
+  return (
+    <>
+      <Card of="check" help={helpLines('The model is see-through, so that you see the cut and what holds the parts together inside it. Nothing is cut yet.', kind !== 'straight' && 'Right-click a dot, or choose it and press Delete, to take it away.', 'Drag the connector to move it over the cut. Drag its end to tilt it.', 'Magnets can be put in after the cut, under Pegs and pins.')}>{kind === 'straight' ? 'Choose what holds the two parts together.' : 'Drag a dot to move the line. Click the line to add one.'}</Card>
+      {chosen !== null && kind !== 'straight' && <button type="button" className="btn tool-dot" disabled={busy} data-testid="tool-dot-away" onClick={deleteChosenDot}><Trash2 aria-hidden /> Take dot {chosen + 1} away</button>}
+      {cut && join && (
+        <>
+          <ConnectorPictures value={join.kind} disabled={busy} label="What holds the parts together" testId="tool-join" onChoose={(k) => changeJoin({ kind: k })} />
+          {join.kind !== 'none' && <Either label={`${HOLDER[join.kind]} on`} value={join.on} testId="tool-side" disabled={busy} onChoose={(on) => changeJoin({ on })} of={[{ value: 'body', name: `${HOLDER[join.kind]} on the body` }, { value: 'part', name: 'On the part' }]} />}
+          {join.kind !== 'none' && (ownPlug(cut, join) ? <PlugSliders shape={join.shape} disabled={busy} />
+            : <JoinSliders of={toolCut.of ?? 'tool '} kind={join.kind} made={null} hand={join.tune} disabled={busy} testId="tool-sizes" fold={(rest) => <Fold title="Place and tilt" testId="tool-place">{rest}</Fold>} />)}
+          {join.kind === 'none' && !join.by && !working && <p className="tool-line" role="status" data-testid="tool-too-small">Too small for a connector: glue it on.</p>}
+          {smaller && <p className="tool-line" role="status" data-testid="tool-smaller">Made smaller, so that it fits here.</p>}
+          {!working && <p className="tool-line" data-testid="tool-prints">{stands === null ? 'With this on the part, the part cannot stand on the cut.' : stands < splitterDefaults.wayUp.leastMm3 ? 'The part prints standing on this cut, without support.' : `Standing on this cut, the part needs about ${stands < 1000 ? `${Math.max(10, 10 * Math.round(stands / 10))} mm³` : `${(stands / 1000).toFixed(1)} cm³`} of support.`}</p>}
+          {ownPlug(cut, join) && join.kind !== 'none' && <p className="hint">Sizes are estimates until you have printed one.</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ step three */
+
+function DoneCut() {
+  const made = useCutTool((s) => s.made)!, m = useModel(), part = m.now.parts.find((p) => p.key === made.piece), name = part ? partNamed(m, part) : '', field = useRef<HTMLInputElement>(null), [text, setText] = useState(name);
+  useEffect(() => { field.current?.focus({ preventScroll: true }); field.current?.select(); }, [made]);
+  const keep = (): void => { if (text.trim() && text !== name) renamePart(made.piece, text); };
+  return (
+    <>
+      <Card of="done" help={helpLines('Undo takes the cut back, together with its connector.', 'Finish goes back to the whole splitter: there you can print, and change what holds the parts.')}>It is off. Give it a name, if you like.</Card>
+      <label className="tool-name">Name of the new part
+        <input ref={field} className="text-input" value={text} maxLength={80} data-testid="tool-name" onChange={(e) => setText(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); keep(); another(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (text === name) void cancelTool(); else setText(name); } }} />
+      </label>
+      <p className="tool-line" role="status">Now there are {m.now.parts.length} parts.</p>
+    </>
+  );
+}
+
+/** The small panel beside the model. */
+export function ToolPanel() {
+  const s = useCutTool(), m = useModel(), kind = s.kind!, can = canGoOn(s, m), text = s.problem?.text ?? m.problem;
+  // Enter goes on; Shift leaves out as long as it is held; Backspace takes the last click away.
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Shift') return useCutTool.setState({ shift: e.type === 'keydown' });
+      if (e.type === 'keydown' && (e.key === 'Tab' || e.key.startsWith('Arrow'))) useCutTool.setState({ keys: true });
+      const t = e.target as HTMLElement | null;
+      if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || t?.matches('input:not([type="checkbox"], [type="range"]), textarea, select, button, summary, a') || document.querySelector('[role="dialog"], dialog[open]')) return;
+      const now = useCutTool.getState(), clicking = now.kind === 'click' && now.step === 'choose';
+      if (e.key === 'Enter' ? now.keys && t?.matches('.parts-canvas') && clicking : !(clicking && now.points.length && (e.key === 'Backspace' || e.key === 'Delete'))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) { if (e.key === 'Enter') goOn(); else removePoint(now.points.length - 1); }
+    };
+    const away = (): void => useCutTool.setState({ shift: false }), mouse = (): void => useCutTool.setState({ keys: false });
+    window.addEventListener('pointerdown', mouse, true);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('keyup', key, true);
+    window.addEventListener('blur', away);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true); window.removeEventListener('blur', away); window.removeEventListener('pointerdown', mouse, true); };
+  }, []);
+  const [Icon, word] = s.step === 'done' ? [CirclePlus, 'Take off another'] as const : s.step === 'check' ? [Scissors, kind === 'straight' ? 'Cut here' : 'Cut it off'] as const : [Check, kind === 'draw' ? 'Close the line' : 'Check the cut'] as const;
+  return (
+    <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
+      <div className="tool-body">
+        {s.step === 'done' ? <DoneCut key={s.made!.piece} /> : s.step === 'check' ? <CheckCut /> : kind === 'click' ? <ChooseClick /> : kind === 'draw' ? <ChooseDraw /> : <ChooseStraight />}
+      </div>
+      <div className="tool-end">
+        {/* Beside the button it explains: in the list above it could be out of sight in a small window. */}
+        {text && (
+          <div className="tool-problem" role="alert" data-testid="tool-problem">
+            <p>{text}</p>
+            {(s.problem?.fix === 'flat' || s.problem?.fix === 'both') && <button type="button" className="btn" data-testid="tool-fix-flat" onClick={() => void flatten()}>Cut flat here instead</button>}
+            {(s.problem?.fix === 'draw' || s.problem?.fix === 'both') && kind === 'click' && <button type="button" className="btn" data-testid="tool-fix-draw" onClick={() => changeTool('draw')}><Spline aria-hidden /> Draw around it</button>}
+          </div>
+        )}
+        {s.asking ? (
+          <div role="alertdialog" aria-label="Leave this tool?" className="tool-asks" data-testid="tool-asks">
+            <p>Leave? What you put on the model here is lost.</p>
+            <button type="button" className="btn" autoFocus data-testid="tool-stay" onClick={() => void cancelTool()}>Stay</button>
+            <button type="button" className="btn" data-testid="tool-leave" onClick={closeTool}>Leave</button>
+          </div>
+        ) : (
+          <button type="button" className="btn btn-primary btn-main" disabled={!can} data-testid="tool-go" data-tried={s.step === 'check' && s.tried ? 'yes' : undefined} onClick={goOn}><Icon aria-hidden /> {word}</button>
+        )}
+        {s.step === 'done' && <button type="button" className="btn tool-finish" data-testid="tool-finish" onClick={closeTool}>Finish</button>}
+      </div>
+    </aside>
+  );
+}
+/** Over the model while a tool is open: from where to look, and what is being worked out. */
+export function ToolOver() {
+  const { kind, step, looked, working } = useCutTool(), busy = useModel((s) => !!s.busy), text = busy ? null : working ?? (kind === 'click' && step === 'choose' && !looked ? 'Looking the model over. You can click already.' : null);
+  return (
+    <>
+      {text && <div className="model-note"><div className="model-busy" role="status" data-testid="tool-working"><span className="spinner" aria-hidden />{text}</div></div>}
+    </>
+  );
+}
+
+/** What the tool shows on the model itself. Called after everything else that sets up the view. */
+/** The middle of a line and how far it reaches from there. */
+function roundOf(line: Vec3[]): { middle: Vec3; radiusMm: number } {
+  const middle = [0, 1, 2].map((k) => line.reduce((sum, p) => sum + p[k]!, 0) / line.length) as Vec3;
+  return { middle, radiusMm: Math.max(...line.map((p) => Math.hypot(...p.map((v, k) => v - middle[k]!)))) };
+}
+export function useToolView(view: RefObject<PartsView | null>): void {
+  const { kind, step, part, points, picked, hover, problem } = useCutTool(), plane = useModel((s) => s.plane), selected = useModel((s) => s.selected), clicking = kind === 'click' && step === 'choose';
+  useEffect(() => {
+    if (!clicking) return;
+    const v = view.current;
+    v?.setChoosing(true);
+    v?.setHovering(true);
+    return () => { v?.setChoosing(false); v?.setHovering(false); };
+  }, [clicking, view]);
+  const shape = clicking ? picked?.shape ?? null : null;
+  useEffect(() => {
+    if (!clicking) return;
+    const v = view.current;
+    v?.setTaken(shape);
+    return () => v?.setTaken(null);
+  }, [clicking, part, shape, view]);
+  useEffect(() => {
+    const v = view.current, marks = clicking ? points : problem?.at?.map((at) => ({ at, out: true, warn: true as const })) ?? [];
+    v?.setLit(kind ? part : null, clicking ? hover?.shape ?? null : null, marks);
+  }, [kind, clicking, part, points, hover, problem, view]);
+  // Once, when the cut is first there, from nearby: from afar it is small, and seen from its edge it would only be a line. After it, all of the model again.
+  const way = useCutTool((s) => (s.step === 'check' ? s.cut?.way ?? null : null)), seen = useRef<{ was: Vec3; now: Vec3 } | null>(null);
+  useEffect(() => {
+    if (step !== 'check' && seen.current) { view.current?.fit(step === 'done' ? seen.current.now : seen.current.was); seen.current = null; }
+    if (!way || seen.current) return;
+    seen.current = view.current?.seeCut(way, roundOf(useCutTool.getState().line!)) ?? null;
+  }, [step, way, view]);
+  // The sheet of a straight cut would stand before the cut face.
+  const hides = kind === 'straight' && step === 'check';
+  useEffect(() => {
+    if (!hides || !plane) return;
+    const v = view.current;
+    v?.setPlane(selected, null);
+    return () => { const now = useModel.getState(); v?.setPlane(now.selected, now.plane ? { normal: now.plane.normal, offset: dot(now.plane.point, now.plane.normal) } : null); };
+  }, [hides, plane, selected, view]);
+}
+/** A click on a dot: the first one of an open line closes it. False: not this tool's. */
+export function toolDot(i: number, act: 'choose' | 'remove'): boolean {
+  const { kind, step } = useCutTool.getState(), d = useModel.getState().dots;
+  if (kind !== 'draw' || step !== 'choose' || act !== 'choose' || i || !d || d.closed || d.points.length < 3) return false;
+  chooseDot(null);
+  closeDots();
+  return true;
+}

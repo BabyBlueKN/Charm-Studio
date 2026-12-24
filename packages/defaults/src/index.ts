@@ -25,8 +25,7 @@ export const workspaceDefaults = {
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
   /** The window with the parts list. */
-  listWidthPx: 192,
-  listWidthRangePx: [180, 400] as const,
+  listHeightRangePx: [64, 600] as const,
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,
@@ -342,6 +341,13 @@ export const splitterDefaults = {
    * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
    */
   loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
+  /**
+   * The splitting tools (Click a part, Draw around it) make the cut once before Cut is pressed, and refuse it where a piece would be
+   * thinner than `leastThickMm` along the way it comes off: two layers of 0.2 mm. Under that it is a film, not a part: a line drawn a
+   * hair under the end of something cut a wafer of 0.005 mm off without a word. An inlay on a flat face is 0.6 mm (`loopPlug.slabMm`)
+   * and stays. Only for a new cut: one that was kept is made again as it was. NOT TESTED in print.
+   */
+  cutTools: { leastThickMm: 0.4 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.

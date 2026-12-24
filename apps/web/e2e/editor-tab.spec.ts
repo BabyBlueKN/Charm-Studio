@@ -1,0 +1,249 @@
+/** The 3D Editor is for making and editing 3D models, and looks like that at first sight (owner, 2026-12-24): slim tools, an obvious way to open a 3D file, no cookie steps, no empty 2D page. */
+import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from './axe';
+import { openTools, openView, ribbonTool } from './ribbon';
+
+const id = (page: Page, t: string) => page.getByTestId(t);
+const roots = (page: Page) => page.evaluate(() => { const { nodes, rootIds } = window.__charmStudio!.docStore!.project; return rootIds.map((i) => (nodes[i] as { kind: string }).kind); });
+const errors: string[] = [];
+async function start(page: Page, stored: Record<string, unknown> = {}) {
+  await page.addInitScript((s) => { for (const [k, v] of Object.entries(s)) if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(v)); }, stored);
+  await page.goto('/');
+  await expect(id(page, 'kernel-status')).toContainText('ready', { timeout: 60_000 });
+}
+/** A stamp with a cutter, chosen. */
+const addSet = (page: Page, name = 'Bar') => page.evaluate((name) => {
+  const w = window.__charmStudio as unknown as { docStore: unknown; commands: { addCookieSet: (...a: unknown[]) => { stampId: string } }; actions: { setSelection: (ids: string[]) => void } };
+  const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
+  w.actions.setSelection([w.commands.addCookieSet(w.docStore, { name, artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } }).stampId]);
+}, name);
+/** A tetrahedron, 30 mm high. */
+const STL = `solid t\n${[[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((i) => `vertex ${[[0, 0, 0], [0, 20, 0], [20, 0, 0], [5, 5, 30]][i]!.join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid t\n`;
+/** Hold a file over the window, or let go of it there. */
+const drag = (page: Page, type: 'dragover' | 'drop', name: string, text: string, on = 'body') => page.evaluate(([type, name, text, on]) => {
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File([text!], name!));
+  document.querySelector(on!)!.dispatchEvent(new DragEvent(type!, { dataTransfer, bubbles: true, cancelable: true }));
+}, [type, name, text, on]);
+
+test.beforeEach(({ page }) => { errors.length = 0; page.on('pageerror', (e) => errors.push(e.message)); });
+test.afterEach(() => expect(errors).toEqual([]));
+
+test('empty: one slim column without scrolling, 3D even after "2D" was chosen, no cookie steps, and a file or a shape to start with', async ({ page }) => {
+  // What a browser kept from before: the steps on, which was the default, and the 2D view.
+  await start(page, { 'charm-studio:workspace': { view: '2d', flowOpen: true }, 'charm-studio:layouts': [{ name: 'Mine', arrangement: { view: 'split', flowOpen: true } }], 'charm-studio:ribbon': { order: ['measure'], hidden: ['edges'], folded: ['shapes'] } });
+  await expect(id(page, 'workspace')).toHaveAttribute('data-view', '3d');
+  await expect(id(page, 'status-mode')).toHaveText('3D model');
+  for (const t of ['flowbar', 'view-switch', 'artwork-view']) await expect(id(page, t)).toHaveCount(0);
+  for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height });
+    const rail = await id(page, 'tool-rail').evaluate((e) => ({ wide: e.getBoundingClientRect().width, over: e.scrollHeight - e.clientHeight, sideways: e.scrollWidth - e.clientWidth }));
+    expect(rail.wide).toBeLessThanOrEqual(56);
+    expect([rail.over, rail.sideways]).toEqual([0, 0]);
+    for (const t of ['add-panel-open', 'rail-open', 'tool-move', 'tool-turn', 'tool-resize', 'rb-box', 'rb-cylinder', 'rb-sphere', 'rb-cone', 'rb-text', 'tab-sketch', 'rb-measure', 'rb-names']) await expect(id(page, t)).toBeInViewport({ ratio: 1 });
+    await expect(id(page, 'welcome')).toBeInViewport({ ratio: 1 });
+  }
+  // A layout of one's own brings back its view and widths, and no steps.
+  await openView(page);
+  await id(page, 'layouts').click();
+  await id(page, 'layout-Mine').click();
+  await expect(id(page, 'flowbar')).toHaveCount(0);
+  await expect(id(page, 'workspace')).toHaveAttribute('data-view', '3d');
+  await page.keyboard.press('Escape');
+  // The key for the 2D view says why there is none.
+  await page.locator('body').press('2');
+  await expect(page.getByText(/This design has no stamp/)).toBeVisible();
+  await expect(id(page, 'artwork-view')).toHaveCount(0);
+
+  await id(page, 'start-cylinder').click();
+  await expect.poll(() => roots(page)).toEqual(['primitive']);
+  await expect(id(page, 'welcome')).toHaveCount(0);
+});
+
+test('a 3D file opens from the tools, the start card, the list and Create, and by dropping it anywhere', async ({ page }) => {
+  await start(page);
+  for (const [press, input] of [['rail-open', 'rail-open-input'], ['welcome-open', 'welcome-open-input'], ['empty-open', 'empty-open-input']] as const) {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id(page, press).click()]);
+    expect(await chooser.element().getAttribute('data-testid')).toBe(input);
+    for (const kind of ['.stl', '.obj', '.glb', '.3mf', '.step']) expect(await chooser.element().getAttribute('accept')).toContain(kind);
+  }
+  await id(page, 'new-menu').click();
+  await expect(id(page, 'context-menu').getByRole('menuitem').first()).toContainText('Open a 3D file');
+  await expect(id(page, 'context-menu').getByRole('menuitem').last()).toContainText('Cookie cutter');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id(page, 'create-open').click()]);
+  await chooser.setFiles({ name: 'tip.stl', mimeType: 'model/stl', buffer: Buffer.from(STL) });
+  await id(page, 'open-shapes').click();
+  await expect.poll(() => roots(page)).toEqual(['mesh']);
+
+  // Dropped on the tools, which take no files themselves.
+  await drag(page, 'dragover', 'second.stl', STL, '[data-testid="tool-rail"]');
+  await expect(id(page, 'drop-3d')).toBeVisible();
+  await drag(page, 'drop', 'second.stl', STL, '[data-testid="tool-rail"]');
+  await expect(id(page, 'drop-3d')).toHaveCount(0);
+  await id(page, 'open-shapes').click();
+  await expect(page.locator('.doc-tab')).toHaveCount(2);
+  // A file it cannot use: it says so, and the app stays.
+  await drag(page, 'drop', 'notes.txt', 'hello');
+  await expect(page.getByText(/This file cannot be opened here/)).toBeVisible();
+  expect(await roots(page)).toEqual(['mesh']);
+});
+
+test('the slim column by mouse and keyboard: names, groups beside it, and the wider tools with names', async ({ page }) => {
+  await start(page, { 'charm-studio:ribbon': { order: ['shapes', 'combine'], hidden: ['arrange'], folded: ['edges'] } });
+  const rail = id(page, 'tool-rail'), nameOf = (t: string) => id(page, t).locator('span').first();
+  await expect(nameOf('tool-move')).toBeHidden();
+  await id(page, 'tool-move').hover();
+  await expect(nameOf('tool-move')).toBeVisible();
+  await expect(rail.getByRole('button', { name: 'Move', exact: true })).toHaveAttribute('title', 'Move (M)');
+  // Tab goes down the column; the one with the focus shows its name too.
+  await id(page, 'add-panel-open').focus();
+  const order: string[] = [];
+  for (let i = 0; i < 5; i++) { order.push(await page.evaluate(() => (document.activeElement as HTMLElement).dataset['testid']!)); await page.keyboard.press('Tab'); }
+  expect(order).toEqual(['add-panel-open', 'rail-open', 'tool-move', 'tool-turn', 'tool-resize']);
+  await expect(nameOf('rb-box')).toBeVisible();
+
+  await id(page, 'rb-box').press('Enter');
+  await expect.poll(() => roots(page)).toHaveLength(1);
+  await id(page, 'rb-fold-edges').press('Enter');
+  await expect(id(page, 'rb-fold-edges')).toHaveAttribute('aria-expanded', 'true');
+  await expect(id(page, 'rb-shell')).toHaveText('Hollow');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'rb-shell')).toHaveCount(0);
+  await expect(id(page, 'rb-fold-edges')).toBeFocused();
+  // A hidden group is the last one, and its tools are there.
+  expect(await rail.locator('[data-testid^="rb-fold-"]').last().getAttribute('data-testid')).toBe('rb-fold-arrange');
+  await ribbonTool(page, 'arrange', 'rb-workplane');
+  await expect(id(page, 'rb-fold-arrange')).toHaveClass(/\bon\b/);
+  await ribbonTool(page, 'arrange', 'rb-workplane');
+  // Every group stays on the window, also the lowest one.
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await openTools(page, 'arrange', 'rb-face');
+  await expect(id(page, 'rb-face')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+
+  await id(page, 'rb-names').click();
+  await expect(id(page, 'rb-head-edges')).toHaveAttribute('aria-expanded', 'false');
+  await expect(id(page, 'rb-group-arrange')).toHaveCount(0);
+  expect((await rail.boundingBox())!.width).toBeGreaterThan(150);
+  await page.reload();
+  await expect(id(page, 'rb-names')).toHaveText('Hide names');
+  await id(page, 'open-settings').click();
+  await id(page, 'settings-toolbar').click();
+  await id(page, 'set-names').click();
+  await page.keyboard.press('Escape');
+  expect((await rail.boundingBox())!.width).toBeLessThanOrEqual(56);
+});
+
+test('2D and Split come with a stamp and go with it; with two stamps the 2D view asks which', async ({ page }) => {
+  await start(page);
+  await id(page, 'start-box').click();
+  await expect(id(page, 'view-switch')).toHaveCount(0);
+  await addSet(page);
+  await id(page, 'view-2d').click();
+  await expect(id(page, 'artwork-canvas')).toBeVisible();
+  await addSet(page, 'Second');
+  await page.evaluate(() => (window.__charmStudio as unknown as { actions: { setSelection: (i: string[]) => void } }).actions.setSelection([]));
+  await expect(id(page, 'artwork-choose')).toHaveCount(2);
+  await id(page, 'artwork-choose').last().click();
+  await expect(id(page, 'artwork-canvas')).toBeVisible();
+  await page.evaluate(() => { const s = window.__charmStudio!.docStore as unknown as { undo(): void }; s.undo(); s.undo(); });
+  await expect(id(page, 'workspace')).toHaveAttribute('data-view', '3d');
+  await expect(id(page, 'view-switch')).toHaveCount(0);
+  // The Cookie Cutter keeps its own page for a design without a picture, and its steps.
+  await id(page, 'tab-cookie').click();
+  await expect(id(page, 'workspace')).toHaveAttribute('data-view', '2d');
+  await expect(id(page, 'flowbar')).toBeVisible();
+});
+
+test('one column: the list on top and the properties below; its height is dragged, moved by key and kept, and each half can be hidden', async ({ page }) => {
+  await start(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const panel = id(page, 'parts-window'), list = panel.locator('.tree-body'), props = panel.locator('.props'), line = id(page, 'list-divider');
+  const high = async () => Math.round((await list.boundingBox())!.height);
+  await expect(props).toHaveCount(0);
+  await expect(line).toHaveCount(0);
+  const view = (await page.locator('.center').boundingBox())!;
+  await page.evaluate(async () => { const { actions } = window.__charmStudio as unknown as { actions: { addPrimitive: (k: string) => Promise<void> } }; for (const k of ['box', 'cylinder', 'sphere', 'cone', 'box', 'cylinder', 'sphere', 'cone']) await actions.addPrimitive(k); });
+  await expect(panel.locator('.tree-row')).toHaveCount(8);
+  await expect(props).toBeVisible();
+  // Below the list and beside the view, which stays as it was.
+  expect((await page.locator('.center').boundingBox())!).toEqual(view);
+  const a = (await list.boundingBox())!, b = (await props.boundingBox())!, own = await high();
+  expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+  expect(b.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
+  expect(own).toBeLessThan(160);
+  await expect(panel.locator('.tree-row.selected')).toBeInViewport();
+  // The name once, sliders that use the row, and room for a long number, also with wide letters.
+  await panel.locator('.tree-row').nth(4).locator('.tree-label').click();
+  await expect(id(page, 'part-name')).toHaveValue('Box 2');
+  expect((await props.locator('.part-title').innerText()).toLowerCase()).not.toContain('box');
+  expect((await props.locator('.field-slider:visible').first().boundingBox())!.width).toBeGreaterThan(80);
+  expect((await id(page, 'rot-x-slider').boundingBox())!.width).toBeGreaterThan(110);
+  const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  for (const t of ['pos-x', 'move-by-x']) {
+    await id(page, t).fill('-1234.5');
+    expect(await id(page, t).evaluate((e) => e.scrollWidth - e.clientWidth), t).toBeLessThanOrEqual(0);
+    await page.keyboard.press('Escape');
+  }
+  await letters.evaluate((e) => (e as HTMLElement).remove());
+  // By mouse, by key, and never so far that the properties are gone.
+  const d = (await line.boundingBox())!;
+  const drag = async (to: number) => { const n = (await line.boundingBox())!; await page.mouse.move(n.x + 90, n.y + 4); await page.mouse.down(); await page.mouse.move(n.x + 90, to, { steps: 4 }); await page.mouse.up(); };
+  await drag(d.y + 84);
+  await expect.poll(high).toBeGreaterThan(own + 60);
+  const dragged = await high();
+  await line.press('ArrowUp');
+  await expect.poll(high).toBe(dragged - 16);
+  await page.reload();
+  await expect(id(page, 'kernel-status')).toContainText('ready', { timeout: 60_000 });
+  await panel.locator('.tree-row').first().locator('.tree-label').click();
+  await expect.poll(high).toBe(dragged - 16);
+  await drag(719);
+  expect((await props.boundingBox())!.height).toBeGreaterThan(100);
+  await drag(0);
+  await expect.poll(high).toBe(64);
+  await line.dblclick();
+  await expect.poll(high).toBe(own);
+  expect((await new AxeBuilder({ page }).include('.one-panel').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+  // Each half by itself.
+  await id(page, 'toggle-right').click();
+  await expect(props).toHaveCount(0);
+  await expect(list).toBeVisible();
+  await id(page, 'toggle-right').click();
+  await id(page, 'toggle-left').click();
+  await expect(props).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await id(page, 'parts-tile').click();
+  await expect(list).toBeVisible();
+  await expect(props).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(id(page, 'parts-tile')).toBeFocused();
+});
+
+for (const colorScheme of ['light', 'dark'] as const) test(`${colorScheme}: nothing is cut off with wide letters at 125 %, and the contrast is right`, async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+  await start(page);
+  const scan = async (at: string) => (await new AxeBuilder({ page }).include('.tool-rail').include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => `${at}: ${v.id} ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+  const bad = await scan('empty');
+  const cut = (at: string) => page.evaluate((at) => [...document.querySelectorAll<HTMLElement>('.tp-add, .welcome-card, .welcome-card button, .rb-pop .rb-btn, .tool-panel .rb-btn')].filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1).map((e) => `${at}: ${e.textContent} is cut off`), at);
+  await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  for (const width of [768, 1024, 1152, 1440]) {
+    await page.setViewportSize({ width, height: Math.round(width * 0.625) });
+    bad.push(...await cut(`start ${width}`));
+  }
+  await id(page, 'rb-box').press('Enter');
+  await expect.poll(() => roots(page)).toHaveLength(1);
+  for (const [group, tool] of [['combine', 'rb-hole'], ['copies', 'rb-row'], ['edges', 'rb-shell'], ['arrange', 'rb-face']] as const) {
+    await openTools(page, group, tool);
+    bad.push(...await cut(group), ...await scan(group));
+    // What is open looks different from what is on, and both from the rest.
+    const looks = await page.evaluate((g) => ['tool-move', `rb-fold-${g}`, 'rb-sphere'].map((t) => { const s = getComputedStyle(document.querySelector(`[data-testid="${t}"]`)!); return `${s.backgroundColor} ${s.color}`; }), group);
+    expect(new Set(looks).size).toBe(3);
+    await page.keyboard.press('Escape');
+  }
+  await id(page, 'rb-names').click();
+  bad.push(...await cut('names'), ...await scan('names'));
+  expect(bad).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, MoreHorizontal, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, TextCursorInput, Trash2, Type } from 'lucide-react';
+import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, FolderOpen, GripVertical, Image, MoreHorizontal, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, TextCursorInput, Trash2, Type } from 'lucide-react';
 import { commands, isEffectivelyLocked, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { resetWorkplane, setSelection, toggleSelection } from '../state/actions';
@@ -11,6 +11,7 @@ import { showObjectMenu } from './objectMenu';
 import { focusProperties } from './openPanel';
 import { openPage } from '../state/pages';
 import { NumberField } from './NumberField';
+import { useOpenProject } from './Welcome';
 import { removePieces, setPiecesHeight, renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
 import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
@@ -18,6 +19,11 @@ import { PieceRows } from './PieceRows';
 import { pieceName, plainKind } from './simpleParts';
 import { clearPieces, selectPieces, useWorkspace } from '../state/workspace';
 
+/** In the 3D Editor, while there is nothing. */
+function OpenFile() {
+  const [input, open] = useOpenProject('empty-open-input');
+  return <>{input}<button type="button" className="btn btn-primary" data-testid="empty-open" onClick={open}><FolderOpen size={15} aria-hidden /> Open a 3D file</button></>;
+}
 
 /**
  * Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. In simple mode it
@@ -51,10 +57,10 @@ export function SceneTree({ tools }: { /** Buttons at the end of its head. */ to
         {project.rootIds.length === 0 && (
           <div className="empty tree-empty">
             <p>{simple ? 'The parts you make are listed here.' : 'Nothing here yet.'}</p>
-            <button type="button" className="btn btn-primary" data-testid="empty-new-cookie" onClick={() => openPage('studio')}><Cookie size={15} aria-hidden /> New cookie cutter</button>
             {simple
-              ? <button type="button" className="btn" data-testid="empty-picture" onClick={() => openPage('picture')}><Image size={15} aria-hidden /> Use a picture</button>
-              : <button type="button" className="btn" data-testid="empty-add-shape" onClick={openAddPanel}><Plus size={15} aria-hidden /> Add a shape</button>}
+              ? <><button type="button" className="btn btn-primary" data-testid="empty-new-cookie" onClick={() => openPage('studio')}><Cookie size={15} aria-hidden /> New cookie cutter</button>
+                <button type="button" className="btn" data-testid="empty-picture" onClick={() => openPage('picture')}><Image size={15} aria-hidden /> Use a picture</button></>
+              : <><OpenFile /><button type="button" className="btn" data-testid="empty-add-shape" onClick={openAddPanel}><Plus size={15} aria-hidden /> Add a shape</button></>}
           </div>
         )}
         {rows.map((id) => (

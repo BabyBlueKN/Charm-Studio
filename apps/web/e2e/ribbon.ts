@@ -1,10 +1,19 @@
 import type { Page } from '@playwright/test';
 
-/** Press a tool of the 3D Editor. View is one button in the top bar; a group that is folded or hidden is opened first. */
+const port = Number(process.env.CHARM_DEV_PORT ?? process.env.PORT) || 5173;
+/** The 3D Editor with the cookie cutter steps under its bar, which are off for everyone who has not asked for them. */
+export const WITH_STEPS = { cookies: [], origins: [{ origin: `http://localhost:${port}`, localStorage: [{ name: 'charm-studio:mode', value: 'full' }, { name: 'charm-studio:workspace', value: '{"stepsOpen":true}' }] }] };
+
+/** Show the tools of a group: beside the slim column, unfolded with names, or already there. */
+export async function openTools(page: Page, group: string, testId: string): Promise<void> {
+  if (await page.getByTestId(testId).isVisible()) return;
+  const button = page.getByTestId(`rb-fold-${group}`);
+  await ((await button.count()) ? button : page.getByTestId(`rb-head-${group}`)).click();
+}
+
+/** Press a tool of the 3D Editor, whatever its group looks like now. */
 export async function ribbonTool(page: Page, group: string, testId: string): Promise<void> {
-  const button = page.getByTestId(`rb-fold-${group}`), head = page.getByTestId(`rb-head-${group}`);
-  if (await button.count()) await button.click();
-  else if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+  await openTools(page, group, testId);
   await page.getByTestId(testId).click();
 }
 
