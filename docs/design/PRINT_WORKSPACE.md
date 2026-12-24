@@ -99,7 +99,7 @@ Start-up code and other code for the printer goes on as it is: the slicer copies
 
 **Not covered:** the limit on memory counts the slicer itself, not a program that it would start. The slicer is a large program that reads a file from elsewhere: wrong numbers are kept from it as far as we know them, but a mistake of its own cannot be ruled out. A program on the owner's computer can write the sign-in itself, as with the folder for designs; it could also start Bambu Studio itself.
 
-**On a phone:** the same page through the host, with the layers drawn from outside lines only. Not tried on a phone. **No Bambu Studio, or no host:** the button is not there; the page says "To see the layers, open Charm Studio on the computer that has Bambu Studio", and all else works, with our estimates marked as such.
+**On a phone:** the last step of a cookie (`apps/web/src/phone/SaveStep.tsx`) asks the host for the same things with the same code: `useDesignPrint` says what is printed, `useLayersView` draws it. One finger on the slider or on the picture goes through the layers, two turn and zoom, and a list opens from below without covering the picture. All lines are drawn, up to 3 million; above that the page says that it is too much. The layers are dropped as soon as anything changes and when the step is left. Tried in emulated phones, not on a real one. **No Bambu Studio, or no host:** the button is not there; the page says "To see the layers, open Charm Studio on the computer that has Bambu Studio", and all else works, with our estimates marked as such.
 
 ## Slices
 

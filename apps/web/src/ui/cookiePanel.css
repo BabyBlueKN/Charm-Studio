@@ -76,9 +76,13 @@
 .colour-now i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
 .pick-hint { margin: 0; padding: var(--sp-3); }
 
-/* More settings: groups inside a card, without a card of their own. */
-.one-panel .simple-all { gap: 0; padding: 0; border: none; }
-.one-panel .inspector .simple-all > :is(.section, .disclosure) { border-width: 1px 0 0; border-radius: 0; background: none; }
+/* The rarer settings: more cards of the same kind, further down. */
+.one-panel .simple-all { gap: 6px; padding: 0; border: none; }
+.print-extras.short { gap: 4px; }
+.print-extras.short label { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; }
+.print-extras.short select { min-width: 0; min-height: 30px; font-size: var(--fs-xs); }
+.one-panel .inspector.simple .simple-all .field:has(> select) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.one-panel .inspector.simple .simple-all .field > select { width: 100%; }
 
 .one-panel .arrange-pieces { padding: 0 4px; border: none; }
 :is(.one-panel .inspector, .props .inspector, .model-side) .arrange-pieces :is(.btn, button:not(.help-mark)) { min-height: 32px; }

@@ -3,7 +3,7 @@
  * Its colour says what it is about and is the same wherever that subject appears. Which sections
  * are folded is remembered in this browser.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { HelpMark } from './HelpMark';
 import { ChevronDown, Image, Move, Palette, Puzzle, RotateCw, Ruler, Shapes, SlidersHorizontal, type LucideIcon } from 'lucide-react';
@@ -62,7 +62,8 @@ export function Section({ title, children, id, defaultOpen = true, hint, help, f
   }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps -- each request once
   // Another one of its group was opened, or is being used.
   useEffect(() => { if (force && one) useLast.setState({ one, key }); }, [force, one, key]);
-  useEffect(() => { if (last && last !== key && mine) put(false); }, [last]); // eslint-disable-line react-hooks/exhaustive-deps -- only as it changes
+  // Closes in the same step as the other opens: never two open at once, not even for a moment.
+  useLayoutEffect(() => { if (last && last !== key && mine) put(false); }, [last]); // eslint-disable-line react-hooks/exhaustive-deps -- only as it changes
   const Icon = icon ?? ICONS[kind];
   return (
     <div className={`section${open ? '' : ' collapsed'}`} role="group" aria-label={title} data-kind={kind}>
