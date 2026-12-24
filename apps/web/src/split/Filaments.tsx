@@ -15,7 +15,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
-import { partNamed, useModel } from './model';
+import { noSupportNow, partNamed, useModel } from './model';
 import { ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
 import { chooseOrder, useOrder, useSplitPrinter, type Order } from './plates';
@@ -28,7 +28,7 @@ const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.rou
 
 /** All parts in one file for Bambu Studio, with these filaments. */
 function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; inks: readonly Ink[]; of: object }) {
-  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = useInks((s) => s.noSupport), said = useSaid(plan), order = useOrder((o) => o.order), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
+  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   const { spools, to } = useMemo(() => spoolsToPrint(plan, left), [plan, left]);
   useEffect(() => noteFilaments({ of: inksOf, inks, spools, to, painted }), [inksOf, inks, spools, to, painted]); // the assembly sheet tells them too
   return (
@@ -61,10 +61,11 @@ function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: Bambu
                 <option value="normal">Normal, like a prime tower</option>
                 <option value="medium">Medium</option>
                 <option value="small">Small, uses least filament</option>
+                <option value="bare">None: colours mix in the parts</option>
               </select>
             </label>
           )}
-          <p className="hint" data-testid="project-order-hint">{inTurn ? 'Bambu Studio makes no prime tower then. So each part gets a block next to it that takes the first plastic after every colour change. Throw the block away afterwards. All parts together uses the least filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This changes filament the fewest times, but if one part fails, all of them do.'}</p>
+          <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? 'Bambu Studio makes no prime tower then. So each part gets a block next to it that takes the first plastic after every colour change. Throw the block away afterwards. All parts together uses the least filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
         </>
       )}
       <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>

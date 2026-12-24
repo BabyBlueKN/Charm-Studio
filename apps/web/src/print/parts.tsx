@@ -6,20 +6,29 @@ import { FilamentChoice } from '../ui/FilamentChoice';
 import { shortSpool } from './words';
 import type { Spool } from '@charm-studio/catalog';
 
-export function Group({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {
+export function Group({ title, help, children, testId }: { title: string; /** What there is to know about it, behind "?". */ help?: ReactNode; children: ReactNode; testId?: string }) {
   const id = useId();
-  return <section className="print-group" aria-labelledby={id} data-testid={testId}><h2 id={id}>{title}</h2>{children}</section>;
+  return <section className="print-group" aria-labelledby={id} data-testid={testId}>{help ? <div className="print-title"><h2 id={id}>{title}</h2>{help}</div> : <h2 id={id}>{title}</h2>}{children}</section>;
 }
 
 /** One of a few, each with what it means. `wide`: below the others, over the whole width. */
-export function Cards<T extends string>({ label, value, options, disabled, testId, onChoose }: { label: string; value: T; options: readonly { id: T; name: string; text: string; wide?: boolean }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
+export function Cards<T extends string>({ label, value, options, disabled, testId, onChoose }: { label: string; value: T; options: readonly { id: T; name: string; text: string; wide?: boolean; /** What it takes, as far as that is known. */ note?: string | undefined }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
   return (
     <div className="print-cards" role="radiogroup" aria-label={label} data-testid={testId}>
       {options.map((o) => (
         <button key={o.id} type="button" role="radio" aria-checked={o.id === value} tabIndex={o.id === value ? 0 : -1} disabled={disabled} className={`print-card${o.id === value ? ' on' : ''}${o.wide ? ' wide' : ''}`} data-testid={`${testId}-${o.id}`} onClick={() => onChoose(o.id)}>
-          <strong>{o.name}</strong><span>{o.text}</span>
+          <strong>{o.name}</strong><span>{o.text}</span>{o.note && <span className="print-card-note" data-testid={`${testId}-${o.id}-note`}>{o.note.split(', ').map((t, i) => <span key={i}>{i > 0 && ', '}<span>{t}</span></span>)}</span>}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** One of a few that need only their names, side by side. Null: none is chosen yet. */
+export function Segments<T extends string>({ label, value, options, disabled, testId, onChoose }: { label: string; value: T | null; options: readonly { id: T; name: string }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label} data-testid={testId}>
+      {options.map((o, i) => <button key={o.id} type="button" role="radio" aria-checked={o.id === value} tabIndex={o.id === value || (value === null && !i) ? 0 : -1} disabled={disabled} className={o.id === value ? 'on' : ''} data-testid={`${testId}-${o.id}`} onClick={() => onChoose(o.id)}>{o.name}</button>)}
     </div>
   );
 }
@@ -65,7 +74,7 @@ export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPic
       </div>
       {have === false && (
         <p className="print-missing" data-testid="print-missing">
-          <strong>Not at home.</strong>{near && <> Nearest you have: {shortSpool(near.spool.product, near.spool.colour)}, {near.words}. <button type="button" className="link-btn" disabled={disabled} data-testid="print-use-near" onClick={() => onNear({ productId: near.spool.productId, colour: near.spool.colour })}>Use it</button></>}
+          <strong>Not at home.</strong>{near && <> Nearest: {shortSpool(near.spool.product, near.spool.colour)}, {near.words}. <button type="button" className="link-btn" disabled={disabled} data-testid="print-use-near" onClick={() => onNear({ productId: near.spool.productId, colour: near.spool.colour })}>Use it</button></>}
         </p>
       )}
       {open && (

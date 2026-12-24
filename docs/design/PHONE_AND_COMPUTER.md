@@ -1,6 +1,6 @@
 # The same designs on the phone and the computer
 
-Status: **B decided by the owner on 2026-12-23** ("yes, save phone designs in that folder"): the server on the computer may save designs into one folder, "Charm Studio" in Documents, and nowhere else. A stays as it is. **Built for designs** (branch `claude/shared-folder`), off until the lead has reviewed its security and switched it on ([DEPLOYMENT.md](../DEPLOYMENT.md)). My shapes are not in it yet.
+Status: **B decided by the owner on 2026-12-23** ("yes, save phone designs in that folder"): the server on the computer may save designs into one folder, "Charm Studio" in Documents, and nowhere else. A stays as it is. **Built for designs** (branch `claude/shared-folder`), off until the lead has reviewed its security and switched it on ([DEPLOYMENT.md](../DEPLOYMENT.md)). **My filaments and My shapes** (branch `claude/shared-filaments`, 2026-12-24) are built behind a switch of their own, which is off until the lead has reviewed it: see "The two lists" below.
 
 ## The question
 
@@ -32,7 +32,7 @@ How B would work, in small steps:
 Rules that must hold:
 
 - The app keeps working without the folder. It is an addition, not a requirement.
-- Deleting on one device moves the design to a "deleted" folder for 30 days, so a slip on the phone does not lose it on the computer.
+- Deleting on one device moves the design to a "deleted" folder for 30 days, so a slip on the phone does not lose it on the computer. (A shape stays in its file for as long.)
 - Today the server only hands out the app and refuses all writing. Saving needs a limited place (one folder, only design files, a size limit), the Tailscale sign-in check it already has, and protection against other websites writing through the browser. This changes the security model, so it needs its own review.
 - Everyone who is let into the private network could see and change the designs. If that is ever more than one person, each needs their own folder.
 - The folder should be inside whatever the computer already backs up. The app cannot do that by itself.
@@ -79,3 +79,53 @@ What it does not stop:
 - A second server started on the same folder. Run one.
 
 Until it is switched on: send each cookie you want to keep to the computer on the day you make it.
+
+## The two lists: My filaments and My shapes
+
+Off unless `CHARM_DESIGNS_LISTS` is `on` beside the three settings of the designs. Then the same folder also has `my-filaments.json` and `my-shapes.json`. No other name is ever used, and nothing that a device sends is part of a path. Both are normal files of the app: "Open a list" and "Add from a file" read them.
+
+A design is one thing that is replaced as a whole. A list is many small things, so it is joined instead: a device sends only what it changed, and the server joins that with the file, one request after another. No device ever sends "the list", so none can overwrite it.
+
+### The joining rule
+
+`apps/web/src/state/joinLists.ts`, one piece of code for the app and the server. It counts for each roll (one product in one colour) and for each shape on its own.
+
+1. **The later change counts.** Every change has its time. The time is always later than that of the change it follows, so a phone whose clock is wrong cannot undo by accident what was done after its list was seen. Clocks decide only between changes made while the devices had not seen each other.
+2. **A removal is a change** and is remembered with its time, so the other device cannot bring it back. The latest 5000 are remembered. Added again later, it is there again.
+3. **At the same time:** there wins over removed, more rolls over fewer.
+4. **First joining:** what was on a list before has no time and counts as the earliest. Everything stays; a roll on both lists is there once, with the larger number. A removal made before the first joining is not told to the other device.
+5. **Shapes** have an id of their own, and a drawing never changes under its id; only its name does. The same drawing with the same name under two ids is a double, and one goes. Another drawing whose name is taken gets a number on both, "Bunny 2".
+
+So the order in which changes arrive, how often, and lost answers make no difference.
+
+What the rule does not do:
+
+- The number of rolls **of one colour** changed on both devices before they saw each other: the later number counts, they are not added up.
+- A roll that is removed on one device after the switch is on also goes from a device that joins for the first time later and still had it from before.
+- A shape removed on one device while the other gives it a new name later: it stays, with that name.
+
+In the app: `apps/web/src/state/sharedLists.ts`. It joins two seconds after a change, when the app is opened, shown or left, when the list is looked at, and every minute while the computer cannot be reached. The lists stay in the browser first, as before. A removed shape stays in `my-shapes.json` under `removed` for 30 days with its drawing; there is no button to bring it back, only "Undo" right after deleting.
+
+Limits: 2000 colours and 2 MB, 500 shapes and 32 MB, beside the limits for the folder, the requests and the uploads above.
+
+### What is new in the threats
+
+The letters are those of the table above, with two more. The tests are in `tools/designFolder.test.ts` under "my filaments and my shapes in the folder" and "who may ask for my filaments and my shapes", unless another file is named.
+
+| | What could go wrong | What stops it | Test |
+| --- | --- | --- | --- |
+| A | An id, a name or a brand is used as a path | The two file names are fixed in the code; ids have a fixed form and stay inside the file | A |
+| B | A link stands in the place of one of the two files, or of the folder | The same reading and writing as for designs; a link counts as a damaged file | B |
+| C | A device sends something that is no list or no drawing | Every field is checked; a drawing goes through the reader for files of unknown origin and is written again from what was read; its picture is drawn on the server; one bad drawing is left out, the others are taken | C |
+| D | A list without end, or an answer that is too big for a phone | Limits for each list, request and answer; what does not fit changes nothing | D (both) |
+| E | The file is damaged, half, changed by hand or from a newer version | It is read whole or not at all, never in part, and never replaced. The app says that it is damaged, the lists on the devices go on, and so do the designs. What a crash left half written goes at the next start | E; browser test in `shared-lists.spec.ts` |
+| F | Two devices at once, or the same request twice | One request at a time, joined and not replaced | F; random orders with lost answers in `tools/sharedLists.test.ts` |
+| G, H | Somebody else, Funnel, or another website | The same check of sign-in, `Host`, `Origin` and header, before anything is read | G and H |
+| I, J | An answer runs as a page, or tells a path, a name or the login | The same answers and fixed words as for designs, no log | I and J |
+| K | It is on by accident | Its own switch, exactly `on`; the designs alone do not switch it on, nor does it switch on the designs; anything else leaves it off and says so when the server starts | K |
+| L | **An empty, old or broken list on one device empties the other** (new) | What is missing from a list is no removal: only a removal that is named counts, with its time. A drawing is never replaced | L; `tools/sharedLists.test.ts` |
+| M | **A slip on the phone deletes a drawing on the computer** (new) | "Undo" at once, and the drawing stays in the file for 30 days | M |
+
+What it does not stop, beside the points above: whoever has the owner's unlocked phone can remove filaments and shapes on both. Removed filaments are only remembered as removed; "Save my list" makes a copy.
+
+What the lead has to check before switching it on: this table and its tests, `tools/designFolder.ts` from "One of the two lists" to `joinShapes`, the routes in `designRequests`, `joinLists.ts`, and that a copy of both lists was saved to files first.

@@ -9,11 +9,11 @@ const attempt = (fn: () => void) => {
   try { fn(); } catch (e) { toast(e instanceof Error ? e.message : String(e), 'warning'); }
 };
 
-const BRIMS: [PartBrim | '', string][] = [['', 'As the slicer decides'], ['none', 'Nothing extra'], ['ears', 'Small ears at the corners'], ['full', 'A full ring around it']];
+const BRIMS: [PartBrim | '', string][] = [['', 'As the slicer decides'], ['none', 'Nothing extra'], ['full', 'A full ring around it']];
 const IRONINGS: [PartIroning | '', string][] = [['', 'As the slicer decides'], ['off', 'No'], ['topmost', 'Only the very top'], ['top', 'Every flat top']];
 const SEAMS: [PartSeam | '', string][] = [['', 'As the slicer decides'], ['back', 'At the back'], ['nearest', 'At the nearest corner'], ['random', 'Scattered']];
 
-export const PRINT_EXTRAS_HELP = "Small ears help thin, tall parts stay down and snap off after printing. Smoothing the top makes it shiny and flat but takes longer. Saved with print settings, not with Shapes only.";
+export const PRINT_EXTRAS_HELP = "A ring around its foot helps a thin, tall part stay down. Pull it off after printing. Smoothing the top makes it shiny and flat but takes longer. Saved with print settings, not with Shapes only.";
 
 /** `short`: the panel of the Cookie Cutter, one line for each, with the explanation behind the "?" of the section. */
 export function PrintExtras({ node, disabled, short = false }: { node: SceneNode; disabled?: boolean; short?: boolean }) {
@@ -22,7 +22,7 @@ export function PrintExtras({ node, disabled, short = false }: { node: SceneNode
     <div className={`print-extras${short ? ' short' : ''}`} data-testid="print-extras">
       {!brimFixed(node.kind) && (
         <label><span>{short ? 'Stick to the plate' : 'Help it stick to the plate'}</span>
-          <select value={node.brim ?? ''} disabled={disabled} data-testid="print-brim" onChange={(e) => set({ brim: (e.target.value || null) as PartBrim | null })}>
+          <select value={node.brim === 'ears' ? 'none' : node.brim ?? ''} disabled={disabled} data-testid="print-brim" onChange={(e) => set({ brim: (e.target.value || null) as PartBrim | null })}>
             {BRIMS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
           </select>
         </label>

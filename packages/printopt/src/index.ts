@@ -1,4 +1,5 @@
 export * from './features';
 export * from './strategy';
 export * from './printSettings';
+export * from './ownChanges';
 export * from './fromFile';

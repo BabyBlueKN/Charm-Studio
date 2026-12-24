@@ -160,15 +160,12 @@ export class LayersView {
     if (!this.data) return;
     const { min, max } = this.data.box, box = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)), ball = box.getBoundingSphere(new THREE.Sphere()), radius = Math.max(5, ball.radius);
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), way = (this.how.twoFingers ? new THREE.Vector3(0.25, -1, 0.95) : new THREE.Vector3(0.35, -1, 0.7)).normalize();
-    let far = (radius * 1.02) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
-    if (this.how.twoFingers) {
-      // A phone's picture is small: as near as every corner of the lines allows, with a little room.
-      const right = new THREE.Vector3().crossVectors(this.camera.up, way).normalize(), up = new THREE.Vector3().crossVectors(way, right), p = new THREE.Vector3();
-      far = 0;
-      for (let k = 0; k < 8; k++) {
-        p.set(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).sub(ball.center);
-        far = Math.max(far, p.dot(way) + (1.08 * Math.max(Math.abs(p.dot(up)), Math.abs(p.dot(right)) / this.camera.aspect)) / half);
-      }
+    // As near as every corner of the lines allows, with a little room: more on a computer, where the colours are explained on the picture.
+    const right = new THREE.Vector3().crossVectors(this.camera.up, way).normalize(), up = new THREE.Vector3().crossVectors(way, right), p = new THREE.Vector3(), room = this.how.twoFingers ? 1.08 : 1.2;
+    let far = 5 / half;
+    for (let k = 0; k < 8; k++) {
+      p.set(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).sub(ball.center);
+      far = Math.max(far, p.dot(way) + (room * Math.max(Math.abs(p.dot(up)), Math.abs(p.dot(right)) / this.camera.aspect)) / half);
     }
     this.controls.target.copy(ball.center);
     this.camera.position.copy(ball.center).addScaledVector(way, far);

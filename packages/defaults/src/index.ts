@@ -463,6 +463,13 @@ export const splitterDefaults = {
   ready: { mend: { gapMm: 0.02 }, through: { curlMm: 8, curlThickMm: 1, splinterMm: 0.03 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
+   * Blur beside a seam (cleanup 13): skin that differs from its own side by more than `differs` and lies within `off` of a mix of both sides,
+   * from `dark` to `bright` times as bright, goes with the slivers. Only along a side with no more than the share `others` of other colours. Its own colour is the
+   * mean within `calmMm`, and a triangle that differs from that by `perMm` lends its colour as if it lay a mm further off. Chosen skin left on the rest within `edgeMm` goes too. Chosen on two
+   * figures and on made-up ones, NOT TESTED on prints.
+   */
+  seamBlur: { differs: 14, dark: 0.5, bright: 1.2, off: 25, others: 0.1, calmMm: 2, perMm: 8, edgeMm: 0.6 },
+  /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first
    * place where no more than `seenShare` of the seam is seen from the front, level or from up to `belowDeg` below; looked at every `stepMm`,
    * `bandMm` to both sides. When less than `leastLeft` of the strip would be left, it stays where it was.
@@ -474,6 +481,20 @@ export const splitterDefaults = {
    * than `mostAstray` of its area in other skin or left behind. NOT TESTED in print.
    */
   largeSeat: { walls: [{ deg: 20, marginMm: 1 }, { deg: 45, marginMm: 0.5 }, { deg: 45, marginMm: 1.5 }] as readonly { deg: number; marginMm: number }[], facesShare: 0.5, mostAstray: 0.05, mostSteps: 400 },
+  /** Where the edge of a large seat turns by more than `deg` within `mm` to both sides, the cut goes exactly to that corner (cleanup 13): even steps of 1 mm cut up to half a step off it. */
+  seatCorner: { deg: 40, mm: 1 },
+  /**
+   * How far from the line a cut follows the rest keeps no skin, mm (cleanup 13, `CurveCutSizes.beadMm`). The skin between two points of the line lies up to
+   * 0.03 mm beside it, and hairs of it stood along the seam: 0.03 to 0.08 mm wide. Chosen on two figures, NOT TESTED in print.
+   *
+   * The limit that follows from it, measured and tested (`fineSeam.test.ts`, `worker.seams.test.ts`): the piece gains only what the rest loses, to
+   * within 0.001 mm3, so nothing overlaps and no gap opens; the two touch where a hair was taken, as they do in the tight strip under the line, and the room
+   * set elsewhere stays as it was (a foot pocket is up to this much narrower right at the line). What it gains lies within 0.13 mm of the
+   * line (`BEAD_REACH` times this), and at most 0.33 mm beyond where the piece ended before (`2 + BEAD_REACH` times this): that far only where the piece
+   * stopped short of its line. Nothing is taken where the line goes over the face of an earlier cut, further than twice this from skin, nor where more
+   * than a speck would come loose.
+   */
+  seamBeadMm: 0.1,
   /**
    * What the smallest built-in peg (3 mm, `pegs.post.small`) needs of the part it stands on: half its corners' width with the room, the mouth
    * and the wall round it, and the depth of its root with the wall behind it. A tapered seat that would take it gets a step there
@@ -1202,6 +1223,41 @@ export const printOptDefaults = {
 } as const;
 
 /**
+ * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
+ * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
+ * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
+ */
+export const printEstimateDefaults = {
+  readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9,
+  flush: { least: 130, lighter: 450, darker: 40, flow: 12 },
+  supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
+} as const;
+
+/**
+ * When a filament is called weak across the layers on the Print page: below this impact strength in its profile of Bambu Studio (`impact_strength_z`,
+ * kJ/m²). About 60 % of PLA Basic (`usualProduct`), which has 13.8. `unknownAcrossKjM2`: what profiles have that say nothing of their own.
+ */
+export const filamentFactsDefaults = { weakAcrossKjM2: 8, unknownAcrossKjM2: 10, usualProduct: 'GFA00' } as const;
+
+/**
+ * What can be changed on the Print page (W-65). The start of each is the value of the chosen profile, never one of these: here are only the
+ * ends of the sliders and what is offered. `gapNozzles`: shares of the nozzle. `speed`: all speeds of a profile times this; 1.24 is what
+ * the printer's own "Sport" does, and what a filament can flow stays the limit in the slicer. `firstFill`: the solid lines of the first layer
+ * go this much faster than its walls, the smaller of the two shares in Bambu Studio's profiles for 0.2 and 0.4 mm. `usualBrimMm`: what a
+ * brim gets in every one of those profiles. `solidPatterns`: the only
+ * offered ones that Bambu Studio takes for a filling of 100 %. No value away from a profile was tested in print.
+ */
+export const ownPrintDefaults = {
+  walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5],
+  speed: { slower: 0.7, faster: 1.24 }, firstSpeedMmS: 5, firstFill: 1.75,
+  patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
+  /** The most designs whose changes are remembered, and the most settings of one's own. */
+  remembered: 200, mine: 50,
+  /** One press of an arrow moves a purge piece this far. */
+  pieceStepMm: 5,
+} as const;
+
+/**
  * Initial values of new modelling features (Phase 8). Shell walls default to 5 perimeters of a
  * 0.4 mm line, like the tube primitive.
  */
@@ -1289,6 +1345,29 @@ export const braceDefaults = {
     { outMm: 24, acrossMm: 30, neckEveryMm: 20 }, { outMm: 30, acrossMm: 38, neckEveryMm: 18 }, { outMm: 38, acrossMm: 48, neckEveryMm: 16 }, { outMm: 48, acrossMm: 60, neckEveryMm: 14 },
   ] as readonly { outMm: number; acrossMm: number; neckEveryMm: number }[],
   acrossHigh: 1.2, barMm: 6, toeMm: 4, gramsShare: 0.35,
+} as const;
+
+/**
+ * What is different when any part leans on a support like that of `shellWayDefaults` (W-65, `holdLeaning` in packages/mesh/src/shellWay.ts). A part smaller than `wholeMm` gets
+ * smaller and closer walls, down to `leastShare` of their size: an eye 20 mm wide has room for three necks then. `leftMm2`: specks too small for a wall may stay without one, all together. Lead defaults, chosen on two real figures. NOTHING HERE HAS BEEN PRINTED.
+ */
+export const leaningDefaults = { wholeMm: 60, leastShare: 0.4, spotMm: 3, lowMm: 4, wallMm: 6, nearMm: 0.03, tipMm2: 1.5, leftMm2: 8, anchors: 8, ribShare: 0.15, ribMm: [3, 12] as readonly [number, number] } as const;
+
+/**
+ * How the parts should lie: best looking, simple or strong (W-65, packages/mesh/src/goalWay.ts, where each number is explained). Lead defaults,
+ * chosen on two real figures by looking at them: NOTHING HERE HAS BEEN PRINTED.
+ * - `flatDeg`: as in `shellWayDefaults`.
+ * - `supportGrams`: fitted to tree support in Bambu Studio (A1, 0.2 mm Standard, PLA Basic) of eight parts, its round lines counted too: 14.7, 8.6, 1.0, 0.9, 0.7, 0.7, 0.2 and 0.1 g where this gives 14.1, 8.3, 1.1, 1.0, 0.6, 1.2, 0.2 and 0.2.
+ * - `domeMm2`: what a dome has to gain by a support of our own, in skin that shows: a shell does, an eye does not.
+ * - `leanShare`, `leanMm2`: a lean has to take at least 1.5 cm2 (about a thumbnail) and two fifths off what spoils the look. Less than that is hard to see beside the rest,
+ *   and a support has to be broken off for it.
+ * - `roughDeg`: with layers of 0.2 mm and lines of 0.42 mm half of a line lies on nothing from there on (from 59 degrees on a slicer puts support there).
+ * - `acrossShare`: Prusament data sheets give PLA about half the strength between layers that it has along them.
+ */
+export const goalWayDefaults = {
+  roughDeg: 45, roughTimes: 0.5, mmMm2: 0.5, leanShare: 0.4, leanMm2: 150, leanMarksMm2: 10, leans: 5, leanEnough: 0.85, leanHeld: 0.25, leanBeside: 0.4,
+  flatDeg: 25, supportGrams: 0.0075, markTimes: 2, gramMm2: 5, leastShare: 0.2, leastMm2: 40, underTimes: 0.33, underMm: 4, underDeg: 45,
+  acrossShare: 0.5, weakFrom: 8, outTimes: 1.25, besideShare: 0.4, leastMm3: 15, strongNear: 0.1, seatShare: 0.35, firmMm2: 20, loose: 1.4, firmGrams: 16, domeMm2: 300, tries: 6, apartDeg: 12,
 } as const;
 
 /**

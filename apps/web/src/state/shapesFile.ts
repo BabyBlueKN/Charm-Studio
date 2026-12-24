@@ -77,7 +77,8 @@ export function readShapesFile(text: string, now: Date): { shapes: NewShape[]; s
   return { shapes, skipped: file.shapes.length - shapes.length };
 }
 
-function readShape(s: Record<string, unknown> | null, now: Date): NewShape {
+/** One shape of a file, read field by field. Throws when it is none. */
+export function readShape(s: Record<string, unknown> | null, now: Date): NewShape {
   const name = typeof s?.name === 'string' && s.name.length <= 1000 ? cleanName(s.name) : '';
   if (!s || !name) throw new Error('no name');
   if (s.kind === 'cookie') return cookieShapeOf(readSavedCookie(JSON.stringify(s.drawing)), name, now);

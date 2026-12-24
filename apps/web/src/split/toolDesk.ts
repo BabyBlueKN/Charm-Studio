@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, isFatal, loopPlan, MeshError, plugPreview, reachOf, readyForLoops, taperFace, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { acrossOf, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, isFatal, loopPlan, MeshError, plugPreview, reachOf, readyForLoops, taperFace, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PickName, PickShape, PickShown, PickTouch } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import { outlineSizes, type OutlineStep, type Plane } from './recipe';
@@ -96,14 +96,16 @@ interface Given {
   colours(mesh: Mesh): Promise<Uint8Array | null>;
   engine(): Promise<Engine>;
   /** Keeps the two parts of a cut, largest first, and hands them on. */
-  keep(key: string, list: { mesh: Mesh; side: 1 | -1 }[], fix: boolean): Promise<{ parts: NonNullable<SeamCutData['parts']>; seams?: SeamCutData['seams'] }>;
+  keep(key: string, list: { mesh: Mesh; side: 1 | -1 }[], fix: number): Promise<{ parts: NonNullable<SeamCutData['parts']>; seams?: SeamCutData['seams'] }>;
+  /** The numbers a new cut along a line is made with (`loopCut` of the worker), by the cleanup its seams are put right with. */
+  loopSizes(fix: number): CurveCutSizes;
   /** Builds what dots on a part need; it is kept with the part. */
   skin(key: string): void;
   /** The line round the place a plane goes through a part. */
   around(key: string, plane: Plane): Vec3[] | undefined;
 }
 
-export function toolDesk({ part, colours, engine, keep, around, skin }: Given) {
+export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes }: Given) {
   let picker: { mesh: Mesh; api: Comlink.Remote<PickWorkerApi>; ready: Promise<PickName[]>; lost: Promise<never>; end(): void } | null = null;
   const noPick = (): void => { picker?.end(); picker = null; };
   const pickerOf = (key: string): NonNullable<typeof picker> => {
@@ -184,7 +186,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin }: Given) {
       }
       let cut: CurveCut;
       try {
-        cut = cutAlongLoop(e, mesh, ask.loop, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: true }, ask.way, true);
+        cut = cutAlongLoop(e, mesh, ask.loop, loopSizes(CLEANUP), ask.way, true);
       } catch (error) {
         if (!(error instanceof MeshError) || isFatal(error)) throw error;
         return { ok: false, message: error.message, stretch: null };
@@ -208,7 +210,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin }: Given) {
       return { ok: true, face: r.face, plug: r.plug, hole: r.hole, on: r.on, best: r.sides.best, plugMm: r.plugMm, widthMm: r.widthMm, coverShare: r.coverShare, needsMm3: { part: needs(r.sides.part), body: needs(r.sides.body) } };
     },
     /** Cuts along the line, as `cutPlug` showed it. The new parts are named as after any cut. */
-    async outlineCut(key: string, { line, way, sizes, shape, on }: OutlineStep['outline'], fix = false): Promise<Pick<SeamCutData, 'parts' | 'seams' | 'piece' | 'plane'> & { way: Vec3 }> {
+    async outlineCut(key: string, { line, way, sizes, shape, on }: OutlineStep['outline'], fix = 0): Promise<Pick<SeamCutData, 'parts' | 'seams' | 'piece' | 'plane'> & { way: Vec3 }> {
       // As it was tried just before, where it was: not worked out twice.
       const e = await engine(), had = tried, made = had?.outline && had.mesh === part(key) && had.about === JSON.stringify(['outline', line, way ?? null, sizes, shape, on ?? null]) ? had.outline : null;
       tried = null;

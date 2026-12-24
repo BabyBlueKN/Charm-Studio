@@ -7,9 +7,9 @@ import type { Manifold } from 'manifold-3d';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
-import { pegParts, type PegJoint, type PegOptions, type PegOverride, type PegSizes } from './pegs';
+import { madeIsSkin, pegParts, type PegJoint, type PegOptions, type PegOverride, type PegSizes } from './pegs';
 import { volume } from './topology';
-import { apartOf, boxOf, faceOf, furthest, roundOf, sideOf, SKIN_MM, type Joint, type Place, type Upto } from './jointFace';
+import { apartOf, boxOf, faceOf, furthest, roundOf, seenBefore, sideOf, SKIN_MM, type Joint, type Place, type Upto } from './jointFace';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -99,7 +99,7 @@ function jointOf(parts: readonly Local[], pair: [number, number], trees: (i: num
 const pegAcross = (widthMm: number, { gapMm, mouthMm, edge }: PegSizes): number => { const half = widthMm / 2 + gapMm + mouthMm; return Math.hypot(half, half - edge * widthMm - (half - widthMm / 2) * 0.586); };
 const cutTree = (part: Local): TriTree => {
   const cut: number[] = [];
-  part.source.forEach((s, t) => { if (s < 0) cut.push(part.indices[3 * t]!, part.indices[3 * t + 1]!, part.indices[3 * t + 2]!); });
+  part.source.forEach((s, t) => { if (s === -1) cut.push(part.indices[3 * t]!, part.indices[3 * t + 1]!, part.indices[3 * t + 2]!); });
   return new TriTree(part.positions, Uint32Array.from(cut));
 };
 const lazily = <T>(make: (i: number) => T): ((i: number) => T) => { const had = new Map<number, T>(); return (i) => { if (!had.has(i)) had.set(i, make(i)); return had.get(i)!; }; };
@@ -122,9 +122,10 @@ const meshOf = (s: Manifold): TriMesh => { const m = s.getMesh(); return { posit
 /**
  * Makes the pockets, joint by joint in the order of the parts. Every pocket is checked against the exact parts and the pockets made
  * before. `asks`: the joints that get magnets, the lower part number first. `pegs`: the sizes of the pegs, where one may stand beside a single magnet; the peg itself
- * is made by `pegParts` afterwards (see `connectParts`).
+ * is made by `pegParts` afterwards (see `connectParts`). `layout`: the peg layout, which says what counts as the face of a cut (`madeIsSkin`).
  */
-export function magnetParts(engine: Engine, parts: readonly Local[], sizes: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, pegs: PegSizes | null = null): { parts: Local[]; joints: MagnetJoint[] } {
+export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, pegs: PegSizes | null = null, layout?: number): { parts: Local[]; joints: MagnetJoint[] } {
+  const parts = madeIsSkin(layout) ? asGiven : seenBefore(asGiven);
   return withSolids((own) => {
     const bodies = lazily((i) => prepare(engine, parts[i]!, own)), trees = lazily((i) => cutTree(parts[i]!));
     const pockets = parts.map((): Manifold[] => []), taken = parts.map((): TriMesh[] => []), joints: MagnetJoint[] = [];
@@ -219,7 +220,7 @@ export function magnetParts(engine: Engine, parts: readonly Local[], sizes: Magn
       });
       joints.push({ parts: pair, centre: joint.centre, magnet, pairs, hold, why: null, text: textOf(hold, ask, better), ...(better && { largest: better }), ...(peg && hold === 'peg' && { peg }) });
     }
-    const out = parts.map((p, i): Local => {
+    const out = asGiven.map((p, i): Local => {
       if (!pockets[i]!.length) return p;
       const { bodies: list, originalId } = bodies(i), tool = own(engine.Manifold.union(pockets[i]!)), t = tool.boundingBox();
       const made = concat(list.map((b) => {
@@ -246,7 +247,7 @@ function textOf(hold: 'two' | 'peg' | 'one', ask: MagnetAsk, better?: Magnet): s
  * find their place round them. A joint whose magnet does not fit gets what it would have had without. `pegs` null: no pegs at all.
  */
 export function connectParts(engine: Engine, parts: readonly Local[], pegs: PegSizes | null, magnets: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, seated: readonly number[] = [], options: PegOptions = {}): { parts: Local[]; joints: PegJoint[]; magnets: MagnetJoint[] } {
-  const made = magnetParts(engine, parts, magnets, asks, pegs);
+  const made = magnetParts(engine, parts, magnets, asks, pegs, options.layout);
   if (!pegs) return { parts: made.parts, joints: [], magnets: made.joints };
   const of = <J extends { parts: [number, number] }>(list: readonly J[], a: number, b: number): J | undefined => list.find(({ parts: [x, y] }) => (x === a && y === b) || (x === b && y === a));
   const over = (a: number, b: number): PegOverride | undefined => {
