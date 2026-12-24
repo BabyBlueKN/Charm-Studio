@@ -183,6 +183,24 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     expect(run.done.filter((d) => WORK.includes(d))).toEqual([]);
     closeModel();
   }, 240_000);
+  it('finds the pegs of parts whatever was chosen for parts that are not there, and not those with another choice', async () => {
+    const library = store(), open = async (): Promise<ModelWorkerApi> => { const api = use(library); await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check(); await api.cut('0', flat(29.4), null, true); return api; };
+    const hand = (joints: Record<string, unknown>) => ({ layout: PEG_LAYOUT, joints }) as never, none = [null, null], pin = { mode: 'pin' }, keys = ['0.1', '0.2'];
+    let api = await open();
+    const was = structuredClone(await api.pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin })));
+    await later(splitterDefaults.kept.settleMs + 100);
+    await written(library);
+    // As after Undo in a model that was opened again: the choices for the parts of the step that was taken back are still there.
+    api = await open();
+    run.done.length = 0;
+    alike(structuredClone(await api.pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin, '0.1.1|0.2': pin, '0.1.2|0.2': pin }))), was);
+    expect(run.done).not.toContain('pegs make');
+    // The same as worked out anew with them.
+    alike(structuredClone(await use(null).pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin, '0.1.1|0.2': pin, '0.1.2|0.2': pin }))), was);
+    run.done.length = 0;
+    await use(library).pegs(keys, 0.15, none, [], hand({ '0.1.1|0.2': pin }));
+    expect(run.done).toContain('pegs make');
+  }, 240_000);
   it('keeps the pegs of a step when the next step follows at once, and not those a slider passed over', async () => {
     const sizes = splitterDefaults.kept as { settleMs: number }, usual = sizes.settleMs, library = store(), pegs = async (): Promise<number> => { await later(150); return (await library.list()).filter((c) => c.kind === 'pegs').length; };
     // So long that nothing here is kept for having stayed.

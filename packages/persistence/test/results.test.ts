@@ -38,6 +38,12 @@ describe('results that are kept', () => {
     expect(await l.get('other')).toBeNull();
     expect((await l.list())[0]).toMatchObject({ figure: 'f', kind: 'step', bytes: sizeOf(v) });
   });
+  it('come back also when a number in them is none: it has other bits once it was saved', async () => {
+    const l = library(), none = Number('0') / Number('0'), v = { a: [none, 1.5], b: Float32Array.from([none, 2]) };
+    expect(sumOf(structuredClone(v))).toBe(sumOf(v));
+    expect(await l.put('k', 'f', 'step', v)).toBe(true);
+    expect(await l.get('k')).toEqual(v);
+  });
   it('go when they are too many bytes, the longest unused first', async () => {
     const l = library();
     for (const k of ['a', 'b', 'c']) await l.put(k, 'f', 'step', some(3_000));

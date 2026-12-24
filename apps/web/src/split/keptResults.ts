@@ -65,6 +65,14 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   base: { from: ([k]) => [k as string] },
   repair: { from: ([k, , , others]) => [k as string, ...(others as string[])] },
 };
+/**
+ * What was chosen for the joints of these parts. After Undo in a model that was opened again there are also choices for parts of the step that
+ * was taken back: they decide nothing (`byIndex` in worker.ts), so they are not part of the name.
+ */
+function chosenFor(keys: readonly string[], hand: unknown): unknown {
+  const { joints, ...rest } = (hand ?? {}) as { joints?: Record<string, unknown> }, mine = Object.entries(joints ?? {}).filter(([two]) => two.split('|').every((k) => keys.includes(k)));
+  return mine.length ? { ...rest, joints: Object.fromEntries(mine) } : rest;
+}
 /** Looks that only read parts. */
 const LOOKS: Record<string, (a: Args) => string[]> = { rough: ([k]) => [(k as string | undefined) ?? '0'], readyLook: ([k]) => [k as string], links: ([keys]) => keys as string[] };
 
@@ -204,7 +212,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   });
   out.pegs = async (...a) => {
     api.noPegs();
-    const mine = ++turn, keys = a[0] as string[], before = keys.map((k) => desk.parts.get(k)), ids = before.map((m) => m && names.get(m)), key = nameOf('pegs', ids, a), of = ids.join(' ');
+    const mine = ++turn, keys = a[0] as string[], before = keys.map((k) => desk.parts.get(k)), ids = before.map((m) => m && names.get(m)), key = nameOf('pegs', ids, [...a.slice(0, 4), chosenFor(keys, a[4])]), of = ids.join(' ');
     if (waiting && waiting.of !== of) settle();
     waiting = null;
     let known = key ? (recent.get(key) as { finished: Finished; kept: KeptPegs } | undefined) : undefined;

@@ -75,7 +75,8 @@ export function sumOf(value: Plain): string {
   const walk = (v: Plain): void => {
     if (typeof v === 'number') {
       if (Number.isSafeInteger(v) && !Object.is(v, -0)) text += `i${v};`;
-      else { one[0] = v; text += 'd'; flush(); sum.bytes(bits); }
+      // What is not a number has many forms in bits, and saving gives it another one.
+      else { one[0] = Number.isNaN(v) ? NaN : v; text += 'd'; flush(); sum.bytes(bits); }
     } else if (typeof v === 'string') text += `s${v.length}:${v}`;
     else if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) {
       text += `${v.constructor.name}${v.byteLength};`;
