@@ -127,6 +127,15 @@ describe('a piece that was taken apart', () => {
     expect(takenApart(now().artwork.design!)).toHaveLength(1);
   });
 
+  it('is in a copy of the stamp, and in one kept in My shapes', () => {
+    const { store, stampId, was } = withApart();
+    const [copy] = commands.duplicate(store, [stampId]);
+    expect(points(takenApart((store.project.nodes[copy!] as StampNode).artwork.design!)[0]!.was)).toEqual(points(was));
+    const other = new DocumentStore(createProject()), kept = readSavedCookie(serializeProject(savedCookie(store.project, stampId, 'Kept')));
+    const made = addSavedCookie(other, kept, 'Kept');
+    expect(points(takenApart((other.project.nodes[made.stampId] as StampNode).artwork.design!)[0]!.was)).toEqual(points(was));
+  });
+
   it('of a changed piece is not written, and the open design still has it', () => {
     const { store, stampId, now } = withApart(), d = structuredClone(now().artwork.design!);
     d.entities[0]!.name = 'Other';

@@ -1,6 +1,5 @@
 /** Changing the drawing of a cookie that is made (W-63): the button for it, and what is asked first when the cookie was changed since. */
 import { useCallback, useRef } from 'react';
-import { PencilRuler } from 'lucide-react';
 import type { StampNode } from '@charm-studio/document';
 import { dialogFocus, trapTab } from '../ui/dialogFocus';
 import { helpLines, HelpMark } from '../ui/HelpMark';
@@ -9,7 +8,7 @@ import { changeCookieDrawing } from './cookieDrawing';
 /** Nothing for a cookie that was not drawn. */
 export function ChangeDrawing({ stamp, disabled }: { stamp: StampNode; disabled: boolean }) {
   if (!stamp.artwork.drawing) return null;
-  return <button type="button" className="btn" disabled={disabled} title="Open the drawing of this cookie, with its lines, sizes and rules" data-testid="cookie-drawing" onClick={() => changeCookieDrawing(stamp.id)}><PencilRuler aria-hidden /> Change the drawing</button>;
+  return <button type="button" className="btn" disabled={disabled} title="Open the drawing of this cookie, with its lines, sizes and rules" data-testid="cookie-drawing" onClick={() => changeCookieDrawing(stamp.id)}>Change the drawing</button>;
 }
 
 /** The cookie is not as it was drawn any more: what the drawing brings back, before it is opened. */

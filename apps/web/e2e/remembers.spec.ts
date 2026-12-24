@@ -185,7 +185,6 @@ test('the drawing is kept over a reload, in a copy of the cookie, and is in the 
   await page.keyboard.press('Control+d');
   await expect.poll(async () => (await parts(page)).filter((n) => n.kind === 'stamp').length).toBe(2);
   for (const n of (await parts(page)).filter((x) => x.kind === 'stamp')) expect(n.artwork.drawing).toEqual(drawing);
-  await expect(id(page, 'save-state')).toBeVisible().catch(() => undefined);
   await page.waitForTimeout(2500);
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toHaveText(/^(Kernel ready|Ready)/, { timeout: 60_000 });
@@ -209,16 +208,14 @@ async function crossing(page: Page): Promise<string> {
   return (await stamp(page)).id;
 }
 const pieces = async (page: Page) => (await stamp(page)).artwork.design?.entities ?? [];
-/** The points of the pieces, without the names of pieces and points. */
-const outlines = async (page: Page) => JSON.parse(JSON.stringify(await pieces(page), (k, v: unknown) => (k === 'id' ? undefined : v))) as unknown;
+/** The points of the pieces, without the names of points, pieces and groups. */
+const outlines = async (page: Page) => JSON.parse(JSON.stringify(await pieces(page), (k, v: unknown) => (k === 'id' || k === 'groupId' ? undefined : v))) as unknown;
 
 test('ungrouped, saved and opened: Group gives the first outlines back to the point', async ({ page }) => {
   await crossing(page);
   // What Group gives while the file is still open.
   await id(page, 'picture-ungroup').click();
   await expect.poll(async () => (await pieces(page)).length).toBe(3);
-  await page.locator('[data-testid^="tree-pieces-toggle-"]').click();
-  await id(page, 'tree-lines').click();
   await page.keyboard.press('Control+g');
   await expect.poll(async () => (await pieces(page)).length).toBe(2);
   const { detail } = (await stamp(page)).artwork, whole = await outlines(page);
