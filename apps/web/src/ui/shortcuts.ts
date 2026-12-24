@@ -17,7 +17,7 @@ import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type
 import { chooseGizmo } from '../state/split';
 import { clearFace } from '../state/face';
 import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
-import { useUiMode } from '../state/uiMode';
+import { useUiMode, workspaceOf } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -192,6 +192,15 @@ export function useShortcuts(): void {
       }
       const r = resolve(e);
       if (!r) return;
+      // The print page changes no shapes: only the steps can be taken back there, and what is behind it stays as it is.
+      if (useUiMode.getState().tab === 'print') {
+        if (isTextEntry(e.target)) return;
+        const split = workspaceOf('print') === 'splitter' && modelInView();
+        const there: Partial<Record<string, () => void>> = { undo: split ? undoModel : A.undo, redo: split ? redoModel : A.redo, help: () => useApp.setState({ helpOpen: true }) };
+        there[r.id]?.();
+        if (there[r.id] || ['save', 'saveAs', 'export', 'open', 'newProject'].includes(r.id)) e.preventDefault();
+        return;
+      }
       // A 3D model covers the design: the keys that mean something for it work on it, the others do nothing.
       if (useUiMode.getState().tab === 'splitter' && modelInView()) {
         if (isTextEntry(e.target)) return;

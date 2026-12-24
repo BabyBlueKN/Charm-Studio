@@ -1,0 +1,57 @@
+/** What the Print page draws: plates with their parts as they will lie there. Shown only, never saved: the file is made from the design or the split itself. */
+import type { Vec3 } from '@charm-studio/core';
+import type { MeshData } from '@charm-studio/kernel/browser';
+import type { PartShape } from '@charm-studio/render';
+
+export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3 }
+export interface PrintPlate { key: string; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number }
+export interface PlatesShown { widthMm: number; depthMm: number; plates: PrintPlate[] }
+
+const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) || 0) as [number, number, number];
+
+/** A plate from above, `w` pixels wide: each part in its colours, the higher one in front. */
+export function plateFromAbove(parts: readonly Pick<PlatePart, 'shape' | 'tint' | 'at'>[], widthMm: number, depthMm: number, w: number): { w: number; h: number; pixels: Uint8ClampedArray<ArrayBuffer> } {
+  const h = Math.max(1, Math.round((w * depthMm) / widthMm)), k = w / widthMm, pixels = new Uint8ClampedArray(4 * w * h), top = new Float32Array(w * h).fill(-Infinity);
+  for (const { shape: { positions: p, indices: x, colours }, tint, at } of parts) {
+    const own = rgb(tint);
+    for (let t = 0; t < x.length; t += 3) {
+      const i = 3 * x[t]!, j = 3 * x[t + 1]!, l = 3 * x[t + 2]!;
+      const ax = (p[i]! + at[0]) * k + w / 2, ay = h / 2 - (p[i + 1]! + at[1]) * k, bx = (p[j]! + at[0]) * k + w / 2, by = h / 2 - (p[j + 1]! + at[1]) * k, cx = (p[l]! + at[0]) * k + w / 2, cy = h / 2 - (p[l + 1]! + at[1]) * k;
+      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      // What looks down is hidden from above; one that stands upright is a line.
+      if (!(area < 0)) continue;
+      const z = Math.max(p[i + 2]!, p[j + 2]!, p[l + 2]!) + at[2];
+      const ux = p[j]! - p[i]!, uy = p[j + 1]! - p[i + 1]!, uz = p[j + 2]! - p[i + 2]!, vx = p[l]! - p[i]!, vy = p[l + 1]! - p[i + 1]!, vz = p[l + 2]! - p[i + 2]!;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, lit = 0.55 + (0.45 * Math.max(0, -0.3 * nx + 0.3 * ny + 0.9 * nz)) / (Math.hypot(nx, ny, nz) || 1);
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(w - 1, Math.floor(Math.max(ax, bx, cx))), y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), y1 = Math.min(h - 1, Math.floor(Math.max(ay, by, cy)));
+      // One that is smaller than a pixel still counts there.
+      const tiny = x0 === x1 && y0 === y1;
+      for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+        const qx = px + 0.5, qy = py + 0.5, o = py * w + px;
+        if (z <= top[o]! || (!tiny && ((bx - ax) * (qy - ay) - (qx - ax) * (by - ay) > 0 || (cx - bx) * (qy - by) - (qx - bx) * (cy - by) > 0 || (ax - cx) * (qy - cy) - (qx - cx) * (ay - cy) > 0))) continue;
+        top[o] = z;
+        for (let a = 0; a < 3; a++) pixels[4 * o + a] = lit * (colours ? colours[i + a]! : own[a]!);
+        pixels[4 * o + 3] = 255;
+      }
+    }
+  }
+  return { w, h, pixels };
+}
+
+const placed = new WeakMap<MeshData, { at: string; shape: PartShape }>();
+/** The shape where the part stands in the design. */
+export function worldShape(mesh: MeshData, m: ArrayLike<number>): PartShape {
+  const at = Array.from(m).join(), known = placed.get(mesh);
+  if (known?.at === at) return known.shape;
+  const move = (from: Float32Array, by: 0 | 1): Float32Array => {
+    const to = new Float32Array(from.length);
+    for (let i = 0; i < from.length; i += 3) for (let a = 0; a < 3; a++) to[i + a] = m[a]! * from[i]! + m[4 + a]! * from[i + 1]! + m[8 + a]! * from[i + 2]! + by * m[12 + a]!;
+    return to;
+  };
+  // A mirrored part turns its triangles inside out.
+  const det = m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) + m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!), x = mesh.indices;
+  const indices = det < 0 ? x.map((_, i) => x[i - (i % 3) + 2 - (i % 3)]!) : x;
+  const shape = { positions: move(mesh.positions, 1), normals: move(mesh.normals, 0), indices, ...(mesh.colours && { colours: mesh.colours }), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } };
+  placed.set(mesh, { at, shape });
+  return shape;
+}

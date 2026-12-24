@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { writeBinaryStl } from '@charm-studio/io';
 import { connect, loadEngine, type TriMesh } from '@charm-studio/mesh';
 import type { Tilted } from './holding';
-import { braceNotes, domeKinds, domeOptions, tiltNotes } from './holdWords';
+import { braceNotes, domeKinds, domeOptions, ownWay, tiltNotes } from './holdWords';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], kept: null as unknown, project: null as unknown }));
@@ -207,6 +207,12 @@ describe('the words for the ways of a dome', () => {
     expect(domeKinds({ brace, tilt }, 'usual')).toEqual(['brace', 'usual']);
     expect(domeKinds({ brace: { ...brace, worth: false }, tilt }, 'tilt')).toEqual(['tilt', 'usual']);
     expect(domeKinds({ brace: { ...brace, worth: false }, tilt: { ...tilt, worth: false } }, 'usual')).toEqual([]);
+    // Our own support asked for all parts at once, from the Print page.
+    expect(ownWay({ brace, tilt })).toBe('brace');
+    expect(ownWay({ brace: way(1200, 9), tilt })).toBe(true);
+    expect(ownWay({ brace: { ...brace, worth: false }, tilt })).toBe(true);
+    expect(ownWay({ tilt: { ...tilt, dome: true } })).toBe('best');
+    expect(ownWay({ tilt: { ...tilt, worth: false, dome: false } })).toBe(false);
     expect(domeOptions({ brace, tilt }, 'brace', 45)).toEqual([
       { kind: 'brace', name: 'Standing up, with a brace: fewer layer lines and support marks', hint: 'About 3.7 cm² that shows lies nearly level, where layer lines are widest. Its brace leaves marks on about 0.1 cm² that shows. It carries itself, and a thin brace of about 5 g on its hidden side keeps it steady.' },
       { kind: 'tilt', name: 'Tilted 45°, with its own support', hint: 'About 9.6 cm² that shows lies nearly level, where layer lines are widest. Support leaves marks on about 0.8 cm² that shows. The support takes about 13 g of filament.' },

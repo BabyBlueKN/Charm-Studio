@@ -20,6 +20,7 @@ import { QualityPicker } from './save/QualityPicker';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
 import { SaveExtras } from './save/SaveExtras';
+import { ToPrint } from './ToPrint';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
 import { Problem } from './Problem';
 import { filamentWhenNone, plateHandlesOf } from '@charm-studio/bambu3mf';
@@ -174,6 +175,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             ))}
             {picksQuality && !done && parts.length > 0 && <><QualityPicker disabled={exporting} />{!shapesOnly && <CutterNote plan={rep.plan} />}</>}
             <PrintOrder />
+            {parts.length > 0 && !done && <ToPrint />}
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (

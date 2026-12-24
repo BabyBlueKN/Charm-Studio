@@ -14,7 +14,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
-import { laidAnew, cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea } from './recipe';
+import { laidAnew, cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type LightenStep, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, type DomeWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, Smaller, TaperShape, TriMesh } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
@@ -27,7 +27,7 @@ import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
-import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PlaceData, SeamData, ToSave } from './worker';
+import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, ToSave } from './worker';
 import { cm2, HARDLY_MM2 } from './layWords';
 import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
@@ -99,6 +99,8 @@ export interface ModelState {
   problem: string | null;
   /** The last change is not in the browser's store: no room, or the store refused. */
   unsaved: boolean;
+  /** The last change is on its way to the list of models. */
+  keeping: boolean;
   now: Shown;
   past: Shown[];
   future: Shown[];
@@ -217,7 +219,7 @@ export interface PlanState {
 const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, dots: null, dotEdit: null, choosing: false, choice: null, base: null, mend: null, spots: null, around: null, dividing: null, joinShown: null, marking: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, rough: null, busy: null, stoppable: false, unsaved: false, keeping: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
   names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, holding: null, splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, tried: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
@@ -2082,8 +2084,8 @@ const holdOf = ({ tilt, props }: LayChoice): LayHold => ({ ...(tilt && { tilt })
 export function setProps(on: boolean): void {
   if (!!get().lay.props !== on) chooseHold({ props: on });
 }
-/** Prints a dome tilted with its own support (true), standing with a brace, or the usual way. */
-export function setTilt(key: string, on: boolean | 'brace'): void {
+/** Prints a dome tilted with its own support (true), standing with a brace, the better of the two, or the usual way. */
+export function setTilt(key: string, on: DomeWay): void {
   const { tilt } = get().lay;
   if ((tilt?.[key] ?? false) !== on) chooseHold({ tilt: { ...tilt, [key]: on } });
 }
@@ -2176,24 +2178,28 @@ const aboutNow = (): string => {
   const { parts, cuts } = get().now;
   return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'base' in cuts[0]! ? 'With a solid base' : 'Changed' : hollowed(get()) ? 'Hollow' : 'Not cut yet';
 };
+/** The last change that was to be kept. Older ones of the same model still waiting are part of it: on a slow computer their pictures kept the last one waiting, and a page closed then lost it. */
+let lastKeep: { id: string; about: { about?: string } } | null = null;
 let saving = Promise.resolve();
 export function keep(): void {
   const { id, now, rest } = get();
   if (!id) return;
   // While cuts are being made again, the list already says how many parts there are.
   // While a change of size is checked, what is stored stays the steps from before it: kept only once the new size is sure.
-  const recipe = lastGood ?? recipeNow(), about = rest.length ? {} : { about: aboutNow() };
-  const still = (): boolean => get().id === id;
+  const recipe = lastGood ?? recipeNow(), about = rest.length ? (lastKeep?.id === id ? lastKeep.about : {}) : { about: aboutNow() }, mine = (lastKeep = { id, about });
+  const still = (): boolean => get().id === id, older = (): boolean => lastKeep !== mine && lastKeep?.id === id;
+  set({ keeping: true });
   saving = saving.then(async () => {
+    if (older()) return;
     const kept = await modelLibrary.keep(id, recipe, about);
     if (still()) {
-      set({ unsaved: !kept });
+      set({ unsaved: !kept, ...(!older() && { keeping: false }) });
       if (!kept) toast('This model was deleted from the list, so changes to it are no longer kept.', 'warning');
     }
     listChanged();
     // The picture, as soon as the view shows what was kept.
     await new Promise((r) => setTimeout(r, 60));
-    if (!kept || !still() || get().now !== now || rest.length) return;
+    if (!kept || older() || !still() || get().now !== now || rest.length) return;
     let picture: string | null = null;
     try {
       picture = viewOfModel.picture?.() ?? null;
@@ -2202,7 +2208,7 @@ export function keep(): void {
     }
     if (picture) await modelLibrary.keep(id, recipe, { ...about, picture });
   }).catch((e: unknown) => {
-    if (still()) set({ unsaved: true });
+    if (still()) set({ unsaved: true, ...(!older() && { keeping: false }) });
     toast(`The last change could not be kept: ${words(e)}`, 'warning');
   });
 }
@@ -2301,20 +2307,31 @@ export async function saveSheet(): Promise<void> {
   }
 }
 
+/** What a project is made from beside the parts: see `saveProject`. */
+export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean }
+/** The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. */
+export async function partsToPrint(job: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; parts: PaintedPart[] } | null> {
+  const r = await readyToSave();
+  if (!r) return null;
+  const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted));
+  return { ...r, parts: job.noSupport ? parts.map((p) => ({ ...p, support: false as const })) : parts };
+}
+/** How a job lays the parts on plates. */
+export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; alone?: true } => ({ ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
+
 /**
  * Saves all parts as one Bambu Studio project. `filaments`: what to print with, and `to`: which of them each colour of `inksOfModel(most)` gets,
  * counted from 1. `painted`: with the colours on the surface, else every part in the one it has most of. `purgeMm3`: painted parts are printed one
  * after another, each with a purge piece that takes this much after a change. `alone`: each painted part gets a plate. Returns what to know about the file.
  */
-export async function saveProject(job: { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean }): Promise<string | null> {
+export async function saveProject(job: PrintJob): Promise<string | null> {
   const s = get(), me = session;
   if (s.busy) return null;
   set({ busy: 'Making the project…', ...(s.rest.length ? {} : { problem: null }) });
   try {
-    const r = await readyToSave();
+    const r = await partsToPrint(job);
     if (!r) return null;
-    const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted)), { catalog, printerId, filaments } = job;
-    const f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts, ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
+    const { catalog, printerId, filaments } = job, f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts: r.parts, ...orderOf(job) });
     if (me !== session) return null;
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });

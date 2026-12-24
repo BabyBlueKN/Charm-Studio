@@ -1,6 +1,6 @@
 # Print: from parts to a file that prints well
 
-Owner, 2026-12-23: "the prepare print feature [...] should be where I configure the print settings, custom support, select custom print settings, pick a profile (speed, accuracy, or balanced). I should be able to see how each layer is printed, inspect for any issues that might arise. And I should be able to select colors either based on my inventory or known brand colors. Basically almost like an orca slicer but custom tailored to my specs." Roadmap: W-65. Design; built are the reader of the layers (last section) and, switched off, slicing on the owner's computer (Security). No page uses either yet.
+Owner, 2026-12-23: "the prepare print feature [...] should be where I configure the print settings, custom support, select custom print settings, pick a profile (speed, accuracy, or balanced). I should be able to see how each layer is printed, inspect for any issues that might arise. And I should be able to select colors either based on my inventory or known brand colors. Basically almost like an orca slicer but custom tailored to my specs." Roadmap: W-65. Design; built are the tab with today's functions (slice 1, 2026-12-23), the reader of the layers (last section) and, switched off, slicing on the owner's computer (Security). No page uses the last two yet.
 
 **Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
 
@@ -107,7 +107,7 @@ About a day each, each useful alone.
 
 | | What | Depends on |
 |---|---|---|
-| **1** | The tab: "Print" in the other three sends parts there; printer, quality, colours, order, support and Save in one place, with today's code. The old windows get a link to it | `claude/shell-45-app` merged |
+| **1** | The tab: "Print" in the other three sends parts there; printer, quality, colours, order, support and Save in one place, with today's code. The old windows get a link to it. **Built 2026-12-23** (`apps/web/src/print`, test `e2e/print-tab.spec.ts`): the tab shows the work of the tab one comes from. Not in it: purge pieces on the plate (slice 7), models without colours, the phone | `claude/shell-45-app` merged |
 | **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, reviewed, off until slice 3** | nothing |
 | **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes | 1, 2 |
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me | 3 |
