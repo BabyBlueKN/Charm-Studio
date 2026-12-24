@@ -12,6 +12,8 @@
 - **Tidied on every screen:** one-word buttons for the four ways to begin, all nine shapes in sight on a small phone, the name shown on its cookie while it is typed, smaller cards for the style, the size slider in sight together with its three pictures (on a very low screen the slider alone), and no second switch for the hole of the handle. Explanations moved behind "?".
 - Letters twice as large: chips and tabs go onto a second line instead of out of the page, and the icons of the menu and the "?" grow with the letters.
 - Back on the page of the finished file leads to the choices for it, not out of the step.
+- **Phone page, very large letters:** no step is broken inside a word, also with wider letters.
+- **All pages:** where only one card is open at a time, the other closes in the same moment. Before, both were open for an instant.
 
 ## Test results
 
