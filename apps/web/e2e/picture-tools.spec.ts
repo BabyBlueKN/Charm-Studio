@@ -545,8 +545,8 @@ test('goat points: move, add and delete with one undo each and a rebuilt stamp',
     await expect(page.locator('[data-piece="' + edge.id + '"]')).toHaveAttribute('d', original!);
   };
   const [x, y] = await toPx(page, ...edge.a);
-  // A point without a handle gets one when it is clicked.
-  await page.mouse.click(x, y);
+  // A point without a handle gets one when it is clicked, also a few pixels beside it.
+  await page.mouse.click(x + 2, y + 1);
   await expect(page.locator('[data-node][aria-pressed=true]')).toHaveCount(1);
   await page.mouse.move(x, y);
   await page.mouse.down();
