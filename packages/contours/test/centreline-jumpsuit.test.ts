@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { commands, createProject, designFromOutlines, DocumentStore } from '@charm-studio/document';
 import { contourDefaults } from '@charm-studio/defaults';
-import { thicken, centrelines, defaultContourOptions, totalArea, nearestOnPath, removeSpan, normalize, strokePolylines, traceRaster } from '../src/index';
+import { thicken, thinLines, removeThinParts, regionArea, centrelines, defaultContourOptions, totalArea, nearestOnPath, removeSpan, normalize, strokePolylines, traceRaster } from '../src/index';
 import { decodePng } from './png';
 
 it('recovers the jumpsuit seams and outline with their original holes', () => {
@@ -100,4 +100,14 @@ it('widens the jumpsuit at a size where tidying up its edges had cost the whole 
   const th = thicken(art.detail, { minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, longestMm: 59.3, fair: art.fair });
   expect(th.issues.filter((i) => i.severity === 'error')).toEqual([]);
   expect(th.addedAreaMm2).toBeGreaterThan(200);
+}, 90_000);
+
+it('widens a line beside a button on its free side, so leaving out thin parts does not cut the outline to pieces (W-64)', () => {
+  const image = decodePng(readFileSync('fixtures/artwork/jumpsuit-decoded.png')), longestMm = 59.37;
+  const art = traceRaster(image, { ...defaultContourOptions(), size: { mode: 'fit', longestMm } });
+  const th = thicken(art.detail, { minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, longestMm, fair: art.fair });
+  const outline = th.regions.reduce((a, b) => (regionArea(a) > regionArea(b) ? a : b));
+  // The seams beside the two rows of buttons, as before W-64; half-grown necks had been taken for the tips of sharp corners, and there were ten.
+  expect(thinLines([outline], 0.5)).toHaveLength(4);
+  expect(th.regions.flatMap((g) => removeThinParts([g], 0.5).regions).length).toBeLessThanOrEqual(th.regions.length);
 }, 90_000);

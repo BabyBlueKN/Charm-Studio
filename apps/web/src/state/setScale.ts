@@ -22,10 +22,14 @@ export function scaleSettings(s: StampSettings, k: number): Partial<StampSetting
   return out;
 }
 
+/** A size within this is said as the size itself (mm). */
+const SAID = 6e-4;
+
 /**
- * Try sizes until the finished stamp is the size asked for. Every try can take seconds, and thickened
- * lines move the edge in tiny steps, so a hundredth of a millimetre is close enough, and after a few
- * tries the nearest one is taken when nobody could measure the difference on a cookie.
+ * Try sizes until the finished stamp is the size asked for. The first tries can take seconds; the
+ * last ones only move finished lines, so they go on until the page can say the very size that was
+ * asked for. Where the edge moves in steps, the nearest one is taken after a few tries, when nobody
+ * could measure the difference on a cookie.
  */
 export async function reachSize<T extends { size: { stamp: number } }>(targetMm: number, make: (mm: number) => Promise<T | null>): Promise<T | null> {
   let mm = targetMm;
@@ -35,7 +39,7 @@ export async function reachSize<T extends { size: { stamp: number } }>(targetMm:
     if (!made) return null;
     const off = made.size.stamp - targetMm;
     if (!best || Math.abs(off) < Math.abs(best.off)) best = { made, off };
-    if (Math.abs(off) < 0.01) return made;
+    if (Math.abs(off) <= SAID) return made;
     mm -= off;
   }
   if (best && Math.abs(best.off) < 0.1) return best.made;
