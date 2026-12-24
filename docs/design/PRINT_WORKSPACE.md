@@ -140,7 +140,7 @@ Owner, 2026-12-24: "needs to be more polished with more settings", and "I don't 
 | Filling, pattern | `sparse_infill_density`, `sparse_infill_pattern` | 0 to 100 %, nine patterns; at 100 % only straight lines or rings, others stop the slicer | 495 to 1185 mm with 40 %, 0 with 0 %; each pattern has other lines |
 | Solid on top, below | `top_shell_layers`, `bottom_shell_layers`, with `…_thickness` 0 so that the number counts | 1 to 20 | 881 to 359 mm with 1, 1725 with 10; below 2082 |
 | Seam, smooth the top | `seam_position`, `ironing_type` | lists | starts at the back 52 to 65 %; 0 to 14 and 19 mm |
-| Brim, its width | `brim_type`, `brim_width` | where needed, none, a ring of 1 to 15 mm | 0 to 32 mm, with 10 mm 101 |
+| Brim, its width | `brim_type`, `brim_width` | where needed, none, a ring of 1 to 15 mm | a ring: 0 to 32 mm, with 10 mm 101; "none" only read from the file, the profile made no brim here either |
 | Prime tower | `enable_prime_tower` | on, off | 1062 to 0 mm |
 | Rinse inside the parts | `flush_into_infill` | on, off | flushed 2858 to 2620 mm |
 | Support: stands on, slopes, gap, dense layers | `support_on_build_plate_only`, `support_threshold_angle`, `support_top_z_distance`, `support_interface_top_layers` | list; 10 to 80°; 0.2 to 1 nozzle; 0 to 5 | lines over the foot 193 to 36; 682 to 1609 mm with 80°; gap wider and narrower; 75 to 147 and 0 mm |
