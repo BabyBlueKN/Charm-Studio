@@ -18,7 +18,7 @@ import { figureInWorker } from '../export/client';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
-import { cleanAsk, seamsOf, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
+import { cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
@@ -216,6 +216,8 @@ export interface PlanState {
   straight: boolean;
   /** Made smooth before planning: how many rough places. */
   smoothed: number;
+  /** How far that moved the surface at most, mm. */
+  smoothedMm?: number;
   /** The model as that left it: taken back when the plan is dropped and nothing else changed. */
   after: Shown | null;
   /** At most so many parts in all. */
@@ -379,6 +381,9 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const r = recipe ?? defaultRecipe(info);
     set({ info, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, ...(r.lay && { lay: r.lay }) });
     if (!(await settle(r.tallMm, r.turns))) return;
+    // A first size that is a guess is said aloud; a model kept before has the size it was given.
+    const guess = recipe ? null : sizeGuessWords(info, (mm) => `${+mm.toFixed(1)} mm`);
+    if (guess) toast(guess, 'warning', 10000);
     if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me);
@@ -1529,6 +1534,10 @@ async function make(...a: Parameters<typeof makeStep>): Promise<PlaceData[] | nu
     working(null);
   }
 }
+/** How far the last step that made something smooth moved the surface, mm: a plan that smooths first says it with its parts. */
+let smoothMovedMm = 0;
+/** Said after a step that is meant to change the shape: by how much at most. Nothing under a hundredth of a mm. */
+export const movedWords = (mm: number): string => (mm >= 0.01 ? `, and the surface moved by up to ${mm.toFixed(2)} mm there` : '');
 async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][]): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
@@ -1624,7 +1633,8 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = step;
     const p = partOf(r.part, old.way, old.number);
     made = [old.clean ? { ...p, clean: old.clean } : p];
-    said = `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
+    said = `${step.smooth.triangles ? 'The rough places are' : step.smooth.area ? 'The place is' : step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}${movedWords(r.movedMm)}.`;
+    smoothMovedMm = r.movedMm;
   } else if ('seam' in step) {
     const r = await ask((a) => a.seamCut(step.part, step.seam.dots, step.seam.groove, step.cleanup !== undefined, undefined, fix)), n = r.plane.normal;
     if (me !== session) return null;
@@ -2589,7 +2599,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
   set({ ...IDLE, busy: 'Looking at the model…' });
   let after: Shown | null = null;
   try {
-    let smoothed = 0;
+    let smoothed = 0, smoothedMm = 0;
     // Before: what the check found rough on the model as it was opened is made smooth, keeping its colours.
     // Not when there is something to redo, or steps of the recipe still to make: taking the smoothing back must leave them as they were.
     const first = get().now.parts.length === 1 && !get().future.length && !get().rest.length;
@@ -2613,6 +2623,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
       done(key, true);
       after = get().now;
       smoothed = rough!.triangles.length;
+      smoothedMm = smoothMovedMm;
       part = get().now.parts[0]!.key;
     }
     set({ busy: 'Finding the parts that print better on their own…' });
@@ -2626,7 +2637,7 @@ export async function planParts(most: number, plate: PlateSize): Promise<void> {
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
     }
-    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto' })), shown, edit: null, straight, smoothed, after } });
+    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...i, on: i.chosen, connector: 'auto' })), shown, edit: null, straight, smoothed, smoothedMm, after } });
   } catch (e) {
     if (me !== session) return;
     if (after && get().now === after) unsmooth();

@@ -185,26 +185,33 @@ function TextEditor({ id }: { id: string | null }) {
     void fonts().list().then(setList);
   }, []);
 
-  // Regenerate (debounced) on every change; the worker answers only the latest request.
+  // Regenerate (debounced) on every change; the worker answers only the latest request. A drawing of the text before can still come
+  // in while this one waits its turn: it is left out, or it would count as the drawing of what is typed now.
   useEffect(() => {
+    let wanted = true;
     setBusy(true);
     const h = setTimeout(() => {
       fonts().generate(
         t.fontId,
         t,
         (r) => {
+          if (!wanted) return;
           setG(r);
           setErr(null);
           if (r.stage === 'final') setBusy(false);
         },
         (e) => {
+          if (!wanted) return;
           setG(null);
           setErr(e instanceof Error ? e.message : String(e));
           setBusy(false);
         },
       );
     }, 120);
-    return () => clearTimeout(h);
+    return () => {
+      wanted = false;
+      clearTimeout(h);
+    };
   }, [t]);
 
   const hasLetters = !!g && g.regions.length > 0;

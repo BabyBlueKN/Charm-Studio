@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutPlan, dropPlan, joinColours, leaveColour, planDrawn, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutPlan, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -28,6 +28,12 @@ function worker(fails: number[]) {
   } as never);
   return asked;
 }
+
+it('says how far a step moved the surface, from a hundredth of a mm on', () => {
+  expect(movedWords(0.96)).toBe(', and the surface moved by up to 0.96 mm there');
+  expect(movedWords(0.004)).toBe('');
+  expect(movedWords(0)).toBe('');
+});
 
 describe('a split by colour, as reviewed, when a colour cannot be cut out', () => {
   beforeEach(() => {
