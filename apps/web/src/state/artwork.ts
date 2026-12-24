@@ -320,12 +320,13 @@ export function artworkCentre(n: StampNode): XY {
 
 /**
  * The pieces keyboard commands act on: the live piece selection, while its stamp is the selected
- * object and the artwork editor owns the keys. Otherwise keys keep their object meaning.
+ * object and the artwork editor owns the keys, or the 3D view fills the page: there the piece looks
+ * chosen and its stamp does not (W-67). Otherwise keys keep their object meaning.
  */
 export function pieceTarget(): { stamp: StampNode; ids: string[] } | null {
   const { project, selection } = useApp.getState();
-  const { pieceSel } = useWorkspace.getState();
-  if (!artOwnsKeys() || !pieceSel.stampId || !selection.includes(pieceSel.stampId)) return null;
+  const { pieceSel, view } = useWorkspace.getState();
+  if (!(artOwnsKeys() || view === '3d') || !pieceSel.stampId || !selection.includes(pieceSel.stampId)) return null;
   const stamp = activeStamp(project, selection);
   if (!stamp || stamp.id !== pieceSel.stampId) return null;
   const ids = livePieces(stamp, pieceSel);
@@ -343,12 +344,14 @@ export function pieceKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; s
   const k = e.key.toLowerCase();
   const ctrl = e.ctrlKey || e.metaKey;
   const step = docStore.project.settings.snapMm * (e.shiftKey ? 10 : 1);
+  // The 3D view shows the stamp itself, the picture mirrored: right is right there too.
+  const right = useWorkspace.getState().view === '3d' && t.stamp.settings.mirror ? -step : step;
   if (ctrl && k === 'd') copyPieces(t.stamp.id, t.ids);
   else if (ctrl) return false;
   else if (k === 'delete' || k === 'backspace') removePieces(t.stamp.id, t.ids);
   else if (k === 'escape') clearPieces();
-  else if (k === 'arrowleft') movePieces(t.stamp.id, t.ids, -step, 0);
-  else if (k === 'arrowright') movePieces(t.stamp.id, t.ids, step, 0);
+  else if (k === 'arrowleft') movePieces(t.stamp.id, t.ids, -right, 0);
+  else if (k === 'arrowright') movePieces(t.stamp.id, t.ids, right, 0);
   else if (k === 'arrowup') movePieces(t.stamp.id, t.ids, 0, step);
   else if (k === 'arrowdown') movePieces(t.stamp.id, t.ids, 0, -step);
   else return false;

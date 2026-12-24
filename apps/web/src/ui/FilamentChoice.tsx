@@ -74,7 +74,8 @@ export function MeshColours({ node, disabled }: { node: MeshNode; disabled: bool
   </>;
 }
 
-export function FilamentChoice({ ids, disabled, ink }: { ids: readonly NodeId[]; disabled?: boolean; ink?: number }) {
+/** `other`: for something that is not in the design, such as a colour of a split model: what it has now, and what to do with a choice. */
+export function FilamentChoice({ ids, disabled, ink, other }: { ids: readonly NodeId[]; disabled?: boolean; ink?: number; other?: { now: { productId: string | null; colourName: string } | null; pick: (f: FilamentProduct, c: FilamentColour) => void } }) {
   const cat = usePrinting((s) => s.catalog);
   const failed = usePrinting((s) => s.catalogError);
   const vendors = usePrinting((s) => s.vendors);
@@ -86,7 +87,7 @@ export function FilamentChoice({ ids, disabled, ink }: { ids: readonly NodeId[];
     if (n?.kind !== 'mesh' || ink === undefined) return;
     return s.project.printing.filaments.find(f => f.id === n.paint?.colours[ink]?.filamentId);
   });
-  const slot = ink === undefined ? partSlot : inkSlot;
+  const slot = other ? other.now : ink === undefined ? partSlot : inkSlot;
   const [finish, setFinish] = useState('');
   const [text, setText] = useState('');
   const [limit, setLimit] = useState(PRODUCTS);
@@ -105,6 +106,7 @@ export function FilamentChoice({ ids, disabled, ink }: { ids: readonly NodeId[];
   const first = () => { setLimit(PRODUCTS); setOpen([]); };
 
   const pick = (f: FilamentProduct, c: FilamentColour) => attempt(() => {
+    if (other) return other.pick(f, c);
     const p = docStore.project;
     const alone = !p.printing.filaments.length && p.rootIds.some((id) => !ids.includes(id));
     commands.printWith(docStore, ids, slotFor(f, c), ink);

@@ -3,7 +3,7 @@
  * grid, add geometric constraints and dimensions, and drag points while the solver keeps every
  * constraint. Conflicting constraints are refused with a message instead of distorting the sketch.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { Circle, Heart, Minus, MousePointer2, PanelRight, Plus, Slash, Spline, Square, Trash2 } from 'lucide-react';
 import { featureDefaults, studioDefaults, workspaceDefaults } from '@charm-studio/defaults';
@@ -580,7 +580,8 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   };
   const placeText = (m: readonly [number, number]) => `${L.num(m[0])}, ${L.len(m[1])}`;
   const focusSize = useRef(false);
-  useEffect(() => {
+  // With the drawing itself, not after it: a step that was still waiting used this up on the line before, and what was typed next stood behind the old number.
+  useLayoutEffect(() => {
     if (!focusSize.current) return;
     focusSize.current = false;
     sizeRef.current?.focus({ preventScroll: true });

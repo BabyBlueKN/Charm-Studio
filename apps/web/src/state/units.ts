@@ -54,6 +54,8 @@ export interface Lengths {
   len: (mm: number, decimals?: number) => string;
   /** "65 × 40 mm" */
   size: (mm: readonly number[], decimals?: number) => string;
+  /** Sizes written beside a part in a view: "6.8 mm", "6.8 × 0.45 mm". One decimal, two below a millimetre. */
+  seen: (...mm: number[]) => string;
   /** A sentence with sizes in it. */
   text: (s: string) => string;
 }
@@ -67,6 +69,7 @@ export function lengthsFor(unit: LengthUnit): Lengths {
     fixed: (mm, decimals) => toShown(mm, unit).toFixed(places(decimals)),
     len: (mm, decimals) => `${num(mm, decimals)} ${unit}`,
     size: (mm, decimals) => `${mm.map((v) => num(v, decimals)).join(' × ')} ${unit}`,
+    seen: (...mm) => `${mm.map((v) => num(v, Math.abs(v) < 1 ? 2 : 1)).join(' × ')} ${unit}`,
     text: (s) => lengthsInText(s, unit),
   };
 }

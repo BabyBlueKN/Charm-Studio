@@ -1,0 +1,93 @@
+/**
+ * What the parts of the model in view are printed with: its few colours, the filament of each, and how the project is saved. One place for
+ * "Colours and filaments" in the 3D Splitter and for the Print page (W-65), so that a choice made in one is seen in the other. It lasts until
+ * another model is opened; the printer and the print order are choices of this browser (`plates.ts`).
+ */
+import { useEffect, useMemo } from 'react';
+import { create } from 'zustand';
+import { colourByCode, filamentById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { FilamentSlot } from '@charm-studio/document';
+import { usePrinting } from '../printing/printing';
+import { useOwned } from '../printing/ownedFilaments';
+import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } from '../printing/spools';
+import { inksOfModel, saveProject, useModel, type PrintJob } from './model';
+import { useOrder, useSplitPrinter } from './plates';
+import type { Ink } from './worker';
+
+interface InkChoice {
+  /** The colours were asked for. */
+  on: boolean;
+  /** At most so many colours. */
+  most: number;
+  finish: Finish | null;
+  /** Colours the user does not need, such as thin painted lines. */
+  left: readonly string[];
+  /** Another filament than the nearest, chosen for a colour. */
+  chosen: Readonly<Record<string, OwnedSpool>>;
+  /** Printed with the colours on the surface; null: not chosen. */
+  painted: boolean | null;
+  /** No support at all, also none from Bambu Studio. */
+  noSupport: boolean;
+  /** `inks`: null for a file without colours. */
+  found: { of: object; most: number; inks: Ink[] | null; failed?: string } | null;
+  /** What was said about the last file, as long as nothing changed. */
+  said: { of: readonly unknown[]; text: string } | null;
+}
+const START: InkChoice = { on: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, found: null, said: null };
+export const useInks = create<InkChoice>(() => START);
+export const setInks = (change: Partial<InkChoice>): void => useInks.setState(change);
+// Another model has other colours.
+useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') useInks.setState(START); });
+
+/** The colours of the parts as they are now, looked for as soon as they are asked for. */
+export function useFoundInks(): InkChoice['found'] {
+  const now = useModel((s) => s.now), busy = useModel((s) => !!s.busy || s.phase !== 'open'), { on, most, found } = useInks();
+  useEffect(() => {
+    if (!on || busy || (found?.of === now && found.most === most)) return;
+    let gone = false;
+    inksOfModel(most).then((inks) => { if (!gone) setInks({ found: { of: now, most, inks } }); }, (e: unknown) => { if (!gone) setInks({ found: { of: now, most, inks: [], failed: e instanceof Error ? e.message : String(e) } }); });
+    return () => { gone = true; };
+  }, [on, busy, now, most, found]);
+  return found;
+}
+/** The filament of every colour. Null until the colours and the list of filaments are there. */
+export function useInkPlan(): InkPlan[] | null {
+  const inks = useInks((s) => s.found?.inks ?? null), finish = useInks((s) => s.finish), chosen = useInks((s) => s.chosen), owned = useOwned((o) => o.list), catalog = usePrinting((p) => p.catalog);
+  return useMemo(() => (inks && catalog ? planInks(inks.map((i) => i.hex), owned, catalog, finish, chosen) : null), [inks, catalog, owned, finish, chosen]);
+}
+
+/** Painted, unless chosen otherwise, when the model is one part. */
+export const paintedNow = (chosen: boolean | null, parts: number): boolean => chosen ?? parts === 1;
+
+/** All that the project is made from, except the parts: the same for looking at the plates and for saving. */
+export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[]): PrintJob | null {
+  const { left, most, painted: chosen, noSupport } = useInks.getState(), { id } = useSplitPrinter.getState(), { order } = useOrder.getState(), many = useModel.getState().now.parts.length;
+  if (!id || plan.length <= left.length) return null;
+  const { spools, to } = spoolsToPrint(plan, left), painted = paintedNow(chosen, many), several = painted && many > 1;
+  const filaments = spools.map((s): Omit<FilamentSlot, 'id'> => {
+    const product = filamentById(catalog, s.productId)!;
+    return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
+  });
+  return { catalog, printerId: id, filaments, most, to, painted, purgeMm3: several && order !== 'layers' && order !== 'plates' ? splitterDefaults.purge.sizes[order] : undefined, alone: several && order === 'plates', ...(noSupport && { noSupport }) };
+}
+
+/** What the words about the last file are about. */
+const saidOf = (plan: readonly InkPlan[] | null): unknown[] => {
+  const { left, painted, noSupport } = useInks.getState(), { now, lay } = useModel.getState();
+  return [now, useSplitPrinter.getState().id, paintedNow(painted, now.parts.length), plan, left, useOrder.getState().order, noSupport, lay];
+};
+/** What was said about the last file, or null once something changed. */
+export function useSaid(plan: readonly InkPlan[] | null): string | null {
+  const said = useInks((s) => s.said);
+  // Read again whenever one of them changes.
+  useModel((s) => s.now); useModel((s) => s.lay); useSplitPrinter(); useOrder();
+  useInks((s) => s.left); useInks((s) => s.painted); useInks((s) => s.noSupport);
+  const of = saidOf(plan);
+  return said?.of.every((v, i) => v === of[i]) ? said.text : null;
+}
+/** Saves the project: the one way, from the Splitter and from the Print page. */
+export async function saveSplit(catalog: BambuCatalog, plan: readonly InkPlan[]): Promise<void> {
+  const of = saidOf(plan), job = splitJob(catalog, plan), text = job && (await saveProject(job));
+  if (text) setInks({ said: { of, text } });
+}

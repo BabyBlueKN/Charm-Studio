@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { modeOf, parseAppTab, setAppTab, setUiMode, useUiMode } from './uiMode';
+import { modeOf, parseAppTab, setAppTab, setUiMode, useUiMode, workspaceOf } from './uiMode';
 
 describe('app tabs', () => {
   it('starts on Cookie Cutter, also for anything it does not know', () => {
@@ -15,8 +15,17 @@ describe('app tabs', () => {
     expect(modeOf('sketch')).toBe('full');
     expect(modeOf('handles')).toBe('simple');
     setAppTab('editor');
-    expect(useUiMode.getState()).toEqual({ tab: 'editor', mode: 'full' });
+    expect(useUiMode.getState()).toEqual({ tab: 'editor', mode: 'full', from: 'editor' });
     setUiMode('simple');
-    expect(useUiMode.getState()).toEqual({ tab: 'cookie', mode: 'simple' });
+    expect(useUiMode.getState()).toEqual({ tab: 'cookie', mode: 'simple', from: 'cookie' });
+  });
+  it('shows on Print the work of the tab one comes from', () => {
+    setAppTab('splitter');
+    setAppTab('print');
+    expect(useUiMode.getState()).toEqual({ tab: 'print', mode: 'simple', from: 'splitter' });
+    expect(workspaceOf('print')).toBe('splitter');
+    setAppTab('editor');
+    setAppTab('print');
+    expect(workspaceOf('print')).toBe('editor');
   });
 });

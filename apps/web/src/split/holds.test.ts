@@ -5,9 +5,9 @@
 import { unzipSync } from 'fflate';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { writeBinaryStl } from '@charm-studio/io';
-import { loadEngine } from '@charm-studio/mesh';
+import { connect, loadEngine, type TriMesh } from '@charm-studio/mesh';
 import type { Tilted } from './holding';
-import { braceNotes, domeKinds, domeOptions, tiltNotes } from './holdWords';
+import { braceNotes, domeKinds, domeOptions, ownWay, tiltNotes } from './holdWords';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], said: [] as string[], kept: null as unknown, project: null as unknown }));
@@ -22,7 +22,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { holdsNow, layOf, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setTilt, supportNow, tiltNow, undoModel, useModel } = await import('./model');
+const { chooseJoints, holdsNow, jointKey, layOf, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setTilt, supportNow, tiltNow, undoModel, useModel } = await import('./model');
 
 let data: ArrayBuffer;
 beforeAll(async () => {
@@ -33,9 +33,9 @@ beforeAll(async () => {
 
 const round = Array.from({ length: 96 }, (_, i) => [26 * Math.cos((i * Math.PI) / 48), 26 * Math.sin((i * Math.PI) / 48), 11]);
 const cuts = [{ part: '0', loop: { points: round, way: [0, 0, -1] } }], [TOP, LOW] = ['0.1', '0.2'];
-const open = async (lay: object): Promise<void> => {
+const open = async (lay: object, { pegs, big }: { pegs?: object; big?: boolean } = {}): Promise<void> => {
   run.saved.length = run.said.length = 0;
-  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Pebble' }, fileName: 'pebble.stl', data, recipe: { version: 1, tallMm: 22, turns: 0, cuts, names: { [TOP!]: 'Shell', [LOW!]: 'Base' }, lay } } as never);
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Pebble' }, fileName: 'pebble.stl', data, recipe: { version: 1, tallMm: big ? 44 : 22, turns: 0, cuts: big ? cuts.map((c) => ({ ...c, loop: { ...c.loop, points: c.loop.points.map((p) => p.map((v) => 2 * v)) } })) : cuts, ...(pegs && { pegs }), names: { [TOP!]: 'Shell', [LOW!]: 'Base' }, lay } } as never);
   await openKeptModel('kept');
   await quiet();
   expect([useModel.getState().problem, useModel.getState().rest]).toEqual([null, []]);
@@ -121,6 +121,55 @@ describe('a dome printed tilted, with its own support', () => {
   }, 200_000);
 });
 
+/** What two shapes share, mm3. */
+const shared = async (a: TriMesh, b: TriMesh): Promise<number> => {
+  const { Manifold: M, Mesh } = await loadEngine(), [x, y] = [a, b].map((m) => { const c = connect({ positions: m.positions, indices: m.indices }); return new M(new Mesh({ numProp: 3, vertProperties: c.positions, triVerts: c.indices })); });
+  return x!.intersect(y!).volume();
+};
+
+describe('a dome with pins and what is made to hold it', () => {
+  it.each([['tilted, with its support', true, 'tilt'], ['standing up, with its brace', 'brace', 'brace']] as const)('is worked out again for the pins as they are now, and never shown or saved from before (%s)', async (_, way, kind) => {
+    await open({ on: true, stay: [], tilt: { [TOP!]: way } }, { pegs: { on: true, gapMm: 0.15, layout: 6 }, big: true });
+    const key = jointKey(TOP!, LOW!), S = useModel.getState, tilted = async (): Promise<NonNullable<ReturnType<typeof tiltNow>>> => { await quiet(); await vi.waitFor(() => expect(tiltNow(S(), TOP!)).not.toBeNull(), { timeout: 150_000 }); return tiltNow(S(), TOP!)!; };
+    chooseJoints({ [key]: { mode: 'pin', count: 2, on: TOP! } });
+    // From this moment on there is no support to be shown or saved until it is made anew.
+    expect([S().joined, tiltNow(S(), TOP!), supportNow(S(), TOP!)]).toEqual([null, null, null]);
+    const before = await tilted(), pins = S().joined!.inner.filter((b) => b.on === TOP!).map((b) => b.shape);
+    expect(pins.length).toBeGreaterThan(0);
+    const asked = { mode: 'pin' as const, count: 2 as const, on: TOP!, tiltDeg: 20, towardDeg: 0 };
+    chooseJoints({ [key]: asked });
+    expect([S().joined, tiltNow(S(), TOP!), supportNow(S(), TOP!)]).toEqual([null, null, null]);
+    // Saved right away: it waits for the new support.
+    const got = await files(), after = await tilted(), leant = S().joined!.inner.filter((b) => b.on === TOP!).map((b) => b.shape);
+    expect(S().joined!.joints[0]!.made).toMatchObject({ on: TOP!, ask: { kind: 'pin', count: 2 } });
+    expect(S().joined!.joints[0]!.made!.axis).toBeDefined();
+    expect([before.kind, after.kind]).toEqual([kind, kind]);
+    expect(after.support!.positions).not.toEqual(before.support!.positions);
+    for (const pin of leant) expect(await shared(pin, after.support!)).toBeLessThan(0.01);
+    // Where some places are not held by it, the slicer's own stays on, and the name does not say it is off.
+    const file = got[after.slicerToo ? 'Shell' : 'Shell (own support)']!, plain = S().now.parts.find((p) => p.key === TOP)!.volumeMm3;
+    expect(file.low).toBeCloseTo(0, 3);
+    expect(file.high).toBeCloseTo(layOf(S(), TOP!)!.size[2], 2);
+    // The part, its pins and the new support are in it.
+    expect(file.mm3).toBeGreaterThan(plain + (after.grams! / 1.24) * 1000);
+    // Undone in one step, with the support for the upright pins again.
+    undoModel();
+    expect(supportNow(S(), TOP!)).toBeNull();
+    const back = await tilted();
+    for (const pin of S().joined!.inner.filter((b) => b.on === TOP!)) expect(await shared(pin.shape, back.support!)).toBeLessThan(0.01);
+    expect(back.support!.positions).toEqual(before.support!.positions);
+  }, 400_000);
+});
+
+describe('which way a part lies', () => {
+  it('counts its connectors, slanted ones too', async () => {
+    await open({ on: true, stay: [] }, { pegs: { on: true, gapMm: 0.15, layout: 6 }, big: true });
+    const key = jointKey(TOP!, LOW!), S = useModel.getState, values: string[] = [];
+    for (const o of [{ mode: 'off' as const }, { mode: 'pin' as const, count: 2 as const, on: TOP! }, { mode: 'pin' as const, count: 2 as const, on: TOP!, tiltDeg: 40, towardDeg: 0 }]) { chooseJoints({ [key]: o }); await quiet(); values.push(S().ways!.parts[TOP!]!.best.costMm3.toFixed(3)); }
+    expect(new Set(values).size).toBe(3);
+  }, 200_000);
+});
+
 describe('a dome standing up, with a brace', () => {
   it('gets the better of both ways, which is then kept by name', async () => {
     await open({ on: true, stay: [], tilt: { [TOP!]: 'best' } });
@@ -158,6 +207,12 @@ describe('the words for the ways of a dome', () => {
     expect(domeKinds({ brace, tilt }, 'usual')).toEqual(['brace', 'usual']);
     expect(domeKinds({ brace: { ...brace, worth: false }, tilt }, 'tilt')).toEqual(['tilt', 'usual']);
     expect(domeKinds({ brace: { ...brace, worth: false }, tilt: { ...tilt, worth: false } }, 'usual')).toEqual([]);
+    // Our own support asked for all parts at once, from the Print page.
+    expect(ownWay({ brace, tilt })).toBe('brace');
+    expect(ownWay({ brace: way(1200, 9), tilt })).toBe(true);
+    expect(ownWay({ brace: { ...brace, worth: false }, tilt })).toBe(true);
+    expect(ownWay({ tilt: { ...tilt, dome: true } })).toBe('best');
+    expect(ownWay({ tilt: { ...tilt, worth: false, dome: false } })).toBe(false);
     expect(domeOptions({ brace, tilt }, 'brace', 45)).toEqual([
       { kind: 'brace', name: 'Standing up, with a brace: fewer layer lines and support marks', hint: 'About 3.7 cm² that shows lies nearly level, where layer lines are widest. Its brace leaves marks on about 0.1 cm² that shows. It carries itself, and a thin brace of about 5 g on its hidden side keeps it steady.' },
       { kind: 'tilt', name: 'Tilted 45°, with its own support', hint: 'About 9.6 cm² that shows lies nearly level, where layer lines are widest. Support leaves marks on about 0.8 cm² that shows. The support takes about 13 g of filament.' },

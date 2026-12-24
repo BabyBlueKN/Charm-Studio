@@ -51,6 +51,9 @@ test('going to another workspace or place changes nothing in the design; the las
   await expect(tab(page, 'cookie')).toBeFocused();
   await expect(tab(page, 'cookie')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('welcome')).toHaveCount(0);
+  // Round to the last one, Print, and on to the one before it.
+  await page.keyboard.press('ArrowLeft');
+  await expect(tab(page, 'print')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'splitter')).toBeFocused();
   await expect(page.getByTestId('split-start')).toHaveCount(0);

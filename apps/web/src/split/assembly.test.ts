@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '@charm-studio/core';
-import { assemble, partedBy, pegList, places, type AssemblyPart, type LoosePeg, type Meeting, type PartThen } from './assembly';
+import { assemble, partedBy, pegList, places, slantedWays, type AssemblyPart, type LoosePeg, type Meeting, type PartThen } from './assembly';
 import type { CutStep } from './recipe';
 import type { PartClean } from './worker';
 
@@ -116,5 +116,24 @@ describe('the order of assembly', () => {
   });
   it('lists the loose pegs by size, with the steps they are for', () => {
     expect(pegList(make().steps)).toEqual([{ ...peg, count: 2, steps: [1, 2] }, { ...peg, widthMm: 6, count: 1, steps: [2] }]);
+  });
+});
+
+describe('where a connector leans', () => {
+  const axis: Vec3 = [0.6, 0, 0.8], up: Vec3 = [0, 0, 1];
+  it('the part goes on along it', () => {
+    const [on] = make([{ ...meetings[0]!, between: [body, head], axis }, ...meetings.slice(1)]).steps.map((s) => s[0]!), back = make([{ ...meetings[0]!, between: [head, body], axis }, ...meetings.slice(1)]).steps[0]![0]!;
+    expect(on!.out).toEqual(axis);
+    expect(back.out).toEqual(axis.map((v) => -v));
+  });
+  it('the parts are shown apart along it, as far as before, with what hangs on them', () => {
+    const ways = new Map<string, Vec3>([['a', [0, 0, -4]], ['b', [0, 0, 4]], ['c', [9, 0, 4]], ['d', [0, 9, -4]], ['e', [0, -9, -4]]]), hangs = [{ between: ['b', 'c'] as const }, { between: ['a', 'd'] as const }, { between: ['a', 'e'] as const }];
+    const out = slantedWays(ways, [{ between: ['a', 'b'], square: up, axis }, ...hangs]);
+    expect(out.get('b')).toEqual([expect.closeTo(6), 0, expect.closeTo(4)]);
+    expect(out.get('c')).toEqual([expect.closeTo(15), 0, expect.closeTo(4)]);
+    for (const k of ['a', 'd', 'e']) expect(out.get(k)).toEqual(ways.get(k));
+    // Seen from the other part the same.
+    expect(slantedWays(ways, [{ between: ['b', 'a'], square: [0, 0, -1], axis: [-0.6, 0, -0.8] }, ...hangs]).get('b')).toEqual([expect.closeTo(6), expect.closeTo(0), expect.closeTo(4)]);
+    expect([...slantedWays(ways, [{ between: ['a', 'b'] }, ...hangs])]).toEqual([...ways]);
   });
 });

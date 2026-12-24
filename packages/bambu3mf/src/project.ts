@@ -62,6 +62,8 @@ export interface BambuExportInput {
   inTurn?: ReadonlySet<number>;
   /** Project values that describe the fitted hotends; not print settings, so not listed as changes to a preset. */
   machineState?: Readonly<Record<string, string | readonly string[]>>;
+  /** Checks and lays out all that a file needs, without writing it: `bytes` is empty. For looking at the plates before saving. */
+  layoutOnly?: boolean;
 }
 
 export interface FilamentUse {
@@ -402,7 +404,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   projectSettings.wipe_tower_x = towerX;
   projectSettings.wipe_tower_y = towerY;
   if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
-  const bytes = writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
+  const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
   return {
     ok: true,

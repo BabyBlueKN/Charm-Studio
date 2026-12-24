@@ -13,12 +13,12 @@ import { readyDesk } from './readyDesk';
 import type { Found } from './readyJob';
 import type { Steady, Tilted } from './holding';
 import type { LightenWorkerApi } from './lighten.worker';
-import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep } from './recipe';
+import { isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './figure';
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
-import { taperFace, taperShow, type PegShape, type TaperFace, type TaperShape } from '@charm-studio/mesh';
+import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
@@ -112,7 +112,10 @@ export interface Ink { hex: string; share: number; parts: Record<string, number>
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 /** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
 /** `magnets`, `discs` and `pulls`: as `Finished` in pegs.worker.ts has them. */
-export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
+/** The face of a cut for the sliders of a connector: which ways are right and up on it, and how far it reaches. */
+export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[number, number], [number, number]] }
+const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
 export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
 type Mesh = TriMesh & { source: Int32Array };
@@ -141,7 +144,7 @@ const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all }: Ch
   })),
 });
 /** What a part has to pass along to go in, by its pegs, pins or taper, each as a peg as long as what goes in on both sides. */
-const heldAlong = (j: PegJoint): { way: Vec3; lengthMm: number; apartMm?: number }[] => [...j.pegs, ...[...(j.posts ?? []), ...(j.pins ?? [])].map((p) => ({ way: p.way, lengthMm: p.apartMm + 2 * p.lengthMm, apartMm: p.apartMm })), ...(j.taper ? [{ way: j.taper.way, lengthMm: j.taper.apartMm + 2 * j.taper.shape.heightMm, apartMm: j.taper.apartMm }] : [])];
+const heldAlong = (j: PegJoint): { way: Vec3; lengthMm: number; apartMm?: number }[] => [...j.pegs, ...[...(j.posts ?? []), ...(j.pins ?? [])].map((p) => ({ way: axisOf(p), lengthMm: p.apartMm + 2 * p.lengthMm, apartMm: p.apartMm })), ...(j.taper ? [{ way: axisOf(j.taper), lengthMm: j.taper.apartMm + 2 * j.taper.shape.heightMm, apartMm: j.taper.apartMm }] : [])];
 /** Work for a worker of its own beside this one, ended when it is done: measuring which magnets fit. */
 async function aside<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T>): Promise<T> {
   const worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'magnets' });
@@ -1131,7 +1134,7 @@ const api = {
       if (!r || pegging !== mine) return null;
       pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets };
       const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
-      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...r.built.map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
+      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, holes: r.holes, made: r.made, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...[...r.built, ...r.holes].map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
       worker.terminate();
       if (pegging === mine) pegging = null;
@@ -1150,10 +1153,10 @@ const api = {
     const bytes = writeBinaryStl([magnetTestPiece(await ready(), magnet, magnetDefaults.testRoomsMm, magnetDefaults)]);
     return Comlink.transfer({ name: `Magnet test piece ${magnetName(magnet).replace('×', 'x')}.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
   },
-  /** A block with a hole for each gap, and two pegs to try in them. */
-  async testPiece(): Promise<{ name: string; bytes: Uint8Array }> {
-    const { testGapsMm, ...sizes } = splitterDefaults.pegs, bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsMm, sizes)]);
-    return Comlink.transfer({ name: 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
+  /** A block with a hole for each gap, and two pegs to try in them. `like`: as thick as those of a joint, with gaps round the one it has. */
+  async testPiece(like?: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<{ name: string; bytes: Uint8Array }> {
+    const { testGapsMm, ...sizes } = splitterDefaults.pegs, bytes = writeBinaryStl([like ? pegTestPiece(await ready(), testGapsFor(like.gapMm), sizes, like) : pegTestPiece(await ready(), testGapsMm, sizes)]);
+    return Comlink.transfer({ name: like ? `${like.kind === 'pin' ? 'Pin' : 'Peg'} test piece ${like.widthMm} mm.stl` : 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
   },
 
   /**
@@ -1457,14 +1460,23 @@ const api = {
     return { at: spots[far.indexOf(Math.min(...far))]!, of: spots.length };
   },
   /** The face of a planned cut, for the taper on it: `body`: the taper is on the body, else on the part that comes off. */
-  planTaper(key: string, cut: { plane: Plane; edge?: { loop: Vec3[] } }, body: boolean): TaperFace {
+  planFace(key: string, cut: { plane: Plane; edge?: { loop: Vec3[] } }, body: boolean): FaceShown {
     const { normal, point } = cut.plane, line = lineOf(key, cut);
     if (!line) throw new Error('This cut has no face to show.');
-    return taperFace(line, point, body ? normal : normal.map((v) => -v) as Vec3);
+    return faceShown(withMiddle(taperFace(line, point, body ? normal : normal.map((v) => -v) as Vec3)));
   },
-  /** The face and the taper on it as they will be, for the numbers of its sliders. Null when it would be too small. */
-  async taperShown(face: TaperFace, shape: TaperShape, apartMm: number): Promise<{ face: TriMesh; plug: TriMesh } | null> {
-    return taperShow(await ready(), face, shape, splitterDefaults.pegs.taper, apartMm, splitterDefaults.pegs.endGapMm);
+  /** The faces where two parts meet, and one as an outline for a connector on the first of them (CX-57). `far`: how far apart they may lie. */
+  async joinFace(on: string, into: string, far: number, given: { way?: Vec3; middle?: Vec3 }): Promise<{ faces: [TriMesh, TriMesh]; shown: FaceShown | null }> {
+    const { faces, face } = joinFace(await ready(), part(on), part(into), far, given);
+    return { faces, shown: face && faceShown(face) };
+  },
+  /** The connector on it as it will be, for the numbers of its sliders. `known`: numbers it was made with. */
+  async joinShown(face: JoinFace, ask: JoinAsk, apartMm: number, known: JoinAsk | null): Promise<JoinShown> {
+    return joinShow(await ready(), face, ask, splitterDefaults.pegs, apartMm, known);
+  },
+  /** About what a connector of this kind gets there by itself. */
+  async joinStart(face: JoinFace, kind: JoinAsk['kind'], gapMm: number): Promise<JoinAsk> {
+    return joinStart(await ready(), face, kind, { ...splitterDefaults.pegs, gapMm });
   },
   /** Dots on the line of a planned cut, to change it by (CX-45b): along the edge it follows, or round the place its plane goes through. */
   planDots(key: string, cut: { plane?: Plane; edge?: { loop: Vec3[] } }): PlacedDots {
