@@ -370,6 +370,17 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
     // By its corners, since a sharp edge can lie between the cells.
     for (let i = 0, p = part.positions; i < p.length; i += 3) if (p[i + 2]! < first && !toeAt.some((q) => Math.hypot(q.x - p[i]!, q.y - p[i + 1]!) < sizes.toeMm / 2)) toeAt.push({ x: p[i]!, y: p[i + 1]! });
     for (const { x, y } of toeAt) toes.push(leaning ? own(engine.Manifold.hull(halfDisc(part, faces, hidden, x, y, first, sizes.toeMm))) : own(own(engine.Manifold.cylinder(first, sizes.toeMm, sizes.toeMm, 32)).translate([x, y, 0])));
+    /** One more wall that only holds: at the place farthest from those that hold it already, and not needlessly high. */
+    const more = (from: Vec3[]): boolean => {
+      const far = (q: Vec3): number => Math.min(40, ...from.map((h) => Math.hypot(h[0] - q[0], h[1] - q[1]))) - 0.25 * q[2];
+      const pick = spots.filter((q) => from.every((h) => Math.hypot(h[0] - q.at[0], h[1] - q.at[1]) > sizes.everyMm)).reduce<(typeof spots)[number] | null>((a, b) => (!a || far(b.at) > far(a.at) ? b : a), null);
+      if (!pick) return false;
+      const l = Math.hypot(pick.normal[0], pick.normal[1]), [a, b] = l > 0.05 ? [pick.normal[0] / l, pick.normal[1] / l] : [1, 0];
+      anchors.push({ skin: false, line: Array.from({ length: 2 * half + 1 }, (_, i) => ({ x: pick.at[0] + (i - half) * POST_MM * a, y: pick.at[1] + (i - half) * POST_MM * b })) });
+      return true;
+    };
+    // A part that leans no more than it carries by itself needs no wall below it, but still has to be held.
+    if (leaning && !walls.length && !more([])) return null;
     for (;;) {
       const all = [...walls, ...anchors], bodies: Manifold[] = [], crests: Manifold[] = [], necks: Manifold[] = [], held: { at: Vec3; normal: Vec3 }[] = [], feet: { x: number; y: number }[][] = toeAt.map((q) => [q]), tops: { x: number; y: number }[] = [];
       let finishedMm2 = 0, hiddenMm2 = 0;
@@ -457,14 +468,7 @@ function supported(engine: Engine, part: Local, hidden: Uint8Array, keepOff: Uin
       const stands = holds ? judge(growthOf(leaning ? beside(part, connected(own(engine.Manifold.union([...toes, ...bodies, ...necks, ...crests.map((m) => own(m.translate([0, 0, 1.1 * gap])))])))) : connected(own(engine.Manifold.union([taken!.bodies[0]!.solid(), ...toes, ...bodies, ...necks]))), stand), stand) : null;
       // More necks do not help a wall that is too thin for its height.
       if (stands?.verdict !== 'stands' && anchors.length < sizes.anchors && !(leaning && stands?.why === 'bend')) {
-        // The place farthest from those that hold it already, and not needlessly high.
-        const from = held.map((h) => h.at), far = (q: Vec3): number => Math.min(40, ...from.map((h) => Math.hypot(h[0] - q[0], h[1] - q[1]))) - 0.25 * q[2];
-        const pick = spots.filter((q) => from.every((h) => Math.hypot(h[0] - q.at[0], h[1] - q.at[1]) > sizes.everyMm)).reduce<(typeof spots)[number] | null>((a, b) => (!a || far(b.at) > far(a.at) ? b : a), null);
-        if (pick) {
-          const l = Math.hypot(pick.normal[0], pick.normal[1]), [a, b] = l > 0.05 ? [pick.normal[0] / l, pick.normal[1] / l] : [1, 0];
-          anchors.push({ skin: false, line: Array.from({ length: 2 * half + 1 }, (_, i) => ({ x: pick.at[0] + (i - half) * POST_MM * a, y: pick.at[1] + (i - half) * POST_MM * b })) });
-          continue;
-        }
+        if (more(held.map((h) => h.at))) continue;
       }
       if (!stands || stands.verdict === 'falls' || (leaning && stands.verdict !== 'stands')) return null;
       const left = (): number => {

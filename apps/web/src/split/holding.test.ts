@@ -1,7 +1,8 @@
 /** Parts that would fall over while they print (CX-51), on shapes made here: what is chosen, where it lies, and what is said of it. */
 import { describe, expect, it } from 'vitest';
-import { connect, laid, loadEngine, type Vec3 } from '@charm-studio/mesh';
-import { steadyPart, type Steady } from './holding';
+import { checkMesh, connect, laid, layDown, loadEngine, mirrored, type Vec3 } from '@charm-studio/mesh';
+import { goalWayDefaults } from '@charm-studio/defaults';
+import { goalParts, leanPart, steadyPart, type GoalLaid, type Steady, type ToLay } from './holding';
 import { standsWords, takeOffWords } from './holdWords';
 import { laidAnew } from './recipe';
 
@@ -52,6 +53,43 @@ describe('what keeps a part from falling over', () => {
   });
 });
 
+describe('a part that leans to look best', () => {
+  /** An eye: a lens with its cut face at the back, looking forward and a little to its side. */
+  const eye = (side: 1 | -1, k = 1) => { const m = M.sphere(1, 96).scale([12 * k, 14 * k, 8 * k]).trimByPlane([0, 0, 1], 0).refineToLength(1.4 * k).rotate([90, 0, 0]).rotate([0, 0, -20 * side]).translate([22 * side, 0, 60]), turn = (20 * side * Math.PI) / 180, back: Vec3 = [Math.sin(turn), Math.cos(turn), 0], at = 22 * side * back[0]; return partOf(m, ([x, y]) => Math.abs(x! * back[0] + y! * back[1] - at) < 0.01); };
+  const DOWN = (part: ReturnType<typeof eye>): Vec3 => { const { positions: p, indices: x, source } = part, sum = [0, 0, 0]; source.forEach((v, t) => { if (v !== -1) return; const [a, b, c] = [0, 1, 2].map((k) => [...p.subarray(3 * x[3 * t + k]!, 3 * x[3 * t + k]! + 3)]) as [number[], number[], number[]], u = b.map((q, k) => q - a[k]!), w = c.map((q, k) => q - a[k]!); [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!].forEach((q, k) => { sum[k]! += q; }); }); const l = Math.hypot(...sum); return sum.map((v) => v / l) as Vec3; };
+  const lay = (part: ReturnType<typeof eye>, dome: ToLay['dome'] = null): ToLay => { const down = DOWN(part); return { part, plain: null, usual: { down, lay: layDown(part.positions, down) }, dome }; };
+  const left = eye(-1), right = eye(1), across = mirrored(left, right)!;
+
+  it('gets a support of our own that is only tried at first, and both of a pair the same, mirrored', () => {
+    const got = goalParts(engine, [lay(left), lay(right)], across, 0).map(({ data }) => data), [a, b] = got.map(({ laid: { looks } }) => looks!) as [GoalLaid, GoalLaid];
+    for (const { usual, laid: { looks, simple } } of got) {
+      expect(simple).toBeNull(); // flat on its back
+      expect(looks).toMatchObject({ what: 'own', rough: true });
+      expect(looks!.support).toBeUndefined();
+      expect(looks!.cost.stepsMm2).toBeLessThan((1 - goalWayDefaults.leanShare) * usual.stepsMm2);
+    }
+    const d = a.lies.down, on = d.reduce((n, v, k) => n + v * across[k]!, 0);
+    b.lies.down.forEach((v, k) => expect(v).toBeCloseTo(d[k]! - 2 * on * across[k]!, 5));
+    expect(a.cost.stepsMm2 / b.cost.stepsMm2).toBeCloseTo(1, 0);
+    // Then exactly: closed, on the plate, and in the part's own place.
+    const made = leanPart(engine, left, null, a, 0)!;
+    expect(made.data).toMatchObject({ what: 'own', now: { verdict: 'stands' } });
+    expect(made.data.rough).toBeUndefined();
+    expect(made.data.cost.grams).toBeCloseTo(made.data.grams, 5);
+    expect(checkMesh(engine, made.mesh)).toMatchObject({ ready: true });
+    expect(low(made.mesh.positions)).toBeCloseTo(0, 2);
+    expect(low(laid(made.data.support!.positions, made.data.lay!))).toBeCloseTo(0, 2);
+  }, 60_000);
+  it('does not lean when its brace looks better, and a pair gets a brace only when that is better for both', () => {
+    const dome = { grams: 0.1, marksMm2: 0, underMm2: 0, stepsMm2: 0, heightMm: 5 }, [one, two] = [eye(-1, 1.7), eye(1, 1.7)] as const;
+    expect(goalParts(engine, [lay(one, dome)], null, 0)[0]!.data).toMatchObject({ dome: true, laid: { looks: null } });
+    for (const { data } of goalParts(engine, [lay(one, dome), lay(two)], mirrored(one, two), 0)) expect(data).toMatchObject({ dome: false, laid: { looks: { what: 'own' } } });
+  }, 60_000);
+  it('is never laid so that nothing holds it', () => {
+    for (const part of [arm, left]) for (const goal of Object.values(goalParts(engine, [{ part, plain: null, usual: { down: [0, 0, -1], lay: layDown(part.positions, [0, 0, -1]) } }], null, 0)[0]!.data.laid)) if (goal) expect(goal.what).not.toBe('none');
+  }, 60_000);
+});
+
 describe('the words', () => {
   const len = (mm: number): string => `${Math.round(mm)} mm`, of = (more: Partial<Steady>): Steady => ({ what: 'prop', now: { verdict: 'falls', why: 'weight', atMm: 60 }, props: 2, seen: 0, grams: 2.4, brimMm: 0, ...more });
   it('are a plain verdict', () => {
@@ -60,12 +98,16 @@ describe('the words', () => {
     expect(standsWords(of({}), true, len)).toBe('Gets two small props (about 2 g of filament): without them, it could fall over from 60 mm up. Break them off by hand after printing. They hold a face that is hidden when the parts are together.');
     expect(standsWords(of({ props: 1, seen: 1, brimMm: 5, now: { verdict: 'wobbly', why: null, atMm: 41 } }), true, len)).toMatch(/^Gets one small prop .* and a brim of 5 mm, .*could wobble from 41 mm up\. Break it off by hand after printing\. It leaves a small mark on what shows\.$/);
     expect(standsWords(of({ what: 'none' }), true, len)).toContain('leave the supports of your printing program on');
+    // A part that leans says what holds it, and when that is not a hidden face.
+    expect(standsWords(of({ what: 'own', grams: 8 }), true, len)).toMatch(/^Leans on a support of its own \(about 8 g of filament\).* faces that are hidden .* Break it off by hand after printing\.$/);
+    expect(standsWords(of({ what: 'own', under: true }), true, len)).toContain('also holds the underside the figure stands on');
   });
   it('name on the sheet what is to be broken off', () => {
     expect(takeOffWords('tilt', null)).toBe('its whole support, downward');
     expect(takeOffWords('brace', null)).toBe('the thin brace at its back');
     expect(takeOffWords(null, of({ brimMm: 5 }))).toBe('two small props and the thin brim round its foot');
     expect(takeOffWords(null, of({ props: 0 }))).toBeNull();
+    expect(takeOffWords(null, of({ what: 'own', props: 0 }))).toBe('the support it leans on');
   });
 });
 it('holds parts that are laid anew, unless that was switched off', () => {
