@@ -31,6 +31,7 @@ import { loadHandleSize } from './twistLockParts';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
 import { isSound, joined, volumeOf } from './joining';
+import { meshInParts } from './meshInParts';
 import { isWasmFault } from './fault';
 
 interface CacheEntry {
@@ -306,7 +307,7 @@ function feature(lines: ArrayLike<number>, pos: ArrayLike<number>, tri: ArrayLik
 }
 
 function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number, joined = false): MeshData {
-  const m = shape.mesh({ tolerance, angularTolerance });
+  const m = meshInParts(shape, { tolerance, angularTolerance });
   const e = shape.meshEdges({ tolerance, angularTolerance });
   const faceGroups = new Uint32Array(m.faceGroups.length * 3);
   m.faceGroups.forEach((g: { start: number; count: number; faceId: number }, i: number) => {
@@ -855,7 +856,7 @@ export class Evaluator {
         const { id, name, color, shape, faces, display, matrix, like } = item;
         let raw: { positions: Float32Array; indices: Uint32Array };
         if (shape) {
-          const m = shape.mesh({ tolerance, angularTolerance });
+          const m = meshInParts(shape, { tolerance, angularTolerance });
           raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
         } else if (like) {
           // Its own index list: the worker hands every mesh over with its memory.
