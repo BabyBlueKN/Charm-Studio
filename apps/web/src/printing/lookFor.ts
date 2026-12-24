@@ -1,0 +1,382 @@
+/**
+ * "Look at these" (W-65, slice 4): what in a sliced plate may go wrong when it is printed. Runs in the worker that reads the plate, on the lines
+ * themselves (packages/bambu3mf/src/layers.ts), with the parts as they lie on the page for their names, their hidden faces and whether they stand.
+ * An estimate: nothing here has been compared with prints. Sizes and their reasons: `lookDefaults`. Words: print/looks.ts.
+ *
+ * What holds a line is asked of a map from above, in squares of half a line: how high the material below reaches there, once for parts and once for
+ * support. A stretch with nothing below it is held when a line beside it in the same layer is, or when it is a bridge: nearly straight, and held at
+ * both ends. What is left hangs in the air.
+ */
+import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
+import { lookDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
+import { growthOf, judge } from '@charm-studio/mesh/stand';
+
+/** `air`: starts in the air. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. */
+export type FaultKind = 'air' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot';
+export interface Place {
+  /** The layer to look at, counted from 0. */
+  layer: number;
+  /** Its middle, on the plate, and how far it reaches, mm. */
+  at: [number, number, number];
+  mm: number;
+}
+export interface Fault {
+  kind: FaultKind;
+  /** The part it is on, as the page calls it; null when that is not known. */
+  part: { id: string; name: string } | null;
+  /** The worst first. */
+  places: Place[];
+  /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `bare`), s for a layer (`hot`). */
+  much: number;
+  /** `falls`, `wobbles`: thin and tall, rather than on a small foot; and a brim would hold it, by our estimate. */
+  thin?: boolean;
+  brim?: boolean;
+}
+/** A part as the page shows it. Its corners are where it lies on the plate, but for `by`. */
+export interface LookPart {
+  id: string;
+  name: string;
+  positions: Float32Array;
+  indices: Uint32Array;
+  /** From there to the plate, whose front left corner is 0, 0. */
+  by: [number, number, number];
+  /** 1 for each triangle that is a hidden face of a cut. Absent: not known. */
+  hidden?: Uint8Array;
+}
+export interface Looked {
+  faults: Fault[];
+  /** Something lies on a part that ends a layer below it, as on our own support: Bambu Studio calls that floating. Parts without such support can have it too. */
+  sinks: boolean;
+}
+export type LookSizes = { readonly [K in keyof typeof lookDefaults]: number };
+
+const at = (k: LineKind): number => LINE_KINDS.indexOf(k);
+const FILLING = at('filling'), SUPPORT = at('support'), SUPPORT_TOP = at('support-top'), BRIM = at('brim');
+/** Neither a part nor something that holds one. */
+const BESIDE: ReadonlySet<number> = new Set([at('tower'), at('piece'), at('other')]);
+/** The map has at most so many squares: a large plate printed with a fine nozzle gets larger ones. */
+const MOST_CELLS = 6e6;
+
+interface Box { x0: number; y0: number; x1: number; y1: number }
+const none = (): Box => ({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+function grow(b: Box, x: number, y: number): void {
+  if (x < b.x0) b.x0 = x;
+  if (x > b.x1) b.x1 = x;
+  if (y < b.y0) b.y0 = y;
+  if (y > b.y1) b.y1 = y;
+}
+/** How much of two boxes is in both, 0 to 1. */
+function same(a: Box, b: Box): number {
+  const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0), area = (q: Box): number => Math.max(1e-6, q.x1 - q.x0) * Math.max(1e-6, q.y1 - q.y0);
+  return w <= 0 || h <= 0 ? 0 : (w * h) / (area(a) + area(b) - w * h);
+}
+
+/** Bits of trouble, put together where they are near each other. */
+interface Spot { part: number; layer: number; last: number; box: Box; z: number; much: number }
+function gather(spots: Spot[], next: Spot, nearMm: number, nearLayers: number, sum = (a: number, b: number): number => a + b): void {
+  const near = (s: Spot): boolean => s.part === next.part && Math.abs(next.layer - s.last) <= nearLayers && s.box.x0 - nearMm <= next.box.x1 && next.box.x0 - nearMm <= s.box.x1 && s.box.y0 - nearMm <= next.box.y1 && next.box.y0 - nearMm <= s.box.y1;
+  let into: Spot | null = null;
+  // The newest are last; those far below cannot be near any more.
+  for (let i = spots.length - 1; i >= 0; i--) {
+    const s = spots[i]!;
+    if (!near(s)) continue;
+    if (!into) {
+      into = s;
+      s.much = sum(s.much, next.much);
+      s.last = Math.max(s.last, next.layer);
+      grow(s.box, next.box.x0, next.box.y0);
+      grow(s.box, next.box.x1, next.box.y1);
+    } else {
+      // It joins two.
+      into.much = sum(into.much, s.much);
+      if (s.layer < into.layer) [into.layer, into.z] = [s.layer, s.z];
+      grow(into.box, s.box.x0, s.box.y0);
+      grow(into.box, s.box.x1, s.box.y1);
+      spots.splice(i, 1);
+    }
+  }
+  if (!into) spots.push(next);
+}
+const placeOf = (s: Spot): Place => ({ layer: s.layer, at: [(s.box.x0 + s.box.x1) / 2, (s.box.y0 + s.box.y1) / 2, s.z], mm: Math.max(1, Math.hypot(s.box.x1 - s.box.x0, s.box.y1 - s.box.y0) / 2) });
+
+/** A stretch of samples of this layer with nothing below. */
+interface Run { from: number; to: number; /** What it is part of: its first and last sample, and whether that is a ring. */ first: number; last: number; ring: boolean; line: number }
+
+export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: LookSizes = lookDefaults): Looked {
+  const { kind, part, xy, width, height, layers, set } = p, isPart = (k: number): boolean => !BESIDE.has(k) && k !== SUPPORT && k !== SUPPORT_TOP && k !== BRIM;
+  const all = none(), boxes = p.parts.map(none);
+  for (let i = 0; i < p.count; i++) {
+    const k = kind[i]!;
+    if (BESIDE.has(k)) continue;
+    for (const o of [4 * i, 4 * i + 2]) {
+      grow(all, xy[o]!, xy[o + 1]!);
+      if (isPart(k)) grow(boxes[part[i]!]!, xy[o]!, xy[o + 1]!);
+    }
+  }
+  if (!(all.x1 > all.x0)) return { faults: [], sinks: false };
+
+  /* ---------------------------------------------------------- which part is which */
+  const theirs = parts.map((q) => {
+    const b = none();
+    for (let i = 0; i < q.positions.length; i += 3) grow(b, q.positions[i]! + q.by[0], q.positions[i + 1]! + q.by[1]);
+    return b;
+  });
+  const who = boxes.map((b): number => {
+    let best = -1, most = 0.3;
+    if (b.x1 >= b.x0) theirs.forEach((t, i) => { const s = same(b, t); if (s > most) [best, most] = [i, s]; });
+    return best;
+  });
+  const called = (k: number): Fault['part'] => { const q = parts[who[k]!]; return q ? { id: q.id, name: q.name } : null; };
+
+  /* ---------------------------------------------------------- the map */
+  // Lower than this no support fits under it, and it comes to rest on the plate.
+  const nearPlate = set.supportGapMm + (1 + S.slackLayers) * set.layerMm;
+  const line = set.lineMm, reach = S.reachLines * line, cell = Math.max(line / 2, Math.sqrt(((all.x1 - all.x0 + 4) * (all.y1 - all.y0 + 4)) / MOST_CELLS)), pad = Math.ceil(reach / cell) + 1;
+  const ox = all.x0 - pad * cell, oy = all.y0 - pad * cell, wide = Math.ceil((all.x1 - all.x0) / cell) + 2 * pad + 1, deep = Math.ceil((all.y1 - all.y0) / cell) + 2 * pad + 1;
+  const top = new Float32Array(wide * deep).fill(-1e6), soft = new Float32Array(wide * deep).fill(-1e6), under = new Float32Array(wide * deep).fill(-1e6), beside = new Int32Array(wide * deep).fill(-1);
+  /** The squares within reach of one. */
+  const ring: number[] = [];
+  for (let b = -pad; b <= pad; b++) for (let a = -pad; a <= pad; a++) if (Math.hypot(a, b) * cell <= reach) ring.push(b * wide + a);
+  /** Those right under it: there a part leaves no room for support. */
+  const directly = ring.filter((_, i) => { const a = ((ring[i]! + pad * wide + pad) % wide) - pad, b = (ring[i]! - a) / wide; return Math.hypot(a, b) * cell <= 0.6 * line; });
+  const cellAt = (x: number, y: number): number => Math.round((y - oy) / cell) * wide + Math.round((x - ox) / cell);
+
+  /* ---------------------------------------------------------- layer by layer */
+  const air: Spot[] = [], sags: Spot[] = [], marks: Spot[] = [], short = S.fillingGaps * Math.min(S.bridgeMaxMm / S.fillingGaps, (2 * line) / Math.max(0.01, set.filled));
+  let sx = new Float32Array(1 << 12), sy = new Float32Array(1 << 12), held = new Uint8Array(1 << 12), lain = new Uint8Array(1 << 12), sunk = 0, sample = new Int32Array(1 << 12), n = 0;
+  const add = (x: number, y: number, h: number, s: number, i: number): void => {
+    if (n === sx.length) {
+      const more = <T extends Float32Array | Uint8Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(2 * a.length); b.set(a); return b; };
+      [sx, sy, held, lain, sample] = [more(sx), more(sy), more(held), more(lain), more(sample)];
+    }
+    sx[n] = x;
+    sy[n] = y;
+    held[n] = h;
+    lain[n] = s;
+    sample[n++] = i;
+  };
+  const stamp = (map: Float32Array | Int32Array, x: number, y: number, v: number, squares = ring): void => { const c = cellAt(x, y); for (let q = 0; q < squares.length; q++) map[c + squares[q]!] = v; };
+  /** Goes along a line in steps of a square. The end belongs to the next one. */
+  const along = (i: number, each: (x: number, y: number) => void, end = false): void => {
+    const x0 = xy[4 * i]!, y0 = xy[4 * i + 1]!, dx = xy[4 * i + 2]! - x0, dy = xy[4 * i + 3]! - y0, m = Math.max(1, Math.ceil(Math.hypot(dx, dy) / cell));
+    for (let j = 0; j < m + (end ? 1 : 0); j++) each(x0 + (dx * j) / m, y0 + (dy * j) / m);
+  };
+
+  layers.forEach((l, k) => {
+    let runs: Run[] = [];
+    n = 0;
+    const close = (first: number): void => {
+      const last = n - 1;
+      if (last < first) return;
+      const closed = last - first > 3 && Math.hypot(sx[last]! - sx[first]!, sy[last]! - sy[first]!) <= 1.5 * line;
+      for (let i = first; i <= last; i++) {
+        if (held[i]) continue;
+        const from = i;
+        while (i < last && !held[i + 1]) i++;
+        runs.push({ from, to: i, first, last, ring: closed, line: sample[from]! });
+      }
+    };
+    let first = 0;
+    for (let i = l.from; i < l.to; i++) {
+      const what = kind[i]!, z0 = l.z - height[i]! / 1000;
+      if (BESIDE.has(what) || what === BRIM || what === SUPPORT || what === SUPPORT_TOP || what === FILLING) continue;
+      const before = i - 1, joined = i > l.from && n > first && sample[n - 1] === before && part[before] === part[i] && Math.abs(xy[4 * before + 2]! - xy[4 * i]!) + Math.abs(xy[4 * before + 3]! - xy[4 * i + 1]!) < 0.02;
+      if (!joined) { close(first); first = n; }
+      const slack = S.slackLayers * set.layerMm, goes = i + 1 < l.to && kind[i + 1] !== FILLING && part[i + 1] === part[i] && Math.abs(xy[4 * i + 2]! - xy[4 * i + 4]!) + Math.abs(xy[4 * i + 3]! - xy[4 * i + 5]!) < 0.02;
+      along(i, (x, y) => {
+        const c = cellAt(x, y), solid = z0 <= nearPlate || top[c]! >= z0 - slack, near = z0 > nearPlate && soft[c]! >= z0 - set.supportGapMm - slack - set.layerMm * 0.5, onSupport = !solid && near;
+        // Support that Charm Studio makes itself is a part to the slicer. It ends as far below: what lies there sinks onto it and no further.
+        const onOurs = !solid && !onSupport && top[c]! >= z0 - set.supportGapMm - slack;
+        if (onOurs) sunk += cell;
+        add(x, y, solid || onOurs ? 1 : onSupport ? 2 : 0, near && under[c]! < z0 - slack ? 1 : 0, i);
+      }, !goes);
+    }
+    close(first);
+
+    // Support under it: what it lies on.
+    for (let i = 0; i < n; i++) if (lain[i]) {
+      const from = i;
+      while (i + 1 < n && lain[i + 1] && part[sample[i + 1]!] === part[sample[from]!] && sample[i + 1]! - sample[i]! <= 1) i++;
+      const b = none();
+      for (let j = from; j <= i; j++) grow(b, sx[j]!, sy[j]!);
+      marks.push({ part: part[sample[from]!]!, layer: k, last: k, box: b, z: l.z, much: (i - from + 1) * cell * (width[sample[from]!]! / 1000 || line) });
+    }
+
+    if (runs.length) {
+      for (let i = 0; i < n; i++) if (held[i]) stamp(beside, sx[i]!, sy[i]!, k);
+      // Held by a line beside it, or as a bridge; which may hold the next one.
+      // Each turn goes one line further out, and only so many: a wide shelf does not hold itself.
+      for (let turn = 0, less = true; less && turn < S.ledgeLines; turn++) {
+        less = false;
+        const left: Run[] = [];
+        for (const r of runs) {
+          for (let i = r.from; i <= r.to; i++) {
+            if (beside[cellAt(sx[i]!, sy[i]!)] === k) { held[i] = 3; continue; }
+            const from = i;
+            while (i < r.to && beside[cellAt(sx[i + 1]!, sy[i + 1]!)] !== k) i++;
+            left.push({ ...r, from, to: i, line: sample[from]! });
+          }
+        }
+        const now: Run[] = [], good: [number, number][] = [];
+        for (const r of left) {
+          // In a ring what goes over its end goes on at its start.
+          const wrap = (i: number): number => (i < r.first ? r.last - 1 : i > r.last ? r.first + 1 : i), a = r.ring ? wrap(r.from - 1) : r.from - 1, b = r.ring ? wrap(r.to + 1) : r.to + 1;
+          const ends = a >= r.first && b <= r.last && held[a]! > 0 && held[b]! > 0;
+          const long = (r.to - r.from + 2) * cell, straight = ends ? Math.hypot(sx[a]! - sx[b]!, sy[a]! - sy[b]!) : 0;
+          if (ends && (long <= short || long <= S.straight * straight + 2 * line)) {
+            good.push([r.from, r.to]);
+            if (straight > S.bridgeMaxMm) { const box = none(); for (let i = r.from; i <= r.to; i++) grow(box, sx[i]!, sy[i]!); gather(sags, { part: part[r.line]!, layer: k, last: k, box, z: l.z, much: straight }, S.nearMm, S.nearLayers, Math.max); }
+          } else now.push(r);
+        }
+        for (const [from, to] of good) for (let i = from; i <= to; i++) held[i] = 3;
+        // What has just been held holds what lies beside it.
+        for (const r of runs) for (let i = r.from; i <= r.to; i++) if (held[i] === 3) { stamp(beside, sx[i]!, sy[i]!, k); held[i] = 4; less = true; }
+        runs = now;
+      }
+      for (const r of runs) {
+        const box = none();
+        for (let i = r.from; i <= r.to; i++) grow(box, sx[i]!, sy[i]!);
+        gather(air, { part: part[r.line]!, layer: k, last: k, box, z: l.z, much: (r.to - r.from + 1) * cell }, S.nearMm, S.nearLayers);
+      }
+    }
+    for (let i = l.from; i < l.to; i++) {
+      const what = kind[i]!;
+      if (BESIDE.has(what)) continue;
+      if (what === SUPPORT || what === SUPPORT_TOP) along(i, (x, y) => stamp(soft, x, y, l.z), true);
+      else along(i, (x, y) => { stamp(top, x, y, l.z); stamp(under, x, y, l.z, directly); }, true);
+    }
+  });
+
+  /* ---------------------------------------------------------- what it comes to */
+  const out: Fault[] = [], put = (kindOf: FaultKind, spots: readonly Spot[], much: (s: readonly Spot[]) => number): void => {
+    const by = new Map<string, Spot[]>();
+    // Two pieces of one part of the page are one to the reader.
+    for (const s of spots) { const name = who[s.part]! >= 0 ? `page ${who[s.part]}` : `file ${s.part}`; by.set(name, [...(by.get(name) ?? []), s]); }
+    for (const list of by.values()) {
+      list.sort((a, b) => b.much - a.much);
+      out.push({ kind: kindOf, part: called(list[0]!.part), places: list.slice(0, 50).map(placeOf), much: much(list) });
+    }
+  };
+  put('air', air.filter((s) => s.much >= S.airLines * line), (l) => l.reduce((sum, s) => sum + s.much, 0));
+  put('sags', sags, (l) => l[0]!.much);
+  put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
+  out.push(...tipsOf(p, called, isPart, S));
+  out.push(...standsOf(p, parts, who, boxes, isPart, called, marks, S));
+  return { faults: out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2), sinks: sunk >= S.airLines * line };
+}
+
+/** Of what lies on support, what shows: only for parts whose hidden faces are known. */
+function onSkin(marks: readonly Spot[], p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], S: LookSizes): Spot[] {
+  const spots: Spot[] = [], CELL = 0.5, cuts = new Map<number, Map<number, number[]>>();
+  const key = (x: number, y: number): number => Math.round(y / CELL) * 65536 + Math.round(x / CELL);
+  for (const m of marks) {
+    const i = who[m.part]!, q = parts[i];
+    if (!q?.hidden) continue;
+    let cut = cuts.get(i);
+    if (!cut) {
+      cuts.set(i, (cut = new Map()));
+      // The hidden faces that look down, as heights in squares.
+      const { positions: v, indices: x, by } = q;
+      let low = Infinity;
+      for (let j = 2; j < v.length; j += 3) low = Math.min(low, v[j]!);
+      for (let t = 0; t < q.hidden.length; t++) {
+        if (!q.hidden[t]) continue;
+        const [a, b, c] = [0, 1, 2].map((j) => { const o = 3 * x[3 * t + j]!; return [v[o]! + by[0], v[o + 1]! + by[1], v[o + 2]! - low] as const; }) as [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]];
+        if ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) >= 0) continue;
+        const e = Math.max(1, Math.ceil(Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) / (0.7 * CELL)));
+        for (let g = 0; g <= e; g++) for (let h = 0; h <= e - g; h++) {
+          const u = g / e, w = h / e, at = key(a[0] + u * (b[0] - a[0]) + w * (c[0] - a[0]), a[1] + u * (b[1] - a[1]) + w * (c[1] - a[1])), z = a[2] + u * (b[2] - a[2]) + w * (c[2] - a[2]), had = cut.get(at);
+          if (!had) cut.set(at, [z]);
+          else if (!had.some((o) => Math.abs(o - z) < S.skinNearMm / 2)) had.push(z);
+        }
+      }
+    }
+    const x = (m.box.x0 + m.box.x1) / 2, y = (m.box.y0 + m.box.y1) / 2, layer = p.layers[m.layer]!, z = layer.z - layer.heightMm;
+    let hidden = false;
+    for (let b = -1; b <= 1 && !hidden; b++) for (let a = -1; a <= 1 && !hidden; a++) hidden = !!cut.get(key(x + a * CELL, y + b * CELL))?.some((o) => Math.abs(o - z) <= S.skinNearMm);
+    // The layer before shows the support itself.
+    if (!hidden) gather(spots, { ...m, layer: Math.max(0, m.layer - 1), box: { ...m.box } }, S.nearMm, 2 * S.nearLayers);
+  }
+  return spots.filter((s) => s.much >= S.skinPlaceMm2);
+}
+
+/** Layers so small that they are still soft when the next one comes, although the printer goes as slowly as it may. */
+function tipsOf(p: SlicedPlate, called: (k: number) => Fault['part'], isPart: (k: number) => boolean, S: LookSizes): Fault[] {
+  const out: Fault[] = [];
+  let run: { from: number; to: number; high: number; seconds: number } | null = null;
+  const end = (): void => {
+    if (run && run.high >= S.hotMm) {
+      const l = p.layers[run.to]!, spots: Spot[] = [], by = new Map<number, Spot[]>();
+      for (let i = l.from; i < l.to; i++) {
+        if (!isPart(p.kind[i]!)) continue;
+        const box = none();
+        for (const o of [4 * i, 4 * i + 2]) grow(box, p.xy[o]!, p.xy[o + 1]!);
+        gather(spots, { part: p.part[i]!, layer: run.to, last: run.to, box, z: l.z, much: 1 }, S.nearMm / 2, 0);
+      }
+      for (const s of spots) by.set(s.part, [...(by.get(s.part) ?? []), s]);
+      for (const [k, list] of by) out.push({ kind: 'hot', part: called(k), much: run.seconds, places: list.map(placeOf) });
+    }
+    run = null;
+  };
+  p.layers.forEach((l, k) => {
+    let some = false;
+    for (let i = l.from; i < l.to && !some; i++) some = isPart(p.kind[i]!);
+    if (!some) return;
+    const need = Math.max(0, ...l.order.map((f) => p.set.coolSeconds[f] ?? 0)), low = run && l.z < p.layers[run.to]!.z;
+    if (low) end();
+    // Not the first layers: the plate is warm, and holds them.
+    if (l.z > 2 && l.seconds < S.hotShare * need) run = run ? { ...run, to: k, high: run.high + l.heightMm, seconds: Math.min(run.seconds, l.seconds) } : { from: k, to: k, high: l.heightMm, seconds: l.seconds };
+    else end();
+  });
+  end();
+  return out;
+}
+
+/** Parts that may come off the plate or be pushed aside: by their shape, with the brim and the support that the slicer has added. */
+function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part'], marks: readonly Spot[], S: LookSizes): Fault[] {
+  const out: Fault[] = [], n = p.parts.length, foot = new Float64Array(n), brim = new Float64Array(n), widest = new Float64Array(n), high = new Float64Array(n), last = new Int32Array(n), propped = new Float64Array(n).fill(Infinity), low = boxes.map(none), feet = new Int32Array(n).fill(-1);
+  const inside = (b: Box, x: number, y: number): boolean => x >= b.x0 - 3 && x <= b.x1 + 3 && y >= b.y0 - 3 && y <= b.y1 + 3, mine = Array.from({ length: n }, (_, k) => k).filter((k) => boxes[k]!.x1 >= boxes[k]!.x0);
+  // How low the support begins to carry it.
+  const lies = new Float64Array(n);
+  for (const m of marks) if ((lies[m.part]! += m.much) >= S.carriedMm2) propped[m.part] = Math.min(propped[m.part]!, m.z);
+  const area = new Float64Array(n);
+  p.layers.forEach((l, k) => {
+    area.fill(0);
+    const plate = l.z - l.heightMm < 0.02;
+    for (let i = l.from; i < l.to; i++) {
+      const what = p.kind[i]!, x = p.xy[4 * i]!, y = p.xy[4 * i + 1]!, mm2 = (Math.hypot(p.xy[4 * i + 2]! - x, p.xy[4 * i + 3]! - y) * p.width[i]!) / 1000;
+      if (isPart(what)) {
+        const q = p.part[i]!;
+        area[q]! += mm2;
+        high[q] = Math.max(high[q]!, l.z);
+        last[q] = k;
+        if (plate) { foot[q]! += mm2; feet[q] = k; grow(low[q]!, x, y); }
+      } else if (what === BRIM) for (const q of mine) if (inside(boxes[q]!, x, y)) brim[q]! += mm2;
+    }
+    for (const q of mine) widest[q] = Math.max(widest[q]!, area[q]!);
+  });
+  // All of it, finished.
+  const whole = (k: number): Place => { const b = boxes[k]!; return { layer: last[k]!, at: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, high[k]! / 2], mm: Math.hypot(b.x1 - b.x0, b.y1 - b.y0, high[k]!) / 2 }; };
+  const done = new Set<number>();
+  for (const k of mine) {
+    const i = who[k]!, q = parts[i];
+    if (q && done.has(i)) continue;
+    done.add(i);
+    const middle = (b: Box): [number, number] => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], onPlate = low[k]!.x1 >= low[k]!.x0;
+    const touches: Place = { layer: Math.max(0, feet[k]!), at: [...middle(onPlate ? low[k]! : boxes[k]!), 0], mm: Math.max(1, Math.hypot(low[k]!.x1 - low[k]!.x0, low[k]!.y1 - low[k]!.y0) / 2 || 1) };
+    if (q && onPlate && high[k]! > 1) {
+      const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
+      const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
+      // Support that carries it from below holds it as well, from there on: how much is not known, so it is left alone.
+      if (now.verdict !== 'stands' && propped[k]! > Math.max(S.carriedMm, (now.atMm ?? 0) + 0.5)) {
+        const from = Math.max(now.atMm ?? 0, 0), thin = now.why === 'bend', z = thin ? from : 0;
+        let layer = last[k]!;
+        if (thin) { layer = p.layers.findIndex((l) => l.z >= from); if (layer < 0) layer = last[k]!; }
+        out.push({ kind: now.verdict === 'falls' ? 'falls' : 'wobbles', part: called(k), much: now.foot.areaMm2, thin, brim: !has && judge(growth, sizes, [], propDefaults.sizes.brimCountsMm).verdict === 'stands', places: [thin ? { layer, at: [...middle(boxes[k]!), z], mm: 5 } : whole(k)] });
+        continue;
+      }
+    }
+    if (onPlate && high[k]! >= S.bareHighMm && foot[k]! + brim[k]! < Math.min(S.bareMm2, S.bareShare * widest[k]!) && propped[k]! > S.carriedMm) out.push({ kind: 'bare', part: called(k), much: foot[k]!, places: [touches], brim: !brim[k] });
+  }
+  return out;
+}
