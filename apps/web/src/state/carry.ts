@@ -13,6 +13,7 @@ import { artItem, objectItem, prepare, solidItem, type Art, type CarryItem } fro
 import { onFaceMeasured, planFor, stillThere, surfaceBehind, type Ghost2d, type PointerAt, type Where } from './carryPlan';
 import { loadLoops } from './cookieLibrary';
 import type { Surface } from './placement';
+import { shownView } from './shownView';
 import { activeStamp, useWorkspace } from './workspace';
 
 export { artItem, solidItem } from './carryItems';
@@ -207,7 +208,7 @@ export function clickToCarry(e: { detail: number }, item: CarryItem, direct: () 
 export async function pickUpSelection(): Promise<void> {
   if (carrying()) return cancelCarry();
   if (artOwnsKeys() && pieceTarget()) return toast('Artwork pieces stay on their stamp. Drag the piece in the 2D view to move it.', 'info');
-  if (useWorkspace.getState().view === '2d') return toast('Open the 3D view to pick up an object.', 'info');
+  if (shownView() === '2d') return toast('Open the 3D view to pick up an object.', 'info');
   const found = () => objectItem(docStore.project, useApp.getState().selection, boundsOf, localBoundsOf);
   let r = found();
   if (!resultsAreCurrent()) {

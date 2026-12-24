@@ -25,6 +25,7 @@ import { Divider, Workspace } from './ui/Workspace';
 import { FlowBar } from './ui/FlowBar';
 import { ContextMenu } from './ui/ContextMenu';
 import { openImport, usePage } from './state/pages';
+import { useRibbon } from './state/ribbon';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
@@ -80,7 +81,7 @@ export function App() {
   // Properties slide out beside the parts list when something is chosen. Only the 3D Editor can keep them closed.
   const propsPref = useWorkspace((s) => s.rightOpen), chosen = useApp((s) => s.selection.some((id) => s.project.nodes[id]));
   const simple = useSimple(), propsOpen = chosen && (propsPref || !editor);
-  const flowPref = useWorkspace((s) => s.flowOpen);
+  const flowPref = useWorkspace((s) => s.stepsOpen);
   const flowOpen = opened !== 'draw' && (cookie || (flowPref && editor));
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const carried = useCarry((s) => s.item !== null);
@@ -100,7 +101,7 @@ export function App() {
   const start = (welcome && cookie) || splitStart || model;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
-  const railWidth = editor || sketch ? 160 : 56;
+  const toolNames = useRibbon((s) => s.names), tools3d = editor || sketch, railWidth = !tools3d ? 56 : toolNames ? 160 : 52;
 
   useEffect(() => {
     let cancelled = false;
@@ -178,13 +179,13 @@ export function App() {
         }
       }}
       className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen && !simple ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
-      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `max(${railWidth}px, var(--fs-xs) * ${editor || sketch ? 11.6 : 4.6})` } as React.CSSProperties}
+      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': tools3d && !toolNames ? '52px' : `max(${railWidth}px, var(--fs-xs) * ${tools3d ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
       {!print && <DocTabs />}
       {flowOpen && <FlowBar />}
       <div className="behind-page" inert={page || start || sketch || handles || print}>
-      {editor || sketch ? <ToolPanel /> : <ToolRail />}
+      {tools3d ? <ToolPanel /> : <ToolRail />}
       {addOpen && !splitter && (
         <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
           <Library />

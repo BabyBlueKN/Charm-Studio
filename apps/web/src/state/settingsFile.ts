@@ -31,7 +31,7 @@ export interface SettingsParts {
   workspace?: Partial<WorkspacePrefs>;
   detail?: Partial<DetailFlags>;
   keys?: KeyOverrides;
-  toolbar?: Pick<RibbonPrefs, 'order' | 'hidden'>;
+  toolbar?: Pick<RibbonPrefs, 'order' | 'hidden' | 'names'>;
   layouts?: SavedLayout[];
 }
 
@@ -43,7 +43,7 @@ export const settingsFileName = (now: Date): string => `charm-studio-settings-${
 /** The settings in use now, as the text of a file. */
 export function settingsFileText(now: Date): string {
   const all = useWorkspace.getState();
-  const { order, hidden } = useRibbon.getState();
+  const { order, hidden, names } = useRibbon.getState();
   const file = {
     format: SETTINGS_FILE_FORMAT,
     version: SETTINGS_FILE_VERSION,
@@ -51,7 +51,7 @@ export function settingsFileText(now: Date): string {
     workspace: Object.fromEntries(WORKSPACE_KEYS.map((k) => [k, all[k]])),
     detail: useApp.getState().detail,
     keys: useKeyBindings.getState().overrides,
-    toolbar: { order, hidden },
+    toolbar: { order, hidden, names },
     layouts: useLayouts.getState().saved,
   };
   return `${JSON.stringify(file, null, 2)}\n`;
@@ -122,7 +122,7 @@ export function parseSettingsFile(text: string): SettingsFileResult {
   const toolbar = fields(file.toolbar);
   if (toolbar && Array.isArray(toolbar.order)) {
     const read = parseRibbon(JSON.stringify(toolbar));
-    parts.toolbar = { order: read.order, hidden: Array.isArray(toolbar.hidden) ? read.hidden : useRibbon.getState().hidden };
+    parts.toolbar = { order: read.order, hidden: Array.isArray(toolbar.hidden) ? read.hidden : useRibbon.getState().hidden, names: typeof toolbar.names === 'boolean' ? toolbar.names : useRibbon.getState().names };
   }
   const layouts = parseLayouts(JSON.stringify(file.layouts ?? null));
   if (layouts.length) parts.layouts = layouts;

@@ -6,7 +6,7 @@
 import { workspaceDefaults } from '@charm-studio/defaults';
 import { useRef } from 'react';
 import { useApp } from '../state/app';
-import { useAppTab } from '../state/uiMode';
+import { useShownView } from '../state/shownView';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { ArtworkView } from './ArtworkView';
 import { CarryLayer } from './CarryLayer';
@@ -14,9 +14,7 @@ import { PhotorealPanel } from './PhotorealPanel';
 import { ViewportPanel } from './ViewportPanel';
 
 export function Workspace({ children }: { children?: React.ReactNode }) {
-  const chosen = useWorkspace((s) => s.view);
-  // A cut is made in 3D.
-  const view = useAppTab() === 'splitter' ? '3d' : chosen;
+  const view = useShownView();
   const split = useWorkspace((s) => s.split);
   const photo = useApp((s) => s.renderMode === 'photoreal') && view !== '2d';
   const host = useRef<HTMLDivElement>(null);

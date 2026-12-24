@@ -208,6 +208,7 @@ function useOptions(say: Say): Option[] {
     { id: 'choose', section: 'mouse', title: 'Choose parts', text: 'Click a part. Hold Shift and click to choose more than one.', words: 'select' },
     { id: 'keys', section: 'mouse', title: 'All keys', text: `See every key, and change the ones you want.${help ? ` You can also press ${help}.` : ''}`, words: 'shortcuts keyboard help', control: <button type="button" className="btn" onClick={() => { closeSettings(); useApp.setState({ helpOpen: true }); }} data-testid="set-keys">Open the list</button> },
 
+    { id: 'names', section: 'toolbar', title: 'Names beside the tools', text: 'The tools of the 3D Editor are one slim column of pictures. With names they take more room.', words: 'narrow wide words labels icons', control: <Switch id="names" on={ribbon.names} set={(on) => setRibbon({ names: on })} /> },
     ...ribbon.order.map((id, i): Option => {
       const { label } = RIBBON_GROUPS.find((g) => g.id === id)!;
       return {

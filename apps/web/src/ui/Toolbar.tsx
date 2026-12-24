@@ -1,6 +1,6 @@
 /** The bars around the workspace: the top bar of each tab and the tool rail (W-16a, W-20a). */
 import {
-  Box, ChevronDown, CircleHelp, Columns2, Copy, Download, FilePlus, FolderOpen, Group, Keyboard, ListChecks, ListTree, Moon, Move, PanelRight,
+  Box, ChevronDown, CircleHelp, Columns2, Copy, Download, FilePlus, FolderOpen, Group, Keyboard, ListTree, Moon, Move, PanelRight,
   Plus, Printer, Redo2, Rotate3d, Save, Scaling, Scissors, Settings, SquareDashedMousePointer, Stamp, Sun, Trash, Triangle, Undo2, Ungroup,
 } from 'lucide-react';
 import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
@@ -14,6 +14,7 @@ import { dotSteps, hollowed, modelInView, redoModel, saveParts, undoModel, useMo
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
 import { useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
+import { useHasStamp } from '../state/shownView';
 import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
 import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
@@ -169,11 +170,11 @@ function FullToolbar() {
   const has = useApp((s) => s.selection.length > 0);
   const [input] = useOpenProject('open-input');
   const leftOpen = useWorkspace((s) => s.leftOpen);
-  const flowOpen = useWorkspace((s) => s.flowOpen);
+  const stamp = useHasStamp();
   const rightOpen = useWorkspace((s) => s.rightOpen);
   const theme = useWorkspace((s) => s.theme);
   const dark = resolveTheme(theme, useSystemDark()) === 'dark';
-  const [ref, step] = useFit<HTMLElement>(5, `${editor}`);
+  const [ref, step] = useFit<HTMLElement>(5, `${editor} ${stamp}`);
 
   return (
     <header className={`toolbar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -192,14 +193,14 @@ function FullToolbar() {
         </>}
       </div>
       <div className="tb-spacer" />
-      {editor && <ViewSwitch />}
+      {/* Without a stamp there is no picture to edit, so 3D is the only view. */}
+      {editor && stamp && <ViewSwitch />}
       <div className="tb-spacer" />
       {editor && (
         <div className="tb-group tb-panels">
           <ViewTools />
           {/* In a narrow window these are in the Layouts menu. */}
           <Btn title={tip(leftOpen ? 'Hide the object list' : 'Show the object list', 'toggleLeft')} onClick={() => setPrefs({ leftOpen: !leftOpen })} active={leftOpen} testId="toggle-left"><ListTree /></Btn>
-          <Btn title={flowOpen ? 'Hide the cookie cutter steps' : 'Show the cookie cutter steps (Start, Artwork, Cutter, Check, Export)'} onClick={() => setPrefs({ flowOpen: !flowOpen })} active={flowOpen} testId="toggle-flow"><ListChecks /></Btn>
           <Btn title={tip(rightOpen ? 'Hide the properties panel' : 'Show the properties panel', 'toggleRight')} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight /></Btn>
         </div>
       )}
