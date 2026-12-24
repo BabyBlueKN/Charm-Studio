@@ -25,11 +25,11 @@ const LEAST_STEP = 0.001;
 /** Where walls close off a corner of a hole, a floor smaller than this (mm²) is filled at the height it is closed. */
 const PIT = 0.5;
 
-/** Outline of two discs and what lies between them. */
-function capsule(a: Vec2, ra: number, b: Vec2, rb: number): Ring {
+/** Outline of two discs and what lies between them. `turn`: the most one piece of their arcs turns. */
+function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number): Ring {
   const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
   const arc = (c: Vec2, r: number, from: number, to: number): Ring => {
-    const n = Math.max(1, Math.ceil((to - from) / Math.min(ARC_TURN, 2 * Math.acos(Math.max(0, 1 - SAG / r)))));
+    const n = Math.max(1, Math.ceil((to - from) / Math.min(turn, 2 * Math.acos(Math.max(0, 1 - SAG / r)))));
     return Array.from({ length: n + 1 }, (_, i): Vec2 => {
       const t = from + ((to - from) * i) / n;
       return [c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)];
@@ -41,7 +41,7 @@ function capsule(a: Vec2, ra: number, b: Vec2, rb: number): Ring {
 }
 
 /** The artwork with a band around its edge, as wide at each point as `r` says. */
-function grown(region: Region, loops: FootPoint[][], r: number[][], s: number): Region[] {
+function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, turn: number): Region[] {
   if (r.every((l) => l.every((x) => x === s))) return offset([region], s, SAG);
   const rings: Ring[] = [], lines: Ring[] = [];
   loops.forEach((loop, k) => {
@@ -59,7 +59,7 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number): 
         continue;
       }
       if (line.length) { lines.push(line); line = []; }
-      const c = capsule(a, q[i % n]!, b, q[(i + 1) % n]!);
+      const c = capsule(a, q[i % n]!, b, q[(i + 1) % n]!, turn);
       rings.push(ringArea(c) < 0 ? c.reverse() : c);
     }
     if (line.length) lines.push(line);
@@ -250,7 +250,7 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
       if (own) return flare >= whole ? s : own[i]![j]![k]!.s;
       return flare >= s ? s : Math.max(flare, was + STEP);
     }));
-    const band = grown(region, loops, r, s);
+    const band = grown(region, loops, r, s, round ? ARC_TURN : Math.PI);
     const all = own ? union(band, offset([last], LEAST_STEP)) : k > 1 ? union(band, [last]) : band;
     const level = (eps: number) => {
       const of = (eps ? simplify(all, eps) : all).filter((x) => regionArea(x) > 0);
