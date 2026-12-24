@@ -102,7 +102,8 @@ test('a new picture starts near the last ones, says so in one line, and goes bac
   await id(page, 'welcome-picture').click();
   await goat(page);
   const note = id(page, 'from-pictures'), lines = id(page, 'section-simple-picture').locator('xpath=ancestor::section[1]');
-  await expect(note).toContainText('From your last 6 pictures', { timeout: 60_000 });
+  // With wide letters the line says it shorter (FromPictures.tsx).
+  await expect(note).toContainText(/From (your last )?6 pictures/, { timeout: 60_000 });
   // (4 × 0.8 + 6 × 1.4) / 10 = 1.16, and (4 × 0 + 6 × 42.5) / 10 = 25.5
   await expect(id(page, 'piece-line-width')).toHaveValue(/^1\.20?$/);
   await expect(id(page, 'piece-smooth')).toHaveValue('25');
