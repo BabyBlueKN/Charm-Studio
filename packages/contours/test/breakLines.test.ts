@@ -19,7 +19,7 @@ function same(shape: Region, pieces: Region[], by = 5e-4) {
   expect(all).toHaveLength(1);
   expect(all[0]!.holes).toHaveLength(shape.holes.length);
   expect(within(all, [shape], by)).toBe(true);
-  expect(Math.abs(regionArea(all[0]!) / regionArea(shape) - 1)).toBeLessThan(2e-5);
+  expect(Math.abs(regionArea(all[0]!) - regionArea(shape))).toBeLessThan(1e-4 + 1e-5 * regionArea(shape));
 }
 /** Every piece is one part, and as thick everywhere as the thinnest line of the drawing. */
 function whole(pieces: Region[], thin: number) {
