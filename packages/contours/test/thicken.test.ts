@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeWidths, countHoles, difference, narrowGaps, normalize, rect, offset, strokePolylines, thicken, thinParts, totalArea, union, validateRegions, type Region } from '../src/index';
 import { contourDefaults } from '@charm-studio/defaults';
+import { withoutFolds } from '../src/thicken';
 
 const W = 1.0; // default minimum feature width
 const G = 0.6; // default minimum gap
@@ -189,5 +190,21 @@ describe('centre-line thickening (1.1.3: thickened pictures had stepped, lumpy e
     // No space narrower than the minimum that the drawing did not have.
     const fresh = difference(narrowGaps(r.regions, G), offset(narrowGaps(a, G), 0.02)).filter((g) => area([g]) > 1e-3);
     expect(fresh).toEqual([]);
+  });
+});
+
+describe('folds in an outline', () => {
+  it('an edge that runs back over itself goes straight on, and nothing else changes', () => {
+    // Along the bottom to 6, back to 4, on to 10; the same in the hole, and a real tip that stays.
+    const g: Region = { outer: [[0, 0], [6, 0], [4, 0.0002], [10, 0], [10, 10], [5.1, 10], [5, 14], [4.9, 10], [0, 10]], holes: [[[3, 3], [3, 6], [3, 5], [3, 7], [7, 7], [7, 3]]] };
+    const [r] = withoutFolds([g]);
+    expect(r!.outer).toHaveLength(8);
+    expect(r!.outer).toContainEqual([5, 14]);
+    expect(r!.holes[0]).toHaveLength(5);
+    expect(totalArea(difference([g], [r!])) + totalArea(difference([r!], [g]))).toBeLessThan(2e-3);
+  });
+  it('a shape without folds is handed back as it is', () => {
+    const g = annulus(0, 0, 3, 5);
+    expect(withoutFolds([g])[0]).toBe(g);
   });
 });

@@ -16,7 +16,7 @@ import { analyzeWidths, fmt, narrowGaps, thinLines, thinParts } from './analysis
 import { EdgeIndex, fairBetween, untilClear, wobble, type FairOptions } from './fair';
 import { medialEnvelope } from './medial';
 import { contourDefaults } from '@charm-studio/defaults';
-import type { Issue, Region, Ring } from './types';
+import type { Issue, Region, Ring, Vec2 } from './types';
 import { validateRegions } from './validate';
 
 export interface ThickenOptions {
@@ -606,6 +606,34 @@ function withoutNeedles(r: Region[], spare: { mm2: number }): Region[] {
   });
 }
 
+/**
+ * Edges that run back over themselves and on again: laying grown edges onto the drawing's points can leave
+ * such folds, and where cleaning up a part does not work out (`withoutNeedles`) they all stay. A fold has no
+ * width, but later steps take its ends for places where the outline touches itself and make a dot there.
+ * Only points that lie on what is left go, so the outline stays where it is.
+ */
+export function withoutFolds(r: Region[]): Region[] {
+  const ON = 5e-4;
+  const off = (p: Vec2, a: Vec2, b: Vec2) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const flat = (ring: Ring): Ring => {
+    const q = [...ring];
+    for (let i = 0, still = 0; q.length > 4 && still < q.length; ) {
+      const n = q.length, k = i % n, at = (j: number) => q[(k + j + n) % n]!, a = at(-1), b = at(0), c = at(1);
+      const u = [b[0] - a[0], b[1] - a[1]] as const, v = [c[0] - b[0], c[1] - b[1]] as const;
+      const back = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) > 2.97;
+      if (back && Math.min(off(b, c, at(2)), off(b, at(-2), a)) < ON) { q.splice(k, 1); i = Math.max(0, k - 2); still = 0; } else { i = k + 1; still++; }
+    }
+    return q;
+  };
+  return r.map((g) => {
+    const next = { outer: flat(g.outer), holes: g.holes.map(flat) };
+    return [next.outer, ...next.holes].every((x, i) => x.length === [g.outer, ...g.holes][i]!.length) || !validateRegions([next]).valid ? g : next;
+  });
+}
+
 /** Thin lines made wider, and what is still thin or too close afterwards. */
 export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   const { issues, ...grown } = widen(a, o), check = checkWidened(grown.regions, o);
@@ -712,7 +740,7 @@ export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'rema
     const rings = a.flatMap((g) => [g.outer, ...g.holes]), edges = new EdgeIndex(rings, 0.3);
     // Before as well: a curve takes its direction from the edge it leaves, and a fold of no width there turns it round.
     const spare = { mm2: 4e-5 }, trimmed = withoutNeedles(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), spare);
-    r = withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm), spare);
+    r = withoutFolds(withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm), spare));
   }
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
