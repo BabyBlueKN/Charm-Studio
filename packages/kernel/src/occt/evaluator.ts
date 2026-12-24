@@ -7,10 +7,11 @@ import { importedDisplay } from './importedDisplay';
 import { loadImported } from './step';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
-import { faceAxes, hasOverhangChamfer, localUp, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
+import { faceAxes, hasOverhangChamfer, isPiece, localUp, matrixToTransform, transformToMatrix, triangles, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
+  type CutQuery,
   type EvalRequest,
   type EvalResponse,
   type ExactFaceHit,
@@ -29,6 +30,7 @@ import { polyMesh, polyVolume } from './meshFaces';
 import { loadHandleSize } from './twistLockParts';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
+import { isSound, joined, volumeOf } from './joining';
 import { isWasmFault } from './fault';
 
 interface CacheEntry {
@@ -170,16 +172,6 @@ function safeDelete(s: { delete(): void } | null | undefined): void {
   }
 }
 
-/** Exact volume; frees OCCT's mass-properties object at once (replicad's measureVolume leaves it to the GC). */
-function volumeOf(shape: Shape3D): number {
-  const vp = measureShapeVolumeProperties(shape);
-  try {
-    return vp.volume;
-  } finally {
-    vp.delete();
-  }
-}
-
 /** Clone a cached shape and place it; the result is owned by the caller. */
 function placedClone(shape: Shape3D, t: Transform): Shape3D {
   const c = shape.clone() as Shape3D;
@@ -250,6 +242,11 @@ function describeFace(face: Face, normal: Vec3, point: Vec3, world: readonly num
 }
 
 const BOUNDS_MEMO_MAX = 2000;
+
+const EMPTY_PIECE = 'Nothing of the part is left in this piece. Put the part back together and cut it in another place.';
+
+/** The volumes of the pieces may miss the whole by this share: balls and rings are measured to about 2e-5, flat faces to 1e-8. */
+const CUT_ROUNDING = 1e-4;
 
 /** Between steps of a long build: yield if the slice is used up, stop if superseded. */
 type Checkpoint = () => Promise<void>;
@@ -563,11 +560,11 @@ export class Evaluator {
           let acc = solids[0]!;
           for (let i = 1; i < solids.length; i++) {
             const s = solids[i]!;
-            acc = consume(acc, s, n.op === 'intersect' ? (acc.intersect(s) as Shape3D) : (acc.fuse(s) as Shape3D));
+            acc = consume(acc, s, joined(acc, s, n.op === 'intersect' ? 'common' : 'fuse'));
             await cp();
           }
           for (const h of holes) {
-            acc = consume(acc, h, acc.cut(h) as Shape3D);
+            acc = consume(acc, h, joined(acc, h, 'cut'));
             await cp();
           }
           owned.delete(acc);
@@ -723,7 +720,7 @@ export class Evaluator {
         localBounds: entry.localBounds,
         volume: entry.volume,
       };
-      if (entry.error) result.error = this.childNames(req.nodes, id, memo, entry.error);
+      if (entry.error) result.error = isPiece(n) && entry.volume !== null ? EMPTY_PIECE : this.childNames(req.nodes, id, memo, entry.error);
       if (entry.issues?.length) result.issues = entry.issues;
       if (entry.info) result.info = entry.info;
       // A mesh the client still holds (undo, redo) is not made again.
@@ -1018,6 +1015,31 @@ export class Evaluator {
     } finally {
       for (const s of shapes) safeDelete(s.shape);
     }
+  }
+
+  /**
+   * Whether a straight cut can be made as `commands.cutStraight` set it up: every piece is a closed solid and
+   * together they are the part. The pieces stay in the cache for the next evaluation.
+   */
+  async canCut(q: CutQuery): Promise<boolean> {
+    const memo = new Map<NodeId, string | null>(), stats = { built: 0, hits: 0 };
+    const built = async (id: NodeId) => {
+      const key = this.geomKey(q.nodes, id, memo);
+      return key ? this.build(q.nodes, id, key, memo, stats) : null;
+    };
+    const whole = await built(q.partId);
+    if (!whole?.shape || whole.error || whole.volume === null) return false;
+    const pieces: Shape3D[] = [];
+    let sum = 0;
+    for (const id of q.pieceIds) {
+      const piece = await built(id);
+      if (!piece?.shape || piece.error || piece.volume === null) return false;
+      pieces.push(piece.shape);
+      sum += piece.volume;
+    }
+    if (Math.abs(sum - whole.volume) > CUT_ROUNDING * whole.volume) return false;
+    // A solid from a file may have faults of its own, which are not the cut's. (Asked last: it is the slowest.)
+    return pieces.every(isSound) || !isSound(whole.shape);
   }
 
   /** STEP AP214 export of exact B-rep solids with names and colours. */

@@ -15,6 +15,7 @@ import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, 
 import { registerRelief } from './meshFaces';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
+import { joined } from './joining';
 
 export interface NodeBuild {
   /** Built now (handles), or on first use from `faces` (stamps, cutters: see makeShape). */
@@ -210,7 +211,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     try {
       const blank = solidOf(r.solids);
       try {
-        return { shape: blank.cut(tool), issues: r.issues, info };
+        return { shape: joined(blank, tool, 'cut'), issues: r.issues, info };
       } finally {
         blank.delete();
       }

@@ -370,6 +370,11 @@ export class KernelClient {
     return this.call('Measurement', (api) => api.properties({ nodes: project.nodes, rootIds: project.rootIds, ids }), 30000);
   }
 
+  /** Whether the straight cut set up in `trial` gives two closed pieces that are the part together. */
+  canCut(trial: Project, partId: string, pieceIds: string[]): Promise<boolean> {
+    return this.call('The cut', (api) => api.canCut({ nodes: trial.nodes, partId, pieceIds }), this.hangTimeoutMs * 2 + openedAllowanceMs(trial));
+  }
+
   /** Worker cache sizes and WebAssembly heap size (memory checks). */
   stats(): Promise<{ shapes: number; meshes: number; wasmHeapBytes: number }> {
     return this.call('Kernel statistics', (api) => api.stats(), 10000);
