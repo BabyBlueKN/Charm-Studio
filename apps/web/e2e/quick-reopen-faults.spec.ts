@@ -149,6 +149,9 @@ test('a kept step that is damaged, cut short or of other code is worked out anew
     await page.waitForTimeout(500);
     const was = Math.max(...(await cards(page)).map((c) => c.used));
     expect(await harm(page, how), how).toBeGreaterThan(1);
+    // With no card left the count begins anew: then every card that is there later is a new one.
+    if (how === 'no cards') expect(await cards(page)).toEqual([]);
+    const since = how === 'no cards' ? 0 : was;
     await again(page);
     expect(await shown(page), how).toBe(before);
     expect(await page.getByTestId('model-problem').count(), how).toBe(0);
@@ -156,8 +159,9 @@ test('a kept step that is damaged, cut short or of other code is worked out anew
     await page.evaluate(async () => { const at = '/src/split/model.ts', m = await import(/* @vite-ignore */ at) as Model; m.undoModel(); await m.quiet(); m.redoModel(); await m.quiet(); });
     expect(await shown(page), `${how}, undo and redo`).toBe(before);
     // Both cuts were made again and kept again, and nothing harmed is left.
-    await keptAll(page);
-    if (how !== 'other code') await expect.poll(async () => (await cards(page)).filter((c) => c.kind === 'step' && c.used > was).length, { message: how }).toBe(2);
+    // Those under the name of other code stay where they are, unused.
+    await keptAll(page, how === 'other code' ? 4 : 2);
+    await expect.poll(async () => (await cards(page)).filter((c) => c.kind === 'step' && c.used > since).length, { message: how }).toBe(2);
     await expect.poll(() => sound(page), { message: how }).toBe('whole');
   }
 });
@@ -240,18 +244,26 @@ test('a page closed in the middle of a step, of keeping it, or of opening again'
   await expect.poll(async () => (await cards(page)).length).toBe(0);
   await page.close();
   // Closed so long after the cutting began, ms: in a cut, in the connectors, while they are kept.
-  for (const after of [0, 60, 150, 300, 600, 1200, 2500]) {
+  for (const after of [0, 60, 150, 300, 600, 1200, 2500, 6000]) {
     const one = await context.newPage();
     await start(one);
     await open(one);
     void cut(one).catch(() => undefined);
     await one.waitForTimeout(after);
+    // What the page says is kept, at the moment it is closed.
+    const said = await one.evaluate(async () => { const at = '/src/split/model.ts', m = await import(/* @vite-ignore */ at) as Model, s = m.useModel.getState(); return s.keeping || s.unsaved || !s.id ? 0 : s.now.cuts.length; });
     await one.close();
     const next = await context.newPage();
     await start(next);
+    await expect(next.getByTestId('kept-model')).toHaveCount(1);
+    const stored = await next.evaluate(async () => { const at = '/src/split/model.ts', m = await import(/* @vite-ignore */ at) as Model, [card] = await m.modelLibrary.list(); return ((await m.modelLibrary.open(card!.id))!.recipe as { cuts: unknown[] }).cuts.length; });
+    console.log(`[closed] after ${after} ms: ${said} cuts said to be kept, ${stored} stored`);
+    expect(stored, `nothing that was said to be kept is lost, closed after ${after} ms`).toBeGreaterThanOrEqual(said);
     await next.getByTestId('kept-model').first().click();
-    await expect(next.getByTestId('model-part').first()).toBeVisible({ timeout: 60_000 });
-    await idle(next);
+    // Every cut that was stored is there. A model that is not cut yet has no list of parts, and one that is cut has no size to choose.
+    const opened = (): Promise<unknown> => next.evaluate(async () => { const at = '/src/split/model.ts', m = await import(/* @vite-ignore */ at) as Model, s = m.useModel.getState(); return [s.phase, s.busy, s.now.parts.length, s.now.cuts.length, s.rest.length]; });
+    await expect.poll(opened, { timeout: 60_000 }).toEqual(['open', null, stored + 1, stored, 0]);
+    await expect(next.getByTestId('model-part')).toHaveCount(stored ? stored + 1 : 0, { timeout: 60_000 });
     await cut(next);
     expect(await shown(next), `closed after ${after} ms`).toBe(before);
     expect(await sound(next), `closed after ${after} ms`).toBe('whole');
