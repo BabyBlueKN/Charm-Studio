@@ -8,7 +8,8 @@
  * requests from devices signed in to the owner's private network and names who asks. A request that comes by any other name
  * without that is refused, so the app does not become public if someone turns on Tailscale Funnel by mistake.
  *
- * Only when it is switched on (CHARM_DESIGNS_..., docs/DEPLOYMENT.md) it also keeps designs in one folder: tools/designFolder.ts.
+ * Only when it is switched on (CHARM_DESIGNS_..., docs/DEPLOYMENT.md) it also keeps designs in one folder: tools/designFolder.ts; and
+ * only with one more switch (CHARM_DESIGNS_LISTS) My filaments and My shapes.
  * Only when it is switched on (CHARM_SLICER..., the same document) it also slices projects with Bambu Studio on this PC: tools/slicer.ts.
  */
 import { createHash } from 'node:crypto';
@@ -80,7 +81,7 @@ export function appServer({ files, rules }, designs = null, slicer = null) {
     if (slicer && (path === '/__charm_slicer' || path.startsWith('/__charm_slicer/'))) return void slicer.answer(req, res, path);
     if (req.method !== 'GET' && req.method !== 'HEAD') return end(405, { Allow: 'GET, HEAD' });
     // The app asks if its AI helper is here. An empty answer is a no, without an error in the browser's log.
-    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }) }));
+    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true, ...(designs.lists && { lists: true }) }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }) }));
     const file = files.get(path);
     if (!file) return end(404, { 'Content-Type': TYPES['.txt'], 'Cache-Control': 'no-store' }, 'Not found');
     // The rules go with the page only: a worker takes them from its own file, and the geometry kernel's needs to make functions from text.
@@ -105,14 +106,20 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(h
   if (process.env.CHARM_DESIGNS_FOLDER || process.env.CHARM_DESIGNS_LOGIN || process.env.CHARM_DESIGNS_SITE) {
     try {
       // It checks designs with the app's own reader, which is TypeScript.
-      const { tsImport } = await import('tsx/esm/api'), { designRequests, designSettings } = await tsImport('./designFolder.ts', import.meta.url);
-      let settings;
+      const { tsImport } = await import('tsx/esm/api'), { designRequests, designSettings, listsSetting, LIMITS } = await tsImport('./designFolder.ts', import.meta.url);
+      let settings, lists = false;
       try {
         settings = designSettings(process.env);
       } catch (e) {
         console.error(`Designs are NOT kept in a folder: ${e.message}.`);
       }
-      if (settings) designs = await designRequests(settings);
+      // A mistake in this one leaves only the lists off.
+      try {
+        lists = listsSetting(process.env);
+      } catch (e) {
+        console.error(`My filaments and My shapes are NOT kept in the folder: ${e.message}.`);
+      }
+      if (settings) designs = await designRequests(settings, LIMITS, lists);
     } catch {
       console.error('Designs are NOT kept in a folder: the folder could not be opened. The folder above it must exist, and it may not be a link.');
     }
@@ -136,7 +143,7 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(h
   server.listen(port, '127.0.0.1', async () => {
     // Only now: it clears its folder, which belongs to the server on this port.
     slicer = makeSlicer?.() ?? null;
-    console.info(`Charm Studio is ready on this PC: http://127.0.0.1:${port}${designs ? '. Designs are kept in the folder that was set.' : ''}`);
+    console.info(`Charm Studio is ready on this PC: http://127.0.0.1:${port}${designs ? '. Designs are kept in the folder that was set.' : ''}${designs?.lists ? ' My filaments and My shapes too.' : ''}`);
     if (slicer) console.info((await slicer.there()) ? 'Slicing is switched on.' : 'Slicing is switched on, but Bambu Studio is not there.');
   });
   // Nothing goes on slicing without the server. After a hard end the next start does this.
