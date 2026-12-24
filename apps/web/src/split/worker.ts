@@ -28,7 +28,7 @@ import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
-import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
+import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, findLimbs, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
@@ -1255,7 +1255,7 @@ const api = {
     const engine = await ready(), shown = part(key), mesh = planned.get(shown) ?? shown, rgb = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     let on: Int32Array | null = null;
-    const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, Uint8Array.from((on ??= liesOn(shown, mesh)), (t) => chosen[t] ?? 0)));
+    const pack = (chosen: Uint8Array): string => (mesh === shown ? packChoice(mesh, chosen) : packChoice(shown, carryChoice(mesh, chosen, shown, (on ??= liesOn(shown, mesh)), splitterDefaults.carriedMm)));
     const D = splitterDefaults, n = mesh.indices.length / 3;
     let paint: Uint8Array | null = null, colours: [number, number, number][] = [];
     const lies = placed && fixed.has(mesh) ? liesUpon(mesh, placed) : mesh.source;

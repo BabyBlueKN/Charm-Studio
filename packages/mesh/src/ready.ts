@@ -14,9 +14,11 @@ import { isFatal, type Engine } from './engine';
 import { lighten, type LightenSizes, type LightenStage } from './lighten';
 import { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 import { mend, type Mended, type MendSizes } from './mend';
+import { neighboursOf } from './regions';
 import { smoothArea } from './repair';
 import { findRough } from './rough';
 import { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
+import { triangleArea } from './topology';
 import { TriTree } from './tree';
 import { likeOf, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
@@ -160,6 +162,26 @@ export function liesUpon(mesh: Local, opened: TriMesh): Int32Array {
 export function liesOn({ positions: p, indices: x }: TriMesh, other: TriMesh, look: (t: number) => boolean = () => true): Int32Array {
   const tree = new TriTree(other.positions, other.indices), at = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
   return Int32Array.from({ length: x.length / 3 }, (_, t) => (look(t) ? tree.nearestTriangle(at(t, 0), at(t, 1), at(t, 2)) : -1));
+}
+
+/**
+ * What was chosen on `from` on the same surface made ready, `to`. Skin that was given another colour goes with the skin it has that from, so that
+ * the cut follows the line as it is now. By where it lies it could be on both sides of the old edge, and as a choice is kept by the triangles
+ * that skin looks like (`packChoice`), all of it went to one of them: a notch of 1 mm in the edge of a mouth. Not where any of it lies further
+ * than `mostMm` from that edge: that is a detail, a dark line that goes on from an eye, and stays with what is around it. `on`: `liesOn(to, from)`.
+ */
+export function carryChoice(from: Local, chosen: Uint8Array, to: Local, on: Int32Array, mostMm: number): Uint8Array {
+  const { positions: p, indices: x } = to, share = new Map<number, number>(), model = (s: number): number => Math.max(s, likeOf(s)), out = Uint8Array.from(on, (t) => chosen[t] ?? 0);
+  from.source.forEach((s, t) => { if (model(s) >= 0) share.set(model(s), (share.get(model(s)) ?? 0) + (chosen[t] ? 1 : -1) * triangleArea(from.positions, from.indices, t)); });
+  const moved = new Map<number, number[]>();
+  to.source.forEach((s, t) => { const by = s < -1 ? share.get(likeOf(s)) : undefined; if (by !== undefined && by > 0 !== !!out[t]) { const l = moved.get(s); if (l) l.push(t); else moved.set(s, [t]); } });
+  if (!moved.size) return out;
+  const near = neighboursOf(x, p.length / 3), edge: number[] = [];
+  for (let i = 0; i < x.length; i++) if (out[Math.floor(i / 3)] && near[i]! >= 0 && !out[near[i]!]) edge.push(3 * x[i]!);
+  const isNear = (t: number): boolean => { const m = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3); return edge.some((v) => Math.hypot(p[v]! - m[0]!, p[v + 1]! - m[1]!, p[v + 2]! - m[2]!) <= mostMm); };
+  const goes = [...moved.values()].filter((l) => l.every(isNear));
+  for (const l of goes) for (const t of l) out[t] = out[t] ? 0 : 1;
+  return out;
 }
 
 const countsOf = ({ holes, doubled, turned, joined }: Mended): NonNullable<ReadyDone['repair']> => ({ holes, doubled, turned, joined });

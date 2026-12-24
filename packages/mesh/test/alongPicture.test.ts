@@ -1,7 +1,7 @@
 /** Colour lines of a model that is painted by a picture finer than its triangles (CX-62), on a ball made up here. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { alongPicture, checkMesh, colourLines, connect, likeOf, loadEngine, triangleArea, unevenColours, volume, type Engine, type PaintedPicture, type TriMesh, type Vec3 } from '../src/index';
+import { alongPicture, carryChoice, checkMesh, colourLines, connect, likeOf, liesOn, loadEngine, packChoice, triangleArea, unevenColours, unpackChoice, volume, type Engine, type PaintedPicture, type TriMesh, type Vec3 } from '../src/index';
 import { neighboursOf } from '../src/regions';
 import { sphere } from './shapes';
 
@@ -101,6 +101,18 @@ describe('a model painted by a picture finer than its triangles', () => {
     const inDot = [...mesh.source.keys()].filter((t) => from(middle(mesh, t), dot) < 0.6);
     expect(inDot.length).toBeGreaterThan(5);
     for (const t of inDot) { expect(dark(shown(mesh, q, two, t))).toBe(true); expect(from(middle(ball, Math.max(mesh.source[t]!, likeOf(mesh.source[t]!))), other)).toBeGreaterThan(20); }
+  });
+
+  it('a spot chosen on the model before is chosen along its new line, just so when the choice is kept as text', () => {
+    // Chosen by whole triangles, as a plan does: its edge has corners up to a millimetre off.
+    const chosen = Uint8Array.from(ball.source, (_, t) => (off(middle(ball, t)) < 5 ? 1 : 0)), { mesh } = colourLines(ball, p.rgb, p.mixed, MOST, D, along)!, on = liesOn(mesh, ball), wrong = (is: Uint8Array): number => Math.max(...edgeOf(mesh, (t) => !!is[t]).map((d) => Math.abs(d - 5)));
+    const carried = carryChoice(ball, chosen, mesh, on, 3);
+    expect(unpackChoice(mesh, packChoice(mesh, carried))).toEqual(carried);
+    expect(wrong(carried)).toBeLessThan(0.14);
+    // No further than asked for: where that is nothing, it is as it lies.
+    expect(carryChoice(ball, chosen, mesh, on, 0)).toEqual(Uint8Array.from(on, (t) => chosen[t]!));
+    // By where each triangle lies.
+    expect(wrong(Uint8Array.from(on, (t) => chosen[t]!))).toBeGreaterThan(0.5);
   });
 
   it('finds the line with it as without it, and works the same twice', () => {
