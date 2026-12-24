@@ -3,6 +3,9 @@ import { fitFor, fitList, fitOf, FITS_KEY, keepFit, useFits } from './fitResults
 
 const box = new Map<string, string>(), A1 = { printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10' };
 beforeEach(() => {
+  // Each tap is later than the one before, also on a fast computer.
+  let t = 1_800_000_000_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => (t += 1000));
   box.clear();
   vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) });
   useFits.setState({ all: new Map() });
