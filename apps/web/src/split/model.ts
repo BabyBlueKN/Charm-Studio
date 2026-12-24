@@ -2608,8 +2608,10 @@ export const dropPlan = (): void => {
   set({ plan: null, problem: null, finding: null });
   if (plan.after && get().now === plan.after) unsmooth();
 };
-/** Takes back the smoothing made for a plan, leaving nothing to redo: there was nothing before it either. */
+/** Takes back the smoothing made for a plan, leaving nothing to redo: there was nothing before it either. After a choice made since, that is the last step, and both stay. */
 function unsmooth(): void {
+  const last = get().past.at(-1);
+  if (last?.lay || last?.choices) return;
   takeBack();
   set({ future: [] });
   keep();
