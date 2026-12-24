@@ -96,10 +96,17 @@ export class Sweep extends Base {
   // Every edge that is not level brings the height it ends at, and besides those only the lowest points are stops.
   override insertScanline(y: number) { if (y > this.nextTop) this.nextTop = y; }
   override popScanline(): number | null {
-    const y = this.hasLocMin && this.nextLocMinY > this.nextTop ? this.nextLocMinY : this.nextTop;
+    let y = this.hasLocMin && this.nextLocMinY > this.nextTop ? this.nextLocMinY : this.nextTop;
     this.nextTop = -Infinity;
-    return y === -Infinity ? null : y;
+    if (y === -Infinity) return null;
+    while (this.stop < this.stops.length && this.stops[this.stop]! >= this.last) this.stop++;
+    if (this.stop < this.stops.length && this.stops[this.stop]! > y) y = this.stops[this.stop]!;
+    return (this.last = y);
   }
+  /** Heights to stop at besides, from the first on. */
+  stops: ArrayLike<number> = [];
+  private stop = 0;
+  private last = Infinity;
 
   /** An edge object learns its place at the height of the sweep. */
   private place(e: Edge) {
@@ -301,12 +308,13 @@ export class Sweep extends Base {
 }
 
 /** One run of the clipper. `inLine`: keep points in line with their neighbours, as it does by itself. */
-export function clip(type: ClipType, subject: Paths64, other: Paths64 | null, fill: FillRule, inLine = true): PolyTree64 {
+export function clip(type: ClipType, subject: Paths64, other: Paths64 | null, fill: FillRule, inLine = true, stops: ArrayLike<number> = []): PolyTree64 {
   work.runs++;
   for (const p of subject) work.points += p.length;
   if (other) for (const p of other) work.points += p.length;
   const tree = new PolyTree64(), c = new Sweep();
   c.preserveCollinear = inLine;
+  c.stops = stops;
   c.addPaths(subject, PathType.Subject);
   if (other) c.addPaths(other, PathType.Clip);
   c.execute(type, fill, tree);
