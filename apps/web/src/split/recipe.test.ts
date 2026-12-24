@@ -561,5 +561,5 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
     { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, wallMm: 'x' } }, { ...good, sizes: { ...sizes, tiltsDeg: 5 } }, { ...good, sizes: { ...sizes, tiltsDeg: ['a'] } }]) expect(readRecipe(r(bad))).toBeNull();
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
-  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: true });
+  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 13 });
 });

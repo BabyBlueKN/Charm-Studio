@@ -502,7 +502,8 @@ function putJoin(join: ToolJoin): void {
   hidePreview(false);
   toolCut.of = `${TOOL_CUT}${asked + 1}`;
   set({ join, problem: null });
-  void preview().catch((e: unknown) => set({ working: null, problem: { text: wordsOf(e) } }));
+  // A model closed meanwhile closed the tool too: what fails after that is said nowhere.
+  void preview().catch((e: unknown) => { if (toolOpen()) set({ working: null, problem: { text: wordsOf(e) } }); });
 }
 /** The plug as a slider of it stands, before it is let go. */
 let sliding: PlugShape | null = null, slides = false;

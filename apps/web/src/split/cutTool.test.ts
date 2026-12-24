@@ -24,7 +24,7 @@ vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { modelLibrary, openKeptModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
+const { modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
 const { changeJoin, closeTool, goOn, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
@@ -114,7 +114,7 @@ describe('Click a part', () => {
     expect(Object.keys(made)).toHaveLength(2);
     await vi.waitFor(() => expect((run.kept as { cuts: unknown[] }).cuts).toHaveLength(1));
     const kept = run.kept as object, sizes = splitterDefaults.loopPlug as { endGapMm: number; wallMm: number; mostPoints: number };
-    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: true, outline: { on: 'body', shape: { heightMm: 5 } } }] });
+    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: 13, outline: { on: 'body', shape: { heightMm: 5 } } }] });
     const was = { ...sizes };
     try {
       Object.assign(sizes, { endGapMm: 1, wallMm: 2, mostPoints: 100 });
@@ -238,6 +238,29 @@ it('shows a peg behind an uneven line on the flat face as the cut makes it, on e
 }, 240_000);
 /** How far the foot of a made peg may lie from the middle of the face it was shown on, along that face, mm: the joint finds its own middle of the face (0.06 measured). */
 const MIDDLE_OFF_MM = 0.1;
+
+it('leaves nothing behind when the model is closed while a peg chosen by hand is still checked', async () => {
+  // At once, and when the peg is shown about where it will be, with the cut still to be made.
+  for (const when of ['at once', 'shown'] as const) {
+    await checkArm();
+    let closed = false;
+    const close = (): void => { expect(tool().working).toBe('Checking the cut…'); closed = true; closeModel(); };
+    const stop = useModel.subscribe((m, was) => { if (when === 'shown' && !closed && m.joinShown !== was.joinShown && m.joinShown?.shapes.some((q) => q.kind === 'plug')) queueMicrotask(close); });
+    changeJoin({ kind: 'peg' });
+    if (when === 'at once') close();
+    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 30_000 });
+    stop();
+    expect([model().phase, tool().kind]).toEqual(['none', null]);
+    // What was asked of the worker ends without an answer, or with one that nobody waits for: nothing of it is said or shown.
+    await new Promise((go) => setTimeout(go, 1500));
+    expect([tool().kind, tool().problem, tool().working, tool().cut, tool().join, tool().tried, model().joinShown, model().problem]).toEqual([null, null, null, null, null, false, null, null]);
+    await open();
+  }
+  // The tool works as before afterwards.
+  await checkArm();
+  await until(() => tool().tried);
+  expect(tool().problem).toBeNull();
+}, 180_000);
 
 it('says that a connector of the joint has no room on a small flat cut, in place of showing the bare face', async () => {
   // A rod 2.6 mm thick, cut level across its middle.
