@@ -11,8 +11,9 @@
 .print-set-row .print-row > select { flex: 0 1 auto; width: min(100%, 13.5em); }
 .print-set-row .print-row > .segmented { flex: 0 1 auto; margin: 0; }
 .print-set-row .print-row > .segmented button { flex: 1 0 auto; height: auto; min-height: 28px; padding: 0 var(--sp-2); }
+.print-set-note { margin-left: auto; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }
 .print-set-row .print-row > input[type='checkbox'] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-.print-set-row.changed .field-label, .print-set-row.changed .print-row > span { font-weight: 600; }
+.print-set-row.changed .field-label, .print-set-row.changed .print-row > span:not(.print-set-note) { font-weight: 600; }
 .print-set-back { position: absolute; top: 5px; left: -26px; display: grid; place-items: center; width: 24px; height: 28px; padding: 0; border: none; border-radius: var(--radius-sm); background: none; color: var(--accent); cursor: pointer; }
 .print-set-back:hover:not(:disabled) { background: var(--hover); }
 .print-set-back:disabled { opacity: 0.5; cursor: default; }
