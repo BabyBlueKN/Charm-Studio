@@ -3,7 +3,7 @@
  * be around the control the lesson names first, so a control that was moved, renamed or taken away fails here. A new
  * lesson needs its own walk below. SHOTS=<folder> saves a picture of each card.
  */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
 import { DOT, LESSONS, lessonOf, PRACTICE_COOKIE } from '../src/lessons/lessons';

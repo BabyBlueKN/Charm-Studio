@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 

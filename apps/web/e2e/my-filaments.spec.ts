@@ -1,6 +1,6 @@
 /** W-23a: a filament as a part's colour, from every brand or from the own list, in both workspaces. The list here is made up. */
 import { readFileSync } from 'node:fs';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { openCard } from './open';
 import { strFromU8, unzipSync } from 'fflate';

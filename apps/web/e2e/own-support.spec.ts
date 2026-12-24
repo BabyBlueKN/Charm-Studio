@@ -1,6 +1,6 @@
 /** Supports of our own in the 3D Splitter: a shell printed standing up with a brace, or tilted (CX-58), and parts that would fall over (CX-51). The models are made here. SHOTS=<folder> saves pictures. */
 import { readFileSync } from 'node:fs';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { strFromU8, unzipSync } from 'fflate';

@@ -1,6 +1,6 @@
 /** W-32: a list of names becomes one stamp each, with one cutter for all of them, and a handle each when asked for (it is glued in). */
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 const errors: string[] = [];

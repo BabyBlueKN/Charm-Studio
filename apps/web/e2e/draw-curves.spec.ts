@@ -1,5 +1,5 @@
 /** Bending, rounding, ready-made shapes and what the stamp presses (W-63, slice 6). */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { openSketch } from './ribbon';
 

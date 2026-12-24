@@ -1,5 +1,5 @@
 /** The sliders of a connector, and the chosen joint seen through its parts (CX-57). A plain block, made here. SHOTS=<folder> saves pictures. */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 

@@ -1,5 +1,5 @@
 /** W-61: three workspaces, each with its own row of open designs; tools left, objects and their properties right. SHOTS=<folder> saves pictures. */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });

@@ -2,7 +2,7 @@
  * "Check before printing" in the 3D Splitter (CX-49): a figure made here is cut, all its parts are checked, a finding is marked, chosen and
  * turned to, and what was found goes when the parts change. SHOTS=<folder> saves pictures.
  */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
