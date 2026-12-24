@@ -43,6 +43,11 @@ export interface LookPart {
   /** 1 for each triangle that is a hidden face of a cut. Absent: not known. */
   hidden?: Uint8Array;
 }
+export interface Looked {
+  faults: Fault[];
+  /** Something lies on a part that ends a layer below it, as on our own support: Bambu Studio calls that floating. Parts without such support can have it too. */
+  sinks: boolean;
+}
 export type LookSizes = { readonly [K in keyof typeof lookDefaults]: number };
 
 const at = (k: LineKind): number => LINE_KINDS.indexOf(k);
@@ -97,7 +102,7 @@ const placeOf = (s: Spot): Place => ({ layer: s.layer, at: [(s.box.x0 + s.box.x1
 /** A stretch of samples of this layer with nothing below. */
 interface Run { from: number; to: number; /** What it is part of: its first and last sample, and whether that is a ring. */ first: number; last: number; ring: boolean; line: number }
 
-export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: LookSizes = lookDefaults): Fault[] {
+export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: LookSizes = lookDefaults): Looked {
   const { kind, part, xy, width, height, layers, set } = p, isPart = (k: number): boolean => !BESIDE.has(k) && k !== SUPPORT && k !== SUPPORT_TOP && k !== BRIM;
   const all = none(), boxes = p.parts.map(none);
   for (let i = 0; i < p.count; i++) {
@@ -108,7 +113,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
       if (isPart(k)) grow(boxes[part[i]!]!, xy[o]!, xy[o + 1]!);
     }
   }
-  if (!(all.x1 > all.x0)) return [];
+  if (!(all.x1 > all.x0)) return { faults: [], sinks: false };
 
   /* ---------------------------------------------------------- which part is which */
   const theirs = parts.map((q) => {
@@ -138,7 +143,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
 
   /* ---------------------------------------------------------- layer by layer */
   const air: Spot[] = [], sags: Spot[] = [], marks: Spot[] = [], short = S.fillingGaps * Math.min(S.bridgeMaxMm / S.fillingGaps, (2 * line) / Math.max(0.01, set.filled));
-  let sx = new Float32Array(1 << 12), sy = new Float32Array(1 << 12), held = new Uint8Array(1 << 12), lain = new Uint8Array(1 << 12), sample = new Int32Array(1 << 12), n = 0;
+  let sx = new Float32Array(1 << 12), sy = new Float32Array(1 << 12), held = new Uint8Array(1 << 12), lain = new Uint8Array(1 << 12), sunk = 0, sample = new Int32Array(1 << 12), n = 0;
   const add = (x: number, y: number, h: number, s: number, i: number): void => {
     if (n === sx.length) {
       const more = <T extends Float32Array | Uint8Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(2 * a.length); b.set(a); return b; };
@@ -182,6 +187,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
         const c = cellAt(x, y), solid = z0 <= nearPlate || top[c]! >= z0 - slack, near = z0 > nearPlate && soft[c]! >= z0 - set.supportGapMm - slack - set.layerMm * 0.5, onSupport = !solid && near;
         // Support that Charm Studio makes itself is a part to the slicer. It ends as far below: what lies there sinks onto it and no further.
         const onOurs = !solid && !onSupport && top[c]! >= z0 - set.supportGapMm - slack;
+        if (onOurs) sunk += cell;
         add(x, y, solid || onOurs ? 1 : onSupport ? 2 : 0, near && under[c]! < z0 - slack ? 1 : 0, i);
       }, !goes);
     }
@@ -256,7 +262,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
   put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));
   out.push(...standsOf(p, parts, who, boxes, isPart, called, marks, S));
-  return out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2);
+  return { faults: out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2), sinks: sunk >= S.airLines * line };
 }
 
 /** Of what lies on support, what shows: only for parts whose hidden faces are known. */

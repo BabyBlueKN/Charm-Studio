@@ -50,14 +50,16 @@ export function wastes(p: ShownPlate): boolean {
   return p.changes > 0 && (bin > lookDefaults.wasteShare * p.grams || (bin >= lookDefaults.wasteGrams && bin > p.grams / 3));
 }
 
-export function looksOf(p: ShownPlate): LookRow[] {
+/** `own`: parts of the project have support made here. */
+export function looksOf(p: ShownPlate, own = false): LookRow[] {
   const rows: (LookRow & { much: number })[] = [], seen = new Map<string, number>();
   for (const f of p.faults) {
     const id = `${f.kind} ${f.part?.id ?? ''}`, n = seen.get(id) ?? 0;
     seen.set(id, n + 1);
     rows.push({ key: n ? `${id} ${n}` : id, kind: f.kind, ...words(f), places: f.places, fault: f, much: f.much });
   }
-  for (const w of p.words) if (!SAME[w]?.some((k) => p.faults.some((f) => f.kind === k))) rows.push({ key: w, kind: w, ...SAYS[w], places: [], much: 0 });
+  // On our own support it is meant to: the slicer does not know that it is one.
+  for (const w of p.words) if (!(w === 'floating' && own && p.sinks) && !SAME[w]?.some((k) => p.faults.some((f) => f.kind === k))) rows.push({ key: w, kind: w, ...SAYS[w], places: [], much: 0 });
   if (wastes(p)) {
     const bin = wasteOf(p);
     rows.push({ key: 'waste', kind: 'waste', grade: 1, line: `${Math.round(bin)} of ${Math.round(p.grams)} g is thrown away`, help: ['Mostly plastic flushed out of the nozzle when the filament changes.', 'Fewer filaments, or parts on plates of their own, need fewer changes.', 'The total is Bambu Studio’s, the share is worked out here.'], places: [], much: 1e9 });

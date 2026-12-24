@@ -60,6 +60,8 @@ export interface ShownPlate {
   unknown: string[];
   /** What may go wrong: from the layers (`lookFor.ts`), and in the slicer's words. */
   faults: Fault[];
+  /** Something lies on our own support (`Looked`). */
+  sinks: boolean;
   words: SlicerWord[];
 }
 /** The filaments of each layer for each part by itself, in the order they begin. */
@@ -125,7 +127,7 @@ export function showPlate(p: SlicedPlate, large = LARGE_PLATE): ShownPlate {
     seconds: p.seconds, grams: p.slicerGrams || ours, slicerLayers: p.slicerLayers, changes: p.layers.reduce((s, l) => s + l.changes, 0),
     thrown: { flushed: scale * p.layers.reduce((s, l) => s + l.flushedGrams, 0), tower: of('tower'), piece: of('piece'), support: of('support'), brim: of('brim') },
     changing: { order: p.layers.map((l) => l.order), parts: byPart(p), flushes: p.flushes.map((f) => ({ ...f, grams: scale * f.grams })), changeSeconds: p.changeSeconds, binSeconds: p.kindSeconds.reduce((s, v, k) => (LINE_KINDS[k] === 'tower' || LINE_KINDS[k] === 'piece' ? s + v : s), 0) },
-    inTurn: p.layers.some((l, k) => k > 0 && l.z < p.layers[k - 1]!.z - 0.001), unknown: p.unknown, faults: [], words: [],
+    inTurn: p.layers.some((l, k) => k > 0 && l.z < p.layers[k - 1]!.z - 0.001), unknown: p.unknown, faults: [], sinks: false, words: [],
   };
 }
 /** Everything in it that a worker can hand over instead of copying. */

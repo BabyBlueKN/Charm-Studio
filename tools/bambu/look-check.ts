@@ -29,12 +29,12 @@ function read(file: string): SlicedPlate {
   return r.end();
 }
 const told = (list: readonly Fault[]): string => list.map((f) => `${f.kind}${f.part ? ` on ${f.part.name}` : ''} ${f.much.toFixed(1)}, ${f.places.length} ${f.places.length === 1 ? 'place' : 'places'} (${f.places.slice(0, 4).map((p) => `layer ${p.layer + 1} at ${p.at.map((v) => v.toFixed(1)).join(' ')}, ${p.mm.toFixed(1)} mm`).join('; ')})`).join('\n    ') || 'nothing';
-const timed = (p: SlicedPlate, parts: readonly LookPart[] = []): { found: Fault[]; ms: number } => { const t = performance.now(), found = lookFor(p, parts); return { found, ms: performance.now() - t }; };
+const timed = (p: SlicedPlate, parts: readonly LookPart[] = []): { found: Fault[]; sinks: boolean; ms: number } => { const t = performance.now(), { faults: found, sinks } = lookFor(p, parts); return { found, sinks, ms: performance.now() - t }; };
 
 const files = args.filter((a) => a.endsWith('.gcode'));
 files.forEach((f, i) => {
   const t = performance.now(), p = read(f), ms = performance.now() - t, r = timed(p);
-  console.log(`file ${i + 1}: ${p.count} lines, ${p.layers.length} layers, read in ${ms.toFixed(0)} ms, looked at in ${r.ms.toFixed(0)} ms\n    ${told(r.found)}`);
+  console.log(`file ${i + 1}: ${p.count} lines, ${p.layers.length} layers, read in ${ms.toFixed(0)} ms, looked at in ${r.ms.toFixed(0)} ms${r.sinks ? ', on our own support' : ''}\n    ${told(r.found)}`);
 });
 if (!files.length && !existsSync(exe)) console.log('NOT RUN: Bambu Studio is not installed here');
 else if (!files.length) {

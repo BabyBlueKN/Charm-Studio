@@ -107,8 +107,8 @@ export function PrintPage({ name, shown, stage, saving, sliced, children }: { na
           </div>
         )}
         <div className="print-choices" hidden={looking}>{children}</div>
-        {looking && <div className="print-choices" data-testid="layers-side" data-old={!fresh}>{layers && sliced.none === undefined ? <LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={setBy} names={sliced.names} own={sliced.own === true} note={<LookAtThese plate={layers} subject={sliced.subject} old={!fresh} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
-          others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l).length : 0; return count ? [{ name: p.name, count }] : []; })} />} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
+        {looking && <div className="print-choices" data-testid="layers-side" data-old={!fresh}>{layers && sliced.none === undefined ? <LayersFacts plate={layers} printer={sliced.printer} by={by} onBy={setBy} names={sliced.names} own={sliced.own === true} note={<LookAtThese plate={layers} own={sliced.own} subject={sliced.subject} old={!fresh} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
+          others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l, sliced.own).length : 0; return count ? [{ name: p.name, count }] : []; })} />} /> : <p className="print-hint">There are no layers for this plate.</p>}</div>}
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
           {there === false && <p data-testid="layers-elsewhere">To see the layers, open Charm Studio on the computer that has Bambu Studio.</p>}

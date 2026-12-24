@@ -135,7 +135,7 @@ One list under the figures of a plate, one line for each fault, the worst first;
 | Too thin to print somewhere, and what else Bambu Studio warns of | In its own words only when the layers do not show the same | none: it does not say where |
 
 - **Show me** goes to the layer, brings the view to the place and puts a ring round it; pressed again, to the next place. A hand on the view or the slider takes over.
-- **Once each:** "floating" of Bambu Studio is not said when the layers show what starts in the air. The status bar does not say "No problems found" on this page: that check knows the shapes only.
+- **Once each:** "floating" of Bambu Studio is not said when the layers show what starts in the air, nor on a plate where a part lies on support of our own, which Bambu Studio takes for a part that ends too low. Something else that floats there and that we miss is then not said either. The status bar does not say "No problems found" on this page: that check knows the shapes only.
 - **Changed since:** the buttons go away until it is sliced again.
 
 **Measured** on G-code that Bambu Studio 02.09.02.65 really wrote (`tools/bambu/look-check.ts`, `layers-page-check.ts --look`). The shapes were also used to choose the sizes, so they show that the checks do what is meant, not how often they are right on something new. What a print would really do is not known: "true" means that the lines are as the text says.
@@ -150,11 +150,11 @@ One list under the figures of a plate, one line for each fault, the worst first;
 | The same three with support | nothing said | 0 | 0 |
 | A needle | its tip stays soft (2) | 0 | 0 |
 | A ball on the plate, no support | may wobble (1) | 0 | 0 |
-| Two real split figures, all together, 6 plates | much thrown away (2), support on the body where it shows (1) | 0 | not known |
+| Two real split figures, all together, 6 plates | much thrown away (2), support where it shows (2 parts, looked at in the picture) | 0 | not known |
 | 30 plates of real figures, support on | nothing said | 0 | 7 where Bambu Studio says "unsupported overhangs" without a place: its word is shown |
 | 26 of the same without support, 23 with "floating regions" by Bambu Studio | 15 in the air, with the place | not looked at one by one | 8, where its word is shown without a place |
 
-Found on the way and put right: our own support, which is a part to the slicer, ends one layer below what it carries, and that looked like air; and a part on a point that support carries from 1 mm up was called shaky.
+Found on the way and put right: our own support, which is a part to the slicer, ends one layer below what it carries, and that looked like air; Bambu Studio's "floating regions" were the same place; and a part on a point that support carries from 1 mm up was called shaky.
 
 **Time:** on top of reading 0.1 to 0.4 s for a cookie set (up to 144,000 lines) and 1.8 to 2.8 s for the largest plate of a figure (1,000,000 to 1,430,000 lines; up to 4.2 s while other work ran), all in the worker.
 

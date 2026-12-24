@@ -26,6 +26,12 @@ describe('the rows of "Look at these"', () => {
     expect(rows.map((r) => r.kind)).toEqual(['empty-layer', 'floating', 'leans-out', 'other', 'skin', 'unsupported']);
     expect(rows.filter((r) => r.places.length === 0 && r.kind !== 'other').every((r) => r.help.at(-1) === 'Bambu Studio says so. It does not say where.')).toBe(true);
   });
+  it('what floats over our own support is not said', () => {
+    const floats = (sinks: boolean, own: boolean) => looksOf(plate({ words: ['floating', 'unsupported'], sinks }), own).map((r) => r.kind);
+    expect(floats(true, true)).toEqual(['unsupported']);
+    // Without support of ours it is a warning like the others.
+    expect([floats(false, true), floats(true, false)]).toEqual([['floating', 'unsupported'], ['floating', 'unsupported']]);
+  });
   it('a waste is one only when it is much', () => {
     const w = (flushed: number, grams: number, changes = 50) => wastes(plate({ grams, changes, thrown: { ...NONE, flushed } }));
     expect([w(51, 100), w(49, 100), w(60, 170), w(60, 200), w(51, 100, 0)]).toEqual([true, false, true, false, false]);
