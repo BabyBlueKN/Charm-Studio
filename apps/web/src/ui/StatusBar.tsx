@@ -8,7 +8,7 @@ import { docStore, useApp } from '../state/app';
 import { flowIssues } from '../state/flow';
 import { useThinLines } from '../state/thinLines';
 import { modelInView, useModel } from '../split/model';
-import { useAppTab } from '../state/uiMode';
+import { isBeside, useAppTab } from '../state/uiMode';
 import { shownStep, toStored, useLengths } from '../state/units';
 import { problemWords } from './FlowBar';
 import { SnapSettings } from './SnapSettings';
@@ -74,7 +74,7 @@ function SimpleStatus({ print }: { print: boolean }) {
 export function StatusBar() {
   // The Sketch start page places nothing, so the grid and drop settings wait for the 3D Editor.
   const tab = useAppTab(), model = useModel(modelInView);
-  return tab === 'editor' ? <FullStatus /> : tab === 'splitter' && model ? <ModelStatus /> : <SimpleStatus print={tab === 'print'} />;
+  return tab === 'editor' ? <FullStatus /> : tab === 'splitter' && model ? <ModelStatus /> : <SimpleStatus print={isBeside(tab)} />;
 }
 
 const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;

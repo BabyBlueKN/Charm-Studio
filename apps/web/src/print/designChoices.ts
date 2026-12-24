@@ -3,7 +3,8 @@ import { filamentById, findSpool, nearestSpools, slotFor, type BambuCatalog, typ
 import { NO_CHANGES, type OwnChanges, type OwnKey, type OwnValues } from '@charm-studio/printopt';
 import { commands, hasFixedPrintPart, type FilamentSlot, type NodeId, type PartSupport, type Project, type SceneNode, type StrategyKind } from '@charm-studio/document';
 import { nearness } from '../printing/spools';
-import type { OwnedFilament } from '../printing/ownedFilaments';
+import type { OwnedFilament } from '../printing/ownedList';
+import { spoolOfSlot } from '../inventory/known';
 import { slotOf } from '../printing/printing';
 import { changeOwn, designSubject, fixedIds, setOwn } from '../printing/ownPrint';
 import { docStore } from '../state/app';
@@ -104,13 +105,13 @@ export function designColours(p: Project, catalog: BambuCatalog | null, owned: r
     else { const slot = slotOf(p, n.id); add(`${slot?.id} ${KIND[n.kind] ?? ''}`, slot, null, n); }
   }
   return [...rows].map(([key, r]) => {
-    const slot = r.slot ?? none, has = !slot?.productId || !owned.length ? null : owned.some((o) => o.productId === slot.productId && o.colour === slot.colourName);
-    const type = slot?.productId && catalog ? filamentById(catalog, slot.productId)?.type : undefined;
+    const slot = r.slot ?? none, known = spoolOfSlot(catalog, slot), has = !known || !owned.length ? null : owned.some((o) => o.productId === known.productId && o.colour === known.colour);
+    const type = known && catalog ? filamentById(catalog, known.productId)?.type : undefined;
     // Another material needs other settings, so only the same one counts as near.
     const best = has === false && catalog ? nearestSpools(slot!.hex, owned.flatMap((o) => findSpool(catalog.filaments, o.productId, o.colour) ?? []).filter((s) => s.type === type), 1)[0] : undefined;
     return {
       key, on: r.on, hex: r.hex, where: r.kind ? (r.where.length > 1 ? `${r.kind}s` : r.kind) : names(r.where),
-      now: slot && { name: slot.name, colour: slot.colourName, hex: slot.hex, productId: slot.productId }, have: has, near: best ? { spool: best.spool, words: nearness(best.distance) } : null,
+      now: slot && { name: slot.name, colour: slot.colourName, hex: slot.hex, productId: known?.productId ?? null }, have: has, near: best ? { spool: best.spool, words: nearness(best.distance) } : null,
     };
   });
 }

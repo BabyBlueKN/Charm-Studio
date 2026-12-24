@@ -1030,17 +1030,19 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // The nearest to the large blue ball goes on the list of what is at hand.
     const name = (await page.getByTestId('buy-list').locator('li').first().innerText()).replace(/ \(\d+\)$/, '');
     await page.getByTestId('spools-open').click();
-    await expect(page.getByTestId('spools-page')).toBeVisible();
+    await expect(page.getByTestId('stock-none')).toBeVisible();
+    await page.getByTestId('stock-add').click();
+    await page.getByTestId('add-hand').click();
     const product = /^Bambu PLA (Basic|Matte|Silk\+?|Lite|Tough\+?|Pure|Palette|Dynamic)/.exec(name)![0], colour = name.slice(product.length + 1);
     await page.getByTestId('filament-search').fill(product);
     await page.getByTestId('filament-row').filter({ hasText: new RegExp(`^${product.replace('+', '\\+')}PLA`) }).click();
     await page.getByTestId('filament-colours').getByRole('button', { name: `${product} ${colour}`, exact: true }).click();
-    await expect(page.getByTestId('spool')).toHaveCount(1);
     await expect(page.getByTestId('filament-added')).toContainText('to your filaments');
     await shot(page, `spools-${theme}`);
     await fits(page);
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('spools-page')).toHaveCount(0);
+    await page.getByTestId('stock-back').click();
+    await expect(page.getByTestId('stock-row')).toHaveCount(1);
+    await page.getByTestId('tab-splitter').click();
     await expect(verdict).toContainText('2 of 3 colours are missing');
     await expect(ink.first()).toContainText(`You have ${name}`);
     await page.getByTestId('buy-copy').click();
@@ -1096,10 +1098,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(verdict).toContainText('2 of 3 colours are missing');
     await page.getByTestId('spools-open').click();
     // It is the same list as in the other workspaces.
-    await page.getByTestId('spool').getByRole('spinbutton').fill('3');
+    await page.getByTestId('stock-rolls').fill('3');
+    await page.getByTestId('stock-rolls').press('Enter');
     expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
-    await page.getByTestId('spool').getByRole('button').click();
-    await expect(page.getByTestId('spool')).toHaveCount(0);
+    await page.getByTestId('stock-open').click();
+    await page.getByTestId('stock-remove').click();
+    await expect(page.getByTestId('stock-none')).toBeVisible();
   });
 }
 

@@ -1,9 +1,9 @@
 /**
- * How My filaments and My shapes of the phone and the computer become the same (W-27, docs/design/PHONE_AND_COMPUTER.md). Used by the
+ * How My shapes of the phone and the computer become the same (W-27; the filaments: inventory/table.ts, docs/design/PHONE_AND_COMPUTER.md). Used by the
  * app and by the folder on the computer (tools/designFolder.ts), so both read and join in one way. Pure.
  *
- * The rule, for each roll (one product in one colour) and each shape on its own: the later change counts, and a removal is a change
- * like any other, kept with its time. At the same time: there wins over removed, more rolls over fewer. So it does not matter in
+ * The rule, for each shape on its own: the later change counts, and a removal is a change
+ * like any other, kept with its time. At the same time: there wins over removed. So it does not matter in
  * which order the changes arrive, or how often. What was on a list before times were noted counts as the earliest of all.
  */
 import { freeName, later, SHAPE_NAME_MAX, TIME_MAX, type NewShape } from '@charm-studio/persistence';
@@ -21,40 +21,31 @@ function latest<T extends { at: number }>(all: T[], name: (g: T) => string): T[]
   return all.length <= REMOVED_MAX ? all : all.sort((a, b) => b.at - a.at || (name(a) < name(b) ? -1 : 1)).slice(0, REMOVED_MAX);
 }
 
-// ---------------------------------------------------------------- filaments
+// ---------------------------------------------------------------- filaments, as they were kept until 2026-12-24: only read, once
 
 /** One product in one colour. `rolls` 0: removed. */
 export interface Roll { productId: string; colour: string; rolls: number; at: number }
 export type Rolls = ReadonlyMap<string, Roll>;
 
 /** Neither name can hold a line break. */
-export const rollKey = (r: Pick<Roll, 'productId' | 'colour'>): string => `${r.productId}\n${r.colour}`;
+const rollKey = (r: Pick<Roll, 'productId' | 'colour'>): string => `${r.productId}\n${r.colour}`;
 const beats = (a: Roll, b: Roll | undefined): boolean => !b || a.at > b.at || (a.at === b.at && a.rolls > b.rolls);
 
 /** Only the fields a roll has; null for anything else. */
-export function readRoll(v: unknown, removed = false): Roll | null {
+function readRoll(v: unknown, removed = false): Roll | null {
   const r = fields(v), rolls = removed ? 0 : r?.rolls;
   if (!r || !isWord(r.productId, 200) || !isWord(r.colour, 200) || !isTime(r.at)) return null;
   if (!removed && !(Number.isInteger(rolls) && (rolls as number) >= 1 && (rolls as number) <= ROLLS_MAX)) return null;
   return { productId: r.productId, colour: r.colour, rolls: rolls as number, at: r.at };
 }
 
-export function joinRolls(...lists: Iterable<Roll>[]): Rolls {
+function joinRolls(...lists: Iterable<Roll>[]): Rolls {
   const all = new Map<string, Roll>();
   for (const list of lists) for (const r of list) if (beats(r, all.get(rollKey(r)))) all.set(rollKey(r), r);
   const gone = [...all.values()].filter((r) => !r.rolls), kept = new Set(latest(gone, rollKey));
   for (const r of gone) if (!kept.has(r)) all.delete(rollKey(r));
   return all;
 }
-
-/** What of `mine` the other list does not have yet. */
-export const newerRolls = (mine: Rolls, there: Rolls): Roll[] => [...mine.values()].filter((r) => beats(r, there.get(rollKey(r))));
-
-/** A normal file of filaments, which "Open a list" reads too, with the times and what was removed. */
-export const rollsFile = (rolls: Iterable<Roll>): object => {
-  const all = [...rolls];
-  return { format: OWNED_FILE_FORMAT, version: 1, filaments: all.filter((r) => r.rolls), removed: all.filter((r) => !r.rolls).map(({ productId, colour, at }) => ({ productId, colour, at })) };
-};
 
 /** Null when anything in it is not as it should be: a list that is only half understood would lose the rest when it is written again. */
 export function readRolls(v: unknown): Rolls | null {
