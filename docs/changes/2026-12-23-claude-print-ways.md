@@ -11,6 +11,7 @@
 - **One Undo for a change of support:** choosing "From Bambu Studio" or "None" took several steps back, and after one the small supports were missing in the file while the page said "Ours where needed".
 - When a part would fall over however it is laid, the page says so.
 - Cookie parts are not asked: the standard says how they lie.
+- **All pages:** where only one card is open at a time, the other closes in the same moment. Before, both were open for an instant.
 
 ## Test results
 
