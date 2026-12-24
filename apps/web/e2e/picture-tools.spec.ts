@@ -514,6 +514,10 @@ test('goat points: move, add and delete with one undo each and a rebuilt stamp',
     })).sort((a, b) => b.length - a.length)[0]!;
   });
   const middle: XY = [(edge.a[0] + edge.b[0]) / 2, (edge.a[1] + edge.b[1]) / 2];
+  // The points of a faired picture lie about half a millimetre apart (W-64): look closer, so that a click between two of them hits neither.
+  await page.mouse.move(...(await toPx(page, ...middle)));
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(300);
   await click(page, ...middle);
   const nodes = page.locator('[data-node]');
   await expect(nodes.first()).toBeVisible();
@@ -540,11 +544,13 @@ test('goat points: move, add and delete with one undo each and a rebuilt stamp',
     expect(restored.volume).toBeCloseTo(before.volume, 5);
     await expect(page.locator('[data-piece="' + edge.id + '"]')).toHaveAttribute('d', original!);
   };
-  const node = await nodes.first().boundingBox();
-  const x = node!.x + node!.width / 2, y = node!.y + node!.height / 2;
+  const [x, y] = await toPx(page, ...edge.a);
+  // A point without a handle gets one when it is clicked, also a few pixels beside it.
+  await page.mouse.click(x + 2, y + 1);
+  await expect(page.locator('[data-node][aria-pressed=true]')).toHaveCount(1);
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + 5, y + 2, { steps: 4 });
+  await page.mouse.move(x + 24, y + 10, { steps: 4 });
   await page.mouse.up();
   await check(0);
   await click(page, ...middle);

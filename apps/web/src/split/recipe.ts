@@ -95,11 +95,15 @@ export type JointChoice = HandChoice | MagnetChoice;
 export type JoinKind = 'peg' | 'pin' | 'taper' | 'none';
 /** The ends of the four sliders of a taper. A recipe with other numbers is refused. */
 export const TAPER_RANGE = splitterDefaults.pegs.hand.taper;
+/** The numbers of a connector, as its sliders set them. */
+export type Tune = Omit<HandChoice, 'mode' | 'on' | 'shape'>;
+/** The gaps of the test piece for a joint with this gap: from a little less to a little more, each once. */
+export const testGapsFor = (gapMm: number): number[] => { const { hand, gapRangeMm: [least] } = splitterDefaults.pegs, first = Math.max(least, gapMm + hand.testStepsMm[0]); return hand.testStepsMm.map((s) => Math.round(100 * (first + s - hand.testStepsMm[0])) / 100); };
 export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice => o?.mode === 'magnet';
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 5;
+export const PEG_LAYOUT = 6;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. Else 1.
@@ -111,10 +115,15 @@ export const jointKey = (a: string, b: string): string => (a < b ? `${a}|${b}` :
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
   const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 100);
-  if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm)) return null;
-  return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
+  if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
+  return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
 const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;
+/** The gap, turn, count and place of a connector: each missing, or one its sliders can set. */
+function tuned({ gapMm, turnDeg, count, at, tiltDeg, towardDeg }: HandChoice): boolean {
+  const { gapRangeMm, hand } = splitterDefaults.pegs, within = (v: unknown, [least, most]: readonly [number, number]): boolean => v === undefined || (typeof v === 'number' && v >= least && v <= most);
+  return within(gapMm, gapRangeMm) && within(turnDeg, hand.turnDeg) && within(tiltDeg, hand.tiltDeg) && within(towardDeg, hand.towardDeg) && (count === undefined || count === 1 || count === 2) && (at === undefined || (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Math.abs(v) <= 200)));
+}
 const HOLDS = ['two', 'peg', 'one'] as const;
 /** A magnet of a size that can be made (`magnetDefaults.customMm`), and which hold. Nothing is guessed: one that cannot be understood is refused. */
 function readMagnet(o: unknown): MagnetChoice | null {

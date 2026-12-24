@@ -12,7 +12,9 @@ export { cutObject, type Deeper, type ObjectCut, type ObjectPart, type ObjectSta
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
 export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFace, type TaperShape, type TaperSizes } from './builtIn';
-export { builtMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post } from './pegs';
+export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
+export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type Reach } from './joinShow';
+export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { triangleArea } from './topology';
 export { insideLoop } from './loop';

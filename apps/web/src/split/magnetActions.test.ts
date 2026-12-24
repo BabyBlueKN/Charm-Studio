@@ -53,18 +53,23 @@ describe('magnets chosen for the joints of a model', () => {
     redoModel();
     expect(Object.keys(chosen()!)).toEqual([ab, cd]);
   });
-  it('pegs alone are no step, but a magnet taken away is', () => {
+  it('every change of a joint is one step: a number, a magnet, and one taken away', () => {
     figure();
     setPegJoint(ab, { widthMm: 6 });
-    expect(useModel.getState().past).toHaveLength(0);
+    expect(useModel.getState().past).toHaveLength(1);
+    // The same again is none.
+    setPegJoint(ab, { widthMm: 6 });
+    expect(useModel.getState().past).toHaveLength(1);
     chooseMagnet(ab, small);
     setPegJoint(ab, { mode: 'off' });
     expect(chosen()).toEqual({ [ab]: { mode: 'off' } });
-    expect(useModel.getState().past).toHaveLength(2);
+    expect(useModel.getState().past).toHaveLength(3);
     undoModel();
     undoModel();
     // The peg by hand is there again.
     expect(chosen()).toEqual({ [ab]: { widthMm: 6 } });
+    undoModel();
+    expect(chosen()).toBeUndefined();
   });
   it('for all joints: what fits, else the largest that does, and what is left out is said', async () => {
     const { asked } = figure({ [ab]: { hold: 'two', text: '' }, [bc]: { hold: null, text: 'The face is too small.', largest: { diameterMm: 3, thickMm: 1 } } });

@@ -123,6 +123,7 @@ describe('all parts laid for a purpose', () => {
   it('turns the parts when that was off, and one step takes that back too', async () => {
     await open({ on: false, stay: [] });
     const before = await files();
+    compareGoals(true); // as the page does for each model that is opened
     await vi.waitFor(() => { for (const k of [TOP, LOW]) expect(costNow(now(), k, 'simple')).not.toBeNull(); }, { timeout: 200_000 });
     expect(await files()).toEqual(before);
     setGoal('simple');

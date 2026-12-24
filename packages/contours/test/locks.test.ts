@@ -6,8 +6,8 @@ import { decodePng } from './png';
 
 const { ear, groove, placement, receiver, rail } = duoLockSpec;
 const PIVOT = duoLockSpec.pivotX - duoLockSpec.stampEdgeX;
-const art = (file: string, longestMm: number) => {
-  const a = traceRaster(decodePng(readFileSync(new URL(`../../../fixtures/artwork/${file}`, import.meta.url))), { ...defaultContourOptions(), size: { mode: 'fit', longestMm } });
+const art = (file: string, longestMm: number, smoothing = defaultContourOptions().smoothing) => {
+  const a = traceRaster(decodePng(readFileSync(new URL(`../../../fixtures/artwork/${file}`, import.meta.url))), { ...defaultContourOptions(), smoothing, size: { mode: 'fit', longestMm } });
   return stampBacking(a.detail, a.silhouette, { mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 5, filletMm: 0, backingClearanceMm: 1.5, mirror: true, minFaceWallMm: 0.5, minRemainingMm: 1.5, recess: null });
 };
 const handleOn = (b: Region[]) => ({ center: balancePoint(b, b, { mirror: false, mode: 'deboss' })!, diameterMm: 15 });
@@ -85,7 +85,9 @@ describe('placeLocks', () => {
   });
 
   it('turns with the outline', () => {
-    const b = art('goat.png', 66.5), a = (25 * Math.PI) / 180;
+    // Not the goat: places are tried at steps from the outline's first point, and its best pair just
+    // fits from one start and not from another (both are sound; the same holds for goat.svg before W-64).
+    const b = art('jumpsuit-decoded.png', 66.5), a = (25 * Math.PI) / 180;
     const turned = mapRegions(b, ([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]);
     const p = placeLocks(b), q = placeLocks(turned);
     expect(Math.abs(p.sites![0].x * Math.cos(a) - p.sites![0].y * Math.sin(a) - q.sites![0].x)).toBeLessThan(1.5);
@@ -103,7 +105,8 @@ describe('placeLocks', () => {
   });
 
   it('is quick on a detailed outline', () => {
-    const b = art('goat.png', 66.5), handle = handleOn(b);
+    // As traced, steps and all: a fair outline has fewer points.
+    const b = art('goat.png', 66.5, 0), handle = handleOn(b);
     expect(countPoints(b)).toBeGreaterThan(800);
     placeLocks(b, { handle });
     const t = performance.now();

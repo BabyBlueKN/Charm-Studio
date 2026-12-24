@@ -158,6 +158,19 @@ export const splitterDefaults = {
       widthMm: [3, 20] as const, depthMm: [2, 15] as const,
       /** The same for round pins: thinner ones break off, longer ones do not print well on a part that lies tilted. */
       pinWidthMm: [3, 10] as const, pinLongMm: [2, 10] as const,
+      /**
+       * The other sliders of a peg and of round pins (owner, 2026-12-23: "adjustments using sliders"): a peg turned round its own axis (it is
+       * square, so a quarter turn is all there is), how far apart two pins stand, and how far a connector lies from the middle of the cut, mm.
+       * The gap goes by `gapRangeMm`. NOT TESTED in print.
+       */
+      turnDeg: [-45, 45] as const,
+      /**
+       * A connector at a slant (owner, 2026-12-23: "to be able to angle them"): how far it leans out of the way square to the cut, at most, and
+       * which way round the face, from right by way of up. The sliders and the handle in the view stay at every `tiltSnapDeg` when they come
+       * within `near` of it. NOT TESTED in print.
+       */
+      tiltDeg: [0, 45] as const, towardDeg: [0, 360] as const, tiltSnapDeg: { every: 15, near: 1.5 },
+      /** The test piece of one joint: its gap, and so much less and more. */ testStepsMm: [-0.1, -0.05, 0, 0.05, 0.1, 0.15] as const, betweenMm: [5, 80] as const, placeMm: [-40, 40] as const,
       /** The ends of the four sliders of a taper, which typing cannot go past. NOT TESTED in print. */
       taper: { heightMm: [1.5, 15] as const, taperDeg: [0, 30] as const, coverShare: [0.1, 0.85] as const, gapMm: [0.05, 0.5] as const },
     },
@@ -464,7 +477,7 @@ export const splitterDefaults = {
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
-  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, brand: 'Bambu Lab', type: 'PLA',
+  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
     products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[] },
   /**
@@ -1066,6 +1079,17 @@ export const contourDefaults = {
   cornerAngleDeg: 35,
   /** Simplification tolerance for traced raster contours (mm). Raster edges are only accurate to about half a pixel anyway. */
   simplifyMm: 0.02,
+  /**
+   * Fair curves through a traced edge (W-64, contours/fair.ts), at the default smoothing. The curve
+   * stays within `toleranceGrains` pixels of the trace, and `maxToleranceMm` in a small
+   * picture (but always `leastToleranceGrains` pixels, the size of the steps themselves); waves
+   * shorter than `waveGrains` pixels (or `maxWaveMm`: longer ones are the drawing) go. Its straight pieces lie within `sagMm` of it, turn by at
+   * most `turnDeg` and are at most `pieceMm` long, about as in the ready-made shapes.
+   * Corners within `raggedMm` of each other are the ragged end of a line, which becomes round.
+   * The footprint takes the edge of the outer line where the two are within `settleGrains` pixels.
+   * An SVG path of many short straight pieces is treated as traced from a picture `svgGrains` pixels long.
+   */
+  fair: { toleranceGrains: 0.75, maxToleranceMm: 0.12, leastToleranceGrains: 0.25, waveGrains: 50, maxWaveMm: 8, raggedMm: 0.4, sagMm: 0.008, turnDeg: 7, pieceMm: 1.5, settleGrains: 4, svgGrains: 1300 },
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**

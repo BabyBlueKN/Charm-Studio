@@ -863,18 +863,17 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('join-all-peg').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
     const square = pegVolume(await save()), first = page.getByTestId('peg-joint').first(), on = (id: string) => expect(page.getByTestId(id)).toHaveAttribute('aria-checked', 'true');
-    // One joint by hand: a narrower peg, its size under More options.
+    // One joint by hand: a narrower peg, by its own slider.
     await first.click();
     await on('join-one-peg');
     await expect(page.getByTestId('peg-loose')).toContainText(/loose piece to glue in/);
-    await page.getByTestId('joint-more').click();
-    await page.getByTestId('peg-width').fill('5');
-    await page.getByTestId('peg-width').press('Enter');
+    await page.getByTestId('joint-peg-widthMm').fill('5');
+    await page.getByTestId('joint-peg-widthMm').press('Enter');
     await expect(first).toContainText(/square peg.*5(\.0)? mm wide.*set for this joint/);
     // Too wide for the place: the widest that fits, and it says so.
-    await page.getByTestId('peg-width').fill('40');
-    await page.getByTestId('peg-width').press('Enter');
-    await expect(page.getByTestId('peg-smaller')).toContainText(/40(\.0)? mm wide does not fit here/);
+    await page.getByTestId('joint-peg-widthMm').fill('20');
+    await page.getByTestId('joint-peg-widthMm').press('Enter');
+    await expect(page.getByTestId('peg-smaller')).toContainText(/20(\.0)? mm wide does not fit here/);
     // Round pins, part of one of the two; undone and made again.
     await page.getByTestId('join-one-pin').click();
     await expect(first).toContainText(/round pins?, .* wide · set for this joint/);
@@ -887,7 +886,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(first).toContainText(/taper, .* high/);
     await page.getByTestId('joint-taper').scrollIntoViewIfNeeded();
     for (const n of ['heightMm', 'taperDeg', 'coverShare', 'gapMm']) await expect(page.getByTestId(`joint-taper-${n}`)).toBeInViewport();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { seeing(): { connectors: number } } } }).__charmStudio?.splitter?.seeing().connectors ?? 2)).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio?: { splitter?: { seeing(): { focus: { shapes: string[] } | null } } } }).__charmStudio?.splitter?.seeing().focus?.shapes.length ?? 2)).toBeGreaterThanOrEqual(2);
     const height0 = await page.getByTestId('joint-taper-heightMm').inputValue();
     await page.getByTestId('joint-taper-heightMm').fill('3');
     await page.getByTestId('joint-taper-heightMm').press('Enter');

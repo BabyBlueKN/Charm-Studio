@@ -70,10 +70,9 @@ describe('raster tracing with known geometry', () => {
     expect(a.widthMm).toBeCloseTo(65, 2);
     expect(a.heightMm).toBeCloseTo(32.5, 1); // raster edges are good to a few hundredths of a pixel
     // Sharp corners survive smoothing and simplification: a rectangle stays a rectangle.
-    expect(a.detail[0]!.outer.length).toBeLessThanOrEqual(8);
-    // Pixel-aligned edges carry no sub-pixel information: each corner is cut by half a pixel (1/8 px²).
-    const mmPerPx = 65 / 40;
-    expect(totalArea(a.detail)).toBeCloseTo(65 * 32.5 - 4 * (1 / 8) * mmPerPx ** 2, 1);
+    expect(a.detail[0]!.outer.length).toBe(4);
+    // The tracer cuts each corner by half a pixel; its sides are straight, so the corner is put back where they meet (W-64).
+    expect(totalArea(a.detail)).toBeCloseTo(65 * 32.5, 1);
   });
 
   it('a black ring on white: colour background removed, one region with one hole, radii within 0.5 %', () => {

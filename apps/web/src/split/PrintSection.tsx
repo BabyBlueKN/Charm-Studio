@@ -7,9 +7,9 @@ import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, taperedCut, taperStart, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
+import { cancelPlanEdit, changeable, cutPlan, dropPlan, editPlanItem, editPlanLine, flatCut, lineCan, keepPlanEdit, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow, type PlanState } from './model';
 import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
-import { ConnectorPictures, JOIN_NAMES, TaperSliders } from './Connectors';
+import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { DotsPanel } from './DotsPanel';
 import { braceNotes, domeOptions, gramsOf, standsWords, tiltNotes } from './holdWords';
 import type { WayUp } from '@charm-studio/mesh';
@@ -72,7 +72,8 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
 }
 
 function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoice['all']; blocked: boolean; onCut: () => Promise<void> }) {
-  const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null), start = taperStart(useModel());
+  const { items, edit } = plan, on = items.filter((i) => i.on).length, [open, setOpen] = useState<number | null>(null);
+  const planSliders = (kind: ReturnType<typeof planJoin>, item: PlanState['items'][number], i: number) => (kind === 'none' ? null : <JoinSliders key={`${i} ${kind}`} of={i} kind={kind} made={null} hand={item.tune ?? {}} disabled={blocked} testId={`plan-${kind}`} />);
   let shade = 0;
   const tints = items.map((i) => (i.on && i.object ? PLAN_TINTS[shade++ % PLAN_TINTS.length]! : 'transparent'));
   if (edit) {
@@ -108,8 +109,8 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
             <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
             {open === i && item.on && (
               <div className="plan-joint" data-testid="plan-joint">
-                <ConnectorPictures value={planJoin(item, all)} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector })} />
-                {taperedCut(item, all) && <TaperSliders of={i} shape={item.taper ?? start} start={start} disabled={blocked} testId="plan-taper" onKeep={(taper) => setPlanItem(i, { connector: 'taper', taper })} />}
+                <ConnectorPictures value={planJoin(item, all)} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
+                {flatCut(item) && planSliders(planJoin(item, all), item, i)}
                 {seamOf(item) && (
                   <details className="more-options">
                     <summary data-testid="plan-more">More options</summary>

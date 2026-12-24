@@ -1,5 +1,5 @@
 /** The pieces the choices of the Print page are made of. */
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { FilamentChoice } from '../ui/FilamentChoice';
 import { shortSpool } from './words';
@@ -42,6 +42,8 @@ export interface ColourLine {
   where: string;
   /** Its colour in the model, where that is known. */
   hex: string | null;
+  /** The colours of the model it stands for, when they are several. */
+  dots?: readonly string[];
   now: { name: string; colour: string; hex: string; productId: string | null } | null;
   /** Whether it is at home; null: no list of filaments at home. */
   have: boolean | null;
@@ -49,12 +51,12 @@ export interface ColourLine {
   near: { spool: Spool; words: string } | null;
 }
 /** One row for each colour: what it is on, and its filament, which opens the list to choose another. */
-export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPick, children }: { line: ColourLine; open: boolean; disabled?: boolean; onOpen: () => void; onPick: (s: { productId: string; colour: string }) => void; /** The nearest one at home is taken. */ onNear?: (s: { productId: string; colour: string }) => void; children?: ReactNode }) {
+export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPick, below, children }: { line: ColourLine; open: boolean; disabled?: boolean; onOpen: () => void; onPick: (s: { productId: string; colour: string }) => void; /** The nearest one at home is taken. */ onNear?: (s: { productId: string; colour: string }) => void; /** Under the row, always. */ below?: ReactNode; children?: ReactNode }) {
   const { now, have, near } = line, id = useId();
   return (
     <li className="print-colour" data-testid="print-colour">
       <div className="print-row">
-        <span className="print-where">{line.hex && <i style={{ background: line.hex }} aria-hidden />}<span>{line.where}</span></span>
+        <span className="print-where">{!line.dots && line.hex && <i style={{ background: line.hex }} aria-hidden />}<span>{line.where}{line.dots && <span className="print-dots" aria-hidden>{line.dots.map((h) => <i key={h} style={{ background: h }} />)}</span>}</span></span>
         <button type="button" className="btn" disabled={disabled} aria-expanded={open} aria-controls={id} aria-label={`${line.where}: ${now ? `${now.name} ${now.colour}` : 'no filament chosen'}. Change it`} data-testid="print-filament" onClick={onOpen}>
           <i style={{ background: now?.hex ?? 'transparent' }} aria-hidden /><span>{now ? shortSpool(now.name, now.colour) : 'Choose'}</span><ChevronDown aria-hidden />
         </button>
@@ -70,6 +72,19 @@ export function ColourRow({ line, open, disabled, onOpen, onPick, onNear = onPic
           <FilamentChoice ids={[]} disabled={!!disabled} other={{ now: now && { productId: now.productId, colourName: now.colour }, pick: (f, c) => onPick({ productId: f.id, colour: c.name }) }} />
         </div>
       )}
+      {below}
     </li>
+  );
+}
+/** One row for a filament, with all it is used for: what is chosen there goes for all of it, and opened, each can get a filament of its own. */
+export function ColourGroup({ line, says, open, disabled, onOpen, onPick, onNear, children }: { line: ColourLine; /** What is in it: "3 shades". */ says: string; open: boolean; disabled?: boolean; onOpen: () => void; onPick: (s: { productId: string; colour: string }) => void; onNear?: (s: { productId: string; colour: string }) => void; children: ReactNode }) {
+  const [parts, setParts] = useState(false), id = useId();
+  return (
+    <ColourRow line={line} open={open} disabled={!!disabled} onOpen={onOpen} onPick={onPick} {...(onNear && { onNear })} below={
+      <div className="print-shades">
+        <button type="button" className="link-btn" aria-expanded={parts} aria-controls={id} data-testid="print-shades" onClick={() => setParts(!parts)}>{says} with this filament. {parts ? 'Close' : 'Give one its own'}</button>
+        {parts && <ul id={id} className="print-colour-list" aria-label={`${line.where}, one by one`}>{children}</ul>}
+      </div>
+    } />
   );
 }

@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, thinner, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, thinner, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, usualFair, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -308,7 +308,7 @@ export function thickenThinPieces(d: CookieDesign, ids?: readonly string[]): { c
     const c = regionBounds(g);
     return c.min[0] <= b.max[0] && c.max[0] >= b.min[0] && c.min[1] <= b.max[1] && c.max[1] >= b.min[1];
   });
-  const r = thicken([...own, ...near], { minFeatureWidthMm: w, minGapMm: contourDefaults.minGapMm, stepMm: contourDefaults.thickenStepMm });
+  const r = thicken([...own, ...near], { minFeatureWidthMm: w, minGapMm: contourDefaults.minGapMm, stepMm: contourDefaults.thickenStepMm, fair: usualFair() });
   const grown = near.length ? difference(r.regions, near) : r.regions;
   shapes.forEach((e, k) => {
     const mine = touching(grown, [own[k]!], 1e-6);
