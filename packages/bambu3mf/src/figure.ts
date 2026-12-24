@@ -2,12 +2,13 @@
  * The parts of a figure as a Bambu Studio project: laid on plates, with a filament for every colour. Parts printed with the same filaments lie
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
-import { makeSetup, plateGeometry, printerById, type BambuCatalog, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
+import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { modelingDefaults, ownPrintDefaults, printingDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { headRoom, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
-import { buildBambuProject, type BambuExportResult } from './project';
+import { thinPost, type ThinPost } from './post';
+import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
 import { MOST_PAINTED } from './writer';
 
 export type FigurePart = OrderPart & { /** What was changed for this part alone. */ own?: OwnValues };
@@ -33,6 +34,8 @@ export interface FigureInput extends FigureWay {
   /** As in `BambuExportInput`. */
   layoutOnly?: boolean;
   estimate?: boolean;
+  /** It is a problem when a post that is asked for (`thin_post`) would not help or has no room. Without, the part is laid without it. */
+  needPost?: boolean;
 }
 export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered);
 
@@ -52,7 +55,7 @@ export function planFigure(catalog: BambuCatalog, printerId: string, { strategy,
   return { ok: true, plan: withOwnChanges(plan, changes) };
 }
 
-export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3, noPiece, layoutOnly, estimate, ...way }: FigureInput): FigureResult {
+export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3, noPiece, layoutOnly, estimate, needPost, ...way }: FigureInput): FigureResult {
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
   if (!parts.length) return fail('There is no part to save.');
@@ -68,6 +71,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
   const numberOf = (f: number): number => used.indexOf(f) + 1, slots = used.map((f, i) => ({ ...filaments[f - 1]!, id: `colour-${i + 1}` }));
 
   const setup = { ...makeSetup(model, way.nozzleMm ?? splitterDefaults.project.nozzleMm), ...(way.bedType && { bedType: way.bedType }) }, { width, depth } = modelingDefaults.buildPlate, geometry = plateGeometry(model, { width, depth, height: width }, printingDefaults.plateGapRatio);
+  const brimOf = (p: FigurePart): number => { const own = { ...way.own, ...(p.brimMm && { brim_type: 'outer_only', brim_width: String(p.brimMm) }), ...p.own }; return own.brim_type === 'outer_only' ? Number(own.brim_width ?? ownPrintDefaults.usualBrimMm) : 0; };
   const boxes = parts.map((p, i) => {
     const min: [number, number, number] = [Infinity, Infinity, Infinity], max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
     for (let k = 0; k < p.positions.length; k++) {
@@ -76,7 +80,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
       if (v > max[a]!) max[a] = v;
     }
     // Room for its brim beside the next part.
-    const own = { ...way.own, ...(p.brimMm && { brim_type: 'outer_only', brim_width: String(p.brimMm) }), ...p.own }, brim = own.brim_type === 'outer_only' ? Number(own.brim_width ?? ownPrintDefaults.usualBrimMm) : 0;
+    const brim = brimOf(p);
     for (const k of [0, 1] as const) { min[k] -= brim; max[k] += brim; }
     return { id: `part-${i + 1}`, min, max, extruders: model.extruders.map((_, e) => e) };
   });
@@ -93,8 +97,18 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
     const tops = layersOfPart(presets, plan, boxes[i]!), first = tops[0]!;
     return tops.every((z, k) => Math.abs(z - (k + 1) * first) < 1e-6) ? first : tops;
   };
-  const room = headRoom(presets, plan.machinePreset.name), build = (alone: boolean): FigureResult => {
-    const laid = layOut({ parts, boxes, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(noPiece && { noPiece }) });
+  /** The post for a part that asks for one, with room for the brim of both. Null: none would help. */
+  const postOf = (p: FigurePart, i: number): ThinPost | null => {
+    const cool = usedBy[i]!.flatMap((f) => coolingOf({ catalog, presets, vendorPresets: vendorPresets ?? null, plan }, slots[numberOf(f) - 1]!) ?? []).sort((a, b) => b.seconds - a.seconds)[0], R = splitterDefaults.post;
+    const wide = Number.parseFloat(String(resolvePreset(presets, 'process', plan.process.name).outer_wall_line_width));
+    return cool ? thinPost(p, layersOf(i), { ...R, roomMm: R.roomMm + brimOf(p), foot: splitterDefaults.purge.foot, coolSeconds: cool.seconds, slowestMmS: cool.slowestMmS, lineMm: wide > 0 ? wide : setup.nozzles[0]!.diameterMm }) : null;
+  };
+  const posts = parts.map((p, i) => (p.own?.thin_post === '1' ? postOf(p, i) : null));
+  if (needPost && parts.some((p, i) => p.own?.thin_post === '1' && !posts[i])) return fail('A thin post would not help here.');
+  const withPosts = parts.map((p, i) => (posts[i] ? { ...p, post: posts[i] } : p));
+  const boxesWith = boxes.map((b, i) => { const q = posts[i], m = q ? brimOf(parts[i]!) : 0; return q ? { ...b, min: [Math.min(b.min[0], q.x0 - m), Math.min(b.min[1], q.y0 - m), b.min[2]] as typeof b.min, max: [Math.max(b.max[0], q.x1 + m), Math.max(b.max[1], q.y1 + m), b.max[2]] as typeof b.max } : b; });
+  const room = headRoom(presets, plan.machinePreset.name), build = (alone: boolean, posted: boolean): FigureResult => {
+    const around = posted ? boxesWith : boxes, laid = layOut({ parts: posted ? withPosts : parts, boxes: around, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(noPiece && { noPiece }) });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${model.name} needs between parts. Save it layer by layer instead.`);
@@ -109,11 +123,16 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
         printing: { ...defaultPrintingSettings(), printer: setup, filaments: slots, plates: platesNamed(plates.map((l) => l.map(numberOf)), slots) },
       },
-      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }),
+      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns }), ...(extra.size && { extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }),
     });
-    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, boxes, laid, geometry), blocks: laid.blocks, ...(turns.size && { headMm: room.aroundMm }) }) } : result;
+    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, around, laid, geometry), blocks: laid.blocks, posts: laid.posts, ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
-  const together = build(!!apart && !inTurn);
-  // A plate with several colours also needs room for a prime tower.
-  return together.ok || parts.length < 2 || inTurn || apart ? together : build(true);
+  const saved = (posted: boolean): FigureResult => {
+    const together = build(!!apart && !inTurn, posted);
+    // A plate with several colours also needs room for a prime tower.
+    return together.ok || parts.length < 2 || inTurn || apart ? together : build(true, posted);
+  };
+  // A post without room does not keep its part from being printed.
+  const r = saved(true);
+  return r.ok || !posts.some(Boolean) ? r : needPost ? fail('There is no room for a thin post here.') : saved(false);
 }

@@ -90,13 +90,14 @@ const api = {
     const r = buildFigureProject({ ...job, layoutOnly: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     if (!r.ok) return { ok: false, issues: r.issues };
     const parts = job.parts.map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, job.filaments.map((f) => f.hex)), ...(p.hidden && { hidden: p.hidden }) }));
-    return Comlink.transfer({ ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], ...(r.headMm && { headMm: r.headMm }) }, parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)));
+    return Comlink.transfer({ ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], ...(r.headMm && { headMm: r.headMm }) }, parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
-  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. */
-  async figureCost({ key, plain, ...job }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'title'> & { key: string; plain: boolean }): Promise<PrintCost | null> {
+  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. */
+  async figureCost({ key, plain, post, ...job }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'title' | 'needPost'> & { key: string; plain: boolean; post?: number }): Promise<PrintCost | null> {
     if (held?.key !== key) return null;
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
-    return figuresOf(buildFigureProject({ ...job, title: '', parts: plain ? inOne(held.parts) : held.parts, layoutOnly: true, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null }));
+    const list = plain ? inOne(held.parts) : held.parts, parts = post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p));
+    return figuresOf(buildFigureProject({ ...job, title: '', parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null }));
   },
   /** The parts of a figure take much memory. */
   dropFigure(): void {
