@@ -8,9 +8,10 @@ import type { DesignCard } from '@charm-studio/persistence';
 import { toast } from './app';
 import { apartName, mergeDesigns, type ListedDesign } from './designList';
 import { designs, inTurn, outside } from './designs';
+import { ask, Told } from './sharedAsk';
+import { shareLists } from './sharedLists';
 import { movedApart, tabOfDesign } from './tabs';
 
-const AT = '/__charm_designs';
 /** After the last change (ms), and between two tries (ms). */
 const SOON = 3000, AGAIN = 60_000;
 interface Listed { designs: DesignCard[]; deleted: { id: string; version: string; at: number }[]; most: number }
@@ -48,14 +49,6 @@ function setLeaving(id: string, version: string | null): void {
   try { localStorage.setItem(LEAVING, JSON.stringify(all)); } catch { /* Told now, or it comes back in the list. */ }
 }
 
-class Told extends Error { constructor(readonly code: number) { super('The folder on the computer did not take it.'); } }
-async function ask<T>(path: string, body?: object): Promise<T> {
-  const r = await fetch(`${AT}${path}`, {
-    redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Designs': '1', ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { method: 'POST', body: JSON.stringify(body) }),
-  });
-  if (!r.ok) throw new Told(r.status);
-  return (await r.json()) as T;
-}
 
 let most = Infinity;
 let deleted: Listed['deleted'] = [];
@@ -206,9 +199,10 @@ export function startSharing(): () => void {
   const stop = new AbortController(), { signal } = stop;
   let soon: ReturnType<typeof setTimeout> | undefined;
   const now = () => void copyDesigns();
-  void fetch('/__charm_status', { redirect: 'error', cache: 'no-store', signal }).then((r) => (r.ok ? r.json() : null)).then((s: { designs?: unknown } | null) => {
+  void fetch('/__charm_status', { redirect: 'error', cache: 'no-store', signal }).then((r) => (r.ok ? r.json() : null)).then((s: { designs?: unknown; lists?: unknown } | null) => {
     if (signal.aborted || s?.designs !== true) return;
     changed({ offered: true });
+    if (s.lists === true) shareLists(signal);
     outside.bring = bring;
     outside.kept = () => { clearTimeout(soon); soon = setTimeout(() => void copyDesigns(false), SOON); };
     window.addEventListener('online', now, { signal });

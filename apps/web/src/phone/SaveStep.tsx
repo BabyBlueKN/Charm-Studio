@@ -18,6 +18,7 @@ import { shortSpool } from '../print/words';
 import type { ColourBy } from '../print/useLayersView';
 import { EXPORT_QUALITIES } from '../printing/exportQuality';
 import type { Place } from '../printing/lookFor';
+import { useOwned } from '../printing/ownedFilaments';
 import { arrangeAll, loadCatalog, setExportQuality, usePrinting } from '../printing/printing';
 import type { ShownPlate } from '../printing/shownLayers';
 import type { FlowIssue } from '../state/flow';
@@ -134,7 +135,8 @@ function Filaments({ colours, at, setAt, onPick, onClose }: { colours: readonly 
   const all = colours.length > 1 ? { key: 'all', where: 'All parts', on: colours.flatMap((c) => c.on), now: colours.every((c) => c.now?.productId === colours[0]!.now?.productId && c.now?.colour === colours[0]!.now?.colour) ? colours[0]!.now : null } : null;
   const c = at === 'all' ? all : colours.find((q) => q.key === at) ?? null;
   if (c) return <Sheet title={c.where} onClose={onClose} onBack={() => setAt(null)} testId="phone-sheet"><FilamentChoice ids={[]} other={{ now: c.now && { productId: c.now.productId, colourName: c.now.colour }, pick: (f, k) => onPick(c.on, f.id, k.name) }} /></Sheet>;
-  const row = ({ key, where, now }: Pick<DesignColour, 'key' | 'where' | 'now'>, choose: string): ReactNode => <button key={key} type="button" className="phone-spool" data-testid="phone-spool" onClick={() => setAt(key)}><i style={{ background: now?.hex ?? 'transparent' }} aria-hidden /><span><b>{where}</b><small>{now ? shortSpool(now.name, now.colour) : choose}</small></span><ChevronRight aria-hidden /></button>;
+  // The filaments at home come first, whatever was looked at for another part.
+  const row = ({ key, where, now }: Pick<DesignColour, 'key' | 'where' | 'now'>, choose: string): ReactNode => <button key={key} type="button" className="phone-spool" data-testid="phone-spool" onClick={() => { useOwned.setState({ mine: null }); setAt(key); }}><i style={{ background: now?.hex ?? 'transparent' }} aria-hidden /><span><b>{where}</b><small>{now ? shortSpool(now.name, now.colour) : choose}</small></span><ChevronRight aria-hidden /></button>;
   return <Sheet title="Filament" onClose={onClose} testId="phone-sheet">
     {colours.map((q) => <div key={q.key}>{row(q, 'Choose')}
       {q.have === false && <p className="phone-near">Not at home.{q.near && <button type="button" onClick={() => onPick(q.on, q.near!.spool.productId, q.near!.spool.colour)}>Use {shortSpool(q.near.spool.product, q.near.spool.colour)}</button>}</p>}</div>)}
