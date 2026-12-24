@@ -28,7 +28,7 @@ import { useShownTheme } from './theme';
 import { chooseFace, clickMeansFace, useFace } from '../state/face';
 import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
-import { beginPartSnap, snapPartDrag } from '../state/partSnap';
+import { beginPartSnap, hasHandlesToResize, snapPartDrag } from '../state/partSnap';
 import { useAppTab, useSimple, useUiMode } from '../state/uiMode';
 import { BoxSelect, Compass, Maximize, Plus } from 'lucide-react';
 import { openAddPanel } from './Library';
@@ -414,7 +414,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     }
     const first = project.nodes[roots[0]!]!;
     const pivot = mat4.compose(first.transform.position, roots.length === 1 ? quatFromEulerDeg(first.transform.rotation) : [0, 0, 0, 1]);
-    const mode = gizmoMode === 'scale' && (roots.length !== 1 || first.kind !== 'primitive') ? 'translate' : gizmoMode;
+    const mode = gizmoMode === 'scale' && (roots.length !== 1 || !hasHandlesToResize(first)) ? 'translate' : gizmoMode;
     vp.setGizmo(roots, mode, pivot);
   }, [project, selection, gizmoMode, tool, cutting, side, selectedPieces]);
 
