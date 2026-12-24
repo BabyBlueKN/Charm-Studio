@@ -18,7 +18,7 @@ function firstAt(project: Uint8Array): [number, number] {
   const model = strFromU8(unzipSync(project)['3D/3dmodel.model']!), t = /<item [^>]*transform="([^"]+)"/.exec(model)![1]!.split(' ').map(Number);
   return [t[9]!, t[10]!];
 }
-/** Stands for Bambu Studio: whatever is sent, its layers are a thin tip where the first part is. */
+/** Stands for Bambu Studio: whatever is sent, its layers are a thin tip on a foot as wide as the first part, where that is. */
 async function host(page: Page) {
   let code = '';
   await page.context().route('**/__charm_status', (r) => r.fulfill({ json: { slicer: true } }));
@@ -27,7 +27,7 @@ async function host(page: Page) {
     if (path.endsWith('/stop')) return r.fulfill({ json: { state: 'stopped', of: 1, plates: [] } });
     if (q.method() === 'POST') {
       const [x, y] = firstAt(q.postDataBuffer()!);
-      code = madeCode({ layers: 90, at: (z) => { const h = z < 3 ? 8 : 1.5; return [{ x0: x - h, y0: y - h, x1: x + h, y1: y + h }]; } });
+      code = madeCode({ layers: 90, at: (z) => { const h = z < 3 ? 18 : 1.5; return [{ x0: x - h, y0: y - h, x1: x + h, y1: y + h }]; } });
       return r.fulfill({ status: 202, json: { job: JOB } });
     }
     if (path.endsWith('/1')) { const body = Buffer.from(code); return r.fulfill({ body, headers: { 'content-type': 'application/octet-stream', 'content-length': String(body.length) } }); }
