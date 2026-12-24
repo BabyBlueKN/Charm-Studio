@@ -533,7 +533,7 @@ export const splitterDefaults = {
     /** What a purge piece can be instead of a block (slice 9, packages/bambu3mf/src/pieceShape.ts). NOT TESTED in print. */
     shapes: {
       stripMm: 1.3, footFrom: 4,
-      pot: { leastMm: 12, acrossMm: [44, 52, 60], openMm: 26, floorMm: 1.2 },
+      pot: { leastMm: 12, acrossMm: [36, 44, 52, 60], openMm: 26, floorMm: 1.2 },
       stand: { leastMm: 15, wideMm: 30, deepMm: 20, mostTimes: 2, slotMm: [1.4, 2.6] as const, slotDeepMm: 12, leanDeg: 15 },
     },
   },

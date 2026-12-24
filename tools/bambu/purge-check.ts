@@ -14,9 +14,10 @@ import type { Manifold } from 'manifold-3d';
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
-import { bambuPlateOrigin, buildFigureProject, paintMark, type FigurePart, type PieceShape } from '@charm-studio/bambu3mf';
+import { bambuPlateOrigin, buildFigureProject, type FigurePart, type PieceShape } from '@charm-studio/bambu3mf';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine } from '@charm-studio/mesh';
+import { openedFigure } from './figures';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), out = resolve(arg('--out', 'tools/bambu/out/purge-check'));
@@ -31,13 +32,8 @@ if (args.includes('--flat')) (splitterDefaults.purge as { flatDeg: number }).fla
 if (args.includes('--strategy')) (splitterDefaults.project as { strategy: string }).strategy = arg('--strategy', '');
 /** The parts of a saved figure, without its purge pieces, laid out again by the code as it is now. */
 if (args.includes('--again')) {
-  const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, marks = new Map(Array.from({ length: 16 }, (_, i) => [paintMark(i + 1), i + 1]));
   files = files.map((f) => {
-    const z = unzipSync(readFileSync(f)), cfg = strFromU8(z['Metadata/model_settings.config']!), parts = [...cfg.matchAll(/<object id="(\d+)">([\s\S]*?)<\/object>/g)].map(([, id, body]): FigurePart => {
-      const text = strFromU8(z[`3D/Objects/object_${Number(id) - 1}.model`]!), positions = [...text.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].flatMap((m) => [Number(m[1]), Number(m[2]), Number(m[3])]), t = [...text.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?: paint_color="([^"]+)")?/g)];
-      return { name: /key="name" value="([^"]*)"/.exec(body!)![1]!, filament: Number(/key="extruder" value="(\d+)"/.exec(body!)![1]), positions, indices: t.flatMap((m) => [Number(m[1]), Number(m[2]), Number(m[3])]), paint: Uint8Array.from(t, (m) => (m[4] ? marks.get(m[4])! : 0)) };
-    });
-    const r = buildFigureProject({ title: 'again', catalog, presets, printerId, filaments: basic.colours.slice(0, 8).map((c) => slotFor(basic, c)), parts: only.length ? parts.filter((p) => only.includes(p.name)) : parts, inTurn: true, shape, purgeMm3: size });
+    const { parts, filaments } = openedFigure(f, basename(f)), r = buildFigureProject({ title: 'again', catalog, presets, printerId, filaments, parts: only.length ? parts.filter((p) => only.includes(p.name)) : parts, inTurn: true, shape, purgeMm3: size });
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
     const to = join(out, `${basename(f, '.3mf')}-again.3mf`);
     writeFileSync(to, r.bytes);
@@ -113,6 +109,8 @@ const slice = (file: string): Promise<string[]> => {
     }));
   }));
 };
+/** A strip of the rim around the first layers, where the support of the part may reach. */
+const isRim = (b: Rect): boolean => b.z1 < 1 && Math.min(b.x1 - b.x0, b.y1 - b.y0) < splitterDefaults.purge.foot.wideMm + 0.1;
 function read(code: string, pieces: Rect[], objects: Rect[]): string {
   let x = 0, y = 0, z = 0, feature = '', tool = -1, changes = 0, waiting = false, lead = 0, from = '', noPlace = 0, held = 0;
   const first: Record<string, number> = {}, leads: number[] = [], bad: string[] = [];
@@ -134,7 +132,7 @@ function read(code: string, pieces: Rect[], objects: Rect[]): string {
     if (X) x = Number(X[1]);
     if (Y) y = Number(Y[1]);
     if (Z) z = Number(Z[1]);
-    if (/^support/i.test(feature) && prints && E && Number(E[1]) > 0 && pieces.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1)) held += Number(E[1]) * Math.PI * 0.875 ** 2;
+    if (/^support/i.test(feature) && prints && E && Number(E[1]) > 0 && pieces.some((b) => !isRim(b) && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1)) held += Number(E[1]) * Math.PI * 0.875 ** 2;
     if (!waiting || !prints || !E || !(Number(E[1]) > 0) || !(X || Y)) continue;
     const where = /prime tower/i.test(feature) ? 'prime tower' : pieces.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1) ? 'purge piece' : /^support/i.test(feature) ? 'support' : 'part';
     if (!from) { from = where; first[where] = (first[where] ?? 0) + 1; if (where === 'part') { const own = objects.find((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1)?.of, none = !pieces.some((b) => b.of === own && b.filament === tool + 1 && z > b.z0 + 0.01 && z < b.z1 + 0.05); if (none) noPlace++; if (bad.length < 60) bad.push(`z ${z.toFixed(1)} filament ${tool + 1} ${feature} at ${x.toFixed(0)},${y.toFixed(0)}${none ? ' (no place in the piece)' : ''}`); } }
