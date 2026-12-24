@@ -24,8 +24,8 @@ export interface FitPieceSizes {
   pin: { widthMm: number; lengthMm: number };
   /** Across the row, and along it: longer than wide, so that it goes in only one way and looks like no peg. */
   taper: { sizeMm: readonly [number, number]; roundMm: number };
-  /** What each connector stands on, square. */
-  foot: { wideMm: number; highMm: number };
+  /** What each connector stands on, square: a grip with a waist so deep all round, to pull it out again, and a groove on the side that goes toward the numbers. */
+  foot: { wideMm: number; highMm: number; waistMm: number; markMm: number };
   /** The numbers: a digit is so wide and high, its lines so thick, cut so deep, and the point and the room between them. */
   digit: { wideMm: number; tallMm: number; lineMm: number; deepMm: number; apartMm: number };
 }
@@ -47,11 +47,11 @@ const LINES: readonly string[] = ['1111110', '0110000', '1101101', '1111001', '0
 export const gapMark = (gapMm: number): string => `.${String(Math.round(100 * gapMm)).padStart(2, '0')}`;
 
 /** Boxes [left, bottom, wide, tall] that write a mark, its middle at 0. */
-function strokes(mark: string, { wideMm: w, tallMm: t, lineMm: l, apartMm }: FitPieceSizes['digit']): [number, number, number, number][] {
-  const wide = [...mark].map((c) => (c === '.' ? l : w)), all = wide.reduce((a, b) => a + b, 0) + apartMm * (mark.length - 1), half = (t + l) / 2;
+function strokes(mark: string, { wideMm, tallMm: t, lineMm: l, apartMm }: FitPieceSizes['digit']): [number, number, number, number][] {
+  const wide = [...mark].map((c) => (c === '.' || c === '1' ? l : wideMm)), all = wide.reduce((a, b) => a + b, 0) + apartMm * (mark.length - 1), half = (t + l) / 2;
   let x = -all / 2;
   return [...mark].flatMap((c, i) => {
-    const at = x;
+    const at = x, w = wide[i]!;
     x += wide[i]! + apartMm;
     if (c === '.') return [[at, -t / 2, l, l]];
     const boxes: [number, number, number, number][] = [[0, t - l, w, l], [w - l, half - l, l, half], [w - l, 0, l, half], [0, 0, w, l], [0, 0, l, half], [0, half - l, l, half], [0, half - l, w, l]];
@@ -69,7 +69,7 @@ export function fitPiece(engine: Engine, gapsMm: readonly number[], sizes: PegSi
   const pinAt = (at: Vec3): Pin => ({ on: 0, into: 1, at, way: UP, widthMm: F.pin.widthMm, lengthMm: F.pin.lengthMm, apartMm: 0 });
   return withSolids((own) => withSections((keep) => {
     const [a, b] = F.taper.sizeMm, r = F.taper.roundMm, outline = keep(keep(engine.CrossSection.square([a - 2 * r, b - 2 * r], true)).offset(r, 'Round'));
-    const taperOf = (gapMm: number) => taperSolids(own, outline, { heightMm: taper.heightMm, taperDeg: taper.taperDeg, gapMm }, 0, Math.max(sizes.endGapMm, gapMm), keep);
+    const taperOf = (gapMm: number) => taperSolids(own, outline, { heightMm: taper.heightMm, taperDeg: taper.taperDeg, coverShare: taper.coverShare, gapMm }, 0, Math.max(sizes.endGapMm, gapMm), keep);
     const holeOf = ({ kind, gapMm, at }: FitPiece['holes'][number]): Manifold => {
       const room = { gapMm, endGapMm: Math.max(sizes.endGapMm, gapMm), mouthMm: sizes.mouthMm };
       return kind === 'peg' ? own(postHole(engine, postAt(at), { ...sizes, ...room })) : kind === 'pin' ? pinSolids(engine, own, pinAt(at), pin, room).hole : own(taperOf(gapMm).hole.translate(at));
@@ -78,7 +78,10 @@ export function fitPiece(engine: Engine, gapsMm: readonly number[], sizes: PegSi
     const { deepMm } = F.digit, numbers = gapsMm.flatMap((g, i) => strokes(gapMark(g), F.digit).map(([x, y, w, t]) => own(own(engine.Manifold.cube([w, t, deepMm + 1])).translate([(i + 0.5) * wide + x, F.numbersMm / 2 - y - t, -1]))));
     const plate = own(engine.Manifold.cube([F.longMm, deep, F.highMm])), raised = own(own(engine.Manifold.cube([F.longMm, F.rowMm.peg, F.pegHighMm])).translate([0, F.numbersMm, 0]));
     const block = own(own(plate.add(raised)).subtract(own(engine.Manifold.union([...holes.map(holeOf), ...numbers]))));
-    const { wideMm: f, highMm: h } = F.foot, top: Vec3 = [f / 2, f / 2, h], foot = own(engine.Manifold.cube([f, f, h]));
+    const { wideMm: f, highMm: h, waistMm: w, markMm: m } = F.foot, top: Vec3 = [f / 2, f / 2, h];
+    // The waist slopes at 45 degrees both ways, so that it prints without support.
+    const ring = (by: number, z: number): Vec3[] => [[by, by, z], [f - by, by, z], [f - by, f - by, z], [by, f - by, z]], half = (from: number, to: number): Manifold => own(engine.Manifold.hull([...ring(0, from), ...ring(0, h / 2 + (from < to ? -w : w)), ...ring(w, h / 2 + (from < to ? 0.01 : -0.01))]));
+    const foot = own(own(half(0, h).add(half(h, 0))).subtract(own(own(engine.Manifold.cube([m, m, h + 2])).translate([(f - m) / 2, -0.01, -1]))));
     const on = (s: Manifold): TriMesh => meshOf(own(foot.add(s)));
     return {
       block: meshOf(block), holes, sizeMm: [F.longMm, deep, F.pegHighMm] as Vec3,

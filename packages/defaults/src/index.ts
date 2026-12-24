@@ -180,12 +180,12 @@ export const splitterDefaults = {
    * The piece that shows which gap fits (W-70b, docs/design/SPLIT_SIZES.md), one for all connectors, with the gaps of `pegs.testGapsMm`. Those
    * go from 0.05 to 0.30 mm as in test print 1 of docs/research/PRINT_PROPOSALS.md, 0.05 apart: a printer with a 0.4 mm nozzle shows about
    * 0.05 mm at best, so finer steps could not be told apart. Whole outer sizes, so that it also serves for calipers: 60.00 long, 6.00 and 11.00
-   * high, a peg of 6.00 whose top is 12.00 above the plate. NOT TESTED in print.
+   * high, a peg of 6.00 whose top is 16.00 above the plate. NOT TESTED in print.
    */
   fitTest: {
     longMm: 60, highMm: 6, pegHighMm: 11, numbersMm: 7, rowMm: { peg: 11, pin: 10, taper: 12 },
     peg: { widthMm: 6, lengthMm: 6 }, pin: { widthMm: 5, lengthMm: 4 }, taper: { sizeMm: [6, 8.5] as const, roundMm: 1 },
-    foot: { wideMm: 14, highMm: 6 },
+    foot: { wideMm: 14, highMm: 10, waistMm: 1.5, markMm: 1.2 },
     /** Lines of two widths of a 0.4 mm nozzle: the first layer spreads by up to 0.2 mm on each side (docs/research/PRINT_FAILURES.md) and leaves them open. */
     digit: { wideMm: 2.8, tallMm: 5, lineMm: 0.8, deepMm: 0.6, apartMm: 0.6 },
     /** What lies between two holes can be typed in steps of this, mm. */

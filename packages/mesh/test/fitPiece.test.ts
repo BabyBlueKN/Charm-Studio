@@ -26,7 +26,7 @@ describe('the fit test piece', () => {
     [60, 40, 11].forEach((v, k) => expect(size[k]).toBeCloseTo(v, 5));
     // The height of the row without the peg, and the top of the peg.
     expect(Array.from(piece.block.positions).filter((v, i) => i % 3 === 2 && Math.abs(v - 6) < 1e-5).length).toBeGreaterThan(3);
-    expect(boundsOf(piece.plugs.peg).size[2]).toBeCloseTo(12, 5);
+    expect(boundsOf(piece.plugs.peg).size[2]).toBeCloseTo(16, 5);
     expect(piece.holes.map((h) => h.gapMm)).toEqual([...gaps, ...gaps, ...gaps]);
   });
 
