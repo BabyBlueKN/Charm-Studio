@@ -56,6 +56,8 @@ test('nothing found is said, and that it is a calculation', async ({ page }) => 
   await layers(page);
   await expect(id(page, 'look-nothing')).toHaveText('Nothing found. This is a calculation, not a print.');
   await expect(id(page, 'look-row')).toHaveCount(0);
+  // The other check knows the shapes only, so it does not say the same words here.
+  await expect(id(page, 'problems')).toHaveCount(0);
   await shot(page, 'nothing');
 });
 
