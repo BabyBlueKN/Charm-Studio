@@ -3,7 +3,7 @@
  * followed to the document or the workspace.
  */
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { openView } from './ribbon';
 const openAdd = async (p: Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 

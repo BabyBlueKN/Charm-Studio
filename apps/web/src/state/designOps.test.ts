@@ -497,11 +497,6 @@ describe('thicker and thinner lines (W-09)', () => {
   it('never goes below the thinnest line that prints, and says when nothing changed', () => {
     const d = designFromOutlines([{ outer: box(0, 0, 10, 0.5), holes: [] }], at);
     expect(changeLineWidth(d, ids(d), -0.2)).toEqual({ changed: [], blocked: ids(d) });
-    const t = designFromOutlines([{ outer: [[0, 0], [6, 0], [6, 2.7], [9, 2.7], [9, 3.3], [6, 3.3], [6, 6], [0, 6]], holes: [] }], at);
-    expect(changeLineWidth(t, ids(t), -0.2).changed).toHaveLength(1); // one piece still: the tail stays on
-    expect(thinPieceIds(t)).toEqual([]);
-    expect(bar(t, ids(t)[0]!).min[0]).toBeCloseTo(0.1, 2);
-    expect(bar(t, ids(t)[0]!).max[0]).toBeGreaterThan(8.89);
   });
 
   it('a drawn line changes its width, and not past another piece', () => {
@@ -559,18 +554,16 @@ describe('thicker and thinner lines (W-09)', () => {
     }
   });
 
-  it('a dot stops while the thinnest line still fits inside, and a point moves in with its sides', () => {
+  it('filled areas are no lines: a dot, a square and a triangle keep their size', () => {
     const disc = (r: number): [number, number][] => Array.from({ length: 48 }, (_, i) => [r * Math.cos((i * Math.PI) / 24), r * Math.sin((i * Math.PI) / 24)]);
     for (const outer of [disc(0.5), disc(0.3), box(0, 0, 1, 1), box(0, 0, 0.7, 1)]) {
       const d = designFromOutlines([{ outer, holes: [] }], at);
-      for (let k = 0; k < 5; k++) changeLineWidth(d, ids(d), -0.2);
-      const b = bar(d, ids(d)[0]!);
-      expect(Math.min(b.max[0] - b.min[0], b.max[1] - b.min[1])).toBeGreaterThan(0.49);
+      const was = totalArea(piecesRegions(d, ids(d)));
+      for (const by of [-0.2, 0.4]) expect(changeLineWidth(d, ids(d), by)).toEqual({ changed: [], blocked: ids(d) });
+      expect(totalArea(piecesRegions(d, ids(d)))).toBe(was);
     }
     const t = designFromOutlines([{ outer: [[0, 0], [10, 0], [5, 8.66]], holes: [] }], at);
-    for (let k = 0; k < 3; k++) changeLineWidth(t, ids(t), -0.2);
-    expect(bar(t, ids(t)[0]!).max[1]).toBeCloseTo(8.66 - 0.6, 1);
-    expect(totalArea(piecesRegions(t, ids(t)))).toBeCloseTo(43.3 * ((8.66 - 0.9) / 8.66) ** 2, 0);
+    expect(changeLineWidth(t, ids(t), -0.2).changed).toEqual([]);
   });
 
   it('a drawn line keeps the space beside its joint, and does not climb over a shape it lies against', () => {

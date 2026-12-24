@@ -1,6 +1,6 @@
 /** Phase 10: automated accessibility checks (axe-core, WCAG 2.1 A and AA rules). */
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { openView } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 

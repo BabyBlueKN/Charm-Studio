@@ -1,6 +1,6 @@
 /** Several designs opened together: stamps and cutters on plates of their own, the cookie at the pointer, two files. SHOTS=<folder> saves pictures. */
 import { readFileSync } from 'node:fs';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 

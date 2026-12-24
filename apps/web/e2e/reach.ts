@@ -2,7 +2,7 @@
  * Finds what cannot be reached or read on the screen as it is now (W-12): a control that something else lies on, a control that
  * is outside the window, words that are cut off without a way to read them, and what scrolls sideways.
  */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import type { Page } from '@playwright/test';
 
 export interface Fault { kind: 'covered' | 'outside' | 'empty' | 'cut' | 'spills' | 'sideways' | 'axe'; what: string; why: string }
@@ -40,15 +40,7 @@ export async function textSize(page: Page, scale: number): Promise<void> {
   }, scale);
 }
 
-/** The window is as wide as asked, and what moves has come to rest. */
-export async function settle(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const frame = () => new Promise((r) => requestAnimationFrame(r));
-    for (let i = 0; i < 4; i++) await frame();
-    await Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((r) => setTimeout(r, 1500))]);
-    await frame();
-  });
-}
+export { settle } from './axe';
 
 export async function reach(page: Page): Promise<Fault[]> {
   return page.evaluate(({ sideways, passing, over }) => {

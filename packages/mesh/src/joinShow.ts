@@ -37,9 +37,9 @@ const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] 
 
 /** The faces of cuts of a part that lie against another one, or across from it nearer than `nearMm`. */
 function meeting({ positions: p, indices: x, source }: Local, other: Local, nearMm: number): TriMesh {
-  const cut = (m: Local): Uint32Array => Uint32Array.from(m.indices.filter((_, i) => m.source[Math.floor(i / 3)]! < 0)), tree = new TriTree(other.positions, cut(other)), positions: number[] = [];
+  const cut = (m: Local): Uint32Array => Uint32Array.from(m.indices.filter((_, i) => m.source[Math.floor(i / 3)]! === -1)), tree = new TriTree(other.positions, cut(other)), positions: number[] = [];
   source.forEach((from, t) => {
-    if (from >= 0) return;
+    if (from !== -1) return;
     const c = [0, 1, 2].map((k) => { const v = x[3 * t + k]!; return [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] as Vec3; }) as [Vec3, Vec3, Vec3], mid = [0, 1, 2].map((k) => (c[0][k]! + c[1][k]! + c[2][k]!) / 3) as Vec3;
     if ([mid, ...c].every((q) => !(tree.nearest(q[0], q[1], q[2], nearMm, 0.99 * nearMm) < nearMm))) return;
     positions.push(...c[0], ...c[1], ...c[2]);

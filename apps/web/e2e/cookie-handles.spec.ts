@@ -1,6 +1,6 @@
 /** What a set with handles needs, said in one sentence with a button that does it: the 0.4 mm nozzle, and a plate of their own beside other filaments. */
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 

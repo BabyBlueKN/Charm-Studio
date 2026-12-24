@@ -1,6 +1,6 @@
 /** W-20a, W-61: the workspaces, the places inside them, and the tool panel of the 3D Editor. Nothing is cut off at any width or with a wide font. */
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { openView } from './ribbon';
 
 const tab = (page: Page, id: 'cookie' | 'splitter' | 'editor') => page.getByTestId(`tab-${id}`);

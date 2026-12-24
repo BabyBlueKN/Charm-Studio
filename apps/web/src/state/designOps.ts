@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, thinner, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, usualFair, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, fairPolygon, fillSlots, linePlan, linesAt, outerRing, PLAN_STEP_MM, quickLinesAt, quickPlan, smoothLines, smoothPlan, thickestRing, usualLineWidth, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, usualFair, type ClosedSide, type CutLine, type Path, type LinePlan, type SmoothPlan, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -256,7 +256,7 @@ export function piecesRegions(d: CookieDesign, ids: readonly string[]): Region[]
 }
 
 /** One piece as it is raised, also when it is hidden: a line at its width. */
-const asRegions = (e: DesignEntity): Region[] => (e.kind === 'stroke'
+export const asRegions = (e: DesignEntity): Region[] => (e.kind === 'stroke'
   ? strokePolylines([e.path.points.map((q) => [q.at[0], q.at[1]] as XY)], e.widthMm, [e.path.closed], e.cap, 'round')
   : [{ outer: ringOf(e.outer), holes: e.holes.map(ringOf) }]);
 
@@ -323,87 +323,79 @@ export function thickenThinPieces(d: CookieDesign, ids?: readonly string[]): { c
 /** Two pieces this close touch; also covers the rounding of offset arcs (mm). */
 const EDGE = 0.005;
 
-/**
- * Make every line of the chosen pieces `deltaMm` wider (or thinner, below 0): half of it on each
- * side. Wider never goes past the cookie's edge, over another piece, or nearer to one than the
- * minimum gap, and never closes a hole. Thinner keeps every line wide enough to print (or as it was)
- * and every piece whole. Pieces that touch, such as the parts of a cut, are worked out as the one
- * shape they make, so they keep touching. Hidden and locked pieces stay as they are. `blocked` are
- * the chosen pieces that did not change.
- */
-export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm: number): { changed: string[]; blocked: string[] } {
-  const by = Math.abs(deltaMm) / 2, min = minWidth(), gap = contourDefaults.minGapMm;
+/** The last few results by what they were made from: a slider asks for the same thing over and over. */
+function remembering<T>(keep: number) {
+  const kept = new Map<string, T>();
+  return (key: string, make: () => T): T => {
+    const was = kept.get(key);
+    const v = was ?? make();
+    kept.delete(key);
+    kept.set(key, v);
+    if (kept.size > keep) kept.delete(kept.keys().next().value!);
+    return v;
+  };
+}
+const plans = remembering<LinePlan>(6), smoothed = remembering<Region[]>(6), evens = remembering<SmoothPlan>(6);
+
+/** A short name for shapes: the same points give the same name. */
+export function shapeKey(rs: readonly Region[]): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57, n = 0;
+  const add = (v: number) => { const k = Math.round(v * 1e5) | 0; a = Math.imul(a ^ k, 2654435761); b = Math.imul(b ^ k, 1597334677); a ^= b >>> 15; n++; };
+  for (const g of rs) for (const r of [g.outer, ...g.holes]) { add(r.length); for (const q of r) { add(q[0]); add(q[1]); } }
+  return `${n}:${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
+/** The chosen pieces with what they touch, for changes that must keep touching pieces together. */
+interface Neighbours {
+  live: DesignEntity[];
+  chosen: DesignEntity[];
+  isChosen: Set<string>;
+  /** The chosen pieces and what they touch. */
+  near: DesignEntity[];
+  shape: Map<string, Region[]>;
+  edge: Map<string, Region[]>;
+  beside: Map<string, DesignEntity[]>;
+  /** The shapes `near` makes together. */
+  body: Region[];
+  /** Everything else that is raised. */
+  others: Region[];
+}
+const meet = (a: Region[], b: Region[]) => touching(a, b, 1e-9).length > 0;
+
+function neighbours(d: CookieDesign, ids: readonly string[]): Neighbours {
   const live = d.entities.filter((e) => !e.excluded);
   const chosen = live.filter((e) => ids.includes(e.id) && !e.locked);
-  const out = { changed: [] as string[], blocked: ids.filter((id) => !chosen.some((e) => e.id === id)) };
-  if (!(by > 0) || !chosen.length) return out;
   const shape = new Map(live.map((e) => [e.id, asRegions(e)]));
   const edge = new Map(live.map((e) => [e.id, offset(shape.get(e.id)!, EDGE)]));
-  const meet = (a: Region[], b: Region[]) => touching(a, b, 1e-9).length > 0;
   const beside = new Map(chosen.map((e) => [e.id, live.filter((x) => x !== e && meet(edge.get(x.id)!, edge.get(e.id)!))]));
   const isChosen = new Set(chosen.map((e) => e.id));
-  // The chosen pieces with what they touch, as the shapes they make together.
   const near = live.filter((e) => isChosen.has(e.id) || chosen.some((c) => beside.get(c.id)!.includes(e)));
-  const body = joinTouching(near.flatMap((e) => shape.get(e.id)!));
-  const next = new Map<string, Region[]>();
-  const width = new Map<string, number>();
-  const line = (e: DesignEntity, w: number) => (e.kind === 'stroke' ? asRegions({ ...e, widthMm: w }) : []);
-  const overlaps = (a: DesignEntity, b: DesignEntity) => totalArea(intersection(offset(shape.get(a.id)!, -2 * EDGE), shape.get(b.id)!)) > 1e-3;
+  return { live, chosen, isChosen, near, shape, edge, beside, body: joinTouching(near.flatMap((e) => shape.get(e.id)!)), others: live.filter((e) => !near.includes(e)).flatMap((e) => shape.get(e.id)!) };
+}
 
-  if (deltaMm > 0) {
-    let room = thicken(body, { minFeatureWidthMm: 0, minGapMm: gap, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: by }).regions;
-    for (const e of live) if (!near.includes(e)) room = difference(room, offset(shape.get(e.id)!, gap));
-    if (d.outline?.length) room = intersection(room, union(d.outline.map((c) => ({ outer: ringOf(c), holes: [] })), []));
-    room = union(room, body);
-    // Beside a drawn line, a space that is nearly too narrow already stays as it is; `thicken` may
-    // take one for a notch and fill it.
-    const spaces = chosen.some((e) => e.kind === 'stroke') ? crowdedGaps(body, gap + 2 * by) : [];
-    if (spaces.length) room = difference(room, spaces);
-    for (const e of chosen) if (e.kind === 'stroke') {
-      // A drawn line has one width: all of it changes, or nothing. Right beside a line it runs into
-      // there is no gap to keep.
-      const w = e.widthMm + deltaMm;
-      const joints = beside.get(e.id)!.flatMap((x) => intersection(edge.get(e.id)!, edge.get(x.id)!));
-      const free = union(offset(room, 4 * EDGE), joints.length ? offset(joints, w / 2) : []);
-      const over = beside.get(e.id)!.some((x) => !isChosen.has(x.id) && x.treatmentId !== e.treatmentId && !overlaps(e, x));
-      if (!over && totalArea(difference(line(e, w), free)) < 1e-3) width.set(e.id, w);
-    }
-    // All new widths together may not close a hole either.
-    const lines = chosen.filter((e) => width.has(e.id));
-    if (lines.length && countHoles(union(body, lines.flatMap((e) => line(e, width.get(e.id)!)))) < countHoles(union(body, []))) width.clear();
-    const shares = shareByNearest(difference(room, body), near.map((e) => shape.get(e.id)!), by + EDGE);
-    near.forEach((e, k) => {
-      if (!isChosen.has(e.id) || e.kind === 'stroke') return;
-      const mine = shape.get(e.id)!;
-      let now = shares[k]!.length ? touching(union(mine, offset(shares[k]!, 2e-4)), mine, 1e-9) : mine;
-      for (const x of near) if (x !== e) now = union(difference(now, shape.get(x.id)!), overlaps(e, x) ? mine : []);
-      for (const x of lines) if (beside.get(e.id)!.includes(x) && !overlaps(e, x)) now = difference(now, line(x, width.get(x.id)!));
-      next.set(e.id, now);
-    });
-  } else {
-    const thin = thinner(body, by, min);
-    for (const e of chosen) {
-      if (e.kind === 'stroke') {
-        const w = Math.max(min, e.widthMm + deltaMm);
-        if (w < e.widthMm - 1e-9) width.set(e.id, w);
-      } else next.set(e.id, intersection(shape.get(e.id)!, thin));
-    }
-    // A shape that stands on a line follows its edge.
-    for (const e of chosen) if (width.has(e.id)) {
-      const off = difference(shape.get(e.id)!, line(e, width.get(e.id)!));
-      for (const x of beside.get(e.id)!) {
-        const now = next.get(x.id);
-        if (now && !overlaps(e, x)) next.set(x.id, union(now, intersection(off, offset(now, by + EDGE))));
-      }
-    }
-  }
+/** The edge of the cookie as drawn, when the design has one. */
+const cookieOf = (d: CookieDesign): Region[] | undefined => (d.outline?.length ? union(d.outline.map((c) => ({ outer: ringOf(c), holes: [] })), []) : undefined);
+
+function planOf(d: CookieDesign, n: Neighbours): LinePlan {
+  const within = cookieOf(d);
+  return plans(`${shapeKey(n.body)}|${shapeKey(n.others)}|${within ? shapeKey(within) : ''}`, () =>
+    linePlan(n.body, { minWidthMm: minWidth(), minGapMm: contourDefaults.minGapMm, others: n.others, ...(within ? { within } : {}) }));
+}
+
+/**
+ * Write the new shapes and line widths. A piece that would fall apart, lose a hole or come loose from
+ * what it touched stays as it was. `least`: smaller changes than this are none (mm²).
+ */
+function writeShapes(d: CookieDesign, n: Neighbours, next: Map<string, Region[]>, width: Map<string, number>, least: number): { changed: string[]; blocked: string[] } {
+  const { chosen, shape, beside } = n, out = { changed: [] as string[], blocked: [] as string[] };
+  const line = (e: DesignEntity, w: number) => (e.kind === 'stroke' ? asRegions({ ...e, widthMm: w }) : []);
   const tidy = (g: Region[], was: Region[]) => {
     const whole = simplify(g, 0.002).filter((x) => totalArea([x]) > 0.01);
     return whole.length === 1 && countHoles(whole) === countHoles(was) ? whole : null;
   };
   for (const e of chosen) if (e.kind !== 'stroke') {
-    const was = shape.get(e.id)!, now = tidy(next.get(e.id)!, was);
-    if (now && totalArea(difference(now, was)) + totalArea(difference(was, now)) > Math.min(0.06, 0.06 * totalArea(was))) next.set(e.id, now);
+    const was = shape.get(e.id)!, now = next.has(e.id) ? tidy(next.get(e.id)!, was) : null;
+    if (now && totalArea(difference(now, was)) + totalArea(difference(was, now)) > Math.min(least, least * totalArea(was))) next.set(e.id, now);
     else next.delete(e.id);
   }
   // Nothing that touched may come loose: the pieces at such a place stay as they were.
@@ -412,8 +404,10 @@ export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm
     again = false;
     for (const e of chosen) {
       if (!next.has(e.id) && !width.has(e.id)) continue;
+      const by = beside.get(e.id)!;
+      if (!by.length) continue;
       const mine = offset(after(e), EDGE);
-      if (beside.get(e.id)!.every((x) => meet(mine, offset(after(x), EDGE)))) continue;
+      if (by.every((x) => meet(mine, offset(after(x), EDGE)))) continue;
       next.delete(e.id);
       width.delete(e.id);
       again = true;
@@ -428,6 +422,344 @@ export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm
     else out.blocked.push(e.id);
   }
   return out;
+}
+
+/**
+ * Make every line of the chosen pieces `deltaMm` wider (or thinner, below 0): half of it on each
+ * side. Filled areas, such as an eye, are no lines and keep their size (contours/lines.ts). Wider
+ * never goes past the cookie's edge, over another piece, or nearer to one than the minimum gap, and
+ * never closes a hole. Thinner keeps every line wide enough to print (or as it was) and every piece
+ * whole. Pieces that touch, such as the parts of a cut, are worked out as the one shape they make,
+ * so they keep touching. Hidden and locked pieces stay as they are. `blocked` are the chosen pieces
+ * that did not change.
+ */
+export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm: number): { changed: string[]; blocked: string[] } {
+  const by = Math.abs(deltaMm) / 2, min = minWidth(), gap = contourDefaults.minGapMm;
+  const n = neighbours(d, ids), { live, chosen, isChosen, near, shape, edge, beside, body } = n;
+  const left = ids.filter((id) => !isChosen.has(id));
+  if (!(by > 0) || !chosen.length) return { changed: [], blocked: left };
+  const next = new Map<string, Region[]>(), width = new Map<string, number>();
+  const line = (e: DesignEntity, w: number) => (e.kind === 'stroke' ? asRegions({ ...e, widthMm: w }) : []);
+  const overlaps = (a: DesignEntity, b: DesignEntity) => totalArea(intersection(offset(shape.get(a.id)!, -2 * EDGE), shape.get(b.id)!)) > 1e-3;
+  /** A piece that touches nothing is a whole shape of the result. */
+  const alone = (e: DesignEntity, all: Region[]) => (beside.get(e.id)!.length ? null : touching(all, shape.get(e.id)!, 1e-6));
+
+  if (deltaMm > 0) {
+    let room = fillSlots(linesAt(planOf(d, n), by), body, gap);
+    // Beside a drawn line, a space that is nearly too narrow already stays as it is.
+    const strokes = chosen.some((e) => e.kind === 'stroke'), spaces = strokes ? crowdedGaps(body, gap + 2 * by) : [];
+    if (spaces.length) room = union(difference(room, spaces), body);
+    // What a drawn line may cover: it has one width, so it asks for all of its length at once.
+    let free = strokes ? offset(body, by) : [];
+    if (strokes) {
+      const shut = [...live.filter((e) => !near.includes(e)).flatMap((e) => offset(shape.get(e.id)!, gap)), ...spaces];
+      if (shut.length) free = difference(free, shut);
+      const cookie = cookieOf(d);
+      if (cookie) free = intersection(free, cookie);
+      free = offset(union(free, body), 4 * EDGE);
+    }
+    for (const e of chosen) if (e.kind === 'stroke') {
+      const joints = beside.get(e.id)!.flatMap((x) => intersection(edge.get(e.id)!, edge.get(x.id)!));
+      if (beside.get(e.id)!.some((x) => !isChosen.has(x.id) && x.treatmentId !== e.treatmentId && !overlaps(e, x))) continue;
+      // As far as it goes when there is no room for all of it. Right beside a line it runs into there is no gap to keep.
+      for (const share of [1, 0.75, 0.5, 0.25]) {
+        const w = e.widthMm + deltaMm * share;
+        if (totalArea(difference(line(e, w), joints.length ? union(free, offset(joints, w / 2)) : free)) > 1e-3) continue;
+        width.set(e.id, w);
+        break;
+      }
+    }
+    // All new widths together may not close a hole either.
+    const lines = chosen.filter((e) => width.has(e.id));
+    if (lines.length && countHoles(union(body, lines.flatMap((e) => line(e, width.get(e.id)!)))) < countHoles(union(body, []))) width.clear();
+    const shares = near.some((e) => beside.get(e.id)?.length) ? shareByNearest(difference(room, body), near.map((e) => shape.get(e.id)!), by + EDGE) : [];
+    near.forEach((e, k) => {
+      if (!isChosen.has(e.id) || e.kind === 'stroke') return;
+      const own = alone(e, room);
+      if (own) return void next.set(e.id, own);
+      const mine = shape.get(e.id)!;
+      let now = shares[k]!.length ? touching(union(mine, offset(shares[k]!, 2e-4)), mine, 1e-9) : mine;
+      for (const x of near) if (x !== e) now = union(difference(now, shape.get(x.id)!), overlaps(e, x) ? mine : []);
+      for (const x of lines) if (beside.get(e.id)!.includes(x) && !overlaps(e, x)) now = difference(now, line(x, width.get(x.id)!));
+      next.set(e.id, now);
+    });
+  } else {
+    const thin = chosen.some((e) => e.kind !== 'stroke') ? linesAt(planOf(d, n), -by) : body;
+    for (const e of chosen) {
+      if (e.kind === 'stroke') {
+        const w = Math.max(min, e.widthMm + deltaMm);
+        if (w < e.widthMm - 1e-9) width.set(e.id, w);
+      } else next.set(e.id, alone(e, thin) ?? intersection(shape.get(e.id)!, thin));
+    }
+    // A shape that stands on a line follows its edge.
+    for (const e of chosen) if (width.has(e.id)) {
+      const off = difference(shape.get(e.id)!, line(e, width.get(e.id)!));
+      for (const x of beside.get(e.id)!) {
+        const now = next.get(x.id);
+        if (now && !overlaps(e, x)) next.set(x.id, union(now, intersection(off, offset(now, by + EDGE))));
+      }
+    }
+  }
+  const r = writeShapes(d, n, next, width, 0.06);
+  return { changed: r.changed, blocked: [...left, ...r.blocked] };
+}
+
+/** The joined shapes with smoother edges, nowhere nearer to what is around them than the smallest gap. */
+/** Where the lines of the chosen pieces are rough, looked up once for all amounts. */
+const evenPlan = (n: Neighbours): SmoothPlan => evens(`${shapeKey(n.body)}|${shapeKey(n.others)}`, () => smoothPlan(n.body, contourDefaults.minGapMm, n.others));
+
+function smoothBody(n: Neighbours, amount: number): Region[] {
+  return smoothed(`${shapeKey(n.body)}|${shapeKey(n.others)}|${amount}`, () => {
+    let now = smoothLines(n.body, { amount, minWidthMm: minWidth(), minGapMm: contourDefaults.minGapMm }, false, evenPlan(n));
+    const close = n.others.length ? intersection(difference(now, n.body), offset(n.others, contourDefaults.minGapMm)) : [];
+    if (totalArea(close) > 1e-4) now = difference(now, close);
+    return now;
+  });
+}
+
+/**
+ * Take wobble, kinks and thickened ends out of the edges of the chosen pieces: `amount` from 0 (as
+ * they are) to 1. Corners stay sharp, lines stay thick enough to print, and pieces keep touching or
+ * keep apart as they were (contours/lines.ts).
+ */
+export function smoothPieces(d: CookieDesign, ids: readonly string[], amount: number): { changed: string[]; blocked: string[] } {
+  const n = neighbours(d, ids), { chosen, isChosen, near, shape, beside, body } = n;
+  const left = ids.filter((id) => !isChosen.has(id));
+  if (!(amount > 0) || !chosen.length) return { changed: [], blocked: left };
+  const next = new Map<string, Region[]>(), done: string[] = [];
+  if (chosen.some((e) => e.kind !== 'stroke')) {
+    const now = smoothBody(n, amount);
+    const shares = near.some((e) => beside.get(e.id)?.length) ? shareByNearest(difference(now, body), near.map((e) => shape.get(e.id)!), 0.5) : [];
+    near.forEach((e, k) => {
+      if (!isChosen.has(e.id) || e.kind === 'stroke') return;
+      const mine = shape.get(e.id)!;
+      if (!beside.get(e.id)!.length) return void next.set(e.id, touching(now, mine, 1e-6));
+      const kept = intersection(mine, now);
+      let mineNow = shares[k]!.length ? touching(union(kept, offset(shares[k]!, 2e-4)), kept, 1e-9) : kept;
+      for (const x of near) if (x !== e && !isChosen.has(x.id)) mineNow = difference(mineNow, shape.get(x.id)!);
+      next.set(e.id, mineNow);
+    });
+  }
+  for (const e of chosen) if (e.kind === 'stroke' && !beside.get(e.id)!.length) {
+    const pts = e.path.points.map((q) => [q.at[0], q.at[1]] as XY);
+    const f = contourDefaults.fair, now = fairPolygon(pts, pts.map(() => true), e.path.closed, { grainMm: 0.12, toleranceMm: 0.24 * amount, waveMm: 1 + 2.4 * amount, cornerAngleDeg: 40, tipsAsTheyAre: true, sagMm: f.sagMm, turnDeg: f.turnDeg, pieceMm: f.pieceMm });
+    if (!now) continue;
+    e.path = { ...e.path, points: now.map((at) => ({ id: newId('n'), at: [at[0], at[1]] as XY })) };
+    done.push(e.id);
+  }
+  const r = writeShapes(d, n, next, new Map(), 2e-3);
+  return { changed: [...done, ...r.changed.filter((id) => !done.includes(id))], blocked: [...left, ...r.blocked.filter((id) => !done.includes(id))] };
+}
+
+/** What is inside a piece: as it was drawn, nothing cut out of it, or only a ring along its edge. */
+export type Inside = 'drawn' | 'filled' | 'hollow';
+/** The points of a piece. */
+export type PieceShape = Pick<Exclude<DesignEntity, { kind: 'stroke' }>, 'outer' | 'holes'> | Pick<Extract<DesignEntity, { kind: 'stroke' }>, 'path' | 'widthMm'>;
+/** What was asked of a piece's lines, and the piece as it was before the first change (W-66). */
+export interface LineMark {
+  was: PieceShape;
+  /** Thicker on each side (mm); below 0 thinner. */
+  byMm: number;
+  /** 0 to 1. */
+  smooth: number;
+  inside: Inside;
+  /** Thickness of the ring of a hollow piece (mm). */
+  ringMm: number;
+}
+
+export const pieceShape = (e: DesignEntity): PieceShape => (e.kind === 'stroke' ? { path: e.path, widthMm: e.widthMm } : { outer: e.outer, holes: e.holes });
+
+const plainMark = (m: LineMark) => m.byMm === 0 && m.smooth === 0 && m.inside === 'drawn';
+
+/** The design with the marked pieces as they were, filled where asked. */
+function restored(d: CookieDesign, marks: Readonly<Record<string, LineMark>>): void {
+  for (const e of d.entities) {
+    const m = marks[e.id];
+    if (!m) continue;
+    Object.assign(e, structuredClone(m.was));
+    if (e.kind !== 'stroke' && m.inside !== 'drawn') e.holes = [];
+  }
+}
+
+/** Pieces of the marks that share a value. */
+function groups(marks: Readonly<Record<string, LineMark>>, of: (m: LineMark) => number): [number, string[]][] {
+  const out = new Map<number, string[]>();
+  for (const [id, m] of Object.entries(marks)) out.set(of(m), [...(out.get(of(m)) ?? []), id]);
+  return [...out].filter(([v]) => v !== 0);
+}
+
+/**
+ * Give every marked piece the thickness, smoothness and inside its mark asks for, worked out from
+ * the piece as it was. Marks that ask for nothing give the old points back.
+ */
+export function applyLineMarks(d: CookieDesign, marks: Readonly<Record<string, LineMark>>): void {
+  restored(d, marks);
+  for (const [amount, ids] of groups(marks, (m) => m.smooth)) smoothPieces(d, ids, amount);
+  for (const [by, ids] of groups(marks, (m) => (m.inside === 'hollow' ? 0 : m.byMm))) changeLineWidth(d, ids, 2 * by);
+  for (const e of d.entities) if (e.kind !== 'stroke' && marks[e.id]?.inside === 'hollow') {
+    const ring = outerRing(pieceRegion(e)!, Math.max(minWidth(), marks[e.id]!.ringMm), contourDefaults.minGapMm);
+    e.holes = ring.holes.map((h) => ({ id: newId('c'), segments: h.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) }));
+  }
+  // A piece that goes back may find that another has grown into its place since.
+  for (const [id, m] of Object.entries(marks)) {
+    const e = d.entities.find((x) => x.id === id);
+    if (!e || e.kind === 'stroke' || e.excluded || e.locked || !plainMark(m)) continue;
+    const mine = asRegions(e), over = d.entities.filter((x) => !marks[x.id] && !x.excluded && x.treatmentId === e.treatmentId).flatMap(asRegions);
+    const hit = touching(over, mine, 1e-3);
+    if (!hit.length || !d.entities.some((x) => x !== e && !marks[x.id])) continue;
+    const rest = difference(mine, offset(hit, contourDefaults.minGapMm)).filter((g) => totalArea([g]) > 0.01);
+    if (rest.length === 1 && rest[0]!.holes.length === e.holes.length) replaceGeometry(d, e, rest);
+  }
+}
+
+/** What the sliders need to know about the chosen pieces as they were. */
+export interface LineFacts {
+  /** Thickness of the usual line (mm); null when the pieces are filled areas only. */
+  widthMm: number | null;
+  varied: boolean;
+  /** These are drawn lines of one width, so it is not a measurement. */
+  exact: boolean;
+  /** Share of the lines that can follow, for each step thinner or thicker on each side (contours `PLAN_STEP_MM`). */
+  thinner: number[];
+  thicker: number[];
+  /** Some of the pieces are filled areas, which keep their size. */
+  areas: boolean;
+  /** Thickest ring each chosen shape can have (mm); below the thinnest line it is too small to be hollow. */
+  rings: Record<string, number>;
+  /** The usual line of the whole picture (mm), for a new ring. */
+  pictureMm: number | null;
+  /** Smooth lines has something to do. */
+  rough: boolean;
+}
+
+export function lineFacts(design: CookieDesign, marks: Readonly<Record<string, LineMark>>): LineFacts {
+  const d = structuredClone(design);
+  restored(d, Object.fromEntries(Object.entries(marks).map(([id, m]) => [id, m.inside === 'hollow' ? m : { ...m, inside: 'drawn' as const }])));
+  const ids = Object.keys(marks), lineIds = ids.filter((id) => marks[id]!.inside !== 'hollow');
+  const shapes = d.entities.filter((e) => ids.includes(e.id) && e.kind !== 'stroke');
+  const n = neighbours(d, lineIds), p = n.chosen.length ? planOf(d, n) : null;
+  // Drawn lines of one width have exactly that.
+  const drawn = new Set(n.chosen.map((e) => (e.kind === 'stroke' ? e.widthMm : null))), one = drawn.size === 1 ? [...drawn][0]! : null;
+  // Looked up now, so that the first step of Smooth lines is as quick as the rest.
+  const rough = n.chosen.some((e) => e.kind === 'stroke') || (!!p?.lines.length && evenPlan(n).rough.stretches.length > 0);
+  return {
+    rough, areas: !!p?.areas.length, exact: one !== null, widthMm: one ?? p?.widthMm ?? null, varied: one === null && (p?.varied ?? false), thinner: p?.thinner ?? [], thicker: p?.thicker ?? [],
+    rings: Object.fromEntries(shapes.map((e) => [e.id, thickestRing(pieceRegion(e)!, contourDefaults.minGapMm)])),
+    pictureMm: p?.widthMm ?? (shapes.length ? usualLineWidth(joinTouching(d.entities.filter((e) => !e.excluded).flatMap(asRegions))) : null),
+  };
+}
+
+/** One move of a slider or press of a button. */
+export interface LineChange { widthMm?: number; smooth?: number; inside?: Inside }
+
+const tenth = (mm: number) => Math.round(mm * 10) / 10;
+/** Thickness of the pieces' lines as they were, as the slider shows it: a drawn line exactly, others to a tenth. */
+export const startWidth = (f: LineFacts): number | null => (f.widthMm === null || f.exact ? f.widthMm : tenth(f.widthMm));
+/** Whether a piece has the room for a ring and an open middle. */
+export const canBeHollow = (f: LineFacts, id: string): boolean => (f.rings[id] ?? 0) >= minWidth();
+
+/** The marks after a change. A piece that is too small to be hollow stays as it is. */
+export function changeMarks(marks: Readonly<Record<string, LineMark>>, f: LineFacts, c: LineChange): Record<string, LineMark> {
+  const start = startWidth(f), min = minWidth();
+  return Object.fromEntries(Object.entries(marks).map(([id, was]) => {
+    const m = { ...was };
+    if (c.smooth !== undefined) m.smooth = c.smooth;
+    if (c.inside && 'outer' in m.was && (c.inside !== 'hollow' || canBeHollow(f, id))) {
+      m.inside = c.inside === 'filled' && !m.was.holes.length ? 'drawn' : c.inside;
+      if (c.inside === 'hollow') m.ringMm ||= Math.min(f.rings[id]!, Math.max(min, tenth(f.pictureMm ?? min)));
+    }
+    if (c.widthMm !== undefined) {
+      if (m.inside === 'hollow') m.ringMm = Math.max(min, Math.min(f.rings[id] ?? c.widthMm, c.widthMm));
+      else if (start !== null) m.byMm = Math.round((c.widthMm - start) * 5e5) / 1e6;
+    }
+    return [id, m];
+  }));
+}
+
+/** What the sliders show for these marks: values, ends, and what a line cannot do. */
+export interface LineView {
+  /** Thickness (mm); null when there is no line to change. */
+  widthMm: number | null;
+  about: boolean;
+  ends: [number, number];
+  /** 0 to 1. */
+  smooth: number;
+  /** What all shapes have inside; null when they differ, or when there are no shapes. */
+  inside: Inside | null;
+  /** The choices there are. Empty for drawn lines, which have no inside. */
+  choices: Inside[];
+  tooSmall: boolean;
+  note: 'thinnest' | 'room' | 'areas' | 'filled' | 'island' | 'even' | null;
+}
+
+export function lineView(marks: Readonly<Record<string, LineMark>>, f: LineFacts): LineView {
+  const all = Object.entries(marks), start = startWidth(f), min = minWidth();
+  const shapes = all.filter(([, m]) => 'outer' in m.was), hollow = shapes.filter(([, m]) => m.inside === 'hollow'), lines = all.filter(([, m]) => m.inside !== 'hollow');
+  const isLine = start !== null && lines.length > 0;
+  // The filled areas among them have marks too, but it is the lines that are shown.
+  const by = lines[0]?.[1].byMm ?? 0, same = <T>(v: T[]) => new Set(v).size <= 1;
+  const widthMm = isLine ? Math.round((start + 2 * by) * 1000) / 1000 : (hollow[0]?.[1].ringMm ?? null);
+  const step = (v: number) => Math.round(Math.abs(v) / PLAN_STEP_MM) - 1;
+  let far = 0;
+  while (far < f.thicker.length && f.thicker[far]! >= 0.75) far++;
+  const most = isLine ? tenth(start + 2 * PLAN_STEP_MM * Math.max(1, far)) : Math.max(min, Math.floor(Math.min(...hollow.map(([id]) => f.rings[id] ?? min)) * 10) / 10);
+  const insides = shapes.map(([, m]) => (m.inside === 'filled' || (m.inside === 'drawn' && !('outer' in m.was && m.was.holes.length)) ? 'filled' : m.inside));
+  const holes = shapes.some(([, m]) => 'outer' in m.was && m.was.holes.length > 0);
+  const share = !isLine || Math.abs(by) < 0.01 ? 1 : ((by < 0 ? f.thinner : f.thicker)[step(by)] ?? 1);
+  return {
+    widthMm, about: isLine && (f.varied || !same(lines.map(([, m]) => m.byMm))),
+    ends: [isLine ? Math.min(min, start) : min, Math.max(most, widthMm ?? min)],
+    smooth: all[0]?.[1].smooth ?? 0,
+    inside: shapes.length && same(insides) ? insides[0]! : null,
+    choices: shapes.length ? (holes ? ['drawn', 'filled', 'hollow'] : ['filled', 'hollow']) : [],
+    tooSmall: shapes.length > 0 && !shapes.some(([id]) => canBeHollow(f, id)),
+    note: widthMm === null ? 'filled' : share < (by < 0 ? 0.95 : 0.85) ? (by < 0 ? 'thinnest' : 'room') : hollow.length ? 'island' : isLine && by !== 0 && f.areas ? 'areas' : !f.rough && all.some(([, m]) => m.smooth > 0) ? 'even' : null,
+  };
+}
+
+/**
+ * Only the outlines the marks would give, quickly enough to follow a slider: the same curves as
+ * `applyLineMarks`, without the last checks on gaps and joints.
+ */
+export function previewLineMarks(design: CookieDesign, marks: Readonly<Record<string, LineMark>>): Region[] {
+  const out: Region[] = [], kinds = new Map<string, string[]>(), min = minWidth(), gap = contourDefaults.minGapMm;
+  for (const [id, m] of Object.entries(marks)) { const k = `${m.smooth}|${m.inside === 'hollow' ? `ring${m.ringMm}` : m.byMm}`; kinds.set(k, [...(kinds.get(k) ?? []), id]); }
+  for (const ids of kinds.values()) {
+    const m = marks[ids[0]!]!, { strokes, body, key, n } = preparedFor(design, marks, ids);
+    out.push(...strokes.flatMap((e) => (e.kind === 'stroke' ? asRegions({ ...e, widthMm: Math.max(min, e.widthMm + 2 * m.byMm) }) : [])));
+    if (!body.length) continue;
+    const quick = m.smooth > 0 ? quickSmooth(`${key}|${m.smooth}`, () => smoothLines(body, { amount: m.smooth, minWidthMm: min, minGapMm: gap }, true, evenPlan(n))) : body;
+    if (m.inside === 'hollow') out.push(...quick.map((g) => outerRing(g, Math.max(min, m.ringMm), gap, 0.01)));
+    else if (m.byMm === 0) out.push(...quick);
+    else {
+      const { plan, room } = quickPlans(key, () => { const plan = quickPlan(planOf(preparedDesign(design, marks), n)); return { plan, room: simplify(offset(plan.lines, 0.3, 0.02), 0.03) }; });
+      out.push(...quickLinesAt(m.smooth > 0 ? { ...plan, body: quick, lines: m.byMm > 0 && plan.lines.length ? intersection(quick, room) : plan.lines } : plan, m.byMm));
+    }
+  }
+  return out;
+}
+const quickSmooth = remembering<Region[]>(4), quickPlans = remembering<{ plan: LinePlan; room: Region[] }>(4);
+
+interface Prepared { strokes: DesignEntity[]; body: Region[]; key: string; n: Neighbours }
+/** What every step of a slider starts from; it only changes with the design and with what is inside the pieces. */
+const prepared = new WeakMap<CookieDesign, Map<string, Prepared>>();
+const insides = (marks: Readonly<Record<string, LineMark>>) => Object.entries(marks).map(([id, m]) => `${id}${m.inside}`).join();
+function preparedDesign(design: CookieDesign, marks: Readonly<Record<string, LineMark>>): CookieDesign {
+  const d = { ...design, entities: design.entities.map((e) => ({ ...e })) };
+  restored(d, marks);
+  return d;
+}
+function preparedFor(design: CookieDesign, marks: Readonly<Record<string, LineMark>>, ids: readonly string[]): Prepared {
+  let of = prepared.get(design);
+  if (!of) prepared.set(design, (of = new Map()));
+  const name = `${insides(marks)}|${ids.join()}`;
+  let r = of.get(name);
+  if (!r) {
+    const d = preparedDesign(design, marks), own = d.entities.filter((e) => ids.includes(e.id) && !e.excluded);
+    const n = neighbours(d, own.filter((e) => e.kind !== 'stroke').map((e) => e.id));
+    of.set(name, (r = { strokes: own.filter((e) => e.kind === 'stroke'), n, key: shapeKey(n.body), body: n.chosen.length ? simplify(n.body, 0.005) : [] }));
+  }
+  return r;
 }
 
 /**

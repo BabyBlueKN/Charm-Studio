@@ -1,5 +1,5 @@
 /** The Handles page and the handle in the stamp's settings (owner, 2026-12-16): mixed designs and sizes on a plate, and the size of the hole. */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { fileURLToPath } from 'node:url';

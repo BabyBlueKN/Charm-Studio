@@ -1,6 +1,6 @@
 /** W-22: choose another vendor's filament, see whose settings it uses, and find them in the saved Bambu Studio project. */
 import { readFileSync } from 'node:fs';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 

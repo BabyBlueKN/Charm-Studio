@@ -1,7 +1,7 @@
 /** W-16d: a first-time user finishes a cookie set: printer, saving, next steps, and plain messages. */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { unzipSync, strFromU8 } from 'fflate';
 
 // A first-time user: nothing stored, so the app starts in simple mode.

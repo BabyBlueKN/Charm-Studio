@@ -5,12 +5,12 @@ const room = { left: 4, top: 4, right: 1200, bottom: 800, over: [] };
 
 it('the sliders go beside the picture, on the side of the piece', () => {
   const whole = { left: 400, right: 800, top: 100, bottom: 700 };
-  expect(besidePicture(room, whole, 500, 300)).toEqual([400 - 24 - 135, 262]);
-  expect(besidePicture(room, whole, 700, 300)).toEqual([800 + 24 + 135, 262]);
+  expect(besidePicture(room, whole, 500, 300)).toEqual([400 - 24 - 155, 218]);
+  expect(besidePicture(room, whole, 700, 300)).toEqual([800 + 24 + 155, 218]);
 });
 
 it('they take the other side when that one is full, and neither when the picture fills the view', () => {
-  expect(besidePicture(room, { left: 200, right: 800, top: 100, bottom: 700 }, 300, 300)).toEqual([959, 262]);
+  expect(besidePicture(room, { left: 300, right: 800, top: 100, bottom: 700 }, 300, 300)).toEqual([979, 218]);
   expect(besidePicture(room, { left: 100, right: 1100, top: 0, bottom: 800 }, 300, 300)).toBeNull();
 });
 
