@@ -1,4 +1,5 @@
 /** The pieces the choices of the Print page are made of. */
+import { HelpMark } from '../ui/HelpMark';
 import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { FilamentChoice } from '../ui/FilamentChoice';
@@ -24,14 +25,15 @@ export function Cards<T extends string>({ label, value, options, disabled, testI
 }
 
 /** A choice from a list, in one row. One that cannot be chosen is told as it is. */
-export function Pick<T extends string>({ label, value, options, disabled, testId, onChoose }: { label: string; value: T; options: readonly { id: T; name: string }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
+export function Pick<T extends string>({ label, help, value, options, disabled, testId, onChoose }: { label: string; /** What it is, behind "?". */ help?: ReactNode; value: T; options: readonly { id: T; name: string }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
+  const id = useId();
   return (
-    <label className="print-row">
-      <span>{label}</span>
-      <select value={value} disabled={disabled} data-testid={testId} onChange={(e) => onChoose(e.target.value as T)}>
+    <div className="print-row">
+      <span><label htmlFor={id}>{label}</label>{help && <HelpMark what={label}>{help}</HelpMark>}</span>
+      <select id={id} value={value} disabled={disabled} data-testid={testId} onChange={(e) => onChoose(e.target.value as T)}>
         {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 export const Fact = ({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) => <p className="print-row" data-testid={testId}><span>{label}</span><strong>{children}</strong></p>;
@@ -82,7 +84,7 @@ export function ColourGroup({ line, says, open, disabled, onOpen, onPick, onNear
   return (
     <ColourRow line={line} open={open} disabled={!!disabled} onOpen={onOpen} onPick={onPick} {...(onNear && { onNear })} below={
       <div className="print-shades">
-        <button type="button" className="link-btn" aria-expanded={parts} aria-controls={id} data-testid="print-shades" onClick={() => setParts(!parts)}>{says} with this filament. {parts ? 'Close' : 'Give one its own'}</button>
+        <button type="button" className="link-btn" aria-expanded={parts} aria-controls={id} data-testid="print-shades" onClick={() => setParts(!parts)}>{says} with it. {parts ? 'Close' : 'Give one its own'}</button>
         {parts && <ul id={id} className="print-colour-list" aria-label={`${line.where}, one by one`}>{children}</ul>}
       </div>
     } />
