@@ -1,5 +1,6 @@
 /** Phase 5: printer setups, filaments (catalog and custom), plates and automatic arrangement. */
 import { expect, test, type Page } from '@playwright/test';
+import { openCard } from './open';
 const unfoldPrint = async (p: import('@playwright/test').Page) => { const b = p.getByTestId('print-unfold'); if (await b.isVisible()) await b.click(); };
 
 const errors: string[] = [];
@@ -120,6 +121,7 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   // Assign the second filament to the first box through the inspector.
   await page.evaluate((id) => (window as unknown as { __charmStudio: { actions: { setSelection: (s: string[]) => void } } }).__charmStudio.actions.setSelection([id]), ids[0]!);
   const petg = pr.filaments[1]!;
+  await openCard(page, 'Filament');
   await page.getByTestId('node-filament').selectOption(petg.id);
   expect(await page.evaluate((id) => (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { filamentId?: string }> } } } }).__charmStudio.docStore.project.nodes[id]!.filamentId, ids[0]!)).toBe(petg.id);
 

@@ -28,7 +28,7 @@ async function start(page: Page, theme: 'light' | 'dark' = 'light', mode = 'simp
   await page.goto('/');
   await page.waitForFunction(() => '__charmStudio' in window);
 }
-async function importGoat(page: Page) {
+async function importGoat(page: Page, simple = true) {
   await page.evaluate(async () => {
     const path = '/src/state/pages.ts';
     ((await import(/* @vite-ignore */ path)) as { openPage: (p: string) => void }).openPage('picture');
@@ -36,7 +36,7 @@ async function importGoat(page: Page) {
   await page.getByTestId('import-file').setInputFiles(goat);
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('import-add').click();
-  await openCard(page, 'simple-more');
+  if (simple) await openCard(page, 'simple-more');
   await expect(page.getByTestId('save-my-shape')).toBeVisible({ timeout: 60_000 });
 }
 /** The cookie as built: what decides its shape, and the kernel's own key and volume of it. */
@@ -139,7 +139,7 @@ test('a shape is renamed, deleted and brought back by keyboard, and another wind
   await expect(tiles(page)).toHaveText(['Kid', 'Goat']);
   await expect(page.getByRole('button', { name: 'More for Kid' })).toBeFocused();
   await expect(tiles(other)).toHaveText(['Kid', 'Goat']);
-  await page.getByRole('button', { name: 'More for Goat' }).click();
+  await page.getByTestId('mine-list').getByRole('button', { name: 'More for Goat' }).click();
   await page.getByTestId('mine-delete').click();
   await expect(tiles(page)).toHaveText(['Kid']);
   await expect(tiles(other)).toHaveText(['Kid']);
@@ -150,7 +150,7 @@ test('a shape is renamed, deleted and brought back by keyboard, and another wind
 
 test('the right-click menu saves a shape, and its lines can be dragged onto a stamp', async ({ page }) => {
   await start(page, 'light', 'full');
-  await importGoat(page);
+  await importGoat(page, false);
   await page.getByTestId('tree-goat cutter').click({ button: 'right' });
   await page.getByTestId('menu-save-shape').click();
   await expect(page.getByTestId('shape-name')).toHaveValue('goat');

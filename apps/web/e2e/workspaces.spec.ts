@@ -178,6 +178,8 @@ test('the parts list: unpinned it waits behind a button, opens from it, and goes
   const list = page.getByTestId('parts-window'), tile = page.getByTestId('parts-tile'), pin = page.getByTestId('parts-pin');
   await expect(pin).toHaveAttribute('aria-pressed', 'true');
   await pin.click();
+  // The settings of a chosen part stay until nothing is chosen.
+  await page.evaluate(() => (window as unknown as { __charmStudio: { actions: { setSelection: (ids: string[]) => void } } }).__charmStudio.actions.setSelection([]));
   await expect(list).toHaveCount(0);
   await expect(tile).toContainText('2');
   await tile.click();

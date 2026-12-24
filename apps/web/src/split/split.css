@@ -121,10 +121,11 @@
 .peg-joints ul { margin: 4px 0 0; padding: 0; list-style: none; }
 .peg-joints li { margin: 0 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .peg-joints li.on { border-color: var(--sec, var(--accent)); }
-.peg-joint { display: grid; width: 100%; min-height: 44px; padding: 4px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.peg-joint span { font-size: 15px; }
+.peg-joint { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.peg-joint span { flex: 1 0 auto; max-width: 100%; font-size: var(--fs-sm); }
+@media (pointer: coarse) { .peg-joint { min-height: 44px; } }
 .peg-joints li.on .peg-joint span { font-weight: 600; }
-.peg-joint small { color: var(--text-2); font-size: var(--fs-sm); }
+.peg-joint small { color: var(--text-2); font-size: var(--fs-xs); }
 .peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
 .peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .peg-panel .btn svg { width: 16px; height: 16px; }

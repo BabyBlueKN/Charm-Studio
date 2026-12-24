@@ -25,41 +25,41 @@
 .one-panel .piece-controls { display: block; flex: none; order: 0; width: 74px; }
 .one-panel .piece-controls .field-input { height: 28px; }
 
-/* The settings: a line each. */
+/* The settings: a line each. For the 3D Editor and the 3D Splitter too. */
 :is(.one-panel, .model-side) .field-label { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
-:is(.one-panel .inspector, .model-side) .field.has-slider > .field-label { min-width: 118px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field.has-slider > .field-label { min-width: 118px; }
 .one-panel .inspector.simple { gap: 6px; padding: 6px var(--sp-2) var(--sp-2); }
-:is(.one-panel .inspector, .model-side) .section { margin: 0; }
-:is(.one-panel .inspector, .model-side) .section-toggle { min-height: 28px; gap: 8px; padding: 1px 8px; font-size: var(--fs-sm); }
-:is(.one-panel .inspector, .model-side) :is(.section-icon, .section-chevron) { width: 16px; height: 16px; }
-:is(.one-panel .inspector, .model-side) .section-body { gap: 2px; padding: 0 8px 6px; }
-:is(.one-panel .inspector, .model-side) .section-head > .help { margin-right: 6px; }
-:is(.one-panel .inspector, .model-side) .field { min-height: 30px; }
-:is(.one-panel .inspector, .model-side) .field-label, .one-panel .simple-fact { font-size: var(--fs-sm); }
-:is(.one-panel .inspector, .model-side) .field :where(.field-input, select, .text-input) { height: 28px; font-size: var(--fs-sm); }
-:is(.one-panel .inspector, .model-side) .field-input input { font-size: var(--fs-sm); }
-:is(.one-panel .inspector, .model-side) .field-unit { font-size: var(--fs-xs); }
-:is(.one-panel .inspector, .model-side) .field.has-slider { grid-template-columns: max-content minmax(40px, 1fr) max(72px, 7.4ch); column-gap: 8px; }
-.one-panel .inspector .words-fields .field:not(.has-slider), .one-panel .inspector .section-body > .field:not(.has-slider, .inside-row) { grid-template-columns: minmax(0, 1fr) max(72px, 7.4ch); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .section { margin: 0; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .section-toggle { min-height: 28px; gap: 8px; padding: 1px 8px; font-size: var(--fs-sm); }
+:is(.one-panel .inspector, .props .inspector, .model-side) :is(.section-icon, .section-chevron) { width: 16px; height: 16px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .section-body { gap: 2px; padding: 0 8px 6px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .section-head > .help { margin-right: 6px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field { min-height: 30px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field-label, .one-panel .simple-fact { font-size: var(--fs-sm); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field :where(.field-input, select, .text-input) { height: 28px; font-size: var(--fs-sm); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field-input input { font-size: var(--fs-sm); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field-unit { font-size: var(--fs-xs); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field.has-slider { grid-template-columns: max-content minmax(40px, 1fr) calc(var(--fs-sm) * 5.8); column-gap: 8px; }
+.one-panel .inspector .words-fields .field:not(.has-slider), .one-panel .inspector .section-body > .field:not(.has-slider, .inside-row) { grid-template-columns: minmax(0, 1fr) calc(var(--fs-sm) * 5.8); }
 .one-panel .inspector .words-fields .field:not(.has-slider):has(select), .one-panel .inspector .words-text { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; }
 .one-panel .words-text textarea { min-height: 28px; height: auto; padding-block: 4px; }
 .one-panel .inspector .words-fields { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
 .words-fields > :not(.words-more, .field:not(.has-slider, :has(select))) { grid-column: 1 / -1; }
 .one-panel .inspector .words-more { align-self: center; }
-:is(.one-panel .inspector, .model-side) .inside-row { grid-template-columns: 50px minmax(0, 1fr); }
-:is(.one-panel .inspector, .model-side) .segmented button { height: 28px; min-height: 28px; padding: 0 4px; font-size: var(--fs-xs); white-space: nowrap; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .inside-row { grid-template-columns: 50px minmax(0, 1fr); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .segmented button { height: 28px; min-height: 28px; padding: 0 4px; font-size: var(--fs-xs); white-space: nowrap; }
 :is(.one-panel, .model-side) .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-:is(.one-panel .inspector, .model-side) .field-pair .field { grid-template-columns: minmax(0, 1fr) max(72px, 7.4ch); }
-:is(.one-panel .inspector, .model-side) .btn { min-height: 30px; font-size: var(--fs-xs); }
-:is(.one-panel .inspector, .model-side) .simple-pair { gap: 6px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .field-pair .field { grid-template-columns: minmax(0, 1fr) calc(var(--fs-sm) * 5.8); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .btn { min-height: 30px; font-size: var(--fs-xs); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .simple-pair { gap: 6px; }
 :is(.one-panel, .model-side) .simple-pair .btn { justify-content: center; padding-inline: 4px; white-space: nowrap; }
 :is(.one-panel, .model-side) .simple-pair.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 :is(.one-panel, .model-side) .simple-line { display: flex; align-items: center; gap: 8px; }
-:is(.one-panel .inspector, .model-side) .hint { font-size: var(--fs-xs); line-height: 1.35; }
-:is(.one-panel .inspector, .model-side) .check { min-height: 28px; margin: 0; font-size: var(--fs-xs); }
-:is(.one-panel .inspector, .model-side) .check > input[type='checkbox'] { flex: none; width: 34px; height: 20px; }
-:is(.one-panel .inspector, .model-side) .check > input[type='checkbox']::after { top: 2px; left: 2px; width: 12px; height: 12px; }
-:is(.one-panel .inspector, .model-side) .check > input[type='checkbox']:checked::after { transform: translateX(14px); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .hint { font-size: var(--fs-xs); line-height: 1.35; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .check { min-height: 28px; margin: 0; font-size: var(--fs-xs); }
+:is(.one-panel .inspector, .props .inspector, .model-side) .check > input[type='checkbox'] { flex: none; width: 34px; height: 20px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .check > input[type='checkbox']::after { top: 2px; left: 2px; width: 12px; height: 12px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .check > input[type='checkbox']:checked::after { transform: translateX(14px); }
 .set-switch-grid { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr); gap: 0 8px; }
 .one-panel .inspector .set-switch-grid .check { gap: 6px; white-space: nowrap; }
 .handle-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
@@ -67,7 +67,7 @@
 .one-panel .handle-line .handle-select { min-height: 30px; white-space: nowrap; padding: 0 4px; font-size: var(--fs-xs); grid-template-columns: 26px minmax(0, 1fr) auto; gap: 4px; }
 .one-panel .handle-line .handle-pic { width: 26px; height: 26px; }
 .one-panel .handle-line .stepper .btn { width: 28px; min-height: 28px; height: 28px; }
-.one-panel .handle-line .stepper .field { width: max(58px, 5.6ch); min-height: 28px; margin: 0; }
+.one-panel .handle-line .stepper .field { width: calc(var(--fs-sm) * 5); min-height: 28px; margin: 0; }
 .handle-short { font-size: var(--fs-sm); font-weight: 600; }
 .colour-now { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .colour-now i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
@@ -78,12 +78,12 @@
 .one-panel .inspector .simple-all > :is(.section, .disclosure) { border-width: 1px 0 0; border-radius: 0; background: none; }
 
 .one-panel .arrange-pieces { padding: 0 4px; border: none; }
-:is(.one-panel .inspector, .model-side) .arrange-pieces :is(.btn, button:not(.help-mark)) { min-height: 32px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .arrange-pieces :is(.btn, button:not(.help-mark)) { min-height: 32px; }
 .one-panel .arrange-pieces.hint { display: flex; align-items: center; }
-:is(.one-panel .inspector, .model-side) .notice { gap: 4px 6px; padding: 6px 8px; font-size: var(--fs-xs); line-height: 1.35; }
-:is(.one-panel .inspector, .model-side) .notice p { flex: 1 1 100%; }
-:is(.one-panel .inspector, .model-side) .notice details:not([open]) { flex: 0 0 auto; align-self: center; }
-:is(.one-panel .inspector, .model-side) .notice .btn { padding-inline: 8px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .notice { gap: 4px 6px; padding: 6px 8px; font-size: var(--fs-xs); line-height: 1.35; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .notice p { flex: 1 1 100%; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .notice details:not([open]) { flex: 0 0 auto; align-self: center; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .notice .btn { padding-inline: 8px; }
 
 /* The name of the chosen part and its size, in one line. */
 .one-panel .inspector.simple > .part-head.small { margin: -6px calc(-1 * var(--sp-2)) 0; padding: 2px var(--sp-3); }
@@ -103,5 +103,10 @@
 .one-panel .part-line { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 20px; margin: -2px 4px -2px 4px; color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; }
 .one-panel .part-line p { margin: 0; }
 .one-panel .part-line .part-up { flex: 0 1 auto; margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
-:is(.one-panel .inspector, .model-side) .inside-row { grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
+:is(.one-panel .inspector, .props .inspector, .model-side) .inside-row { grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
 .inside-row .field-label small { margin-left: 6px; color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
+.props .inspector > .part-head { padding-block: 2px; }
+.props .inspector .part-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; }
+.props .inspector .part-title h2 { flex: 1 0 auto; max-width: 100%; }
+.props .inspector .part-title .readout { color: var(--text); }
+.props .inspector .readout { margin: 0; font-size: var(--fs-xs); }
