@@ -9,6 +9,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { PlugShape } from '@charm-studio/mesh';
 import type { PartsView } from '@charm-studio/render';
 import { loadCatalog } from '../printing/printing';
+import { useKeyLabels } from '../state/keyBindings';
 import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
@@ -66,6 +67,7 @@ function useWholeWindow(section: RefObject<HTMLElement | null>): void {
 /** The bar on top: out or back, the three steps, undo and redo. */
 export function ToolTop() {
   const s = useCutTool(), m = useModel(), { back, forth } = toolSteps(s, m), top = useRef<HTMLElement>(null), kind = s.kind!, at = ['choose', 'check', 'done'].indexOf(s.step);
+  const { tip } = useKeyLabels();
   useWholeWindow(top);
   // Back to the button it was opened with.
   const opened = useRef(kind);
@@ -80,8 +82,8 @@ export function ToolTop() {
         {STEPS[kind].map((name, i) => <li key={name} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><i aria-hidden>{i < at ? <Check /> : i + 1}</i><span>{name}</span></li>)}
       </ol>
       <div className="tool-history">
-        <button type="button" className="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!back} data-testid="tool-undo" onClick={() => void undoTool()}><Undo2 size={18} /></button>
-        <button type="button" className="icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!forth} data-testid="tool-redo" onClick={() => void redoTool()}><Redo2 size={18} /></button>
+        <button type="button" className="icon-btn" title={tip('Undo', 'undo')} aria-label="Undo" disabled={!back} data-testid="tool-undo" onClick={() => void undoTool()}><Undo2 size={18} /></button>
+        <button type="button" className="icon-btn" title={tip('Redo', 'redo')} aria-label="Redo" disabled={!forth} data-testid="tool-redo" onClick={() => void redoTool()}><Redo2 size={18} /></button>
       </div>
     </header>
   );
