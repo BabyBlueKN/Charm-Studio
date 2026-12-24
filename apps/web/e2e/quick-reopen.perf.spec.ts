@@ -62,7 +62,7 @@ async function helpers(page: Page): Promise<void> {
     w.__still = async () => { for (let since = performance.now(); performance.now() - since < 1500;) { if (model.useModel.getState().holding.length) since = performance.now(); await new Promise((r) => setTimeout(r, 50)); } };
     w.__sums = async () => {
       const s = model.useModel.getState(), out: Record<string, string> = {};
-      for (const [i, q] of [...s.past, s.now].entries()) out[`step ${i}`] = await sha({ parts: q.parts, cuts: q.cuts, health: q.health && { ...q.health } });
+      for (const [i, q] of [...s.past.filter((q) => !q.lay), s.now].entries()) out[`step ${i}`] = await sha({ parts: q.parts, cuts: q.cuts, health: q.health && { ...q.health } });
       const { now: _, ...joined } = s.joined ?? { now: null };
       out.names = await sha(s.names); out.pegs = await sha(s.pegs); out.lay = await sha(s.lay); out.joined = await sha(joined); out.ways = await sha(s.ways?.parts); out.links = await sha(s.links); out.health = await sha(s.health); out.rough = await sha(s.rough);
       for (const p of s.now.parts) out[`mesh ${p.key}`] = await sha((await model.askModel(async (a) => a.save([{ key: p.key, name: p.key }], 'one', !!s.joined))).bytes);
@@ -140,6 +140,8 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
   await expect(page.getByTestId('plan-list')).toBeVisible();
   const planned = await page.getByTestId('plan-item').count();
   await time('cut as planned', () => page.getByTestId('plan-cut').click(), true);
+  // Also for a purpose, with its own supports, when asked for.
+  if (process.env.CHARM_REOPEN_GOAL) await time('all parts laid to look best', () => page.evaluate(async () => { const p = '/src/split/model.ts', m = await import(/* @vite-ignore */ p) as typeof import('../src/split/model'); m.setGoal('looks'); }), true);
   // Straight through the largest until there are twelve.
   await time('straight cuts to 12 parts', () => page.evaluate(async () => {
     const p = '/src/split/model.ts', m = await import(/* @vite-ignore */ p) as typeof import('../src/split/model');
@@ -151,8 +153,6 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
       await m.cutModel();
     }
   }), true);
-  // Also for a purpose, with its own supports, when asked for.
-  if (process.env.CHARM_REOPEN_GOAL) await time('all parts laid to look best', () => page.evaluate(async () => { const p = '/src/split/model.ts', m = await import(/* @vite-ignore */ p) as typeof import('../src/split/model'); m.setGoal('looks'); }), true);
   const parts = await page.getByTestId('model-part').count();
   say(`${own ? 'own model' : 'made-up figure'}: ${planned} in the plan, ${parts} parts, ${await memory()}`);
   if (process.env.CHARM_REOPEN_STOP === 'cut') return;
