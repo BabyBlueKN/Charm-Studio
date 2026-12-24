@@ -23,6 +23,7 @@
 .stock-low > label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
 .stock-low .text-input { width: 4.5em; padding: 0 6px; text-align: right; }
 .stock-marks { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.stock-marks > code { font-size: inherit; }
 .stock-marks > b { color: var(--warn-text); font-weight: 600; }
 
 /* Saved prints that wait: in the Inventory, on Print and after saving. */
