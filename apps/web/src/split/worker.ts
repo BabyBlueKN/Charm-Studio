@@ -11,6 +11,7 @@ import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
 import { codeVersion } from './codeVersion';
 import { keptResults, type Finished } from './keptResults';
+import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
 import type { Found } from './readyJob';
 import type { Steady, Tilted } from './holding';
@@ -122,7 +123,7 @@ const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way),
 export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
 type Mesh = TriMesh & { source: Int32Array };
 
-let engine: Promise<Engine> | null = null;
+let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
 /** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
 let pegged: Finished | null = null;
 let pegging: { end(): void } | null = null;
@@ -209,7 +210,7 @@ export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; 
 /** A cut along a seam that is not flat: the parts as after any cut, largest first; the piece that came off, the flat floor it stands on and what then points down. */
 export interface SeamCutData extends CutData { piece: string; plane: Plane; down: Vec3; floorMm2: number; depthMm: number; seamOffMm: number }
 
-const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
+const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl).then((e) => (loaded = e)));
 
 /** What helps when a split is too large: a straight cut, which is never refused, or a model with fewer triangles (not a smaller size). */
 const SMALLER = 'Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
@@ -1111,7 +1112,7 @@ const api = {
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3, room: changed }, [...buffersOf(d), ...changed.flatMap((m) => buffersOf(m.part))]);
   },
 
-  /** How many bytes the cutting library holds now: it never gets less while the worker lives. */
+  /** How many bytes the cutting library holds now: it only gets less when a large one is let go after a step (`restEngine.ts`). */
   async memory(): Promise<number> {
     return engineBytes(await ready());
   },
@@ -1591,10 +1592,14 @@ const api = {
 
 export type ModelWorkerApi = typeof api;
 /** What was worked out before comes from what is kept in this browser (W-12). */
-Comlink.expose(keptResults(api, {
+Comlink.expose(resting(keptResults(api, {
   parts, dataOf, buffersOf, checked, fixed, planned, held: heldOf, ways: waysOf,
   finished: () => pegged,
   finish: (f) => { pegged = f; },
   setHealth: (mesh, h) => { checked.set(mesh, h); found = new Map(h.issues.map((i) => [i.kind, i.at])); },
   coloursRead: async () => !missing && (!look || !triangleColours || !!(await triangleColours)),
-}, codeVersion));
+}, codeVersion), () => {
+  if (!loaded || engineBytes(loaded) <= splitterDefaults.memory.restBytes) return;
+  dropCutter();
+  engine = loaded = null;
+}));

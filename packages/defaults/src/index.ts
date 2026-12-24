@@ -526,8 +526,8 @@ export const splitterDefaults = {
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser
-   * runs out first. What it holds is never given back while the model is open, but the next steps reuse it. A step is refused, in words,
-   * when the library already holds more than `mostBytes` (then only closing the model, which ends its worker, gives it back), and a split
+   * runs out first. What it holds is only given back after a step (`restBytes`); the next steps reuse the rest. A step is refused, in words,
+   * when the library already holds more than `mostBytes` (then closing the model, which ends its worker, gives it back), and a split
    * also when it would need more, at `bytesPerTriangle` of its kind for each triangle of the part. Measured on a painted figure of 697,356
    * triangles with filling, connectors and flat seats, each split in a fresh library (worker.memory.test.ts has the figure):
    * - `colour`: by colour, 5 colours, smooth seams: 4,969 B a triangle in Node (3,305 MiB); 5,512 in Chrome with cleanup 2 (3,666 MiB).
@@ -537,7 +537,9 @@ export const splitterDefaults = {
    * A straight cut is not measured and not refused. Enhance of 201,574 to 806,296 triangles left the library as it was (16 MiB): it is
    * refused only when the library is already full.
    */
-  memory: { mostBytes: 3.5 * 2 ** 30, bytesPerTriangle: { colour: 5500, object: 3000, divide: 1500, lighten: 700 } },
+  memory: { mostBytes: 3.5 * 2 ** 30, bytesPerTriangle: { colour: 5500, object: 3000, divide: 1500, lighten: 700 },
+    /** A library that holds more than this once nothing runs is let go, and the next step loads a new one (W-12). A figure of 393,778 triangles in 12 parts left 1,047 MiB of it, and the tab at 2,040 MiB. */
+    restBytes: 384 * 2 ** 20 },
   /**
    * What the steps of a split made, kept in the browser so that a large figure opens again quickly (W-12). It is only a shortcut and never holds
    * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result. `leaveBytes`: so much of

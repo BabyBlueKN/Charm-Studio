@@ -161,6 +161,13 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
   await time('another connector', () => page.evaluate(async () => { const p = '/src/split/model.ts', m = await import(/* @vite-ignore */ p) as typeof import('../src/split/model'); m.setPegs({ gapMm: 0.2 }); }));
   await time('the connector as before', () => page.evaluate(async () => { const p = '/src/split/model.ts', m = await import(/* @vite-ignore */ p) as typeof import('../src/split/model'); m.setPegs({ gapMm: 0.15 }); }), true);
   say(`in use: ${await memory()}`);
+  await page.waitForTimeout(3_000);
+  // What is kept in the browser for it (nothing in a version before this).
+  say(`kept: ${await page.evaluate(async () => {
+    const at = '/src/split/splitResults.ts', { splitResults } = await import(/* @vite-ignore */ at) as typeof import('../src/split/splitResults'), of: Record<string, [number, number]> = {};
+    for (const c of await splitResults.list()) { const o = (of[c.kind] ??= [0, 0]); o[0]++; o[1] += c.bytes / 2 ** 20; }
+    return Object.entries(of).map(([k, [n, mb]]) => `${k} ${n} (${mb.toFixed(0)} MiB)`).join(', ');
+  }).catch(() => 'nothing')}`);
   const before = await sums(), saved = await project();
   await page.waitForTimeout(3000);
   for (const round of ['first', 'second']) {
