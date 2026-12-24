@@ -76,13 +76,16 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
 }
 
 /** Triangles between an outline and the ones inside it. Edges between two points of one height are turned to rise where they can. */
-function strip(outer: P3[], inner: P3[][]): P3[][] | null {
+function strip(outer: P3[], inner: P3[][], again = false): P3[][] | null {
   const pts = [outer, ...inner].flat(), holes: number[] = [];
   let at = outer.length;
   for (const h of inner) { holes.push(at); at += h.length; }
-  const tri = earcut(pts.flatMap(([x, y]) => [x, y]), holes, 2), stride = 2 ** 26;
-  putBack(tri, pts, [0, ...holes, pts.length]);
-  if (tri.length !== 3 * (pts.length + 2 * inner.length - 2)) return null;
+  const stride = 2 ** 26, whole = 3 * (pts.length + 2 * inner.length - 2);
+  const cut = (flat: number[]) => { const t = earcut(flat, holes, 2); putBack(t, pts, [0, ...holes, pts.length]); return t; };
+  let tri = cut(pts.flatMap(([x, y]) => [x, y]));
+  // Two points of a corner a thousandth of a millimetre apart may cost it a triangle; seen from another side it finds them all.
+  for (const t of again ? [0.7, 1.9, 3.3] : []) if (tri.length !== whole) tri = cut(pts.flatMap(([x, y]) => [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)]));
+  if (tri.length !== whole) return null;
   // Two points of one outline: with a foot that fits the room (`fitted`) its points are not all at one height.
   const one = (a: number, b: number) => a < outer.length === b < outer.length;
   const next = (i: number) => (i % 3 === 2 ? i - 2 : i + 1), key = (i: number) => stride * tri[i]! + tri[next(i)]!;
@@ -261,7 +264,7 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
       if (holes.some((h) => !h.length || h.slice(1).some((x) => Math.abs(ringArea(x)) > PIT))) return undefined;
       const next: Region = { outer: g.outer, holes: holes.map((h) => h[0]!) };
       const low = [next.outer, ...next.holes].map((ring) => (own && k < levels.length - 1 ? lifted(ring, height(k)) : ring.map(height(k))));
-      const strips = low.map((ring, i) => (i ? strip(up[i]!, [ring]) : strip(ring, [up[0]!])));
+      const strips = low.map((ring, i) => (i ? strip(up[i]!, [ring], round) : strip(ring, [up[0]!], round)));
       if (!strips.some((x) => !x)) return { next, low, strips: strips as P3[][][] };
       // Simplified, two outlines a thousandth of a millimetre apart may touch.
       return round ? null : undefined;
