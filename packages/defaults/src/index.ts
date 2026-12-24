@@ -70,12 +70,13 @@ export const splitterDefaults = {
   /**
    * Check before printing (CX-49), over the parts of a split figure. A wall is too thin under the width of the nozzle
    * (`project.nozzleMm`), but only where it goes on for `thinReachNozzles` nozzles around a point: the sharp edge of a tapered seam
-   * is narrower than that. Two parts run into each other from `overlapMm` deep on, which is more than the rounding
+   * is narrower than that. A flake is thinner than `flakeNozzles` nozzles (0.1 mm: under what a slicer makes a line of) for
+   * `flakeReachNozzles` nozzles around a point, which is less far than a wall: a cut that grazes a wall leaves such. Two parts run into each other from `overlapMm` deep on, which is more than the rounding
    * of a cut. A part does not go in where more than `snagLeastMm2` stands in the way by more than `snagMm`; less gives way or is sanded
    * off. `nearMm` is more than the widest room between a part and its place (`pegs.endGapMm`, `curveCut.footGapMm`).
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
-  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
+  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
   /** Colours of the parts, light enough for the shape to show. As many as a figure usually has parts: with eight, a tail and the shell it sits on were the same green. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642', '#7d8fe8', '#c98a5b', '#b3d15c', '#c56fd6', '#8fa3ad', '#f2c94c', '#f29a8e', '#7fd0ee'] as const,
   /**
@@ -555,8 +556,8 @@ export const splitterDefaults = {
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser
-   * runs out first. What it holds is never given back while the model is open, but the next steps reuse it. A step is refused, in words,
-   * when the library already holds more than `mostBytes` (then only closing the model, which ends its worker, gives it back), and a split
+   * runs out first. What it holds is only given back after a step (`restBytes`); the next steps reuse the rest. A step is refused, in words,
+   * when the library already holds more than `mostBytes` (then closing the model, which ends its worker, gives it back), and a split
    * also when it would need more, at `bytesPerTriangle` of its kind for each triangle of the part. Measured on a painted figure of 697,356
    * triangles with filling, connectors and flat seats, each split in a fresh library (worker.memory.test.ts has the figure):
    * - `colour`: by colour, 5 colours, smooth seams: 4,969 B a triangle in Node (3,305 MiB); 5,512 in Chrome with cleanup 2 (3,666 MiB).
@@ -566,7 +567,16 @@ export const splitterDefaults = {
    * A straight cut is not measured and not refused. Enhance of 201,574 to 806,296 triangles left the library as it was (16 MiB): it is
    * refused only when the library is already full.
    */
-  memory: { mostBytes: 3.5 * 2 ** 30, bytesPerTriangle: { colour: 5500, object: 3000, divide: 1500, lighten: 700 } },
+  memory: { mostBytes: 3.5 * 2 ** 30, bytesPerTriangle: { colour: 5500, object: 3000, divide: 1500, lighten: 700 },
+    /** A library that holds more than this once nothing runs is let go, and the next step loads a new one (W-12). A figure of 393,778 triangles in 12 parts left 1,047 MiB of it, and the tab at 2,040 MiB. */
+    restBytes: 384 * 2 ** 20 },
+  /**
+   * What the steps of a split made, kept in the browser so that a large figure opens again quickly (W-12). It is only a shortcut and never holds
+   * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result. `leaveBytes`: so much of
+   * what the browser gives this page stays free for designs, whatever is kept. `mostOf`: for one file, the last few of what changes
+   * with every slider. `settleMs`: pegs are kept once they stayed that long. `memoryBytes`: pegs and supports for Undo and Redo in the memory of the worker.
+   */
+  kept: { mostBytes: 1.5 * 2 ** 30, mostEachBytes: 256 * 2 ** 20, leaveBytes: 2 * 2 ** 30, mostOf: { pegs: 6, holds: 96, goals: 48, ways: 96, look: 64 }, settleMs: 2000, memoryBytes: 192 * 2 ** 20 },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,

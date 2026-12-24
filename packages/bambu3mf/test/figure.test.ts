@@ -27,6 +27,19 @@ describe('a figure as a Bambu Studio project', () => {
     expect([...body.matchAll(/paint_color="([^"]+)"/g)].map((m) => m[1])).toEqual(['8', '8']);
     expect(strFromU8(z['3D/Objects/object_1.model']!)).not.toContain('paint_color');
   });
+  it('keeps every size: a part reads back from the file as it went in, to a millionth of a mm, and not mirrored', () => {
+    // A wedge with no two sides alike: 37.123456 by 21.5 by 9.87654 mm, its high end at x = 0.
+    const wedge: FigurePart = { name: 'Wedge', filament: 1, positions: [0, 0, 0, 37.123456, 0, 0, 37.123456, 21.5, 0, 0, 21.5, 0, 0, 0, 9.87654, 0, 21.5, 9.87654], indices: [0, 3, 2, 0, 2, 1, 0, 1, 4, 3, 5, 2, 1, 2, 5, 1, 5, 4, 0, 4, 5, 0, 5, 3] };
+    const r = make([wedge]);
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    const z = unzipSync(r.bytes), file = Object.keys(z).find((k) => /^3D\/Objects\/.*\.model$/.test(k))!, got = [...strFromU8(z[file]!).matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+    expect(got).toHaveLength(6);
+    // The points as they went in, but for where the part is put on the plate: the same for all of them.
+    const move = got[0]!.map((v, k) => v - wedge.positions[k]!);
+    got.forEach((q, i) => q.forEach((v, k) => expect(Math.abs(v - move[k]! - wedge.positions[3 * i + k]!)).toBeLessThan(1e-6)));
+    // Nothing in the file turns or stretches the part afterwards: every transform is a move.
+    for (const [, t] of Object.values(z).flatMap((b) => [...strFromU8(b).matchAll(/transform="([^"]+)"/g)])) expect(t!.split(' ').slice(0, 9).map(Number)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  });
   it('turns supports off only for the part that brings its own', () => {
     const r = make([{ ...block('Shell', 20, 1), support: false }, block('Body', 20, 1)]);
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));

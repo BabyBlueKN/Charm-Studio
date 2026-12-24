@@ -278,6 +278,21 @@ export const defaultRecipe = (o: Opened): Recipe => {
   const likely = [high * o.unitMm, high].find((v) => v >= shortestMm && v <= tallestMm);
   return { version: 1, tallMm: likely ?? usualMm, turns, cuts: [], names: {} };
 };
+/**
+ * Where the first size of a model comes from: the file as it is written; its numbers taken as millimetres though its kind says metres
+ * (`as-mm`); or neither, and the model starts at the usual height. The last two are guesses, and the person is told when the model opens.
+ */
+export function sizeSource(o: Opened): { from: 'file' | 'as-mm' | 'usual'; /** How tall the file says it is, mm. */ saysMm: number } {
+  const high = o.size[o.up === 'y' ? 1 : 2]!, { shortestMm, tallestMm } = splitterDefaults.height, fits = (v: number): boolean => v >= shortestMm && v <= tallestMm;
+  return { from: fits(high * o.unitMm) ? 'file' : fits(high) ? 'as-mm' : 'usual', saysMm: high * o.unitMm };
+}
+/** What is said about a size that is a guess, or null for one that is in the file. `tall`: a length in words. */
+export function sizeGuessWords(o: Opened, tall: (mm: number) => string): string | null {
+  const { from, saysMm } = sizeSource(o), is = saysMm > 0 && Number.isFinite(saysMm) ? ` (${saysMm >= 1000 ? `${+(saysMm / 1000).toPrecision(3)} m` : `${+saysMm.toPrecision(3)} mm`} tall)` : '';
+  if (from === 'usual') return `The size in this file cannot be right${is}, so the model is set to ${tall(splitterDefaults.height.usualMm)} tall. Change the height under Size.`;
+  if (from === 'as-mm') return `This file says the model is ${+(saysMm / 1000).toPrecision(3)} m tall. Its numbers are taken as millimetres: ${tall(saysMm / o.unitMm)} tall. Change the height under Size if that is wrong.`;
+  return null;
+}
 /** Whether the size comes from the file, or is only the usual one. */
 export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tallMm - defaultRecipe(o).tallMm) < 1e-6 && defaultRecipe(o).tallMm !== splitterDefaults.height.usualMm;
 

@@ -7,6 +7,7 @@ import * as Comlink from 'comlink';
 import { textDefaults } from '@charm-studio/defaults';
 import { FontLibrary } from '@charm-studio/persistence';
 import type { TextArtwork, TextSettings } from '@charm-studio/typography';
+import { splitResults } from '../split/splitResults';
 import type { FontReport, TextWorkerApi } from './worker';
 
 export interface FontEntry {
@@ -38,7 +39,7 @@ export class FontService {
   private worker!: Worker;
   private remote!: Comlink.Remote<TextWorkerApi>;
   private ready!: Promise<void>;
-  private library = new FontLibrary();
+  private library = new FontLibrary(undefined, splitResults);
   private loading = new Map<string, Promise<FontReport>>();
   private faces = new Set<string>();
   private seq = 0;

@@ -9,6 +9,9 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
+import { codeVersion } from './codeVersion';
+import { keptResults, type Finished } from './keptResults';
+import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
 import { loopTried, toolDesk } from './toolDesk';
 import type { Found } from './readyJob';
@@ -21,7 +24,7 @@ import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './fig
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { placeDots, type PlacedDots } from '@charm-studio/mesh';
+import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { CLEANUP, closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -54,7 +57,7 @@ export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 /** One finding of the check before printing (CX-49), with the parts by their names. `on`: the one its place is on; `look`: where to look at it from. */
-export interface PartsFault { kind: PartsFinding['kind'] | PocketFinding['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
+export interface PartsFault { kind: PartsFinding['kind'] | PocketFinding['kind']; part: string; on: string; other?: string; blocker?: string; pegs?: true; /** Thin: a flake or a flat edge, not a wall. */ flake?: true; /** Of a pocket for a magnet. */ magnet?: Magnet; mm: number; look: Vec3; place: PlaceData }
 /** `shown`: how many points of each fault can be shown on the model (at most 200). */
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number; shown: number }[] }
 /** The places to cut, and how many places there were to choose from (0: not known). */
@@ -122,9 +125,9 @@ const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way),
 export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
 type Mesh = TriMesh & { source: Int32Array };
 
-let engine: Promise<Engine> | null = null;
+let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
 /** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
-let pegged: { parts: Map<string, Mesh>; joints: PegJoint[]; magnets: MagnetJoint[] } | null = null;
+let pegged: Finished | null = null;
 let pegging: { end(): void } | null = null;
 let lightening: { end(): void } | null = null;
 /** The check before printing that is at work: it stops as soon as this is something else. */
@@ -228,7 +231,7 @@ export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; 
 /** A cut along a seam that is not flat: the parts as after any cut, largest first; the piece that came off, the flat floor it stands on and what then points down. */
 export interface SeamCutData extends CutData { piece: string; plane: Plane; down: Vec3; floorMm2: number; depthMm: number; seamOffMm: number }
 
-const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
+const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl).then((e) => (loaded = e)));
 
 /** What helps when a split is too large: a straight cut, which is never refused, or a model with fewer triangles (not a smaller size). */
 const SMALLER = 'Try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail.';
@@ -983,16 +986,16 @@ const api = {
    * when `pegs`. `ways`: the ways out their cuts were planned with. `down`: how the part is printed, as it stands when missing. Changes nothing. Null when it was stopped by `noCheck`.
    */
   async checkParts(list: { key: string; ways: Vec3[]; down?: Vec3 }[], pegs: boolean, onStage?: (stage: PartsCheckStage) => void): Promise<PartsFault[] | null> {
-    const mine = (checking = {}), made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [], { nozzleMm } = splitterDefaults.project, { thinReachNozzles, ...sizes } = splitterDefaults.partsCheck;
+    const mine = (checking = {}), made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [], { nozzleMm } = splitterDefaults.project, { thinReachNozzles, flakeNozzles, flakeReachNozzles, ...sizes } = splitterDefaults.partsCheck;
     const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
     const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: heldAlong(j) })).filter((j) => !j.parts.includes(-1));
-    const work = checkParts(list.map(({ key, ways }) => ({ mesh: made?.parts.get(key) ?? part(key), ways })), joints, { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm });
+    const work = checkParts(list.map(({ key, ways }) => ({ mesh: made?.parts.get(key) ?? part(key), ways })), joints, { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm, flakeMm: flakeNozzles * nozzleMm, flakeReachMm: flakeReachNozzles * nozzleMm });
     for (let r = work.next(), since = performance.now(); ; r = work.next()) {
       if (r.done) {
         // Then the pockets for magnets: what is round and over them, on the finished parts.
         const deeper = made?.magnets.length ? checkPockets(keys.map((k, i) => ({ mesh: made.parts.get(k)!, down: list[at(i)]?.down ?? [0, 0, -1] })), made.magnets, magnetDefaults).filter((f) => at(f.part) >= 0 && at(f.other) >= 0) : [];
-        return [...r.value.map(({ kind, part: p, on, other, blocker, pegs: held, mm, look, areaMm2, centre, face }, id) => ({
-          kind, part: list[p]!.key, on: list[on]!.key, ...(other !== undefined && { other: list[other]!.key }), ...(blocker !== undefined && { blocker: list[blocker]!.key }), ...(held && { pegs: held }), mm, look, place: placeOf({ id, areaMm2, centre, face }),
+        return [...r.value.map(({ kind, part: p, on, other, blocker, pegs: held, flake, mm, look, areaMm2, centre, face }, id) => ({
+          kind, part: list[p]!.key, on: list[on]!.key, ...(other !== undefined && { other: list[other]!.key }), ...(blocker !== undefined && { blocker: list[blocker]!.key }), ...(held && { pegs: held }), ...(flake && { flake }), mm, look, place: placeOf({ id, areaMm2, centre, face }),
         })), ...deeper.map(({ kind, part: p, other, magnet, mm, look, areaMm2, centre, face }, i): PartsFault => ({ kind, part: keys[p]!, on: keys[p]!, other: keys[other]!, magnet, mm, look, place: placeOf({ id: r.value.length + i, areaMm2, centre, face }) }))];
       }
       if (performance.now() - since < CHECK_TURN_MS) continue;
@@ -1110,7 +1113,8 @@ const api = {
     return Comlink.transfer({ seams, parts: made, places: [], at: null, movedMm: 0, piece: made.find((p) => p.side === 1)!.key, plane: r.plane, down: r.down, floorMm2: r.floorMm2, depthMm: r.depthMm, seamOffMm: r.seamOffMm }, made.flatMap(buffersOf));
   },
   /** Makes spots of a part smooth, or the place a loop was drawn around. It is called like the first part of a cut. */
-  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number }> {
+  /** `movedMm`: how far the surface moved at most, so that the person reads it: this step is meant to change the shape. */
+  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean, area?: DrawnArea, triangles?: number[]): Promise<{ part: PartData; addedMm3: number; movedMm: number }> {
     const engine = await ready(), mesh = part(key), colours = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
     // A saved step that names triangles the part does not have was saved for another part: nothing is changed.
@@ -1134,7 +1138,7 @@ const api = {
     }
     parts.set(`${key}.1`, r.mesh);
     const d = dataOf(`${key}.1`);
-    return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, movedMm: furthestMoved(mesh, r.mesh) }, buffersOf(d));
   },
 
   /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */
@@ -1155,7 +1159,7 @@ const api = {
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3, room: changed }, [...buffersOf(d), ...changed.flatMap((m) => buffersOf(m.part))]);
   },
 
-  /** How many bytes the cutting library holds now: it never gets less while the worker lives. */
+  /** How many bytes the cutting library holds now: it only gets less when a large one is let go after a step (`restEngine.ts`). */
   async memory(): Promise<number> {
     return engineBytes(await ready());
   },
@@ -1193,7 +1197,7 @@ const api = {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
         .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
-      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets };
+      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets, holed: r.holed };
       const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
       return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, holes: r.holes, made: r.made, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...[...r.built, ...r.holes].map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
@@ -1668,4 +1672,15 @@ const api = {
 };
 
 export type ModelWorkerApi = typeof api;
-Comlink.expose(api);
+/** What was worked out before comes from what is kept in this browser (W-12). */
+Comlink.expose(resting(keptResults(api, {
+  parts, dataOf, buffersOf, checked, fixed, planned, held: heldOf, ways: waysOf,
+  finished: () => pegged,
+  finish: (f) => { pegged = f; },
+  setHealth: (mesh, h) => { checked.set(mesh, h); found = new Map(h.issues.map((i) => [i.kind, i.at])); },
+  coloursRead: async () => !missing && (!look || !triangleColours || !!(await triangleColours)),
+}, codeVersion), () => {
+  if (!loaded || engineBytes(loaded) <= splitterDefaults.memory.restBytes) return;
+  dropCutter();
+  engine = loaded = null;
+}));

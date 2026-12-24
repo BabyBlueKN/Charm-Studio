@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -18,6 +18,20 @@ describe('first size of a model', () => {
     expect(sizeFromFile(f, 150)).toBe(false);
     expect(sizeFromFile(file([40, 80, 30]), 80)).toBe(true);
     expect(sizeFromFile(file([40, 80, 30]), 90)).toBe(false);
+  });
+  it('says aloud when the first size is a guess: no size that can be right, or numbers taken as millimetres', () => {
+    const mm = (v: number): string => `${v} mm`;
+    // In the file as it is written: nothing to say.
+    expect(sizeSource(file([0.1, 0.12, 0.1])).from).toBe('file');
+    expect(sizeGuessWords(file([0.1, 0.12, 0.1]), mm)).toBeNull();
+    expect(sizeGuessWords(file([30, 40, 61], 'z'), mm)).toBeNull();
+    // 1.9 m tall: no figure for a printer. The usual height, and why.
+    expect(sizeSource(file([1.2, 1.9, 1.1]))).toMatchObject({ from: 'usual', saysMm: 1900 });
+    expect(sizeGuessWords(file([1.2, 1.9, 1.1]), mm)).toBe('The size in this file cannot be right (1.9 m tall), so the model is set to 150 mm tall. Change the height under Size.');
+    expect(sizeGuessWords(file([1, 2, 1.5], 'z'), mm)).toMatch(/cannot be right \(1\.5 mm tall\).*150 mm/);
+    // A GLB whose numbers are millimetres, though its kind says metres.
+    expect(sizeSource(file([40, 80, 30])).from).toBe('as-mm');
+    expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('This file says the model is 80 m tall. Its numbers are taken as millimetres: 80 mm tall. Change the height under Size if that is wrong.');
   });
 });
 
