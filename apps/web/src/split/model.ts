@@ -2205,8 +2205,10 @@ function settleDomes(): void {
   set({ lay: { ...s.lay, tilt: { ...s.lay.tilt, ...Object.fromEntries(known.map(([k]) => [k, braceBetter(has[k]!) ? 'brace' : true] as const)) } } });
   keep();
 }
+// Everything `mayLay` goes by is watched: what was asked for while it said no is begun once it says yes, also when only that changed
+// (connectors that find no room, with the parts and their ways up as they were).
 useModel.subscribe((s, was) => {
-  if (s.ways === was.ways && s.now === was.now && s.joined === was.joined && s.lay === was.lay && s.splitting === was.splitting && s.comparing === was.comparing) return;
+  if (s.ways === was.ways && s.now === was.now && s.joined === was.joined && s.lay === was.lay && s.splitting === was.splitting && s.comparing === was.comparing && s.health === was.health && s.phase === was.phase && s.pegProblem === was.pegProblem) return;
   // What is being worked out belongs to parts that are gone, or is not wanted any more.
   if (s.holding.length && (waysNow(s) !== waysNow(was) || !mayLay(s))) ask((a) => a.noHolding()).catch(() => undefined);
   clearTimeout(holdSoon);
