@@ -203,6 +203,14 @@ describe('folds in an outline', () => {
     expect(r!.holes[0]).toHaveLength(5);
     expect(totalArea(difference([g], [r!])) + totalArea(difference([r!], [g]))).toBeLessThan(2e-3);
   });
+  it('a fold that reaches back past a round corner leaves no spike there', () => {
+    // The corner at the left bends down from (0, 0); the bottom runs to 6, back to -1 in the air, and on to 10.
+    const g: Region = { outer: [[-2, 5], [-1.5, 1.5], [0, 0.02], [0.2, 0.0002], [6, 0], [-1, 0], [10, 0], [10, 10], [-2, 10]], holes: [] };
+    const [r] = withoutFolds([g]);
+    expect(r!.outer.every(([x, y]) => x !== -1 || y !== 0)).toBe(true);
+    expect(Math.min(...r!.outer.filter(([, y]) => y < 0.01).map(([x]) => x))).toBeCloseTo(0.2, 1);
+    expect(validateRegions([r!]).valid).toBe(true);
+  });
   it('a shape without folds is handed back as it is', () => {
     const g = annulus(0, 0, 3, 5);
     expect(withoutFolds([g])[0]).toBe(g);

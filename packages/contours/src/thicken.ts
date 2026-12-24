@@ -610,7 +610,7 @@ function withoutNeedles(r: Region[], spare: { mm2: number }): Region[] {
  * Edges that run back over themselves and on again: laying grown edges onto the drawing's points can leave
  * such folds, and where cleaning up a part does not work out (`withoutNeedles`) they all stay. A fold has no
  * width, but later steps take its ends for places where the outline touches itself and make a dot there.
- * Only points that lie on what is left go, so the outline stays where it is.
+ * Only tips of no width go, and points that lie on what is left, so the shape stays what it is.
  */
 export function withoutFolds(r: Region[]): Region[] {
   const ON = 5e-4;
@@ -620,11 +620,12 @@ export function withoutFolds(r: Region[]): Region[] {
   };
   const flat = (ring: Ring): Ring => {
     const q = [...ring];
-    for (let i = 0, still = 0; q.length > 4 && still < q.length; ) {
+    // First the tips of folds, which may reach past the outline; then what is left of them.
+    for (const tips of [true, false]) for (let i = 0, still = 0; q.length > 4 && still < q.length; ) {
       const n = q.length, k = i % n, at = (j: number) => q[(k + j + n) % n]!, a = at(-1), b = at(0), c = at(1);
       const u = [b[0] - a[0], b[1] - a[1]] as const, v = [c[0] - b[0], c[1] - b[1]] as const;
       const back = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) > 2.97;
-      if (back && Math.min(off(b, c, at(2)), off(b, at(-2), a)) < ON) { q.splice(k, 1); i = Math.max(0, k - 2); still = 0; } else { i = k + 1; still++; }
+      if (back && (tips ? Math.min(off(a, b, c), off(c, a, b)) : Math.min(off(b, c, at(2)), off(b, at(-2), a))) < ON) { q.splice(k, 1); i = Math.max(0, k - 2); still = 0; } else { i = k + 1; still++; }
     }
     return q;
   };
