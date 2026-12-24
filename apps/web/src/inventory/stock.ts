@@ -183,7 +183,8 @@ let shown = '';
 /** The catalogue is there, or has changed, or the rows have. */
 function follow(): void {
   const { rows } = useStock.getState(), { catalog: cat, vendors } = usePrinting.getState();
-  if (!cat) return;
+  // The list of before is still to be taken over: written now, it would be lost.
+  if (!cat || isOld()) return;
   const all = plainCatalogue(cat), r = resolve(rows, cat, all, vendors === 'ready');
   useStock.setState({ refs: r.refs });
   // Until the other brands are there the stored list stays as it is.

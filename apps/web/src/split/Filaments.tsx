@@ -1,7 +1,7 @@
 /** Which filaments the colours of a model need: what is at hand, and what to buy. */
 import { useEffect, useMemo } from 'react';
 import { Copy, Download, Palette, SwatchBook } from 'lucide-react';
-import { findSpool, type BambuCatalog } from '@charm-studio/catalog';
+import type { BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';

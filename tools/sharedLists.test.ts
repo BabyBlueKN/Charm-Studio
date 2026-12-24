@@ -23,9 +23,11 @@ vi.mock('../apps/web/src/state/app', () => ({ toast: () => undefined }));
 vi.mock('../apps/web/src/printing/printing', async () => {
   const { create } = await import('zustand');
   const colours = ['Plum', 'Mint', 'Sand', 'Sky'].map((name, i) => ({ name, hex: [`#${i}0A0B0`], code: `${i}` }));
-  const cat = { filaments: [{ id: 'v:made-up', vendor: 'Acme', name: 'Acme PLA Glow', type: 'PLA', colours, profiles: {}, temps: {} }] };
-  const load = () => Promise.resolve(cat);
-  return { usePrinting: create(() => ({ catalog: null, vendors: 'idle' })), loadCatalog: load, loadVendorCatalog: load };
+  const cat = { bases: [], filaments: [{ id: 'v:made-up', vendor: 'Acme', name: 'Acme PLA Glow', type: 'PLA', colours, profiles: {}, temps: {} }] };
+  const usePrinting = create<{ catalog: typeof cat | null; vendors: string }>(() => ({ catalog: null, vendors: 'idle' }));
+  // As in the app: everyone hears of it before the one who asked.
+  const load = async () => { await Promise.resolve(); usePrinting.setState({ catalog: null }); usePrinting.setState({ catalog: cat, vendors: 'ready' }); return cat; };
+  return { usePrinting, loadCatalog: load, loadVendorCatalog: load };
 });
 
 /** The same numbers every time, so a failure can be repeated. */
