@@ -21,7 +21,7 @@ export interface CentrelineResult {
 
 // Guo-Hall parallel thinning. Only pixels adjacent to a deletion can become
 // new boundary pixels. Keep the two subpasses simultaneous within each pass.
-function skeleton(mask: Uint8Array, stride: number) {
+export function skeleton(mask: Uint8Array, stride: number) {
   const dirs = [-stride, 1 - stride, 1, stride + 1, stride, stride - 1, -1, -stride - 1];
   const boundary = new Set<number>();
   for (let i = 0; i < mask.length; i++) {
@@ -61,7 +61,7 @@ function skeleton(mask: Uint8Array, stride: number) {
   return graph;
 }
 
-function chains(graph: Map<number, Set<number>>) {
+export function chains(graph: Map<number, Set<number>>) {
   const nodes = new Set([...graph.keys()].filter(i => graph.get(i)!.size !== 2));
   const result: number[][] = [];
   // Visit terminal and junction edges first, then any isolated cycles.

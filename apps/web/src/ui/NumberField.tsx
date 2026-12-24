@@ -179,7 +179,7 @@ function Slider({ label, value, ends, step, disabled, testId, onDraw, onCommit, 
   }, []);
   const min = Math.min(ends[0], value), max = Math.max(ends[1], value);
   return (
-    <input ref={el} type="range" className="field-slider" aria-label={`${label}, slider`} data-testid={testId && `${testId}-slider`} min={min} max={max} step={draft === null && value % step ? 'any' : step} value={shown} disabled={disabled}
+    <input ref={el} type="range" className="field-slider" aria-label={`${label}, slider`} data-testid={testId && `${testId}-slider`} min={min} max={max} step={draft === null && Math.abs(value / step - Math.round(value / step)) > 1e-6 ? 'any' : step} value={shown} disabled={disabled}
       style={{ '--fill': `${max > min ? ((shown - min) / (max - min)) * 100 : 0}%` } as React.CSSProperties}
       onChange={(e) => {
         // Round numbers, but never past an end: in inches the ends are not on a step.
