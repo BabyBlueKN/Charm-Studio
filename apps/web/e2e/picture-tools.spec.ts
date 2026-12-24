@@ -145,8 +145,10 @@ test('a line that is too long: cut it, click the end, delete it, all in Cookie C
 test('the eraser opens a loop, and touches only the chosen piece when one is chosen', async ({ page }) => {
   await openSet(page);
   await page.getByTestId('artwork-tool-erase').click();
-  await page.getByTestId('artwork-eraser-2').click();
-  await expect(page.getByTestId('artwork-eraser-2')).toHaveAttribute('aria-pressed', 'true');
+  const size = page.getByTestId('artwork-erase-size');
+  await expect(size).toHaveValue('2.5');
+  await size.fill('6');
+  await expect(size).toHaveAttribute('aria-valuetext', '6 mm');
   const start = await state(page);
   // Across the left side of the loop only.
   await drag(page, [-15, 8], [-11, 8]);
@@ -246,6 +248,42 @@ async function openGoat(page: Page) {
   await state(page);
   await page.getByTestId('set-edit-artwork').click();
 }
+
+test('the size of the eraser is a slider at the top, shows on the picture, and is kept', async ({ page }) => {
+  await openGoat(page);
+  await page.getByTestId('artwork-tool-erase').click();
+  const size = page.getByTestId('artwork-erase-size'), strip = page.getByTestId('artwork-tip'), ring = page.getByTestId('artwork-tool-ring');
+  const view = (await page.locator('.art-view').boundingBox())!, box = (await strip.boundingBox())!, bar = (await page.locator('.art-bar').boundingBox())!, tools = (await page.getByTestId('artwork-tools').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(box.y + box.height).toBeLessThan(view.y + view.height / 4);
+  expect(box.x).toBeGreaterThanOrEqual(tools.x + tools.width);
+  // While the slider is held the circle stands in the middle of the picture, as large as it will rub.
+  const s = (await size.boundingBox())!;
+  await page.mouse.move(s.x + s.width * 0.2, s.y + s.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(s.x + s.width * 0.7, s.y + s.height / 2, { steps: 5 });
+  const mm = Number(await size.inputValue());
+  expect(mm).toBeGreaterThan(7);
+  expect(Number(await ring.getAttribute('r'))).toBeCloseTo(mm / 2, 6);
+  const c = (await ring.boundingBox())!;
+  expect(Math.abs(c.x + c.width / 2 - view.x - view.width / 2)).toBeLessThan(3);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/eraser-slider.png` });
+  await page.mouse.up();
+  // The picture has the keyboard again.
+  await expect(page.getByTestId('artwork-canvas')).toBeFocused();
+  // By keyboard it moves the slider and nothing else.
+  const before = await state(page);
+  await size.focus();
+  await page.keyboard.press('ArrowRight');
+  expect(Number(await size.inputValue())).toBeCloseTo(mm + 0.1, 6);
+  expect((await state(page)).undo).toBe(before.undo);
+  // Another tool and back: still the same size.
+  await page.getByTestId('artwork-tool-push').click();
+  await expect(page.getByTestId('artwork-push-size')).toHaveValue('10');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/push-slider.png` });
+  await page.getByTestId('artwork-tool-erase').click();
+  expect(Number(await size.inputValue())).toBeCloseTo(mm + 0.1, 6);
+});
 
 test('the goat picture: cut a raised line of it and take the end off', async ({ page }) => {
   await openGoat(page);
@@ -463,17 +501,17 @@ test('the Push tool bends what is under it, or only the chosen piece, and the st
   for (const k of [0, 1, 2]) expect(bent.bounds!.max[k]).toBeCloseTo(start.bounds!.max[k]!, 3);
 
   // With a piece chosen, a push beside it leaves the others alone; a click chooses.
-  await page.getByTestId('artwork-push-2').click();
+  await page.getByTestId('artwork-push-size').fill('24');
   await page.mouse.click(...(await px(12, 8)));
-  await expect(page.getByTestId('artwork-tip')).toContainText('the chosen piece');
+  await expect(page.getByTestId('artwork-tip')).toContainText('Only the chosen piece');
   const ring = (s: Awaited<ReturnType<typeof state>>) => s.pieces.find((p) => p.min[0] < -12 && p.max[1] > 10)!;
-  await page.getByTestId('artwork-push-1').click();
+  await page.getByTestId('artwork-push-size').fill('10');
   await bend([9, 8], [5, 8]);
   const one = await state(page);
   expect(one.undo).toBe(bent.undo + 1);
   expect(ring(one)).toEqual(ring(bent));
   expect(one.pieces).not.toEqual(bent.pieces);
-  await expect(page.getByTestId('artwork-tip')).toContainText('the chosen piece');
+  await expect(page.getByTestId('artwork-tip')).toContainText('Only the chosen piece');
 
   // A drag that misses the chosen piece changes nothing and says so.
   await bend([-6, 1], [-6, -2]);
@@ -496,7 +534,7 @@ test('pushing the goat stays quick', async ({ page }) => {
   await openGoat(page);
   const at = (await page.getByTestId('artwork-canvas').boundingBox())!;
   await page.getByTestId('artwork-tool-push').click();
-  await page.getByTestId('artwork-push-2').click();
+  await page.getByTestId('artwork-push-size').fill('24');
   const x = at.x + at.width / 2, y = at.y + at.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
