@@ -3,7 +3,7 @@ import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { bestWayUp, builtMeshes, connectParts, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { steadyPart, tiltPart, type Steady, type Tilted } from './holding';
+import { bracePart, steadyPart, tiltPart, type Steady, type Tilted } from './holding';
 import type { MagnetChoice } from './recipe';
 
 const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice => o?.mode === 'magnet';
@@ -55,6 +55,10 @@ const api = {
   /** A dome tilted, with its own support (CX-58): `tiltPart`. */
   async tilt(part: Mesh, plain: Mesh | null, usual: Vec3): Promise<{ data: Tilted; mesh: Mesh | null }> {
     return tiltPart(await loadEngine(wasmUrl), part, plain, usual);
+  },
+  /** A dome standing on its edge with a brace (CX-58): `bracePart`. */
+  async brace(part: Mesh, plain: Mesh | null, usual: Vec3): Promise<{ data: Tilted; mesh: Mesh | null }> {
+    return bracePart(await loadEngine(wasmUrl), part, plain, usual);
   },
   /** Whether a part stands while it prints, and what holds it when not (CX-51): `steadyPart`. */
   async steady(part: Mesh, plain: Mesh | null, lay: LaidWith['lay'], mayTurn: boolean): Promise<{ data: Steady; mesh: Mesh | null }> {
