@@ -22,8 +22,8 @@ const FAR = 2 ** 30;
 /** Fewer touching cells than this are the tip of a corner, not a line. */
 const TIP_CELLS = 24;
 
-/** Fill `mask` (nx × ny, pixel centres at x0 + (i + ½)·px, y0 + (j + ½)·px) with the even-odd interior of the rings. */
-export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: number, ny: number, mask: Uint8Array): void {
+/** Fill `mask` (nx × ny, pixel centres at x0 + (i + from + ½)·px, y0 + (j + from + ½)·px) with the even-odd interior of the rings. */
+export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: number, ny: number, mask: Uint8Array, from = 0): void {
   const edges: number[] = [];
   for (const g of rs)
     for (const r of [g.outer, ...g.holes])
@@ -36,13 +36,13 @@ export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: 
   const rows: number[][] = Array.from({ length: ny }, () => []);
   for (let k = 0; k < edges.length; k += 4) {
     const ya = edges[k + 1]!, yb = edges[k + 3]!;
-    const j0 = Math.max(0, Math.ceil((Math.min(ya, yb) - y0) / px - 0.5));
-    const j1 = Math.min(ny - 1, Math.floor((Math.max(ya, yb) - y0) / px - 0.5));
+    const j0 = Math.max(0, Math.ceil((Math.min(ya, yb) - y0) / px - 0.5) - from);
+    const j1 = Math.min(ny - 1, Math.floor((Math.max(ya, yb) - y0) / px - 0.5) - from);
     for (let j = j0; j <= j1; j++) rows[j]!.push(k);
   }
   const xs: number[] = [];
   for (let j = 0; j < ny; j++) {
-    const yc = y0 + (j + 0.5) * px;
+    const yc = y0 + (j + from + 0.5) * px;
     xs.length = 0;
     for (const k of rows[j]!) {
       const ax = edges[k]!, ay = edges[k + 1]!, bx = edges[k + 2]!, by = edges[k + 3]!;
@@ -51,8 +51,8 @@ export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: 
     }
     xs.sort((p, q) => p - q);
     for (let k = 0; k + 1 < xs.length; k += 2) {
-      const i0 = Math.max(0, Math.ceil((xs[k]! - x0) / px - 0.5));
-      const i1 = Math.min(nx - 1, Math.ceil((xs[k + 1]! - x0) / px - 0.5) - 1);
+      const i0 = Math.max(0, Math.ceil((xs[k]! - x0) / px - 0.5) - from);
+      const i1 = Math.min(nx - 1, Math.ceil((xs[k + 1]! - x0) / px - 0.5) - 1 - from);
       for (let i = i0; i <= i1; i++) mask[j * nx + i] = 1;
     }
   }
@@ -178,12 +178,12 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   // The disks reach no farther than their radius: whole cells of the margin beyond that are left out, on the same grid.
   const spare = Math.max(0, Math.floor((pad - R) / px) - 6);
   const nx = Math.ceil(wMm / px) - 2 * spare, ny = Math.ceil(hMm / px) - 2 * spare;
-  const x0 = tb.min[0] - pad + spare * px, y0 = tb.min[1] - pad + spare * px;
+  const x0 = tb.min[0] - pad, y0 = tb.min[1] - pad;
   const n = nx * ny;
   const inside = new Uint8Array(n);
-  rasterize(artwork, x0, y0, px, nx, ny, inside);
+  rasterize(artwork, x0, y0, px, nx, ny, inside, spare);
   const thinMask = new Uint8Array(n);
-  rasterize(thin, x0, y0, px, nx, ny, thinMask);
+  rasterize(thin, x0, y0, px, nx, ny, thinMask, spare);
   // Distance from inside pixels to the nearest outside pixel, with that pixel (the boundary point).
   const outside = new Uint8Array(n);
   for (let k = 0; k < n; k++) outside[k] = inside[k] ? 0 : 1;
@@ -250,7 +250,7 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   const field = new Float32Array(n).fill(-INF);
   for (let k = 0; k < n; k++) if (e[k]! < FAR) field[k] = rPx - 0.5 - Math.sqrt(e[k]!);
   const rings = marchingSquares(field, nx, ny, 0);
-  const mm: Ring[] = rings.map((r) => r.map(([x, y]) => [x0 + x * px, y0 + y * px] as [number, number]));
+  const mm: Ring[] = rings.map((r) => r.map(([x, y]) => [x0 + (x + spare) * px, y0 + (y + spare) * px] as [number, number]));
   return ringsToRegions(mm);
 }
 

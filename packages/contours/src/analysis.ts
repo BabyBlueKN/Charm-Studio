@@ -12,18 +12,11 @@
  * the material a disk can reach, which keeps right-angle corners out and keeps genuinely thin
  * spurs, strokes and sharp spikes in.
  */
-import { bounds, countHoles, difference, intersection, offset as exactOffset, rect, regionArea, searchOffset, totalArea, touching } from './clip';
+import { bounds, closing, countHoles, difference, intersection, offset, opening, rect, regionArea, totalArea, touching } from './clip';
 import type { Issue, Region } from './types';
 
 /** Numerical slack so a stroke exactly w wide is not reported as thinner than w. */
 const EPS = 0.002;
-
-/** With a tolerance given, parts are looked for or reported: the fast offset does, within that tolerance. Without one, as ever. */
-const offset = (rs: Region[], d: number, tol?: number) => (tol ? searchOffset(rs, d, tol) : exactOffset(rs, d));
-/** Tolerance of the report on widths (mm). */
-const REPORT_TOL = 0.002;
-const opening = (rs: Region[], r: number, tol?: number) => offset(offset(rs, -r, tol), r, tol);
-const closing = (rs: Region[], r: number, tol?: number) => offset(offset(rs, r, tol), -r, tol);
 
 export function thinParts(rs: Region[], w: number, arcToleranceMm?: number): Region[] {
   return rs.length === 0 || w <= 0 ? [] : thinnerThan(rs, opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm), w, arcToleranceMm);
@@ -155,14 +148,14 @@ export interface WidthAnalysis {
 
 export function analyzeWidths(rs: Region[], o: WidthAnalysisOptions): WidthAnalysis {
   const issues: Issue[] = [];
-  const thin = (o.sharpCorners ? thinLines : thinParts)(rs, o.minFeatureWidthMm, REPORT_TOL);
-  const gaps = narrowGaps(rs, o.minGapMm, REPORT_TOL);
+  const thin = (o.sharpCorners ? thinLines : thinParts)(rs, o.minFeatureWidthMm);
+  const gaps = narrowGaps(rs, o.minGapMm);
   const thinWidths = thin.map(typicalWidth);
   const gapWidths = gaps.map(typicalWidth);
   const minWidth = thinWidths.length ? Math.min(...thinWidths) : null;
   const minGap = gapWidths.length ? Math.min(...gapWidths) : null;
   // A sharp notch closes at its end because that is its shape: nothing there can merge that should not.
-  const crowded = betweenLines(rs, gaps, o.minGapMm, REPORT_TOL);
+  const crowded = betweenLines(rs, gaps, o.minGapMm);
   if (thin.length && minWidth !== null) {
     issues.push({
       severity: 'warning',
