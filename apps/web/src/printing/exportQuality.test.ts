@@ -33,6 +33,7 @@ describe('export quality', () => {
     ]);
   });
 
+  // Bambu Studio makes no ears by itself: a design that still has them prints with no brim, as it always did.
   it('writes brim and seam only when chosen, after the standard, and never a brim on a handle', () => {
     const objects = ['plain', 'ears', 'cutter', 'handle'].map(id => ({ id, settings: {} }));
     const result = withPartSupports({ ok: true, plan: { objects } } as never, { nodes: {
@@ -43,7 +44,7 @@ describe('export quality', () => {
     expect(plain).not.toHaveProperty('brim_type');
     expect(plain).not.toHaveProperty('seam_position');
     expect(plain).not.toHaveProperty('ironing_type');
-    expect(ears).toMatchObject({ brim_type: 'brim_ears', seam_position: 'back', ironing_type: 'topmost' });
+    expect(ears).toMatchObject({ brim_type: 'no_brim', seam_position: 'back', ironing_type: 'topmost' });
     expect(cutter).toMatchObject({ ...STANDARD_PART_SETTINGS, brim_type: 'outer_only', seam_position: 'random' });
     expect(handle).not.toHaveProperty('brim_type');
     expect(handle).toMatchObject({ ...STANDARD_PART_SETTINGS, seam_position: 'nearest' });

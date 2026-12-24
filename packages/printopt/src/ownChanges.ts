@@ -1,0 +1,146 @@
+/**
+ * What the user changed on the Print page (W-65), on top of the chosen profile. A change is kept by the name of the setting in a Bambu
+ * Studio project; two are names of this app: `fine_layer_height` (the thin layers of a part printed in zones) and `speed` (all speeds of
+ * the profile times this). Every way of saving takes the changes from here, so the file, its layers and the page never differ.
+ */
+import type { MachinePreset } from '@charm-studio/catalog';
+import { ownPrintDefaults as D } from '@charm-studio/defaults';
+import { printSetting } from './printSettings';
+import type { OwnLayers, PlanObject, PrintPlan, Settings } from './strategy';
+
+const LIST = {
+  layer_height: {}, fine_layer_height: {}, initial_layer_print_height: {}, initial_layer_speed: {},
+  wall_loops: { part: true }, top_shell_layers: { part: true }, bottom_shell_layers: { part: true },
+  sparse_infill_density: { part: true }, sparse_infill_pattern: { part: true },
+  brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: {},
+  support_on_build_plate_only: {}, support_threshold_angle: {}, support_top_z_distance: {}, support_interface_top_layers: {},
+  enable_prime_tower: {}, flush_into_infill: {}, speed: {},
+} as const satisfies Record<string, { part?: true }>;
+export type OwnKey = keyof typeof LIST;
+export const OWN_KEYS = Object.keys(LIST) as OwnKey[];
+/** Those that one part can have for itself. */
+export const PART_KEYS = OWN_KEYS.filter((k) => 'part' in LIST[k]);
+export type OwnValues = Readonly<Partial<Record<OwnKey, string>>>;
+/** `parts`: for one part alone, by its id. */
+export interface OwnChanges { all: OwnValues; parts: Readonly<Record<string, OwnValues>> }
+export const NO_CHANGES: OwnChanges = { all: {}, parts: {} };
+export const isUnchanged = (o: OwnChanges): boolean => !Object.keys(o.all).length && !Object.values(o.parts).some((v) => Object.keys(v).length);
+
+/* ------------------------------------------------------------------ what may be chosen */
+
+export interface OwnLimits { min: number; max: number; step: number }
+const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+const two = (v: number): number => Math.round(v * 100) / 100;
+/** The ends of a number, for this printer and nozzle; null for a choice from a list. `process`: the values of the profile. */
+export function ownLimits(key: OwnKey, mp: Pick<MachinePreset, 'nozzleMm' | 'layerHeightMm'>, process: Settings): OwnLimits | null {
+  const ends = ([min, max]: readonly [number, number] | readonly number[], step = 1): OwnLimits => ({ min: min!, max: max!, step });
+  switch (key) {
+    case 'layer_height': case 'fine_layer_height': case 'initial_layer_print_height': return ends([mp.layerHeightMm.min, mp.layerHeightMm.max], D.layerStepMm);
+    // Only slower than the profile: that is what helps the first layer to stick.
+    case 'initial_layer_speed': { const v = Number(first(process.initial_layer_speed)); return v > D.firstSpeedMmS ? ends([D.firstSpeedMmS, v]) : null; }
+    case 'wall_loops': return ends(D.walls);
+    case 'top_shell_layers': case 'bottom_shell_layers': return ends(D.shells);
+    case 'sparse_infill_density': return ends([0, 100], D.fillStep);
+    case 'brim_width': return ends(D.brimMm);
+    case 'support_threshold_angle': return ends(D.slopeDeg, 5);
+    case 'support_top_z_distance': return ends(D.gapNozzles.map((n) => two(n * mp.nozzleMm)), D.gapStepMm);
+    case 'support_interface_top_layers': return ends(D.contactLayers);
+    default: return null;
+  }
+}
+const CHOICES: Partial<Record<OwnKey, readonly string[]>> = {
+  sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
+  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String),
+};
+export const ownChoices = (key: OwnKey): readonly string[] | null => CHOICES[key] ?? null;
+const NUMBER = /^\d{1,3}(?:\.\d{1,3})?%?$/;
+/** What is kept in a browser may be anything: only known names with a value that could be one of them. */
+export function readChanges(raw: unknown): OwnChanges {
+  const object = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const values = (v: unknown, keys: readonly OwnKey[]): OwnValues => {
+    const o = object(v);
+    return Object.fromEntries(keys.flatMap((k) => { const x = Object.hasOwn(o, k) ? o[k] : undefined, c = ownChoices(k); return typeof x === 'string' && (c ? c.includes(x) : NUMBER.test(x) && x.endsWith('%') === (k === 'sparse_infill_density')) ? [[k, x]] : []; }));
+  };
+  const { all, parts } = object(raw);
+  return { all: values(all, OWN_KEYS), parts: Object.fromEntries(Object.entries(object(parts)).filter(([id]) => id !== '__proto__').map(([id, v]) => [id, values(v, PART_KEYS)] as const).filter(([, v]) => Object.keys(v).length)) };
+}
+/** The changes this nozzle can print. The others wait for a nozzle that can: they are kept, and not used. */
+export function fitting(own: OwnChanges, mp: Pick<MachinePreset, 'nozzleMm' | 'layerHeightMm'>, process: Settings): OwnChanges {
+  const fits = (v: OwnValues): OwnValues => Object.fromEntries(Object.entries(v).filter(([k, x]) => {
+    if (ownChoices(k as OwnKey)) return true;
+    const l = ownLimits(k as OwnKey, mp, process), n = Number.parseFloat(x);
+    return !!l && n >= l.min - 1e-9 && n <= l.max + 1e-9;
+  }));
+  return { all: fits(own.all), parts: Object.fromEntries(Object.entries(own.parts).map(([id, v]) => [id, fits(v)])) };
+}
+
+/* ------------------------------------------------------------------ into the plan */
+
+/** The layer heights among the changes that this nozzle prints, for `planPrint`: the zones of a part are worked out with them. */
+export function ownLayers(own: OwnChanges, mp: Pick<MachinePreset, 'nozzleMm' | 'layerHeightMm'> | null | undefined): OwnLayers {
+  if (!mp) return {};
+  const { all } = fitting(own, mp, {});
+  return { ...(all.layer_height && { layerMm: Number(all.layer_height) }), ...(all.fine_layer_height && { fineMm: Number(all.fine_layer_height) }), ...(all.initial_layer_print_height && { firstMm: Number(all.initial_layer_print_height) }) };
+}
+/** Those that `ownLayers` takes. A plan from an opened file has no zones of ours: there they are written like the others. */
+const HEIGHTS: readonly OwnKey[] = ['layer_height', 'fine_layer_height', 'initial_layer_print_height'];
+/** The speeds of a print, without the first layer, places in the air and moves: those are slow or fast for a reason of their own. */
+const SPEEDS = ['outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed', 'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed', 'small_perimeter_speed'] as const;
+/** What Bambu Studio does where a profile says nothing. */
+const USUAL: Settings = { brim_type: 'auto_brim', brim_width: String(D.usualBrimMm), flush_into_infill: '0' };
+
+/** What a change writes. A number of solid layers counts only when the least thickness beside it is off. */
+function writes(key: OwnKey, value: string, process: Settings): Settings {
+  switch (key) {
+    case 'fine_layer_height': case 'speed': return {};
+    case 'top_shell_layers': case 'bottom_shell_layers': return { [key]: value, [key.replace('_layers', '_thickness')]: '0' };
+    // One value for each kind of nozzle, as the profile has it.
+    case 'initial_layer_speed': { const each = (v: number): string | string[] => (Array.isArray(process.initial_layer_speed) ? process.initial_layer_speed.map(() => String(v)) : String(v)); return { initial_layer_speed: each(Number(value)), initial_layer_infill_speed: each(Math.round(Number(value) * D.firstFill)) }; }
+    default: return { [key]: value };
+  }
+}
+const written = (own: OwnValues, process: Settings, leave: readonly OwnKey[]): Settings => Object.assign({}, ...(Object.entries(own) as [OwnKey, string][]).filter(([k]) => !leave.includes(k)).map(([k, v]) => writes(k, v, process))) as Settings;
+/** Bambu Studio takes only few patterns for a filling of 100 %. */
+const solid = (s: Settings, density: string | undefined, pattern: string | undefined): Settings => (Number.parseFloat(density ?? '0') >= 100 && pattern !== undefined && !(D.solidPatterns as readonly string[]).includes(pattern) ? { ...s, sparse_infill_pattern: 'zig-zag' } : s);
+const partly = (key: string): boolean => (printSetting(key)?.scope ?? 'print') !== 'print';
+
+/**
+ * The plan with the changes in it. `fixed`: parts that keep the settings of their own standard (handles, locks), as far as Bambu Studio
+ * lets a part have its own. Heights of layers must be in the plan already, except in one from an opened file. Without changes it is the same plan.
+ */
+export function withOwnChanges(plan: PrintPlan, changes: OwnChanges, fixed: ReadonlySet<string> = new Set()): PrintPlan {
+  const own = fitting(changes, plan.machinePreset, plan.process.settings);
+  if (isUnchanged(own)) return plan;
+  const base = plan.process.settings, all = written(own.all, base, plan.fromFile ? [] : HEIGHTS), factor = Number(own.all.speed ?? 1), most = Math.min(plan.machinePreset.maxSpeedMmS.x, plan.machinePreset.maxSpeedMmS.y);
+  const paced = (v: string | string[]): string | string[] => { const one = (x: string): string => (x.endsWith('%') || !(Number(x) > 0) ? x : String(Math.min(most, Math.max(1, Math.round(Number(x) * factor))))); return Array.isArray(v) ? v.map(one) : one(v); };
+  const speeds = (s: Settings, from: Settings = {}): Settings => (factor === 1 ? {} : Object.fromEntries(SPEEDS.flatMap((k) => { const v = s[k] ?? from[k]; return v === undefined ? [] : [[k, paced(v)]]; })));
+  const now = (k: string, o?: PlanObject): string | string[] | undefined => o?.settings[k] ?? plan.globalSettings[k] ?? base[k] ?? USUAL[k];
+  const globals: Settings = { ...plan.globalSettings, ...all, ...speeds(plan.globalSettings, base) }, globalSettings = solid(globals, first(globals.sparse_infill_density ?? base.sparse_infill_density), first(globals.sparse_infill_pattern ?? base.sparse_infill_pattern));
+  const objects = plan.objects.map((o): PlanObject => {
+    if (fixed.has(o.id)) {
+      // What changed for the whole print is given back to this part.
+      const back = Object.fromEntries(Object.keys(globalSettings).filter((k) => partly(k) && !(k in o.settings) && globalSettings[k] !== plan.globalSettings[k]).flatMap((k) => { const v = now(k); return v === undefined ? [] : [[k, v]]; }));
+      return { ...o, settings: { ...o.settings, ...back } };
+    }
+    const mine = written(own.parts[o.id] ?? {}, base, HEIGHTS), over = (s: Settings): Settings => ({ ...s, ...Object.fromEntries(Object.entries({ ...all, ...mine }).filter(([k]) => k in s)), ...speeds(s) });
+    const made = { ...over(o.settings), ...mine }, from = (k: string): string | undefined => first(made[k] ?? globalSettings[k] ?? base[k]);
+    const settings = solid(made, from('sparse_infill_density'), from('sparse_infill_pattern'));
+    return { ...o, settings, ranges: o.ranges.map((r) => ({ ...r, settings: over(r.settings) })), ...(o.partSettings && { partSettings: over(o.partSettings) }) };
+  });
+  return { ...plan, globalSettings, objects, ...(plan.fromFile && own.all.layer_height && { structuralLayerMm: Number(own.all.layer_height) }) };
+}
+
+/* ------------------------------------------------------------------ what a plan prints with */
+
+/** Values as they are printed, by name: of all parts together, null where they differ, and of each. */
+export interface SettingsNow { all: Readonly<Record<string, string | null>>; parts: Readonly<Record<string, Readonly<Record<string, string>>>> }
+/** `process`: all values of the profile the plan starts from, where they are known; else those of the catalogue. */
+export function settingsNow(plan: PrintPlan, process: Settings, fixed: ReadonlySet<string> = new Set()): SettingsNow {
+  const base: Settings = { ...USUAL, ...plan.process.settings, ...process, ...plan.globalSettings }, keys = OWN_KEYS.filter((k) => k !== 'speed' && k !== 'fine_layer_height');
+  /** Solid layers as they are printed: as many as the profile says, or more where they would be thinner than it wants. */
+  const shells = (s: Settings, k: 'top_shell_layers' | 'bottom_shell_layers', v: string): string => { const thick = Number(first(s[k.replace('_layers', '_thickness')]) ?? 0), layer = Number(first(s.layer_height) ?? 0); return thick > 0 && layer > 0 && Number(v) > 0 ? String(Math.max(Number(v), Math.ceil(thick / layer - 1e-6))) : v; };
+  const read = (s: Settings): Record<string, string> => Object.fromEntries(keys.flatMap((k) => { const v = first(s[k]); return v === undefined ? [] : [[k, k === 'top_shell_layers' || k === 'bottom_shell_layers' ? shells(s, k, v) : v]]; }));
+  const parts = Object.fromEntries(plan.objects.filter((o) => !fixed.has(o.id)).map((o) => [o.id, read({ ...base, ...o.settings, ...o.partSettings })]));
+  const all = Object.fromEntries(Object.entries(read(base)).map(([k, v]) => { const seen = new Set(Object.values(parts).map((p) => p[k] ?? v)); return [k, seen.size > 1 ? null : [...seen][0] ?? v]; }));
+  return { all: { ...all, layer_height: String(plan.structuralLayerMm), fine_layer_height: String(plan.precisionLayerMm), speed: '1' }, parts };
+}

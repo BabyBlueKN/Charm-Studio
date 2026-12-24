@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, CircleAlert, CircleCheck, Clock, FileBox, Info, Palette, Printer, SlidersHorizontal, Square, TriangleAlert } from 'lucide-react';
-import { DesignPrinter, OrderAndSupport } from '../print/DesignPrint';
+import { DesignPrinter, OrderAndCosts } from '../print/DesignPrint';
 import type { DesignColour } from '../print/designChoices';
 import { printColourWith, useDesignPrint } from '../print/designSource';
 import { forgetLayers, gramWords, lookForSlicer, openLayers, sameOf, showLayers, stopLayers, timeWords, useLayers } from '../print/layers';
@@ -79,7 +79,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar }: {
     : list === 'look' && layers ? <Sheet title="Look at these" onClose={close} testId="phone-sheet"><LookAtThese titled plate={layers} own={false} subject={`design ${project.id}`} old={false} onShow={(place) => { setLook({ plate: layers, place }); openLayers(true); }}
       others={layered.flatMap((p) => { const count = p === plate ? 0 : looksOf(kept!.plates.get(p.key)!).length; return count ? [{ name: p.name, count }] : []; })} /></Sheet>
       : list === 'filament' ? <Filaments colours={colours} at={colour} setAt={setColour} onClose={close} onPick={(on, id, c) => { if (printColourWith(usePrinting.getState().catalog, on, id, c)) setColour(null); }} />
-        : list === 'printer' ? <Sheet title={ask ? 'Which printer do you have?' : 'Printer and order'} onClose={close} testId="phone-sheet"><DesignPrinter catalog={catalog} only={ask} />{!ask && <OrderAndSupport />}</Sheet>
+        : list === 'printer' ? <Sheet title={ask ? 'Which printer do you have?' : 'Printer and order'} onClose={close} testId="phone-sheet"><DesignPrinter catalog={catalog} only={ask} />{!ask && <OrderAndCosts catalog={catalog} ready={wait === null} of={of} />}</Sheet>
           : list === 'files' ? <Sheet title="Other files" onClose={close} testId="phone-sheet">
             <button type="button" disabled={!ready || pressing} onClick={() => { close(); saving.run('design'); }}>The design itself<small>To go on with it on your computer</small></button>
             <button type="button" disabled={!ready || pressing} onClick={() => { close(); saving.run('stl'); }}>STL file<small>The shapes, for other print programs</small></button>

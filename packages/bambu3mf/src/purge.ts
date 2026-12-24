@@ -33,6 +33,7 @@ export interface PurgeRules {
   full: Config;
   carry: Config;
 }
+type Point = [number, number];
 export interface PurgePiece {
   parts: PartInput[];
   /** Its outline on the plate, in the part's frame. */
@@ -40,9 +41,20 @@ export interface PurgePiece {
   topMm: number;
   /** Changes of filament it is there for: one for each further filament of a layer. */
   changes: number;
+  /** Its front left corner without the foot, and where that corner may be moved to. */
+  at: Point;
+  zones: PieceZones;
 }
-
-type Point = [number, number];
+/**
+ * Where the front left corner of a piece may stand so that it is still printed first after every change: behind the part, or beside it. All of
+ * them are open to the side away from the part.
+ */
+export interface PieceZones { /** Anywhere from here to the back. */ behindY: number; /** Beside it: from here to the back, and ... */ besideY: number; /** ... from here to the left, or ... */ leftX: number; /** ... from here to the right. */ rightX: number }
+/** The nearest place to `p` where a piece may stand. */
+export function pieceSpot([x, y]: Point, z: PieceZones): Point {
+  const near = (to: Point): [Point, number] => [to, Math.hypot(to[0] - x, to[1] - y)];
+  return [near([x, Math.max(y, z.behindY)]), near([Math.min(x, z.leftX), Math.max(y, z.besideY)]), near([Math.max(x, z.rightX), Math.max(y, z.besideY)])].sort((a, b) => a[1] - b[1])[0]![0];
+}
 
 /** The longest step when the two nearest ends are joined again and again until one chain is left. */
 export function longestStep(points: readonly Point[]): number {
@@ -128,8 +140,9 @@ function layersOf(of: number | readonly number[], topMm: number) {
 /**
  * The purge piece for a part that stands on z = 0, or null when it never changes filament. `layerMm`: the layer height it is printed with, or the top of every layer.
  * Every filament of a layer has a place of its own in the piece, and only on layers where the part uses it too, so the piece adds no change.
+ * `wish`: where its corner should stand; it goes to the nearest place that is right.
  */
-export function purgePiece(part: Mesh & { filament: number }, layerMm: number | readonly number[], r: PurgeRules): PurgePiece | null {
+export function purgePiece(part: Mesh & { filament: number }, layerMm: number | readonly number[], r: PurgeRules, wish?: readonly [number, number]): PurgePiece | null {
   const { positions: p, indices: t, paint } = part, n = t.length / 3;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
   for (let i = 0; i < p.length; i += 3) {
@@ -206,12 +219,12 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
     { x: mid - width / 2, y: back, w: Math.max(x1 - x0, width), d: back + r.deepMm - y0 },
     { x: left - width, y: end - r.deepMm, w: x1 - left + width, d: end - Math.min(y0, end - r.deepMm) },
     { x: right, y: end - r.deepMm, w: right + width - x0, d: end - Math.min(y0, end - r.deepMm) },
-  ].sort((a, b) => a.w * a.d - b.w * b.d), at = ways[0]!;
+  ].sort((a, b) => a.w * a.d - b.w * b.d), zones: PieceZones = { behindY: back, besideY: end - r.deepMm, leftX: left - width, rightX: right }, spot = wish ? pieceSpot([wish[0], wish[1]], zones) : [ways[0]!.x, ways[0]!.y] as Point, at = { x: spot[0], y: spot[1] };
   const ring = (from: number, to: number): Mesh[] => [[-F, -F, width + F, 0], [-F, r.deepMm, width + F, r.deepMm + F], [-F, 0, 0, r.deepMm], [width, 0, width + F, r.deepMm]]
     .map(([a, b, c, d]) => box(at.x + a!, at.y + b!, L.border(from), at.x + c!, at.y + d!, L.border(to)));
   return {
     parts: [...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))), ...cells.map((c) => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: box(at.x + across.indexOf(c.c) * wide, at.y, L.border(c.from), at.x + (across.indexOf(c.c) + 1) * wide, at.y + r.deepMm, L.border(c.to)) }))],
-    x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + r.deepMm + F, topMm: L.border(last + 1), changes,
+    x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + r.deepMm + F, topMm: L.border(last + 1), changes, at: spot, zones,
   };
 }
 

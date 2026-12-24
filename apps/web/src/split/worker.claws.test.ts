@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { loadEngine, offSole, packChoice, type Stand } from '@charm-studio/mesh';
+import { loadEngine, offSole, packChoice, rowStand, triangleArea, type Stand } from '@charm-studio/mesh';
 import { clawedFoot } from '../../../../packages/mesh/test/foot';
 import { CLEANUP, cleanAsk, planTries, type ObjectStep } from './recipe';
 import type { ModelWorkerApi, ObjectCutData } from './worker';
@@ -59,4 +59,31 @@ it('gives new claws a flat underside, on which they lie on the plate, and each g
 
 it('makes claws kept with an older cleanup again exactly as they were', async () => {
   expect({ 6: (await split(6)).told, 8: (await split(8)).told, 9: (await split(9)).told }).toEqual({ 9: '3 claws, seat,seat,seat, e7406c12482cf0bb', 6: '3 claws, seat,seat,seat, c4fdc2179c058f8c', 8: '3 claws, seat,seat,seat, c4fdc2179c058f8c' });
+}, 300_000);
+
+it('gives the claws of a foot, taken off as one piece, one colour from cleanup 13: the sole on the strip under them goes', async () => {
+  // One claw with its strip: more are too large a share of so small a model to count as small.
+  const { mesh: m, white } = clawedFoot(await loadEngine(), [0]), { positions: p, indices: x } = m, lines: string[] = [], WHITE = [235, 235, 235], GREY = [150, 140, 125], ORANGE = [220, 110, 45];
+  const found = offSole(m, white, splitterDefaults.oneBody)!.claws, on = Uint8Array.from(white, (_, t) => (found.some((c) => c.triangles[t]) ? 1 : 0));
+  for (let t = 0; t < on.length; t++) {
+    const low = [0, 1, 2].every((k) => p[3 * x[3 * t + k]! + 2]! < 1e-3), rgb = on[t] ? WHITE : low ? GREY : ORANGE;
+    for (let k = 0; k < 3; k++) lines.push(`v ${[0, 1, 2].map((a) => p[3 * x[3 * t + k]! + a]).join(' ')} ${rgb.map((c) => c / 255).join(' ')}`);
+  }
+  for (let t = 0; t < on.length; t++) lines.push(`f ${3 * t + 1} ${3 * t + 2} ${3 * t + 3}`);
+  const file = new TextEncoder().encode(lines.join('\n')).buffer as ArrayBuffer;
+  /** How much of the skin of the piece is not white, mm2, and its volume. */
+  const others = async (cleanup: number): Promise<[number, number]> => {
+    await api.open('foot.obj', file.slice(0));
+    api.settle(1, 0);
+    await api.check();
+    const step: ObjectStep = { part: '0', object: packChoice(m, on), fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup, stand: rowStand(splitterDefaults.oneBody.shelfMm) };
+    const { parts } = await api.cutOut('0', step.object, null, undefined, cleanAsk(step), false), piece = parts.find((q) => q.chosen)!, { positions, indices, colours: c } = piece.picture;
+    let sum = 0;
+    for (let t = 0; t < indices.length / 3; t++) if ([GREY, ORANGE].some((is) => is.every((v, k) => Math.abs(c![3 * indices[3 * t]! + k]! - v) <= 3))) sum += triangleArea(positions, indices, t);
+    return [sum, piece.volumeMm3];
+  };
+  const [was, wasMm3] = await others(12), [now, nowMm3] = await others(CLEANUP);
+  expect(was).toBeGreaterThan(10);
+  expect(now).toBeLessThan(0.05);
+  expect(nowMm3).toBe(wasMm3);
 }, 300_000);

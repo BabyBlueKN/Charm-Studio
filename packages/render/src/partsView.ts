@@ -31,6 +31,8 @@ export interface PartItem {
   clickable?: boolean;
   /** A connector (a peg): drawn in cyan over the model with See inside. */
   connector?: boolean;
+  /** On a plate it can be taken hold of and moved (`onPartDrag`). */
+  movable?: boolean;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string; /** The part it goes with; missing: the one being cut, or selected. */ part?: string }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -44,6 +46,8 @@ export interface PartsViewEvents {
   onConnectorDrag?(by: Vec3, done: boolean): void;
   /** Its handle is dragged, to lean it: where the handle is held now, in the model's own place. */
   onConnectorTilt?(to: Vec3, done: boolean): void;
+  /** A movable part is dragged over the plate: how far from where it was taken hold of. `done`: let go. */
+  onPartDrag?(id: string, by: Vec3, done: boolean): void;
   /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
@@ -71,7 +75,7 @@ export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boo
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
 /** Parts as they lie on the plates: turned by the rows of `turn`, then moved to `at`. Plates by their middle. */
-export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, Vec3]; at: Vec3 }>; plates: readonly { x: number; y: number; widthMm: number; depthMm: number }[] }
+export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, Vec3]; at: Vec3 }>; plates: readonly { x: number; y: number; widthMm: number; depthMm: number }[]; /** The first plate as a surface, not only its lines. */ filled?: boolean }
 /** Triangles to show as chosen, and the line around them as pairs of points. */
 export interface ChosenShape { tint?: Float32Array; positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
@@ -108,7 +112,8 @@ export class PartsView {
   private links: readonly PartLink[] = [];
   private ground: THREE.GridHelper | null = null;
   private laid: LaidOut | null = null;
-  private readonly plates = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
+  private readonly plates = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true }));
+  private readonly bed = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ depthWrite: false, transparent: true }));
   private apart = 0;
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
   private lift = 0;
@@ -174,7 +179,9 @@ export class PartsView {
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
     this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay);
-    this.plates.visible = false;
+    this.plates.visible = this.bed.visible = false;
+    this.plates.add(this.bed);
+    this.bed.renderOrder = -1;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', () => this.draw());
@@ -197,6 +204,8 @@ export class PartsView {
   setTheme(theme: 'light' | 'dark'): void {
     this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
     this.lines.material.color.set(theme === 'dark' ? '#c3cbd9' : '#3d4656');
+    this.bed.material.color.set(theme === 'dark' ? '#22272f' : '#f6f8fb');
+    this.plates.material.opacity = theme === 'dark' ? 0.35 : 1;
     this.see.setTheme(theme);
     this.draw();
   }
@@ -243,6 +252,12 @@ export class PartsView {
       }
     }
     this.plates.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)).setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    const bed = laid?.filled ? laid.plates[0] : undefined;
+    this.bed.visible = !!bed;
+    if (bed) {
+      this.bed.position.set(bed.x, bed.y, -0.1);
+      this.bed.scale.set(bed.widthMm, bed.depthMm, 1);
+    }
     this.renderer.domElement.dataset['plates'] = String(laid?.plates.length ?? 0);
     this.restyle();
   }
@@ -358,7 +373,7 @@ export class PartsView {
   }
 
   /** The connector being dragged over its cut: where the pointer took hold of it, on the plane it goes along. */
-  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px; tilts?: true } | null = null;
+  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px; tilts?: true; part?: string } | null = null;
   /** The handle to lean the connector by, when the pointer is on it. */
   private knobAt(at: Px, reach: number): { at: THREE.Vector3; moved: THREE.Vector3 } | null {
     this.camera.updateMatrixWorld();
@@ -373,10 +388,24 @@ export class PartsView {
     ray.setFromCamera(new THREE.Vector2((at[0] / this.host.clientWidth) * 2 - 1, 1 - (at[1] / this.host.clientHeight) * 2), this.camera);
     return ray;
   }
+  /** The movable part under the pointer, and where it is touched. */
+  private overMovable(at: Px): { id: string; point: THREE.Vector3 } | null {
+    const list = this.laid ? [...this.shown].filter(([, s]) => s.item.movable && s.group.visible) : [];
+    if (!list.length) return null;
+    const hit = this.rayAt(at).intersectObjects(list.map(([, s]) => s.skin), false)[0];
+    return hit ? { id: list.find(([, s]) => s.skin === hit.object)![0], point: hit.point } : null;
+  }
   private overPlug(at: Px): THREE.Intersection | undefined { return this.rayAt(at).intersectObjects(this.see.plugs, false)[0]; }
   /** Whether a press takes hold of the connector: then the view does not turn. */
   private takeHold(e: PointerEvent): boolean {
-    const grab = this.see.focusNow?.grab, plugs = this.see.plugs, at = this.place(e);
+    const grab = this.see.focusNow?.grab, plugs = this.see.plugs, at = this.place(e), on = e.button === 0 && !this.down && this.events.onPartDrag ? this.overMovable(at) : null, front = on && this.pick(at[0], at[1]);
+    // Only where nothing stands before it.
+    if (on && front && 'part' in front && front.part === on.id) {
+      this.grabbed = { pointer: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), on.point), from: on.point, last: [0, 0, 0], wait: 0, at, part: on.id };
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      this.renderer.domElement.style.cursor = 'grabbing';
+      return true;
+    }
     if (!grab || !plugs.length || e.button !== 0 || this.down) return false;
     const knob = this.knobAt(at, e.pointerType === 'touch' ? 24 : 13);
     if (knob) {
@@ -403,7 +432,8 @@ export class PartsView {
     this.tellHeld(h, done);
   }
   private tellHeld(h: NonNullable<PartsView['grabbed']>, done: boolean): void {
-    if (h.tilts) this.events.onConnectorTilt?.(h.last, done);
+    if (h.part !== undefined) this.events.onPartDrag?.(h.part, h.last, done);
+    else if (h.tilts) this.events.onConnectorTilt?.(h.last, done);
     else this.events.onConnectorDrag?.(h.last, done);
   }
   /** Lets the connector go. `drop`: where it was, as if it had not been moved further. */
@@ -545,6 +575,30 @@ export class PartsView {
     this.draw();
   }
 
+  /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. */
+  fitPlate(least = 0.4): void {
+    const on = this.laid?.plates[0];
+    if (!on) return this.fit(true);
+    const box = new THREE.Box3(), half = new THREE.Vector2(on.widthMm, on.depthMm).multiplyScalar(least / 2);
+    for (const s of this.shown.values()) if (s.group.visible) {
+      s.group.updateMatrixWorld();
+      box.union(boxOf(s.skin.geometry).clone().applyMatrix4(s.group.matrixWorld));
+    }
+    if (box.isEmpty()) box.set(new THREE.Vector3(on.x - on.widthMm / 2, on.y - on.depthMm / 2, 0), new THREE.Vector3(on.x + on.widthMm / 2, on.y + on.depthMm / 2, 0));
+    const mid = box.getCenter(new THREE.Vector3());
+    box.expandByPoint(new THREE.Vector3(mid.x - half.x, mid.y - half.y, 0)).expandByPoint(new THREE.Vector3(mid.x + half.x, mid.y + half.y, 0));
+    // As far away as the corner that needs it most.
+    const way = new THREE.Vector3(0.1, -1, 0.75).normalize(), right = new THREE.Vector3(0, 0, 1).cross(way).normalize(), up = way.clone().cross(right), v = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), h = v * this.camera.aspect, at = box.getCenter(new THREE.Vector3());
+    const far = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const c = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(at); return c.dot(way) + Math.max(Math.abs(c.dot(right)) / h, Math.abs(c.dot(up)) / v) * 1.08; }));
+    this.controls.target.copy(at);
+    this.camera.position.copy(at).addScaledVector(way, far);
+    this.camera.near = Math.max(0.05, far / 200);
+    this.camera.far = far * 40;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.draw();
+  }
+
   /** Places the surface the model stands on. */
   /** The plate, at the lowest point of what stands on it. */
   setGround(sizeMm: number, heightMm = 0): void {
@@ -661,6 +715,8 @@ export class PartsView {
     this.lines.material.dispose();
     this.plates.geometry.dispose();
     this.plates.material.dispose();
+    this.bed.geometry.dispose();
+    this.bed.material.dispose();
     this.sheet.geometry.dispose();
     this.sheet.material.dispose();
     this.surface?.dispose();
@@ -1062,6 +1118,7 @@ export class PartsView {
       if (!held.wait) held.wait = requestAnimationFrame(() => { held.wait = 0; if (this.grabbed === held) this.moveHeld(held.at, false); });
       return;
     }
+    if (!this.down && !e.buttons && this.events.onPartDrag && this.laid && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.overMovable(this.place(e)) ? 'grab' : '';
     if (!this.down && !e.buttons && this.see.plugs.length && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.knobAt(this.place(e), 13) || this.overPlug(this.place(e)) ? 'grab' : '';
     const drag = this.dragging;
     if (drag) {
