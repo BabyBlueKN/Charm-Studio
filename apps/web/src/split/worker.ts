@@ -5,7 +5,7 @@ import { coloursOf, bitmapOf, decode } from '../state/modelColours';
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { looseHoldDefaults, magnetDefaults, propDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
@@ -20,7 +20,7 @@ import { areaFacts, frontFromEyes, limbName, nameAreas, type Frame } from './fig
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { placeDots, type PlacedDots } from '@charm-studio/mesh';
+import { looseHold, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -185,14 +185,20 @@ async function holding<T>(work: (api: Comlink.Remote<PegWorkerApi>) => Promise<T
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
 /** A part as it is saved: as it lies, with what holds it. */
-function toSave({ key, lay, held, loose }: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array } {
+function toSave({ key, lay, held }: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array } {
   const mesh = finished ? pegged!.parts.get(key)! : part(key);
-  if (held && !loose) {
+  if (held) {
     const made = heldOf.get(mesh)?.[held];
     if (!made) throw new Error('The support of a part is not worked out yet. Try again.');
     return { mesh: made, positions: made.positions };
   }
   return { mesh, positions: lay ? laid(mesh.positions, lay) : mesh.positions };
+}
+/** A part and its support as two objects; null: they have to stay one. */
+function looseOf(e: Engine, one: ToSave, finished: boolean): { mesh: Mesh; positions: Float32Array; beside: TriMesh } | null {
+  const { mesh, positions } = toSave({ ...one, held: undefined }, finished), { loose, lay } = one, turned = connect({ positions: lay ? laid(loose!.positions, lay) : loose!.positions.slice(), indices: loose!.indices });
+  const made = looseHold(e, { ...mesh, positions }, turned, { ...looseHoldDefaults, padMm: propDefaults.sizes.padMm, firstLayerMm: standDefaults.sizes.firstLayerMm });
+  return made && { mesh: made.mesh, positions: made.mesh.positions, beside: made.support };
 }
 function dropPegs(): void {
   pegging?.end();
@@ -1575,10 +1581,10 @@ const api = {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const rgb = await (triangleColours ??= coloursByTriangle());
     if (!rgb || !placed) throw new Error('This file has no colours.');
-    const { of } = paletteOf(placed, rgb, most), D = splitterDefaults.project;
+    const { of } = paletteOf(placed, rgb, most), D = splitterDefaults.project, withLoose = list.some((l) => l.loose) ? await ready() : null;
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
-      const { name, support, brimMm, loose } = one, { mesh, positions } = toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
+      const { name, support, brimMm } = one, loose = withLoose && one.loose ? looseOf(withLoose, one, finished) : null, { mesh, positions } = loose ?? toSave(one, finished), n = mesh.indices.length / 3, paint = new Uint8Array(n), hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), area = new Map<number, number>();
       for (let t = 0; t < n; t++) {
         const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
         if (s < 0) continue;
@@ -1594,7 +1600,7 @@ const api = {
         withoutSpecks(mesh, paint, D.leastPatchMm2);
         paint.forEach((f, t) => { if (f === filament) paint[t] = 0; });
       }
-      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), ...(loose && { beside: { positions: one.lay ? laid(loose.positions, one.lay) : loose.positions.slice(), indices: loose.indices.slice() } }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
+      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), ...(loose && { beside: loose.beside }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
     });
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     if (pegs.length) {

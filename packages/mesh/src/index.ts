@@ -68,3 +68,4 @@ export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, ty
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
+export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
