@@ -186,6 +186,30 @@ export function mayIntersect(g: Region, b: Bounds2): boolean {
     b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad) >= 0;
 }
 
+/** The paths cut to a box, a hair wider. Edges may run to and fro along its border: good for the area inside, not as an outline. */
+function inBox(paths: Paths64, b: Bounds2): Paths64 {
+  const out: Paths64 = [];
+  for (let path of paths) {
+    if (path.length > 8) for (const [axis, sign, lim] of [['x', 1, b.max[0]], ['x', -1, -b.min[0]], ['y', 1, b.max[1]], ['y', -1, -b.min[1]]] as const) {
+      const most = Math.ceil(lim * SCALE) + 2, next: Path64 = [];
+      let p = path[path.length - 1], pd = p ? sign * p[axis] - most : 0;
+      for (const q of path) {
+        const qd = sign * q[axis] - most;
+        if (pd > 0 !== qd > 0) {
+          const t = pd / (pd - qd);
+          next.push({ x: Math.round(p!.x + t * (q.x - p!.x)), y: Math.round(p!.y + t * (q.y - p!.y)) });
+        }
+        if (qd <= 0) next.push(q);
+        p = q;
+        pd = qd;
+      }
+      path = next;
+    }
+    if (path.length > 2) out.push(path);
+  }
+  return out;
+}
+
 // Try to certify an overlap with a small interior square before intersecting
 // a thin fragment with a many-thousand-point parent. Leave room for rounding.
 export function overlapsArea(part: Region, mask: Region[], minArea: number): boolean {
@@ -211,7 +235,8 @@ export function overlapsArea(part: Region, mask: Region[], minArea: number): boo
           classifyBox(near[0]!, x - r, y - r, x + r, y + r) > 0) return true;
     }
   }
-  return totalArea(intersection([part], near)) >= minArea;
+  // Only what lies in the part's own box counts: most of a large mask is cut away before the clipping.
+  return totalArea(run(ClipType.Intersection, regionsToPaths([part]), inBox(regionsToPaths(near), b), FillRule.NonZero)) >= minArea;
 }
 
 /** Regions of `parts` that overlap `mask` with at least `minArea` of area. */
