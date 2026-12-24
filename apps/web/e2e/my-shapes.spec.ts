@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openCard } from './open';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -35,6 +36,7 @@ async function importGoat(page: Page) {
   await page.getByTestId('import-file').setInputFiles(goat);
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('import-add').click();
+  await openCard(page, 'simple-more');
   await expect(page.getByTestId('save-my-shape')).toBeVisible({ timeout: 60_000 });
 }
 /** The cookie as built: what decides its shape, and the kernel's own key and volume of it. */
@@ -105,6 +107,7 @@ for (const [theme, width] of [['light', 1024], ['dark', 1024], ['light', 1440], 
     await axe(page, '[data-testid="add-panel"]');
     await shot(page, `D-add-panel-${at}`);
     await page.getByTestId('mine-add').click();
+    await openCard(page, 'simple-more');
     await expect(page.getByTestId('save-my-shape')).toBeVisible({ timeout: 60_000 });
     const after = await built(page);
     expect(after.map((n) => n.kind)).toEqual(['cutter', 'stamp']);
@@ -188,6 +191,7 @@ test('all shapes go to a file and into another browser; a wrong file is refused'
   await expect(there.locator('.toast-error')).toContainText('not a file of cookie shapes');
   await expect(tiles(there)).toHaveCount(2);
   await there.getByTestId('mine-add').first().click();
+  await openCard(there, 'simple-more');
   await expect(there.getByTestId('save-my-shape')).toBeVisible({ timeout: 60_000 });
   expect(await built(there)).toEqual(await built(page));
   await there.close();

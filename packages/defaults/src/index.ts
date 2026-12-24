@@ -13,7 +13,7 @@ export * from './stickers';
  */
 export const workspaceDefaults = {
   leftWidthPx: 244,
-  rightWidthPx: 300,
+  rightWidthPx: 320,
   panelWidthRangePx: [200, 460] as const,
   /** The window with the parts list. */
   listWidthPx: 192,

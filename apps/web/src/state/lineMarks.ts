@@ -10,6 +10,7 @@ import { isEffectivelyLocked, type CookieDesign, type DesignEntity, type NodeId,
 import type { Region } from '@charm-studio/contours';
 import { docStore, toast } from './app';
 import { designChecks } from './artworkSources';
+import { designOf } from './designOf';
 import { commitDesign } from './design';
 import { asRegions, changeMarks, lineView, pieceShape, shapeKey, type LineChange, type LineFacts, type LineMark, type LineView, type PieceShape } from './designOps';
 import { didNotWork } from './wording';
@@ -72,7 +73,7 @@ function givenBefore(design: CookieDesign, marks: Readonly<Record<string, LineMa
   return null;
 }
 
-interface Open { stampId: NodeId; design: CookieDesign; ids: string[]; marks: Record<string, LineMark> }
+interface Open { stampId: NodeId; design: CookieDesign; /** The picture has no pieces yet: these are the ones it splits into, and a change makes them. */ split: StampNode['artwork'] | null; ids: string[]; marks: Record<string, LineMark> }
 interface LinesState {
   open: Open | null;
   facts: LineFacts | null;
@@ -84,12 +85,12 @@ interface LinesState {
 export const useLines = create<LinesState>(() => ({ open: null, facts: null, asked: null, ghost: null }));
 const { getState, setState } = useLines;
 
-/** Measure these pieces, unless they are the ones that are open. */
-export function openLines(stamp: StampNode, ids: readonly string[]): void {
-  const design = stamp.artwork.design, was = getState().open;
-  if (!design || (was?.design === design && was.ids.join() === ids.join())) return;
+/** Measure these pieces, unless they are the ones that are open. `design`: where a picture without pieces was split into them. */
+export function openLines(stamp: StampNode, ids: readonly string[], design = designOf(stamp)): void {
+  const was = getState().open;
+  if (was?.design === design && was.ids.join() === ids.join()) return;
   const pieces = design.entities.filter((e) => ids.includes(e.id) && !e.locked && !e.excluded);
-  const open: Open = { stampId: stamp.id, design, ids: [...ids], marks: Object.fromEntries(pieces.map((e) => [e.id, markOf(e)])) };
+  const open: Open = { stampId: stamp.id, design, split: stamp.artwork.design ? null : stamp.artwork, ids: [...ids], marks: Object.fromEntries(pieces.map((e) => [e.id, markOf(e)])) };
   // The same pieces after a change of their own: what is known stays on screen until it is measured again.
   const same = was?.stampId === stamp.id && was.ids.join() === ids.join();
   setState({ open, ghost: null, ...(same ? {} : { facts: null, asked: null }) });
@@ -155,7 +156,7 @@ async function make(change: LineChange): Promise<boolean> {
   const { open, facts } = getState();
   if (!open || !facts) return false;
   const n = docStore.project.nodes[open.stampId];
-  if (n?.kind !== 'stamp' || n.artwork.design !== open.design) return false;
+  if (n?.kind !== 'stamp' || (open.split ? n.artwork !== open.split : n.artwork.design !== open.design)) return false;
   if (isEffectivelyLocked(docStore.project, n.id)) return toast(`${n.name} is locked. Unlock it to change it.`, 'error'), false;
   const marks = changeMarks(open.marks, facts, change);
   try {
@@ -172,7 +173,8 @@ async function make(change: LineChange): Promise<boolean> {
     if (!r.ok) return toast(r.message, 'error'), false;
     const now = docStore.project.nodes[open.stampId] as StampNode;
     for (const e of now.artwork.design!.entities) if (marks[e.id]) remember(e, marks[e.id]!);
-    useWorkspace.setState({ pieceSel: { stampId: open.stampId, ids: open.ids } });
+    // Chosen pieces stay chosen; the lines of a whole stamp are changed without choosing any.
+    if (useWorkspace.getState().pieceSel.stampId === open.stampId) useWorkspace.setState({ pieceSel: { stampId: open.stampId, ids: open.ids } });
     openLines(now, open.ids);
     return true;
   } catch (e) {

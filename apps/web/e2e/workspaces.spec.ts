@@ -135,20 +135,22 @@ test('a tab is renamed in place and closed; its design stays in My designs', asy
   expect(asked).toBe(0);
 });
 
-test('choosing in the list or the view slides the properties out beside it, and the keyboard goes there and back', async ({ page }) => {
+test('one panel: the list on top, the settings of what is chosen below it, and the keyboard goes there and back', async ({ page }) => {
   await start(page, 'cookie');
   await heart(page);
   const rows = page.locator('.tree-row'), name = page.getByTestId('part-name');
   await page.evaluate(() => (window as unknown as { __charmStudio: { actions: { setSelection: (ids: string[]) => void } } }).__charmStudio.actions.setSelection([]));
-  await expect(page.locator('.props')).toHaveCount(0);
+  // Nothing chosen: the settings of the whole set.
+  await expect(page.locator('.props')).toContainText('Parts in this set');
+  await expect(name).toHaveCount(0);
   const before = (await page.locator('.parts-window').boundingBox())!, viewBefore = (await page.locator('.center').boundingBox())!;
   await rows.filter({ hasText: 'Heart cutter' }).click();
   await expect(name).toHaveValue('Heart cutter');
-  await page.waitForTimeout(300); // it slides in
   const list = (await page.locator('.parts-window .tree').boundingBox())!, props = (await page.locator('.props').boundingBox())!, view = (await page.locator('.center').boundingBox())!;
-  // Over the edge of the view, which keeps its size, and beside the list, which stays under the pointer.
-  expect(props.x + props.width).toBeCloseTo(view.x + view.width, 0);
-  expect(list.x).toBeGreaterThan(props.x + props.width - 2);
+  // Beside the view, which keeps its size, and below the list, which stays under the pointer.
+  expect(props.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
+  expect(props.y).toBeGreaterThanOrEqual(list.y + list.height - 1);
+  expect(list.height).toBeLessThan(200);
   expect(view.width).toBe(viewBefore.width);
   expect((await page.locator('.parts-window').boundingBox())!).toEqual(before);
   // The name stays in sight while the properties scroll.
@@ -161,8 +163,8 @@ test('choosing in the list or the view slides the properties out beside it, and 
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.props'))).toBe(true);
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => document.activeElement?.className ?? '')).toContain('tree-row');
-  // A wider list.
-  const d = (await page.getByTestId('list-divider').boundingBox())!;
+  // A wider panel.
+  const d = (await page.getByTestId('right-divider').boundingBox())!;
   await page.mouse.move(d.x + 4, d.y + 300);
   await page.mouse.down();
   await page.mouse.move(d.x - 60, d.y + 300, { steps: 4 });

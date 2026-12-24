@@ -576,3 +576,6 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .section-head > .help { margin-right: 10px; }
 .field-label > .help { margin-left: 4px; }
 @media (pointer: coarse) { .help-mark { width: 44px; height: 44px; margin: -12px -8px; } }
+.help-line { display: block; }
+.help-line + .help-line { margin-top: 6px; }
+.section-hint { flex: 0 1 auto; min-width: 0; }

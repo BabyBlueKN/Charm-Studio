@@ -162,7 +162,7 @@ test('the stamp says which handle and which size, and the hole follows', async (
   await page.getByTestId('welcome-shape').click();
   await page.getByTestId('studio-shape-circle').click();
   await page.locator('.modal.simple details.more-options > summary').click();
-  await expect(page.getByTestId('studio-handle-type')).toContainText('Twist-in handle');
+  await expect(page.getByTestId('studio-handle-type')).toContainText('Twist-in');
   await page.getByTestId('studio-handle-size-more').click();
   await page.getByTestId('studio-handle-size-more').click();
   await shot(page, 'handle-choice-start');
@@ -193,7 +193,7 @@ test('the stamp says which handle and which size, and the hole follows', async (
   await expect(page.getByTestId('set-with-hole')).not.toBeChecked();
   expect(await part('handle')).toMatchObject({ standard: 'V7.1F', size: 20, error: null });
   await page.getByTestId('set-with-hole').check();
-  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in handle');
+  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in');
   r = await built(page);
   expect(r.parts.find((p) => p.kind === 'handle')).toMatchObject({ standard: 'V7.1', size: 20, error: null });
 });

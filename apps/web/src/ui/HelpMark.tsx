@@ -18,6 +18,9 @@ export function placeHelp(mark: { left: number; right: number; top: number; bott
   return { left, top: Math.max(EDGE, Math.min(top, room.height - size.height - EDGE)) };
 }
 
+/** Several sentences, each on a line of its own. */
+export const helpLines = (...lines: (string | false | null | undefined)[]): ReactNode => lines.filter(Boolean).map((l) => <span key={l as string} className="help-line">{l}</span>);
+
 export function HelpMark({ what, name = `What is ${what}?`, children, testId }: {
   /** Completes "What is …?". */ what?: string;
   /** The whole question, where "What is …?" does not fit. */ name?: string;

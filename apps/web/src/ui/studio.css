@@ -192,7 +192,7 @@
 .tool-sections .section-toggle { gap: 10px; height: auto; min-height: 46px; padding: 6px var(--sp-3); border-radius: var(--radius); font-size: var(--fs-md); font-weight: 600; text-align: left; }
 .tool-sections .section-icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
 .tool-sections .section-name { flex: 1; min-width: 0; }
-.tool-sections .section-hint { display: block; margin: 0; padding: 0; color: var(--text-2); font-size: var(--fs-xs); }
+.tool-sections .section-hint { margin: 0; padding: 0; color: var(--text-2); font-size: var(--fs-xs); }
 .tool-sections .section-chevron { flex: none; width: 18px; height: 18px; }
 .tool-sections .section-body { padding: 0 var(--sp-3) var(--sp-3); }
 .tool-sections .section-body > :last-child { margin-bottom: 0; }

@@ -1,25 +1,21 @@
 /**
- * The window with the parts list, at the right edge (owner 2026-12-17). Pinned it is always there.
+ * The 3D Editor's window with the list of objects, at the right edge (owner 2026-12-17). The Cookie Cutter has it in one panel with the settings (CookiePanel). Pinned it is always there.
  * Unpinned it waits behind a button, opens from it, and closes again with a click anywhere else.
  * The properties of what is chosen slide out beside it, so the list itself never moves.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Layers, Pin, PinOff } from 'lucide-react';
 import { useApp } from '../state/app';
-import { useSimple } from '../state/uiMode';
-import { useNarrow } from './useNarrow';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { SceneTree, useListed } from './SceneTree';
 import { Divider } from './Workspace';
 
 export function PartsWindow() {
-  const kept = useWorkspace((s) => s.leftOpen), narrow = useNarrow(), width = useWorkspace((s) => s.listWidth);
-  // In a narrow window of the Cookie Cutter the list waits behind its button, so that the cookie keeps its room beside the properties.
-  const simple = useSimple(), folds = narrow && simple, pinned = kept && !folds, { count } = useListed();
+  const pinned = useWorkspace((s) => s.leftOpen), width = useWorkspace((s) => s.listWidth), { count } = useListed();
   const errors = useApp((s) => [...s.results].some(([id, r]) => r.error && s.project.nodes[id]));
   const [peek, setPeek] = useState(false);
   const host = useRef<HTMLElement>(null), tile = useRef<HTMLButtonElement>(null);
-  const name = simple ? 'Parts' : 'Objects';
+  const name = 'Objects';
   const open = pinned || peek;
   useEffect(() => { if (pinned) setPeek(false); }, [pinned]);
   useEffect(() => {
@@ -54,7 +50,7 @@ export function PartsWindow() {
   return (
     <aside className={`sidebar parts-window${pinned ? '' : ' peek'}`} ref={host} style={{ '--pw': `${width}px` } as React.CSSProperties} data-testid="parts-window">
       <Divider pref="listWidth" className="edge-left" label={`Resize the list of ${name.toLowerCase()}`} testId="list-divider" onDrag={(x) => setPrefs({ listWidth: window.innerWidth - x })} />
-      <SceneTree tools={!folds &&
+      <SceneTree tools={
         <button type="button" className={`icon-btn parts-pin${pinned ? ' on' : ''}`} aria-pressed={pinned} aria-label="Keep this list open" data-testid="parts-pin"
           title={pinned ? 'Unpin: hide the list behind a button' : 'Pin: keep the list open'}
           onClick={() => { setPeek(false); setPrefs({ leftOpen: !pinned }); if (pinned) requestAnimationFrame(() => tile.current?.focus()); }}>

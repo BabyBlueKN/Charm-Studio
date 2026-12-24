@@ -26,7 +26,7 @@
 .inspector .section-toggle:hover .section-name, .inspector > .disclosure > summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .inspector .section-icon { flex: none; width: 18px; height: 18px; stroke-width: 2; }
 .inspector .section-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.inspector .section-hint { display: block; margin: 0; padding: 0; color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
+.inspector .section-hint { margin: 0; padding: 0; color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; text-align: right; }
 .inspector .section-chevron, .inspector .section-toggle:hover .section-chevron { flex: none; width: 18px; height: 18px; color: var(--sec); stroke-width: 2; }
 .inspector .section-body { padding: 0 10px 8px; }
 .inspector > .disclosure[open] { padding: 0 10px 8px; }

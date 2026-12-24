@@ -216,7 +216,7 @@
 .app:not(.right-closed) .workspace:not(.view-split) { --hint-over: var(--rw); }
 .props-window { grid-area: center; justify-self: end; z-index: 12; width: var(--rw); max-width: 100%; box-shadow: var(--shadow-pop); }
 @media (max-width: 1280px) {
-  .app { --lw: min(var(--left-w, 244px), max(220px, var(--fs-sm) * 14.6)); --rw: min(var(--right-w, 300px), 280px); }
+  .app { --lw: min(var(--left-w, 244px), max(220px, var(--fs-sm) * 14.6)); --rw: min(var(--right-w, 300px), 300px); }
 }
 
 .toolbar { padding: 0 6px; gap: 2px; box-shadow: none; border-bottom: 1px solid var(--border); }
