@@ -79,6 +79,8 @@ export interface StampParams {
   gapMarginMm?: number;
   /** Raised detail: walls that meet in a corner run into one crease at the foot (W-64). Off in designs made before. */
   evenFoot?: boolean;
+  /** With `evenFoot`: where there is little room, the rounding at the foot is smaller instead of cut off. */
+  roundFoot?: boolean;
   /** Embossing: least stamp material kept between neighbouring engravings at the face (mm). */
   minFaceWallMm?: number;
   /** Embossing: least material between an engraving and the rear face or recess (mm). */
@@ -532,7 +534,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   // Each flare point stays nearer its own detail than any other by the margin, which keeps
   // neighbouring flares about one margin apart. Embossing keeps a real wall of stamp material
   // between engravings, so its margin is that wall.
-  const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05), evenFoot: !emboss && !!p.evenFoot };
+  const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05), evenFoot: !emboss && !!p.evenFoot, roundFoot: !!p.roundFoot };
   const margin = detail.map(() => opts.gapMarginMm);
   // Cache keys (see DraftCache): own outline, profile, margin, and the outlines within reach.
   const shapeKey = cache ? detail.map((g) => hash53(JSON.stringify(g))) : [];
@@ -574,7 +576,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       if (touches(j, r, (cells ??= cellsNear(i, r)))) near.push(shapeKey[j]!);
     });
     near.sort();
-    const base = [shapeKey[i], JSON.stringify(lv), margin[i], opts.fanTolMm, opts.evenFoot].join('|');
+    const base = [shapeKey[i], JSON.stringify(lv), margin[i], opts.fanTolMm, opts.evenFoot, opts.roundFoot].join('|');
     return { key: base + '|' + near.join(','), base, near };
   };
   const last = new Map<string, { near: string[]; result: DraftResult }>();

@@ -37,4 +37,37 @@ describe('cookie preview mesh', () => {
     const got = capArea(raised.geometry, raised.geometry.boundingBox!.max.z);
     expect(got).toBeCloseTo(want, 3);
   });
+
+  /** An outline with tight dips and bumps and a little rough, as around a picture's ears and hair. */
+  const ragged = (seed: number): [number, number][] => {
+    let x = seed;
+    const next = () => (x = (x * 16807) % 2147483647) / 2147483647;
+    const waves = Array.from({ length: 9 }, (_, k) => ({ n: 5 + 4 * k, a: (0.9 * next()) / (1 + 0.3 * k), t: 6.3 * next() }));
+    return Array.from({ length: 2000 }, (_, i): [number, number] => {
+      const t = (2 * Math.PI * i) / 2000, r = 22 + waves.reduce((sum, w) => sum + w.a * Math.sin(w.n * t + w.t), 0) + 0.03 * (next() - 0.5);
+      return [r * Math.cos(t), r * Math.sin(t)];
+    });
+  };
+
+  it('the dough has no hole where its rounded rim meets a tight curve of the outline', () => {
+    const bare: string[] = [];
+    for (let seed = 1; seed <= 4; seed++) {
+      const outer = ragged(seed);
+      const g = buildCookie({ id: 'c', key: 'k', outline: [{ outer, holes: [] }], top: [], thicknessMm: 6, imprintDepthMm: 2, colour: '#d9a066', imprintColour: '#6b3d1f', position: [0, 0, 0] });
+      const geo = (g.children[0] as THREE.Mesh).geometry, pos = geo.getAttribute('position');
+      geo.computeBoundingBox();
+      const top = geo.boundingBox!.max.z, caps: number[][] = [];
+      for (let i = 0; i < pos.count; i += 3) if ([0, 1, 2].every((k) => Math.abs(pos.getZ(i + k) - top) < 1e-6)) caps.push([0, 1, 2].flatMap((k) => [pos.getX(i + k), pos.getY(i + k)]));
+      const covered = (px: number, py: number) => caps.some(([ax, ay, bx, by, cx, cy]) => {
+        const d1 = (bx! - ax!) * (py - ay!) - (by! - ay!) * (px - ax!), d2 = (cx! - bx!) * (py - by!) - (cy! - by!) * (px - bx!), d3 = (ax! - cx!) * (py - cy!) - (ay! - cy!) * (px - cx!);
+        return (d1 >= -1e-6 && d2 >= -1e-6 && d3 >= -1e-6) || (d1 <= 1e-6 && d2 <= 1e-6 && d3 <= 1e-6);
+      });
+      // Points well inside the outline: farther from it than the rim is wide.
+      for (let i = 0; i < 2000; i += 20) for (const share of [0.55, 0.75, 0.88]) {
+        const [x, y] = [outer[i]![0] * share, outer[i]![1] * share];
+        if (outer.every((q) => Math.hypot(q[0] - x, q[1] - y) > 1.3) && !covered(x, y)) bare.push(`${seed}: ${x.toFixed(1)}, ${y.toFixed(1)}`);
+      }
+    }
+    expect(bare).toEqual([]);
+  });
 });
