@@ -456,10 +456,9 @@ function trimGrowth(r: Region[], a: Region[], edges: EdgeIndex, w: number, gap: 
 /**
  * Fair curves for the edges that grew. The drawing's own edges keep their points, apart from short
  * bits between two grown parts; no curve cuts into the drawing. Where a curve would leave a part
- * thinner, or a gap narrower, than growing had made it, it keeps closer to the grown edge. `gaps`:
- * the drawing's own narrow gaps (growing leaves no others).
+ * thinner, or a gap narrower, than growing had made it, it keeps closer to the grown edge.
  */
-function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptions, w: number, gap: number, gaps: Region[]): Region[] {
+function fairGrowth(r: Region[], a: Region[], edges: EdgeIndex, drawn: FairOptions, w: number, gap: number): Region[] {
   // Only a sharp turn is a corner here: the shallow ones are where one step of growth met another.
   const o = { ...drawn, tipsAsTheyAre: true, grainMm: Math.min(GROWTH_GRAIN, drawn.grainMm), cornerAngleDeg: Math.max(60, drawn.cornerAngleDeg), toleranceMm: GROWTH_TOL, waveMm: GROWTH_WAVE, done: new Map<string, [number, number][]>() };
   const key = (p: readonly [number, number]) => Math.round(p[0] * SCALE) * 2 ** 26 + Math.round(p[1] * SCALE);
@@ -698,7 +697,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     const rings = a.flatMap((g) => [g.outer, ...g.holes]), edges = new EdgeIndex(rings, 0.3);
     // Before as well: a curve takes its direction from the edge it leaves, and a fold of no width there turns it round.
     const spare = { mm2: 4e-5 }, trimmed = withoutNeedles(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), spare);
-    r = withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm, gapsBefore), spare);
+    r = withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm), spare);
   }
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
