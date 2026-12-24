@@ -2,6 +2,10 @@
  * No panel grows back (W-69, "as little scrolling as possible"): the height of what is in each panel at 1440 x 900, and a limit a
  * tenth above what was measured on 2026-12-23 with normal and with wide letters. A new setting goes into a card that is folded, a new
  * explanation behind "?"; only when neither will do does the number here change, and the pull request says why.
+ *
+ * Print is the exception (owner, 2026-12-24: "I don't like that I have to click on more settings to see more setting, I should still be
+ * able to scroll"): all its settings are in one column, 1190 px in place of 496. So what is used often has a limit of its own there: how
+ * it should print, colours, order and support are in sight without scrolling.
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
@@ -14,7 +18,7 @@ test.setTimeout(240_000);
 /** Height of the content, px. */
 const MEASURED = {
   'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: saving': 447,
-  'print: a cookie': 496, 'editor: a box': 790, 'settings: look': 513,
+  'print: a cookie': 1190, 'editor: a box': 790, 'settings: look': 513,
   'splitter: prepare': 163, 'splitter: cut': 357, 'splitter: a joint': 707, 'splitter: print': 184,
 };
 const id = (page: Page, t: string) => page.getByTestId(t);
@@ -62,6 +66,8 @@ test('Cookie Cutter, saving, Print and Settings', async ({ page }) => {
   await id(page, 'tab-print').click();
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   await within(page, 'print: a cookie', '.print-choices');
+  const [often, seen] = await page.locator('.print-choices').evaluate((e) => [e.querySelector('[data-testid="set-layers"]')!.getBoundingClientRect().top - e.getBoundingClientRect().top, e.clientHeight]);
+  expect.soft(often, 'what is used often on the Print page is in sight').toBeLessThan(seen!);
   await page.evaluate(async () => { const at = '/src/state/settingsUi.ts'; ((await import(/* @vite-ignore */ at)) as { openSettings: (s?: string) => void }).openSettings('look'); });
   await within(page, 'settings: look', '.set-main');
 });

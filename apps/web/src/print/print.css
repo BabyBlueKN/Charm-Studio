@@ -113,10 +113,12 @@
 .layers-bar input[type='range'] { height: 32px; }
 .layers-hint { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.4; }
 
-.layers-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) 10px; margin: 0 0 var(--sp-3); }
+.layers-facts { container: facts / inline-size; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-1) 10px; margin: 0 0 var(--sp-3); }
 .layers-facts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; }
 .layers-facts dt { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.35; }
 .layers-facts dd { margin: 0; font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
+/* In a narrow panel the four stay on one line. What is read aloud keeps the whole words. */
+@container facts (max-width: 21em) { .layers-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .print-group h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-sm); font-weight: 600; }
 .print-group h3 ~ .print-row { min-height: 32px; padding: 3px 0; font-size: var(--fs-sm); }
 .layers-legend { margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
