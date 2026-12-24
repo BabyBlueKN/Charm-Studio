@@ -688,6 +688,11 @@ function onOutline(shape: Region): (r: Ring) => Ring {
       out.push(along === undefined ? p : round(foot(p, along)));
       held.push(along !== undefined);
     });
+    // Crumbs right beside a corner of the outline that the ring goes through.
+    for (let i = 0; i < out.length && out.length > 3; ) {
+      const m = out.length, p = out[i]!;
+      if (!held[i] && [-3, -2, -1, 1, 2, 3].some((d) => { const c = out[(i + d + m) % m]!; return dist(c, p) < 2 * GLUE && corner.has(name(c)); })) { out.splice(i, 1); held.splice(i, 1); } else i++;
+    }
     // Inside the shape only straight steps go.
     for (let i = 0; i < out.length && out.length > 3; ) {
       const a = out[(i + out.length - 1) % out.length]!, b = out[(i + 1) % out.length]!, p = out[i]!, u = unit(a, b);
