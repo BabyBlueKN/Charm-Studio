@@ -158,7 +158,7 @@ async function make(change: LineChange): Promise<boolean> {
   const n = docStore.project.nodes[open.stampId];
   if (n?.kind !== 'stamp' || (open.split ? n.artwork !== open.split : n.artwork.design !== open.design)) return false;
   if (isEffectivelyLocked(docStore.project, n.id)) return toast(`${n.name} is locked. Unlock it to change it.`, 'error'), false;
-  const marks = changeMarks(open.marks, facts, change);
+  const marks = changeMarks(open.marks, facts, change), chosen = useWorkspace.getState().pieceSel;
   try {
     keepGiven(open.design, open.marks);
     const design = givenBefore(open.design, marks) ?? await designChecks().applyLines(open.design, marks);
@@ -169,13 +169,15 @@ async function make(change: LineChange): Promise<boolean> {
       if (JSON.stringify(marks) !== JSON.stringify(open.marks)) toast(change.widthMm !== undefined ? 'These lines have no room to change.' : change.smooth !== undefined ? 'These lines are smooth already.' : 'Nothing changed.', 'info');
       return true;
     }
+    // A piece clicked while this was worked out stays the chosen one.
+    const sel = useWorkspace.getState().pieceSel, same = sel.stampId === chosen.stampId && sel.ids.join() === chosen.ids.join();
     const r = commitDesign(open.stampId, design, label(change));
     if (!r.ok) return toast(r.message, 'error'), false;
     const now = docStore.project.nodes[open.stampId] as StampNode;
     for (const e of now.artwork.design!.entities) if (marks[e.id]) remember(e, marks[e.id]!);
     // Chosen pieces stay chosen; the lines of a whole stamp are changed without choosing any.
-    if (useWorkspace.getState().pieceSel.stampId === open.stampId) useWorkspace.setState({ pieceSel: { stampId: open.stampId, ids: open.ids } });
-    openLines(now, open.ids);
+    if (same && chosen.stampId === open.stampId) useWorkspace.setState({ pieceSel: chosen });
+    if (getState().open === open) openLines(now, open.ids);
     return true;
   } catch (e) {
     toast(didNotWork('Changing the lines', e), 'error');
