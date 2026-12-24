@@ -108,8 +108,8 @@ About a day each, each useful alone.
 | | What | Depends on |
 |---|---|---|
 | **1** | The tab: "Print" in the other three sends parts there; printer, quality, colours, order, support and Save in one place, with today's code. The old windows get a link to it. **Built 2026-12-23** (`apps/web/src/print`, test `e2e/print-tab.spec.ts`): the tab shows the work of the tab one comes from. Not in it: purge pieces on the plate (slice 7), models without colours, the phone | `claude/shell-45-app` merged |
-| **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, reviewed, off until slice 3** | nothing |
-| **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes | 1, 2 |
+| **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, reviewed, off by default** | nothing |
+| **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes. **Built 2026-12-23** (`apps/web/src/print/layers.ts` and `LayersPanel.tsx`, drawn by `packages/render/src/layersView.ts`; tests `e2e/print-layers.spec.ts`). The host still has to switch slicing on | 1, 2 |
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me | 3 |
 | **5** | Fast, Balanced, Fine for split figures too, and More with walls and filling | 1 |
 | **6** | Best looking, Simple, Strong for all parts at once, with what each costs | 1 |
@@ -138,4 +138,7 @@ About a day each, each useful alone.
 - **Slicing is what takes time**: a figure on many plates needs about two minutes, and the 15 s hold for a cookie set only. So the page shows how far it is, and can be used meanwhile.
 - **Flushing is the surprise:** on the largest real plate 230 of 549 g go out of the nozzle at colour changes and into the bin.
 - **Through the host, in Chrome** (`tools/bambu/slicer-host-check.ts`): from sending to lines in the page 15.5 to 17.8 s for the cookie set, 19.7 s for the figures one after another, 15.9 s together, on a busy computer. The page was never held up for more than 0.12 s.
+- **On the Print page, with Bambu Studio 02.09.02.65, a server of its own and Chrome** (`tools/bambu/layers-page-check.ts`, 2026-12-23, other work kept the processor 77 to 96 % busy), from the button to the layers: the goat set with a 0.4 mm nozzle 12.8 and 14.7 s, Fast 11.8 s; with 0.2 mm, which has four times the lines, 28.7 to 29.9 s and Fast 24.6 s, so **the 15 s do not hold for 0.2 mm**. Two real split figures all together 61 and 67 s, one of them one after another 80 and 82 s. Nearly all of it is the slicer.
+- **Dragging the slider** with 1,170,000 lines on the plate, the most there was: 16.7 ms between two pictures, slowest tenth 16.9 ms, slowest 24.5 ms. From 2,500,000 lines on, only outside lines and the layer itself are drawn while it moves; that is tested with small plates, not measured with a real one.
+- **Thrown away** is ours, divided by kind and scaled to the slicer's total. Support that Charm Studio makes itself is a part to the slicer, so it is counted and coloured as one; the page says so. A purge piece is known by where our file puts it.
 - Only version 02.09.02.65 was read. A kind of line that a newer version adds is kept and named as unknown, not dropped.
