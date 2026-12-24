@@ -4,6 +4,7 @@ import { plateGeometry, plateTypesFor, printerById, type BambuCatalog } from '@c
 import type { Vec3 } from '@charm-studio/core';
 import type { StrategyKind } from '@charm-studio/document';
 import { modelingDefaults, splitterDefaults } from '@charm-studio/defaults';
+import type { PieceShape } from '@charm-studio/bambu3mf';
 
 export interface PlateSize { name: string; widthMm: number; depthMm: number; heightMm: number }
 /** A part on a plate. `x`, `y`: its middle, from the middle of the plate. `quarter`: turned by 90 degrees to fit. */
@@ -54,7 +55,7 @@ export function arrange(parts: readonly { id: string; size: Vec3 }[], plate: Pla
 
 /* ------------------------------------------------------------------ the printer */
 
-const KEY = 'charm-studio:splitter-printer', ORDER = 'charm-studio:splitter-order';
+const KEY = 'charm-studio:splitter-printer', ORDER = 'charm-studio:splitter-order', SHAPE = 'charm-studio:purge-shape';
 const kept = (key: string): string | null => {
   try {
     return localStorage.getItem(key);
@@ -67,8 +68,16 @@ export const useSplitPrinter = create<{ id: string | null }>(() => ({ id: kept(K
 /** Painted parts are printed all together, layer by layer, each on a plate of its own, or one after another with a purge piece of this size (`bare`: with none). A choice of this browser. */
 export type Order = 'layers' | 'plates' | 'bare' | keyof typeof splitterDefaults.purge.sizes;
 export const isOrder = (v: string | null): v is Order => v === 'layers' || v === 'plates' || v === 'bare' || (!!v && v in splitterDefaults.purge.sizes);
-/** One after another: with a purge piece of this size, or (`bare`) with none. */
-export const turnsOf = (order: Exclude<Order, 'layers' | 'plates'>): { inTurn: true; purgeMm3?: number; noPiece?: true } => ({ inTurn: true, ...(order === 'bare' ? { noPiece: true } : { purgeMm3: splitterDefaults.purge.sizes[order] }) });
+/** What the purge pieces are, in every design and model. A choice of this browser. */
+export const usePieceShape = create<{ shape: PieceShape }>(() => { const v = kept(SHAPE); return { shape: v === 'block' || v === 'pot' || v === 'stand' ? v : splitterDefaults.purge.firstShape }; });
+export function choosePieceShape(shape: PieceShape): void {
+  usePieceShape.setState({ shape });
+  try {
+    localStorage.setItem(SHAPE, shape);
+  } catch { /* kept until the page is closed */ }
+}
+/** One after another: with a purge piece of this size and shape, or (`bare`) with none. */
+export const turnsOf = (order: Exclude<Order, 'layers' | 'plates'>, shape: PieceShape = usePieceShape.getState().shape): { inTurn: true; purgeMm3?: number; shape?: PieceShape; noPiece?: true } => ({ inTurn: true, ...(order === 'bare' ? { noPiece: true } : { purgeMm3: splitterDefaults.purge.sizes[order], ...(shape !== 'block' && { shape }) }) });
 export const useOrder = create<{ order: Order }>(() => { const v = kept(ORDER); return { order: isOrder(v) ? v : 'layers' }; });
 export function chooseOrder(order: Order): void {
   useOrder.setState({ order });

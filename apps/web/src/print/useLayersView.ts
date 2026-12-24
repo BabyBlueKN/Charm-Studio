@@ -9,7 +9,7 @@ export type ColourBy = 'kind' | 'filament';
 /** The words of the lines and their colours, the same in the picture and beside it. */
 export const GROUP_LOOK: Readonly<Record<LineGroup, { name: string; colour: string }>> = {
   outside: { name: 'Outside wall', colour: '#ee8a33' }, inside: { name: 'Inside wall', colour: '#f8cb59' }, air: { name: 'Over air: leans out or spans a gap', colour: '#3d62e0' }, skin: { name: 'Top and underside', colour: '#a06fd0' },
-  filling: { name: 'Filling', colour: '#b5684f' }, support: { name: 'Support, to break off', colour: '#45b063' }, tower: { name: 'Tower for filament changes', colour: '#b0b096' }, piece: { name: 'Purge piece, to throw away', colour: '#7f8a99' },
+  filling: { name: 'Filling', colour: '#b5684f' }, support: { name: 'Support, to break off', colour: '#45b063' }, tower: { name: 'Tower for filament changes', colour: '#b0b096' }, piece: { name: 'Purge piece or post, to throw away', colour: '#7f8a99' },
   brim: { name: 'Brim, holds it on the plate', colour: '#2f9a9a' }, other: { name: 'Other', colour: '#d977a8' },
 };
 const KINDS = LINE_GROUPS.map((g) => GROUP_LOOK[g].colour);

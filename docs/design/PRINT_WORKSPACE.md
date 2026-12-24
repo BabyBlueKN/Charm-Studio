@@ -115,7 +115,7 @@ About a day each, each useful alone.
 | **6** | Best looking, Simple, Strong for all parts at once, with what each costs. **Built 2026-12-23** (`packages/mesh/src/goalWay.ts`, `apps/web/src/split/goals.ts`, `apps/web/src/print/PartWays.tsx`; test `e2e/print-ways.spec.ts`), see [How the parts lie](#how-the-parts-lie-slice-6) | 1 |
 | **7** | The cost of each order before choosing, purge piece on the plate. **Built 2026-12-24** (`print/PrintOrders.tsx`, `PurgeCard.tsx`, `costs.ts`, `bambu3mf/src/estimate.ts`; test `e2e/print-orders.spec.ts`), see [What each order takes](#what-each-order-takes-slice-7) | 1, 3 |
 | **8** | Strong: walls and thinner layers at narrow places by height; areas that support must not touch | 5, 6 |
-| **9** | A purge piece of use | a printed block |
+| **9** | A purge piece of use. **Built 2026-12-24** (`packages/bambu3mf/src/pieceShape.ts`, `apps/web/src/print/pieceShapes.tsx`; tests `bambu3mf/test/pieceShape.test.ts`, `e2e/purge-shape.spec.ts`), not printed, see [A purge piece of use](#a-purge-piece-of-use-slice-9-2026-12-24) | 7 |
 
 **Done means:** a new user gets from parts to layers without help; at most about seven choices in view; the old ways give the same file as before, byte for byte; by keyboard, both themes, 1024 × 768; layers there within 15 s for a cookie set.
 
@@ -170,6 +170,54 @@ Owner, 2026-12-23: printed one after another the prime tower goes, and the colou
 
 **Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value.
 
+## A purge piece of use (slice 9, 2026-12-24)
+
+Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.
+
+**What any shape has to do** (from the code and the sliced files):
+
+- 45, 25 or 12 mm³ of each filament after every change (Normal, Medium, Small). With layers of 0.2 mm that is 225, 125 or 60 mm² for each filament of a layer, the same on every layer; with 0.08 mm 2.5 times as much.
+- It ends one layer above the last change of its part, not at the top of the part: 1 to 52 mm on the two figures, 116 mm for one body with a plate to itself.
+- One area on every layer, behind the part or beside it, so that Bambu Studio prints it first after a change. Between parts the print head needs 61 to 97 mm (A1 74, X2D 61, P1S 69, P2S 73, H2D 97), and only one part of a row may be higher than 25 to 47 mm. So every millimetre of depth counts twice.
+- Straight up from the plate, so no support. The first plastic after a change is mixed, and may hold worse: no load, no food, not for small children.
+
+| Idea | Any height | Enough plastic | Judgement |
+|---|---|---|---|
+| **Pot, six-sided** | from 12 mm | yes, as a wall around the opening | **Built.** Low for nozzles, magnets, pegs; tall for pens and tools; several stand side by side |
+| **Card and photo stand**, printed upright, used on its long side | from 15 mm | yes, nested around the slot | **Built.** The least room and the least more plastic with a tall part |
+| Cable winder | 20 to 30 mm only | far more than needed when solid | Not built: 33 g at 20 mm, a lump at 120 mm |
+| Bolt with nut | from 25 mm | only from 25 mm thickness on | Not built: the nut needs a second piece, a thread needs test prints, and it may carry nothing |
+| Tool holder that grows in modules | yes | yes | The pots standing side by side are that |
+| Bag clip | no | no | Must bend and hold: mixed layers may break |
+| Plant marker | from 80 mm | thin blade: no | Pushed into soil, it is loaded across the layers |
+| Stand or name plate for the figure | no | yes | A plinth of 50 mm is of no use, a flat one is lower than the piece |
+| Spare pegs | no | several small areas | Several areas are not printed first; and pegs carry a load |
+| Colour sample with its name | yes | yes | Would show a wrong colour: the first plastic is mixed |
+
+**How they are made** (`packages/bambu3mf/src/pieceShape.ts`, sizes in `splitterDefaults.purge.shapes`):
+
+- The outline is the same on every layer. Each filament has a strip of its own around the opening or the slot, as large as its place in the block. The strip that goes up furthest is outside, so what is left above the others is still one area.
+- The pot is 36, 44, 52 or 60 mm across, the first that leaves an opening of 26 mm, with a floor of 1.2 mm. The stand is 30 × 20 mm, up to twice that; its slot is 1.4 to 2.6 mm wide, 12 mm deep and leans back 15°. A piece more than four times as high as it is wide keeps the thin rim of the block, which one cuts off.
+- **It never takes a further plate, or a part its piece** (`layOut` in `order.ts`): there the block stays, as where it would be too low, and one line on the page says how many and why. Before that rule, pots put two parts on two plates of the A1, each alone, with a tower and without a pot.
+
+**Sliced, nothing printed** (Bambu Studio 02.09.02.65, A1, 0.2 mm, PLA; `tools/bambu/purge-check.ts`). Both figures, the plates with purge pieces added up:
+
+| Size, shape | Changes | First into the piece | Into support | Into the part | Grams | Hours |
+|---|---|---|---|---|---|---|
+| Normal, block | 1397 | 1394 | 3 | 0 | 646 | 43.5 |
+| Normal, pot | 1397 | 1393 | 3 | 1 | 664 | 44.2 |
+| Normal, stand | 1397 | 1394 | 3 | 0 | 662 | 45.3 |
+| Small, block | 1401 | 1393 | 3 | 5 | 526 | 41.2 |
+| Small, pot | 1401 | 1393 | 3 | 5 | 602 | 43.8 |
+| Small, stand | 1401 | 1394 | 3 | 4 | 589 | 43.3 |
+
+- **Not quite none into the part.** The same few layers of figure 2 miss with the block too: Bambu Studio starts them at the part, at z 34.8 on a spot of about 0.1 mm³. With the pot at four other places that layer went right; giving touching strips the same triangles changed nothing. Open.
+- **Plastic before the part** (median): Normal 44 mm³ with block and pot, 45 to 56 with the stand. A shape has a least size, so Small saves less with it: 12 to 34 mm³ with the pot in place of 12.
+- Two cones of 45 and 25 mm, 349 changes, all into the piece with every shape and size, A1 and X2D. Normal on the A1: block 92.8 g, 8.9 h; pot 93.6 g, 8.8 h; stand 102.7 g, 9.6 h.
+- No support at any piece. Pieces are closed bodies. Of the 12 pieces of the two figures at Normal, 3 become pots or 6 become card stands; the others are too low or have no room, and stay blocks.
+- **What a card says it takes more** is our estimate. It first said up to 100 minutes too much, as a long even strip has hardly any moves and strips that only carry melt into one; both are in `printEstimateDefaults.strip` now. On the figures it is at most 13 minutes and 3 g off, on the cones, which were not fitted, 6 to 40 minutes and 1.4 g.
+- **Not checked:** a print, how it holds, whether a card stands well; layers other than 0.2 mm; figure 2 on the X2D, whose small plate Bambu Studio refuses with the block as well ("unprintable area of multi-extruder printers").
+
 ## How the parts lie (slice 6)
 
 One choice for all parts of a split figure. None is chosen at first, and then the parts lie, and the files are, as before. Cookie parts are not asked: the standard says how they lie.
@@ -219,7 +267,7 @@ The weight stays. What is still slower are slopes that lean out, and layers too 
 
 **A filling that does not cross itself** is not the start: gyroid took 16 and 23 % more time in one colour each for 4 and 5 % fewer moves over walls, cross hatch 12 %. Both are in the list of patterns.
 
-() => `**"Print two" and a slower end were not built: they do not cure a soft tip.** The profile wants 6 s for a layer. Neither figure has a tip that the page warns of, in any order, so a needle of 30 mm with a low cone beside it was sliced, and the plates of the figures where over 5 % of the layers are too short.
+**"Print two" and a slower end were not built: they do not cure a soft tip.** The profile wants 6 s for a layer. Neither figure has a tip that the page warns of, in any order, so a needle of 30 mm with a low cone beside it was sliced, and the plates of the figures where over 5 % of the layers are too short.
 
 | Tried | Needle: shortest layer | Too short | More | Small parts of figure 1 (two plates) | Small parts of figure 2 |
 |---|---|---|---|---|---|
@@ -229,7 +277,26 @@ The weight stays. What is still slower are slopes that lean out, and layers too 
 | Down to 5 mm/s in place of 20 | 2.1 s | 51 | 2 min | 2.0 s, 26 of 138 | 5.5 s, 7 of 106 |
 | A square post beside it, 8 mm wide, as tall | 5.8 s | 0 | 6 min, 1.3 g | not comparable: one post for two plates | 6.3 s, 0 of 106 |
 
-A tip has so little line in a layer that a second one, or a slower nozzle, adds only tenths of a second. Two help where the layers are nearly long enough already, and there is no warning there. **A thin post as tall as the tip does what was wanted**, for less plastic than a second part; it is a proposal, not built. The words behind "Tip may stay soft" now say so.`
+A tip has so little line in a layer that a second one, or a slower nozzle, adds only tenths of a second. Two help where the layers are nearly long enough already, and there is no warning there. **A thin post as tall as the tip does what was wanted**, for less plastic than a second part; it is built, see below.
+
+## A thin post beside a soft tip (W-70e, 2026-12-24)
+
+For split figures, "Tip may stay soft" has one button, "Add a thin post", with its minutes and grams beside it. The post is a hollow square as tall as its part, 4 mm clear of it, with the foot of the purge piece. **Nothing was printed**; read from G-code with `tools/bambu/even-check.ts --tips [--colours] --post`, plain shapes, A1, 0.4 mm, PLA Basic (6 s a layer):
+
+| Plate | Shortest layer | Layers too short | Minutes | Grams |
+|---|---|---|---|---|
+| Needle of 30 mm and a low cone, one colour | 1.7 to 5.5 s | 87 to 10 of 145 | 21 to 27 | 2.7 to 4.3 |
+| Needle, cone and drum, painted, all together | 1.6 to 5.5 s | 52 to 10 of 145 | 152 to 158 | 38.4 to 40.0 |
+| The same, one after another, post beside the needle | needle no longer named, the cone still is (0.1 s) | 91 to 34 of 285 | 61 to 68 | 19.2 to 20.8 |
+
+- **Size** (`packages/bambu3mf/src/post.ts`, `splitterDefaults.post`): as much wall in a layer as the slowest speed of the filament's profile draws in the time the profile wants, less 1.2 s for the tip itself; 2 to 4 walls, no filling, no roof; at least an eighth of its height wide, at most 25 mm. For the needle 8 mm with 4 walls. Wider did not make the shortest layer longer.
+- **Filament**: the tip's from the top down, below it one that the part prints in that layer anyway, so there is no change of filament more.
+- **Place**: it is a volume of its part's object, so it is printed with it in every order, and part, post and purge piece are laid out as one. Where the two take the least room; of equal places the nearest to the tip.
+- **It follows**: only "this part has a post" is kept (`thin_post`, a value of the Print page for one part, in this browser). Size and place are worked out each time from the part as it lies. It is never in the design file. "Remove" stands where it was added, and under "Order and support".
+- **No button, one line instead**, where the part is too tall for a post of 25 mm, the filament is not slowed down to cool, or the plate has no room. A post that loses its place later is left out, and its row says so.
+- One after another each tip needs a post of its own; all together one beside the tallest does for the plate.
+- The minutes and grams beside the button are our estimate times 0.55 and 0.7 (`printEstimateDefaults.post`), fitted on these three plates only. On the small parts of figure 2, where many layers are nearly long enough, it says about 5 min and the slicer 2 (shortest layer 5.4 to 6.1 s, 7 to 0 too short).
+- Not there: designs of the 3D Editor (the row has no button), cookie parts, handles and locks.
 
 ## Look at these (slice 4, 2026-12-23)
 
@@ -241,7 +308,7 @@ One list under the figures of a plate, one line for each fault, the worst first;
 | Long bridge may sag | Held at both ends, over 25 mm | Add support, where it is off |
 | May be knocked over, may wobble | The check of the 3D Splitter (`mesh/src/stand.ts`), with the brim that is in the file. Not where support begins to carry the part below 3 mm, or below the place where it would tip | Add a brim (a design), where that is enough by the same check; what the 3D Splitter worked out (a figure) |
 | Hardly touches the plate | Under 25 mm² and a tenth of the widest layer, over 6 mm high | Add a brim (a design) |
-| Tip may stay soft | Layers that take under 0.4 of the time the filament's profile wants, over 3 mm of height | none |
+| Tip may stay soft | Layers that take under 0.4 of the time the filament's profile wants, over 3 mm of height | Add a thin post (a figure) |
 | Support marks what shows | Support ends under skin that shows, at least 30 mm² on a part. Split figures only: `source` -1 is a hidden cut face, all else shows | Our own support, where it was worked out to mark less |
 | 310 of 428 g is thrown away | More than half, or 50 g and a third | Fewer filaments (as before); one on each plate, where that saves 10 g |
 | Too thin to print somewhere, and what else Bambu Studio warns of | In its own words only when the layers do not show the same | none: it does not say where |

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeVendors } from '@charm-studio/catalog';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { vendorData } from '@charm-studio/catalog/vendors';
+import { ownedProducts } from './ownedFilaments';
 import { coloursFor, parseRecent, RECENT_MAX, searchFilaments, withRecent } from './filamentSearch';
 
 const list = mergeVendors(bambuCatalog, vendorData).filaments;
@@ -34,6 +35,16 @@ describe('filament search', () => {
     const names = find('bambu pla').map((f) => f.name);
     expect(names[0]).toMatch(/^Bambu PLA/);
     expect(find('polylite')[0]!.name).toBe('PolyLite PLA');
+  });
+
+  it('always has PLA on top, among all brands and on the own list', () => {
+    const own = ownedProducts(list, [{ productId: 'GFG02', colour: 'Black', rolls: 1 }, { productId: 'GFA00', colour: 'Black', rolls: 1 }]);
+    expect(own).toHaveLength(2);
+    for (const all of [list, [...list].reverse(), own, [...own].reverse()]) for (const text of ['', 'black']) {
+      const kinds = searchFilaments(all, { text, brand: '', material: '' }).map((p) => (p.support ? 'support' : p.type)), last = kinds.lastIndexOf('PLA'), other = kinds.findIndex((t) => t !== 'PLA');
+      expect(last).toBeGreaterThanOrEqual(0);
+      expect(other).toBe(last + 1);
+    }
   });
 
   it('keeps the recent list short, without doubles, and survives broken storage', () => {

@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { printEstimateDefaults } from '@charm-studio/defaults';
 import type { PrintCost } from '../export/shownPart';
 import { gramWords, sameOf, timeWords, useLayers } from './layers';
 
@@ -65,6 +66,17 @@ export function moreTime(one: PrintCost | undefined, than: PrintCost | undefined
   if (!one || !than || 'problem' in one || 'problem' in than) return null;
   const more = times * (one.seconds - than.seconds);
   return more < 150 ? 'hardly any more time' : `${aboutTime(more)} more`;
+}
+/** Beside the button for a thin post: "≈ 5 min, 2 g". Null while that is not known. */
+export function postNote(one: PrintCost | undefined, than: PrintCost | undefined): string | null {
+  const { seconds, grams } = printEstimateDefaults.post;
+  return !one || !than || 'problem' in one || 'problem' in than ? null : `${aboutTime(seconds * (one.seconds - than.seconds))}, ${aboutGrams(grams * (one.grams - than.grams)).replace('≈ ', '')}`;
+}
+/** What one choice takes more than another in time and filament, both worked out here: "≈ 5 min, 3 g more". Null while that is not known. */
+export function moreNote(one: PrintCost | undefined, than: PrintCost | undefined): string | null {
+  if (!one || !than || 'problem' in one || 'problem' in than) return null;
+  const s = one.seconds - than.seconds, g = one.grams - than.grams, list = [...(s >= 150 ? [aboutTime(s)] : []), ...(g >= 0.5 ? [aboutGrams(g)] : [])];
+  return list.length ? `≈ ${list.map((t) => t.replace('≈ ', '')).join(', ')} more` : 'hardly any more';
 }
 /** On a card: "≈ 3 h 40 min, 210 g". */
 export const costNote = (c: PrintCost | undefined): string | undefined => (c && !('problem' in c) ? `${costTime(c)}, ${costGrams(c).replace('≈ ', '')}` : undefined);

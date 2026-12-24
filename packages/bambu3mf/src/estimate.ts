@@ -54,7 +54,7 @@ function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: num
 }
 
 /** One mesh of an object, cut at the middle of every layer. */
-function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean): Work {
+function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, strip = false): Work {
   const { positions: p, indices: t, paint } = mesh, n = layers.length, tops = layers.map((l) => l.top);
   const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), slow = [new Float64Array(n), new Float64Array(n), new Float64Array(n)], solid = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
@@ -102,9 +102,10 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
   }
   const seconds = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   for (let k = 0; k < n; k++) {
-    const { h, of } = layers[k]!, P = around[k]!, A = (area[k] = Math.max(0, twice[k]! / 2));
-    if (!P) continue;
-    const start = k === 0, loops = of('wall_loops', 2), wo = of('outer_wall_line_width', 0.42), wi = of('inner_wall_line_width', 0.45), outer = Math.min(A, P * wo), inner = Math.min(A - outer, Math.max(0, loops - 1) * P * wi), inside = A - outer - inner;
+    const { h, of } = layers[k]!, line = around[k]!, A = (area[k] = Math.max(0, twice[k]! / 2));
+    if (!line) continue;
+    // Strips of one filament that only carry melt into one, without walls between them; and a strip needs hardly any moves.
+    const start = k === 0, P = strip && of('sparse_infill_density', 15) < 100 ? line * E.strip.walls : line, moves = strip ? Math.min(line, E.strip.movesMm) : line, loops = of('wall_loops', 2), wo = of('outer_wall_line_width', 0.42), wi = of('inner_wall_line_width', 0.45), outer = Math.min(A, P * wo), inner = Math.min(A - outer, Math.max(0, loops - 1) * P * wi), inside = A - outer - inner;
     const full = of('sparse_infill_density', 15) / 100, bed = start ? inside : 0, close = Math.max(bed, Math.min(inside, solid[k]! * E.solidMore)), top = Math.min(close, topSkin[k]!), rest = (inside - close) * full;
     // The flow of the filament that most of the outline is printed with.
     let main = filament, most = -1;
@@ -125,9 +126,9 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     const wall = lay(outer * share, wo, vo, of('outer_wall_acceleration', accel) || accel, E.curveMm) + (start ? 0 : over(0, 'overhang_2_4_speed', 50) + over(1, 'overhang_3_4_speed', 30) + over(2, 'overhang_4_4_speed', 10) * E.airShare);
     const iw = of('internal_solid_infill_line_width', 0.42), sw = of('sparse_infill_line_width', 0.45);
     seconds[k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, E.curveMm) + lay(close - top, iw, of('internal_solid_infill_speed', 250), accel, chord) + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), chord) + lay(rest, sw, of('sparse_infill_speed', 270), accel, chord)
-      + E.layerSeconds + P * E.moveSecondsPerMm;
+      + E.layerSeconds + moves * E.moveSecondsPerMm;
     mm3[k] = (outer + inner + close + rest) * h;
-    for (let f = 1; f <= count; f++) byFilament[f]! += mm3[k]! * (inkAround[f]![k]! / P);
+    for (let f = 1; f <= count; f++) byFilament[f]! += mm3[k]! * (inkAround[f]![k]! / line);
   }
   return { tops, uses, seconds, mm3, byFilament, supportMm3 };
 }
@@ -145,7 +146,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     for (let i = 2; i < o.mesh.positions.length; i += 3) high = Math.max(high, o.mesh.positions[i]!);
     const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1');
     // Purge pieces are many small blocks; together they are one more part of the object.
-    const extra = (o.extra ?? []).filter((e) => !e.kind).map((e) => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, false));
+    const extra = (o.extra ?? []).filter((e) => !e.kind).map((e) => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, false, e.strip));
     if (!extra.length) return { part, piece: null };
     const sum = extra[0]!;
     for (const w of extra.slice(1)) { for (let k = 0; k < sum.seconds.length; k++) { sum.seconds[k]! += w.seconds[k]!; sum.mm3[k]! += w.mm3[k]!; } for (let f = 0; f <= count; f++) sum.byFilament[f]! += w.byFilament[f]!; }
