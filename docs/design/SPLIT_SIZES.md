@@ -61,6 +61,8 @@ Not measured: the cutting tools "Click a part", "Draw around it" and "Straight c
 | A first size that is a guess | said only behind "?" | said when the model opens: "The size in this file cannot be right (1.9 m tall), so the model is set to 150 mm tall. Change the height under Size." or "This file says the model is 80 m tall. Its numbers are taken as millimetres: 80 mm tall. ..." |
 | A rough place made smooth (by hand, or before a plan) | "... smooth now: 6.5 mm3 taken away." | "... 6.5 mm3 taken away, and the surface moved by up to 0.78 mm there." The plan says it beside "1 rough place was made smooth first". Measured against the skin all over: 0.78 said, 0.80 found |
 
+| Thin flakes that a cut leaves when it grazes a wall (second figure: about 1.3 mm wide, under 0.1 mm thick, along the groove of the shell) | not named: a thin wall counted only where it goes on for 1.5 mm around a point | named by the check before printing as "Too thin to print": thinner than a quarter of the nozzle (0.1 mm) for 0.6 mm around a point. Second figure: 3 places on the body (8.3, 2.1 and 1.5 mm2). First figure: the rims of both eyes (10 and 9 mm2 under 0.1 mm), which are as thin. Sharp edges of 12 degrees and more are still not named |
+
 Everything else was inside its limit and is unchanged.
 
 ## The limits (error budget)

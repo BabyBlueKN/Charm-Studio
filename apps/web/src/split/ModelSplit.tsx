@@ -336,7 +336,7 @@ function SizeSection() {
         <>
           <NumberField label="Height" value={two(tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={(v) => void resizeModel(v, turns)} />
           <div className="simple-line">
-          <p className="hint" data-testid="model-size-note">{size} <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'The numbers in the file, taken as millimetres.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></p>
+          <p className="hint" data-testid="model-size-note">{size} <HelpMark what="this size">{sizeFromFile(info, tallMm) ? (sizeSource(info).from === 'as-mm' ? 'This is the size in the file. Its numbers are taken as millimetres.' : 'This is the size in the file.') : 'Type how tall it should be.'} “Turn it up” is for a model that lies on its side: its size stays.</HelpMark></p>
           <button type="button" className="btn" disabled={!!busy} data-testid="model-turn" onClick={() => {
             // The same model on its side: its size stays, so its height is another one.
             const next = (turns + 1) % 4;

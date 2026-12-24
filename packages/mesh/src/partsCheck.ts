@@ -9,6 +9,8 @@
  *   of a part, such as the tapered edge of a cut, is thin as well, but only a narrow strip of it, and a print merely rounds it off. So a
  *   place counts only where nearly all of the surface within `thinReachMm` of a point is thin; and twice as far where it is next to
  *   nothing, as such an edge is and a wall is not.
+ *   A flake is looked for the same way with smaller sizes: thinner than `flakeMm` all around a point within `flakeReachMm`. A cut that
+ *   grazes a wall leaves such flakes, narrower than the reach of a thin wall. A printer leaves them out or prints them as a loose fin.
  * - Overlap: points of one part that lie inside another by more than `overlapMm`. Faces that touch, as those of a cut do, are not
  *   inside each other by that much.
  * - Stuck: the figure is taken apart in thought, one part or one group of parts after another, each straight out along the way its cut,
@@ -28,6 +30,9 @@ export interface PartsCheckSizes {
   thinMm: number;
   /** How far the surface around a point has to be thin as well, mm. */
   thinReachMm: number;
+  /** A flake: thinner than this, mm, for this far around a point, mm. Missing: flakes are not looked for. */
+  flakeMm?: number;
+  flakeReachMm?: number;
   /** How deep one part has to lie in another, mm, and over how much surface, mm2. Less is the rounding of a cut. */
   overlapMm: number;
   overlapLeastMm2: number;
@@ -74,6 +79,8 @@ const OPPOSITE = 0.7;
 const NOT_THIN = 0.12;
 /** Thinner than this much of the least wall is taken for an edge that runs out to nothing, as a cut leaves it where it meets the surface at a small angle. */
 const EDGE = 0.4;
+/** Pieces of one flake are joined over this many steps between points. */
+const FLAKE_JOIN = 2.5;
 /** Points in one cell this wide that look the same way count as one: for thin walls, and for the checks between parts, mm. */
 const THIN_CELL_MM = 0.5;
 const CELL_MM = 0.8;
@@ -223,8 +230,8 @@ function inside(tree: TriTree, from: Vec3, way: Vec3, far: number): [number, num
 
 interface Patch { list: number[]; mm: number; areaMm2: number }
 
-function* thinPlaces(part: Part, { thinMm, thinReachMm, stepMm }: PartsCheckSizes, tell: (share: number) => PartsCheckStage): Generator<PartsCheckStage, Patch[]> {
-  const { some: q, tree, box } = part, thick = new Map<number, number>();
+function* thinPlaces(part: Part, sizes: PartsCheckSizes, tell: (share: number) => PartsCheckStage): Generator<PartsCheckStage, Patch[]> {
+  const { thinMm, flakeMm, flakeReachMm } = sizes, { some: q, tree } = part, thick = new Map<number, number>();
   const OFF = 1e-3;
   for (let i = 0; i < q.n; i++) {
     if (i % 4000 === 3999) yield tell(i / q.n);
@@ -243,6 +250,29 @@ function* thinPlaces(part: Part, { thinMm, thinReachMm, stepMm }: PartsCheckSize
       break;
     }
   }
+  const walls = yield* placesOf(part, thick, sizes.thinMm, sizes.thinReachMm, sizes.stepMm, tell);
+  if (!flakeMm || !flakeReachMm) return walls;
+  // Flakes: the same with smaller sizes, but for what a thin wall already holds.
+  const named = new Set(walls.flatMap((w) => w.list)), thinner = new Map([...thick].filter(([, mm]) => mm < flakeMm));
+  // With so short a reach the points that hold one flake together lie further apart than the reach: they are joined from further off.
+  const flakes = (yield* placesOf(part, thinner, flakeMm, flakeReachMm, sizes.stepMm, tell, FLAKE_JOIN * sizes.stepMm)).filter((f) => f.list.filter((i) => named.has(i)).length <= f.list.length / 2);
+  // Pieces that share points are one flake.
+  const one: Patch[] = [];
+  for (let now of flakes) {
+    for (let k = one.length - 1; k >= 0; k--) {
+      const o = one[k]!, mine = new Set(now.list);
+      if (!o.list.some((i) => mine.has(i))) continue;
+      const list = [...new Set([...o.list, ...now.list])];
+      now = { list, areaMm2: list.reduce((sum, i) => sum + q.area[i]!, 0), mm: (o.mm * o.areaMm2 + now.mm * now.areaMm2) / (o.areaMm2 + now.areaMm2) };
+      one.splice(k, 1);
+    }
+    one.push(now);
+  }
+  return [...walls, ...one].sort((a, b) => b.areaMm2 - a.areaMm2);
+}
+/** Places where nearly all of the surface within `thinReachMm` of a point is among `thick`: the points whose other side is nearer than `thinMm`, with how near. */
+function* placesOf(part: Part, thick: Map<number, number>, thinMm: number, thinReachMm: number, stepMm: number, tell: (share: number) => PartsCheckStage, next = Math.max(thinReachMm, 1.5 * stepMm)): Generator<PartsCheckStage, Patch[]> {
+  const { some: q, box } = part;
   if (!thick.size) return [];
   // Points by cells as wide as the reach.
   const wide = thinReachMm, low = box.slice(0, 3).map((v) => v - 4 * wide), cells = new Map<number, number[]>();
@@ -266,7 +296,7 @@ function* thinPlaces(part: Part, { thinMm, thinReachMm, stepMm }: PartsCheckSize
     if (allThin(i, 1)) core.add(i);
   }
   // Places: such points that hang together, and what is thin around them.
-  const seen = new Set<number>(), out: Patch[] = [], next = Math.max(thinReachMm, 1.5 * stepMm);
+  const seen = new Set<number>(), out: Patch[] = [], by = Math.ceil(next / thinReachMm);
   for (const start of core) {
     if (seen.has(start)) continue;
     const mine = [start], all = new Set([start]);
@@ -278,7 +308,7 @@ function* thinPlaces(part: Part, { thinMm, thinReachMm, stepMm }: PartsCheckSize
         seen.add(o);
         mine.push(o);
       }
-    });
+    }, by);
     const list = [...all], areaMm2 = list.reduce((s, i) => s + q.area[i]!, 0), mm = middle(mine.map((i) => [thick.get(i)!, q.area[i]!]));
     // Next to nothing: the edge where two faces run together at a small angle, unless it goes on for twice as far.
     if (mm >= EDGE * thinMm || mine.some((i) => allThin(i, 2))) out.push({ list, areaMm2, mm });

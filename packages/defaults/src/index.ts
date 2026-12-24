@@ -70,12 +70,13 @@ export const splitterDefaults = {
   /**
    * Check before printing (CX-49), over the parts of a split figure. A wall is too thin under the width of the nozzle
    * (`project.nozzleMm`), but only where it goes on for `thinReachNozzles` nozzles around a point: the sharp edge of a tapered seam
-   * is narrower than that. Two parts run into each other from `overlapMm` deep on, which is more than the rounding
+   * is narrower than that. A flake is thinner than `flakeNozzles` nozzles (0.1 mm: under what a slicer makes a line of) for
+   * `flakeReachNozzles` nozzles around a point, which is less far than a wall: a cut that grazes a wall leaves such. Two parts run into each other from `overlapMm` deep on, which is more than the rounding
    * of a cut. A part does not go in where more than `snagLeastMm2` stands in the way by more than `snagMm`; less gives way or is sanded
    * off. `nearMm` is more than the widest room between a part and its place (`pegs.endGapMm`, `curveCut.footGapMm`).
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
-  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
+  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
   /** Colours of the parts, light enough for the shape to show. As many as a figure usually has parts: with eight, a tail and the shell it sits on were the same green. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642', '#7d8fe8', '#c98a5b', '#b3d15c', '#c56fd6', '#8fa3ad', '#f2c94c', '#f29a8e', '#7fd0ee'] as const,
   /**

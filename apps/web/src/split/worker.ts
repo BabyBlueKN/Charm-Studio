@@ -965,10 +965,10 @@ const api = {
    * when `pegs`. `ways`: the ways out their cuts were planned with. `down`: how the part is printed, as it stands when missing. Changes nothing. Null when it was stopped by `noCheck`.
    */
   async checkParts(list: { key: string; ways: Vec3[]; down?: Vec3 }[], pegs: boolean, onStage?: (stage: PartsCheckStage) => void): Promise<PartsFault[] | null> {
-    const mine = (checking = {}), made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [], { nozzleMm } = splitterDefaults.project, { thinReachNozzles, ...sizes } = splitterDefaults.partsCheck;
+    const mine = (checking = {}), made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [], { nozzleMm } = splitterDefaults.project, { thinReachNozzles, flakeNozzles, flakeReachNozzles, ...sizes } = splitterDefaults.partsCheck;
     const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
     const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: heldAlong(j) })).filter((j) => !j.parts.includes(-1));
-    const work = checkParts(list.map(({ key, ways }) => ({ mesh: made?.parts.get(key) ?? part(key), ways })), joints, { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm });
+    const work = checkParts(list.map(({ key, ways }) => ({ mesh: made?.parts.get(key) ?? part(key), ways })), joints, { ...sizes, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm, flakeMm: flakeNozzles * nozzleMm, flakeReachMm: flakeReachNozzles * nozzleMm });
     for (let r = work.next(), since = performance.now(); ; r = work.next()) {
       if (r.done) {
         // Then the pockets for magnets: what is round and over them, on the finished parts.
