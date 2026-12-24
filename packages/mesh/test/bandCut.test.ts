@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { BAND_CUT_SIZES, checkMesh, connect, cutBand, loadEngine, MeshError, volume, type Engine, type Vec3 } from '../src';
+import { BAND_CUT_SIZES, checkMesh, connect, cutBand, evenLine, loadEngine, MeshError, volume, type Engine, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -31,16 +31,17 @@ describe('a band round a part comes off as a ring', () => {
     expect(middle.side).toBe(-1);
     for (const p of cut.parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
     expect(cut.gates.passed).toBe(true);
-    // As worked out by hand: all outside a wall at 15 for 1.2, in to 13.5 over 1.5, and 13.5 from there.
-    const { edgeMm: e, lipMm: s, gapMm: g } = BAND_CUT_SIZES, exact = Math.PI * ((DISC ** 2 - DOME ** 2) * e + (DISC ** 2 - (DOME ** 2 + DOME * (DOME - s) + (DOME - s) ** 2) / 3) * s + (DISC ** 2 - (DOME - s) ** 2) * (THICK - e - s));
+    // As worked out by hand: all outside a wall at 15 for 1.2, in to 13.5 over 1.5, and from there leaning in to where the disc ends.
+    const { edgeMm: e, lipMm: s, gapMm: g, leanDeg } = BAND_CUT_SIZES, rest = THICK - e - s, end = DOME - s - rest * Math.tan((leanDeg * Math.PI) / 180), cone = (a: number, b: number): number => (a * a + a * b + b * b) / 3;
+    const exact = Math.PI * ((DISC ** 2 - DOME ** 2) * e + (DISC ** 2 - cone(DOME, DOME - s)) * s + (DISC ** 2 - cone(DOME - s, end)) * rest);
     expect(ring.volumeMm3).toBeLessThan(exact);
     expect(ring.volumeMm3).toBeGreaterThan(exact - 2 * Math.PI * DOME * THICK * g * 1.6);
     expect(ring.volumeMm3 + middle.volumeMm3).toBeLessThan(all + 1e-3);
     expect(all - ring.volumeMm3 - middle.volumeMm3).toBeLessThan(2 * Math.PI * DOME * THICK * g * 1.6);
     // The hole of the ring where it ends behind, and the plug in it.
     const low = 0.1;
-    expect(radii(ring.mesh, -0.1, low)[0]).toBeCloseTo(DOME - s + g, 1);
-    expect(radii(middle.mesh, -0.1, low)[1]).toBeCloseTo(DOME - s, 1);
+    expect(radii(ring.mesh, -0.1, low)[0]).toBeCloseTo(end + g / Math.cos((leanDeg * Math.PI) / 180), 1);
+    expect(radii(middle.mesh, -0.1, low)[1]).toBeCloseTo(end, 1);
     // The seam on the skin is the line.
     expect(cut.seamOffMm).toBeLessThan(0.8);
     // The dome stays whole on the middle, and the ring has none of it.
@@ -51,8 +52,15 @@ describe('a band round a part comes off as a ring', () => {
   it('follows a line that is not across the axes', () => {
     const model = domeOnDisc(30), t = Math.PI / 6, cut = cutBand(engine, model, crease(30), [0, -Math.sin(t), Math.cos(t)]);
     for (const p of cut.parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
-    expect(cut.parts[0].volumeMm3).toBeGreaterThan(3500);
-    expect(cut.parts[0].volumeMm3).toBeLessThan(3850);
+    expect(cut.parts[0].volumeMm3).toBeGreaterThan(3800);
+    expect(cut.parts[0].volumeMm3).toBeLessThan(4150);
+  });
+
+  it('passes straight over a place where the line runs into a groove', () => {
+    const hooked = crease().map((q, i): Vec3 => (i >= 20 && i <= 22 ? [q[0] * 0.8, q[1] * 0.8, q[2]] : q)), line = evenLine(hooked, 1, 480, 12, 0.6);
+    for (const q of line) expect(Math.hypot(q[0], q[1])).toBeGreaterThan(DOME - 1.5);
+    // A line without such a place stays as it is.
+    for (const q of evenLine(crease(), 1, 480, 12, 0.6)) expect(Math.hypot(q[0], q[1])).toBeGreaterThan(DOME - 0.05);
   });
 
   it('refuses a line with nothing of the part outside it', () => {

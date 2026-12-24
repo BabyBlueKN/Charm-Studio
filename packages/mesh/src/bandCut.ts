@@ -4,8 +4,12 @@
  * The line between the two goes round a whole side of the part, far from flat, and the part is solid behind it: no face lies across
  * it (`loopPlug` leaves the part, `cutAlongLoop` finds no floor). So the middle keeps all that lies behind it, as a plug that goes
  * through the ring: from the line the cut goes straight in, against the way the middle looks, for `edgeMm`, then inward at 45 degrees
- * for `lipMm`, and straight on through the part. The ring is all that lies outside that wall. It goes on from behind, lies on the lip,
+ * for `lipMm`, and on through the part leaning inward by `leanDeg`, so that the skin of the band that curls under, toward what the
+ * part is seated on, comes off with the ring. The ring is all that lies outside that wall. It goes on from behind, lies on the lip,
  * and is held between the middle and whatever the part is seated on; nothing of the wall hangs over anything else of it.
+ *
+ * A line between two colours runs into every groove that ends at it. The cut passes straight over such a place (`evenLine`): what lies
+ * further than `offMm` from the line evened out over `straightMm` is left out. The colour beside the seam is put right after the cut.
  *
  * Above the line the cut goes on outward for `sheetMm` the way the groove opens there (`opensAt`), so that it leaves the skin in the
  * air between the two sides, and straight up from there.
@@ -32,6 +36,11 @@ export interface BandCutSizes {
   edgeMm: number;
   /** Then inward at 45 degrees for this far, mm: the lip the ring lies on. */
   lipMm: number;
+  /** Under the lip the wall leans inward by this, degrees from the way. */
+  leanDeg: number;
+  /** The line is evened out over this length, mm, and its points further than `offMm` from that are left out: it passes straight over the end of a groove. */
+  straightMm: number;
+  offMm: number;
   /** Above the line the cut goes outward this far the way the groove opens, mm; it rises by `riseDeg` from flat at least. */
   sheetMm: number;
   riseDeg: number;
@@ -53,7 +62,7 @@ export interface BandCutSizes {
   leastShare: number;
 }
 
-export const BAND_CUT_SIZES: BandCutSizes = { edgeMm: 1.2, lipMm: 1.5, sheetMm: 3, riseDeg: 30, bandMm: 2, evenMm: 3, gapMm: 0.15, ledgeMm: 0.2, stepMm: 1, mostSteps: 480, nearMm: 1.5, farShare: 0.15, leastShare: 0.005 };
+export const BAND_CUT_SIZES: BandCutSizes = { edgeMm: 1.2, lipMm: 1.5, leanDeg: 25, straightMm: 12, offMm: 0.6, sheetMm: 3, riseDeg: 30, bandMm: 2, evenMm: 3, gapMm: 0.15, ledgeMm: 0.2, stepMm: 1, mostSteps: 480, nearMm: 1.5, farShare: 0.15, leastShare: 0.005 };
 
 export interface BandCutPart { mesh: TriMesh & { source: Int32Array }; volumeMm3: number; /** 1: the ring that came off; -1: the middle. */ side: 1 | -1 }
 export interface BandCut {
@@ -113,6 +122,30 @@ function loft(engine: Engine, rings: Vec3[][], u: Vec3, v: Vec3): Manifold {
 }
 
 /**
+ * A closed line with what stands out of it taken back. Each point is held against the line evened out over `straightMm`; an evened
+ * line lies inside every bend, so what counts is how much further off a point lies than the points round it do (the middle one of
+ * them, each way). More than `offMm`, and the point goes to where the points round it would have it: the line passes over the end of
+ * a groove as it runs beside it. Three times, as the evened line is pulled toward such a place at first.
+ */
+export function evenLine(line: readonly Vec3[], stepMm: number, most: number, straightMm: number, offMm: number): Vec3[] {
+  let points = evenly(line, stepMm, most);
+  const n = points.length, rounds = Math.max(1, Math.round((straightMm / stepMm) ** 2 / 2)), reach = Math.max(2, Math.round(straightMm / stepMm));
+  for (let round = 0; round < 3 && straightMm > 0; round++) {
+    let even = points, moved = 0;
+    for (let r = 0; r < rounds; r++) even = even.map((q, i) => [0, 1, 2].map((k) => (even[(i + n - 1) % n]![k]! + 2 * q[k]! + even[(i + 1) % n]![k]!) / 4) as Vec3);
+    const off = points.map((q, i) => [q[0] - even[i]![0], q[1] - even[i]![1], q[2] - even[i]![2]]);
+    points = points.map((q, i): Vec3 => {
+      const usual = [0, 1, 2].map((k) => { const round: number[] = []; for (let j = -reach; j <= reach; j++) round.push(off[(i + j + n * reach) % n]![k]!); return round.sort((x, y) => x - y)[reach]!; });
+      if (Math.hypot(off[i]![0]! - usual[0]!, off[i]![1]! - usual[1]!, off[i]![2]! - usual[2]!) <= offMm) return q;
+      moved++;
+      return [even[i]![0] + usual[0]!, even[i]![1] + usual[1]!, even[i]![2] + usual[2]!];
+    });
+    if (!moved) break;
+  }
+  return points;
+}
+
+/**
  * Cuts the band outside a closed line on the skin of a part off as a ring. `way`: the way the middle looks, out of the part; the ring
  * is what lies outside the line seen along it. Throws a `MeshError` where no ring comes off.
  */
@@ -120,7 +153,7 @@ export function cutBand(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], wa
   const drawn = loop.filter((q, i) => Math.hypot(...q.map((c, k) => c - loop[(i + 1) % loop.length]![k]!)) > 1e-6);
   if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite)) || !(Math.hypot(...way) > 0)) throw new MeshError('bad-pick', 'The line round the band is not a closed line.');
   const w = unit(way), u = unit(cross(w, Math.abs(w[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(w, u);
-  let points = evenly(drawn, sizes.stepMm, sizes.mostSteps);
+  let points = evenLine(drawn, sizes.stepMm, sizes.mostSteps, sizes.straightMm, sizes.offMm);
   const flat = (q: Vec3): [number, number] => [dot(q, u), dot(q, v)];
   // Counter-clockwise seen against the way: then inward is to the left.
   if (points.reduce((s, q, i) => { const [a, b] = flat(q), [c, d] = flat(points[(i + 1) % points.length]!); return s + a * d - b * c; }, 0) < 0) points = [...points].reverse();
@@ -143,14 +176,18 @@ export function cutBand(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], wa
     for (let i = 0; i < home.part.positions.length; i += 3) { const h = home.part.positions[i]! * w[0] + home.part.positions[i + 1]! * w[1] + home.part.positions[i + 2]! * w[2]; top = Math.max(top, h); bottom = Math.min(bottom, h); }
     top += sizes.sheetMm + BEYOND_MM;
     bottom -= BEYOND_MM + sizes.edgeMm + sizes.lipMm;
+    // Under the lip the wall leans inward down to where the part ends, and goes straight on from there.
+    const lean = Math.tan((Math.min(Math.max(sizes.leanDeg, 0), 40) * Math.PI) / 180), cos = Math.cos(Math.atan(lean));
+    const deep = (i: number): number => dot(points[i]!, w) - (sizes.edgeMm + sizes.lipMm) - (bottom + BEYOND_MM / 2);
     /** A point of the wall: so far inward of point `i` of the line and so far above it. */
     const at = (i: number, r: number, h: number): Vec3 => [0, 1, 2].map((k) => points[i]![k]! + r * inward[i]![k]! + h * w[k]!) as Vec3;
     const level = (ring: Vec3[], h: number): Vec3[] => ring.map((q) => { const d = h - dot(q, w); return [0, 1, 2].map((k) => q[k]! + d * w[k]!) as Vec3; });
     const ringOf = (profile: [number, number][]): Vec3[][] => {
       const sheet = points.map((q, i) => [0, 1, 2].map((k) => q[k]! + sizes.sheetMm * opens[i]![k]!) as Vec3), rings = [level(sheet, top), sheet, ...profile.map(([r, h]) => points.map((_, i) => at(i, r, h)))];
-      return [...rings, level(rings.at(-1)!, bottom)];
+      const [r0, h0] = profile.at(-1)!, leaned = points.map((_, i) => at(i, r0 + lean * Math.max(deep(i), 0), h0 - Math.max(deep(i), 0)));
+      return [...rings, leaned, level(leaned, bottom)];
     };
-    const e = sizes.edgeMm, s = sizes.lipMm, g = Math.max(sizes.gapMm, 0), ledge = Math.min(sizes.ledgeMm, e / 2), drop = g * (Math.SQRT2 - 1);
+    const e = sizes.edgeMm, s = sizes.lipMm, g = Math.max(sizes.gapMm, 0), ledge = Math.min(sizes.ledgeMm, e / 2), drop = (g * (Math.SQRT2 - 1 / cos)) / (1 - lean);
     const tool = own(loft(engine, ringOf([[0, 0], [0, -e], [s, -e - s]]), u, v));
     if (!(tool.volume() > 0)) throw new MeshError('cut-failed', 'The line round the band turns too sharply to cut along it.');
     const pieces = (m: Manifold): Manifold[] => m.decompose().map(own).sort((a, b) => b.volume() - a.volume());
@@ -176,7 +213,7 @@ export function cutBand(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], wa
       if (!(farShare <= sizes.farShare)) throw new MeshError('cut-failed', 'The cut cannot follow this line: the skin is not cut along it. Is the line on the skin, in the groove between the two?');
       let holed = exact, lostMm3 = 0;
       if (g > 0) {
-        const room = own(loft(engine, ringOf([[0, 0], [0, -ledge], [-g, -ledge - g], [-g, -e - drop], [s - g, -e - s - drop]]), u, v)), left = pieces(own(ring.subtract(room)));
+        const room = own(loft(engine, ringOf([[0, 0], [0, -ledge], [-g, -ledge - g], [-g, -e - g * (Math.SQRT2 - 1)], [s + drop - g * Math.SQRT2, -e - s - drop]]), u, v)), left = pieces(own(ring.subtract(room)));
         lostMm3 = left.slice(1).reduce((sum, q) => sum + q.volume(), 0);
         if (!left.length || left.some((q, i) => i > 0 && q.volume() > SPECK_MM3)) throw new MeshError('cut-failed', 'The hole of the ring could not be made wider than what goes through it.');
         holed = read(left[0]!, originalId);
