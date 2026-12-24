@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter, on models made here. SHOTS=<folder> saves pictures. */
 import { readFileSync } from 'node:fs';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { sphere } from '../../../packages/mesh/test/shapes';
 

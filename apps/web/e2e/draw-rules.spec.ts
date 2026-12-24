@@ -1,5 +1,5 @@
 /** Rules offered beside what is chosen, their signs, and the way out of a clash (W-63, slice 5). */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { openRules, openSketch } from './ribbon';
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { strFromU8, unzipSync } from 'fflate';
 import type { Project } from '@charm-studio/document';
 import { slicerSample } from '../src/printing/slicerSample';
