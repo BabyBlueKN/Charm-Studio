@@ -111,6 +111,18 @@ describe('reading the layers of a sliced plate', () => {
     expect(p.slicerGrams).toBeCloseTo(0.3);
   });
 
+  it('counts the plastic in the lines of each kind, and tells a purge piece by its place', () => {
+    const of = (q: typeof p, k: (typeof LINE_KINDS)[number]) => q.kindGrams[LINE_KINDS.indexOf(k)]!;
+    expect(of(p, 'outer-wall')).toBeCloseTo(1.6 * GRAM * 1.25, 8);
+    expect(of(p, 'filling')).toBeCloseTo(0.5 * GRAM * 1.25, 8);
+    expect([of(p, 'tower'), of(p, 'piece')]).toEqual([expect.closeTo(0.5 * GRAM, 8), 0]);
+    // The filling of the second part stands in it, and the tower too, which stays a tower.
+    const q = readLayers(bytes(CODE), LAYER_LIMITS, [{ x0: 45, y0: 45, x1: 112, y1: 105 }]);
+    expect([of(q, 'piece'), of(q, 'filling'), of(q, 'tower')]).toEqual([expect.closeTo(0.5 * GRAM * 1.25, 8), 0, expect.closeTo(0.5 * GRAM, 8)]);
+    expect(LINE_KINDS[q.kind[q.layers[0]!.to - 1]!]).toBe('piece');
+    expect(q.count).toBe(p.count);
+  });
+
   it("keeps to the slicer's time", () => {
     expect([p.seconds, p.readySeconds]).toEqual([240, 60]);
     // From "3 minutes left" to "2 minutes left"; the last one ends before the printer has parked.

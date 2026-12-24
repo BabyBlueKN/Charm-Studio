@@ -41,7 +41,7 @@ const ends = async (id: string) => { for (;;) { const { body } = await ask('GET'
 
 let server = await host();
 const before = own();
-// The app's own client in Chrome, at the address of the server. No page of the app uses it yet, so it is added here.
+// The app's own client in Chrome, at the address of the server. The Print page has it inside; here it is added by itself (the page: layers-page-check.ts).
 const bundle = async (entry: string) => (await build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, define: { 'import.meta.url': 'location.href' }, alias: { comlink: web.resolve('comlink') } })).outputFiles[0]!.text.replaceAll('./sliceClient.worker.ts', '/slice-worker.js');
 const client = await bundle('apps/web/src/printing/sliceClient.ts'), worker = await bundle('apps/web/src/printing/sliceClient.worker.ts');
 const chrome = await chromium.launch({ channel: 'chrome' }), page = await (await chrome.newContext({ extraHTTPHeaders: { 'Tailscale-User-Login': LOGIN } })).newPage();
@@ -57,7 +57,7 @@ for (const [i, f] of files.entries()) {
     const beat = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now(); }, 20);
     const r = await sliceProject(project, (s) => told.push(s.state === 'slicing' ? `slicing ${s.ready}/${s.of}` : s.state), new AbortController().signal);
     clearInterval(beat);
-    return { told: told.join(', '), why: r.state === 'failed' ? r.why : '', longest: Math.round(longest), plates: r.state === 'done' ? r.plates.map(({ plate, sliced: s }) => `plate ${plate}: ${s.count} lines, ${s.layers.length} layers (slicer ${s.slicerLayers}), ${s.slicerGrams.toFixed(1)} g, ${Math.round(s.seconds / 60)} min, ${s.unknown.length} unknown kinds`) : [] };
+    return { told: told.join(', '), why: r.state === 'failed' ? r.why : '', longest: Math.round(longest), plates: r.state === 'done' ? r.plates.map(({ plate, sliced: s }) => `plate ${plate}: ${s.count} lines, ${s.layers.length} layers (slicer ${s.slicerLayers}), ${s.grams.toFixed(1)} g, ${Math.round(s.seconds / 60)} min, ${s.unknown.length} unknown kinds`) : [] };
   }, bytes);
   console.log(`project ${i + 1}: ${((performance.now() - t) / 1000).toFixed(1)} s; ${said.told} ${said.why}; page held up ${said.longest} ms at most\n  ${said.plates.join('\n  ')}`);
   await wait(500);

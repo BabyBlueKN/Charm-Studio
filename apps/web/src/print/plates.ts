@@ -1,10 +1,11 @@
 /** What the Print page draws: plates with their parts as they will lie there. Shown only, never saved: the file is made from the design or the split itself. */
 import type { Vec3 } from '@charm-studio/core';
+import type { PrintSide } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import type { PartShape } from '@charm-studio/render';
 
 export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3 }
-export interface PrintPlate { key: string; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number }
+export interface PrintPlate { key: string; /** Its number in the file, counted from 1; `side`: which file, where stamps and cutters are apart. */ plate: number; side?: PrintSide; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number }
 export interface PlatesShown { widthMm: number; depthMm: number; plates: PrintPlate[] }
 
 const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) || 0) as [number, number, number];
