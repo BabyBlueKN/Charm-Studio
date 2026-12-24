@@ -38,7 +38,7 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 
 **The record** (`packages/learning/src/record.ts`). One entry: `about` (the kind of decision), `of` (a code for the design and part; the same one again replaces its entry), `when`, `app` (version), `situation` (a few numbers and code words), `usual` (what the fixed rule gives), `proposed`, `kept`. Words are lower-case codes without spaces or dots, so names, file names and typed texts are refused. At most 200 of a kind, 1000 in all and 400,000 characters, the oldest out first; broken entries are left out; a record written by a newer app is not touched. It is stored in this browser under `charm-studio:learning` (`state/learning.ts`).
 
-**What is a decision**: the value when the design is saved as a file, exported (STL, STEP), or taken to "Save for printing" or the Print tab. Not a move of a slider, not closing a design or going to another tab.
+**What is a decision**: the value when the design is saved as a file, exported (STL, STEP), or taken to "Save for printing" or the Print tab. Not a move of a slider, not closing a design or going to another tab. A change that is still being worked out is waited for.
 
 **The learner** (`estimate.ts`). The mean of what was set, with odd values brought in, drawn to the rule, which counts as 4 decisions. A proposal that was left alone counts a quarter and never pushes a set value out of the newest 20, so the app does not confirm itself. Only the same situation counts once there are 4 decisions in it. Each decision is guessed from those before it; the learned value is used from 3 decisions on and only while these guesses are nearer than the rule.
 
