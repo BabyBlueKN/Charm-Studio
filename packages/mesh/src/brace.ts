@@ -19,7 +19,7 @@ import type { Manifold } from 'manifold-3d';
 import { prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { goodPlace, type PropSizes } from './props';
-import { CELL, chain, connected, facesOf, normalOf, opening, RAD, tidy, Under, volumeGrams, wallsUnder, type Faces, type Post, type ShellWaySizes } from './shellWay';
+import { CELL, chain, connected, facesOf, halfDisc, normalOf, opening, RAD, tidy, Under, volumeGrams, wallsUnder, type Faces, type Post, type ShellWaySizes } from './shellWay';
 import { growthOf, judge, type Standing, type StandSizes } from './stand';
 import { turnedTo } from './standWay';
 import { edges } from './topology';
@@ -132,6 +132,8 @@ const disc = (wideMm: number): [number, number][] => {
   return out;
 };
 
+/** How wide a spot of `hanging` is, mm. */
+export const HANGING_CELL_MM = CELL;
 /** What leans more than `deg` from upright in places at least `wideMm` wide, at every height, not only the lowest: as spots of a grid, each `CELL` square. */
 export function hanging(laid: TriMesh, hidden: Uint8Array, deg: number, wideMm: number): { x: number; y: number; z: number; hidden: boolean }[] {
   const { positions: p, indices: x } = laid, over = Math.sin(deg * RAD), OFF = 1 << 14, WIDE = 1 << 15, key = (i: number, j: number): number => (i + OFF) * WIDE + j + OFF, cells = new Map<number, { z: number; hidden: boolean }[]>();
@@ -185,9 +187,9 @@ function look(part: Local, { hidden, faces, middle, open }: Known, down: Vec3, l
 
 /**
  * The brace for a part as it stands on the plate, its lowest point at z = 0, on the side `out` (across the plate) where its hidden face looks. Null when none of `steps`
- * makes it stand, or no flat hidden place is high enough to hold it. `keepOff`: 1 for each triangle where no neck may go.
+ * makes it stand, or no flat hidden place is high enough to hold it. `keepOff`: 1 for each triangle where no neck may go. `offSkin`: the layer round the points it stands on lies on its hidden side only, not along what shows.
  */
-export function braceFor(engine: Engine, part: Local, out: readonly [number, number], keepOff: Uint8Array | null, stand: StandSizes, shell: ShellWaySizes, s: BraceSizes, props: PropSizes): Brace | null {
+export function braceFor(engine: Engine, part: Local, out: readonly [number, number], keepOff: Uint8Array | null, stand: StandSizes, shell: ShellWaySizes, s: BraceSizes, props: PropSizes, offSkin = false): Brace | null {
   const hidden = Uint8Array.from(part.source, (q) => Number(q === -1)), faces = facesOf(part), p = part.positions, tree = new TriTree(p, part.indices), u = new Under(part, faces, CELL);
   const o: Vec3 = [out[0], out[1], 0], side: Vec3 = [-out[1], out[0], 0];
   /* Seen from where the brace stands: how far out the part reaches at each spot across and up. */
@@ -243,7 +245,7 @@ export function braceFor(engine: Engine, part: Local, out: readonly [number, num
     const whole = made.bodies[0]!.solid(), hull = (q: Vec3[]): Manifold => own(engine.Manifold.hull(q));
     const toeAt: { x: number; y: number }[] = [];
     for (let i = 0; i < p.length; i += 3) if (p[i + 2]! < first && !toeAt.some((q) => Math.hypot(q.x - p[i]!, q.y - p[i + 1]!) < s.toeMm / 2)) toeAt.push({ x: p[i]!, y: p[i + 1]! });
-    const toes = toeAt.map(({ x, y }) => own(own(engine.Manifold.cylinder(first, s.toeMm, s.toeMm, 32)).translate([x, y, 0])));
+    const toes = toeAt.map(({ x, y }) => (offSkin ? hull(halfDisc(part, faces, hidden, x, y, first, s.toeMm)) : own(own(engine.Manifold.cylinder(first, s.toeMm, s.toeMm, 32)).translate([x, y, 0]))));
     let plateMm2 = 0, finishedMm2 = 0;
     u.low.forEach((z, i) => { if (z < first && u.tri[i]! >= 0 && !hidden[u.tri[i]!]) plateMm2 += CELL * CELL; });
     /** How thick the base can be at a spot: as a pad, one layer where the part is just above, or nothing. */

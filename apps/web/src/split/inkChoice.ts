@@ -12,7 +12,7 @@ import { usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type Finish, type InkPlan, type OwnedSpool } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
-import { inksOfModel, makeProject, useModel, type PrintJob } from './model';
+import { inksOfModel, makeProject, noSupportNow, useModel, type PrintJob } from './model';
 import { useOrder, useSplitPrinter } from './plates';
 import type { Ink } from './worker';
 
@@ -83,7 +83,7 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[]): Print
     const product = filamentById(catalog, s.productId)!;
     return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
   });
-  return { catalog, printerId: id, filaments, most, to, painted, purgeMm3: several && order !== 'layers' && order !== 'plates' ? splitterDefaults.purge.sizes[order] : undefined, alone: several && order === 'plates', ...(noSupport && { noSupport }) };
+  return { catalog, printerId: id, filaments, most, to, painted, purgeMm3: several && order !== 'layers' && order !== 'plates' ? splitterDefaults.purge.sizes[order] : undefined, alone: several && order === 'plates', ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }) };
 }
 
 /** What the words about the last file are about. */

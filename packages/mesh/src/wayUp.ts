@@ -36,6 +36,8 @@ export interface WayUp {
   touchedMm2: number;
   /** Of that, the finished surface: not a hidden face. */
   skinTouchedMm2: number;
+  /** Of the finished surface, what is seen only from below (2 in `hidden`). Missing without any. */
+  underTouchedMm2?: number;
   /** Surface that lies flat on the plate, mm2. */
   contactMm2: number;
   heightMm: number;
@@ -120,8 +122,8 @@ function view({ p, x, n, inner, hidden, cell }: Ready, down: Vec3): View {
       first[c] = height.length;
       height.push(h[i]! + s * (h[j]! - h[i]!) + q * (h[k]! - h[i]!) - h0);
       lean.push(over);
-      // 4: flat, 8: of a room inside, 16: hidden.
-      kind.push((over > 0.99 ? 4 : 0) + 8 * inner[t]! + (hidden?.[t] ? 16 : 0));
+      // 4: flat, 8: of a room inside, 16: hidden, 32: seen only from below.
+      kind.push((over > 0.99 ? 4 : 0) + 8 * inner[t]! + (hidden?.[t] ? (hidden[t] === 2 ? 32 : 16) : 0));
     }
   }
   return { down, first, next, height, lean, kind, heightMm: h1 - h0, cell };
@@ -129,7 +131,7 @@ function view({ p, x, n, inner, hidden, cell }: Ready, down: Vec3): View {
 
 function count({ down, first, next, height, lean, kind, heightMm, cell }: View, overhangDeg: number, roomMm = LOW_MM): Seen {
   const steep = Math.sin((overhangDeg * Math.PI) / 180);
-  let support = 0, touched = 0, skin = 0, contact = 0, shutIn = 0, shade = 0;
+  let support = 0, touched = 0, skin = 0, below = 0, contact = 0, shutIn = 0, shade = 0;
   const list: number[] = [];
   for (let c = 0; c < first.length; c++) {
     if (first[c]! < 0) continue;
@@ -154,11 +156,12 @@ function count({ down, first, next, height, lean, kind, heightMm, cell }: View, 
         support += gap;
         touched++;
         if (!(k & 16)) skin++;
+        if (k & 32) below++;
       }
     }
   }
   const one = cell * cell;
-  return { down, supportMm3: support * one, touchedMm2: touched * one, skinTouchedMm2: skin * one, contactMm2: contact * one, shutInMm3: shutIn * one, shadeMm2: shade * one, heightMm };
+  return { down, supportMm3: support * one, touchedMm2: touched * one, skinTouchedMm2: skin * one, ...(below && { underTouchedMm2: below * one }), contactMm2: contact * one, shutInMm3: shutIn * one, shadeMm2: shade * one, heightMm };
 }
 const look = (ready: Ready, down: Vec3, overhangDeg: number, roomMm?: number): Seen => count(view(ready, down), overhangDeg, roomMm);
 
@@ -176,7 +179,7 @@ export function wayOf(mesh: TriMesh, down: Vec3, sizes: Pick<WaySizes, 'overhang
 export function supportOf(skin: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySizes, 'overhangDeg'>): WayUp {
   return plain(look(readyFor(skin, 1, null, true), down, overhangDeg));
 }
-const plain = (w: Seen, counts?: Counts): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, skinTouchedMm2: w.skinTouchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w, counts) });
+const plain = (w: Seen, counts?: Counts): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, skinTouchedMm2: w.skinTouchedMm2, ...(w.underTouchedMm2 && { underTouchedMm2: w.underTouchedMm2 }), contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w, counts) });
 
 /**
  * The part as it stands, and the way that needs least support; the same one when turning it would save little. `care`: less than 1 looks less closely, 0 only at its six sides.
@@ -215,6 +218,13 @@ export function wayChoices(mesh: TriMesh, sizes: WaySizes, goal: WayGoal) {
   const picks = eligible.slice(0, 3);
   if (!picks.length) picks.push(all[0]!);
   return { now, best, unavailable: !eligible.length, picks: picks.map(w => ({ ...w, angle: angle(w) })) };
+}
+
+/** Every way that is looked at for a part, not only the best, each counted by `sizes`; in `hidden` 2 is skin that shows, but only from below; and `more`: other ways, counted the same. */
+export function waysAround(mesh: TriMesh, sizes: WaySizes, hidden: Uint8Array | null = null): { all: WayUp[]; more(downs: readonly Vec3[]): WayUp[] } {
+  const ready = readyFor(mesh, 1, hidden), all: WayUp[] = [];
+  around(ready, [sizes], 1, all);
+  return { all, more: (downs) => downs.map((d) => plain(look(ready, d, sizes.overhangDeg, sizes.roomMm), sizes)) };
 }
 
 /** The ways looked at so far, counted by one kind of sizes. */
