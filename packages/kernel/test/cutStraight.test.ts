@@ -1,7 +1,7 @@
 /** The straight cut of the 3D Splitter (W-61): the two pieces are exactly the part, divided. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { cookieShape, cookieShapeBox, defaultContourOptions, thicken, traceRaster, type Region } from '@charm-studio/contours';
+import { cookieShape, cookieShapeBox, defaultContourOptions, thicken, traceRaster, usualFair, type Region } from '@charm-studio/contours';
 import { contourDefaults } from '@charm-studio/defaults';
 import { commands, createProject, DocumentStore, parseProject, serializeProject, type Axis, type NodeId, type PrimitiveKind, type StampNode } from '@charm-studio/document';
 import type { Shape3D } from 'replicad';
@@ -152,8 +152,8 @@ describe('cut straight', () => {
   for (const [name, file] of [['goat', 'goat.png'], ['jumpsuit', 'jumpsuit-decoded.png']] as const) for (const foot of ['old foot', 'round foot'] as const)
     it.runIf(process.env.MEMORY === '1')(`cuts the ${name} stamp again and again: ${foot}`, async () => {
       const longestMm = 59.1107, img = decodePng(readFileSync(new URL(`../../../fixtures/artwork/${file}`, import.meta.url)));
-      const { detail, silhouette } = traceRaster(img, { ...defaultContourOptions(), size: { mode: 'fit', longestMm } });
-      await cutAgain({ silhouette, detail: thicken(detail, { minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: 0, longestMm }).regions }, foot);
+      const { detail, silhouette, fair } = traceRaster(img, { ...defaultContourOptions(), size: { mode: 'fit', longestMm } });
+      await cutAgain({ silhouette, detail: thicken(detail, { minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: 0, longestMm, fair: fair ?? usualFair() }).regions }, foot);
     }, 1_800_000);
 
   it('refuses a cut at the edge, a locked part and a part in a group, and changes nothing', async () => {
