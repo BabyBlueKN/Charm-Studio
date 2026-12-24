@@ -37,9 +37,8 @@ export function takeApart(d: CookieDesign, ids: readonly string[], lines: Readon
     const parts = lines.get(e.id);
     if (e.locked || linesMark(e)) { made.push(e.id); continue; }
     const names = parts && partNames(d, e, parts.length);
-    const { text: _, glyphId: __, ...plain } = e;
-    const now: DesignEntity[] = parts && e.kind !== 'stroke'
-      ? parts.map((g, k) => ({ ...structuredClone(plain as typeof e), ...mark(e), id: newId('e'), name: names![k]!, outer: contour(g.outer), holes: g.holes.map(contour) }))
+    const now: DesignEntity[] = parts
+      ? parts.map((g, k) => ({ id: newId('e'), name: names![k]!, treatmentId: e.treatmentId, ...(e.excluded ? { excluded: true } : {}), ...mark(e), outer: contour(g.outer), holes: g.holes.map(contour) }))
       : [{ ...e, ...mark(e) }];
     d.entities.splice(d.entities.indexOf(e), 1, ...now);
     made.push(...now.map((x) => x.id));
