@@ -1,0 +1,88 @@
+/**
+ * The piece that shows which gap fits (W-70b, docs/design/SPLIT_SIZES.md): a peg, a round pin and a taper, each on a small foot to hold it by,
+ * and a block with a row of holes for each, one hole for every gap. Every connector and every hole is made by the very code that makes
+ * those of a split (`postSolid`, `pinSolids`, `taperSolids`), and prints the way most of them do: a peg stands up on its part, and its hole
+ * is open to the plate. So the first layer narrows the mouths here as it does there. The gaps are written beside the holes, to be read from
+ * the side they are tried from. Its outer sizes are whole numbers, so that it also takes the place of the piece for calipers.
+ */
+import type { Manifold } from 'manifold-3d';
+import { pinSolids, taperSolids, withSections, type Pin } from './builtIn';
+import { withSolids, type Engine } from './engine';
+import { postHole, postSolid, type PegSizes, type Post } from './pegs';
+import type { TriMesh, Vec3 } from './types';
+
+export type FitKind = 'peg' | 'pin' | 'taper';
+export interface FitPieceSizes {
+  /** The block: so long for all the gaps together, and so high beside the holes for the peg, which go deeper. */
+  longMm: number;
+  highMm: number;
+  pegHighMm: number;
+  /** How deep each row is, front to back, with the row of numbers. */
+  numbersMm: number;
+  rowMm: Readonly<Record<FitKind, number>>;
+  peg: { widthMm: number; lengthMm: number };
+  pin: { widthMm: number; lengthMm: number };
+  /** Across the row, and along it: longer than wide, so that it goes in only one way and looks like no peg. */
+  taper: { sizeMm: readonly [number, number]; roundMm: number };
+  /** What each connector stands on, square. */
+  foot: { wideMm: number; highMm: number };
+  /** The numbers: a digit is so wide and high, its lines so thick, cut so deep, and the point and the room between them. */
+  digit: { wideMm: number; tallMm: number; lineMm: number; deepMm: number; apartMm: number };
+}
+export interface FitPiece {
+  /** The block with the holes, open to the plate, and what goes into them, standing. Each by itself, on height 0. */
+  block: TriMesh;
+  plugs: Readonly<Record<FitKind, TriMesh>>;
+  /** The middle of every hole on the underside of the block. */
+  holes: { kind: FitKind; gapMm: number; at: Vec3 }[];
+  sizeMm: Vec3;
+}
+export const FIT_KINDS: readonly FitKind[] = ['peg', 'pin', 'taper'];
+
+const UP: Vec3 = [0, 0, 1], ACROSS: Vec3 = [1, 0, 0];
+const meshOf = (s: Manifold): TriMesh => { const m = s.getMesh(); return { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) }; };
+/** Which of the seven lines of a digit are there: top, upper right, lower right, bottom, lower left, upper left, middle. */
+const LINES: readonly string[] = ['1111110', '0110000', '1101101', '1111001', '0110011', '1011011', '1011111', '1110000', '1111111', '1111011'];
+/** The gap as it is written on the piece: hundredths behind a point, ".05". */
+export const gapMark = (gapMm: number): string => `.${String(Math.round(100 * gapMm)).padStart(2, '0')}`;
+
+/** Boxes [left, bottom, wide, tall] that write a mark, its middle at 0. */
+function strokes(mark: string, { wideMm: w, tallMm: t, lineMm: l, apartMm }: FitPieceSizes['digit']): [number, number, number, number][] {
+  const wide = [...mark].map((c) => (c === '.' ? l : w)), all = wide.reduce((a, b) => a + b, 0) + apartMm * (mark.length - 1), half = (t + l) / 2;
+  let x = -all / 2;
+  return [...mark].flatMap((c, i) => {
+    const at = x;
+    x += wide[i]! + apartMm;
+    if (c === '.') return [[at, -t / 2, l, l]];
+    const boxes: [number, number, number, number][] = [[0, t - l, w, l], [w - l, half - l, l, half], [w - l, 0, l, half], [0, 0, w, l], [0, 0, l, half], [0, half - l, l, half], [0, half - l, w, l]];
+    return boxes.filter((_, k) => LINES[Number(c)]![k] === '1').map(([bx, by, bw, bt]): [number, number, number, number] => [at + bx, by - t / 2, bw, bt]);
+  });
+}
+
+export function fitPiece(engine: Engine, gapsMm: readonly number[], sizes: PegSizes, F: FitPieceSizes): FitPiece {
+  const { pin, taper, post } = sizes;
+  if (!pin || !taper || !post) throw new Error('The sizes of the connectors are missing.');
+  const wide = F.longMm / gapsMm.length, deep = F.numbersMm + F.rowMm.peg + F.rowMm.pin + F.rowMm.taper;
+  const middle: Record<FitKind, number> = { peg: F.numbersMm + F.rowMm.peg / 2, pin: F.numbersMm + F.rowMm.peg + F.rowMm.pin / 2, taper: deep - F.rowMm.taper / 2 };
+  const holes: FitPiece['holes'] = FIT_KINDS.flatMap((kind) => gapsMm.map((gapMm, i) => ({ kind, gapMm, at: [(i + 0.5) * wide, middle[kind], 0] as Vec3 })));
+  const postAt = (at: Vec3): Post => ({ on: 0, into: 1, at, way: UP, side: ACROSS, widthMm: F.peg.widthMm, lengthMm: F.peg.lengthMm, apartMm: 0, pointed: true });
+  const pinAt = (at: Vec3): Pin => ({ on: 0, into: 1, at, way: UP, widthMm: F.pin.widthMm, lengthMm: F.pin.lengthMm, apartMm: 0 });
+  return withSolids((own) => withSections((keep) => {
+    const [a, b] = F.taper.sizeMm, r = F.taper.roundMm, outline = keep(keep(engine.CrossSection.square([a - 2 * r, b - 2 * r], true)).offset(r, 'Round'));
+    const taperOf = (gapMm: number) => taperSolids(own, outline, { heightMm: taper.heightMm, taperDeg: taper.taperDeg, gapMm }, 0, Math.max(sizes.endGapMm, gapMm), keep);
+    const holeOf = ({ kind, gapMm, at }: FitPiece['holes'][number]): Manifold => {
+      const room = { gapMm, endGapMm: Math.max(sizes.endGapMm, gapMm), mouthMm: sizes.mouthMm };
+      return kind === 'peg' ? own(postHole(engine, postAt(at), { ...sizes, ...room })) : kind === 'pin' ? pinSolids(engine, own, pinAt(at), pin, room).hole : own(taperOf(gapMm).hole.translate(at));
+    };
+    // Read from below, with the row of numbers on top: what is up there is nearer to the front here.
+    const { deepMm } = F.digit, numbers = gapsMm.flatMap((g, i) => strokes(gapMark(g), F.digit).map(([x, y, w, t]) => own(own(engine.Manifold.cube([w, t, deepMm + 1])).translate([(i + 0.5) * wide + x, F.numbersMm / 2 - y - t, -1]))));
+    const plate = own(engine.Manifold.cube([F.longMm, deep, F.highMm])), raised = own(own(engine.Manifold.cube([F.longMm, F.rowMm.peg, F.pegHighMm])).translate([0, F.numbersMm, 0]));
+    const block = own(own(plate.add(raised)).subtract(own(engine.Manifold.union([...holes.map(holeOf), ...numbers]))));
+    const { wideMm: f, highMm: h } = F.foot, top: Vec3 = [f / 2, f / 2, h], foot = own(engine.Manifold.cube([f, f, h]));
+    const on = (s: Manifold): TriMesh => meshOf(own(foot.add(s)));
+    return {
+      block: meshOf(block), holes, sizeMm: [F.longMm, deep, F.pegHighMm] as Vec3,
+      plugs: { peg: on(own(postSolid(engine, postAt(top), post.rootMm, sizes.edge))), pin: on(pinSolids(engine, own, pinAt(top), pin, { ...sizes, gapMm: 0 }).add), taper: on(own(taperOf(0).add.translate(top))) },
+    };
+  }));
+}
