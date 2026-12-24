@@ -325,5 +325,6 @@
 .inspector.simple > .simple-back + .part-head { margin-top: 0; }
 
 /* Line sliders that start at what was learned (W-72a). */
-.from-pictures { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; margin: 0; font-size: 12px; color: var(--text-2); }
+/* It never makes the panel wider: what has no room is said shorter (useFit). */
+.from-pictures { contain: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; margin: 0; font-size: 12px; color: var(--text-2); }
 .from-pictures > span { display: inline-flex; align-items: center; gap: 4px; }

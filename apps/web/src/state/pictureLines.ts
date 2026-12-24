@@ -7,7 +7,7 @@
  */
 import { create } from 'zustand';
 import { hashString } from '@charm-studio/core';
-import { isEffectivelyLocked, profileBounds, type NodeId, type StampNode } from '@charm-studio/document';
+import { isEffectivelyLocked, profileBounds, type NodeId, type Project, type StampNode } from '@charm-studio/document';
 import { PLAN_STEP_MM } from '@charm-studio/contours';
 import type { Decision } from '@charm-studio/learning';
 import { usePrinting } from '../printing/printing';
@@ -16,7 +16,7 @@ import { designChecks } from './artworkSources';
 import { designOf } from './designOf';
 import { changeMarks, lineView, shapeKey, shareThatFollows, startWidth, type LineChange, type LineFacts, type LineMark } from './designOps';
 import { isLearning, keepDecisions, LINE_SMOOTH, LINE_WIDTH, onForget, startValue } from './learning';
-import { knownMarks, marksFor, pieceKeys, putLines, useLines } from './lineMarks';
+import { knownMarks, linesDone, marksFor, pieceKeys, putLines, useLines } from './lineMarks';
 import { useUiMode } from './uiMode';
 
 /** A picture whose lines are watched until the person has decided. Null: this setting is not. */
@@ -35,7 +35,7 @@ interface Watched {
 const KEY = 'charm-studio:learning-open', MOST = 60, PIECES = 40;
 
 /** Names of designs and parts stay out of what is kept: this only tells whether it is the same one. */
-const codeOf = (stampId: NodeId) => `p-${hashString(`${docStore.project.id}/${stampId}`)}`;
+const codeOf = (stampId: NodeId, project: Project = docStore.project) => `p-${hashString(`${project.id}/${stampId}`)}`;
 const outlines = (n: StampNode) => shapeKey(n.artwork.detail);
 const sizeOf = (n: StampNode) => { const b = profileBounds(n.artwork.silhouette, 1); return Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]); };
 
@@ -90,7 +90,7 @@ const problems = (id: NodeId): string[] => { const r = useApp.getState().results
 /** A learned thickness is for all lines alike: at least this share of them must be able to follow. */
 const ALIKE = 0.95;
 /** The share is measured, and unsteady for small steps: what follows a longer way follows a shorter one too. */
-const follow = (f: LineFacts, byMm: number): number => {
+const following = (f: LineFacts, byMm: number): number => {
   const steps = (byMm < 0 ? f.thinner : f.thicker).length * PLAN_STEP_MM, ways: number[] = [];
   for (let by = Math.abs(byMm); by < steps + 1e-6; by += PLAN_STEP_MM) ways.push(shareThatFollows(f, Math.sign(byMm) * by));
   return Math.max(0, ...ways);
@@ -102,7 +102,7 @@ export function changeFor(marks: Record<string, LineMark>, facts: LineFacts, sit
   if (usual !== null) {
     const l = startValue({ ...LINE_WIDTH, min: Math.max(LINE_WIDTH.min, plain.ends[0]), max: plain.ends[1] }, situation, usual);
     let v = l.value;
-    while (l.learned && Math.abs(v - usual) > 0.05 && follow(facts, (v - usual) / 2) < ALIKE) v = Math.round((v + (v > usual ? -0.1 : 0.1)) * 10) / 10;
+    while (l.learned && Math.abs(v - usual) > 0.05 && following(facts, (v - usual) / 2) < ALIKE) v = Math.round((v + (v > usual ? -0.1 : 0.1)) * 10) / 10;
     if (l.learned && Math.abs(v - usual) > 0.05) { out.widthMm = v; start.width = { usual, start: v }; start.from = l.from; }
   }
   const s = startValue(LINE_SMOOTH, situation, 0);
@@ -174,26 +174,31 @@ function smoothNow(n: StampNode, w: Watched): number | null {
 // Any other edit gives the pieces points that the sliders do not know; what was asked before still holds then.
 const seen = new Map<NodeId, StampNode['artwork']>();
 docStore.subscribe((project) => {
-  if (!isLearning()) return;
+  // The sliders name the points they gave right after they put them into the design.
+  if (isLearning()) queueMicrotask(() => watchLines(project));
+});
+function watchLines(project: Project): void {
   let all: Map<string, Watched> | null = null;
   for (const n of Object.values(project.nodes)) {
     if (n.kind !== 'stamp' || seen.get(n.id) === n.artwork) continue;
     seen.set(n.id, n.artwork);
-    const code = codeOf(n.id), w = (all ??= read()).get(code);
+    const code = codeOf(n.id, project), w = (all ??= read()).get(code);
     if (!w?.smooth) continue;
     const now = smoothNow(n, w);
     if (now !== null && now !== w.smooth.now) put(code, { ...w, smooth: { ...w.smooth, now } });
   }
-});
+}
 
 let last: Promise<void> = Promise.resolve();
 /** The design is kept as it is now: its lines are what the person decided. */
 export function keepLines(): Promise<void> {
-  return (last = last.then(keepNow).catch(() => undefined));
+  const { id } = docStore.project;
+  return (last = last.then(linesDone).then(() => keepNow(id)).catch(() => undefined));
 }
 
-async function keepNow(): Promise<void> {
-  if (!isLearning()) return;
+async function keepNow(projectId: string): Promise<void> {
+  // Another design was opened meanwhile: nothing was decided about that one.
+  if (!isLearning() || docStore.project.id !== projectId) return;
   const all = read(), found: [string, Watched, StampNode][] = [];
   for (const n of Object.values(docStore.project.nodes)) {
     const code = codeOf(n.id), w = all.get(code);

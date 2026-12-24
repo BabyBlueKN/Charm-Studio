@@ -138,7 +138,7 @@ function Layouts({ say }: { say: Say }) {
 function ForgetAll({ say }: { say: Say }) {
   const [sure, setSure] = useState(false), first = useRef<HTMLButtonElement>(null);
   const back = () => { setSure(false); requestAnimationFrame(() => first.current?.focus()); };
-  if (!sure) return <button ref={first} type="button" className="btn" onClick={() => setSure(true)} data-testid="learned-forget-all" {...named('learned-all')}>Forget all</button>;
+  if (!sure) return <button ref={first} type="button" className="btn" onClick={() => setSure(true)} data-testid="learned-forget-all" aria-describedby="set-learned-all-text">Forget all</button>;
   return (
     <div className="set-ask" role="group" aria-label="Forget all? This cannot be undone.">
       <span>This cannot be undone.</span>

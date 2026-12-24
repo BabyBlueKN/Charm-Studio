@@ -20,7 +20,7 @@ vi.mock('../printing/printing', () => ({ usePrinting: { subscribe: () => undefin
 
 const { applyLineMarks, lineFacts } = await import('./designOps');
 const { designOf } = await import('./designOf');
-const { marksFor, useLines, openLines, setLines } = await import('./lineMarks');
+const { marksFor, useLines, openLines, setLines, shownLines } = await import('./lineMarks');
 const { changeFor, keepLines, startLines, useStarts } = await import('./pictureLines');
 const { forget, learnedLines, LEARNING_KEY, setLearning } = await import('./learning');
 type Facts = ReturnType<typeof lineFacts>;
@@ -138,7 +138,46 @@ describe('a picture that was just imported', () => {
   });
 });
 
+it('a filled eye that kept its points does not say what the lines were, after Undo and Redo', async () => {
+  const round = (r: number) => Array.from({ length: 48 }, (_, i): [number, number] => [r * Math.cos((i * Math.PI) / 24), r * Math.sin((i * Math.PI) / 24)]);
+  // The eye is the first piece.
+  id = commands.addCookieSet(at.doc, { name: 'B', artwork: { detail: [{ outer: round(4), holes: [] }, ...lines], silhouette: [box(-30, -15, 30, 15)], source: null } }).stampId;
+  const shown = async () => {
+    const d = designOf(stamp());
+    openLines(stamp(), d.entities.map((e) => e.id), d);
+    await vi.waitFor(() => expect(useLines.getState().facts).not.toBeNull());
+    return shownLines(useLines.getState())!.widthMm;
+  };
+  const usual = await shown();
+  await setLines({ widthMm: 1.8 });
+  expect(await shown()).toBe(1.8);
+  at.doc.undo();
+  expect(await shown()).toBe(usual);
+  at.doc.redo();
+  expect(await shown()).toBe(1.8);
+  await setLines({ widthMm: usual! });
+  at.doc.undo();
+  expect(await shown()).toBe(1.8);
+});
+
 describe('what is kept', () => {
+  it('waits for a change that is still being worked out, and is nothing when another design was opened meanwhile', async () => {
+    await startLines(id);
+    const d = designOf(stamp());
+    openLines(stamp(), d.entities.map((e) => e.id), d);
+    await vi.waitFor(() => expect(useLines.getState().facts).not.toBeNull());
+    const width = () => mine().find(([about]) => about === 'picture-line-width')?.[3];
+    void setLines({ widthMm: 1.6 });
+    await keepLines();
+    expect(width()).toBe(1.6);
+    at.kept.delete(LEARNING_KEY);
+    void setLines({ widthMm: 1.8 });
+    const saved = keepLines();
+    at.doc = new DocumentStore(createProject());
+    await saved;
+    expect(record()).toEqual([]);
+  });
+
   const set = async (change: Parameters<typeof setLines>[0]) => {
     const d = designOf(stamp());
     openLines(stamp(), d.entities.map((e) => e.id), d);
@@ -147,6 +186,9 @@ describe('what is kept', () => {
   };
 
   it('is what the lines were left at, once, without any name', async () => {
+    // A line with wobbles, so that there is something to smooth.
+    const x = Array.from({ length: 101 }, (_, i) => -25 + i / 2), wobbly = (y: number, k: number) => x.map((v, i): [number, number] => [v, y + 0.08 * Math.sin(i * k)]);
+    id = commands.addCookieSet(at.doc, { name: 'B', artwork: { detail: [{ outer: [...wobbly(-1, 1.7), ...wobbly(0.4, 2.3).reverse()], holes: [] }], silhouette: [box(-30, -15, 30, 15)], source: { kind: 'png', fileName: 'secret name.png' } } }).stampId;
     await startLines(id);
     expect(mine()).toEqual([]);
     await set({ widthMm: 1.8 });
@@ -158,6 +200,13 @@ describe('what is kept', () => {
     await set({ widthMm: 1.9 });
     await keepLines();
     expect(mine().filter(([about]) => about === 'picture-line-width').map((d) => d[3])).toEqual([1.9]);
+    await set({ smooth: 0.4 });
+    await keepLines();
+    expect(mine().find(([about]) => about === 'picture-line-smooth')).toEqual(['picture-line-smooth', 0, 0, 40]);
+    // Another edit that moves the points: the sliders start anew, what was asked stays true.
+    at.doc.transact('Bigger', (d) => { for (const e of (d.nodes[id] as StampNode).artwork.design!.entities) if (e.kind !== 'stroke') for (const s of e.outer.segments) s.start = [s.start[0] * 1.1, s.start[1] * 1.1]; (d.nodes[id] as StampNode).artwork.detail.reverse(); });
+    await keepLines();
+    expect(mine().find(([about]) => about === 'picture-line-smooth')).toEqual(['picture-line-smooth', 0, 0, 40]);
     expect([...at.kept.values()].join()).not.toMatch(/secret|png/);
   });
   it('does not come back for a design made before it was forgotten', async () => {
