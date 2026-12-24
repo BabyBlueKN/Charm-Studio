@@ -214,3 +214,101 @@ describe('why a loop cannot be cut', () => {
     for (const plug of [null, PLUG]) expect(whyOf(cutLoopPlug(engine, plan, plug)).code).toBe('still-joined');
   });
 });
+
+/**
+ * The gap between the plug and its hole as it was cut, measured square to each face of the plug's wall and of its end, to the other
+ * part: [least, most] for the wall and for the end, and how much of the wall was measured. A look that meets something else than the
+ * hole, as right at the foot where the two faces touch, is left out.
+ */
+function gapsOf(cut: LoopPlugCut): { wall: [number, number]; end: [number, number]; share: number } {
+  const mine = cut.on === 'part' ? 0 : 1, { mesh } = cut.parts[mine]!, other = cut.parts[1 - mine]!.mesh, s = mine === 0 ? -1 : 1, d = cut.way;
+  const tree = new TriTree(other.positions, other.indices), plug = new TriTree(cut.preview.plug!.positions, cut.preview.plug!.indices), hole = new TriTree(cut.preview.hole!.positions, cut.preview.hole!.indices);
+  const corner = (m: TriMesh, t: number, k: number): Vec3 => { const e = 3 * m.indices[3 * t + k]!; return [m.positions[e]!, m.positions[e + 1]!, m.positions[e + 2]!]; };
+  const seen = (m: TriMesh, t: number): { at: Vec3; n: Vec3; size: number } => {
+    const [a, b, c] = [corner(m, t, 0), corner(m, t, 1), corner(m, t, 2)], x = [b[1] - a[1], b[2] - a[2], b[0] - a[0]], y = [c[1] - a[1], c[2] - a[2], c[0] - a[0]];
+    const n: Vec3 = [x[0]! * y[1]! - x[1]! * y[0]!, x[1]! * y[2]! - x[2]! * y[1]!, x[2]! * y[0]! - x[0]! * y[2]!], l = Math.hypot(...n) || 1;
+    return { at: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3], n: [n[0] / l, n[1] / l, n[2] / l], size: l / 2 };
+  };
+  const wall: number[] = [], end: number[] = [];
+  let all = 0, measured = 0;
+  for (let t = 0; t < mesh.indices.length / 3; t++) {
+    if (mesh.source[t]! >= 0) continue;
+    const f = seen(mesh, t), along = s * (f.n[0] * d[0] + f.n[1] * d[1] + f.n[2] * d[2]);
+    if (f.size < 1e-4 || plug.nearest(f.at[0], f.at[1], f.at[2]) > 1e-4) continue;
+    if (Math.abs(along) < 0.5) all += f.size;
+    let hit = -1, near = Infinity;
+    tree.ray([f.at[0] + 1e-5 * f.n[0], f.at[1] + 1e-5 * f.n[1], f.at[2] + 1e-5 * f.n[2]], f.n, (triangle, far) => { if (far < near) [near, hit] = [far, triangle]; }, 3);
+    if (hit < 0) continue;
+    const met = seen(other, hit);
+    if (hole.nearest(met.at[0], met.at[1], met.at[2]) > 1e-4 || met.n[0] * f.n[0] + met.n[1] * f.n[1] + met.n[2] * f.n[2] > -0.999) continue;
+    if (Math.abs(along) < 0.5) { wall.push(near); measured += f.size; } else if (along > 0.9) end.push(near);
+  }
+  return { wall: [Math.min(...wall), Math.max(...wall)], end: [Math.min(...end), Math.max(...end)], share: measured / all };
+}
+
+describe('a cut along a loop is exact in size', () => {
+  it('keeps the gap that was asked for all round the plug and at its end, on a level face and on one that rises and falls', () => {
+    const rod = post(12), level = planOf(rod, around(rod, [0, 0, 8])), collar = planOf(rod, around(rod, [0, 0, 6], (a) => 3 * Math.cos(2 * a), 90));
+    expect(level.flat).toBe(true);
+    expect(collar.flat).toBe(false);
+    for (const plan of [level, collar]) for (const on of ['part', 'body'] as const) for (const plug of [PLUG, { ...PLUG, taperDeg: 0, gapMm: 0.3 }, { ...PLUG, taperDeg: 15, gapMm: 0.05, heightMm: 6 }]) {
+      const cut = cutLoopPlug(engine, plan, plug, on);
+      // On the body the hole of a high plug would come too near the skin of this rod: that is refused, not made thinner.
+      if (!cut.ok) { expect(cut.why.code, `${plan.flat} ${on} ${plug.taperDeg}`).toBe('thin-wall'); continue; }
+      const gaps = gapsOf(cut), about = `flat ${plan.flat}, on the ${on}, ${plug.taperDeg} degrees, gap ${plug.gapMm}`;
+      // Before the wall of the hole was made to stand everywhere as far from the wall of the plug, a face that rises and falls by 3 mm had
+      // 0.129 to 0.24 mm here where 0.15 was asked, and 0.022 to 0.075 where 0.05 was.
+      expect(gaps.share, about).toBeGreaterThan(0.9);
+      expect(gaps.wall[0], about).toBeGreaterThan(plug.gapMm - 0.002);
+      expect(gaps.wall[1], about).toBeLessThan(plug.gapMm + 0.002);
+      // The end of the plug stays clear of the floor of its hole by the end gap, and no less anywhere than the gap of its wall.
+      expect(gaps.end[1], about).toBeLessThan(Math.max(SIZES.endGapMm, plug.gapMm) + 0.002);
+      expect(gaps.end[0], about).toBeGreaterThan(plug.gapMm - 0.002);
+      // What was shown is what was cut.
+      asShown(cut);
+      // Nothing is lost and nothing made: the two parts and the room round the plug are the model.
+      expect(Math.abs(volume(rod) - cut.parts[0].volumeMm3 - cut.parts[1].volumeMm3 - cut.roomMm3)).toBeLessThan(1e-3);
+    }
+  });
+
+  it('cuts a flat loop along the skin itself, however fine the skin turns there', () => {
+    // A slit of 0.012 mm along a post with 200 sides: the outline of the cut turns back on itself in less than the edge of a tool is
+    // wide. A tool with an edge that small left slivers of the skin between its side and the skin, which held the two together, and
+    // the cut was refused as still joined (the head of a figure with 394,000 triangles was).
+    const slit = meshOf(engine.Manifold.cylinder(60, 12, 12, 200, true).subtract(engine.Manifold.cube([4, 0.012, 80], true).translate([11.5, 0, 0])));
+    const loop = Array.from({ length: 90 }, (_, i): Vec3 => { const a = (2 * Math.PI * (i + 0.5)) / 90; return [12 * Math.cos(a), 12 * Math.sin(a), 5]; }), plan = planOf(slit, loop);
+    expect(plan.flat).toBe(true);
+    const cut = cutOf(plan, null);
+    sound(slit, cut);
+    // The seam is the outline of the skin at that height, to the hundredth of a millimetre it is thinned to; the face is level.
+    expect(cut.seamOffMm).toBeLessThan(0.0125);
+    expect(cut.rimMm).toBeNull();
+    expect(cut.stepMm2).toBe(0);
+    const whole = volume(slit);
+    expect(cut.parts[0].volumeMm3).toBeCloseTo((whole * 25) / 60, 2);
+    expect(cut.parts[1].volumeMm3).toBeCloseTo((whole * 35) / 60, 2);
+    // Every corner the cut made lies at the height of the cut.
+    for (const { mesh } of cut.parts) for (let t = 0; t < mesh.source.length; t++) if (mesh.source[t]! < 0) for (let k = 0; k < 3; k++) expect(Math.abs(mesh.positions[3 * mesh.indices[3 * t + k]! + 2]! - 5)).toBeLessThan(1e-4);
+  });
+
+  it('says how much of a cut is a step beside the face, where the skin of the rest is level right beside the line', () => {
+    // An arm out of the side of a post, as thick as the post nearly: the line where they meet is no plane, and above and below the arm
+    // the skin of the post goes on level beside it. The tool reaches 0.1 mm beyond the line and as far under it, so there the part
+    // takes a lip of the post that wide. It is told with the cut; it is no more than that.
+    const model = meshOf(engine.Manifold.cylinder(60, 14, 14, 128, true).add(engine.Manifold.cylinder(30, 12, 12, 128).rotate([0, 90, 0])));
+    const loop = Array.from({ length: 120 }, (_, i): Vec3 => { const t = (2 * Math.PI * (i + 0.5)) / 120, y = 12 * Math.cos(t); return [Math.sqrt(196 - y * y), y, 12 * Math.sin(t)]; }), plan = planOf(model, loop, { toward: [1, 0, 0] });
+    expect(plan.flat).toBe(false);
+    const cut = cutOf(plan, null);
+    sound(model, cut);
+    expect(cut.rimMm).toBe(0.1);
+    expect(cut.stepMm2).toBeGreaterThan(0);
+    expect(cut.stepMm).toBeLessThan(0.15);
+    let far = 0;
+    const p = cut.parts[0].mesh.positions;
+    for (let i = 0; i < p.length; i += 3) far = Math.max(far, Math.hypot(p[i + 1]!, p[i + 2]!));
+    expect(far).toBeLessThan(12 + cut.rimMm! + 1e-3);
+    // In a groove, as at a neck that is no plane, there is no step.
+    const rod = post(12), collar = cutOf(planOf(rod, around(rod, [0, 0, 6], (a) => 3 * Math.cos(2 * a), 90)), null);
+    expect(collar.stepMm2).toBeLessThan(0.05);
+  });
+});

@@ -170,6 +170,18 @@ export interface LoopPlugCut {
   down: Vec3;
   /** How far the seam lies from the loop at most, mm. */
   seamOffMm: number;
+  /**
+   * How far the tool reached beyond the seam, mm: `OUT_MM` unless the seam turns back on itself as seen along the way. Null for a flat
+   * cut, whose tool is a slice of the part itself and needs no edge.
+   */
+  rimMm: number | null;
+  /**
+   * How much of what the cut made is not the face but a step beside it, on both parts together, mm2, and how far from the seam it
+   * reaches, mm. A step is left where the skin of the rest rises right beside the seam, as at a line drawn across a slope: the wall
+   * that the cut has to make there stands `rimMm` beside the seam and is no higher than the tool (`slabMm`). 0 where the seam lies in
+   * a groove, and on a flat cut.
+   */
+  stepMm2: number; stepMm: number;
   /** What the room round the plug took, mm3: the two parts together have this much less than the model. */
   roomMm3: number;
   /** Of the two as they fit exactly, before the plug. The parts handed back passed the same checks but for the volume, which is less by the room. */
@@ -231,6 +243,24 @@ function stretchOf(hit: readonly number[], n: number): { from: number; to: numbe
 }
 
 // ---- flat outlines ----
+
+/** How far outside the seam the edge of the tool is tried, mm: the first that lies outside it all round is taken. */
+const RIMS_MM = [OUT_MM, OUT_MM / 3, OUT_MM / 10, OUT_MM / 30, OUT_MM / 100];
+/**
+ * The edge of the tool round a seam, seen along the way. Where the seam runs steeply along the way and turns back, as at an armpit,
+ * only a very small one lies outside all round. Null: none does.
+ */
+function rimOf(P: readonly P2[]): { rim: P2[]; byMm: number } | null {
+  const nP = P.length, turn = (a: P2, b: P2, e: P2): number => (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]);
+  const edgeOf = (by: number): P2[] => P.map((q, i): P2 => {
+    // Midway between the ways out of the two sides that meet there: at a sharp corner too that is outside both.
+    const a = P[(i + nP - 1) % nP]!, b = P[(i + 1) % nP]!, m = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1, n = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, x = (q[1] - a[1]) / m + (b[1] - q[1]) / n, y = (a[0] - q[0]) / m + (q[0] - b[0]) / n, l = Math.hypot(x, y) || 1;
+    return [q[0] + (by * x) / l, q[1] + (by * y) / l];
+  });
+  const sound = (rim: P2[]): boolean => !crossing(rim) && rim.every((q, i) => { const j = (i + 1) % nP; return turn(P[i]!, q, P[j]!) > 0 && turn(q, rim[j]!, P[j]!) > 0; });
+  for (const byMm of RIMS_MM) { const rim = edgeOf(byMm); if (sound(rim)) return { rim, byMm }; }
+  return null;
+}
 
 /** Signed: more than 0 for an outline that goes round anticlockwise. */
 function areaOf(p: readonly P2[]): number {
@@ -480,6 +510,8 @@ interface Work {
   P: P2[]; c: number[]; origin: number[];
   /** The seam is where a plane meets the skin, and the face is that plane: its height is `plane[0]` * a + `plane[1]` * b. */
   plane: [number, number] | null;
+  /** The edge of the tool for a face that is no plane, outside the seam all round, and how far outside, mm. */
+  rim: P2[] | null; rimMm: number;
   lat: Lattice;
   /** For each point of the lattice how far inside the seam it lies; its height on the face (NaN outside); and between which heights the part is solid there (NaN: not at all). */
   dP: Float64Array; h: Float64Array; lo: Float64Array; hi: Float64Array;
@@ -589,7 +621,7 @@ function workFor(skin: Skin, sizes: LoopPlugSizes, count: number, seam: readonly
   if (!(areaMm2 >= sizes.leastMm2)) throw stop('nothing-inside', 'This loop goes round too little to cut off.');
 
   const g = Math.max(STEP_MM[0], Math.min(STEP_MM[1], sizes.leastMm / 3, Math.sqrt(areaMm2 / Math.max(50, sizes.nodes)))), lat = latticeFor(P, g), dP = fieldOf(lat, P), nodes = dP.length;
-  const w: Work = { skin, sizes, count, o, u, v, d, P, c, origin, plane: null, lat, dP, h: new Float64Array(nodes).fill(NaN), lo: new Float64Array(nodes).fill(NaN), hi: new Float64Array(nodes).fill(NaN), disc: null, discH: null, bins: null, areaMm2, part: null, body: null, bodyDown, joined: false, partMm3: 0, catches: [] };
+  const w: Work = { skin, sizes, count, o, u, v, d, P, c, origin, plane: null, rim: null, rimMm: 0, lat, dP, h: new Float64Array(nodes).fill(NaN), lo: new Float64Array(nodes).fill(NaN), hi: new Float64Array(nodes).fill(NaN), disc: null, discH: null, bins: null, areaMm2, part: null, body: null, bodyDown, joined: false, partMm3: 0, catches: [] };
   const inner = Uint8Array.from(dP, (q) => Number(q >= KEEP * g));
   let low = Infinity;
   for (let i = 0; i < p.length; i += 3) low = Math.min(low, (p[i]! - o[0]) * d[0] + (p[i + 1]! - o[1]) * d[1] + (p[i + 2]! - o[2]) * d[2]);
@@ -602,6 +634,10 @@ function workFor(skin: Skin, sizes: LoopPlugSizes, count: number, seam: readonly
     w.c = c = P.map(([a, b]) => w.plane![0] * a + w.plane![1] * b);
     for (let k = 0; k < nodes; k++) if (inner[k]) { w.h[k] = w.plane[0] * lat.a[k]! + w.plane[1] * lat.b[k]!; solid(k); }
   } else {
+    // The tool needs an edge outside the seam: known before anything is cut.
+    const edge = rimOf(P);
+    if (!edge) throw stop('cut-failed', 'The cut along this loop could not be built: the loop turns back on itself too sharply. Draw the loop a little differently.');
+    [w.rim, w.rimMm] = [edge.rim, edge.byMm];
     const disc = meshBetween(P, [], lat, inner);
     if (!disc) throw stop('cut-failed', 'The face through this loop could not be built. Draw the loop a little differently.');
     const h = new Float64Array(disc.a.length), fixed = new Uint8Array(disc.a.length);
@@ -883,7 +919,14 @@ function thinned(ring: readonly Vec3[], offMm: number, most: number): Vec3[] {
 /** The foot of a plug on the face: its outline, the way in at each point of it, and for each point of the lattice how far outside it that lies. */
 interface Foot { B: P2[]; into: P2[]; off: Float64Array; insetMm: number; widthMm: number; areaMm2: number }
 /** A plug on one side: where its wall begins and ends, and the same for its hole. Heights are along the way. */
-interface Shape { on: 'part' | 'body'; s: 1 | -1; foot: Foot; hB: number[]; T: P2[]; end: number; Bh: P2[]; hBh: number[]; Th: P2[]; endH: number; plugMm: number }
+interface Shape {
+  on: 'part' | 'body'; s: 1 | -1; foot: Foot;
+  /** The outline the wall leans in from, at its widest `low` high (counted the way the plug goes), by `lean` for each mm; and how far along its line each point of the foot lies. */
+  base: P2[]; low: number; lean: number; inB: number[];
+  /** How far out along those lines the wall of the hole stands, mm. */
+  out: number;
+  hB: number[]; T: P2[]; end: number; Bh: P2[]; hBh: number[]; Th: P2[]; endH: number; plugMm: number;
+}
 
 /** The outline of the plug on the face for a share of it: the seam moved in, its corners rounded, with a flat when it could turn. Null when nothing is left. */
 function footFor(w: Work, coverShare: number, roundMm: number): Foot | null {
@@ -918,8 +961,12 @@ function footFor(w: Work, coverShare: number, roundMm: number): Foot | null {
   // No three of its points in one line, by less than anyone can measure: points in a line would be left out of the triangles.
   B = B.map(([a, b], i): P2 => [a + 1e-3 * scatter(i, 0, 2), b + 1e-3 * scatter(i, 1, 2)]);
   // The way in at each point: as long as it has to be there for the two sides that meet in it to move in by one.
+  // Then each side stays in one plane as it leans in, and the wall of the hole, moved out along the same ways, is as far from it everywhere.
   const into = B.map((q, i): P2 => {
-    const a = B[(i + count - 1) % count]!, b = B[(i + 1) % count]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = -(b[1] - a[1]) / l, y = (b[0] - a[0]) / l, m = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, more = Math.min(1.5, 1 / Math.max(0.1, (-x * (b[1] - q[1]) + y * (b[0] - q[0])) / m));
+    const a = B[(i + count - 1) % count]!, b = B[(i + 1) % count]!, l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1, m = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1;
+    const x = -(q[1] - a[1]) / l - (b[1] - q[1]) / m, y = (q[0] - a[0]) / l + (b[0] - q[0]) / m, both = 1 + ((q[0] - a[0]) * (b[0] - q[0]) + (q[1] - a[1]) * (b[1] - q[1])) / (l * m), long = Math.hypot(x, y) / Math.max(both, 1e-9);
+    // At a corner sharper than the foot ever has, no longer than one and a half.
+    const more = long > 1.5 ? 1.5 / (Math.hypot(x, y) || 1) : 1 / both;
     return [x * more, y * more];
   });
   let deepest = 0;
@@ -927,24 +974,67 @@ function footFor(w: Work, coverShare: number, roundMm: number): Foot | null {
   return { B, into, off, insetMm, widthMm: 2 * deepest, areaMm2: areaOf(B) };
 }
 
-/** The plug with its hole on one side, for a foot. Null when its wall would fold. */
-function shapeOn(w: Work, foot: Foot, plug: PlugShape, on: 'part' | 'body'): Shape | null {
-  const { sizes } = w, s = on === 'body' ? 1 : -1, lean = Math.tan((plug.taperDeg * Math.PI) / 180), gap = Math.max(0, plug.gapMm) / Math.cos((plug.taperDeg * Math.PI) / 180), { B, into, off } = foot;
-  const hB = B.map(([a, b]) => heightAt(w, a, b));
-  if (hB.some(Number.isNaN)) return null;
+/** How far under the lowest place of the face the tool that makes the hole begins, mm. */
+const HOLE_UNDER_MM = 1;
+/** The wall of the hole at one height: the outline of the hole there. */
+const holeRing = (shape: Pick<Shape, 's' | 'base' | 'low' | 'lean' | 'out' | 'foot'>, h: number): P2[] => shape.base.map(([a, b], i): P2 => { const r = leaned(shape, h, shape.out), [x, y] = shape.foot.into[i]!; return [a + r * x, b + r * y]; });
+
+/** How far along its line a point of the wall lies that is `h` high: the wall leans in from its widest, `low`, and the wall of a hole stands `out` further out. */
+const leaned = (shape: { s: 1 | -1; low: number; lean: number }, h: number, out: number): number => (shape.s * h - shape.low) * shape.lean - out;
+/** The same for the mouth of the hole, beside a foot that lies `foot` along the line: never inside the foot, and no further out than three gaps. */
+const mouthAt = (shape: { s: 1 | -1; low: number; lean: number }, h: number, gap: number, foot: number): number => Math.max(foot - 3 * gap, Math.min(foot, leaned(shape, h, gap)));
+
+/**
+ * The plug with its hole on one side, for a foot as it was laid out. Null when its wall would fold.
+ *
+ * The wall is that of a pyramid: flat sides that lean in from the outline of the foot, each point of the outline along its own line.
+ * Where the face is no level plane the foot is where those lines meet the face, so a little inside the outline wherever the face lies
+ * nearer to the end than at its furthest. A wall drawn from the outline itself at whatever height the face has there has twisted
+ * sides, and no hole is everywhere as far from it. The wall of the hole is that of the same pyramid moved out by the gap, from its end
+ * to where it meets the face: on a face that rises or falls beside the foot that is nearer to the foot or further from it than the gap.
+ */
+function shapeOn(w: Work, design: Foot, plug: PlugShape, on: 'part' | 'body'): Shape | null {
+  const { sizes, lat } = w, s = on === 'body' ? 1 : -1, lean = Math.tan((plug.taperDeg * Math.PI) / 180), gap = Math.max(0, plug.gapMm) / Math.cos((plug.taperDeg * Math.PI) / 180), { B: base, into } = design;
+  const h0 = base.map(([a, b]) => heightAt(w, a, b));
+  if (h0.some(Number.isNaN)) return null;
   // The end lies the height of the plug beyond the face where that reaches furthest, all of it at one height.
-  let top = Math.max(...hB.map((q) => s * q));
-  for (let k = 0; k < off.length; k++) if (off[k]! < 0 && !Number.isNaN(w.h[k]!)) top = Math.max(top, s * w.h[k]!);
-  const end = top + plug.heightMm, endH = end + Math.max(sizes.endGapMm, plug.gapMm, 0);
-  const T = B.map(([a, b], i): P2 => { const t = (end - s * hB[i]!) * lean; return [a + t * into[i]![0], b + t * into[i]![1]]; });
-  const Bh = B.map(([a, b], i): P2 => [a - gap * into[i]![0], b - gap * into[i]![1]]), hBh = Bh.map(([a, b], i) => { const h = heightAt(w, a, b); return Number.isNaN(h) ? hB[i]! : h; });
-  const Th = Bh.map(([a, b], i): P2 => { const t = (endH - s * hBh[i]!) * lean; return [a + t * into[i]![0], b + t * into[i]![1]]; });
+  let top = Math.max(...h0.map((q) => s * q));
+  for (let k = 0; k < design.off.length; k++) if (design.off[k]! < 0 && !Number.isNaN(w.h[k]!)) top = Math.max(top, s * w.h[k]!);
+  const end = top + plug.heightMm, endH = end + Math.max(sizes.endGapMm, plug.gapMm, 0), line = { s, low: Math.min(...h0.map((q) => s * q)), lean } as const;
+  // Where the line of a point meets the face: the face is looked up where the line was last, and the line where the face is that high.
+  const meet = (i: number, first: number, next: (h: number) => number): { r: number; h: number } => {
+    const [a, b] = base[i]!, [x, y] = into[i]!;
+    let r = first, h = h0[i]!;
+    for (let again = 0; again < 6; again++) {
+      const there = heightAt(w, a + r * x, b + r * y);
+      if (Number.isNaN(there)) break;
+      h = there;
+      if (again < 5) r = next(h);
+    }
+    return { r, h };
+  };
+  const onLine = (i: number, r: number): P2 => [base[i]![0] + r * into[i]![0], base[i]![1] + r * into[i]![1]], most = (top - line.low) * lean + lean;
+  const feet = base.map((_, i) => meet(i, leaned(line, h0[i]!, 0), (h) => Math.max(-lean, Math.min(most, leaned(line, h, 0))))), hB = feet.map((q) => q.h), inB = feet.map((q) => q.r);
+  const B = feet.map((q, i): P2 => (q.r === 0 ? base[i]! : onLine(i, q.r))), T = base.map((_, i) => onLine(i, (end - line.low) * lean));
+  const mouths = base.map((_, i) => meet(i, inB[i]! - gap, (h) => mouthAt(line, h, gap, inB[i]!))), Bh = mouths.map((q, i) => onLine(i, q.r)), hBh = mouths.map((q) => q.h);
+  const Th = base.map((_, i) => onLine(i, (endH - line.low) * lean - gap));
   // Its end still goes round the same way, point for point, and is no narrower than a nozzle lays down.
   for (const [low, high] of [[B, T], [Bh, Th]] as const) {
     if (!(areaOf(high) > 0.2)) return null;
     for (let i = 0; i < low.length; i++) { const j = (i + 1) % low.length; if ((low[j]![0] - low[i]![0]) * (high[j]![0] - high[i]![0]) + (low[j]![1] - low[i]![1]) * (high[j]![1] - high[i]![1]) <= 0) return null; }
   }
-  return { on, s, foot, hB, T, end: s * end, Bh, hBh, Th, endH: s * endH, plugMm: Math.max(...hB.map((q) => end - s * q)) };
+  // The foot as it lies on the face: the face is filled up to it, and the wall round the hole is measured from it.
+  let foot = design;
+  if (B.some((q, i) => q !== base[i])) {
+    const off = fieldOf(lat, B);
+    let deepest = 0;
+    for (let k = 0; k < off.length; k++) { off[k] = -off[k]!; deepest = Math.max(deepest, -off[k]!); }
+    foot = { ...design, B, off, widthMm: 2 * deepest, areaMm2: areaOf(B) };
+  }
+  // The wall of the hole goes on as far under the face as the tool for it reaches: there too it may not fold.
+  const under = holeRing({ s, base, low: line.low, lean, out: gap, foot }, s * (Math.min(...hB.map((q) => s * q), ...hBh.map((q) => s * q)) - HOLE_UNDER_MM - 0.5));
+  for (let i = 0; i < under.length; i++) { const j = (i + 1) % under.length; if ((under[j]![0] - under[i]![0]) * (Th[j]![0] - Th[i]![0]) + (under[j]![1] - under[i]![1]) * (Th[j]![1] - Th[i]![1]) <= 0) return null; }
+  return { on, s, foot, base, low: line.low, lean, inB, out: gap, hB, T, end: s * end, Bh, hBh, Th, endH: s * endH, plugMm: Math.max(...hB.map((q) => end - s * q)) };
 }
 
 /** Where the wall round the hole of a plug would be thinner than it may be: the points of the loop near those places. None: it fits. */
@@ -979,7 +1069,8 @@ function plugOn(w: Work, plug: PlugShape, on: 'part' | 'body'): Found | LoopPlug
       const foot = footFor(w, ask.coverShare, round);
       if (!foot || foot.widthMm < sizes.leastMm) return w.origin.slice();
       const shape = shapeOn(w, foot, ask, on);
-      if (shape) { const bad = thinAt(w, shape, ask); return bad.length ? bad : { foot, shape }; }
+      // From here on the foot is the one that lies on the face.
+      if (shape) { const bad = thinAt(w, shape, ask); return bad.length ? bad : { foot: shape.foot, shape }; }
       round *= 1.6;
     }
     return w.origin.slice();
@@ -1046,19 +1137,39 @@ function heightsOf(w: Work, m: Mesh2, hB: readonly number[] | null): (i: number)
   return (i) => (i < P.length ? c[i]! : hB && i < P.length + hB.length ? hB[i - P.length]! : m.node[i]! >= 0 && !Number.isNaN(w.h[m.node[i]!]!) ? w.h[m.node[i]!]! : heightAt(w, m.a[i]!, m.b[i]!));
 }
 
-/** The mouth of the hole laid on the face as its triangles are, and its wall from there. A face that is no plane lies a little otherwise between its points than `heightAt` says. */
-function mouthOn(ring: Mesh2, height: (i: number) => number, shape: Shape, taperDeg: number): void {
-  const lean = Math.tan((taperDeg * Math.PI) / 180), { Bh, hBh, foot, s, endH } = shape;
-  for (let t = 0; t < ring.tris.length; t += 3) {
-    const [i, j, k] = [ring.tris[t]!, ring.tris[t + 1]!, ring.tris[t + 2]!], ux = ring.a[j]! - ring.a[i]!, uy = ring.b[j]! - ring.b[i]!, vx = ring.a[k]! - ring.a[i]!, vy = ring.b[k]! - ring.b[i]!, det = ux * vy - uy * vx;
-    Bh.forEach(([a, b], n) => {
-      const g = ((a - ring.a[i]!) * vy - (b - ring.b[i]!) * vx) / det, h = (ux * (b - ring.b[i]!) - uy * (a - ring.a[i]!)) / det;
-      if (g < 0 || h < 0 || g + h > 1) return;
-      hBh[n] = height(i) + g * (height(j) - height(i)) + h * (height(k) - height(i));
-      const up = s * (endH - hBh[n]) * lean;
-      shape.Th[n] = [a + up * foot.into[n]![0], b + up * foot.into[n]![1]];
-    });
-  }
+/**
+ * The mouth of the hole laid on the face as its triangles are: a face that is no plane lies a little otherwise between its points than
+ * `heightAt` says. The mouth is where the wall of the hole meets these triangles, found by halving: beside the foot the face may be
+ * steeper than the wall leans.
+ */
+function mouthOn(w: Work, ring: Mesh2, height: (i: number) => number, shape: Shape): void {
+  const { Bh, hBh, base, inB, foot, out: gap } = shape, nP = w.P.length, nB = foot.B.length, reach = 3 * gap + w.lat.g;
+  if (!(gap > 0)) return;
+  // The triangles beside the foot are looked through first.
+  const beside = (i: number): boolean => (i >= nP && i < nP + nB) || (i >= nP + nB && (ring.node[i]! < 0 || foot.off[ring.node[i]!]! <= reach)), first: number[] = [];
+  for (let t = 0; t < ring.tris.length; t += 3) if (beside(ring.tris[t]!) || beside(ring.tris[t + 1]!) || beside(ring.tris[t + 2]!)) first.push(t);
+  const on = (t: number, a: number, b: number): number => {
+    const i = ring.tris[t]!, j = ring.tris[t + 1]!, k = ring.tris[t + 2]!, ux = ring.a[j]! - ring.a[i]!, uy = ring.b[j]! - ring.b[i]!, vx = ring.a[k]! - ring.a[i]!, vy = ring.b[k]! - ring.b[i]!, det = ux * vy - uy * vx;
+    const g = ((a - ring.a[i]!) * vy - (b - ring.b[i]!) * vx) / det, h = (ux * (b - ring.b[i]!) - uy * (a - ring.a[i]!)) / det;
+    return g >= -1e-9 && h >= -1e-9 && g + h <= 1 + 1e-9 ? height(i) + g * (height(j) - height(i)) + h * (height(k) - height(i)) : NaN;
+  };
+  const heightOn = (a: number, b: number): number => {
+    for (const t of first) { const h = on(t, a, b); if (!Number.isNaN(h)) return h; }
+    for (let t = 0; t < ring.tris.length; t += 3) { const h = on(t, a, b); if (!Number.isNaN(h)) return h; }
+    return NaN;
+  };
+  Bh.forEach((was, n) => {
+    const at = (r: number): P2 => [base[n]![0] + r * foot.into[n]![0], base[n]![1] + r * foot.into[n]![1]];
+    // How much further in the wall of the hole stands at the height the face has there: more than nothing far out, less at the foot.
+    const more = (r: number): number => { const [a, b] = at(r), h = heightOn(a, b); return Number.isNaN(h) ? NaN : leaned(shape, h, gap) - r; };
+    let far = inB[n]! - 3 * gap, near = inB[n]!, q = was;
+    if (more(far) > 0) {
+      for (let again = 0; again < 18; again++) { const mid = (far + near) / 2, m = more(mid); if (Number.isNaN(m)) break; if (m > 0) far = mid; else near = mid; }
+      q = at((far + near) / 2);
+    }
+    const h = heightOn(q[0], q[1]);
+    if (!Number.isNaN(h)) { Bh[n] = q; hBh[n] = h; }
+  });
 }
 
 interface Seen { foot: Foot | null; shape: Shape | null; ring: Mesh2; plug: PlugShape | null }
@@ -1088,7 +1199,7 @@ export function plugPreview(plan: LoopPlan, plug: PlugShape | null, on?: 'part' 
       const { foot, shape } = found, ring = faceMesh(w, foot);
       if (!ring) { sides[side] = { ...none, why: { code: 'cut-failed', message: 'The face round this plug could not be built. Change its size a little.', stretch: null } }; return null; }
       const height = heightsOf(w, ring, shape.hB);
-      if (!w.plane) mouthOn(ring, height, shape, plug.taperDeg);
+      if (!w.plane) mouthOn(w, ring, height, shape);
       const face = inSpace(w, ring, height), solid = wallAndEnd(foot.B, shape.hB, shape.T, shape.end), room = wallAndEnd(shape.Bh, shape.hBh, shape.Th, shape.endH);
       // As drawn the wall faces outward for a plug that goes the way; one that goes against it is turned over.
       const plugMesh = inSpace(w, solid.m, (i) => solid.h[i]!, shape.s < 0), hole = inSpace(w, room.m, (i) => room.h[i]!, shape.s < 0);
@@ -1127,9 +1238,9 @@ function solidOf(engine: Engine, own: Own, positions: number[], tris: number[], 
 }
 
 /** What a tool left on a solid: how much of the face, mm2, and how far from the seam its lid or its side still shows, with the places. */
-function left(solid: Manifold, id: number, kind: Uint8Array, seam: readonly Vec3[]): { faceMm2: number; farMm: number; at: Vec3[] } {
+function left(solid: Manifold, id: number, kind: Uint8Array, seam: readonly Vec3[]): { faceMm2: number; farMm: number; stepMm2: number; at: Vec3[] } {
   const m = solid.getMesh64(), p = m.vertProperties, x = m.triVerts, s = m.numProp, at: Vec3[] = [];
-  let faceMm2 = 0, farMm = 0;
+  let faceMm2 = 0, farMm = 0, stepMm2 = 0;
   for (let r = 0; r < m.runOriginalID.length; r++) {
     if (m.runOriginalID[r] !== id) continue;
     for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) {
@@ -1138,10 +1249,26 @@ function left(solid: Manifold, id: number, kind: Uint8Array, seam: readonly Vec3
       if (size < 1e-9) continue;
       const mid = q[0].map((e, k) => (e + q[1][k]! + q[2][k]!) / 3) as Vec3, far = awayFrom(seam, mid);
       if (far > farMm) farMm = far;
+      stepMm2 += size;
       at.push(mid);
     }
   }
-  return { faceMm2, farMm, at };
+  return { faceMm2, farMm, stepMm2, at };
+}
+/** How much of the face of a tool a solid has, mm2: where `off` says no more than `hairMm`, and where it says more, with those places. */
+function faceOn(solid: Manifold, id: number, kind: Uint8Array, off: (q: Vec3) => number, hairMm: number): { inMm2: number; outMm2: number; at: Vec3[] } {
+  const m = solid.getMesh64(), p = m.vertProperties, x = m.triVerts, s = m.numProp, at: Vec3[] = [];
+  let inMm2 = 0, outMm2 = 0;
+  for (let r = 0; r < m.runOriginalID.length; r++) {
+    if (m.runOriginalID[r] !== id) continue;
+    for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) {
+      if (kind[m.faceID[t]!] !== FACE) continue;
+      const q = [0, 1, 2].map((i): Vec3 => { const e = s * x[3 * t + i]!; return [p[e]!, p[e + 1]!, p[e + 2]!]; }) as [Vec3, Vec3, Vec3], size = Math.hypot(...cross(sub(q[1], q[0]), sub(q[2], q[0]))) / 2, mid = q[0].map((e, k) => (e + q[1][k]! + q[2][k]!) / 3) as Vec3;
+      if (off(mid) <= hairMm) inMm2 += size;
+      else { outMm2 += size; at.push(mid); }
+    }
+  }
+  return { inMm2, outMm2, at };
 }
 function awayFrom(line: readonly Vec3[], q: Vec3): number {
   let least = Infinity;
@@ -1177,44 +1304,64 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
       const under = skin.tree.nearestTriangle(...seam[0]!), home = bodies.find((b) => b.part.source.includes(under)) ?? bodies[0]!;
       if (!(home.volume > 0)) throw stop('nothing-inside', 'This loop lies on a hollow space, not on the part.');
 
-      // The tool: all of the face, a hair wider than the seam all round, and what lies within a little way over it. Its face divides the
-      // part; its lid and its side only close it, so what they cut is put together again.
       const inner = foot ? meshBetween(foot.B, [], w.plane ? null : w.lat, w.plane ? null : Uint8Array.from(foot.off, (q, k) => Number(q <= -KEEP * w.lat.g && !Number.isNaN(w.h[k]!)))) : null;
       if (foot && !inner) throw stop('cut-failed', 'The face under this plug could not be built. Change its size a little.');
       const ringH = heightsOf(w, ring, shape ? shape.hB : null), innerH = inner && shape ? ((i: number): number => (i < shape.hB.length ? shape.hB[i]! : !Number.isNaN(w.h[inner.node[i]!]!) ? w.h[inner.node[i]!]! : heightAt(w, inner.a[i]!, inner.b[i]!))) : null;
-      // One list of points for both: the seam, the foot of the plug, the edge of the tool, and the points between.
-      const pos: number[] = [], faceTris: number[] = [], nB = foot ? foot.B.length : 0, nodeAt = new Map<number, number>();
-      for (let i = 0; i < nP; i++) pos.push(...at(P[i]![0], P[i]![1], c[i]!));
-      for (let i = 0; i < nB; i++) pos.push(...at(foot!.B[i]![0], foot!.B[i]![1], shape!.hB[i]!));
-      // The edge of the tool lies outside the seam and, where the face is no plane, as far under it: the face never lies in skin that runs on level beyond the seam.
-      const edgeOf = (by: number): P2[] => P.map((q, i): P2 => {
-        // Midway between the ways out of the two sides that meet there: at a sharp corner too that is outside both.
-        const a = P[(i + nP - 1) % nP]!, b = P[(i + 1) % nP]!, m = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1, n = Math.hypot(b[0] - q[0], b[1] - q[1]) || 1, x = (q[1] - a[1]) / m + (b[1] - q[1]) / n, y = (a[0] - q[0]) / m + (q[0] - b[0]) / n, l = Math.hypot(x, y) || 1;
-        return [q[0] + (by * x) / l, q[1] + (by * y) / l];
-      });
-      const sound = (rim: P2[]): boolean => !crossing(rim) && rim.every((q, i) => { const j = (i + 1) % nP, turn = (a: P2, b: P2, e: P2): number => (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]); return turn(P[i]!, rim[i]!, P[j]!) > 0 && turn(rim[i]!, rim[j]!, P[j]!) > 0; });
-      // Where the seam runs steeply along the way and turns back, as at an armpit, only a very small one lies outside all round.
-      const rim = [OUT_MM, OUT_MM / 3, OUT_MM / 10, OUT_MM / 30, OUT_MM / 100].map(edgeOf).find(sound);
-      if (!rim) throw stop('cut-failed', 'The cut along this loop could not be built. Draw the loop a little differently.');
-      const dip = w.plane ? 0 : OUT_MM;
-      rim.forEach(([a, b], i) => pos.push(...at(a, b, w.plane ? w.plane[0] * a + w.plane[1] * b : c[i]! - dip)));
-      const pointOf = (m: Mesh2, i: number, h: (i: number) => number, first: number): number => {
-        if (i < first) return -1;
-        let to = nodeAt.get(m.node[i]!);
-        if (to === undefined) { nodeAt.set(m.node[i]!, (to = pos.length / 3)); pos.push(...at(m.a[i]!, m.b[i]!, h(i))); }
-        return to;
-      };
-      for (let t = 0; t < ring.tris.length; t++) { const i = ring.tris[t]!; faceTris.push(i < nP + nB ? i : pointOf(ring, i, ringH, nP + nB)); }
-      if (inner && innerH) for (let t = 0; t < inner.tris.length; t++) { const i = inner.tris[t]!; faceTris.push(i < nB ? nP + i : pointOf(inner, i, innerH, nB)); }
-      for (let i = 0; i < nP; i++) { const j = (i + 1) % nP, e = nP + nB; faceTris.push(i, e + i, e + j, i, e + j, j); }
-      const points = pos.length / 3, lift = sizes.slabMm, toolTris: number[] = [], kinds: number[] = [];
-      for (let i = 0; i < points; i++) pos.push(pos[3 * i]! + lift * d[0], pos[3 * i + 1]! + lift * d[1], pos[3 * i + 2]! + lift * d[2]);
-      for (let t = 0; t < faceTris.length; t += 3) { toolTris.push(faceTris[t]!, faceTris[t + 2]!, faceTris[t + 1]!); kinds.push(FACE); }
-      for (let t = 0; t < faceTris.length; t += 3) { toolTris.push(points + faceTris[t]!, points + faceTris[t + 1]!, points + faceTris[t + 2]!); kinds.push(LID); }
-      for (let i = 0; i < nP; i++) { const a = nP + nB + i, b = nP + nB + ((i + 1) % nP); toolTris.push(a, b, points + b, a, points + b, points + a); kinds.push(SIDE, SIDE); }
-      const id = engine.Manifold.reserveIDs(1), tool = solidOf(engine, own, pos, toolTris, { id }), kind = Uint8Array.from(kinds), has = (m: Manifold): boolean => left(m, id, kind, seam).faceMm2 > 1e-6;
-
-      const [inside, outside] = home.solid().split(tool).map(own) as [Manifold, Manifold], within = pieces(inside), beside = pieces(outside), slices = within.filter(has);
+      const id = engine.Manifold.reserveIDs(1);
+      let kind: Uint8Array, within: Manifold[], beside: Manifold[], slice: Manifold | null = null;
+      if (w.plane) {
+        // A flat face: the tool is all that lies between the face and a little way over it, and of what it cuts out of the part, the slice
+        // that lies over the face divides it. The edge of that slice is the skin itself, exactly, so nothing is left between the tool and
+        // the skin that could hold the two together. What else the tool cut, in other places, is put together again.
+        const lift = sizes.slabMm, box = [Infinity, Infinity, -Infinity, -Infinity], mp = model.positions;
+        for (let i = 0; i < mp.length; i += 3) { const e: Vec3 = [mp[i]! - o[0], mp[i + 1]! - o[1], mp[i + 2]! - o[2]], a = dot(e, u), b = dot(e, v); box[0] = Math.min(box[0]!, a - 1); box[1] = Math.min(box[1]!, b - 1); box[2] = Math.max(box[2]!, a + 1); box[3] = Math.max(box[3]!, b + 1); }
+        const corners: P2[] = [[box[0]!, box[1]!], [box[2]!, box[1]!], [box[2]!, box[3]!], [box[0]!, box[3]!]], bp: number[] = [];
+        for (const up of [0, lift]) for (const [a, b] of corners) bp.push(...at(a, b, w.plane[0] * a + w.plane[1] * b + up));
+        const bt = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7], kinds = [FACE, FACE, LID, LID];
+        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; bt.push(i, j, 4 + j, i, 4 + j, 4 + i); kinds.push(SIDE, SIDE); }
+        kind = Uint8Array.from(kinds);
+        // How far outside the seam a place lies, seen along the way: 0 inside it.
+        const layer = solidOf(engine, own, bp, bt, { id }), beyond = (q: Vec3): number => { const e = sub(q, o), a = dot(e, u), b = dot(e, v); return insideOf(P, a, b) ? 0 : nearOutline(P, a, b).far; };
+        // Of all the part has between those two levels, the piece that lies over the face. A hair beside the loop is still the face: the
+        // loop is the edge of the skin to a hundredth of a millimetre.
+        const [inside, outside] = home.solid().split(layer).map(own) as [Manifold, Manifold];
+        within = pieces(inside);
+        const found = within.map((q) => ({ q, on: faceOn(q, id, kind, beyond, 0.05) })).sort((a, b) => b.on.inMm2 - a.on.inMm2)[0];
+        if (!found || !(found.on.inMm2 > 1e-6)) throw stop('nothing-inside', 'This loop does not go round any material.');
+        // What else it holds on to at that level, beside the loop, would be cut as well, unseen.
+        if (found.on.outMm2 > 0.01 * w.areaMm2 + 0.05) throw stop('still-joined', 'What is inside this loop does not come free along it: right beside the loop it is joined to the rest as well. Cut it there first, or draw the loop in the groove where the two meet.', near(found.on.at));
+        slice = found.q;
+        beside = pieces(outside);
+      } else {
+        // A face that is no plane: the tool is all of the face, a hair wider than the seam all round, and what lies within a little way
+        // over it. Its face divides the part; its lid and its side only close it, so what they cut is put together again.
+        // One list of points for both: the seam, the foot of the plug, the edge of the tool, and the points between.
+        const pos: number[] = [], faceTris: number[] = [], nB = foot ? foot.B.length : 0, nodeAt = new Map<number, number>();
+        for (let i = 0; i < nP; i++) pos.push(...at(P[i]![0], P[i]![1], c[i]!));
+        for (let i = 0; i < nB; i++) pos.push(...at(foot!.B[i]![0], foot!.B[i]![1], shape!.hB[i]!));
+        // The edge of the tool lies outside the seam and as far under it: the face never lies in skin that runs on level beyond the seam.
+        w.rim!.forEach(([a, b], i) => pos.push(...at(a, b, c[i]! - OUT_MM)));
+        const pointOf = (m: Mesh2, i: number, h: (i: number) => number, first: number): number => {
+          if (i < first) return -1;
+          let to = nodeAt.get(m.node[i]!);
+          if (to === undefined) { nodeAt.set(m.node[i]!, (to = pos.length / 3)); pos.push(...at(m.a[i]!, m.b[i]!, h(i))); }
+          return to;
+        };
+        for (let t = 0; t < ring.tris.length; t++) { const i = ring.tris[t]!; faceTris.push(i < nP + nB ? i : pointOf(ring, i, ringH, nP + nB)); }
+        if (inner && innerH) for (let t = 0; t < inner.tris.length; t++) { const i = inner.tris[t]!; faceTris.push(i < nB ? nP + i : pointOf(inner, i, innerH, nB)); }
+        for (let i = 0; i < nP; i++) { const j = (i + 1) % nP, e = nP + nB; faceTris.push(i, e + i, e + j, i, e + j, j); }
+        const points = pos.length / 3, lift = sizes.slabMm, toolTris: number[] = [], kinds: number[] = [];
+        for (let i = 0; i < points; i++) pos.push(pos[3 * i]! + lift * d[0], pos[3 * i + 1]! + lift * d[1], pos[3 * i + 2]! + lift * d[2]);
+        for (let t = 0; t < faceTris.length; t += 3) { toolTris.push(faceTris[t]!, faceTris[t + 2]!, faceTris[t + 1]!); kinds.push(FACE); }
+        for (let t = 0; t < faceTris.length; t += 3) { toolTris.push(points + faceTris[t]!, points + faceTris[t + 1]!, points + faceTris[t + 2]!); kinds.push(LID); }
+        for (let i = 0; i < nP; i++) { const a = nP + nB + i, b = nP + nB + ((i + 1) % nP); toolTris.push(a, b, points + b, a, points + b, points + a); kinds.push(SIDE, SIDE); }
+        const tool = solidOf(engine, own, pos, toolTris, { id });
+        kind = Uint8Array.from(kinds);
+        const [inside, outside] = home.solid().split(tool).map(own) as [Manifold, Manifold];
+        within = pieces(inside);
+        beside = pieces(outside);
+      }
+      const has = (m: Manifold): boolean => left(m, id, kind, seam).faceMm2 > 1e-6, slices = slice ? [slice] : within.filter(has);
       if (!slices.length) throw stop('nothing-inside', 'This loop does not go round any material.');
       if (!beside.some(has)) throw stop('nothing-inside', 'Nothing is left of the part behind this loop. Draw it round a smaller piece.');
       const apart = [...within.filter((q) => !slices.includes(q)), ...beside], again = within.length === 1 && beside.length <= 2 ? apart : pieces(own(engine.Manifold.union(apart)));
@@ -1263,14 +1410,14 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
         wall(pt, n, 2 * n, n);
         cap(pt, shape.T, 2 * n, true);
         const plugSolid = solidOf(engine, own, pp, pt);
-        const hp: number[] = [], ht: number[] = [], floor = s * Math.min(...shape.hBh.map((q) => s * q), ...shape.hB.map((q) => s * q)) - s * 1;
-        for (let i = 0; i < n; i++) hp.push(...at(shape.Bh[i]![0], shape.Bh[i]![1], floor));
-        for (let i = 0; i < n; i++) hp.push(...at(shape.Bh[i]![0], shape.Bh[i]![1], shape.hBh[i]!));
+        // The tool for the hole is the wall of the hole itself, from under the lowest place of the face to its end: where it meets the
+        // face it makes the mouth. A tool that began at a mouth worked out beforehand would stand wherever that was a little off.
+        const hp: number[] = [], ht: number[] = [], floor = s * Math.min(...shape.hBh.map((q) => s * q), ...shape.hB.map((q) => s * q)) - s * HOLE_UNDER_MM, under = holeRing(shape, floor);
+        for (let i = 0; i < n; i++) hp.push(...at(under[i]![0], under[i]![1], floor));
         for (let i = 0; i < n; i++) hp.push(...at(shape.Th[i]![0], shape.Th[i]![1], shape.endH));
-        cap(ht, shape.Bh, 0, false);
+        cap(ht, under, 0, false);
         wall(ht, 0, n, n);
-        wall(ht, n, 2 * n, n);
-        cap(ht, shape.Th, 2 * n, true);
+        cap(ht, shape.Th, n, true);
         const holeSolid = solidOf(engine, own, hp, ht), [onto, into] = shape.on === 'part' ? [taken, rest] : [rest, taken];
         const grown = pieces(own(onto.add(plugSolid))).sort((a, b) => b.volume() - a.volume()), holed = pieces(own(into.subtract(holeSolid))).sort((a, b) => b.volume() - a.volume());
         const thin = (): Stop => new Stop({ code: 'thin-wall', message: 'The hole for this plug would come out of the part, or cut it in two. Make the plug smaller.', stretch: null, fits: null });
@@ -1293,7 +1440,7 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
       }
       const source = model.source, part = (m: Local, side: 1 | -1): LoopPlugPart => ({ mesh: { ...m, source: m.source.map((q) => (q < 0 ? -1 : source[q]!)) }, volumeMm3: volume(m), side });
       const side = shape ? preview.sides[shape.on] : preview.sides.body;
-      return { ok: true, parts: [part(piece, 1), part(concat([body, ...others]), -1)], way: d, on: shape ? shape.on : null, flat: plan.flat, plane: plan.plane, down: side.part ? side.part.down : (d.map((q) => -q) as Vec3), seamOffMm: off.most, roomMm3, gates, preview };
+      return { ok: true, parts: [part(piece, 1), part(concat([body, ...others]), -1)], way: d, on: shape ? shape.on : null, flat: plan.flat, plane: plan.plane, down: side.part ? side.part.down : (d.map((q) => -q) as Vec3), seamOffMm: off.most, stepMm2: mine.stepMm2 + yours.stepMm2, stepMm: Math.max(mine.farMm, yours.farMm), rimMm: w.plane ? null : w.rimMm, roomMm3, gates, preview };
     });
   } catch (e) {
     return failed(e);
