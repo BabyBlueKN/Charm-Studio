@@ -37,8 +37,13 @@ const SAME_LINES = 0.003;
 /** Words get their size from the letters; everything else from the finished stamp. */
 export const sizedByLetters = (n: StampNode): TextSpec | null => (n.artwork.text && !n.artwork.design ? n.artwork.text : null);
 
-const measure = (n: StampNode, artwork: Artwork, settings: Partial<StampSettings>) =>
-  kernel.measureSet({ detail: artwork.detail, silhouette: artwork.silhouette, ...(artwork.detailHeights ? { detailHeights: artwork.detailHeights } : {}) }, { ...n.settings, ...settings });
+/** To a thousandth of a millimetre: outlines lie on a grid of a tenth of that, so 65.0001 is 65. */
+const said = (v: number) => Math.round(v * 1000) / 1000;
+
+const measure = async (n: StampNode, artwork: Artwork, settings: Partial<StampSettings>): Promise<FinishedSize> => {
+  const size = await kernel.measureSet({ detail: artwork.detail, silhouette: artwork.silhouette, ...(artwork.detailHeights ? { detailHeights: artwork.detailHeights } : {}) }, { ...n.settings, ...settings });
+  return { ...size, stamp: said(size.stamp), bore: said(size.bore), outer: said(size.outer) };
+};
 
 /** The finished size of the stamp as it is now. */
 export const sizeNow = (n: StampNode): Promise<FinishedSize> => measure(n, n.artwork, {});

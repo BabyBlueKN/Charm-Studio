@@ -11,10 +11,12 @@ import {
   crowdedGaps,
   importSvgArtwork,
   removeThinParts,
+  settleFootprint,
   thicken,
   totalArea,
   tracePixels,
   sizeRaster,
+  usualFair,
   type Alternative,
   type Artwork,
   type ContourOptions,
@@ -40,6 +42,8 @@ export interface WidthOptions {
   nozzleMm?: number;
   /** Trace only: no thickening and no width analysis (a quick preview while the full result is made). */
   traceOnly?: boolean;
+  /** The lines are used, not only the outline: the footprint follows their widened outer edge. */
+  lines?: boolean;
   /** Leave out the parts thinner than the minimum feature width that thickening could not widen. */
   removeThin?: boolean;
 }
@@ -186,11 +190,13 @@ const api = {
         minGapMm: w.minGapMm,
         stepMm: w.stepMm,
         extraOutlineMm: w.extraOutlineMm,
+        fair: artwork.fair ?? usualFair(options),
         longestMm: Math.max(artwork.widthMm, artwork.heightMm),
         ...(hint ? { onCentreLine: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
       });
       detail = r.regions;
       added = r.added;
+      if (w.lines && added.length) artwork = { ...artwork, silhouette: settleFootprint(artwork, detail) };
       alternatives = r.alternatives;
       issues.push(...r.issues);
       // Thickening ends with the same width analysis: reuse it (it costs as much as a few growth steps).
