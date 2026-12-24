@@ -288,7 +288,8 @@ test('a long import says what it is doing, the page stays usable, and another si
   expect(first, 'the artwork worker').toBeDefined();
   await page.getByTestId('import-longest').fill('50');
   await page.getByTestId('import-longest').press('Enter');
-  await expect.poll(() => page.workers().includes(first!), { message: 'the worker of the first size has ended', timeout: 3000 }).toBe(false);
+  // It is told to stop at once; Chrome itself takes two seconds to end one that is busy, and longer on a slow computer.
+  await expect.poll(() => page.workers().includes(first!), { message: 'the worker of the first size has ended', timeout: 10_000 }).toBe(false);
   await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 50.00 mm', { timeout: 90_000 });
   const { said, stood } = await page.evaluate(() => { const w = window as unknown as { said: string[]; stood: number[] }; return { said: w.said, stood: w.stood }; });
   // In this order, each in words that say what happens.
