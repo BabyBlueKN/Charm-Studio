@@ -8,6 +8,7 @@
  * area: which point of an outline counts is not known.
  * Read from its public source, then checked by slicing (tools/bambu/purge-piece-test.ts); its code is not used here.
  */
+import { meshVolume, pieceForm, plugMesh, stripMesh, type PieceShape, type PieceShapeRules } from './pieceShape';
 import type { Config, Mesh, PartInput } from './writer';
 
 export interface PurgeRules {
@@ -32,6 +33,9 @@ export interface PurgeRules {
   /** Settings of the places that take the first plastic, and of those that only carry one above. */
   full: Config;
   carry: Config;
+  /** What it is; without, a plain block. */
+  shape?: PieceShape;
+  shapes: PieceShapeRules;
 }
 type Point = [number, number];
 export interface PurgePiece {
@@ -44,6 +48,12 @@ export interface PurgePiece {
   /** Its front left corner without the foot, and where that corner may be moved to. */
   at: Point;
   zones: PieceZones;
+  /** Without the foot. */
+  size: [number, number, number];
+  /** What it became: a block too where the shape that was asked for would be too low or too large. */
+  shape: PieceShape;
+  /** Plastic in the places that take the first plastic, and in the others, mm³. */
+  mm3: { full: number; carry: number };
 }
 /**
  * Where the front left corner of a piece may stand so that it is still printed first after every change: behind the part, or beside it. All of
@@ -119,13 +129,13 @@ function areasAt(z: number, p: ArrayLike<number>, t: ArrayLike<number>, triangle
   return out;
 }
 
-const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Mesh => ({
+export const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Mesh => ({
   positions: [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1],
   indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
 
 /** Layers of one height, or with the tops that are given. Numbers of layers are counted from 0, borders from the plate. */
-function layersOf(of: number | readonly number[], topMm: number) {
+export function layersOf(of: number | readonly number[], topMm: number) {
   if (typeof of === 'number') {
     const count = Math.max(1, Math.round(topMm / of));
     // What ends on the border of two layers belongs to the lower one.
@@ -140,10 +150,10 @@ function layersOf(of: number | readonly number[], topMm: number) {
 /**
  * The purge piece for a part that stands on z = 0, or null when it never changes filament. `layerMm`: the layer height it is printed with, or the top of every layer.
  * Every filament of a layer has a place of its own in the piece, and only on layers where the part uses it too, so the piece adds no change.
- * `wish`: where its corner should stand; it goes to the nearest place that is right.
+ * `wish`: where its corner should stand; it goes to the nearest place that is right. `beside`: what stands beside the part and is printed with it.
  */
-export function purgePiece(part: Mesh & { filament: number }, layerMm: number | readonly number[], r: PurgeRules, wish?: readonly [number, number]): PurgePiece | null {
-  const { positions: p, indices: t, paint } = part, n = t.length / 3;
+export function purgePiece(part: Mesh & { filament: number }, layerMm: number | readonly number[], r: PurgeRules, wish?: readonly [number, number], beside?: Mesh): PurgePiece | null {
+  const { paint } = part, n = part.indices.length / 3, own = part.positions.length, both = beside && { p: [...Array.from(part.positions), ...Array.from(beside.positions)], t: [...Array.from(part.indices), ...Array.from(beside.indices, (i) => i + own / 3)] }, p = both?.p ?? part.positions, t = both?.t ?? part.indices;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, top = 0;
   for (let i = 0; i < p.length; i += 3) {
     x0 = Math.min(x0, p[i]!); x1 = Math.max(x1, p[i]!);
@@ -160,6 +170,8 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
     const below = up / long > flat ? r.shells.top : r.spreadLayers, above = -up / long > flat ? r.shells.bottom : r.spreadLayers;
     for (let k = Math.max(0, a - below); k <= Math.min(layers - 1, b + above); k++) uses[k]!.add(f);
   }
+  // It brings no filament that its part does not print there, but it is an area of its own.
+  for (let q = n; q < t.length / 3; q++) { const z = [0, 1, 2].map((k) => p[3 * t[3 * q + k]! + 2]!); for (let k = Math.max(0, L.above(Math.min(...z))); k <= Math.min(layers - 1, L.below(Math.max(...z))); k++) crossing[k]!.push(q); }
   let last = -1, changes = 0;
   uses.forEach((s, k) => { if (s.size > 1) { last = k; changes += s.size - 1; } });
   if (last < 0) return null;
@@ -207,25 +219,34 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
   }
 
   // Never so thin that a tall one tips over.
-  const wide = Math.max(r.volumeMm3 / L.least / r.deepMm, L.border(last + 1) / r.slender / count), width = count * wide, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + r.deepMm);
+  const topMm = L.border(last + 1), form = r.shape && r.shape !== 'block' ? pieceForm(r.shape, count, r.volumeMm3 / L.least, topMm, r.shapes) : null;
+  const wide = Math.max(r.volumeMm3 / L.least / r.deepMm, topMm / r.slender / count), width = form?.wide ?? count * wide, deep = form?.deep ?? r.deepMm, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + deep);
   // A rim around the first layers, in a filament the part uses there too.
-  const F = r.foot.wideMm, foot = Math.min(r.foot.layers, last + 1), base: { from: number; to: number; filament: number }[] = [];
-  for (let k = 0; k < foot; k++) {
-    const was = base.at(-1), filament = was && uses[k]!.has(was.filament) ? was.filament : uses[k]!.has(part.filament) ? part.filament : [...uses[k]!][0]!;
-    if (was?.filament === filament) was.to = k + 1; else base.push({ from: k, to: k + 1, filament });
-  }
+  const F = form && !form.foot ? 0 : r.foot.wideMm, flatBase = (count: number): { from: number; to: number; filament: number }[] => {
+    const base: { from: number; to: number; filament: number }[] = [];
+    for (let k = 0; k < Math.min(count, last + 1); k++) {
+      const was = base.at(-1), filament = was && uses[k]!.has(was.filament) ? was.filament : uses[k]!.has(part.filament) ? part.filament : [...uses[k]!][0]!;
+      if (was?.filament === filament) was.to = k + 1; else base.push({ from: k, to: k + 1, filament });
+    }
+    return base;
+  }, base = F ? flatBase(r.foot.layers) : [], floor = form?.floorMm ? flatBase(L.below(form.floorMm) + 1) : [];
   // Behind the part or beside it, whichever keeps the two smaller together.
   const ways = [
-    { x: mid - width / 2, y: back, w: Math.max(x1 - x0, width), d: back + r.deepMm - y0 },
-    { x: left - width, y: end - r.deepMm, w: x1 - left + width, d: end - Math.min(y0, end - r.deepMm) },
-    { x: right, y: end - r.deepMm, w: right + width - x0, d: end - Math.min(y0, end - r.deepMm) },
-  ].sort((a, b) => a.w * a.d - b.w * b.d), zones: PieceZones = { behindY: back, besideY: end - r.deepMm, leftX: left - width, rightX: right }, spot = wish ? pieceSpot([wish[0], wish[1]], zones) : [ways[0]!.x, ways[0]!.y] as Point, at = { x: spot[0], y: spot[1] };
-  const ring = (from: number, to: number): Mesh[] => [[-F, -F, width + F, 0], [-F, r.deepMm, width + F, r.deepMm + F], [-F, 0, 0, r.deepMm], [width, 0, width + F, r.deepMm]]
+    { x: mid - width / 2, y: back, w: Math.max(x1 - x0, width), d: back + deep - y0 },
+    { x: left - width, y: end - deep, w: x1 - left + width, d: end - Math.min(y0, end - deep) },
+    { x: right, y: end - deep, w: right + width - x0, d: end - Math.min(y0, end - deep) },
+  ].sort((a, b) => a.w * a.d - b.w * b.d), zones: PieceZones = { behindY: back, besideY: end - deep, leftX: left - width, rightX: right }, spot = wish ? pieceSpot([wish[0], wish[1]], zones) : [ways[0]!.x, ways[0]!.y] as Point, at = { x: spot[0], y: spot[1] };
+  const ring = (from: number, to: number): Mesh[] => [[-F, -F, width + F, 0], [-F, deep, width + F, deep + F], [-F, 0, 0, deep], [width, 0, width + F, deep]]
     .map(([a, b, c, d]) => box(at.x + a!, at.y + b!, L.border(from), at.x + c!, at.y + d!, L.border(to)));
-  return {
-    parts: [...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))), ...cells.map((c) => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: box(at.x + across.indexOf(c.c) * wide, at.y, L.border(c.from), at.x + (across.indexOf(c.c) + 1) * wide, at.y + r.deepMm, L.border(c.to)) }))],
-    x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + r.deepMm + F, topMm: L.border(last + 1), changes, at: spot, zones,
-  };
+  // The place that goes up furthest is the outermost strip, so what is left of a piece above the others is still one area.
+  const placeMesh = (c: number, from: number, to: number): Mesh => { const i = across.indexOf(c); return form ? stripMesh(form.band, ...form.strips[i]!, L.border(from), L.border(to), [at.x, at.y]) : box(at.x + i * wide, at.y, L.border(from), at.x + (i + 1) * wide, at.y + deep, L.border(to)); };
+  const parts = [
+    ...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))),
+    ...floor.map((b): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh: plugMesh(form!.band, form!.strips.at(-1)![0], L.border(b.from), L.border(b.to), [at.x, at.y]) })),
+    ...cells.map((c): PartInput => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: placeMesh(c.c, c.from, c.to), ...(form && { strip: true }) })),
+  ], mm3 = { full: 0, carry: 0 };
+  for (const e of parts) mm3[e.settings === r.full ? 'full' : 'carry'] += meshVolume(e.mesh);
+  return { parts, x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + deep + F, topMm, changes, at: spot, zones, size: [width, deep, topMm], shape: form ? r.shape! : 'block', mm3 };
 }
 
 /* ------------------------------------------------------------------ plates printed one part after another */

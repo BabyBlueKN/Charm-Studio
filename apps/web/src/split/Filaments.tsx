@@ -19,7 +19,8 @@ import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useS
 import { noSupportNow, partNamed, useModel } from './model';
 import { ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
-import { chooseOrder, useOrder, useSplitPrinter, type Order } from './plates';
+import { pieceSentence } from '../print/pieceShapes';
+import { chooseOrder, useOrder, usePieceShape, useSplitPrinter, type Order } from './plates';
 import { noteFilaments } from './sheetFilaments';
 import type { Ink } from './worker';
 
@@ -29,7 +30,7 @@ const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.rou
 
 /** All parts in one file for Bambu Studio, with these filaments. */
 function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; inks: readonly Ink[]; of: object }) {
-  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
+  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   const { spools, to } = useMemo(() => spoolsToPrint(plan, left), [plan, left]);
   useEffect(() => noteFilaments({ of: inksOf, inks, spools, to, painted }), [inksOf, inks, spools, to, painted]); // the assembly sheet tells them too
   return (
@@ -66,7 +67,7 @@ function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: Bambu
               </select>
             </label>
           )}
-          <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? 'Bambu Studio makes no prime tower then. So each part gets a block next to it that takes the first plastic after every colour change. Throw the block away afterwards. All parts together uses the least filament.' : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
+          <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
         </>
       )}
       <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>

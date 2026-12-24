@@ -530,7 +530,20 @@ export const splitterDefaults = {
     volumeMm3: 45, sizes: { normal: 45, medium: 25, small: 12 }, deepMm: 15, slender: 8, roomMm: 4, beyondMm: 3, spreadLayers: 1, flatDeg: 35, shells: { top: 5, bottom: 3 }, foot: { layers: 3, wideMm: 3 }, gramsPerCm3: 1.24, carryShare: 0.3,
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
+    /** What the piece is until somebody chooses: 'block', 'pot' or 'stand'. Change it here only. */
+    firstShape: 'block' as 'block' | 'pot' | 'stand',
+    /** What a purge piece can be instead of a block (slice 9, packages/bambu3mf/src/pieceShape.ts). NOT TESTED in print. */
+    shapes: {
+      stripMm: 1.3, footFrom: 4,
+      pot: { leastMm: 12, acrossMm: [36, 44, 52, 60], openMm: 26, floorMm: 1.2 },
+      stand: { leastMm: 15, wideMm: 30, deepMm: 20, mostTimes: 2, slotMm: [1.4, 2.6] as const, slotDeepMm: 12, leanDeg: 15 },
+    },
   },
+  /**
+   * The thin post beside a tip that may stay soft (W-70e, packages/bambu3mf/src/post.ts), for figures: a hollow square of up to `walls` walls, as wide as
+   * the time of a layer asks for. Sizes from sliced files (tools/bambu/even-check.ts). NOT TESTED in print. Its foot is that of the purge piece.
+   */
+  post: { tipSeconds: 1.2, leastMm: 6, mostMm: 25, slender: 8, walls: 4, roomMm: 4, showsMm: 2 },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /**
@@ -548,8 +561,8 @@ export const splitterDefaults = {
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
   /**
    * Memory of the cutting library in the browser (CX-35g). A wasm32 library can hold 4 GiB at most, and the page closes when the browser
-   * runs out first. What it holds is never given back while the model is open, but the next steps reuse it. A step is refused, in words,
-   * when the library already holds more than `mostBytes` (then only closing the model, which ends its worker, gives it back), and a split
+   * runs out first. What it holds is only given back after a step (`restBytes`); the next steps reuse the rest. A step is refused, in words,
+   * when the library already holds more than `mostBytes` (then closing the model, which ends its worker, gives it back), and a split
    * also when it would need more, at `bytesPerTriangle` of its kind for each triangle of the part. Measured on a painted figure of 697,356
    * triangles with filling, connectors and flat seats, each split in a fresh library (worker.memory.test.ts has the figure):
    * - `colour`: by colour, 5 colours, smooth seams: 4,969 B a triangle in Node (3,305 MiB); 5,512 in Chrome with cleanup 2 (3,666 MiB).
@@ -559,7 +572,16 @@ export const splitterDefaults = {
    * A straight cut is not measured and not refused. Enhance of 201,574 to 806,296 triangles left the library as it was (16 MiB): it is
    * refused only when the library is already full.
    */
-  memory: { mostBytes: 3.5 * 2 ** 30, bytesPerTriangle: { colour: 5500, object: 3000, divide: 1500, lighten: 700 } },
+  memory: { mostBytes: 3.5 * 2 ** 30, bytesPerTriangle: { colour: 5500, object: 3000, divide: 1500, lighten: 700 },
+    /** A library that holds more than this once nothing runs is let go, and the next step loads a new one (W-12). A figure of 393,778 triangles in 12 parts left 1,047 MiB of it, and the tab at 2,040 MiB. */
+    restBytes: 384 * 2 ** 20 },
+  /**
+   * What the steps of a split made, kept in the browser so that a large figure opens again quickly (W-12). It is only a shortcut and never holds
+   * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result. `leaveBytes`: so much of
+   * what the browser gives this page stays free for designs, whatever is kept. `mostOf`: for one file, the last few of what changes
+   * with every slider. `settleMs`: pegs are kept once they stayed that long. `memoryBytes`: pegs and supports for Undo and Redo in the memory of the worker.
+   */
+  kept: { mostBytes: 1.5 * 2 ** 30, mostEachBytes: 256 * 2 ** 20, leaveBytes: 2 * 2 ** 30, mostOf: { pegs: 6, holds: 96, goals: 48, ways: 96, look: 64 }, settleMs: 2000, memoryBytes: 192 * 2 ** 20 },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,
@@ -1222,12 +1244,17 @@ export const printOptDefaults = {
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
+ * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
+ * figures with two sizes: at most 13 minutes of 95 and 3 g of 52 off the slicer; without it up to 100 minutes and 13 g.
+ * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9,
   flush: { least: 130, lighter: 450, darker: 40, flow: 12 },
   supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
   gloss: { plain: 1.35, painted: 1.6 },
+  post: { seconds: 0.55, grams: 0.7 },
+  strip: { movesMm: 60, walls: 0.5 },
 } as const;
 
 /**
