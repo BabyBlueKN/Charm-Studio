@@ -113,7 +113,7 @@ About a day each, each useful alone.
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me. **Built 2026-12-23**: see "Look at these" below; tests `printing/lookFor.test.ts`, `print/looks.test.ts`, `e2e/print-look.spec.ts` | 3 |
 | **5** | Fast, Balanced, Fine for split figures too, and walls, filling and the rest. **Built 2026-12-24**: see "The settings" below; tests `bambu3mf/test/ownSettings.test.ts`, `printing/ownPrint.test.ts`, `e2e/print-settings.spec.ts`, and sliced with `tools/bambu/print-settings-check.ts` | 1 |
 | **6** | Best looking, Simple, Strong for all parts at once, with what each costs. **Built 2026-12-23** (`packages/mesh/src/goalWay.ts`, `apps/web/src/split/goals.ts`, `apps/web/src/print/PartWays.tsx`; test `e2e/print-ways.spec.ts`), see [How the parts lie](#how-the-parts-lie-slice-6) | 1 |
-| **7** | The cost of each order before choosing, purge piece on the plate | 1, 3 |
+| **7** | The cost of each order before choosing, purge piece on the plate. **Built 2026-12-24** (`print/PrintOrders.tsx`, `PurgeCard.tsx`, `costs.ts`, `bambu3mf/src/estimate.ts`; test `e2e/print-orders.spec.ts`), see [What each order takes](#what-each-order-takes-slice-7) | 1, 3 |
 | **8** | Strong: walls and thinner layers at narrow places by height; areas that support must not touch | 5, 6 |
 | **9** | A purge piece of use | a printed block |
 
@@ -151,11 +151,24 @@ Walls, filling, pattern, solid layers and brim also for one part (`model_setting
 - **Handles and locks keep the settings of their standard**, whatever is changed for the others. Cookie parts can be changed; the page then says "Not the tested settings", and the name of the file says `OwnSettings`. The profile itself is as before, byte for byte.
 - **Another nozzle:** what it cannot print waits, is not used, and is said.
 - **An opened file** starts from its own settings. Where it has heights by range, layer heights are not offered. Its code stays unsaved and is said, as before.
-- **Left out:** *small ears*, since Bambu Studio makes only ears that somebody placed by hand: `brim_ears` gave no brim at all (the choice is still in the 3D Editor's properties). The purge piece's size stays a list of three. Acceleration, flow, temperatures and cooling belong to the filament's tested profile. What "Strong" does is said under the next heading.
+- **Left out:** *small ears*, since Bambu Studio makes only ears that somebody placed by hand: `brim_ears` gave no brim at all. Since 2026-12-24 it is offered nowhere; a design that has it opens as before and is saved with no brim, which is what it always printed. The purge piece's size stays a list of three. Acceleration, flow, temperatures and cooling belong to the filament's tested profile. What "Strong" does is said under the next heading.
 
 **Where it is kept.** Brim, seam, smoothing and support of a design have a place in its parts and stay there, with Undo. The others have none: they are kept in this browser for each design and each split model (the last 200), and so are "My settings" (50, by name, with the profile they were made on). So they do not go along with a design that is opened on another computer. That needs one optional field, such as `printing.changes` (`{ all: Record<key, string>, parts: Record<id, Record<key, string>> }`, the shape of `OwnChanges`), and with it the next schema.
 
 Code: `printopt/src/ownChanges.ts` puts the changes on any plan, so the page, the layers and the saved file cannot differ; limits in `ownPrintDefaults`; the rows in `print/SettingRows.tsx` and `SettingGroups.tsx`, the same for designs and figures.
+
+## What each order takes (slice 7)
+
+Owner, 2026-12-23: printed one after another the prime tower goes, and the colours mix; so a sacrificial piece beside each part. The piece and the orders existed; now one sees what each costs before choosing, and the piece itself.
+
+- **Four orders side by side** for a painted figure: all together, one after another, one on each plate, one colour each, with changes, time and filament. One colour each is what "Colour the parts" was. The cards Fast, Balanced and Fine say time and filament too. Cookie parts have no choice of order, and their cards are as before.
+- **≈ is our estimate** (`bambu3mf/src/estimate.ts`): every layer of every part is cut once, and walls, solid layers and filling are laid at the speeds, flows and accelerations of the profile, with every change, flush and tower. What no profile says is in `printEstimateDefaults`, fitted to 12 sliced sets of plates of two figures. Against the slicer: changes 15 % off at most, time 19 %, weight 12 %; on plain shapes that were not fitted, 1 %, 18 % and 24 %. So the page says "up to a quarter off". "Show the layers" puts the slicer's own figures in place for the order that is on.
+- **Fast, Balanced, Fine** are the same three profiles of Bambu Studio for figures and for designs: 0.28, 0.2 and 0.08 mm with a 0.4 nozzle. Cookie parts have their own three by the standard: Fast is 0.28 too but keeps finer layers in the picture, and the finest is 0.08 only there and 0.16 elsewhere. The words mean the same; the cookie's are left as they are.
+- **The purge piece on the plate** is drawn in the filaments it takes, in its true size, and is dragged or moved 5 mm at a time with arrows. It only goes where it is still printed first after every change (`PieceZones` in `purge.ts`: further from the part than the part's own areas are from each other, and not in front). The parts stay where they are as long as the print head keeps its room; else they are laid out anew, and where that does not work either the piece goes back. "Take away" and "None" print one after another without it, and the page says that the colours mix. A place is kept while the app is open, not in the design.
+- **Room for the print head** between parts comes from the printer's profile, and nothing on the page can make it less. The page says it in one line: "The print head has its room: 74 mm between parts."
+- **A part too large together with its piece** gets a plate of its own with Bambu Studio's tower. Before, the whole order was refused.
+
+**Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value.
 
 ## How the parts lie (slice 6)
 
@@ -170,7 +183,7 @@ One choice for all parts of a split figure. None is chosen at first, and then th
 - **Simple:** flat and firm on the plate, with little support. The usual way where that is firm already.
 - **Strong:** layers along the pull at the narrowest places, found by cutting the part in slices in many directions. A part that sits in a seat has none. The page never gives a load.
 - **For Simple and Strong** a dome gets its brace only when it would fall over without.
-- **By hand:** one part can be laid otherwise; the choice for all then leaves it alone until it is given back. What is chosen for a part in 3D Splitter counts as by hand too.
+- **By hand:** one part can be laid otherwise, under "For one part only"; the choice for all then leaves it alone until it is given back. What is chosen for a part in 3D Splitter counts as by hand too.
 
 **Computed:** the space below overhangs, marks, wide lines, height, narrow sections and the angle of the layers there. **Rules of thumb:** grams of support (fitted to five slices with tree support), what a mark counts against a wide line, when a place counts as narrow. Nothing has been printed.
 

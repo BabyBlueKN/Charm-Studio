@@ -131,15 +131,15 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   await expect(id(page, 'print-colour')).toHaveCount(1, { timeout: 60_000 });
   await expect(id(page, 'print-colour')).toContainText('Part 1 and Part 2');
   await laid(page);
-  await id(page, 'print-painted').selectOption('painted');
+  await id(page, 'print-order-layers').click();
   await expect(id(page, 'print-colour')).toHaveCount(3);
   // Blue and green are not at home.
   await expect(id(page, 'print-missing').first()).toContainText('Not at home.');
   await laid(page);
   const together = await file(page, 'print-save');
-  await id(page, 'print-order-choice').selectOption('normal');
+  await id(page, 'print-order-normal').click();
   await laid(page);
-  await expect(id(page, 'print-purge')).toHaveValue('normal');
+  await expect(id(page, 'print-purge-normal')).toHaveAttribute('aria-checked', 'true');
   await expect(id(page, 'print-view')).toHaveAttribute('data-parts', '2');
   await shot(page, '2-split-one-after-another', 'Print tab: a split figure, one after another (1440 x 900, light)');
   const turns = await file(page, 'print-save');
@@ -161,7 +161,7 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   // What is chosen there is what the page has.
   await id(page, 'project-save').scrollIntoViewIfNeeded();
   await id(page, 'to-print').last().click();
-  await expect(id(page, 'print-order-choice')).toHaveValue('layers');
+  await expect(id(page, 'print-order-layers')).toHaveAttribute('aria-checked', 'true');
 });
 
 for (const theme of ['light', 'dark'] as const) test(`nothing is cut off in small windows, with large letters and a wide font, ${theme}`, async ({ page }) => {
@@ -173,9 +173,9 @@ for (const theme of ['light', 'dark'] as const) test(`nothing is cut off in smal
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
-  await id(page, 'print-painted').selectOption('painted');
+  await id(page, 'print-order-layers').click();
   await expect(id(page, 'print-colour')).toHaveCount(3);
-  await id(page, 'print-order-choice').selectOption('normal');
+  await id(page, 'print-order-normal').click();
   await laid(page);
   await shot(page, `3-split-${theme}`, `Print tab: a split figure (1440 x 900, ${theme})`);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);

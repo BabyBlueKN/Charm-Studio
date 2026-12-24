@@ -30,10 +30,14 @@ export function figureInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets
   return exportWorker().figure(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
 
-/** As `figureInWorker`, but only to look at the plates. */
-export function figureLookInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'> & { parts: readonly { hidden?: Uint8Array }[] }): Promise<FigureLook> {
-  return exportWorker().figureLook(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
+/** As `figureInWorker`, but only to look at the plates. Null: without `parts`, when the worker does not have them any more. */
+export function figureLookInWorker(job: Parameters<ExportWorkerApi['figureLook']>[0]): Promise<FigureLook | null> {
+  return exportWorker().figureLook(Comlink.transfer(job, (job.parts ?? []).flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
+
+export const figureCostInWorker = (job: Parameters<ExportWorkerApi['figureCost']>[0]) => exportWorker().figureCost(job);
+export const dropFigureInWorker = (): void => void (api && api.dropFigure());
+export const filamentFactsInWorker = (names: readonly string[]) => exportWorker().filamentFacts(names);
 
 export function fineStampsInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'], meshes: ExportJob['meshes']): Promise<BambuExportResult> {
   return exportWorker().fineStamps(project, catalog, meshes);
