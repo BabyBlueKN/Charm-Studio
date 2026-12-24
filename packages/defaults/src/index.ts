@@ -1195,6 +1195,23 @@ export const printOptDefaults = {
 } as const;
 
 /**
+ * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
+ * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
+ * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
+ */
+export const printEstimateDefaults = {
+  readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9,
+  flush: { least: 130, lighter: 450, darker: 40, flow: 12 },
+  supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
+} as const;
+
+/**
+ * When a filament is called weak across the layers on the Print page: below this impact strength in its profile of Bambu Studio (`impact_strength_z`,
+ * kJ/m²). About 60 % of PLA Basic (`usualProduct`), which has 13.8. `unknownAcrossKjM2`: what profiles have that say nothing of their own.
+ */
+export const filamentFactsDefaults = { weakAcrossKjM2: 8, unknownAcrossKjM2: 10, usualProduct: 'GFA00' } as const;
+
+/**
  * What can be changed on the Print page (W-65). The start of each is the value of the chosen profile, never one of these: here are only the
  * ends of the sliders and what is offered. `gapNozzles`: shares of the nozzle. `speed`: all speeds of a profile times this; 1.24 is what
  * the printer's own "Sport" does, and what a filament can flow stays the limit in the slicer. `firstFill`: the solid lines of the first layer
@@ -1208,6 +1225,8 @@ export const ownPrintDefaults = {
   patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
   /** The most designs whose changes are remembered, and the most settings of one's own. */
   remembered: 200, mine: 50,
+  /** One press of an arrow moves a purge piece this far. */
+  pieceStepMm: 5,
 } as const;
 
 /**

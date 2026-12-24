@@ -58,6 +58,38 @@ describe('the print order of the parts of a design', () => {
     const r = save({ inTurn: true }, 'balanced', 240);
     expect(r).toMatchObject({ ok: false, issues: [{ message: '"Part a" does not fit on the plate of the Bambu Lab A1 together with the purge piece. Choose another print order, or make it smaller.' }] });
   });
+  it('moves a purge piece where it is asked to, and no nearer than where it is still printed first', () => {
+    const look = (pieceAt?: PrintOrder['pieceAt']) => { const r = buildOrderedProject({ ...job('balanced'), layoutOnly: true }, { inTurn: true, ...(pieceAt && { pieceAt }) }); if (!r.ok) throw new Error(r.issues[0]!.message); return r; };
+    const usual = look(), b = usual.blocks!.find((q) => q.part === 0)!, from = b.from;
+    expect(usual.headMm).toBeGreaterThan(0);
+    expect(b).toMatchObject({ changes: expect.any(Number) });
+    expect(b.mm3).toBeGreaterThan(R.volumeMm3);
+    // Far to the right and behind the part.
+    const wish: [number, number] = [b.zones.rightX - from[0] + 7, b.zones.besideY - from[1] + 4], moved = look({ a: wish }).blocks!.find((q) => q.part === 0)!;
+    expect(moved.at[0] - moved.from[0]).toBeCloseTo(wish[0], 4);
+    expect(moved.at[1] - moved.from[1]).toBeCloseTo(wish[1], 4);
+    // In the middle of the part it cannot stand.
+    const pushed = look({ a: [5, 5] }).blocks!.find((q) => q.part === 0)!, z = pushed.zones, [x, y] = pushed.at;
+    expect(y >= z.behindY - 1e-6 || (y >= z.besideY - 1e-6 && (x <= z.leftX + 1e-6 || x >= z.rightX - 1e-6))).toBe(true);
+  });
+  it('leaves the purge pieces out when they were taken away', () => {
+    const r = save({ inTurn: true, noPiece: true });
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    expect(r.turns).toMatchObject({ plates: 1, pieces: 0, purgeMm3: 0 });
+    expect(read(r.bytes).find((p) => p.order === 'by object')!.parts).toEqual(['a', 'b']);
+  });
+  it('says about how long each order takes: together changes least often, and one colour each never', () => {
+    const cost = (order: PrintOrder) => { const r = buildOrderedProject({ ...job('balanced'), estimate: true }, order); if (!r.ok) throw new Error(r.issues[0]!.message); return r.estimate!.reduce((n, e) => ({ seconds: n.seconds + e.seconds, grams: n.grams + e.grams, bin: n.bin + e.binGrams, changes: n.changes + e.changes }), { seconds: 0, grams: 0, bin: 0, changes: 0 }); };
+    const all = cost({}), turns = cost({ inTurn: true }), bare = cost({ inTurn: true, noPiece: true }), small = cost({ inTurn: true, purgeMm3: R.sizes.small });
+    // 30 mm and 12 mm high in two colours, 0.2 mm layers: one change a layer of each, or one a height.
+    expect(all.changes).toBeGreaterThan(130);
+    expect(all.changes).toBeLessThan(160);
+    expect(turns.changes).toBeGreaterThan(all.changes + 40);
+    expect(bare.changes).toBe(turns.changes);
+    expect(bare.grams).toBeLessThan(small.grams);
+    expect(small.grams).toBeLessThan(turns.grams);
+    for (const c of [all, turns, bare, small]) { expect(c.bin).toBeLessThan(c.grams); expect(c.seconds).toBeGreaterThan(c.changes * 40); }
+  });
   it('leaves the design and what is saved without an order as they are', () => {
     const j = job('balanced'), before = JSON.stringify(j.project), at = [...j.meshes.get('a')!.positions as number[]];
     buildOrderedProject(j, { inTurn: true });

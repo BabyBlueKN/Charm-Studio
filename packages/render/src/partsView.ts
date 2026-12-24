@@ -31,6 +31,8 @@ export interface PartItem {
   clickable?: boolean;
   /** A connector (a peg): drawn in cyan over the model with See inside. */
   connector?: boolean;
+  /** On a plate it can be taken hold of and moved (`onPartDrag`). */
+  movable?: boolean;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string; /** The part it goes with; missing: the one being cut, or selected. */ part?: string }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -44,6 +46,8 @@ export interface PartsViewEvents {
   onConnectorDrag?(by: Vec3, done: boolean): void;
   /** Its handle is dragged, to lean it: where the handle is held now, in the model's own place. */
   onConnectorTilt?(to: Vec3, done: boolean): void;
+  /** A movable part is dragged over the plate: how far from where it was taken hold of. `done`: let go. */
+  onPartDrag?(id: string, by: Vec3, done: boolean): void;
   /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
@@ -369,7 +373,7 @@ export class PartsView {
   }
 
   /** The connector being dragged over its cut: where the pointer took hold of it, on the plane it goes along. */
-  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px; tilts?: true } | null = null;
+  private grabbed: { pointer: number; plane: THREE.Plane; from: THREE.Vector3; last: Vec3; wait: number; at: Px; tilts?: true; part?: string } | null = null;
   /** The handle to lean the connector by, when the pointer is on it. */
   private knobAt(at: Px, reach: number): { at: THREE.Vector3; moved: THREE.Vector3 } | null {
     this.camera.updateMatrixWorld();
@@ -384,10 +388,24 @@ export class PartsView {
     ray.setFromCamera(new THREE.Vector2((at[0] / this.host.clientWidth) * 2 - 1, 1 - (at[1] / this.host.clientHeight) * 2), this.camera);
     return ray;
   }
+  /** The movable part under the pointer, and where it is touched. */
+  private overMovable(at: Px): { id: string; point: THREE.Vector3 } | null {
+    const list = this.laid ? [...this.shown].filter(([, s]) => s.item.movable && s.group.visible) : [];
+    if (!list.length) return null;
+    const hit = this.rayAt(at).intersectObjects(list.map(([, s]) => s.skin), false)[0];
+    return hit ? { id: list.find(([, s]) => s.skin === hit.object)![0], point: hit.point } : null;
+  }
   private overPlug(at: Px): THREE.Intersection | undefined { return this.rayAt(at).intersectObjects(this.see.plugs, false)[0]; }
   /** Whether a press takes hold of the connector: then the view does not turn. */
   private takeHold(e: PointerEvent): boolean {
-    const grab = this.see.focusNow?.grab, plugs = this.see.plugs, at = this.place(e);
+    const grab = this.see.focusNow?.grab, plugs = this.see.plugs, at = this.place(e), on = e.button === 0 && !this.down && this.events.onPartDrag ? this.overMovable(at) : null, front = on && this.pick(at[0], at[1]);
+    // Only where nothing stands before it.
+    if (on && front && 'part' in front && front.part === on.id) {
+      this.grabbed = { pointer: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1), on.point), from: on.point, last: [0, 0, 0], wait: 0, at, part: on.id };
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      this.renderer.domElement.style.cursor = 'grabbing';
+      return true;
+    }
     if (!grab || !plugs.length || e.button !== 0 || this.down) return false;
     const knob = this.knobAt(at, e.pointerType === 'touch' ? 24 : 13);
     if (knob) {
@@ -414,7 +432,8 @@ export class PartsView {
     this.tellHeld(h, done);
   }
   private tellHeld(h: NonNullable<PartsView['grabbed']>, done: boolean): void {
-    if (h.tilts) this.events.onConnectorTilt?.(h.last, done);
+    if (h.part !== undefined) this.events.onPartDrag?.(h.part, h.last, done);
+    else if (h.tilts) this.events.onConnectorTilt?.(h.last, done);
     else this.events.onConnectorDrag?.(h.last, done);
   }
   /** Lets the connector go. `drop`: where it was, as if it had not been moved further. */
@@ -1099,6 +1118,7 @@ export class PartsView {
       if (!held.wait) held.wait = requestAnimationFrame(() => { held.wait = 0; if (this.grabbed === held) this.moveHeld(held.at, false); });
       return;
     }
+    if (!this.down && !e.buttons && this.events.onPartDrag && this.laid && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.overMovable(this.place(e)) ? 'grab' : '';
     if (!this.down && !e.buttons && this.see.plugs.length && e.pointerType !== 'touch') this.renderer.domElement.style.cursor = this.knobAt(this.place(e), 13) || this.overPlug(this.place(e)) ? 'grab' : '';
     const drag = this.dragging;
     if (drag) {
