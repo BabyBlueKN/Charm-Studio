@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
+import { side } from './side';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const SHOTS = process.env.PRINT_SHOTS;
@@ -63,6 +64,7 @@ async function split(page: Page) {
   await id(page, 'model-height').fill('22');
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
   await id(page, 'model-cut-flat').click();
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
