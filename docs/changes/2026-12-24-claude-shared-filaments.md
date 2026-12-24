@@ -2,7 +2,7 @@
 
 ### 2026-12-24 - The same My filaments and My shapes on the phone and the computer (W-27)
 
-- **Off by default**, with a switch of its own in the settings of the owner's server ([DEPLOYMENT.md](docs/DEPLOYMENT.md)). It waits for the lead's review.
+- **Off by default**, with a switch of its own in the settings of the owner's server ([DEPLOYMENT.md](docs/DEPLOYMENT.md)). The lead has reviewed its security (2026-12-24).
 - **A filament or a shape that is added, changed or removed on one device is so on the other too.** Both lists are joined, never replaced: for each filament and each shape the later change counts, and what was removed does not come back. The rule is written down in [PHONE_AND_COMPUTER.md](docs/design/PHONE_AND_COMPUTER.md), "The two lists".
 - **The first time two filled lists meet, everything stays**, and what is on both is there once.
 - **Without a connection both lists work as before** and are joined later by themselves.
@@ -14,7 +14,7 @@
 
 ### 2026-12-24 - The same My filaments and My shapes on the phone and the computer (W-27, branch `claude/shared-filaments`)
 
-Windows, Chrome, one worker, temporary folders and made-up rolls only. Self-review only; the security review by the lead is open, and the switch is off.
+Windows, Chrome, one worker, temporary folders and made-up rolls only. The lead has read the code that writes and the joining rule and found no fault; the switch is still off.
 
 - `tools/sharedLists.test.ts`, 13 tests: the app's own code on two or three made-up devices against the real folder code. 300 random groupings and orders of the same changes give the same list; 60 random histories of three devices with filaments and 15 of two devices with shapes, with requests and answers that get lost, end with the same list everywhere, the last change of each roll, no shape lost and no removal undone. Also: first joining, a wrong clock by a year, a device away for 40 days, a lost file, a browser that stores nothing.
 - `tools/designFolder.test.ts`, 30 tests: the 16 of the designs unchanged, and 14 for the two lists, named with the letters of the table of threats.
