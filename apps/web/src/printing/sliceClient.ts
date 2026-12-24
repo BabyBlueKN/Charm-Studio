@@ -1,21 +1,24 @@
 /**
  * Asks the server on the owner's computer to slice a project and brings back what each plate prints (W-65, tools/slicer.ts,
- * docs/design/PRINT_WORKSPACE.md). No page uses it yet. The G-code is read in a worker, never on the page's own thread and never as text.
+ * docs/design/PRINT_WORKSPACE.md). Used by the Print page (print/layers.ts). The G-code is read in a worker, never on the page's own thread and never as text.
  * Nothing here sends anything to a printer.
  */
-import type { SlicedPlate } from '@charm-studio/bambu3mf/layers';
+import { LayersError, type PlateArea } from '@charm-studio/bambu3mf/layers';
 import { checkInWorker, type CheckWorker } from './checkWorker';
+import type { ShownPlate } from './shownLayers';
 import type { ReadPlateApi } from './sliceClient.worker';
 
 export const SLICER_AT = '/__charm_slicer';
-/** Each a word for the page to explain. `busy`: another one is sliced and one waits. */
-export type SliceProblem = 'busy' | 'too-big' | 'too-long' | 'not-a-project' | 'starts-programs' | 'not-sliced' | 'failed';
+/** Each a word for the page to explain. `busy`: another one is sliced and one waits. `too-much`: more lines or layers than can be shown. */
+export type SliceProblem = 'busy' | 'too-big' | 'too-long' | 'not-a-project' | 'starts-programs' | 'not-sliced' | 'too-much' | 'failed';
 export type SliceState =
   | { state: 'not-there' }
   | { state: 'waiting' }
   /** `ready` of `of` plates are sliced; `of` is 0 until the project has been opened. */
   | { state: 'slicing'; ready: number; of: number }
-  | { state: 'done'; plates: { plate: number; sliced: SlicedPlate }[] }
+  /** All are sliced, and `ready` of them are fetched and read. */
+  | { state: 'reading'; ready: number; of: number }
+  | { state: 'done'; plates: { plate: number; sliced: ShownPlate }[] }
   | { state: 'stopped' }
   | { state: 'failed'; why: SliceProblem };
 
@@ -23,6 +26,8 @@ const PROBLEMS: ReadonlySet<unknown> = new Set<SliceProblem>(['busy', 'too-big',
 const problem = (w: unknown): SliceProblem => (PROBLEMS.has(w) ? w as SliceProblem : 'failed');
 /** How often it is asked how far it is, and how long one plate may take to be fetched and read (ms). */
 const PAUSE_MS = 700, READ_MS = 300_000;
+/** Lines of all plates together: at 28 bytes each this is what a browser can be asked to keep. */
+export const MOST_LINES = 24_000_000;
 /** The largest project the server takes. Asked here first, as a connection that is cut off says nothing. */
 export const MOST_PROJECT = 64 * 2 ** 20;
 const HEADERS = { 'X-Charm-Slicer': '1' };
@@ -31,11 +36,17 @@ type Fetch = typeof fetch;
 export interface SliceTools {
   fetch?: Fetch;
   /** Fetches a plate and reads it away from the page's own thread. */
-  read?: (url: string, signal: AbortSignal) => Promise<SlicedPlate>;
+  read?: (url: string, signal: AbortSignal, pieces: readonly PlateArea[]) => Promise<ShownPlate>;
+  /** Where purge pieces stand in the project; plates are counted from 0. */
+  pieces?: readonly (PlateArea & { plate: number })[];
+  mostLines?: number;
   pauseMs?: number;
 }
-const inWorker = (url: string, signal: AbortSignal): Promise<SlicedPlate> =>
-  checkInWorker<ReadPlateApi, SlicedPlate>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS), 0, signal, READ_MS);
+async function inWorker(url: string, signal: AbortSignal, pieces: readonly PlateArea[]): Promise<ShownPlate> {
+  const r = await checkInWorker<ReadPlateApi, Awaited<ReturnType<ReadPlateApi['read']>>>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS, pieces), 0, signal, READ_MS);
+  if ('wrong' in r) throw new LayersError(r.wrong, 'The sliced plate could not be read.');
+  return r;
+}
 
 /** Whether this is the owner, at the app's own address, with Bambu Studio on that computer. */
 export async function slicerThere(get: Fetch = fetch): Promise<boolean> {
@@ -75,9 +86,15 @@ export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: S
       missed = 0;
       const { state, why, of } = now.said, plates = (Array.isArray(now.said.plates) ? now.said.plates as { plate?: unknown }[] : []).map((p) => p?.plate).filter((p): p is number => Number.isInteger(p));
       if (state === 'done') {
-        const done: { plate: number; sliced: SlicedPlate }[] = [];
+        const done: { plate: number; sliced: ShownPlate }[] = [];
+        let lines = 0;
         // One at a time: each may take a hundred megabytes while it is read.
-        for (const plate of plates) done.push({ plate, sliced: await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal) });
+        for (const plate of plates) {
+          tell({ state: 'reading', ready: done.length, of: plates.length });
+          const sliced = await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal, (tools.pieces ?? []).filter((q) => q.plate === plate - 1));
+          if ((lines += sliced.count) > (tools.mostLines ?? MOST_LINES)) return end({ state: 'failed', why: 'too-much' });
+          done.push({ plate, sliced });
+        }
         return end({ state: 'done', plates: done });
       }
       if (state === 'failed') return end({ state: 'failed', why: problem(why) });
@@ -87,8 +104,8 @@ export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: S
       before = JSON.stringify(next);
       await pause(tools.pauseMs ?? PAUSE_MS, signal);
     }
-  } catch {
-    return end(signal.aborted ? { state: 'stopped' } : { state: 'failed', why: 'failed' });
+  } catch (e) {
+    return end(signal.aborted ? { state: 'stopped' } : { state: 'failed', why: e instanceof LayersError && e.code === 'too-large' ? 'too-much' : 'failed' });
   } finally {
     // Stops it there, or throws away what has been fetched.
     if (job) void ask(`/${job}/stop`, { method: 'POST' }).catch(() => undefined);

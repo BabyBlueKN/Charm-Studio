@@ -107,7 +107,7 @@ Keep the values out of the repository.
 
 ### Slicing with Bambu Studio on this PC
 
-**Off by default, and no page of the app uses it yet.** Its security was reviewed on 2026-12-23 ([PRINT_WORKSPACE.md](design/PRINT_WORKSPACE.md)); after switching it on, check that only the owner is told `"slicer":true` by `/__charm_status`. Set all three before `npm run host`:
+**Off by default.** The Print page uses it for "Show the layers"; without it the page has no such button and says where to go. Its security was reviewed on 2026-12-23 ([PRINT_WORKSPACE.md](design/PRINT_WORKSPACE.md)); after switching it on, check that only the owner is told `"slicer":true` by `/__charm_status`. Set all three before `npm run host`:
 
 ```powershell
 $env:CHARM_SLICER       = "on"                             # or the full path of bambu-studio.exe, if it is not in C:\Program Files\Bambu Studio
@@ -119,6 +119,9 @@ npm run host
 The server then says "Slicing is switched on", or what is wrong with a setting; the app itself opens in both cases. It needs the development
 packages (`tsx`) and Node 22.18 or newer. Bambu Studio may be open meanwhile: its window and its settings are left alone. Projects are sliced in
 `charm-slicer-<port>` below the temporary folder, which the server empties when it starts. Nothing is sent to a printer.
+
+To check it: at the app's `ts.net` address, `/__charm_status` opened in a tab says `"slicer":true` for you and the Print page has "Show the layers". With another sign-in of the
+network, and at `http://127.0.0.1:<port>` (also on this PC), it must not say so, and the button must not be there. The app must not be shared with Tailscale Funnel.
 
 ## Before publishing
 
