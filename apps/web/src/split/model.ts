@@ -2153,6 +2153,8 @@ function step(from: 'past' | 'future', anyway = false): void {
     const { tilt: _, props: __, ...rest } = s.lay;
     (from === 'past' ? future : past).push({ ...s.now, lay: holdOf(s.lay) });
     set({ lay: { ...rest, ...back.lay }, past, future });
+    // A choice from before the better way of a dome was known: it may be known by now, with nothing left to work out.
+    settleDomes();
     keep();
     return;
   }

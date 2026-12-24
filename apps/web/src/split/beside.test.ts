@@ -5,26 +5,29 @@ vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
-import { partsToPrint, saveParts, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
+import { partsToPrint, saveParts, setProps, tiltNow, undoModel, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
 const part = (key: string): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], way: [0, 0, 0], number: Number(key.slice(2)) });
 const job = { most: 4, to: [1] } as unknown as PrintJob;
 /** What the worker is asked, answered by the test: the ways up, and whether a part stands. */
-let ways: () => void, stands: Record<string, () => void>;
+let ways: () => void, stands: Record<string, () => void>, domes: Record<string, () => void>, saved: { key: string; held?: string }[];
 
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
   vi.useFakeTimers();
   stands = {};
+  domes = {};
+  const dome = (what: string) => (key: string) => new Promise((r) => { domes[`${key} ${what}`] = () => r({ dome: true, worth: true, words: '', down: [0, 0, -1], lay, shows: { levelMm2: 0, marksMm2: 0 }, usual: { levelMm2: 0, marksMm2: 0 } }); });
   workerForTest({
     ways: (keys: string[]) => new Promise((r) => { ways = () => r(keys.map(() => ({ now: { down: [0, 0, -1] }, best: { down: [0, 0, -1] }, stands: lay, turned: lay }))); }),
     steady: (key: string) => new Promise((r) => { stands[key] = () => r({ what: 'nothing', now: { verdict: 'stands', why: null, atMm: null }, props: 0, seen: 0, grams: 0, brimMm: 0 }); }),
-    tilt: () => new Promise(() => undefined),
+    tilt: dome('tilt'),
+    brace: dome('brace'),
     noHolding: async () => undefined,
     links: async () => [],
     painted: async () => [],
-    save: async () => ({ name: 'parts.zip', bytes: new Uint8Array(1) }),
+    save: async (list: typeof saved) => { saved = list; return { name: 'parts.zip', bytes: new Uint8Array(1) }; },
   } as never);
   useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, splitting: null, problem: null, name: 'Pebble', health: { ready: true, issues: [] } as never, now: { parts: [part('0.1'), part('0.2')], cuts: [{ part: '0' }] as never }, past: [], future: [], rest: [], joined: null, ways: null, holds: null, holding: null, pegs: { ...now().pegs, on: false }, hollow: {}, lay: { on: true, stay: [], props: true } });
 });
@@ -73,4 +76,23 @@ it('holds nothing up any more once the page is left', async () => {
   page.left = true;
   await later();
   expect([await plates, now().busy]).toEqual([null, null]);
+});
+
+it('gives a shell the way that was found for it, also after Undo of a choice made while it was still looked for', async () => {
+  // As after "Split it for me": the shell gets the better of its two ways, which takes a while to find.
+  useModel.setState({ lay: { on: true, stay: [], tilt: { '0.1': 'best' } } });
+  await later(1000);
+  ways();
+  await later(1000);
+  setProps(true);
+  domes['0.1 tilt']!();
+  await later(1000);
+  domes['0.1 brace']!();
+  await later(1000);
+  const found = tiltNow(now(), '0.1')!.kind;
+  undoModel();
+  expect(now().lay.props).toBeUndefined();
+  void saveParts('0.1');
+  await later(1000);
+  expect(saved.map((p) => p.held)).toEqual([found]);
 });
