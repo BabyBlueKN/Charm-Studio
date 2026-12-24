@@ -145,21 +145,22 @@ describe('the words', () => {
   const mm = (v: number): string => `${Math.round(v)} mm`;
   it('say about what each costs, in the same order', () => {
     const all = together([{ grams: 10.2, marksMm2: 1155, underMm2: 1155, stepsMm2: 1675, heightMm: 150 }, { grams: 3, marksMm2: 0, underMm2: 0, stepsMm2: 200, heightMm: 44 }]);
-    expect(costWords(all, mm)).toBe('About 13 g support, marks only underneath, 19 cm² wide lines, 150 mm high.');
+    expect(costWords(all, mm)).toBe('About 13 g support, 19 cm² wide lines, 150 mm high');
     expect(costWords({ ...all, underMm2: 200 }, mm)).toContain('9.6 cm² marks');
-    expect(costWords({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('Less than 1 g support, hardly a mark, 20 mm high.');
+    expect(costWords({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('Less than 1 g support, 20 mm high');
   });
   it('give a dome its brace to be simple or strong only when it would fall over without', () => {
-    const cost = { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 900, heightMm: 30 }, goals = { laid: { looks: null, simple: null, strong: null }, usual: cost, stands: cost, thin: false, loose: false }, way = (levelMm2: number) => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2: 0 }, usual: { levelMm2: 900, marksMm2: 0 }, grams: 5 });
+    const cost = { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 900, heightMm: 30 }, goals = { laid: { looks: null, simple: null, strong: null }, usual: cost, stands: cost, thin: false, loose: false, dome: true }, way = (levelMm2: number) => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2: 0 }, usual: { levelMm2: 900, marksMm2: 0 }, grams: 5 });
     const known = { goals, tilt: way(700), brace: way(100) };
     expect([domeFor('looks', known), domeFor('simple', known), domeFor('strong', known)]).toEqual(['brace', null, null]);
     expect(domeFor('simple', { ...known, goals: { ...goals, loose: true } })).toBe('brace');
-    // Little gained is not worth a support of our own, and nothing is said before all is known.
-    expect(domeFor('looks', { ...known, brace: way(700) })).toBeNull();
+    // When another way gains more, or a support of our own hardly anything, it gets none; and nothing is said before all is known.
+    expect(domeFor('looks', { ...known, goals: { ...goals, dome: false } })).toBeNull();
+    expect(domeFor('looks', { ...known, brace: way(800) })).toBe('tilt');
     expect(domeFor('looks', { goals, tilt: way(700) })).toBeUndefined();
   });
   it('say which parts lie otherwise, or that nothing does', () => {
-    expect(goalWords('looks', ['Shell'], false)).toBe('Fewer marks and wide lines where people look: Shell lies differently.');
+    expect(goalWords('looks', ['Shell'], false)).toBe('Fewer wide layer lines and marks where people look: Shell lies differently.');
     expect(goalWords('looks', [], true)).toBe('The same as Simple for these parts.');
     expect(goalWords('strong', ['A', 'B', 'C', 'D'], true)).toBe('Layers run along A, B and 2 more, so their thin places should break less easily.');
     expect(goalWords('strong', [], true)).toContain('already run along');

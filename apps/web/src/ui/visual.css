@@ -564,3 +564,17 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .file-settings + p { margin-top: 12px; }
 .file-code { padding: 6px 0; }
 .file-code pre { max-height: 220px; margin: 6px 0; padding: 8px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The one help mark (W-69): 24 px to look at, a press counts 4 px around it. Its text lies on top of everything. */
+.help { display: inline-flex; flex: none; vertical-align: middle; }
+.help-mark { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -6px -4px; padding: 0; border: none; border-radius: 50%; background: none; color: var(--text-2); cursor: pointer; }
+.help-mark > span { display: grid; place-items: center; width: 24px; height: 24px; transform: scale(0.84); border: 1.5px solid currentColor; border-radius: 50%; background: var(--panel); font-size: 14px; font-weight: 700; line-height: 1; }
+.help-mark:hover > span, .help-mark[aria-expanded='true'] > span { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.help-text { position: fixed; inset: auto; z-index: 1000; width: max-content; max-width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 16px); margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); font-weight: 400; font-style: normal; line-height: 1.45; letter-spacing: normal; text-align: left; text-transform: none; white-space: normal; cursor: default; user-select: text; }
+.section-head { display: flex; align-items: center; }
+.section-head > .section-toggle { flex: 1; min-width: 0; }
+.section-head > .help { margin-right: 10px; }
+.field-label > .help { margin-left: 4px; }
+@media (pointer: coarse) { .help-mark { width: 44px; height: 44px; margin: -12px -8px; } }
+.help-line { display: block; }
+.help-line + .help-line { margin-top: 6px; }

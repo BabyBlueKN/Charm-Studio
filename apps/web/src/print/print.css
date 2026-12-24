@@ -29,7 +29,6 @@
 .print-card.on, .print-card.on:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-2); }
 .print-card strong { font-size: var(--fs-sm); font-weight: 600; }
 .print-card span { color: var(--text-2); }
-.print-card .print-cost { color: var(--text); }
 /* Large letters: below each other before a word breaks. */
 @container choices (max-width: 22em) { .print-cards { grid-template-columns: minmax(0, 1fr); } }
 
@@ -115,4 +114,7 @@
 /* A part laid by hand: its note belongs to its row, so the line comes below both. */
 .print-by-hand > div { border-bottom: 1px solid var(--border); }
 .print-by-hand .print-row { border-bottom: 0; }
-.print-by-hand .print-hint { margin: 0; padding-bottom: 8px; }
+.print-by-hand .print-back { padding-bottom: 8px; font-size: var(--fs-sm); }
+.print-title { display: flex; align-items: center; gap: 6px; margin-bottom: var(--sp-1); }
+.print-title > h2 { margin: 0; }
+.print-cost { margin: 0; padding: 2px 0 6px; font-size: var(--fs-sm); line-height: 1.45; }
