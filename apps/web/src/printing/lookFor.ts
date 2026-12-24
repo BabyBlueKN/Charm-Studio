@@ -194,7 +194,8 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
     if (runs.length) {
       for (let i = 0; i < n; i++) if (held[i]) stamp(beside, sx[i]!, sy[i]!, k);
       // Held by a line beside it, or as a bridge; which may hold the next one.
-      for (let turn = 0, less = true; less && turn < 60; turn++) {
+      // Each turn goes one line further out, and only so many: a wide shelf does not hold itself.
+      for (let turn = 0, less = true; less && turn < S.ledgeLines; turn++) {
         less = false;
         const left: Run[] = [];
         for (const r of runs) {
@@ -247,7 +248,7 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));
-  out.push(...standsOf(p, parts, who, boxes, isPart, called, S));
+  out.push(...standsOf(p, parts, who, boxes, isPart, called, marks, S));
   return out.filter((f) => f.kind !== 'skin' || f.much >= S.skinMm2);
 }
 
@@ -319,10 +320,12 @@ function tipsOf(p: SlicedPlate, called: (k: number) => Fault['part'], isPart: (k
 }
 
 /** Parts that may come off the plate or be pushed aside: by their shape, with the brim and the support that the slicer has added. */
-function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part'], S: LookSizes): Fault[] {
-  const out: Fault[] = [], n = p.parts.length, foot = new Float64Array(n), brim = new Float64Array(n), widest = new Float64Array(n), high = new Float64Array(n), last = new Int32Array(n), propped = new Float64Array(n), low = boxes.map(none), brims = boxes.map(none), feet = new Int32Array(n).fill(-1);
+function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly number[], boxes: readonly Box[], isPart: (k: number) => boolean, called: (k: number) => Fault['part'], marks: readonly Spot[], S: LookSizes): Fault[] {
+  const out: Fault[] = [], n = p.parts.length, foot = new Float64Array(n), brim = new Float64Array(n), widest = new Float64Array(n), high = new Float64Array(n), last = new Int32Array(n), propped = new Float64Array(n).fill(Infinity), low = boxes.map(none), feet = new Int32Array(n).fill(-1);
   const inside = (b: Box, x: number, y: number): boolean => x >= b.x0 - 3 && x <= b.x1 + 3 && y >= b.y0 - 3 && y <= b.y1 + 3, mine = Array.from({ length: n }, (_, k) => k).filter((k) => boxes[k]!.x1 >= boxes[k]!.x0);
-  let area = new Float64Array(n);
+  // How low the support begins to carry it.
+  for (const m of marks) if (m.much >= 1) propped[m.part] = Math.min(propped[m.part]!, m.z);
+  const area = new Float64Array(n);
   p.layers.forEach((l, k) => {
     area.fill(0);
     const plate = l.z - l.heightMm < 0.02;
@@ -334,15 +337,10 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
         high[q] = Math.max(high[q]!, l.z);
         last[q] = k;
         if (plate) { foot[q]! += mm2; feet[q] = k; grow(low[q]!, x, y); }
-      } else if (what === SUPPORT || what === SUPPORT_TOP || what === BRIM) {
-        for (const q of mine) if (inside(boxes[q]!, x, y)) {
-          if (what === BRIM) { brim[q]! += mm2; grow(brims[q]!, x, y); } else propped[q] = Math.max(propped[q]!, l.z);
-        }
-      }
+      } else if (what === BRIM) for (const q of mine) if (inside(boxes[q]!, x, y)) brim[q]! += mm2;
     }
     for (const q of mine) widest[q] = Math.max(widest[q]!, area[q]!);
   });
-  area = widest;
   // All of it, finished.
   const whole = (k: number): Place => { const b = boxes[k]!; return { layer: last[k]!, at: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, high[k]! / 2], mm: Math.hypot(b.x1 - b.x0, b.y1 - b.y0, high[k]!) / 2 }; };
   const done = new Set<number>();
@@ -355,8 +353,8 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
     if (q && onPlate && high[k]! > 1) {
       const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
       const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
-      // Support beside it holds it as well, up to there: how much is not known, so it is left alone.
-      if (now.verdict !== 'stands' && propped[k]! < 0.6 * (now.atMm ?? 0)) {
+      // Support that carries it from below holds it as well, from there on: how much is not known, so it is left alone.
+      if (now.verdict !== 'stands' && propped[k]! > (now.atMm ?? 0) + 0.5) {
         const from = Math.max(now.atMm ?? 0, 0), thin = now.why === 'bend', z = thin ? from : 0;
         let layer = last[k]!;
         if (thin) { layer = p.layers.findIndex((l) => l.z >= from); if (layer < 0) layer = last[k]!; }
@@ -364,7 +362,7 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
         continue;
       }
     }
-    if (onPlate && high[k]! >= S.bareHighMm && foot[k]! + brim[k]! < Math.min(S.bareMm2, S.bareShare * widest[k]!) && propped[k]! < 1) out.push({ kind: 'bare', part: called(k), much: foot[k]!, places: [touches], brim: !brim[k] });
+    if (onPlate && high[k]! >= S.bareHighMm && foot[k]! + brim[k]! < Math.min(S.bareMm2, S.bareShare * widest[k]!) && propped[k]! > S.bareHighMm / 2) out.push({ kind: 'bare', part: called(k), much: foot[k]!, places: [touches], brim: !brim[k] });
   }
   return out;
 }

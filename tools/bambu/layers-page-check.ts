@@ -3,7 +3,7 @@
  * owner would use it. Makes a cookie set from a picture, or opens a 3D model and splits it as planned, measures from the button to the layers and how
  * smoothly they are drawn, and takes labelled pictures. Nothing is sent to a printer. Needs `npm run build`.
  *
- *   node --import tsx tools/bambu/layers-page-check.ts --out <folder> [--picture fixtures/artwork/goat.png] [--nozzle 0.4] [--model file.glb] [--order layers|normal] [--join]
+ *   node --import tsx tools/bambu/layers-page-check.ts --out <folder> [--picture fixtures/artwork/goat.png] [--nozzle 0.4] [--model file.glb] [--order layers|normal] [--join] [--look]
  *
  * Names of files are not printed or drawn: a model may be private.
  */
@@ -72,6 +72,18 @@ async function plates(page: Page): Promise<number> {
     });
     console.log(`  plate ${k + 1}: ${said.slice(0, 4).join(', ')} changes, ${said[4]} layers; ${(await page.getByTestId('layers-bin').allInnerTexts()).join(' ').replace(/\s+/g, ' ')}; ${m.lines} lines, a picture while going through the layers ${m.middle.toFixed(1)} ms, slowest tenth ${m.slow.toFixed(1)}, slowest ${m.most.toFixed(1)}`);
     if (m.lines > largest) [largest, at] = [m.lines, k];
+    // "Look at these": kinds and counts only, names may be private.
+    if (await page.getByTestId('look-more').count()) await page.getByTestId('look-more').click();
+    const rows = page.getByTestId('look-row');
+    for (let r = 0; r < await rows.count(); r++) {
+      const show = rows.nth(r).getByTestId('look-show'), fix = rows.nth(r).getByTestId('look-fix'), kind = await rows.nth(r).getAttribute('data-kind'), places = await show.count();
+      if (places) await show.click();
+      await page.waitForTimeout(500);
+      const where = places ? await page.evaluate(() => { const { x, y, far } = (window as unknown as { __charmStudio: { layers: { ringAt(): { x: number; y: number; far: number } } } }).__charmStudio.layers.ringAt(); return `ring at ${Math.round(x)}, ${Math.round(y)}, seen from ${far.toFixed(0)} mm`; }) : 'no place';
+      console.log(`    look: ${(await rows.nth(r).locator('p').first().innerText()).split(':')[0]!.replace(/\s*\?$/, '')}; ${where}${places ? `, layer ${await page.getByTestId('layer-number').inputValue()}, ${await show.innerText()}` : ''}${await fix.count() ? `; button "${await fix.innerText()}"` : ''}`);
+      if (process.argv.includes('--look')) await shot(page, `plate-${k + 1}-${kind}`, `${model ? 'a figure' : 'cookie set'}, plate ${k + 1}, Show me: ${kind}`);
+    }
+    if (!await rows.count()) console.log(`    look: ${await page.getByTestId('look-nothing').innerText()}`);
   }
   await all.nth(at).click();
   await page.waitForTimeout(400);
