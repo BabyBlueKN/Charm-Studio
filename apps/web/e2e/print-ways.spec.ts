@@ -89,7 +89,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await known(page);
   await expect(chosen(page)).toHaveCount(0);
   await expect(id(page, 'print-ways-note')).toContainText('None is chosen');
-  for (const of of ['looks', 'simple', 'strong'] as const) await expect(way(page, of)).toContainText(/of support.*Tallest part: about \d+ mm\./);
+  for (const of of ['looks', 'simple', 'strong'] as const) await expect(way(page, of)).toContainText(/ g support, .* \d+ mm high\./);
   await expect(way(page, 'strong')).not.toContainText(/\bkg\b|newton/i);
   await laid(page);
   same(await file(page, 'print-save'), before);

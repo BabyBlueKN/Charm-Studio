@@ -33,16 +33,16 @@ export const laidCost = (goals: Goals, laid: GoalLaid | null): GoalCost => laid?
 /** All parts together: the grams and the skin add up, and the highest part is the height. */
 export const together = (list: readonly GoalCost[]): GoalCost => list.reduce((a, b) => ({ grams: a.grams + b.grams, marksMm2: a.marksMm2 + b.marksMm2, underMm2: a.underMm2 + b.underMm2, stepsMm2: a.stepsMm2 + b.stepsMm2, heightMm: Math.max(a.heightMm, b.heightMm) }), { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 0, heightMm: 0 });
 
-/** One short line: what a choice costs. The same measures in the same order for each, so that they can be compared. Marks underneath are told apart: they are not where people look. */
+/** One short line: what a choice costs. The same measures in the same order for each, so that they can be compared. Marks count where people look. */
 export function costWords(c: GoalCost, len: (mm: number) => string): string {
-  const seen = c.marksMm2 - c.underMm2, below = c.underMm2 >= HARDLY_MM2 ? `${cm2(c.underMm2)} underneath` : '';
-  const marks = seen >= HARDLY_MM2 ? `${cm2(seen)} of marks where people look${below && ` and ${below}`}` : below ? `marks only underneath (${cm2(c.underMm2)})` : 'hardly a mark';
-  return `${gramsOf(c.grams)[0]!.toUpperCase()}${gramsOf(c.grams).slice(1)} of support, about ${marks}${c.stepsMm2 >= HARDLY_MM2 ? `, ${cm2(c.stepsMm2)} of wide layer lines` : ''}. Tallest part: about ${len(c.heightMm)}.`.replace('about marks only', 'marks only').replace('about hardly', 'hardly');
+  const seen = c.marksMm2 - c.underMm2, grams = gramsOf(c.grams);
+  const marks = seen >= HARDLY_MM2 ? `${cm2(seen)} marks` : c.underMm2 >= HARDLY_MM2 ? 'marks only underneath' : 'hardly a mark';
+  return `${grams[0]!.toUpperCase()}${grams.slice(1)} support, ${marks}${c.stepsMm2 >= HARDLY_MM2 ? `, ${cm2(c.stepsMm2)} wide lines` : ''}, ${len(c.heightMm)} high.`;
 }
 export const listed = (names: readonly string[]): string => (names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 /** What a choice does with these parts. `other`: the names of the parts that lie otherwise than with Simple. `thin`: whether any part has a narrow place. */
 export function goalWords(goal: Goal, other: readonly string[], thin: boolean): string {
   if (goal === 'simple') return 'Flat and firm on the plate, with little support.';
   if (goal === 'looks') return other.length ? `Fewer marks and wide lines where people look: ${listed(other)} ${other.length === 1 ? 'lies' : 'lie'} differently.` : 'The same as Simple for these parts.';
-  return other.length ? `Layers run along ${listed(other)}, so ${other.length === 1 ? 'its' : 'their'} thin places break less easily.` : thin ? 'The same as Simple: the layers already run along the thin places.' : 'The same as Simple: no part has a thin place that sticks out.';
+  return other.length ? `Layers run along ${listed(other)}, so ${other.length === 1 ? 'its' : 'their'} thin places should break less easily.` : thin ? 'The same as Simple: the layers already run along the thin places.' : 'The same as Simple: no part has a thin place that sticks out.';
 }

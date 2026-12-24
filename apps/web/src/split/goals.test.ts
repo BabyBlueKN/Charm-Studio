@@ -145,9 +145,9 @@ describe('the words', () => {
   const mm = (v: number): string => `${Math.round(v)} mm`;
   it('say about what each costs, in the same order', () => {
     const all = together([{ grams: 10.2, marksMm2: 1155, underMm2: 1155, stepsMm2: 1675, heightMm: 150 }, { grams: 3, marksMm2: 0, underMm2: 0, stepsMm2: 200, heightMm: 44 }]);
-    expect(costWords(all, mm)).toBe('About 13 g of support, marks only underneath (12 cm²), 19 cm² of wide layer lines. Tallest part: about 150 mm.');
-    expect(costWords({ ...all, underMm2: 200 }, mm)).toContain('about 9.6 cm² of marks where people look and 2.0 cm² underneath');
-    expect(costWords({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('Less than 1 g of support, hardly a mark. Tallest part: about 20 mm.');
+    expect(costWords(all, mm)).toBe('About 13 g support, marks only underneath, 19 cm² wide lines, 150 mm high.');
+    expect(costWords({ ...all, underMm2: 200 }, mm)).toContain('9.6 cm² marks');
+    expect(costWords({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('Less than 1 g support, hardly a mark, 20 mm high.');
   });
   it('give a dome its brace to be simple or strong only when it would fall over without', () => {
     const cost = { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 900, heightMm: 30 }, goals = { laid: { looks: null, simple: null, strong: null }, usual: cost, stands: cost, thin: false, loose: false }, way = (levelMm2: number) => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2: 0 }, usual: { levelMm2: 900, marksMm2: 0 }, grams: 5 });
@@ -161,7 +161,7 @@ describe('the words', () => {
   it('say which parts lie otherwise, or that nothing does', () => {
     expect(goalWords('looks', ['Shell'], false)).toBe('Fewer marks and wide lines where people look: Shell lies differently.');
     expect(goalWords('looks', [], true)).toBe('The same as Simple for these parts.');
-    expect(goalWords('strong', ['A', 'B', 'C', 'D'], true)).toBe('Layers run along A, B and 2 more, so their thin places break less easily.');
+    expect(goalWords('strong', ['A', 'B', 'C', 'D'], true)).toBe('Layers run along A, B and 2 more, so their thin places should break less easily.');
     expect(goalWords('strong', [], true)).toContain('already run along');
     // Never a number of what it holds.
     for (const other of [[], ['Tail']]) expect(goalWords('strong', other, true)).not.toMatch(/\d|kg|newton/i);
