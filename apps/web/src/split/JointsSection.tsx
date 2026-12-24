@@ -5,15 +5,15 @@ import type { PegShape } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { ConnectorPictures, TaperSliders } from './Connectors';
+import { ConnectorPictures, JoinSliders, SmallerNote } from './Connectors';
 import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
-import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, taperStart, useModel, type Joined, type ModelState } from './model';
+import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, tiltNow, useModel, type Joined, type ModelState } from './model';
 import { isMagnet, type JoinKind } from './recipe';
 
 type Joint = Joined['joints'][number];
-const D = splitterDefaults.pegs, two = (v: number): number => Math.round(v * 100) / 100;
+const D = splitterDefaults.pegs;
 const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none' } as const;
 /** Shapes a peg had in splits from before; they are kept, and not offered any more. */
 const SHAPES: Record<PegShape, string> = { square: 'square peg', round: 'round peg', hex: 'six-sided peg', d: 'D-shaped peg' };
@@ -93,48 +93,35 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
   );
 }
 
+/** Whether that part lies tilted on its own support, which was made for it with its connectors. */
+const holdsItUp = (s: ReturnType<typeof useModel.getState>, key: string): boolean => { const t = s.lay.on ? tiltNow(s, key) : null; return !!t && !t.slicerToo && !t.looseSpots; };
 function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: Joint; jointKey: string; magnet: JointMagnets | undefined; ready: boolean; name: (key: string) => string }) {
-  const L = useLengths(), s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
+  const s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
   // While it is worked out again the choice shows at once.
-  const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), pin = j.built?.kind === 'pin' ? j.built : undefined, peg = j.built?.kind === 'peg' ? { widthMm: j.built.widthMm, depthMm: j.built.lengthMm } : j.peg, own = kind === 'taper' && !j.built && j.why === 'seated';
+  const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), made = ready && !isMagnet(chosen) ? j.made?.ask ?? null : null, own = kind === 'taper' && !j.built && j.why === 'seated';
   const choose = (k: JoinKind): void => {
     // An eye goes back to the taper that its cut gave it.
     if (k === 'taper' && (j.why === 'seated' || hasSeat(s, key))) return chooseJoints({ [key]: null });
     chooseJoints({ [key]: choiceFor(k) });
   };
-  const start = taperStart(s), smaller = j.smaller;
+  // Nothing is measured with magnets, nor where nothing fits.
+  const sliders = kind && kind !== 'none' && !own && (!ready || made?.kind === kind) ? kind : null, fit = made && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
   return (
     <div className="peg-panel" data-testid="peg-panel">
       <ConnectorPictures value={kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onChoose={choose} />
       {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
           {own ? <p className="hint">Its own taper was made with the cut, and it needs no other connector.</p>
-            : kind === 'taper' ? <TaperSliders of={key} shape={{ ...start, ...j.built?.shape, ...hand?.taper }} start={start} disabled={blocked} testId="joint-taper" onKeep={(taper) => setPegJoint(key, { mode: 'taper', taper })} /> : null}
+            : sliders ? <JoinSliders key={sliders} of={key} kind={sliders} made={made} hand={hand ?? {}} smaller={ready ? j.smaller : undefined} disabled={blocked} testId={`joint-${sliders}`} /> : null}
           {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
           {ready && !own && !j.built && !j.peg && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
-          {smaller && (j.peg || j.built) && (
-            <p className="hint" role="status" data-testid="peg-smaller">
-              {smaller.widthMm !== undefined && `${L.len(smaller.widthMm, 1)} wide does not fit here, so it is ${L.len((j.peg ?? j.built)!.widthMm, 1)}: the widest that fits. `}
-              {smaller.coverShare !== undefined && `A size of ${Math.round(100 * smaller.coverShare)} % does not fit here, so it is ${Math.round(100 * (j.built?.shape?.coverShare ?? 0))} %. `}
-              {smaller.depthMm !== undefined && `It cannot go ${L.len(smaller.depthMm, 1)} deep, so it goes ${L.len(j.peg?.depthMm ?? j.built!.lengthMm, 1)}: the deepest that fits.`}
-            </p>
-          )}
+          {j.smaller && made && <SmallerNote smaller={j.smaller} ask={made} />}
+          {ready && j.made?.props && !holdsItUp(s, j.made.on) && <p className="hint" role="status" data-testid="joint-props">Leaning like this it needs support when it is printed.</p>}
         </>
       )}
       <details className="more-options">
         <summary data-testid="joint-more">More options</summary>
-        {kind === 'peg' && peg && (
-          <>
-            <NumberField label="Width" value={two(peg.widthMm)} min={1} max={60} step={0.5} slider={D.hand.widthMm} disabled={blocked} testId="peg-width" onCommit={(widthMm) => setPegJoint(key, { widthMm })} />
-            <NumberField label="Length" value={two(peg.depthMm)} min={1} max={60} step={0.5} slider={D.hand.depthMm} disabled={blocked} testId="peg-depth" onCommit={(depthMm) => setPegJoint(key, { depthMm })} />
-          </>
-        )}
-        {kind === 'pin' && pin && (
-          <>
-            <NumberField label="Width" value={two(pin.widthMm)} min={D.hand.pinWidthMm[0]} max={D.hand.pinWidthMm[1]} step={0.5} slider={D.hand.pinWidthMm} disabled={blocked} testId="pin-width" onCommit={(widthMm) => setPegJoint(key, { mode: 'pin', widthMm })} />
-            <NumberField label="Length" value={two(pin.lengthMm)} min={D.hand.pinLongMm[0]} max={D.hand.pinLongMm[1]} step={0.5} slider={D.hand.pinLongMm} disabled={blocked} testId="pin-length" onCommit={(depthMm) => setPegJoint(key, { mode: 'pin', depthMm })} />
-          </>
-        )}
+
         {j.built && (
           <label className="field long-choice"><span>{{ peg: 'The peg is on', pin: 'The pins are on', taper: 'The taper is on' }[j.built.kind]}</span>
             <select value={j.built.on} disabled={blocked} data-testid="joint-on" onChange={(e) => setPegJoint(key, { mode: j.built!.kind === 'peg' ? 'on' : j.built!.kind, on: e.target.value })}>
@@ -142,6 +129,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
             </select>
           </label>
         )}
+        {fit && <button type="button" className="btn" disabled={blocked} title="Six holes with gaps around the one chosen here, and two loose pegs as thick as this one" data-testid="joint-test" onClick={() => void saveTestPiece(undefined, fit)}><Download aria-hidden /> Save a test piece of this fit</button>}
         {!isMagnet(chosen) && <button type="button" className="btn" disabled={blocked} data-testid="joint-magnet" onClick={() => chooseMagnet(key, size)}><MagnetIcon aria-hidden /> Use magnets here</button>}
         <button type="button" className="btn" disabled={blocked || !chosen} data-testid="peg-auto" onClick={() => setPegJoint(key, null)}><RotateCw aria-hidden /> Back to automatic</button>
       </details>

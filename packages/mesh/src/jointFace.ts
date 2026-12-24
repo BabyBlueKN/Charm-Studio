@@ -27,7 +27,7 @@ const SIDES = 64;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const corner = (p: Float32Array, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
 
 interface Sample { at: Vec3; normal: Vec3; area: number }
@@ -266,6 +266,13 @@ export class Joint {
     }
     return ok;
   }
+  /** The same for one place by itself: null where it does not fit there. */
+  placeAt(u: number, v: number, radius: number, depth: readonly [number, number], wall: number): Place | null {
+    const lies = this.levels(u, v, radius, wall), place = lies && { u, v, ...lies }, need = radius + wall;
+    return place && this.room(place, [depth[0] + wall, depth[1] + wall], need + 1, false) >= need - 1e-6 ? place : null;
+  }
+  /** A point seen along the joint. */
+  seen(p: Vec3): { u: number; v: number } { return { u: dot(p, this.u), v: dot(p, this.v) }; }
   /** Whether the face is flat enough somewhere for the mouth of a pocket. */
   levelSomewhere(radius: number): boolean { return this.places.some(({ u, v }) => this.levels(u, v, radius)); }
   /** The long middle line of the face: a point on it and the way it runs, of length 1. */
@@ -308,6 +315,26 @@ export function roundOf(engine: Engine, at: Vec3, way: Vec3, side: Vec3, radius:
 }
 export const sideOf = (way: Vec3): Vec3 => unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
 
+/**
+ * The two ways a connector is moved on its cut (CX-57): to the right and up, as seen from before the figure; on a level cut up is away from
+ * there. The same whichever of the two parts it is seen from.
+ */
+export function acrossOf(way: Vec3): { right: Vec3; up: Vec3 } {
+  const level = Math.abs(way[2]) > 0.9, start: Vec3 = level ? [1, 0, 0] : [0, 0, 1], first = unit(along(start, way, -dot(start, way)));
+  let other = unit(cross(way, first));
+  if (level ? other[1] < 0 : other[0] < -1e-6 || (Math.abs(other[0]) <= 1e-6 && other[1] < 0)) other = [-other[0], -other[1], -other[2]];
+  return level ? { right: first, up: other } : { right: other, up: first };
+}
+/** A connector at a slant: `deg` out of the way square to the face, `toward` which side: 0 is right, 90 is up (`acrossOf`). */
+export interface Tilt { deg: number; toward: number }
+/** The way a connector goes that leaves the face along `way` with this tilt: the way its two parts go together. */
+export function axisOf({ way, tilt }: { way: Vec3; tilt?: Tilt | undefined }): Vec3 {
+  if (!tilt?.deg) return way;
+  const { right, up } = acrossOf(way), t = (tilt.deg * Math.PI) / 180, s = (tilt.toward * Math.PI) / 180;
+  return unit([0, 1, 2].map((k) => Math.cos(t) * way[k]! + Math.sin(t) * (Math.cos(s) * right[k]! + Math.sin(s) * up[k]!)) as Vec3);
+}
+/** How far a point lies from another one, to the right and up. */
+export const placeFrom = (middle: Vec3, p: Vec3, way: Vec3): [number, number] => { const { right, up } = acrossOf(way), d = along(p, middle, -1); return [dot(d, right), dot(d, up)]; };
 /** The face between two parts, or null where they do not meet in one. `trees`: the cut faces of each part. `taken`: holes made in each already. `reach`: how far beside and under it things can be in the way. */
 export function faceOf(parts: readonly Local[], pair: readonly [number, number], trees: (i: number) => TriTree, taken: readonly TriMesh[][], sizes: FaceSizes, reach: { across: number; deep: number }): Joint | null {
   const [a, b] = pair.map((i) => parts[i]!) as [Local, Local], boxes = [boxOf(a), boxOf(b)];
