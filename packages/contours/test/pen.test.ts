@@ -68,11 +68,14 @@ describe('thin lines drawn with one pen', () => {
   });
 
   it('the jumpsuit has one thickness, keeps the least gap and every part', () => {
-    const a = art(png('jumpsuit-decoded'), 75), r = wide(a);
-    expect([r.length, countHoles(r)]).toEqual([a.detail.length, countHoles(a.detail)]);
-    fits(r);
-    const rings = smallRings(r).map(round);
-    expect(rings.length).toBe(11);
-    for (const [from, to] of rings) { expect(from).toBeGreaterThan(PEN - 0.03); expect(to).toBeLessThan(PEN + 0.03); }
-  }, 60_000);
+    // 58.92 mm: the drawing of a stamp of the usual 65 mm.
+    for (const mm of [58.92, 75]) {
+      const pen = mm < 60 ? d.minFeatureWidthMm : PEN, a = art(png('jumpsuit-decoded'), mm), r = wide(a);
+      expect([r.length, countHoles(r)]).toEqual([a.detail.length, countHoles(a.detail)]);
+      fits(r);
+      const rings = smallRings(r).map(round);
+      expect(rings.length).toBe(11);
+      for (const [from, to] of rings) { expect(from).toBeGreaterThan(pen - 0.03); expect(to).toBeLessThan(pen + 0.03); }
+    }
+  }, 120_000);
 });

@@ -150,7 +150,7 @@ function finish(source: 'png' | 'svg', detail: Region[], silhouette: Region[], s
   if (po) extra = { ...extra, pixelOrigin: [po[0] + ex.cx / scale[0], po[1] - ex.cy / scale[1]] };
   if (extra.drawing) {
     const at = (p: Vec2): Vec2 => [(p[0] - ex.cx) * ex.kx, (p[1] - ex.cy) * ex.ky], k = Math.sqrt(ex.kx * ex.ky);
-    extra = { ...extra, drawing: { strokes: extra.drawing.strokes.map((x) => ({ ...x, p: x.p.map(at), half: x.half.map((h) => h * k), usual: x.usual * k })), areas: mapRegions(extra.drawing.areas, at) } };
+    extra = { ...extra, drawing: scaledDrawing(extra.drawing, at, k) };
   }
   scale = [scale[0] * ex.kx, scale[1] * ex.ky];
   const b = bounds(s.regions) ?? bounds(d.regions);
@@ -266,19 +266,29 @@ export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions)
   if (!b) return finish('png', [], [], [1, 1], [...issues.filter((i) => i.code !== 'empty'), { severity: 'error', code: 'empty', message: 'No artwork was found in the image.' }], o);
   // Pixels are square: 1 px = 1 unit before sizing.
   const t = sizeTransform(b, o.size, [1, 1]);
-  const toMm = (p: Vec2): Vec2 => [(p[0] - t.cx) * t.sx, -(p[1] - t.cy) * t.sy];
   const fair = fairOptions(Math.sqrt(Math.abs(t.sx * t.sy)), o);
-  const plain = (r: Ring) => simplifyRing(r, o.simplifyMm, r.length >= 8 ? cornerAnalysis(r, o.cornerAngleDeg, 2 * Math.sqrt(Math.abs(t.sx * t.sy))).anchors : []);
-  const finalize = (raw: Ring[]) => {
-    const rings = raw.map((r) => r.map(toMm));
+  /** The traced edges, `k` times as large as asked for. */
+  const finalizeAt = (raw: Ring[], k: number, fair: FairOptions | null) => {
+    const sx = t.sx * k, sy = t.sy * k, plain = (r: Ring) => simplifyRing(r, o.simplifyMm, r.length >= 8 ? cornerAnalysis(r, o.cornerAngleDeg, 2 * Math.sqrt(Math.abs(sx * sy))).anchors : []);
+    const rings = raw.map((r) => r.map((p): Vec2 => [(p[0] - t.cx) * sx, -(p[1] - t.cy) * sy]));
     return ringsToRegions(fair ? fairRings(rings, fair, plain) : rings.map(plain));
   };
-  const traced = finalize(rawDet), anew = o.redraw && fair ? redrawn(traced, fair) : null, detail = anew?.regions ?? traced;
+  const finalize = (raw: Ring[]) => finalizeAt(raw, 1, fair);
+  // Lines are drawn anew at one size, whatever size is asked for: some limits are in millimetres, and the same picture has to give the same lines.
+  const anewAt = () => {
+    const k = contourDefaults.redraw.sizeMm / Math.max((b.max[0] - b.min[0]) * t.sx, (b.max[1] - b.min[1]) * t.sy), fine = fairOptions(fair!.grainMm * k, o)!, r = redrawn(finalizeAt(rawDet, k, fine), fine);
+    const at = (p: Vec2): Vec2 => [p[0] / k, p[1] / k];
+    return r.drawing && { regions: mapRegions(r.regions, at), drawing: scaledDrawing(r.drawing, at, 1 / k) };
+  };
+  const anew = o.redraw && fair ? anewAt() : null, detail = anew?.regions ?? finalize(rawDet);
   const silAll = f.singleColour ? detail : finalize(fair ? trimFringe(ringsToRegions(rawSil), 1).map((g) => g.outer) : rawSil);
   let silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
   if (fair && !f.singleColour) silhouette = settleOutline(silhouette, detail, contourDefaults.fair.settleGrains * fair.grainMm, fair);
-  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, stickerBorder: f.stickerBorder, pixelOrigin: [t.cx, t.cy], ...(anew?.drawing ? { drawing: anew.drawing } : {}) });
+  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, stickerBorder: f.stickerBorder, pixelOrigin: [t.cx, t.cy], ...(anew ? { drawing: anew.drawing } : {}) });
 }
+
+/** Lines at another size. */
+const scaledDrawing = (d: Drawing, at: (p: Vec2) => Vec2, k: number): Drawing => ({ strokes: d.strokes.map((x) => ({ ...x, p: x.p.map(at), half: x.half.map((h) => h * k), usual: x.usual * k })), areas: mapRegions(d.areas, at) });
 
 /** Import SVG text. */
 export function importSvgArtwork(text: string, o: ContourOptions): Artwork {

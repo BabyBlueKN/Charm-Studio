@@ -186,11 +186,11 @@ export function penned(a: Region[], all: Drawing, fair: FairOptions, least: numb
   const wide = least + contourDefaults.thickenCentreLineMarginMm;
   let short = 0, stuck = false;
   // With too little room small crosses grow less, or not at all, and then what is inside a ring gets a little smaller first. Then every thin line gives way by the
-  // same, down to the least that prints.
-  for (const [w, arms, tight] of [[wide, ARMS, false], [wide, 0.8 * ARMS, false], [wide, 0, false], [wide, 0, true], [least, 0, true]] as const) {
+  // same, down to the least that prints, and in the end rings with something in them get smaller, all alike.
+  for (const [w, arms, tight] of [[wide, ARMS, 0], [wide, 0.8 * ARMS, 0], [wide, 0, 0], [wide, 0, 1], [least, 0, 1], [least, 0, 0.92], [least, 0, 0.86]] as const) {
     // Far too little room: smaller crosses do not make up for that, and beyond a point nothing does.
     if (short > 1) return null;
-    if (w === wide && (short > HOPE && arms || (short > 0.3 || stuck) && !tight)) continue;
+    if (w === wide && (short > 0.6 || short > HOPE && arms || (short > 0.3 || stuck) && !tight)) continue;
     const r = drawn(a, d, fair, w, gap, arms * w, tight);
     short = r.miss;
     stuck = !r.regions && short <= MISS;
@@ -239,7 +239,7 @@ function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i:
   });
 }
 
-function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: boolean): { regions: Region[] | null; moved: number[]; miss: number } {
+function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: number): { regions: Region[] | null; moved: number[]; miss: number } {
   const grain = fair.grainMm, small = 5 * (pen + gap);
   const outline = new EdgeIndex(union(a.map((g) => ({ outer: g.outer, holes: [] })), []).map((g) => g.outer), 0.5);
   // Which shape each line belongs to, and which small shapes move as one: those inside a ring go with it.
@@ -263,8 +263,9 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     // Short lines keep at least the length that shows what they are.
     const g = shape[i]!, part = partOf[g]!, ring = part >= 0 && s.closed && a[g]!.holes.length === 1, c = boxes[g]!.c;
     if (!ring) return;
-    const inside = strokes.filter((_, k) => k !== i && partOf[shape[k]!] === part && shape[k] !== g), reach = Math.max(0, ...inside.flatMap((x) => x.p.map((q) => dist(q, c)))), h = Math.max(...s.half);
-    const room = Math.min(...s.p.map((q) => dist(q, c))) - 2 * h - gap - 0.02, k = Math.min(1, Math.max(room, 0.75 * pen) / (reach || 1));
+    const floor = (tight < 1 ? 0.5 : 0.75) * pen, inside = strokes.filter((_, k) => k !== i && partOf[shape[k]!] === part && shape[k] !== g), reach = Math.max(0, ...inside.flatMap((x) => x.p.map((q) => dist(q, c)))), h = Math.max(...s.half);
+    if (inside.length && tight < 1) s.p = s.p.map((q): Vec2 => [c[0] + (q[0] - c[0]) * tight, c[1] + (q[1] - c[1]) * tight]);
+    const room = Math.min(...s.p.map((q) => dist(q, c))) - 2 * h - gap - 0.02, k = Math.min(1, Math.max(room, floor) / (reach || 1));
     for (const x of inside) x.p = x.p.map((q): Vec2 => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k]);
   });
   // A ring grows round its own middle until what is inside it fits, and rings of one kind alike.

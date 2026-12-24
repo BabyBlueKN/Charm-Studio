@@ -5,7 +5,7 @@
 - A line that may belong to the drawing stays: a round frame, a plate, a badge, a rim at an uneven distance, a drawing without an outline of its own. Pictures only, not SVG files. Saved designs do not change.
 
 ### Pictures: thin lines as if drawn with one pen (W-64)
-- Thin lines of a picture (up to 8 pixels thick) are drawn anew from their middle: smooth curves, clean corners, round ends, circles that are round. Details that repeat, such as the buttons of a jumpsuit, come out alike.
+- Thin lines of a picture (up to 6 pixels thick) are drawn anew from their middle: smooth curves, clean corners, round ends, circles that are round. Details that repeat, such as the buttons of a jumpsuit, come out alike.
 - They are then made thick enough to print with one pen all along, not step by step until a neighbour is in the way. Where two lines come too near, they make room: a button grows round its cross, small parts move first and as a whole, long lines bend evenly, the outer edge stays. Lines that part at a narrow angle run as one line and then fork, without a long blot.
 - A faint line that came through in bits is joined where the picture has it all the way; nothing is added where it has none. Short faint lines side by side come through all or none.
 - Pictures with thicker lines, photos, SVG files and saved designs do not change. A drawing too crowded for the least thickness is widened as before.
