@@ -15,5 +15,6 @@
 - **The extra time shown** is our estimate times what was measured: from 20 % too low to 27 % too high on the six plate sets it was matched to; not checked on another figure.
 - **Soft tips:** see the table in docs/design/PRINT_WORKSPACE.md. Two of a needle left the shortest layer at 1.6 s, 5 mm/s made it 2.1 s, a post of 8 mm beside it 5.8 s; the profile wants 6 s.
 - `ownSettings.test.ts`: even gloss for A1 and X2D with 0.2 and 0.4 mm, with Slower and Faster, for one part, for all but one; around walls on for figures only.
-- In Chrome, `print-even.spec.ts`: the time is there before the choice, by keyboard, only the outside wall's speed changes in the file, the way back gives the same file; nothing cut off from 768 to 1440 px, with Verdana, 100 and 125 % letters, both themes; axe. `print-tab.spec.ts`: the files of cookie sets and designs as before, byte for byte.
+- In Chrome, `print-even.spec.ts`: the time is there before the choice, by keyboard, only the outside wall's speed changes in the file, the way back gives the same file; nothing cut off from 768 to 1440 px, with Verdana, 100 and 125 % letters, both themes; axe. `print-tab.spec.ts`: the page and the older window save the same file.
+- **Cookie cutters, stamps and handles:** 30 files saved with the code before this change and after it (`check-cookie-set.ts --all`) have the same contents, byte for byte; only the time stamps in the archive differ.
 - Not tested: how a print looks, silk or matt filament, the X2D and other nozzles in the slicer.
