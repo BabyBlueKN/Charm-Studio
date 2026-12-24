@@ -8,21 +8,23 @@ import type { CookieDesign } from '@charm-studio/document';
 import { applyLineMarks, changeMarks, lineFacts, previewLineMarks, removeThinFromPieces, thickenThinPieces, thinPieceIds, type LineChange, type LineFacts, type LineMark } from '../state/designOps';
 import {
   analyzeWidths,
+  checkWidened,
   crowdedGaps,
   importSvgArtwork,
   removeThinParts,
   settleFootprint,
-  thicken,
   totalArea,
   tracePixels,
   sizeRaster,
   usualFair,
+  widen,
   type Alternative,
   type Artwork,
   type ContourOptions,
   type Issue,
   type Raster,
   type Region,
+  type WidenStep,
 } from '@charm-studio/contours';
 import { contourDefaults } from '@charm-studio/defaults';
 
@@ -44,9 +46,17 @@ export interface WidthOptions {
   traceOnly?: boolean;
   /** The lines are used, not only the outline: the footprint follows their widened outer edge. */
   lines?: boolean;
+  /** A size that is only tried: the widths of the result are not checked yet (see `check`). */
+  trial?: boolean;
   /** Leave out the parts thinner than the minimum feature width that thickening could not widen. */
   removeThin?: boolean;
 }
+
+/** Sent beside the replies while a picture is worked on. */
+export interface StepMessage { step: WidenStep }
+
+/** What the check of the finished lines finds. */
+export type Checked = Pick<ProcessResult, 'thin' | 'narrowGaps' | 'minWidthMm' | 'minGapMm' | 'alternatives' | 'issues'>;
 
 export interface ProcessResult {
   artwork: Artwork;
@@ -61,6 +71,8 @@ export interface ProcessResult {
   minGapMm: number | null;
   alternatives: Alternative[];
   issues: Issue[];
+  /** The widths were left unchecked (`WidthOptions.trial`): `check` fills in the rest. `sharpCorners`: how it looks at them. */
+  unchecked?: { sharpCorners: boolean };
   timings: { importMs: number; thickenMs: number; analysisMs: number };
 }
 
@@ -72,6 +84,17 @@ let lines: { design: CookieDesign; marks: Record<string, LineMark>; facts: LineF
 
 const MAX_PIXELS = 16_000_000;
 const tooLarge = (w: number, h: number) => new Error(`The image is ${(w * h / 1e6).toFixed(1)} megapixels; the limit is 16. Reduce its resolution first.`);
+
+type Analysis = ReturnType<typeof analyzeWidths> | null;
+/** The part of a result that the width analysis gives. */
+function found(a: Analysis, issues: Issue[]): Omit<Checked, 'alternatives'> {
+  // When thickening ran, its own conflict message already covers the remaining thin parts.
+  const known = issues.some((x) => x.code === 'thicken-conflict');
+  return {
+    thin: a?.thin ?? [], narrowGaps: a?.narrowGaps ?? [], minWidthMm: a?.minWidthMm ?? null, minGapMm: a?.minGapMm ?? null,
+    issues: [...issues, ...(a?.issues ?? []).filter((i) => !(i.code === 'thin' && known))],
+  };
+}
 
 const api = {
   /**
@@ -161,6 +184,12 @@ const api = {
     return { kind: 'png', pixelWidth: img.width, pixelHeight: img.height };
   },
 
+  /** The check of a result that was made as a trial: what `process` would have found itself. */
+  check(r: ProcessResult, w: Pick<WidthOptions, 'minFeatureWidthMm' | 'minGapMm'>): Checked {
+    const { artwork: a } = r, { analysis, alternatives, issues } = checkWidened(r.detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, longestMm: Math.max(a.widthMm, a.heightMm), fair: r.unchecked?.sharpCorners });
+    return { ...found(analysis, [...r.issues, ...issues]), alternatives };
+  },
+
   sharePixels(port: MessagePort) {
     port.postMessage(pixels);
     port.close();
@@ -197,9 +226,11 @@ const api = {
     let added: Region[] = [];
     let alternatives: Alternative[] = [];
     const issues: Issue[] = [...artwork.issues];
-    let analysis: ReturnType<typeof analyzeWidths> | null = null;
+    let analysis: Analysis = null;
+    const later = !!w.trial && w.autoThicken && !w.removeThin && !w.nozzleMm && detail.length > 0;
     if (!w.traceOnly && detail.length && (w.autoThicken || w.extraOutlineMm > 0)) {
-      const r = thicken(detail, {
+      const o = {
+        onStep: (step: WidenStep) => (self as DedicatedWorkerGlobalScope).postMessage({ step } satisfies StepMessage),
         minFeatureWidthMm: w.autoThicken ? w.minFeatureWidthMm : 0,
         minGapMm: w.minGapMm,
         stepMm: w.stepMm,
@@ -207,14 +238,19 @@ const api = {
         fair: artwork.fair ?? usualFair(options),
         longestMm: Math.max(artwork.widthMm, artwork.heightMm),
         ...(hint ? { onGrown: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
-      });
+      };
+      const r = widen(detail, o);
       detail = r.regions;
       added = r.added;
       if (w.lines && added.length) artwork = { ...artwork, silhouette: settleFootprint(artwork, detail) };
-      alternatives = r.alternatives;
       issues.push(...r.issues);
-      // Thickening ends with the same width analysis: reuse it (it costs as much as a few growth steps).
-      if (w.autoThicken && !w.nozzleMm) analysis = r.analysis;
+      if (!later) {
+        const c = checkWidened(detail, o);
+        alternatives = c.alternatives;
+        issues.push(...c.issues);
+        // The same width analysis as below: it costs as much as a few growth steps.
+        if (w.autoThicken && !w.nozzleMm) analysis = c.analysis;
+      }
     }
     if (!w.traceOnly && w.removeThin && w.minFeatureWidthMm > 0 && detail.length) {
       const before = totalArea(detail);
@@ -228,22 +264,15 @@ const api = {
       }
     }
     const t2 = performance.now();
-    const a = analysis ?? (!w.traceOnly && detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null);
+    const a = analysis ?? (!w.traceOnly && !later && detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null);
     const t3 = performance.now();
-    if (a) {
-      // When thickening ran, its own conflict message already covers the remaining thin parts.
-      for (const i of a.issues) if (!(i.code === 'thin' && issues.some((x) => x.code === 'thicken-conflict'))) issues.push(i);
-    }
     return {
       artwork,
       detail,
       added,
-      thin: a?.thin ?? [],
-      narrowGaps: a?.narrowGaps ?? [],
-      minWidthMm: a?.minWidthMm ?? null,
-      minGapMm: a?.minGapMm ?? null,
       alternatives,
-      issues,
+      ...found(a, issues),
+      ...(later ? { unchecked: { sharpCorners: !!(artwork.fair ?? usualFair(options)) } } : {}),
       timings: { importMs: Math.round(t1 - t0), thickenMs: Math.round(t2 - t1), analysisMs: Math.round(t3 - t2) },
     };
   },

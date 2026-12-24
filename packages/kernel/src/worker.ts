@@ -11,7 +11,7 @@ import { readStep } from './occt/step';
 import { cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
 import type { Region } from '@charm-studio/contours';
 import type { StampNode } from '@charm-studio/document';
-import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
+import type { CutQuery, EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
 const evaluator = new Evaluator();
 
@@ -70,6 +70,9 @@ const api = {
   },
   properties(q: PropertiesQuery): Promise<PropertiesResult> {
     return guarded(() => evaluator.properties(q));
+  },
+  canCut(q: CutQuery): Promise<boolean> {
+    return guarded(() => evaluator.canCut(q));
   },
   async exportStep(req: ExportRequest): Promise<Uint8Array> {
     const bytes = await guarded(() => evaluator.exportStep(req));

@@ -262,6 +262,53 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
   expect(result.bounds.max[2] - result.bounds.min[2]).toBeCloseTo(2.25, 6);
 });
 
+const artworkWorkers = (page: Page) => page.workers().filter((w) => new URL(w.url()).pathname.endsWith('/contours/worker.ts'));
+/** The dialog with a picture that takes some seconds, while its lines are made wider. */
+async function longImport(page: Page) {
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit-decoded.png'));
+  await expect(page.getByTestId('import-summary')).toContainText('updating: making thin lines wider', { timeout: 60_000 });
+}
+
+test('a long import says what it is doing, the page stays usable, and another size stops what is no longer wanted', async ({ page }) => {
+  await page.evaluate(() => {
+    const w = window as unknown as { said: string[]; stood: number[] };
+    w.said = [];
+    w.stood = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) w.stood.push(e.duration); }).observe({ entryTypes: ['longtask'] });
+    new MutationObserver(() => {
+      const t = /updating: (.*)…/.exec(document.querySelector('[data-testid="import-summary"]')?.textContent ?? '')?.[1];
+      if (t && w.said.at(-1) !== t) w.said.push(t);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await longImport(page);
+  const [first] = artworkWorkers(page);
+  expect(first, 'the artwork worker').toBeDefined();
+  await page.getByTestId('import-longest').fill('50');
+  await page.getByTestId('import-longest').press('Enter');
+  await expect.poll(() => page.workers().includes(first!), { message: 'the worker of the first size has ended', timeout: 3000 }).toBe(false);
+  await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 50.00 mm', { timeout: 90_000 });
+  const { said, stood } = await page.evaluate(() => { const w = window as unknown as { said: string[]; stood: number[] }; return { said: w.said, stood: w.stood }; });
+  // In this order, each in words that say what happens.
+  const steps = ['making thin lines wider', 'keeping lines apart', 'smoothing the edges', 'working out the size', 'fitting the size'];
+  expect(said.filter((t, i) => steps.includes(t) && i > said.lastIndexOf('finding the outline'))).toEqual(steps);
+  // Nothing heavy runs on the page itself.
+  expect(Math.max(0, ...stood)).toBeLessThan(500);
+});
+
+test('Cancel during a long import closes it at once and stops all its work', async ({ page }) => {
+  await longImport(page);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByTestId('import-summary')).toBeHidden({ timeout: 1000 });
+  await expect.poll(() => artworkWorkers(page).length, { message: 'no artwork worker goes on', timeout: 3000 }).toBe(0);
+  expect(await page.evaluate(() => Object.keys((window as unknown as W).__charmStudio.docStore.project.nodes).length)).toBe(0);
+  // And the next one works.
+  await open(page, 'goat.svg');
+  await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 65.00 mm');
+});
+
 test('parts that cannot be printed can be left out, and the set still builds', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   await open(page, 'jumpsuit.jpg');

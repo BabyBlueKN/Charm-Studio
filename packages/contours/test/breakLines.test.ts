@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contourDefaults as c } from '@charm-studio/defaults';
-import { boundaryGrid, bounds, breakLines, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, intersection, mergeOverlaps, offset, opening, pocketProfile, regionArea, strokePolylines, thicken, totalArea, traceRaster, union, usualFair, type Region, type Vec2 } from '../src';
+import { boundaryGrid, bounds, breakLines, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, intersection, mergeOverlaps, offset, opening, pocketProfile, regionArea, strokePolylines, totalArea, traceRaster, union, usualFair, widen, type Region, type Vec2 } from '../src';
 import { decodePng } from '../src/pngNode';
 
 const circle = (x: number, y: number, r: number): Vec2[] => Array.from({ length: 96 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 48), y + r * Math.sin((i * Math.PI) / 48)]);
@@ -95,9 +95,9 @@ describe('breaking a drawing into its lines', () => {
   });
 });
 
-const art = (file: string) => {
-  const o = defaultContourOptions(), a = traceRaster(decodePng(readFileSync(fileURLToPath(new URL(`../../../fixtures/artwork/${file}.png`, import.meta.url)))), o);
-  return thicken(a.detail, { minFeatureWidthMm: c.minFeatureWidthMm, minGapMm: c.minGapMm, stepMm: c.thickenStepMm, fair: a.fair ?? usualFair(o), longestMm: Math.max(a.widthMm, a.heightMm) }).regions;
+const art = (file: string, mm?: number) => {
+  const o = { ...defaultContourOptions(), ...(mm ? { size: { mode: 'fit' as const, longestMm: mm } } : {}) }, a = traceRaster(decodePng(readFileSync(fileURLToPath(new URL(`../../../fixtures/artwork/${file}.png`, import.meta.url)))), o);
+  return widen(a.detail, { minFeatureWidthMm: c.minFeatureWidthMm, minGapMm: c.minGapMm, stepMm: c.thickenStepMm, fair: a.fair ?? usualFair(o), longestMm: Math.max(a.widthMm, a.heightMm) }).regions;
 };
 
 /** The deepest dent of an outline: the sharpest turn inwards, in degrees. A plain bar, a ring or a round end has none. */
@@ -156,6 +156,18 @@ describe('real drawings', () => {
     shapes.forEach((g, k) => { if (pieces[k]!.length > 1 && offset([g], -0.15).length === 1) for (const x of pieces[k]!) expect(offset([x], -0.15)).toHaveLength(1); });
     // Taken apart once more nothing much is left to do.
     expect(all.filter((g) => breakLines(g).length > 1).length).toBeLessThanOrEqual(3);
+  });
+  /** How long something is, corner to corner. */
+  const long = (x: Region) => { const b = bounds([x])!; return Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]); };
+  // At 80 mm folds in the outline came out as torn dots, at 90 mm a hair of 0.22 mm stood out of a corner.
+  it.each([80, 90])('the jumpsuit at %d mm: clean corners, and the walls to the point', (mm) => {
+    const shapes = art('jumpsuit-decoded', mm), pieces = shapes.map(breakLines), all = pieces.flat();
+    shapes.forEach((g, k) => { if (pieces[k]!.length > 1) same(g, pieces[k]!); });
+    // The sharp tips the drawing itself has are no hairs.
+    const tips = offset(shapes.flatMap(threads), 0.03);
+    expect(all.flatMap(threads).filter((x) => long(x) > 0.1 && !intersection([x], tips).length)).toEqual([]);
+    const joined = mergeOverlaps(all), foot = (rs: Region[]) => { const grid = boundaryGrid(rs); return totalArea(rs.map((g, index) => draftRegion(g, draftProfile(3, 5, 0.4, 0.008), { grid, index }, { fanTolMm: 0.005, gapMarginMm: 0.05, evenFoot: true }).base)); };
+    expect(Math.abs(foot(joined) / foot(shapes) - 1)).toBeLessThan(1e-5);
   });
   it('a goat without one of its lines keeps clean ends there', () => {
     const body = art('goat').sort((a, b) => regionArea(b) - regionArea(a))[0]!, p = breakLines(body);

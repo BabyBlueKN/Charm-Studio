@@ -9,7 +9,7 @@
  */
 import { contourDefaults } from '@charm-studio/defaults';
 import { crowdedGaps, narrowGaps, thinLines } from './analysis';
-import { bounds, countHoles, difference, intersection, offset, opening, rect, regionArea, ringArea, ringsToRegions, simplify, totalArea, touching, union } from './clip';
+import { apart, bounds, countHoles, difference, intersection, offset, opening, rect, regionArea, regionBounds, ringArea, ringsToRegions, simplify, totalArea, touching, union } from './clip';
 import { fairRing, fairRings, type FairOptions } from './fair';
 import { edt, medialEnvelope, rasterize } from './medial';
 import { drawnEven, newNicks, turnsOf, roughLines, type RoughLines } from './middle';
@@ -110,7 +110,14 @@ function middleOf(body: Region[], lines: Region[]): Middle[] {
 const widthsAlong = (body: Region[], lines: Region[]) => middleOf(body, lines).map((m) => m.width);
 
 interface Sorted { lines: Region[]; areas: Region[]; widths: number[]; widest: number; widthMm: number }
+/** The plan of the thickness and that of the smoothness both start with this, from the same shapes. */
+const known = new WeakMap<Region[], { of: Sorted | null }>();
 function sorted(body: Region[]): Sorted | null {
+  const was = known.get(body) ?? { of: sortOut(body) };
+  known.set(body, was);
+  return was.of;
+}
+function sortOut(body: Region[]): Sorted | null {
   let { lines, areas } = sort(body, WIDEST_LINE);
   let widths = widthsAlong(body, lines).sort((a, b) => a - b);
   if (!widths.length) return null;
@@ -138,7 +145,7 @@ export function linePlan(body: Region[], o: PlanOptions): LinePlan {
   // and the smallest gap around everything else.
   const b = bounds(body)!, pad = 2 * MOST_GROWTH_MM + o.minGapMm + 1;
   const empty = difference([rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad)], body);
-  const deep = 1.6 * o.minGapMm, notches = narrowGaps(body, deep), wide = crowdedGaps(body, deep), narrow = crowdedGaps(body, o.minGapMm);
+  const deep = 1.6 * o.minGapMm, notches = narrowGaps(body, deep), wide = crowdedGaps(body, deep, undefined, notches), narrow = crowdedGaps(body, o.minGapMm);
   const ends = offset(notches.filter((x) => !touching([x], wide, 1e-6).length), NOTCH, 0.02);
   const channel = evened(medialEnvelope(empty, offset(lines, 2 * MOST_GROWTH_MM + o.minGapMm, 0.02), { widthMm: o.minGapMm + MARGIN, from: 0.9 * o.minGapMm, below: o.minGapMm + 3 * MOST_GROWTH_MM + 0.1, jump: 1.75, noTips: true, pixelMm: px, maxPixels: MOST_CELLS }), px);
   const outside = o.within ? difference(empty, o.within) : [];
@@ -309,12 +316,13 @@ function changedPlaces(next: Region[], was: Region[], solid: (r: Ring) => Region
   const out: Region[] = [], small = (rs: Region[]) => [...rs].sort((a, b) => regionArea(a) - regionArea(b)).slice(0, -1);
   for (const g of was) { const now = touching(next, [g], 1e-6); if (now.length !== 1) out.push(...(now.length ? small(now) : [g])); }
   for (const g of next) { const old = touching(was, [g], 1e-4); if (old.length !== 1) out.push(...(old.length ? small(old) : [g])); }
-  const a = next.flatMap((g) => g.holes.map(solid)), b = was.flatMap((g) => g.holes.map(solid));
-  for (const [x, y] of [[a, b], [b, a]] as const) for (const h of x) {
-    // One hole may lie inside another, with an island between them, so the size decides which is which.
-    const size = regionArea(h), like = y.some((q) => { const other = regionArea(q); return other < 2 * size && size < 2 * other && totalArea(intersection([q], [h])) > 0.5 * Math.max(size, other); });
-    if (!like) out.push(h);
+  const holes = (rs: Region[]) => rs.flatMap((g) => g.holes.map(solid)).map((g) => ({ g, size: regionArea(g), box: regionBounds(g), like: false })), a = holes(next), b = holes(was);
+  // One hole may lie inside another, with an island between them, so the size decides which is which.
+  for (const x of a) for (const y of b) {
+    if ((x.like && y.like) || y.size >= 2 * x.size || x.size >= 2 * y.size || apart(x.box, y.box)) continue;
+    if (totalArea(intersection([y.g], [x.g])) > 0.5 * Math.max(x.size, y.size)) x.like = y.like = true;
   }
+  out.push(...[...a, ...b].filter((x) => !x.like).map((x) => x.g));
   return out;
 }
 

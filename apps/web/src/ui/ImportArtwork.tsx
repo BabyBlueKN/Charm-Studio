@@ -21,7 +21,7 @@ import { useShownTheme } from './theme';
 import { SetParts } from './SetParts';
 import { StampTypePicker } from './StampTypePicker';
 import { useSimple } from '../state/uiMode';
-import { initialSettings, mountOf, processArtwork, technicalChanged, type ArtworkSettings, type Create, type Use } from './artworkImport';
+import { initialSettings, mountOf, processArtwork, STEP_WORDS, technicalChanged, type ArtworkSettings, type Create, type ImportStep, type Use } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
 import { plainError, plainNotes } from './plainIssues';
 import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions, cutterRing } from './StartParts';
@@ -302,6 +302,7 @@ function ImportArtworkBody() {
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<ImportStep>('read');
   const [view, setView] = useState<PreviewView>('both');
   // Area edits after detection (PNG): in source pixels, so they survive size and threshold changes.
   const [edits, setEdits] = useState<AreaEdit[]>([]);
@@ -324,6 +325,7 @@ function ImportArtworkBody() {
     setResult(null);
     setSource(null);
     setBusy(false);
+    setStep('read');
     setFile(f);
     setEdits([]);
     setTool(null);
@@ -373,6 +375,7 @@ function ImportArtworkBody() {
     if (!source || seed === 'pending') return;
     let active = true;
     setBusy(true);
+    setStep('trace');
     let latest: ProcessResult | null = null;
     const controller = new AbortController();
     const timer = setTimeout(() => {
@@ -389,6 +392,7 @@ function ImportArtworkBody() {
           setResult(r);
           setSize(null);
         },
+        onStep: (x) => { if (active) setStep(x); },
         onTrial: (r) => { latest = r; },
       })
         .then((r) => {
@@ -529,7 +533,7 @@ function ImportArtworkBody() {
             {result ? (
               <OutlineCanvas result={result} use={s.use} image={image} edits={edits} tool={isPng ? tool : null} onEdit={(e) => setEdits((o) => [...o, e])} onHint={setHint} cookie={cookie} />
             ) : (
-              <p className="hint">{busy || (!error && !result) ? 'Reading your picture…' : ''}</p>
+              <p className="hint">{busy || (!error && !result) ? `${STEP_WORDS[step]}…` : ''}</p>
             )}
           </div>
         )}
@@ -566,7 +570,7 @@ function ImportArtworkBody() {
           <div className="choice-text">
             <strong title={file!.name}>{file!.name}</strong>
             <span className="hint" role="status" data-testid="import-summary">
-              {busy || !source ? 'Getting your cookie ready… updating' : error ? 'This one needs a change' : size ? `Ready. Your cookie will be ${L.len(size.stamp, 1)} long.` : 'Ready'}
+              {busy || !source ? `${STEP_WORDS[step]}… updating` : error ? 'This one needs a change' : size ? `Ready. Your cookie will be ${L.len(size.stamp, 1)} long.` : 'Ready'}
             </span>
           </div>
           <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Change…</button>
@@ -734,7 +738,7 @@ function ImportArtworkBody() {
                     )}
                     Artwork {L.size([finalSize[0]!, finalSize[1]!])} · {regions.length} region{regions.length === 1 ? '' : 's'}
                     {s.use === 'detail' && ` · narrowest ${result.minWidthMm != null ? L.len(result.minWidthMm) : '—'}`}
-                    {busy ? ' · updating…' : ''}
+                    {busy ? ` · updating: ${STEP_WORDS[step].toLowerCase()}…` : ''}
                   </p>
                   {s.use === 'detail' && (
                     <p className="legend">

@@ -16,7 +16,7 @@ import { analyzeWidths, fmt, narrowGaps, thinLines, thinParts } from './analysis
 import { EdgeIndex, fairBetween, untilClear, wobble, type FairOptions } from './fair';
 import { medialEnvelope } from './medial';
 import { contourDefaults } from '@charm-studio/defaults';
-import type { Issue, Region, Ring } from './types';
+import type { Issue, Region, Ring, Vec2 } from './types';
 import { validateRegions } from './validate';
 
 export interface ThickenOptions {
@@ -37,7 +37,12 @@ export interface ThickenOptions {
   fair?: FairOptions | null;
   /** Read-only sizing hint, once everything has grown: tidying up afterwards moves the outer edge by a few thousandths of a millimetre at most. */
   onGrown?: (regions: Region[]) => void;
+  /** Which part of the work begins, for whoever waits. */
+  onStep?: (step: WidenStep) => void;
 }
+
+/** Lines made wider; narrow spaces between them put right; the edges that grew made smooth. */
+export type WidenStep = 'widen' | 'gaps' | 'edges';
 
 export interface Alternative {
   code: 'enlarge' | 'reduce-minimum' | 'adjust-spacing' | 'remove-thin';
@@ -601,7 +606,43 @@ function withoutNeedles(r: Region[], spare: { mm2: number }): Region[] {
   });
 }
 
+/**
+ * Edges that run back over themselves and on again: laying grown edges onto the drawing's points can leave
+ * such folds, and where cleaning up a part does not work out (`withoutNeedles`) they all stay. A fold has no
+ * width, but later steps take its ends for places where the outline touches itself and make a dot there.
+ * Only tips of no width go, and points that lie on what is left, so the shape stays what it is.
+ */
+export function withoutFolds(r: Region[]): Region[] {
+  const ON = 5e-4;
+  const off = (p: Vec2, a: Vec2, b: Vec2) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const flat = (ring: Ring): Ring => {
+    const q = [...ring];
+    // First the tips of folds, which may reach past the outline; then what is left of them.
+    for (const tips of [true, false]) for (let i = 0, still = 0; q.length > 4 && still < q.length; ) {
+      const n = q.length, k = i % n, at = (j: number) => q[(k + j + n) % n]!, a = at(-1), b = at(0), c = at(1);
+      const u = [b[0] - a[0], b[1] - a[1]] as const, v = [c[0] - b[0], c[1] - b[1]] as const;
+      const back = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) > 2.97;
+      if (back && (tips ? Math.min(off(a, b, c), off(c, a, b)) : Math.min(off(b, c, at(2)), off(b, at(-2), a))) < ON) { q.splice(k, 1); i = Math.max(0, k - 2); still = 0; } else { i = k + 1; still++; }
+    }
+    return q;
+  };
+  return r.map((g) => {
+    const next = { outer: flat(g.outer), holes: g.holes.map(flat) };
+    return [next.outer, ...next.holes].every((x, i) => x.length === [g.outer, ...g.holes][i]!.length) || !validateRegions([next]).valid ? g : next;
+  });
+}
+
+/** Thin lines made wider, and what is still thin or too close afterwards. */
 export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
+  const { issues, ...grown } = widen(a, o), check = checkWidened(grown.regions, o);
+  return { ...grown, ...check, issues: [...issues, ...check.issues] };
+}
+
+/** `thicken` without the check at its end, for a size that is only tried: `checkWidened` can follow for the one that is kept. */
+export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'remainingThin' | 'analysis' | 'alternatives'> {
   const issues: Issue[] = [];
   const w = o.minFeatureWidthMm;
   const step = Math.max(0.005, o.stepMm);
@@ -612,6 +653,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   // A picture's sharp corners stay sharp: widening the very tip of a thick line would hang a knob on it.
   const thinOf = o.fair ? thinLines : thinParts;
 
+  o.onStep?.('widen');
   // Manual extra thickness: grow everything, with the same spacing protection.
   const extra = Math.max(0, o.extraOutlineMm ?? 0);
   if (extra > 0) {
@@ -648,6 +690,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   // of the design, and filling it merges nothing), or a narrowing between two details (the added
   // material around it is removed, and growth left detached from the artwork is dropped).
   let gapsBefore: Region[] = [];
+  o.onStep?.('gaps');
   if (r !== a && o.minGapMm > 0) {
     // Finding gaps uses the coarser search tolerance; the final width check below is exact.
     const before = gapsBefore = offset(narrowGaps(a, o.minGapMm, FIND_TOL), 0.005 + FIND_TOL);
@@ -694,10 +737,11 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   }
   if (r !== a) r = separateTouches(r, a);
   if (r !== a && o.fair) {
+    o.onStep?.('edges');
     const rings = a.flatMap((g) => [g.outer, ...g.holes]), edges = new EdgeIndex(rings, 0.3);
     // Before as well: a curve takes its direction from the edge it leaves, and a fold of no width there turns it round.
     const spare = { mm2: 4e-5 }, trimmed = withoutNeedles(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), spare);
-    r = withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm), spare);
+    r = withoutFolds(withoutNeedles(fairGrowth(trimmed, a, edges, o.fair, w, o.minGapMm), spare));
   }
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
@@ -719,6 +763,12 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   }
 
   const added = difference(r, a);
+  return { regions: r, added, addedAreaMm2: totalArea(added), iterations, issues };
+}
+
+/** The widths of a widened drawing at full precision, and what can be done about parts that stay thin. */
+export function checkWidened(r: Region[], o: Pick<ThickenOptions, 'minFeatureWidthMm' | 'minGapMm' | 'longestMm'> & { fair?: unknown }): Pick<ThickenResult, 'remainingThin' | 'analysis' | 'alternatives' | 'issues'> {
+  const issues: Issue[] = [], w = o.minFeatureWidthMm;
   const after = analyzeWidths(r, { minFeatureWidthMm: w, minGapMm: o.minGapMm, sharpCorners: !!o.fair });
   const alternatives: Alternative[] = [];
   if (after.thin.length && after.minWidthMm !== null) {
@@ -736,5 +786,5 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     const thinArea = totalArea(after.thin);
     alternatives.push({ code: 'remove-thin', message: `Leave out the ${after.thin.length} part${after.thin.length === 1 ? '' : 's'} that cannot be printed (about ${fmt(thinArea)} mm² of artwork, thinner than ${fmt(w)} mm); the rest stays exactly as it is.` });
   }
-  return { regions: r, added, remainingThin: after.thin, analysis: after, addedAreaMm2: totalArea(added), iterations, issues, alternatives };
+  return { remainingThin: after.thin, analysis: after, issues, alternatives };
 }
