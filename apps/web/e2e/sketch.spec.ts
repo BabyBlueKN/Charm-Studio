@@ -365,10 +365,10 @@ test.describe('first time, in the Cookie Cutter', () => {
     await page.getByTestId('sketch-save').click();
     await expect(dialog(page)).toHaveCount(0);
 
-    // The page of the ready shapes, with the drawing chosen, its size, and what it cannot do later.
+    // The page of the ready shapes, with the drawing chosen and its size.
     const create = page.getByTestId('studio-create');
     await expect(page.getByTestId('studio-drawn')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('drawn-kept')).toContainText('you cannot go back to this drawing');
+    await expect(page.getByText('you cannot go back to this drawing')).toHaveCount(0);
     await expect(create).toHaveText('Make my cookie cutter');
     await expect(page.getByTestId('studio-size')).toHaveValue('30');
     await expect(page.getByTestId('drawn-notes').locator('.plain-note')).toHaveCount(0);

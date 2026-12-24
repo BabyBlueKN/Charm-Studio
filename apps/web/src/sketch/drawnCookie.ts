@@ -1,7 +1,7 @@
 /**
  * The drawing a cookie is being made from (W-63), on the page with the size. The drawing itself stays
- * among the unfinished ones of its tab (`state/drawings.ts`), so going back loses nothing. It is not
- * part of the design: once the cookie is made it is gone, and the page says so before.
+ * among the unfinished ones of its tab (`state/drawings.ts`), so going back loses nothing. Once the
+ * cookie is made, its stamp remembers the drawing (`cookieDrawing.ts`).
  */
 import { create } from 'zustand';
 import type { SketchData } from '@charm-studio/sketch';

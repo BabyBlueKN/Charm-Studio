@@ -38,6 +38,7 @@ import { partPicture } from './PartPicture';
 import { PictureLooks } from './PictureLooks';
 import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
+import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { UngroupPicture } from './GroupButtons';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, holeNote } from './handleWords';
 import { HandleChoices } from './HandleChoice';
@@ -212,6 +213,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
           {words && <TextFields n={n} locked={locked} />}
           <div className="simple-stack">
             {n.kind !== 'stamp' && <button type="button" className="btn btn-main" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>{n.kind === 'handle' ? <Image aria-hidden /> : <PenLine aria-hidden />} Edit the picture</button>}
+            <ChangeDrawing stamp={stamp} disabled={stampLocked} />
             <SaveShapeButton stampId={stamp.id} />
             {n.kind === 'stamp' && <UngroupPicture stamp={n} disabled={locked} />}
           </div>

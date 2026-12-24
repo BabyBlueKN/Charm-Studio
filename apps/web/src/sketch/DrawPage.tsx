@@ -1,6 +1,6 @@
 /**
  * Drawing a shape in the whole window (W-63, slice 4): from the Cookie Cutter it becomes the edge of a
- * cookie, from the 3D Editor a solid. The drawing itself lives in `state/drawings.ts`, with the tab of
+ * cookie, from the 3D Editor a solid; from a cookie that is made, its new shape. The drawing itself lives in `state/drawings.ts`, with the tab of
  * its design, so leaving this page in any way loses nothing.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -9,13 +9,15 @@ import { featureDefaults } from '@charm-studio/defaults';
 import { commands, type SketchOperation } from '@charm-studio/document';
 import { emptySketch, sketchProfile, type SketchData } from '@charm-studio/sketch';
 import { docStore, toast, useApp } from '../state/app';
-import { beginDrawing, changeDrawing, dropDrawing, finished, isUnfinished, leaveDrawing, letGoOfLine, redoDrawing, slotFor, undoDrawing, useDrawings, type Drawing, type DrawWork } from '../state/drawings';
+import { beginDrawing, changeDrawing, drawnStamp, dropDrawing, finished, isUnfinished, leaveDrawing, letGoOfLine, redoDrawing, slotFor, undoDrawing, useDrawings, type Drawing, type DrawWork } from '../state/drawings';
 import { keyOverrides } from '../state/keyBindings';
 import { resolveKey } from '../state/shortcutRegistry';
 import { useUiMode } from '../state/uiMode';
 import { goToTab } from '../ui/AppTabs';
 import { dialogFocus } from '../ui/dialogFocus';
 import { NumberField } from '../ui/NumberField';
+import { AskFirst } from './ChangeDrawing';
+import { changedSinceDrawn, redrawCookie } from './cookieDrawing';
 import { cookieOutline } from './cookieOutline';
 import { hold, NOTHING_PENDING, record, sameData, type Pending } from './drawingHistory';
 import { showDrawnCookie } from './drawnCookie';
@@ -24,6 +26,7 @@ import { SketchCanvas } from './SketchCanvas';
 
 const KEPT = 'Your drawing is kept with this design. “Go on drawing” opens it again.';
 const KEPT_PART = 'Your changes are kept, but they are not in the part yet. “Change the drawing” opens them again.';
+const KEPT_COOKIE = 'Your changes are kept, but they are not in the cookie yet. “Change the drawing” opens them again.';
 
 export function DrawPage() {
   const state = useApp((s) => s.sketchDialog)!;
@@ -31,16 +34,22 @@ export function DrawPage() {
   const slot = useMemo(() => state.slot ?? slotFor(state), [state]);
   const drawing = useDrawings((s) => s.of[tab]?.[slot]);
   const ready = useDrawings((s) => s.open[tab]?.slot === slot) && !!drawing;
+  // Asked once, before the drawing is opened; not again for changes that were begun and kept.
+  const [ask, setAsk] = useState(() => { const n = drawnStamp(slot); return !!n && changedSinceDrawn(n) && !(drawing && isUnfinished(slot, drawing)); });
   useLayoutEffect(() => {
-    if (!beginDrawing(slot)) useApp.setState({ sketchDialog: null });
-  }, [slot, tab]);
+    if (!ask && !beginDrawing(slot)) useApp.setState({ sketchDialog: null });
+  }, [slot, tab, ask]);
+  if (ask) return <AskFirst onOpen={() => setAsk(false)} onLeave={() => useApp.setState({ sketchDialog: null })} />;
   return ready ? <Page key={`${tab} ${slot}`} slot={slot} drawing={drawing} /> : null;
 }
 
 function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   const { base, history } = drawing;
   const { sketch, op } = history.now.data;
-  const cookie = slot === 'cookie', part = slot.startsWith('part:') ? slot.slice(5) : null;
+  const made = drawnStamp(slot), cookie = slot === 'cookie' || !!made, part = slot.startsWith('part:') ? slot.slice(5) : null;
+  /** Something is there already: the drawing changes it. */
+  const change = !!part || !!made;
+  const [making, setMaking] = useState(false);
   const moving = useDrawings((s) => s.busy);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
@@ -50,7 +59,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   }, []);
   useEffect(() => setError(null), [history.now.data]);
   // Opened again, what Back said is done with; it would lie over the buttons.
-  useEffect(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.text !== KEPT && t.text !== KEPT_PART) })), []);
+  useEffect(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.text !== KEPT && t.text !== KEPT_PART && t.text !== KEPT_COOKIE) })), []);
 
   const edit = (patch: Partial<DrawWork>, pending?: Pending, goesOn?: boolean) => changeDrawing(slot, (h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, 0, goesOn));
   const onBusy = useCallback((busy: boolean) => useDrawings.setState({ busy }), []);
@@ -60,7 +69,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
     const kept = isUnfinished(slot, drawing);
     leaveDrawing();
     if (!kept) return;
-    toast(part ? KEPT_PART : KEPT, 'info', 6000);
+    toast(part ? KEPT_PART : made ? KEPT_COOKIE : KEPT, 'info', 6000);
   };
   /** On to the page that makes the set. The drawing is kept until the cookie is made, to come back to. */
   const toCookie = () => {
@@ -69,6 +78,21 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
     const o = cookieOutline(sketch);
     if ('problem' in o) return setError(o.problem);
     showDrawnCookie(sketch, o, slot);
+  };
+  /** Into the cookie it came from. */
+  const redraw = async () => {
+    const { sketch } = finished(drawing);
+    letGoOfLine(slot);
+    setMaking(true);
+    // Gone back, or drawn on meanwhile: then the cookie stays as it is.
+    const now = () => useDrawings.getState().of[useDrawings.getState().tab]?.[slot];
+    const r = await redrawCookie(made!.id, sketch, () => shown.current && !!now() && sameData(finished(now()!).sketch, sketch));
+    if (!shown.current) return;
+    setMaking(false);
+    if (!r.ok) return setError(r.problem);
+    leaveDrawing();
+    dropDrawing(slot);
+    if (r.notes.length) toast(r.notes.join(' '), 'warning', 9000);
   };
   const save = () => {
     const { sketch } = finished(drawing);
@@ -116,10 +140,13 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
     return () => window.removeEventListener('keydown', on, true);
   }, []);
 
+  const shown = useRef(true);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+
   const tryOp = (patch: Partial<SketchOperation>) => edit({ op: { ...op, ...patch } as SketchOperation });
-  const title = cookie ? 'Draw your cookie' : part ? 'Change the drawing' : 'Draw a shape';
-  const again = (part ? changed : sketch.entities.length > 0) && (
-    <button type="button" className="btn" disabled={moving} data-testid="sketch-clear" title="Undo brings it back" onClick={() => edit(part ? base : { sketch: emptySketch() }, NOTHING_PENDING)}>{part ? 'Leave my changes out' : 'Start again'}</button>
+  const title = change ? 'Change the drawing' : cookie ? 'Draw your cookie' : 'Draw a shape';
+  const again = (change ? changed : sketch.entities.length > 0) && (
+    <button type="button" className="btn" disabled={moving} data-testid="sketch-clear" title="Undo brings it back" onClick={() => edit(change ? base : { sketch: emptySketch() }, NOTHING_PENDING)}>{change ? 'Leave my changes out' : 'Start again'}</button>
   );
 
   return (
@@ -145,7 +172,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
             side: cookie ? (
               <section className="section">
                 <h3 className="draw-heading">The edge of your cookie</h3>
-                <p className="hint">Draw one closed shape. Its line is where the cutter cuts. What you draw inside it, like eyes or a smile, is pressed by the stamp. You choose the size on the next page.</p>
+                <p className="hint">Draw one closed shape. Its line is where the cutter cuts. What you draw inside it, like eyes or a smile, is pressed by the stamp. {made ? 'Your cookie keeps its size and its settings.' : 'You choose the size on the next page.'}</p>
                 {again}
               </section>
             ) : (
@@ -178,7 +205,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
             foot: (
               <>
                 {!cookie && !part && <button type="button" className="btn" data-testid="sketch-to-cookie" disabled={moving} onClick={toCookie}>Make a cookie cutter</button>}
-                <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={cookie ? toCookie : save}>{cookie ? 'Next: choose the size' : part ? 'Save the changes' : 'Make it a solid'}</button>
+                <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving || making} onClick={made ? () => void redraw() : cookie ? toCookie : save}>{making ? 'Making it…' : made ? 'Use this drawing' : cookie ? 'Next: choose the size' : part ? 'Save the changes' : 'Make it a solid'}</button>
               </>
             ),
           }}
