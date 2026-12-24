@@ -2,12 +2,13 @@
 import type { Raster } from '../src/index';
 import type { Vec2 } from '../src/types';
 
-/** Dark lines on white, `width` pixels wide, with uneven edges; `lines`: distance of a point from the nearest middle. */
-export function drawn(size: number, width: number, away: (p: Vec2) => number, rough = 0.35): Raster {
+/** Dark lines on white, `width` pixels wide, with uneven edges; `away`: distance of a point from the nearest middle. `pale`: more lines, only `dark` as dark (0 to 1). */
+export function drawn(size: number, width: number, away: (p: Vec2) => number, rough = 0.35, pale?: { away: (p: Vec2) => number; dark: number }): Raster {
   const data = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const noise = rough * Math.sin(x * 1.7 + y * 0.9) * Math.cos(y * 1.3 - x * 0.7);
-    data.set([...Array(3).fill(255 * Math.max(0, Math.min(1, away([x, y]) - width / 2 + noise + 0.5))), 255], (y * size + x) * 4);
+    const ink = (d: number) => 1 - Math.max(0, Math.min(1, d - width / 2 + noise + 0.5));
+    data.set([...Array(3).fill(255 * (1 - Math.max(ink(away([x, y])), pale ? pale.dark * ink(pale.away([x, y])) : 0))), 255], (y * size + x) * 4);
   }
   return { width: size, height: size, data };
 }

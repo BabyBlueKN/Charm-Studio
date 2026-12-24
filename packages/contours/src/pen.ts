@@ -212,7 +212,7 @@ function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i:
       if (s.closed || s.free[first ? 0 : 1]) continue;
       const r = railOf(first ? s.p : [...s.p].reverse(), first ? s.half : [...s.half].reverse(), false), end = r.base[0]!;
       for (const [k, o] of strokes.entries()) {
-        if (k === i || shape[k] !== shape[i] || nearest(o, end).d > 0.02 + r.half[0]! / 4) continue;
+        if (k === i || shape[k] !== shape[i] || nearest(o, end).d > r.half[0]!) continue;
         const need = r.half[0]! + Math.max(...o.half) + gap + 0.02, long = WEDGE * need;
         // Where there is room on its own course, and where there is when it steps aside.
         const at = r.base.map((q, m) => (r.arc[m]! < long ? nearest(o, q) : null)), wide = at.findIndex((x) => !!x && x.d >= need), m = at.findIndex((x) => !!x && x.d >= need - ASIDE);
