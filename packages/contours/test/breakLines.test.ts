@@ -100,12 +100,52 @@ const art = (file: string) => {
   return thicken(a.detail, { minFeatureWidthMm: c.minFeatureWidthMm, minGapMm: c.minGapMm, stepMm: c.thickenStepMm, fair: a.fair ?? usualFair(o), longestMm: Math.max(a.widthMm, a.heightMm) }).regions;
 };
 
+/** The deepest dent of an outline: the sharpest turn inwards, in degrees. A plain bar, a ring or a round end has none. */
+const dent = (g: Region) => Math.max(...[g.outer, ...g.holes].flatMap((r) => r.map((p, i) => {
+  const a = r[(i + r.length - 1) % r.length]!, b = r[(i + 1) % r.length]!, u = [p[0] - a[0], p[1] - a[1]] as const, v = [b[0] - p[0], b[1] - p[1]] as const;
+  return (-Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * 180) / Math.PI;
+})));
+/** Threads thinner than 0.024 mm: the torn bits a line taken away used to leave on a wall. */
+const threads = (g: Region) => difference([g], offset(opening([g], 0.012, 0.001), 0.008, 0.001)).filter((x) => { const b = bounds([x])!; return Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]) > 0.02; });
+
+describe('what stays when a piece is moved or deleted looks as if nothing had been attached', () => {
+  // Turned, so that no cut falls on round numbers.
+  const cases = [0, 1, 2].flatMap((lean) => [0, 0.3, 1.1].map((by) => [lean, by] as const));
+  const turned = (ls: Vec2[][], by: number) => ls.map((l) => l.map(([x, y]): Vec2 => [x * Math.cos(by) - y * Math.sin(by), x * Math.sin(by) + y * Math.cos(by)]));
+  it.each(cases)('the bar of a T is a plain bar, and the leg ends evenly round (lean %d, turned %d)', (lean, by) => {
+    const g = one(lines(turned([[[-6, 3.013], [6, 3.013]], [[0, 3.013], [1.35 * lean, -5]]], by), undefined, 1, 'butt')), p = breakLines(g);
+    expect(p).toHaveLength(2);
+    same(g, p);
+    for (const x of p) { expect(dent(x)).toBeLessThan(3); expect(threads(x)).toEqual([]); }
+    // The bar is the bar: 12 by 1.
+    expect(regionArea(p[0]!)).toBeCloseTo(12, 2);
+  });
+  it.each(cases)('a stub in a corner (lean %d, turned %d)', (lean, by) => {
+    const g = one(lines(turned([[[-6, 0], [0, 0], [0, 6]], [[0, 0], [2.7 + lean / 3, -2.9]]], by), undefined, 1, 'butt')), p = breakLines(g);
+    expect(p.length).toBeGreaterThan(1);
+    same(g, p);
+    // The two walls of the corner may stay one piece, bent as it is drawn.
+    for (const x of p) { expect(dent(x)).toBeLessThan(50); expect(threads(x)).toEqual([]); }
+  });
+  it.each(cases)('a ring stays round where a line was taken off (lean %d, turned %d)', (lean, by) => {
+    const g = one(lines(turned([circle(0, 0, 4), [[2.9, 2.8], [7, 5.1 + lean]]], by), [true, false], 1, 'butt')), p = breakLines(g);
+    expect(p).toHaveLength(2);
+    same(g, p);
+    // The inside of the ring turns by 360/96 degrees at each of its points.
+    for (const x of p) { expect(dent(x)).toBeLessThan(5); expect(threads(x)).toEqual([]); }
+    const ring = p.find((x) => x.holes.length)!;
+    for (const q of ring.outer) expect(Math.abs(Math.hypot(q[0], q[1]) - 4.5)).toBeLessThan(0.03);
+  });
+});
+
 describe('real drawings', () => {
   it.each([['goat', 40, 60], ['jumpsuit-decoded', 38, 60]] as const)('%s: natural lines, and the same picture together', (file, least, most) => {
     const shapes = art(file), pieces = shapes.map(breakLines), all = pieces.flat();
     expect(all.length).toBeGreaterThanOrEqual(least);
     expect(all.length).toBeLessThanOrEqual(most);
     shapes.forEach((g, k) => { if (pieces[k]!.length > 1) same(g, pieces[k]!); });
+    // Moved away, no piece takes a strip of its neighbour's wall along.
+    if (file === 'goat') expect(all.flatMap(threads).filter((x) => { const b = bounds([x])!; return Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]) > 0.1; })).toEqual([]);
     // The walls of a stamp, raised and engraved, as before.
     const joined = mergeOverlaps(all);
     for (const [levels, o] of [[draftProfile(3, 5, 0.4, 0.008), { fanTolMm: 0.005, gapMarginMm: 0.05, evenFoot: true }], [pocketProfile(3, 3, 0.4, 0.02), { fanTolMm: 0.005, gapMarginMm: 0.6 }]] as const) {

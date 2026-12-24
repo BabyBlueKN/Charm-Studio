@@ -1,18 +1,18 @@
 /** Get your model ready (CX-62): its settings, its buttons, and what it did, in words. Plain functions, without the app around them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes } from '@charm-studio/mesh';
+import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes, type ThroughStage } from '@charm-studio/mesh';
 import type { Found } from './readyJob';
 import type { CutStep, ReadyStep } from './recipe';
 
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(): ReadySizes {
-  const { ready: { mend, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+  const { ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
+  return { mend: { ...mend }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */
 export const READY_BUTTONS = [
-  { id: 'smooth', title: 'Smooth and repair', jobs: ['repair', 'smooth'] },
+  { id: 'smooth', title: 'Smooth and repair', jobs: ['repair', 'through', 'smooth'] },
   { id: 'colours', title: 'Fix colours', jobs: ['colours'] },
   { id: 'loose', title: 'Remove loose bits', jobs: ['loose'] },
   { id: 'simplify', title: 'Simplify', jobs: ['simplify'] },
@@ -34,7 +34,7 @@ export const readyToDo = (look: Found, cuts: readonly CutStep[]): ReadyJob[] => 
 const percent = (from: number, to: number): number => Math.round(100 * (1 - to / from));
 const moved = (mm: number): string => `nothing moved more than ${Math.max(0.01, Math.ceil(mm * 100 - 1e-6) / 100)} mm`;
 /** What one step did, a line for each thing. `from`: the triangles before all of it. */
-export function doneLines({ repair, loose, smooth, colours, simplify }: ReadyDone, from?: number): string[] {
+export function doneLines({ repair, through, loose, smooth, colours, simplify }: ReadyDone, from?: number): string[] {
   const out: string[] = [];
   if (repair) {
     if (repair.holes) out.push(`Filled ${count(repair.holes, 'hole')}`);
@@ -42,6 +42,10 @@ export function doneLines({ repair, loose, smooth, colours, simplify }: ReadyDon
     if (repair.turned) out.push('Turned surface that was inside out');
     if (repair.joined) out.push(`Joined ${count(repair.joined + 1, 'piece')} that ran into each other`);
     if (!(repair.holes || repair.doubled || repair.turned || repair.joined)) out.push('Closed small gaps in the surface');
+  }
+  if (through) {
+    if (through.places) out.push(`${count(through.places, 'place')} where the surface went through itself: repaired`);
+    if (through.joined) out.push(`Joined ${count(through.joined + 1, 'piece')} that ran into each other`);
   }
   if (loose) {
     if (loose.crumbs) out.push(`Removed ${count(loose.crumbs, 'loose crumb')}`);
@@ -63,7 +67,7 @@ export function doneLines({ repair, loose, smooth, colours, simplify }: ReadyDon
   }
   return out;
 }
-const NAMES: Record<ReadyJob, string> = { repair: 'repairs', loose: 'loose bits', smooth: 'smoothing', colours: 'colours', simplify: 'simplifying' };
+const NAMES: Record<ReadyJob, string> = { repair: 'repairs', through: 'places where the surface goes through itself', loose: 'loose bits', smooth: 'smoothing', colours: 'colours', simplify: 'simplifying' };
 const listed = (l: string[]): string => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** What was done to the model in all, what it did not need, and what was left as it was. */
 export function readyReport(cuts: readonly CutStep[]): { done: string[]; not: string | null; left: string | null } | null {
@@ -71,11 +75,12 @@ export function readyReport(cuts: readonly CutStep[]): { done: string[]; not: st
   if (!steps.length) return null;
   const asked = new Set(steps.flatMap((c) => c.ready.jobs)), did = readyDone(cuts), left = READY_JOBS.filter((j) => !did.includes(j) && steps.some((c) => c.ready.done!.left?.includes(j)));
   // Only after the button for all of it: it looked for everything.
-  const not = steps.some((c) => c.ready.all) ? READY_JOBS.filter((j) => !did.includes(j) && !left.includes(j) && !asked.has(j)) : [];
+  const not = steps.some((c) => c.ready.all) ? READY_JOBS.filter((j) => j !== 'through' && !did.includes(j) && !left.includes(j) && !asked.has(j) && !(j === 'repair' && did.includes('through'))) : [];
+  const stay = Math.max(0, ...steps.map((c) => c.ready.done!.through?.left ?? 0));
   return {
     done: steps.flatMap((c) => doneLines(c.ready.done!, c.ready.from)),
     not: not.length ? `Not needed: ${listed(not.map((j) => NAMES[j]))}.` : null,
-    left: left.length ? `Left as it was, as it could not be changed without harm: ${listed(left.map((j) => NAMES[j]))}.` : null,
+    left: left.length || stay ? `Left as it was, as it could not be changed without harm: ${listed([...(stay ? [`${count(stay, 'place')} where the surface goes through itself`] : []), ...left.map((j) => NAMES[j])])}.` : null,
   };
 }
 
@@ -91,6 +96,7 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
       const { holes, joined } = look.repair;
       return { text: holes ? count(holes, 'hole') : joined ? 'Pieces run into each other' : 'Broken surface', todo: true };
     }
+    if (look.through) return { text: look.through.places ? `Goes through itself in ${count(look.through.places, 'place')}` : 'Pieces run into each other', todo: true };
     if (!look.smooth) return none;
     return rest(look.smooth.places ? count(look.smooth.places, 'rough place') : 'Flat facets show');
   }
@@ -102,12 +108,13 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
 /** Why it is worth doing first, in one sentence for Split it for me; null when there is nothing that would spoil a split. */
 export function readyFirst(look: Found | null, cuts: readonly CutStep[]): string | null {
   if (!look) return null;
-  const todo = readyToDo(look, cuts), what = [...(todo.includes('repair') ? ['faults to repair'] : []), ...(todo.includes('loose') ? ['loose bits'] : []), ...(todo.includes('smooth') ? [look.smooth!.facets ? 'flat facets' : 'rough places'] : []), ...(todo.includes('colours') ? ['uneven colour lines'] : [])];
+  const todo = readyToDo(look, cuts), what = [...(todo.includes('repair') || (!look.sound && todo.includes('through')) ? ['faults to repair'] : todo.includes('through') ? ['places where it goes through itself'] : []), ...(todo.includes('loose') ? ['loose bits'] : []), ...(todo.includes('smooth') ? [look.smooth!.facets ? 'flat facets' : 'rough places'] : []), ...(todo.includes('colours') ? ['uneven colour lines'] : [])];
   if (!what.length) return null;
   return `This model has ${listed(what)}. ${look.sound ? 'It splits better when it is made ready first.' : 'It has to be made ready before it can be split.'}`;
 }
-const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
-export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage): string => (stage ? `Simplifying, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage]}…` : STAGES[job]);
+const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', through: 'Repairing where the surface goes through itself…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
+const THROUGH: Record<ThroughStage, string> = { looking: 'finding the places', cutting: 'cutting along the line', checking: 'checking the result' };
+export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage): string => (job === 'through' && stage ? `Repairing where the surface goes through itself: ${THROUGH[stage as ThroughStage]}…` : stage ? `Simplifying, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage as LightenStage]}…` : STAGES[job]);
 
 /** What each fault is, for someone who does not know the words, and whether the app gets past it. */
 export const FAULT_WORDS: Record<MeshIssueKind, { what: string; blocks: boolean }> = {

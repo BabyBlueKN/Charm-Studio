@@ -1,4 +1,5 @@
 /** The Print page for the model in the 3D Splitter. Saves with `saveSplit`, like "Colours and filaments" there. */
+import { HelpMark } from '../ui/HelpMark';
 import { useEffect, useMemo, useState } from 'react';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -124,7 +125,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       {problem && <div className="print-problems" data-testid="print-problems"><Problem severity="error" message={problem}>{plates.problem && several && order !== 'layers' && <button type="button" className="btn" data-testid="print-together" onClick={() => chooseOrder('layers')}>Print them all together</button>}{plates.problem && several && <button type="button" className="btn" data-testid="print-plain" onClick={() => setInks({ painted: false })}>One colour for each part</button>}</Problem></div>}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
       <Group title="How should it print?">
-        <p className="print-fact"><strong>Balanced</strong>, for a {splitterDefaults.project.nozzleMm} mm nozzle. Split models have only this one so far.</p>
+        <p className="print-fact"><strong>Balanced</strong>, for a {splitterDefaults.project.nozzleMm} mm nozzle <HelpMark name="Why only Balanced?">Split models have only this one so far.</HelpMark></p>
       </Group>
       {now.cuts.length > 0 && <PartWays disabled={off} />}
       <Group title="Colours" testId="print-colours">
@@ -148,8 +149,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {several ? (
           <>
             <Pick label="Print the parts" value={inTurn ? 'normal' : order as 'layers' | 'plates'} options={ORDERS} disabled={fixed} testId="print-order-choice" onChoose={chooseOrder} />
-            {inTurn && <Pick label="Purge piece" value={order} options={PIECES} disabled={fixed} testId="print-purge" onChoose={chooseOrder} />}
-            {inTurn && <p className="print-hint">{PURGE_WORDS}</p>}
+            {inTurn && <Pick label="Purge piece" help={PURGE_WORDS} value={order} options={PIECES} disabled={fixed} testId="print-purge" onChoose={chooseOrder} />}
           </>
         ) : many > 1 && <Fact label="Print the parts">By colour, no changes</Fact>}
         <Pick<Support> label="Support" value={support} options={[...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours where needed' }] : []), { id: 'studio', name: 'From Bambu Studio' }, { id: 'none', name: 'None' }]} disabled={off} testId="print-support" onChoose={setSupport} />

@@ -27,7 +27,9 @@ function useChatArea() {
       const box = target.getBoundingClientRect();
       const cube = target.querySelector('.view-cube-corner')?.getBoundingClientRect();
       let left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
-      if (target.matches('main.center')) right -= document.querySelector<HTMLElement>('.props-window')?.offsetWidth ?? 0;
+      const props = document.querySelector<HTMLElement>('.props-window')?.getBoundingClientRect();
+      // Only where it lies over the view.
+      if (target.matches('main.center') && props) right = Math.min(right, props.left);
       let top = box.top, bottom = Math.min(innerHeight, box.bottom);
       const bar = target.querySelector('.art-bar, .model-fit')?.getBoundingClientRect();
       if (bar?.height) top = Math.max(top, bar.bottom);

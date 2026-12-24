@@ -4,6 +4,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { PegShape } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
+import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ConnectorPictures, JoinSliders, SmallerNote } from './Connectors';
 import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
@@ -44,19 +45,19 @@ export function JointsSection() {
   const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0;
   const found = [count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`].filter(Boolean).join(' ');
   return (
-    <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs">
+    <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square, a round pin comes in twos where there is room, so that the parts cannot turn. A taper is the shape of the cut itself, a little smaller toward its end. None: two flat faces, held by glue alone.')}>
       <span className="field-label">For all joints</span>
       <ConnectorPictures value={kindOfAll(s, joints)} disabled={!!busy} label="Connector for all joints" testId="join-all" onChoose={setAllJoints} />
-      {!pegs.on ? <p className="hint">The parts have flat faces that are glued as they are. Choose a connector to line them up.</p> : (
+      {!pegs.on ? <p className="hint">Flat faces, glued as they are.</p> : (
         <>
           <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || 'No place has room for a connector.')}</p>
           <GluedNow mine={mine} />
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">
-            <summary data-testid="joins-more">More options</summary>
-            <NumberField label="Room around a peg or pin, each side" value={pegs.gapMm} min={D.gapRangeMm[0]} max={D.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
-            <p className="hint">This fit has not been print-tested yet. The test piece has six holes, from {L.len(D.testGapsMm[0], 2)} (one dot) to {L.len(D.testGapsMm.at(-1)!, 2)} (six dots). Type the one that fits best above.</p>
-            <button type="button" className="btn" disabled={!!busy} data-testid="pegs-test" onClick={() => void saveTestPiece()}><Download aria-hidden /> Save the test piece</button>
+            <summary data-testid="joins-more">Room, test piece and magnets</summary>
+            <NumberField label="Room around a peg" description="Around a peg or a pin, on each side." value={pegs.gapMm} min={D.gapRangeMm[0]} max={D.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
+            <p className="hint">This fit has not been print-tested yet.</p>
+            <div className="simple-line"><button type="button" className="btn" disabled={!!busy} data-testid="pegs-test" onClick={() => void saveTestPiece()}><Download aria-hidden /> Save the test piece</button><HelpMark what="the test piece">It has six holes, from {L.len(D.testGapsMm[0], 2)} (one dot) to {L.len(D.testGapsMm.at(-1)!, 2)} (six dots). Print it and type the one that fits best above.</HelpMark></div>
             <MagnetsForAll mine={mine} chosen={magnets.length > 0} />
           </details>
         </>
@@ -73,7 +74,6 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
   return (
     <div className="peg-joints">
       <span className="field-label">For one joint</span>
-      <p className="hint">Click a joint to change it.</p>
       <ul data-testid="peg-joints" aria-busy={!ready}>
         {[...joints, ...lost.map((m): Joint => ({ between: m.between, pegs: 0, why: 'no-room', at: m.at, loose: [] }))].map((j) => {
           const key = jointKey(...j.between), open = key === pegPick, hand = pegs.joints?.[key];
@@ -121,7 +121,6 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
       )}
       <details className="more-options">
         <summary data-testid="joint-more">More options</summary>
-
         {j.built && (
           <label className="field long-choice"><span>{{ peg: 'The peg is on', pin: 'The pins are on', taper: 'The taper is on' }[j.built.kind]}</span>
             <select value={j.built.on} disabled={blocked} data-testid="joint-on" onChange={(e) => setPegJoint(key, { mode: j.built!.kind === 'peg' ? 'on' : j.built!.kind, on: e.target.value })}>
@@ -129,7 +128,8 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
             </select>
           </label>
         )}
-        {fit && <button type="button" className="btn" disabled={blocked} title="Six holes with gaps around the one chosen here, and two loose pegs as thick as this one" data-testid="joint-test" onClick={() => void saveTestPiece(undefined, fit)}><Download aria-hidden /> Save a test piece of this fit</button>}
+        {fit && <button type="button" className="btn" disabled={blocked} data-testid="joint-test" onClick={() => void saveTestPiece(undefined, fit)}><Download aria-hidden /> Save a test piece</button>}
+        {fit && <HelpMark what="this test piece">Six holes with gaps around the one chosen here, and two loose pegs as thick as this one.</HelpMark>}
         {!isMagnet(chosen) && <button type="button" className="btn" disabled={blocked} data-testid="joint-magnet" onClick={() => chooseMagnet(key, size)}><MagnetIcon aria-hidden /> Use magnets here</button>}
         <button type="button" className="btn" disabled={blocked || !chosen} data-testid="peg-auto" onClick={() => setPegJoint(key, null)}><RotateCw aria-hidden /> Back to automatic</button>
       </details>

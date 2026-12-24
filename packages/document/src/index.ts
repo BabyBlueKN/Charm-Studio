@@ -17,5 +17,6 @@ export * from './features';
 export { defaultFeature } from './featureCommands';
 export type { PlacementUpdates } from './printingCommands';
 export * from './design';
+export { outlinesMark, rememberPiece, setTaken, takenApart, type CookieDrawing, type TakenApart } from './remembers';
 export * from './together';
 export * from './savedCookie';

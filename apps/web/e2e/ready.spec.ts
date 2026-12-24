@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import { sphere } from '../../../packages/mesh/test/shapes';
+import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -35,6 +37,7 @@ async function start(page: Page, theme: 'light' | 'dark'): Promise<void> {
 }
 async function open(page: Page, name: string, buffer: Buffer): Promise<void> {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
 }
@@ -53,14 +56,17 @@ for (const theme of ['light', 'dark'] as const) {
     const all = page.getByTestId('ready-all'), report = page.getByTestId('ready-report'), busy = page.getByTestId('model-busy');
     await expect(all).toBeEnabled({ timeout: 60_000 });
     await expect(page.getByTestId('model-faults')).toContainText('“Do it all for me” below repairs it');
+    await side(page, 'ready', 'model-ready');
     await expect(page.getByTestId('ready-smooth')).toContainText('1 hole');
     await expect(page.getByTestId('ready-loose')).toContainText('1 bit');
     await expect(page.getByTestId('ready-colours')).toContainText('1 uneven line');
     await expect(page.getByTestId('ready-simplify')).toContainText('triangles');
     // Split it for me says what comes first.
+    await side(page, 'cut', 'model-auto');
     await expect(page.getByTestId('ready-first')).toContainText('It has to be made ready before it can be split.');
     await expect(page.getByTestId('auto-plan')).toHaveCount(0);
     // Loose bits are shown before they go.
+    await side(page, 'ready', 'model-ready');
     await page.getByTestId('ready-loose-show').click();
     await expect(page.getByTestId('check-shown')).toContainText('1 place');
     await shot(page, `todo-${theme}`);
@@ -86,10 +92,12 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('ready-looking')).toHaveCount(0, { timeout: 60_000 });
     // Nothing is left to do, and it can be split.
     await expect(all).toHaveCount(0);
+    await side(page, 'cut', 'model-auto');
     await expect(page.getByTestId('auto-plan')).toBeEnabled();
     await expect(page.getByTestId('ready-first')).toHaveCount(0);
     // Before and after, on the model.
     const view = page.getByTestId('parts-view'), now = await view.screenshot();
+    await side(page, 'ready', 'model-ready');
     await page.getByTestId('ready-before').click();
     await expect(page.getByTestId('ready-before')).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(async () => (await view.screenshot()).equals(now)).toBe(false);
@@ -118,21 +126,63 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('a surface that goes through itself: found, repaired in one step, seen before and after, stopped, undone and kept', async ({ page }) => {
+  // A leg that bends over and goes through itself as a finger, in two colours.
+  const { positions: p, indices: x } = fingerThroughLeg(2, 96, 480), at = (v: number): number[] => [...p.subarray(3 * v, 3 * v + 3)];
+  const file = Buffer.from([...Array.from({ length: p.length / 3 }, (_, v) => { const q = at(v); return `v ${q[0]} ${q[2]} ${-q[1]!} ${q[0]! > 9 ? '0.1 0.2 0.8' : '0.9 0.45 0.1'}`; }), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${[...x.subarray(3 * t, 3 * t + 3)].map((v) => v + 1).join(' ')}`)].join('\n'));
+  await start(page, 'light');
+  await open(page, 'finger.obj', file);
+  const smooth = page.getByTestId('ready-smooth'), go = page.getByTestId('ready-smooth-go'), report = page.getByTestId('ready-report'), busy = page.getByTestId('model-busy'), undo = page.getByTestId('undo');
+  await expect(smooth).toContainText('Goes through itself in 1 place', { timeout: 60_000 });
+  expect(await cutOff(page)).toEqual([]);
+  await shot(page, 'through-todo');
+  await go.click();
+  await page.getByTestId('step-stop').click();
+  await expect(busy).toHaveCount(0, { timeout: 15_000 });
+  await expect(report).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await go.click();
+  await expect(report).toContainText('1 place where the surface went through itself: repaired', { timeout: 90_000 });
+  await expect(page.getByTestId('model-faults')).toHaveCount(0);
+  await expect(smooth).toContainText('Done', { timeout: 60_000 });
+  expect(await cutOff(page)).toEqual([]);
+  await shot(page, 'through-done');
+  await page.getByTestId('ready-before').click();
+  await expect(page.getByTestId('ready-before')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('ready-after').click();
+  await fits(page);
+  const said = (await report.textContent())!;
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(report).toHaveText(said, { timeout: 90_000 });
+  await expect(page.getByTestId('model-faults')).toHaveCount(0);
+  await undo.click();
+  await expect(report).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await expect(smooth).toContainText('Goes through itself in 1 place', { timeout: 60_000 });
+});
+
 test('each button does its own job, as one step', async ({ page }) => {
   await start(page, 'light');
   await open(page, 'bad ball.obj', badBall(72));
   const report = page.getByTestId('ready-report');
+  await side(page, 'ready', 'model-ready');
   await page.getByTestId('ready-smooth-go').click();
   await expect(report).toContainText('Filled 1 hole');
   await expect(report).not.toContainText('colour');
   // It can be split now, and one sentence says what would still help.
+  await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('ready-first')).toContainText('It splits better when it is made ready first.', { timeout: 30_000 });
   await expect(page.getByTestId('auto-plan')).toBeEnabled();
+  await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-smooth')).toContainText('Done');
   await page.getByTestId('ready-colours-go').click();
   await expect(report).toContainText('1 colour line made even');
   await page.getByTestId('ready-loose-go').click();
   await expect(report).toContainText('Removed 1 loose crumb');
+  await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('ready-first')).toHaveCount(0);
   for (const gone of ['loose crumb', 'colour line']) {
     await page.getByTestId('undo').click();
@@ -148,11 +198,13 @@ test('pressed as soon as the model is there, it does just what it does later', a
   for (const wait of [false, true]) {
     await page.getByTestId('model-input').setInputFiles({ name: 'bad ball.obj', mimeType: 'application/octet-stream', buffer: badBall(100) });
     if (wait) {
+      await side(page, 'ready', 'model-ready');
       await expect(page.getByTestId('ready-smooth')).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(3000);
       await page.getByTestId('ready-all').click();
     } else {
       // In the very moment it can be pressed, long before the look is done.
+      await side(page, 'ready', 'model-ready');
       await page.evaluate(() => new Promise<void>((go) => { const at = (): void => { const b = document.querySelector<HTMLButtonElement>('[data-testid="ready-all"]:not(:disabled)'); if (b) { b.click(); go(); } else requestAnimationFrame(at); }; at(); }));
       await expect(busy).toContainText('Looking at what this model needs');
     }
@@ -172,12 +224,15 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   const joint = () => page.evaluate(() => { const t = (window as unknown as { __charmStudio: { splitter: { joint(): { ask: { widthMm?: number } } | null; seeing(): { model: number; focus: { shapes: string[] } | null } } } }).__charmStudio.splitter, v = t.seeing(); return { width: t.joint()?.ask.widthMm, model: v.model, shapes: v.focus?.shapes.map((q) => q.split(' ')[0]).sort() }; });
   await start(page, 'light');
   await open(page, 'bad ball.obj', badBall(160));
+  await side(page, 'ready', 'model-ready');
   await page.getByTestId('ready-all').click({ timeout: 60_000 });
   await expect(report).toContainText('Filled 1 hole', { timeout: 90_000 });
   const said = (await report.textContent())!;
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 60_000 });
+  await side(page, 'join', 'model-pegs');
   await page.getByTestId('join-all-peg').click();
   await idle();
   await page.getByTestId('peg-joint').click();
@@ -211,6 +266,7 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 90_000 });
   await idle();
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await side(page, 'join', 'model-pegs');
   await page.getByTestId('peg-joint').click();
   await expect(width).toHaveValue(String(now));
   // Opened again, Undo goes by the steps of the model: the cut, then all of the step at once.

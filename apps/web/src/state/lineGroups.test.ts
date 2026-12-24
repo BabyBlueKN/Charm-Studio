@@ -1,9 +1,11 @@
 /** Ungroup and Group for the lines of a picture (W-68). */
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import { commands, createProject, designFromOutlines, DocumentStore, parseProject, serializeProject, type CookieDesign, type StampNode } from '@charm-studio/document';
-import { breakLines, designArtwork, difference, offset, strokePolylines, totalArea, union, type Region, type Vec2 } from '@charm-studio/contours';
+import { breakLines, defaultContourOptions, designArtwork, difference, offset, strokePolylines, totalArea, traceRaster, union, type Region, type Vec2 } from '@charm-studio/contours';
+import { decodePng } from '../../../../packages/contours/src/pngNode';
 import { arrangePieces, asRegions, changeLineWidth, combinePieces, deletePieces, groupChoices, placePieces, resizeDesign, setPieceHeight, thinPieceIds } from './designOps';
-import { linesMark, listRows, mayBreak, putTogether, takeApart, wasTaken } from './lineGroups';
+import { linesMark, listRows, mayBreak, onlyKeepsTogether, putTogether, takeApart, wasTaken } from './lineGroups';
 
 const circle = (x: number, y: number, r: number): Vec2[] => Array.from({ length: 96 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 48), y + r * Math.sin((i * Math.PI) / 48)]);
 /** A ring crossed by a line, with a leg under it; a dot by itself. */
@@ -143,7 +145,10 @@ describe('Ungroup and Group', () => {
     edit((d) => void arrangePieces(d, made.slice(0, 2), { kind: 'align', axis: 0, mode: 'center' }));
     expect(ids(now())).toEqual(made);
     const opened = parseProject(serializeProject(s.project)), node = (('project' in opened ? opened.project : opened) as typeof s.project).nodes[stampId] as StampNode;
-    expect(node.artwork.design).toEqual(now());
+    // All pieces have a new size: the first outline cannot come back, so the file leaves it out.
+    const { ungrouped: lost, ...rest } = now();
+    expect(lost).toHaveLength(2);
+    expect(node.artwork.design).toEqual(rest);
     expect(listRows(node.artwork.design!.entities)).toHaveLength(1);
     s.undo(); s.undo();
     expect(now()).toEqual(apartNow);
@@ -152,5 +157,68 @@ describe('Ungroup and Group', () => {
     s.redo();
     edit((d) => { putTogether(d, made); });
     expect(now().entities.map(({ groupId: _, ...e }) => e)).toEqual(first.entities);
+  });
+
+  // Saved, closed and opened: only the file is left. `fresh` is the app started again, which remembers nothing itself.
+  const fresh = async () => { vi.resetModules(); return import('./lineGroups'); };
+  const saved = (d: CookieDesign) => {
+    const s = new DocumentStore(createProject()), g = designArtwork(d);
+    const { stampId } = commands.addCookieSet(s, { name: 'Test', artwork: { detail: g.detail, silhouette: g.silhouette, source: null } });
+    expect(commands.setStampDesign(s, stampId, d, { generated: { detail: g.detail, silhouette: g.silhouette, detailHeights: g.detailHeights } })).toEqual([]);
+    const text = serializeProject(s.project);
+    return { text, d: structuredClone((parseProject(text).nodes[stampId] as StampNode).artwork.design!) };
+  };
+  const outlines = (d: CookieDesign) => d.entities.map((e) => { const { groupId: _, ...rest } = e; return { ...rest, outer: undefined, holes: undefined, path: undefined, points: asRegions(e) }; });
+
+  it('after saving, closing and opening, Group on all pieces gives the exact outlines back', async () => {
+    const { d, was } = ungrouped(), file = saved(d), app = await fresh();
+    expect(JSON.parse(file.text)).toMatchObject({ schemaVersion: 29, project: { schemaVersion: 29 } });
+    expect(app.wasTaken(was.entities[0]!.id)).toBe(false);
+    expect(app.onlyKeepsTogether(file.d, ids(file.d))).toBe(false);
+    app.putTogether(file.d, ids(file.d));
+    expect(outlines(file.d)).toEqual(outlines(was));
+    expect('ungrouped' in file.d).toBe(false);
+    // Nothing is left to remember, so the file is one that an older app can open.
+    expect(JSON.parse(saved(file.d).text)).toMatchObject({ schemaVersion: 28, project: { schemaVersion: 28 } });
+  });
+
+  it.each([
+    ['moved', (d: CookieDesign) => void placePieces(d, [d.entities[1]!.id], { cx: 20 })],
+    ['made higher', (d: CookieDesign) => setPieceHeight(d, [d.entities[1]!.id], 2)],
+    ['deleted', (d: CookieDesign) => void deletePieces(d, [d.entities[1]!.id])],
+  ])('a piece that was %s: a group, and it is said', async (_, change) => {
+    const { d } = ungrouped();
+    change(d);
+    for (const x of [structuredClone(d), saved(d).d]) {
+      const app = await fresh(), n = x.entities.length;
+      expect(app.onlyKeepsTogether(x, ids(x))).toBe(true);
+      expect(app.putTogether(x, ids(x))).toHaveLength(n);
+      expect(new Set(x.entities.map((e) => e.groupId)).size).toBe(1);
+    }
+    // A piece that is gone takes the memory of its outline with it; the dot by itself keeps its own.
+    expect(saved(d).d.ungrouped?.map((r) => r.pieces.length)).toEqual([1]);
+  });
+
+  it('only some of the pieces: a group, and it is said', () => {
+    const { d, made } = ungrouped();
+    expect(onlyKeepsTogether(d, made)).toBe(false);
+    expect(onlyKeepsTogether(d, made.slice(0, 2))).toBe(true);
+    expect(onlyKeepsTogether(d, [made[0]!])).toBe(false);
+  });
+
+  it('the goat: every point comes back, from a file hardly larger than without it', async () => {
+    const png = decodePng(readFileSync(new URL('../../../../fixtures/artwork/goat.png', import.meta.url)));
+    // On the grid, as every picture the app has gone over is, and with the bare numbers of a trace.
+    const bare = traceRaster(png, defaultContourOptions()), grid = { ...bare, detail: union(bare.detail, []) };
+    for (const [art, most] of [[grid, 1.03], [bare, 1.1]] as const) {
+      const was = designFromOutlines(art.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.4, origin: 'trace', silhouette: art.silhouette }), d = structuredClone(was);
+      takeApart(d, ids(d), lines(d, ids(d)));
+      expect(d.entities.length).toBeGreaterThan(40);
+      const file = saved(d), { ungrouped: _, ...without } = d;
+      expect(file.text.length / saved(without).text.length).toBeLessThan(most);
+      const app = await fresh();
+      app.putTogether(file.d, ids(file.d));
+      expect(outlines(file.d)).toEqual(outlines(was));
+    }
   });
 });

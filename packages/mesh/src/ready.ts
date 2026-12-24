@@ -12,17 +12,20 @@ import { enhance, facetDeg, type EnhanceSizes } from './enhance';
 import { isFatal, type Engine } from './engine';
 import { lighten, type LightenSizes, type LightenStage } from './lighten';
 import { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
-import { mend, type MendSizes } from './mend';
+import { mend, type Mended, type MendSizes } from './mend';
 import { smoothArea } from './repair';
 import { findRough } from './rough';
+import { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 import { TriTree } from './tree';
 import { likeOf, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
-/** In the order they are done. */
-export const READY_JOBS = ['repair', 'loose', 'smooth', 'colours', 'simplify'] as const;
+/** In the order they are done. A step with `through` (2026-12-23) is refused by a version from before, which would leave the surface as it is. */
+export const READY_JOBS = ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'] as const;
 export type ReadyJob = (typeof READY_JOBS)[number];
 export interface ReadySizes {
   mend: MendSizes;
+  /** Missing in a step from before there was any: bodies that share space are joined by `mend` then, and a surface that passes through itself stays. */
+  through?: ThroughSizes;
   loose: LooseSizes;
   /** Facets show when most edges turn by more than this, degrees, and there are so few triangles that they are large. */
   facets: { fromDeg: number; mostTriangles: number };
@@ -43,6 +46,10 @@ export interface ReadyLook {
   sound: boolean;
   mendable: boolean;
   repair?: { holes: number; doubled: number; turned: number; joined: number };
+  /** Where the surface passes through itself: places that can be repaired, bodies that become one, and places that stay. */
+  through?: { places: number; joined: number; left: number };
+  /** So many places where it passes through itself cannot be repaired without harm, when there is nothing else of that kind to do. */
+  stays?: number;
   loose?: { crumbs: number; hollows: number };
   smooth?: { places: number; facets: boolean };
   colours?: { lines: number; specks: number };
@@ -54,6 +61,7 @@ export interface ReadyLook {
 /** What each job did. One that was asked for and changed nothing is not here. */
 export interface ReadyDone {
   repair?: { holes: number; doubled: number; turned: number; joined: number };
+  through?: { places: number; joined: number; left: number };
   loose?: { crumbs: number; hollows: number };
   smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number };
   colours?: { lines: number; specks: number; mm2: number };
@@ -75,15 +83,13 @@ const counted = (bits: readonly LooseBit[]): { crumbs: number; hollows: number }
 /** Looks a model over without changing it. `health`: its check, when it was made already. */
 export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, sizes: ReadySizes, health: MeshHealth = checkMesh(engine, mesh)): ReadyLook {
   const out: ReadyLook = { sound: health.ready, mendable: true, places: {}, faces: [] };
-  let now = mesh;
-  if (!health.ready) {
-    // The rest is looked for on the model as the repair would leave it.
-    const m = mended(engine, mesh, sizes);
-    if (!m) return { ...out, mendable: false };
-    out.repair = { holes: m.holes, doubled: m.doubled, turned: m.turned, joined: m.joined };
-    out.places.repair = m.places;
-    now = m.mesh;
-  }
+  // The rest is looked for on the model as the repair would leave it.
+  const r = repaired(engine, mesh, sizes, health, true, true);
+  if (!r) return { ...out, mendable: false };
+  let now = r.mesh;
+  if (r.repair) { out.repair = countsOf(r.repair); out.places.repair = r.repair.places; }
+  if (r.through?.mesh) { out.through = throughOf(r.through); out.places.through = r.through.at; }
+  else if (r.through?.left) out.stays = r.through.left;
   const bits = looseBits(now, sizes.loose);
   if (bits.length) {
     out.loose = counted(bits);
@@ -146,9 +152,43 @@ export function liesOn({ positions: p, indices: x }: TriMesh, other: TriMesh, lo
   return Int32Array.from({ length: x.length / 3 }, (_, t) => (look(t) ? tree.nearestTriangle(at(t, 0), at(t, 1), at(t, 2)) : -1));
 }
 
-function mended(engine: Engine, mesh: Local, sizes: ReadySizes): ReturnType<typeof mend> {
+const countsOf = ({ holes, doubled, turned, joined }: Mended): NonNullable<ReadyDone['repair']> => ({ holes, doubled, turned, joined });
+const throughOf = ({ places, joined, left }: Through): NonNullable<ReadyDone['through']> => ({ places, joined, left });
+/**
+ * The two repairs, in their order: faults, then where the surface passes through itself. Bodies that share space are joined by the second;
+ * by the first only where the second is not asked for or cannot. Null when the model is still not sound.
+ */
+function repaired(engine: Engine, mesh: Local, sizes: ReadySizes, health: MeshHealth, faults: boolean, through: boolean, onStage?: ReadyHooks['onStage']): { mesh: Local; health: MeshHealth; repair?: Mended; through?: Through } | null {
+  let now = mesh, is = health, repair: Mended | undefined, went: Through | undefined;
+  const goes = through && !!sizes.through;
+  if (faults && !is.ready && !(goes && passesThrough(is))) {
+    onStage?.('repair');
+    const m = mended(engine, mesh, sizes, !goes);
+    if (m) { repair = m; now = m.mesh; is = m.health; }
+  }
+  if (goes && passesThrough(is)) {
+    onStage?.('through');
+    try {
+      went = mendThrough(engine, now, sizes.through!, is, (s) => onStage?.('through', undefined, s)) ?? undefined;
+    } catch (e) {
+      if (isFatal(e)) throw e;
+    }
+    if (went?.mesh) { now = went.mesh; is = went.health; }
+  }
+  if (faults && !is.ready) {
+    // From the start where the second did nothing, so that it comes out the same when it is not asked for.
+    onStage?.('repair');
+    const m = mended(engine, went?.mesh ? now : mesh, sizes, true);
+    if (!m) return null;
+    repair = m;
+    now = m.mesh;
+    is = m.health;
+  }
+  return is.ready ? { mesh: now, health: is, ...(repair && { repair }), ...(went && { through: went }) } : null;
+}
+function mended(engine: Engine, mesh: Local, sizes: ReadySizes, joins: boolean): Mended | null {
   try {
-    return mend(engine, mesh, sizes.mend);
+    return mend(engine, mesh, sizes.mend, joins);
   } catch (e) {
     // A shape the library refuses is one that cannot be mended; the library itself failing is not.
     if (isFatal(e)) throw e;
@@ -157,7 +197,7 @@ function mended(engine: Engine, mesh: Local, sizes: ReadySizes): ReturnType<type
 }
 
 export interface ReadyHooks {
-  onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage) => void;
+  onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage) => void;
   /** Of a step that was kept: made again exactly as it was then, or not at all. */
   again?: ReadyDone;
   /** What `checkMesh` said of the model that comes in, when it is known. */
@@ -183,14 +223,16 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
   };
   const tried = <T>(work: () => T): T | null => { try { return work(); } catch (e) { if (isFatal(e)) throw e; return null; } };
 
-  if (wants('repair') && !health.ready) {
-    onStage?.('repair');
-    const m = mended(engine, now, sizes);
-    if (m) {
-      now = m.mesh;
-      health = m.health;
-      done.repair = { holes: m.holes, doubled: m.doubled, turned: m.turned, joined: m.joined };
-    } else left.push('repair');
+  const broken = !health.ready, crosses = !!sizes.through && wants('through') && health.issues.some((i) => i.kind === 'self-intersecting' || i.kind === 'overlapping-shells');
+  if ((wants('repair') && broken) || crosses) {
+    const r = repaired(engine, now, sizes, health, wants('repair'), wants('through'), onStage);
+    if (r) {
+      now = r.mesh;
+      health = r.health;
+      if (r.repair) done.repair = countsOf(r.repair);
+      if (r.through?.mesh) done.through = throughOf(r.through);
+      else if (r.through?.left) left.push('through');
+    } else left.push(...(['repair', 'through'] as const).filter((j) => jobs.includes(j) && (j === 'repair' || crosses)));
   }
   // Nothing else can be done to a model that is not closed.
   let before = now;

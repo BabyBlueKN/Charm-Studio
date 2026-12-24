@@ -25,6 +25,8 @@ const STEP = 0.06, CUT = 0.0015, GLUE = 0.004;
 const SNAP = 0.0045;
 /** This near an edge of the outline is on it; the side of the squares the edges are looked up in (mm). */
 const ON_EDGE = 6e-4, EDGE_CELL = 0.5;
+/** How full the round of an end is tried: full first, flatter where there is no room. */
+const ROOMS = [1, 0.9, 0.8, 0.65, 0.5];
 /** A line runs on through a meeting place when it bends less than this there (degrees, with the marks for a kink and for another thickness). */
 const RUNS_ON = 48;
 /** The same for lines that close to a ring. */
@@ -430,21 +432,239 @@ function settled(pieces: Region[][], shape: Region, usual: number): Region[] {
     kept.splice(i, 1);
   }
   if (kept.length < 2) return body;
+  handOver(kept, usual);
+  evenEdges(kept, shape, usual);
   // What none of them covers is put back: next to nothing, but a nick in the edge
   // makes the walls of a stamp steeper all round (draft.ts), so together they are the shape to the point.
-  const own = kept.map((g) => [g]), boxes = kept.map((g) => bounds([g])!);
+  const own = kept.map((g) => [g]), wide: Region[][] = [], boxes = kept.map((g) => bounds([g])!);
   // A corner of the outline right at a cut can be lost to rounding with nothing to see: it is put back as well.
   const name = (p: Vec2) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`, points = [shape.outer, ...shape.holes].flat();
   const there = new Set(kept.flatMap((g) => [g.outer, ...g.holes]).flat().map(name));
   const lost = points.filter((p) => !there.has(name(p))).map((p) => rect(p[0] - GLUE, p[1] - GLUE, p[0] + GLUE, p[1] + GLUE));
   for (const x of intersection([...offset(difference(body, kept), GLUE, 0.002), ...lost], body)) {
     const q = bounds([x])!;
-    let best = -1, most = -1;
-    kept.forEach((g, k) => { const o = boxes[k]!; if (o.min[0] > q.max[0] || o.max[0] < q.min[0] || o.min[1] > q.max[1] || o.max[1] < q.min[1]) return; const n = x.outer.filter((p) => inside(p, g)).length; if (n > most) { most = n; best = k; } });
-    if (best >= 0) own[best]!.push(x);
+    // Every piece takes what runs along itself: more would stand out as a hair when the others are moved away.
+    let left: Region[] = [x];
+    kept.forEach((g, k) => {
+      const o = boxes[k]!;
+      if (!left.length || o.min[0] - GLUE > q.max[0] || o.max[0] + GLUE < q.min[0] || o.min[1] - GLUE > q.max[1] || o.max[1] + GLUE < q.min[1]) return;
+      const by = (wide[k] ??= offset([g], GLUE, 0.002)), part = intersection([x], by);
+      if (!part.length) return;
+      own[k]!.push(...part);
+      left = difference(left, by);
+    });
+    for (const y of left) {
+      if (regionArea(y) < 1e-8) continue;
+      const near = offset([y], 2 * GLUE, 0.002), on = kept.map((g, k) => { const o = boxes[k]!; return o.min[0] > q.max[0] || o.max[0] < q.min[0] || o.min[1] > q.max[1] || o.max[1] < q.min[1] ? 0 : totalArea(intersection(near, [g])); }), most = Math.max(...on);
+      if (most > 0) own[on.indexOf(most)]!.push(...intersection(near, body));
+    }
   }
   const plain = onOutline(shape);
   return own.map((rs) => { const g = (rs.length > 1 ? union(rs, []) : rs).sort((p, q) => regionArea(q) - regionArea(p))[0]!; return { outer: plain(g.outer), holes: g.holes.map(plain) }; });
+}
+
+/** A long thin strip along the wall of a neighbour belongs to that wall: moved away with this piece it would leave a dent there and a hair here. */
+function handOver(kept: Region[], usual: number): void {
+  const w = 0.05 * usual;
+  kept.forEach((g, i) => {
+    const thick = offset(offset([g], -w, 0.01), w + 0.01, 0.01);
+    for (const strip of difference([g], thick)) {
+      const b = bounds([strip])!;
+      if (Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]) < 0.4 * usual) continue;
+      const wide = offset([strip], 0.004, 0.002);
+      let to = -1, most = 0;
+      kept.forEach((x, k) => {
+        const o = bounds([x])!;
+        if (k === i || o.min[0] > b.max[0] || o.max[0] < b.min[0] || o.min[1] > b.max[1] || o.max[1] < b.min[1]) return;
+        const by = totalArea(intersection(wide, [x]));
+        if (by > most) { most = by; to = k; }
+      });
+      if (to < 0) continue;
+      const more = union([kept[to]!], intersection(wide, [g])), less = difference([kept[i]!], wide);
+      if (more.length !== 1 || !less.length) continue;
+      kept[to] = more[0]!;
+      kept[i] = less.reduce((a, c) => (regionArea(c) > regionArea(a) ? c : a));
+    }
+  });
+}
+
+/**
+ * Where a piece lies in another one its edge is one even curve, from the corner of the drawing where
+ * the two meet to the next: straight on where a line passes, round where one ends. That edge shows only
+ * when the other piece is moved away, and then nothing may tell that they were together.
+ */
+function evenEdges(kept: Region[], shape: Region, usual: number): void {
+  const outline = edgesOf(shape), boxes = kept.map((g) => bounds([g])!);
+  kept.forEach((g, i) => {
+    const o = boxes[i]!, near = kept.map((x, k) => [x, boxes[k]!] as const).filter(([, b], k) => k !== i && b.min[0] <= o.max[0] && b.max[0] >= o.min[0] && b.min[1] <= o.max[1] && b.max[1] >= o.min[1]);
+    if (!near.length) return;
+    const even = (r: Ring) => evenRing(r, outline, usual, (p) => inside(p, shape), (p) => near.some(([x, b]) => p[0] >= b.min[0] && p[0] <= b.max[0] && p[1] >= b.min[1] && p[1] <= b.max[1] && inside(p, x)));
+    kept[i] = { outer: even(g.outer), holes: g.holes.map(even) };
+  });
+}
+
+function evenRing(given: Ring, outline: Outline, usual: number, within: (p: Vec2) => boolean, covered: (p: Vec2) => boolean): Ring {
+  const ring = toCorners(given, outline, 0.6 * usual), n = ring.length, on = ring.map((p) => outline.under(p, ON_EDGE));
+  const step = (k: number) => dist(ring[k % n]!, ring[(k + 1) % n]!);
+  // Whether the edge from this point to the next is one of the drawing.
+  const own = ring.map((p, k) => { const q = ring[(k + 1) % n]!, m = between(p, q, 0.5); return on[k]!.length > 0 && on[(k + 1) % n]!.length > 0 && outline.under(m, ON_EDGE).length > 0; });
+  if (own.every((x) => x) || !own.some((x) => x)) return ring;
+  // A crumb of the drawing's edge between two cuts is part of the cut.
+  const first = own.findIndex((x, k) => x && !own[(k + n - 1) % n]);
+  for (let k = 0; k < n; ) {
+    if (!own[(first + k) % n]) { k++; continue; }
+    let m = k, l = 0;
+    while (m < n && own[(first + m) % n]) l += step(first + m++);
+    if (l < 0.15 * usual) for (let q = k; q < m; q++) own[(first + q) % n] = false;
+    k = m;
+  }
+  const start = own.findIndex((x, k) => x && !own[(k + n - 1) % n]);
+  if (start < 0) return ring;
+  const at = (k: number) => ring[(((start + k) % n) + n) % n]!, mine = (k: number) => own[(((start + k) % n) + n) % n]!;
+  const cuts: { from: number; to: number; curve: Vec2[] }[] = [];
+  for (let k = 0; k < n; k++) {
+    if (mine(k)) continue;
+    let to = k + 1;
+    const from = k, split = (j: number) => (outline.inward.get(outline.name(at(j))) ?? 0) < -20;
+    while (to < n && !mine(to) && !split(to)) to++;
+    k = to - 1;
+    const back = corner(at, mine, outline, from, -1, usual), on = corner(at, mine, outline, to, 1, usual);
+    for (const [a, b, room] of [[back, on], [back, to], [from, on], [from, to]].filter(([a, b], i, all) => all.findIndex((x) => x[0] === a && x[1] === b) === i).flatMap(([a, b]) => ROOMS.map((room) => [a!, b!, room] as const))) {
+      const curve = evenCurve(at, mine, outline, a, b, usual, room, within);
+      if (!curve) continue;
+      // What the piece gives up has to be in another one.
+      const old = resampled(Array.from({ length: b - a + 1 }, (_, q) => at(a + q)), false), made = [at(a), ...curve, at(b)], next = [...made, ...Array.from({ length: n - (b - a) - 1 }, (_, q) => at(b + 1 + q))];
+      const gone = old.slice(1, -1).flatMap((p, q) => { const c = made[Math.round(((q + 1) / (old.length - 1)) * (made.length - 1))]!; return [0, 0.5].map((t) => between(p, c, t)); });
+      if (gone.every((x) => covered(x) || outline.under(x, 0.004).length > 0 || pointInRing(x, next))) { cuts.push({ from: a, to: b, curve }); break; }
+    }
+  }
+  if (!cuts.length || cuts.some((c, k) => k > 0 && c.from < cuts[k - 1]!.to)) return ring;
+  const out: Vec2[] = [], low = cuts[0]!.from;
+  for (let k = low, c = 0; k < low + n; ) {
+    if (c < cuts.length && k === cuts[c]!.from) { out.push(at(k), ...cuts[c]!.curve); k = cuts[c++]!.to; } else out.push(at(k++));
+  }
+  return out;
+}
+/** The edges of a shape, to look up by place. */
+type Outline = ReturnType<typeof edgesOf>;
+function edgesOf(shape: Region) {
+  const name = (p: Vec2) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`, edges: [Vec2, Vec2][] = [], ends: [number, number][] = [], grid = new Map<string, number[]>(), corner = new Set<string>(), inward = new Map<string, number>(), at = new Map<string, number>();
+  const cell = (v: number) => Math.floor(v / EDGE_CELL), each = (a: Vec2, b: Vec2, by: number, f: (k: string) => void) => {
+    for (let x = cell(Math.min(a[0], b[0]) - by); x <= cell(Math.max(a[0], b[0]) + by); x++) for (let y = cell(Math.min(a[1], b[1]) - by); y <= cell(Math.max(a[1], b[1]) + by); y++) f(`${x},${y}`);
+  };
+  for (const ring of [shape.outer, ...shape.holes]) ring.forEach((a, i) => {
+    ends.push([edges.length - i, ring.length]);
+    const b = ring[(i + 1) % ring.length]!, n = edges.push([a, b]) - 1;
+    corner.add(name(a));
+    at.set(name(a), n);
+    inward.set(name(a), turn(unit(ring[(i + ring.length - 1) % ring.length]!, a), unit(a, b)));
+    each(a, b, SNAP, (k) => { const list = grid.get(k); if (list) list.push(n); else grid.set(k, [n]); });
+  });
+  const near = (p: Vec2) => grid.get(`${cell(p[0])},${cell(p[1])}`) ?? [];
+  const foot = (p: Vec2, k: number) => { const [a, b] = edges[k]!; return between(a, b, Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1)))); };
+  /** The edges this point lies on, to within `by`. */
+  const under = (p: Vec2, by: number) => near(p).filter((k) => {
+    const [a, b] = edges[k]!;
+    return Math.min(a[0], b[0]) - by <= p[0] && Math.max(a[0], b[0]) + by >= p[0] && Math.min(a[1], b[1]) - by <= p[1] && Math.max(a[1], b[1]) + by >= p[1] && dist(foot(p, k), p) < by;
+  });
+  const beside = (e: number, way: 1 | -1) => { const [first, n] = ends[e]!; return first + ((e - first + way + n) % n); };
+  return { name, edges, corner, inward, at, near, foot, under, beside };
+}
+
+/** The ring, with every cut that begins or ends just short of a corner of the drawing taken on to it: the piece beside it begins there as well. */
+function toCorners(ring: Ring, outline: Outline, most: number): Ring {
+  const n = ring.length, edge = (a: Vec2, b: Vec2) => { const m = between(a, b); return outline.under(m, ON_EDGE).find((e) => dist(outline.foot(a, e), a) < ON_EDGE && dist(outline.foot(b, e), b) < ON_EDGE); };
+  const on = ring.map((p, i) => edge(p, ring[(i + 1) % n]!)), out: Vec2[] = [];
+  const walk = (p: Vec2, e: number, way: 1 | -1): Vec2[] => {
+    const seen: Vec2[] = [];
+    for (let l = 0, now = p; ; ) {
+      const next = outline.beside(e, way), v = outline.edges[way > 0 ? next : e]![0], a = outline.edges[way > 0 ? e : next]!, b = outline.edges[way > 0 ? next : e]!;
+      if ((l += dist(now, v)) > most) return [];
+      if (dist(p, v) > 1e-3) seen.push(v);
+      if (turn(unit(a[0], a[1]), unit(b[0], b[1])) < -20) return seen;
+      now = v;
+      e = next;
+    }
+  };
+  ring.forEach((p, i) => {
+    const before = on[(i + n - 1) % n], after = on[i];
+    if (before === undefined && after !== undefined) out.push(...walk(p, after, -1).reverse());
+    out.push(p);
+    if (before !== undefined && after === undefined) out.push(...walk(p, before, 1));
+    // A cut that runs past a corner between two other lines goes through it.
+    if (after === undefined) {
+      const q = ring[(i + 1) % n]!, l = dist(p, q) || 1, u = unit(p, q);
+      const by = outline.near(between(p, q)).map((e) => outline.edges[e]![0]).filter((v) => {
+        const t = (v[0] - p[0]) * u[0] + (v[1] - p[1]) * u[1], off = Math.abs((v[0] - p[0]) * u[1] - (v[1] - p[1]) * u[0]);
+        return t > 0.01 && t < l - 0.01 && off < 0.15 * most && outline.inward.get(outline.name(v))! < -20;
+      });
+      if (by.length === 1) out.push(by[0]!);
+    }
+  });
+  return out;
+}
+
+/** The corner of the drawing just before (or after) a cut, where the other piece begins; the end of the cut when there is none. */
+function corner(at: (k: number) => Vec2, own: (k: number) => boolean, outline: Outline, k: number, way: 1 | -1, usual: number): number {
+  let best = k, most = -20, l = 0;
+  for (let j = k; l < 0.6 * usual && own(way < 0 ? j - 1 : j); ) {
+    l += dist(at(j), at(j + way));
+    j += way;
+    if (!own(way < 0 ? j - 1 : j)) break;
+    const by = outline.inward.get(outline.name(at(j))) ?? 0;
+    if (by < most) { most = by; best = j; }
+  }
+  return best;
+}
+
+/** From one point of the edge to another, leaving and arriving the way the edge runs there. Null when there is no room for it in the drawing. */
+function evenCurve(at: (k: number) => Vec2, own: (k: number) => boolean, outline: Outline, a: number, b: number, usual: number, room: number, within: (p: Vec2) => boolean): Vec2[] | null {
+  const p = at(a), q = at(b), chord = dist(p, q);
+  if (chord < 0.1 * usual) return [];
+  const from = (k: number, way: 1 | -1) => { let j = k; while (dist(at(j), at(k)) < 0.3 * usual && own(way < 0 ? j - 1 : j) && Math.abs(j - k) < 200) j += way; return at(j); };
+  // At a corner between two other lines: the way the edge of the drawing runs there.
+  const there = (k: number, way: 1 | -1): Vec2 => {
+    const j = from(k, way), e = outline.at.get(outline.name(at(k)));
+    if (j !== at(k)) return j;
+    if (e === undefined) return at(k + way);
+    return way < 0 ? outline.edges[outline.beside(e, -1)]![0] : outline.edges[e]![1];
+  };
+  const before = there(a, -1), after = there(b, 1), u = unit(before, p), v = unit(q, after), t = turn(u, v);
+  // Round the end or straight on: whichever way the cut went.
+  const path = resampled([before, ...Array.from({ length: b - a + 1 }, (_, i) => at(a + i)), after], false);
+  let went = 0;
+  for (let i = 2; i < path.length; i++) went += turn(unit(path[i - 2]!, path[i - 1]!), unit(path[i - 1]!, path[i]!));
+  const by = t + 360 * Math.round((went - t) / 360);
+  const bend = Math.max(1, Math.min(200, Math.abs(by))) / DEG, k = ((2 / 3) * Math.tan(bend / 4)) / Math.sin(bend / 2), n = Math.max(4, Math.ceil(Math.abs(by) / 10), Math.ceil(chord / 0.15));
+  const h = k * chord * room, c: Vec2 = [p[0] + u[0] * h, p[1] + u[1] * h], d: Vec2 = [q[0] - v[0] * h, q[1] - v[1] * h];
+  const curve = Array.from({ length: n - 1 }, (_, i): Vec2 => {
+    const x = (i + 1) / n, y = 1 - x, w = [y * y * y, 3 * y * y * x, 3 * y * x * x, x * x * x] as const;
+    return [w[0] * p[0] + w[1] * c[0] + w[2] * d[0] + w[3] * q[0], w[0] * p[1] + w[1] * c[1] + w[2] * d[1] + w[3] * q[1]];
+  });
+  const fits = (l: Vec2[]) => within(l[l.length >> 1]!) && ![p, ...l].some((x, i) => crosses(outline, x, l[i] ?? q, p, q));
+  if (fits(curve)) return curve;
+  // Only just over a corner of the drawing: the whole curve bends a little to pass beside it.
+  let over: { v: Vec2; i: number; d: number } | null = null;
+  curve.forEach((x, i) => { for (const e of outline.near(x)) { const v = outline.edges[e]![0], d = dist(v, x); if (outline.inward.get(outline.name(v))! < -20 && dist(v, p) > 0.1 * usual && dist(v, q) > 0.1 * usual && d < 0.25 * usual && d < (over?.d ?? Infinity)) over = { v, i, d }; } });
+  if (!over) return null;
+  const { v: corner, i: top } = over as { v: Vec2; i: number; d: number };
+  // Straight away from the open side of the corner.
+  const e = outline.at.get(outline.name(corner))!, i0 = unit(outline.edges[outline.beside(e, -1)]![0], corner), o0 = unit(outline.edges[e]![1], corner), l = Math.hypot(i0[0] + o0[0], i0[1] + o0[1]) || 1, way: Vec2 = [(i0[0] + o0[0]) / l, (i0[1] + o0[1]) / l];
+  const depth = (corner[0] - curve[top]![0]) * way[0] + (corner[1] - curve[top]![1]) * way[1] + 0.03 * usual, ease = (x: number) => x * x * (3 - 2 * x);
+  if (depth <= 0 || depth > 0.3 * usual) return null;
+  const bent = curve.map((x, i): Vec2 => { const w = depth * ease(i <= top ? (i + 1) / (top + 1) : (n - 1 - i) / (n - 1 - top)); return [x[0] + way[0] * w, x[1] + way[1] * w]; });
+  return fits(bent) ? bent : null;
+}
+
+/** Whether a step goes over an edge of the drawing, other than where the curve begins and ends on it. */
+function crosses(outline: Outline, a: Vec2, b: Vec2, p: Vec2, q: Vec2): boolean {
+  const side = (o: Vec2, d: Vec2, x: Vec2) => (d[0] - o[0]) * (x[1] - o[1]) - (d[1] - o[1]) * (x[0] - o[0]);
+  return [a, between(a, b), b].some((m) => outline.near(m).some((e) => {
+    const [c, d] = outline.edges[e]!, s = side(c, d, a), t = side(c, d, b);
+    if (s * t >= 0 || side(a, b, c) * side(a, b, d) >= 0) return false;
+    const x = between(a, b, s / (s - t));
+    return dist(x, p) > 1e-3 && dist(x, q) > 1e-3;
+  }));
 }
 
 /**
@@ -453,31 +673,26 @@ function settled(pieces: Region[][], shape: Region, usual: number): Region[] {
  * the edges, rounded to 1e-4 mm, and joined again those would be tiny steps in the wall of a stamp.
  */
 function onOutline(shape: Region): (r: Ring) => Ring {
-  const name = (p: Vec2) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`, edges: [Vec2, Vec2][] = [], grid = new Map<string, number[]>(), corner = new Set<string>();
-  const cell = (v: number) => Math.floor(v / EDGE_CELL), each = (a: Vec2, b: Vec2, by: number, f: (k: string) => void) => {
-    for (let x = cell(Math.min(a[0], b[0]) - by); x <= cell(Math.max(a[0], b[0]) + by); x++) for (let y = cell(Math.min(a[1], b[1]) - by); y <= cell(Math.max(a[1], b[1]) + by); y++) f(`${x},${y}`);
-  };
-  for (const ring of [shape.outer, ...shape.holes]) ring.forEach((a, i) => {
-    const b = ring[(i + 1) % ring.length]!, n = edges.push([a, b]) - 1;
-    corner.add(name(a));
-    each(a, b, SNAP, (k) => { const list = grid.get(k); if (list) list.push(n); else grid.set(k, [n]); });
-  });
-  const near = (p: Vec2) => grid.get(`${cell(p[0])},${cell(p[1])}`) ?? [];
-  const foot = (p: Vec2, [a, b]: [Vec2, Vec2]) => between(a, b, Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1))));
+  const { name, edges, corner, near, foot, under } = edgesOf(shape);
   const round = (p: Vec2): Vec2 => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4];
   return (r) => {
     // Right beside a corner of the outline is that corner.
     const pts = r.map((p) => { if (corner.has(name(p))) return p; const e = near(p).find((k) => dist(edges[k]![0], p) < SNAP); return e === undefined ? p : edges[e]![0]; }).filter((p, i, all) => name(p) !== name(all[(i + 1) % all.length]!));
-    const on = pts.map((p) => near(p).filter((k) => dist(foot(p, edges[k]!), p) < ON_EDGE)), n = pts.length;
+    const on = pts.map((p) => under(p, ON_EDGE)), n = pts.length;
     const out: Vec2[] = [], held: boolean[] = [];
     pts.forEach((p, i) => {
       const before = on[(i + n - 1) % n]!, after = on[(i + 1) % n]!;
       if (corner.has(name(p))) return void (out.push(p), held.push(true));
       if (on[i]!.some((k) => before.includes(k) && after.includes(k))) return;
       const along = on[i]!.find((k) => before.includes(k) || after.includes(k));
-      out.push(along === undefined ? p : round(foot(p, edges[along]!)));
+      out.push(along === undefined ? p : round(foot(p, along)));
       held.push(along !== undefined);
     });
+    // Crumbs right beside a corner of the outline that the ring goes through.
+    for (let i = 0; i < out.length && out.length > 3; ) {
+      const m = out.length, p = out[i]!;
+      if (!held[i] && [-3, -2, -1, 1, 2, 3].some((d) => { const c = out[(i + d + m) % m]!; return dist(c, p) < 2 * GLUE && corner.has(name(c)); })) { out.splice(i, 1); held.splice(i, 1); } else i++;
+    }
     // Inside the shape only straight steps go.
     for (let i = 0; i < out.length && out.length > 3; ) {
       const a = out[(i + out.length - 1) % out.length]!, b = out[(i + 1) % out.length]!, p = out[i]!, u = unit(a, b);

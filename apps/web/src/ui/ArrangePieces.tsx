@@ -1,8 +1,9 @@
 /**
- * Line up and space the chosen artwork pieces (W-10), at the foot of the parts list: below the
- * rows, so choosing one more piece never moves the row under the pointer.
+ * Line up and space the chosen artwork pieces (W-10), under the settings of the pieces in the Cookie
+ * Cutter and at the foot of the object list in the 3D Editor: choosing one more never moves the row under the pointer.
  */
 import type { AlignMode } from '@charm-studio/document';
+import { HelpMark } from './HelpMark';
 import { useApp } from '../state/app';
 import { arrangeArtwork } from '../state/artwork';
 import { pieceUnits, type Arrangement } from '../state/designOps';
@@ -29,7 +30,7 @@ export function ArrangePieces() {
   if (!ids.length) return null;
   const units = pieceUnits(n.artwork.design, ids);
   // Letters of one word count as one piece here; there is something to line up from the second on.
-  if (units.length < 2) return n.artwork.design.entities.length > ids.length ? <p className="arrange-pieces hint" data-testid="arrange-hint">To line pieces up, hold Shift and click another one.</p> : null;
+  if (units.length < 2) return n.artwork.design.entities.length > ids.length ? <p className="arrange-pieces hint" data-testid="arrange-hint">Line pieces up <HelpMark name="How can pieces be lined up?">Hold Shift and click another piece. Buttons to line them up come here.</HelpMark></p> : null;
   const go = (a: Arrangement) => () => void arrangeArtwork(n.id, ids, a);
   const few = units.length < 3;
   const held = units.some((u) => u.locked);

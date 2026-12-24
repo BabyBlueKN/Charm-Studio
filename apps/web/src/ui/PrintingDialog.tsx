@@ -35,6 +35,7 @@ import {
   showPlate,
   usePrinting,
 } from '../printing/printing';
+import { HelpMark } from './HelpMark';
 import { FilamentPicker } from './FilamentPicker';
 import { NumberField } from './NumberField';
 import { PrintOrder } from './PrintOrder';
@@ -292,8 +293,8 @@ function FilamentsTab({ cat }: { cat: BambuCatalog }) {
     <div className="printing-grid">
       <div>
         <fieldset className="section">
-          <legend>Filaments in this project</legend>
-          {project.printing.filaments.length === 0 && <p className="hint">No filaments yet. Parts keep their own display colours until you add one; the first filament is used for every part you do not assign.</p>}
+          <legend>Filaments in this project <HelpMark name="What are the filaments in this project?">Parts keep their own display colours until you add a filament. The first one is used for every part you do not assign.</HelpMark></legend>
+          {project.printing.filaments.length === 0 && <p className="hint">No filaments yet.</p>}
           {project.printing.filaments.map((f, i) => (
             <div key={f.id} className="filament-slot" data-testid="filament-slot">
               <div className="list-row">

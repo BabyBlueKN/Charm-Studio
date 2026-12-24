@@ -307,7 +307,7 @@ test('set switches on an existing set: the hole, the handle, the twist lock and 
   await page.getByTestId('tree-goat stamp').click();
   await expect(page.getByTestId('set-with-cutter')).toBeChecked();
   await expect(page.getByTestId('set-with-hole')).toBeChecked();
-  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in handle');
+  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in');
   await expect(page.getByTestId('set-with-handle')).not.toBeChecked();
 
   // A handle of its own leaves the stamp as it is.

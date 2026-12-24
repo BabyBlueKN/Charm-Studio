@@ -1,12 +1,12 @@
 import { FloatingChat } from './ai/FloatingChat';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { commands, hasFitRings } from '@charm-studio/document';
+import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
 import { leaveTabs, restoreTabs, rowWithDrawing, savedTabs } from './state/tabs';
 import { startSharing } from './state/sharedDesigns';
-import { useAppTab } from './state/uiMode';
+import { useAppTab, useSimple } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { backToList } from './ui/openPanel';
@@ -18,6 +18,7 @@ import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
+import { CookiePanel } from './ui/CookiePanel';
 import { PartsWindow } from './ui/PartsWindow';
 import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
@@ -78,8 +79,7 @@ export function App() {
   const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print';
   // Properties slide out beside the parts list when something is chosen. Only the 3D Editor can keep them closed.
   const propsPref = useWorkspace((s) => s.rightOpen), chosen = useApp((s) => s.selection.some((id) => s.project.nodes[id]));
-  const testingFit = useApp(s => cookie && hasFitRings(s.project));
-  const propsOpen = testingFit || (chosen && (propsPref || !editor));
+  const simple = useSimple(), propsOpen = chosen && (propsPref || !editor);
   const flowPref = useWorkspace((s) => s.flowOpen);
   const flowOpen = opened !== 'draw' && (cookie || (flowPref && editor));
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
@@ -177,7 +177,7 @@ export function App() {
           startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
         }
       }}
-      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen && !simple ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `max(${railWidth}px, var(--fs-xs) * ${editor || sketch ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
@@ -194,13 +194,13 @@ export function App() {
       <main className="center">
         <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
-      {propsOpen && !model && !print && (
+      {!simple && propsOpen && !model && !print && (
         <aside className="sidebar props-window" aria-label="Properties" onKeyDown={backToList}>
           <Divider pref="rightWidth" className="edge-left" label="Resize the properties" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: document.querySelector('.props-window')!.getBoundingClientRect().right - x })} />
           <div className="props"><Inspector /></div>
         </aside>
       )}
-      <PartsWindow />
+      {simple ? !model && !print && <CookiePanel /> : <PartsWindow />}
       </div>
       {welcome && cookie && <Welcome />}
       {splitStart && <SplitStart />}

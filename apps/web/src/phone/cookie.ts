@@ -235,17 +235,15 @@ export function makeCookie(name: string, { artwork, settings }: Draft): string {
   return stampId;
 }
 
-let changes = 0;
-/** The cookie of the open design gets another drawing. Its cutter follows, and its parts keep their colours. */
-export function changeCookie(id: string, { artwork: a, changed = {}, textNotes = [] }: Draft): void {
-  const coalesceKey = `phone-size-${++changes}`;
+/** The cookie of the open design gets another drawing, as one step to undo. Its cutter follows, and its parts keep their colours. */
+export const changeCookie = (id: string, { artwork: a, changed = {}, textNotes = [] }: Draft): void => docStore.oneStep(() => {
   if (a.design) {
-    const [issue] = commands.setStampDesign(docStore, id, a.design, { coalesceKey, generated: { detail: a.detail, silhouette: a.silhouette, detailHeights: a.detailHeights ?? [] } });
+    const [issue] = commands.setStampDesign(docStore, id, a.design, { generated: { detail: a.detail, silhouette: a.silhouette, detailHeights: a.detailHeights ?? [] } });
     if (issue) throw new Error(issue.message);
-  } else if (a.text) commands.setText(docStore, id, { text: a.text, regions: a.detail, notes: textNotes }, coalesceKey);
+  } else if (a.text) commands.setText(docStore, id, { text: a.text, regions: a.detail, notes: textNotes });
   else commands.replaceStampArtwork(docStore, id, { detail: a.detail, silhouette: a.silhouette, source: a.source });
-  if (Object.keys(changed).length) commands.setStampSettings(docStore, id, changed, coalesceKey);
-}
+  if (Object.keys(changed).length) commands.setStampSettings(docStore, id, changed);
+});
 
 /** Put a drawing in the design and keep in mind what it was made from. */
 export function commit(want: Want, draft: Draft, n: StampNode | null): void {
