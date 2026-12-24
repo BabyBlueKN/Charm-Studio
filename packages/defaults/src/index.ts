@@ -1249,6 +1249,19 @@ export const braceDefaults = {
 } as const;
 
 /**
+ * How the parts should lie: best looking, simple or strong (W-65, packages/mesh/src/goalWay.ts, where each number is explained). Lead defaults,
+ * chosen on two real figures by looking at them: NOTHING HERE HAS BEEN PRINTED.
+ * - `flatDeg`: as in `shellWayDefaults`.
+ * - `supportGrams`: fitted to tree support in Bambu Studio (A1, 0.2 mm Standard, PLA Basic): 2.6, 2.0, 0.4 and 0.2 g where this gives 3.4, 2.0, 0.3 and 0.2.
+ * - `domeMm2`: what a dome has to gain by a support of our own, in skin that shows: a shell does, an eye does not.
+ * - `acrossShare`: Prusament data sheets give PLA about half the strength between layers that it has along them.
+ */
+export const goalWayDefaults = {
+  flatDeg: 25, supportGrams: 0.0018, markTimes: 2, gramMm2: 5, leastShare: 0.2, leastMm2: 40, underTimes: 0.33, underMm: 4, underDeg: 45,
+  acrossShare: 0.5, weakFrom: 14, besideShare: 0.4, leastMm3: 15, strongNear: 0.1, seatShare: 0.35, firmMm2: 20, loose: 1.4, firmGrams: 4, domeMm2: 300, tries: 6, apartDeg: 12,
+} as const;
+
+/**
  * Round magnets that hold two parts of a split figure together so that they come apart again (CX-47; owner, 2026-12-22: "Yes add magnet
  * connector as well"). Both parts get a round pocket with straight walls, on one line. NOT TESTED: nothing has been printed with these
  * numbers, and the room has to be found for each filament with the test piece.
