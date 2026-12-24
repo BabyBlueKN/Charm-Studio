@@ -9,10 +9,10 @@
  */
 import { contourDefaults } from '@charm-studio/defaults';
 import { crowdedGaps, narrowGaps, thinLines } from './analysis';
-import { bounds, countHoles, difference, intersection, normalize, offset, opening, rect, regionArea, ringArea, ringsToRegions, simplify, totalArea, touching, union } from './clip';
+import { bounds, countHoles, difference, intersection, offset, opening, rect, regionArea, ringArea, ringsToRegions, simplify, totalArea, touching, union } from './clip';
 import { fairRing, fairRings, type FairOptions } from './fair';
 import { edt, medialEnvelope, rasterize } from './medial';
-import { drawnEven, roughLines, type RoughLines } from './middle';
+import { drawnEven, newNicks, turnsOf, roughLines, type RoughLines } from './middle';
 import type { Region, Ring, Vec2 } from './types';
 
 /** Wider than this is a filled area, never a line (mm). */
@@ -289,16 +289,17 @@ export function smoothLines(body: Region[], s: SmoothOptions, quick = false, pla
   if (quick) return [...areas, ...drawnEven(rough, amount, s.minWidthMm, 0.02)];
   const gaps = offset(crowdedGaps(body, s.minGapMm), 0.05), thin = offset(thinLines(body, s.minWidthMm), 0.05);
   // A stretch that comes out wrong is evened less, and at last left as it was.
-  const share = rough.stretches.map(() => 1), solid = (r: Ring): Region => ({ outer: [...r].reverse(), holes: [] });
+  const turns = turnsOf(lined), share = rough.stretches.map(() => 1), solid = (r: Ring): Region => ({ outer: [...r].reverse(), holes: [] });
   for (let round = 0; ; round++) {
     const next = drawnEven(rough, amount, s.minWidthMm, undefined, share), bad = [
       ...difference(crowdedGaps([...next, ...areas], 0.85 * s.minGapMm), gaps).filter((g) => regionArea(g) > 0.05),
       ...difference(thinLines(next, s.minWidthMm), thin).filter((g) => regionArea(g) > 0.05),
       ...changedPlaces(next, lined, solid),
+      ...newNicks(next, turns, rough),
     ];
     if (!bad.length) return [...areas, ...next];
     const near = rough.stretches.map((x, i) => share[i]! > 0 && touching(bad, x.near, 1e-5).length > 0);
-    if (round > 3 || !near.some(Boolean)) return whole(next, lined).bad.length || next.length !== lined.length ? body : [...areas, ...next];
+    if (round > 4 || !near.some(Boolean)) return whole(next, lined).bad.length || next.length !== lined.length ? body : [...areas, ...next];
     near.forEach((x, i) => { if (x) share[i] = round < 2 ? share[i]! / 2 : 0; });
   }
 }

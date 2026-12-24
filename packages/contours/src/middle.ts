@@ -404,6 +404,50 @@ export function roughLines(body: Region[], widest: number, minGapMm: number, oth
   return { stretches, edges, body, rest: without(body, stretches) };
 }
 
+/** How much outlines turn along each 1.2 mm of them (radians), every 0.1 mm. */
+function turning(rs: readonly Region[]): { at: Vec2; turn: number }[] {
+  return rs.flatMap((g) => [g.outer, ...g.holes]).flatMap((r) => {
+    const p = resampledRing(r, 0.1), n = p.length;
+    if (n < 13) return [];
+    const each = p.map((q, i) => { const a = p[(i + n - 1) % n]!, b = p[(i + 1) % n]!, ux = q[0] - a[0], uy = q[1] - a[1], vx = b[0] - q[0], vy = b[1] - q[1]; return Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)); });
+    let sum = each.slice(0, 12).reduce((a, b) => a + b, 0);
+    return p.map((_, i) => { const at = p[(i + 6) % n]!, turn = sum; sum += each[(i + 12) % n]! - each[i]!; return { at, turn }; });
+  });
+}
+function resampledRing(r: Ring, step: number): Vec2[] {
+  const out: Vec2[] = [];
+  let from = 0;
+  r.forEach((a, i) => {
+    const b = r[(i + 1) % r.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let t = from;
+    for (; t < l; t += step) out.push([a[0] + ((b[0] - a[0]) * t) / l, a[1] + ((b[1] - a[1]) * t) / l]);
+    from = t - l;
+  });
+  return out;
+}
+
+/** The turning of the outlines as they were, to look up what was near a place. */
+export type Turns = Map<string, { at: Vec2; turn: number }[]>;
+export function turnsOf(body: readonly Region[]): Turns {
+  const m: Turns = new Map();
+  for (const q of turning(body)) { const k = Math.floor(q.at[0]) + ',' + Math.floor(q.at[1]), l = m.get(k); if (l) l.push(q); else m.set(k, [q]); }
+  return m;
+}
+
+/** Places where the outline turns more than it did anywhere close by: new nicks and kinks. */
+export function newNicks(next: readonly Region[], was: Turns, m: RoughLines): Region[] {
+  // An end that is made round turns by half a circle, however even it is.
+  const ends = m.stretches.flatMap((s) => [s.tip[0] ? s.c.mid[s.at[0]!]! : null, s.tip[1] ? s.c.mid[s.at[s.at.length - 1]!]! : null]).filter((q) => !!q), out: Region[] = [];
+  for (const { at, turn } of turning(next)) {
+    if (turn < 0.5 || (turn < 3.4 && ends.some((e) => Math.hypot(e[0] - at[0], e[1] - at[1]) < 1.5))) continue;
+    let before = 0;
+    const x = Math.floor(at[0]), y = Math.floor(at[1]);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of was.get(x + i + ',' + (y + j)) ?? []) if (o.turn > before && Math.hypot(o.at[0] - at[0], o.at[1] - at[1]) < 0.9) before = o.turn;
+    if (turn > before + 0.15) out.push({ outer: disc(at, 0.3, 0.05), holes: [] });
+  }
+  return out.length ? union(out, []) : out;
+}
+
 /** What stays of the shapes beside the stretches. Crumbs of lumps beside a line go with it. */
 function without(body: Region[], list: readonly Stretch[]): Region[] {
   if (!list.length) return body;
