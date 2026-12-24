@@ -1,9 +1,10 @@
 /**
  * Slices projects with the installed Bambu Studio and reads from the G-code what is printed first after every change of filament: the purge
  * piece, the prime tower, support or the part itself. Without files it makes a figure of plain shapes in three colours and saves it both ways.
+ * `--small`: two small parts in two colours instead, 45 and 25 mm high.
  * It reads the G-code only: how clean the colours come out needs a print.
  *
- *   node --import tsx tools/bambu/purge-check.ts [file.3mf ...] [--printer N2S] [--studio "C:/Program Files/Bambu Studio"] [--strategy max-speed] [--again [--flat 35]]
+ *   node --import tsx tools/bambu/purge-check.ts [file.3mf ...] [--printer N2S] [--studio "C:/Program Files/Bambu Studio"] [--strategy max-speed] [--shape pot] [--size 45] [--only "part 2,part 4"] [--small] [--again [--flat 35]]
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,13 +14,15 @@ import type { Manifold } from 'manifold-3d';
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
-import { bambuPlateOrigin, buildFigureProject, paintMark, type FigurePart } from '@charm-studio/bambu3mf';
+import { bambuPlateOrigin, buildFigureProject, paintMark, type FigurePart, type PieceShape } from '@charm-studio/bambu3mf';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine } from '@charm-studio/mesh';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), out = resolve(arg('--out', 'tools/bambu/out/purge-check'));
-let files = args.filter((a, i) => a.endsWith('.3mf') && !['--printer', '--studio', '--out', '--flat', '--strategy'].includes(args[i - 1] ?? '')).map((f) => resolve(f));
+let files = args.filter((a, i) => a.endsWith('.3mf') && !['--printer', '--studio', '--out', '--flat', '--strategy', '--shape', '--size', '--only'].includes(args[i - 1] ?? '')).map((f) => resolve(f));
+/** What the purge pieces are: block, pot or stand. `--size`: plastic after a change, mm³. `--only`: these parts of a file, by name. */
+const shape = arg('--shape', 'block') as PieceShape, size = Number(arg('--size', String(splitterDefaults.purge.volumeMm3))), only = arg('--only', '').split(',').filter(Boolean);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -34,11 +37,11 @@ if (args.includes('--again')) {
       const text = strFromU8(z[`3D/Objects/object_${Number(id) - 1}.model`]!), positions = [...text.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].flatMap((m) => [Number(m[1]), Number(m[2]), Number(m[3])]), t = [...text.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?: paint_color="([^"]+)")?/g)];
       return { name: /key="name" value="([^"]*)"/.exec(body!)![1]!, filament: Number(/key="extruder" value="(\d+)"/.exec(body!)![1]), positions, indices: t.flatMap((m) => [Number(m[1]), Number(m[2]), Number(m[3])]), paint: Uint8Array.from(t, (m) => (m[4] ? marks.get(m[4])! : 0)) };
     });
-    const r = buildFigureProject({ title: 'again', catalog, presets, printerId, filaments: basic.colours.slice(0, 8).map((c) => slotFor(basic, c)), parts, inTurn: true });
+    const r = buildFigureProject({ title: 'again', catalog, presets, printerId, filaments: basic.colours.slice(0, 8).map((c) => slotFor(basic, c)), parts: only.length ? parts.filter((p) => only.includes(p.name)) : parts, inTurn: true, shape, purgeMm3: size });
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
     const to = join(out, `${basename(f, '.3mf')}-again.3mf`);
     writeFileSync(to, r.bytes);
-    console.log(basename(to), JSON.stringify({ plates: r.plates, turns: r.turns }));
+    console.log(basename(to), shape, JSON.stringify({ plates: r.plates, turns: r.turns }));
     return to;
   });
 }
@@ -55,12 +58,14 @@ if (!files.length) {
     const paint = Uint8Array.from({ length: t.length / 3 }, (_, q) => (mid(q, 2) < 6 ? 2 : mid(q, 1) < -4 && Math.abs(mid(q, 0)) < 9 ? 3 : Math.abs(mid(q, 0)) > 20 || mid(q, 2) > 62 ? 2 : 0));
     return { name: `Figure ${size}`, filament: 1, positions: p, indices: t, paint };
   };
-  const parts = [figure(1), figure(0.6), figure(0.35)];
-  const rules = splitterDefaults.purge as { spreadLayers: number }, ways = args.includes('--spread') ? ['spread--99', 'spread-0', 'spread-1', 'spread-2', 'spread-3', 'spread-5'] : ['turns', 'turns-small', 'layers', 'alone-1', 'alone-2', 'alone-3'];
+  /** A cone whose back half has another colour. */
+  const cone = (h: number): FigurePart => { const g = M.cylinder(h, h / 3, h / 6, 40).refineToLength(1.5).getMesh(), p = Float64Array.from(g.vertProperties), t = Uint32Array.from(g.triVerts); return { name: `Cone ${h}`, filament: 1, positions: p, indices: t, paint: Uint8Array.from({ length: t.length / 3 }, (_, q) => (p[3 * t[3 * q]! + 1]! + p[3 * t[3 * q + 1]! + 1]! + p[3 * t[3 * q + 2]! + 1]! > 0 ? 2 : 0)) }; };
+  const small = args.includes('--small'), parts = small ? [cone(45), cone(25)] : [figure(1), figure(0.6), figure(0.35)];
+  const rules = splitterDefaults.purge as { spreadLayers: number }, ways = args.includes('--spread') ? ['spread--99', 'spread-0', 'spread-1', 'spread-2', 'spread-3', 'spread-5'] : small ? ['turns', 'turns-small'] : ['turns', 'turns-small', 'layers', 'alone-1', 'alone-2', 'alone-3'];
   files = ways.map((how) => {
     // Without a spread no area is found, so no part gets a piece.
     if (how.startsWith('spread')) rules.spreadLayers = Number(how.slice(7));
-    const r = buildFigureProject({ title: how, catalog, presets, printerId, filaments, parts: how.startsWith('alone') ? [parts[Number(how.at(-1)) - 1]!] : parts, inTurn: /^(turns|spread)/.test(how), ...(how === 'turns-small' && { purgeMm3: splitterDefaults.purge.sizes.small }) });
+    const r = buildFigureProject({ title: how, catalog, presets, printerId, filaments, parts: how.startsWith('alone') ? [parts[Number(how.at(-1)) - 1]!] : parts, inTurn: /^(turns|spread)/.test(how), ...(how === 'turns-small' && { purgeMm3: splitterDefaults.purge.sizes.small }), shape });
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
     const f = join(out, `${how}.3mf`);
     writeFileSync(f, r.bytes);
@@ -109,7 +114,7 @@ const slice = (file: string): Promise<string[]> => {
   }));
 };
 function read(code: string, pieces: Rect[], objects: Rect[]): string {
-  let x = 0, y = 0, z = 0, feature = '', tool = -1, changes = 0, waiting = false, lead = 0, from = '', noPlace = 0;
+  let x = 0, y = 0, z = 0, feature = '', tool = -1, changes = 0, waiting = false, lead = 0, from = '', noPlace = 0, held = 0;
   const first: Record<string, number> = {}, leads: number[] = [], bad: string[] = [];
   let prints = false;
   for (const l of code.split('\n')) {
@@ -129,12 +134,13 @@ function read(code: string, pieces: Rect[], objects: Rect[]): string {
     if (X) x = Number(X[1]);
     if (Y) y = Number(Y[1]);
     if (Z) z = Number(Z[1]);
+    if (/^support/i.test(feature) && prints && E && Number(E[1]) > 0 && pieces.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1)) held += Number(E[1]) * Math.PI * 0.875 ** 2;
     if (!waiting || !prints || !E || !(Number(E[1]) > 0) || !(X || Y)) continue;
     const where = /prime tower/i.test(feature) ? 'prime tower' : pieces.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1) ? 'purge piece' : /^support/i.test(feature) ? 'support' : 'part';
     if (!from) { from = where; first[where] = (first[where] ?? 0) + 1; if (where === 'part') { const own = objects.find((b) => x > b.x0 - 1 && x < b.x1 + 1 && y > b.y0 - 1 && y < b.y1 + 1)?.of, none = !pieces.some((b) => b.of === own && b.filament === tool + 1 && z > b.z0 + 0.01 && z < b.z1 + 0.05); if (none) noPlace++; if (bad.length < 60) bad.push(`z ${z.toFixed(1)} filament ${tool + 1} ${feature} at ${x.toFixed(0)},${y.toFixed(0)}${none ? ' (no place in the piece)' : ''}`); } }
     if (where === 'part') { leads.push(lead); waiting = false; } else lead += Number(E[1]) * Math.PI * 0.875 ** 2;
   }
   leads.sort((a, b) => a - b);
-  return `${changes} changes; first after a change: ${JSON.stringify(first)}; plastic before the part: least ${leads[0]?.toFixed(0) ?? '-'}, median ${leads[leads.length >> 1]?.toFixed(0) ?? '-'} mm3${bad.length && (first['purge piece'] || pieces.length) ? `; ${noPlace} without a place in the piece; part first at ${bad.join(' | ')}` : ''}`;
+  return `${changes} changes; first after a change: ${JSON.stringify(first)}; plastic before the part: least ${leads[0]?.toFixed(0) ?? '-'}, median ${leads[leads.length >> 1]?.toFixed(0) ?? '-'} mm3; support at the pieces ${held.toFixed(0)} mm3${bad.length && (first['purge piece'] || pieces.length) ? `; ${noPlace} without a place in the piece; part first at ${bad.join(' | ')}` : ''}`;
 }
 for (const l of (await Promise.all(files.map(slice))).flat()) console.log(l);
