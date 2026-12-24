@@ -1,4 +1,4 @@
-import { bounds, difference, intersection, offset, normalize, strokePolylines } from './clip';
+import { bounds, difference, intersection, offset, normalize, strokePolylines, totalArea } from './clip';
 import { rasterize } from './medial';
 import { nearestOnPath, type Path } from './paths';
 import type { Region, Vec2 } from './types';
@@ -160,8 +160,12 @@ function boundaryIndex(region: Region, margin: number) {
 // A thinning pass tends to shorten round caps and cut corners. Fit the
 // simplified graph to the vector boundary, sharing displacements at junctions.
 // Each boundary sample pulls its nearest segment toward a radius away.
-function fit(paths: Centreline[], boundary: Vec2[]) {
-  const shifts = new Map<Vec2, number[]>();
+/** On a second try, how far fitting may move a point from the middle found on the raster (mm): the points of a lumpy line can slide along it and fold it. */
+const FIT_REACH = 0.1;
+
+function fit(paths: Centreline[], boundary: Vec2[], reach: number) {
+  const shifts = new Map<Vec2, number[]>(), from = new Map<Vec2, Vec2>();
+  for (const p of paths) for (const v of p.points) from.set(v, [v[0], v[1]]);
   for (const p of paths) for (const v of p.points) shifts.set(v, [0, 0, 0, 0]);
   for (let iteration = 0; iteration < 24; iteration++) {
     const nearest = index(paths, 0.2);
@@ -180,7 +184,8 @@ function fit(paths: Centreline[], boundary: Vec2[]) {
     }
     let movement = 0;
     for (const [v, d] of shifts) {
-      const dx = d[0]! / Math.max(1, d[2]!), dy = d[1]! / Math.max(1, d[3]!);
+      const o = from.get(v)!, x = v[0] + d[0]! / Math.max(1, d[2]!) - o[0], y = v[1] + d[1]! / Math.max(1, d[3]!) - o[1];
+      const k = (Number.isFinite(reach) ? Math.min(1, reach / Math.max(1e-12, Math.hypot(x, y))) : 1), dx = o[0] + x * k - v[0], dy = o[1] + y * k - v[1];
       v[0] += dx;
       v[1] += dy;
       movement = Math.max(movement, Math.hypot(dx, dy));
@@ -238,6 +243,13 @@ function trim(paths: Centreline[], errors: Vec2[], padding: number) {
 
 /** Extract editable round strokes. Preserve the input on failed reconstruction. */
 export function centrelines(region: Region, opts: CentrelineOptions): CentrelineResult {
+  const free = strokesOf(region, opts, Infinity);
+  if (free.paths.length || !free.fidelity.maxDeviationMm) return free;
+  const held = strokesOf(region, opts, FIT_REACH);
+  return held.paths.length ? held : free;
+}
+
+function strokesOf(region: Region, opts: CentrelineOptions, reach: number): CentrelineResult {
   const { pixelSizeMm: px = 0.02, toleranceMm = 0.02, maxWidthMm } = opts;
   if (![px, toleranceMm, maxWidthMm].every(x => Number.isFinite(x) && x > 0)) throw new RangeError('Expected positive finite dimensions');
   const unchanged = (maxDeviationMm = 0) => ({ paths: [], residual: [region], fidelity: { maxDeviationMm } });
@@ -285,7 +297,7 @@ export function centrelines(region: Region, opts: CentrelineOptions): Centreline
   }
   if (!paths.length) return unchanged();
   const boundary = samples(region, Math.max(px, 0.04));
-  fit(paths, boundary);
+  fit(paths, boundary, reach);
   const nearest = index(paths, 2 * px);
   // Assign each sample to just the stroke whose envelope is nearest.
   const estimates = new Map(paths.map(p => [p, [] as number[]]));
@@ -297,15 +309,33 @@ export function centrelines(region: Region, opts: CentrelineOptions): Centreline
     widths.sort((a, b) => a - b);
     if (widths.length) p.widthMm = Math.min(maxWidthMm, widths[Math.floor(widths.length / 2)]!);
   }
-  fit(paths, boundary);
+  fit(paths, boundary, reach);
+  // A speck of a stroke, thinner than the rebuilt edge may be off or hardly longer than wide, is no line; lying apart, it would spoil the whole piece.
+  const allowed = Math.max(0.05, px), strokes = paths.filter(p => p.widthMm > allowed);
+  const drawn = normalize(strokes.flatMap(p => strokePolylines([p.points], p.widthMm, [p.closed], 'round', 'round')));
+  const specks = drawn.length > 1 ? drawn.filter(g => totalArea([g]) < 4 * allowed ** 2).map(g => bounds([g])!) : [];
+  const lines = strokes.filter(({ points: [q] }) => !specks.some(b => q![0] >= b.min[0] && q![0] <= b.max[0] && q![1] >= b.min[1] && q![1] <= b.max[1]));
+  if (!lines.length) return unchanged();
 
   const attempt = (paths: Centreline[], patch: boolean, errors: Vec2[]) => {
     const ink = normalize(paths.flatMap(p => strokePolylines([p.points], p.widthMm, [p.closed], 'round', 'round')));
     // Avoid leaving narrow ribbons of the original line under an editable
     // stroke. Grow the retained fill back into the join, clipped to the source.
-    const limit = Math.max(0.05, px);
-    const residual = mixed || patch ? intersection([region], offset(difference([region], offset(ink, patch ? 0.035 : limit)), 2 * limit)) : [];
-    const rebuilt = normalize([...ink, ...residual]);
+    const limit = allowed;
+    let residual = mixed || patch ? intersection([region], offset(difference([region], offset(ink, patch ? 0.035 : limit)), 2 * limit)) : [];
+    let rebuilt = normalize([...ink, ...residual]);
+    // Bits that came loose where strokes were trimmed: the fill around them holds them.
+    if (patch && rebuilt.length > 1) {
+      const loose = rebuilt.filter(g => totalArea([g]) < 0.01 * totalArea([region]));
+      residual = normalize([...residual, ...intersection([region], offset(loose, 4 * limit))]);
+      rebuilt = normalize([...ink, ...residual]);
+    }
+    // Pinholes where the retained fill does not quite reach a stroke belong to the fill.
+    const pins = patch && rebuilt.length === 1 ? rebuilt[0]!.holes.map(h => ({ outer: [...h].reverse(), holes: [] })).filter(h => totalArea(intersection([region], [h])) > 0.9 * totalArea([h])) : [];
+    if (pins.length) {
+      residual = intersection([region], normalize([...residual, ...offset(pins, 0.01)]));
+      rebuilt = normalize([...ink, ...residual]);
+    }
     if (rebuilt.length !== 1) {
       // Retained fill can break into islands. Locate bad joins against the
       // connected stroke envelope before adding any fill. These coarse samples
@@ -317,21 +347,26 @@ export function centrelines(region: Region, opts: CentrelineOptions): Centreline
       return unchanged(Infinity);
     }
     const r = rebuilt[0]!;
-    const step = Math.min(0.01, px);
-    const maxDeviationMm = Math.max(deviation(region, r, step, errors), deviation(r, region, step, errors));
+    let step = Math.min(0.01, px);
+    let maxDeviationMm = Math.max(deviation(region, r, step, errors), deviation(r, region, step, errors));
     // Distance to a boundary is 1-Lipschitz. Every unsampled point is at
     // most half a step from a sample, so reserve that margin on acceptance.
+    if (maxDeviationMm <= limit && maxDeviationMm + step / 2 > limit) {
+      // Too close to tell: closer samples need a smaller reserve.
+      step /= 5;
+      maxDeviationMm = Math.max(deviation(region, r, step, []), deviation(r, region, step, []));
+    }
     if (r.holes.length !== region.holes.length || maxDeviationMm + step / 2 > limit) return unchanged(maxDeviationMm);
     return { paths, residual, fidelity: { maxDeviationMm } };
   };
   // Retry branched artwork locally. Preserve isolated strokes with
   // incompatible caps unchanged instead of silently rounding their ends.
   const errors: Vec2[] = [];
-  const first = attempt(paths, false, errors);
-  if (first.paths.length || paths.length < 2 || !errors.length) return first;
+  const first = attempt(lines, false, errors);
+  if (first.paths.length || lines.length < 2 || !errors.length) return first;
   const disconnected = first.fidelity.maxDeviationMm === Infinity;
   const padding = disconnected ? 0.15 : 0.1;
-  const trimmed = trim(paths, errors, padding).filter(p => {
+  const trimmed = trim(lines, errors, padding).filter(p => {
     if (!disconnected || p.closed) return true;
     // Keep short spurs in the source patch when the first joins fell apart.
     const a = p.points[0]!, b = p.points.at(-1)!;

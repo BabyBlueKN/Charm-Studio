@@ -28,6 +28,11 @@ describe('reaching the size asked for', () => {
     expect((await reachSize(50, t.make))!.size.stamp).toBeCloseTo(50, 9);
     expect(t.asked).toHaveLength(2);
   });
+  it('goes on from 65.0018 to 65: the page shows the size that was asked for', async () => {
+    const t = tries((_, i) => 65 + [0.3, 0.0018, 0.0002][i]!);
+    expect((await reachSize(65, t.make))!.size.stamp).toBeCloseTo(65, 3);
+    expect(t.asked).toHaveLength(3);
+  });
   it('takes the nearest when the edge moves in steps, and refuses a size that cannot be reached', async () => {
     expect((await reachSize(50, tries((_, i) => 50 + [0.4, -0.06, 0.03, 0.05, -0.04][i]!).make))!.size.stamp).toBeCloseTo(50.03, 9);
     await expect(reachSize(20, tries(() => 34).make)).rejects.toThrow('Cannot fit this size');

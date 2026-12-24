@@ -9,6 +9,8 @@ const dir = fileURLToPath(new URL('../../../fixtures/artwork/', import.meta.url)
 const svg = readFileSync(dir + 'goat.svg', 'utf8');
 const png = decodePng(readFileSync(dir + 'goat.png'));
 const o = defaultContourOptions();
+/** Without fair curves (W-64): goat.svg is a trace of the picture, steps and all, and is compared as it is. How far the curves go from a trace is held in fair.test.ts. */
+const exact = { ...o, smoothing: 0 };
 const timings: Record<string, number> = {};
 const time = <T,>(k: string, f: () => T): T => {
   const t0 = performance.now();
@@ -18,7 +20,7 @@ const time = <T,>(k: string, f: () => T): T => {
 };
 
 describe('goat fixture', () => {
-  const fromSvg = time('svg import', () => importSvgArtwork(svg, o));
+  const fromSvg = time('svg import', () => importSvgArtwork(svg, exact));
   const fromPng = time('png trace (1200 × 1310)', () => traceRaster(png, o));
 
   it('imports from SVG as valid geometry, 65 mm on its longest side, one footprint', () => {
@@ -40,7 +42,7 @@ describe('goat fixture', () => {
   it('PNG tracing agrees with the exact SVG geometry: footprint overlap above 99.5 %, ink above 99 %', () => {
     const iou = (a: typeof fromSvg.detail, b: typeof fromSvg.detail) => totalArea(intersection(a, b)) / totalArea(union(a, b));
     expect(iou(fromSvg.silhouette, fromPng.silhouette)).toBeGreaterThan(0.995);
-    expect(iou(fromSvg.detail, fromPng.detail)).toBeGreaterThan(0.99);
+    expect(iou(fromSvg.detail, traceRaster(png, exact).detail)).toBeGreaterThan(0.99);
   });
 
   it('finds the thin tips of the mouth, hair, horn and hoof lines, and thickening fixes them without eroding anything', () => {

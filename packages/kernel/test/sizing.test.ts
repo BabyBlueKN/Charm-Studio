@@ -170,3 +170,37 @@ it('measureSet with the set\'s own cutter settings and per-piece heights matches
   expect(Math.abs(fresh.bore - bore)).toBeGreaterThan(0.5);
   expect(Math.abs(fresh.stamp - stamp)).toBeGreaterThan(0.05);
 });
+
+it('leaves no tiny steps beside the notch of the ready-made heart', () => {
+  // A step is a short piece between two sharp turns, one to each side.
+  const steps = (regions: Region[]) => regions.flatMap((g) => [g.outer, ...g.holes]).flatMap((r) => {
+    const at = (i: number) => r[(i + r.length) % r.length]!;
+    const turn = (i: number) => {
+      const [a, b, c] = [at(i - 1), at(i), at(i + 1)];
+      const u = [b[0] - a[0], b[1] - a[1]] as const, v = [c[0] - b[0], c[1] - b[1]] as const;
+      return Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]);
+    };
+    return r.filter((b, i) => Math.hypot(at(i + 1)[0] - b[0], at(i + 1)[1] - b[1]) < 0.05
+      && Math.min(Math.abs(turn(i)), Math.abs(turn(i + 1))) > Math.PI / 4 && turn(i) * turn(i + 1) < 0);
+  });
+  for (const mm of [40, 45, 55, 65, 90]) {
+    const { artwork, wall } = shapeTrial('heart', mm, true);
+    expect(steps(artwork.detail), `rim at ${mm} mm`).toEqual([]);
+    expect(steps(artwork.silhouette), `footprint at ${mm} mm`).toEqual([]);
+    expect(steps(wall), `cutter at ${mm} mm`).toEqual([]);
+  }
+});
+
+it('ends on the very size that was asked for, or the nearest one near enough', async () => {
+  // The finished stamp is a little more than the drawing, and not by the same part at every size.
+  const sized = (more: (mm: number) => number) => { const asked: number[] = []; return { asked, make: async (mm: number) => { asked.push(mm); const s = mm * 1.002 + 5.6 + more(mm); return { size: { stamp: s, bore: s, outer: s } }; } }; };
+  for (const mm of [40, 57.3, 65, 80]) {
+    const t = sized((v) => 0.0018 * Math.sin(v));
+    expect(Math.abs((await solveSize('stamp', mm, t.make))!.size.stamp - mm)).toBeLessThan(1.6e-4);
+    expect(t.asked.length).toBeLessThanOrEqual(5);
+  }
+  // An edge that moves in steps of 0.004 mm: a few more tries, then the nearest.
+  const steps = { asked: 0, make: async (mm: number) => { steps.asked++; const s = Math.round(mm / 0.004) * 0.004 + 5.6011; return { size: { stamp: s, bore: s, outer: s } }; } };
+  expect(Math.abs((await solveSize('stamp', 65, steps.make))!.size.stamp - 65)).toBeLessThan(0.0021);
+  expect(steps.asked).toBeLessThanOrEqual(6);
+});
