@@ -3,7 +3,7 @@
  * offer the same actions with the same shortcuts. Every action works on the objects the menu was
  * opened for: they are made the selection again first, and nothing happens if one of them is gone.
  */
-import { AlignCenter, AlignHorizontalSpaceAround, BookmarkPlus, Copy, CopyPlus, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
+import { AlignCenter, AlignHorizontalSpaceAround, BookmarkPlus, Copy, CopyPlus, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PencilRuler, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
 import { commands, isPiece, savedCookieProblem, type NodeId } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
@@ -17,6 +17,7 @@ import { showMenu } from './ContextMenu';
 import { colourEntries, lineUpEntries, mirrorEntries, spaceEntries } from './partMenus';
 import { lineEntries } from './GroupButtons';
 import { openSaveShape } from './MyShapes';
+import { changeCookieDrawing } from '../sketch/cookieDrawing';
 import { editPicture } from './stampActions';
 
 export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?: () => void; pieces?: readonly string[] } = {}): void {
@@ -44,6 +45,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
   showMenu(x, y, n.name, [
     { heading: many ? `${ids.length} parts` : n.name },
     stamp && { label: 'Edit the picture', icon: PenLine, testId: 'menu-edit-artwork', run: on(() => editPicture(stamp.id)) },
+    !!stamp?.artwork.drawing && { label: 'Change the drawing', hint: 'Its lines, sizes and rules', icon: PencilRuler, disabled: stamp.locked, testId: 'menu-cookie-drawing', run: on(() => changeCookieDrawing(stamp.id)) },
     ...(stamp?.id === id ? lineEntries(stamp, opts.pieces) : []),
     stamp && { label: 'More sizes…', hint: 'Small, medium or large of this cookie', icon: Ruler, testId: 'menu-sizes', run: on(() => openPage('sizes', stamp.id)) },
     stamp && { label: 'Save as my shape…', hint: 'Keep this cookie, to add it to any design', icon: BookmarkPlus, why: savedCookieProblem(p, stamp.id) ?? false, testId: 'menu-save-shape', run: on(() => openSaveShape(stamp.id)) },

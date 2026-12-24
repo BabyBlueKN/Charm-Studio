@@ -15,6 +15,7 @@
  */
 import { newId, stableStringify } from '@charm-studio/core';
 import type { ProfileRegion } from './profile';
+import type { TakenApart } from './remembers';
 import { validateTextSpec, type TextSpec } from './text';
 
 export interface TransferFill {
@@ -112,6 +113,8 @@ export interface CookieDesign {
    * changes the cookie's size; editable as its own object.
    */
   outline?: DesignContour[];
+  /** Schema 29: what Ungroup took apart, the newest last, so that Group can give it back. Read with `takenApart` only. */
+  ungrouped?: TakenApart[];
 }
 
 export const isStroke = (e: DesignEntity): e is StrokeEntity => e.kind === 'stroke';

@@ -6,7 +6,7 @@
  */
 import { create } from 'zustand';
 import { featureDefaults } from '@charm-studio/defaults';
-import { validateSketchData, validateSketchOperation, workplaneTransform, type SketchOperation, type Transform } from '@charm-studio/document';
+import { validateSketchData, validateSketchOperation, workplaneTransform, type NodeId, type SketchOperation, type StampNode, type Transform } from '@charm-studio/document';
 import { dropUnused, emptySketch, type SketchData } from '@charm-studio/sketch';
 import { canUndo, leavePending, record, redo, sameData, startHistory, undo, type DrawingHistory } from '../sketch/drawingHistory';
 import { docStore, toast, useApp, type SketchDialogState } from './app';
@@ -21,8 +21,15 @@ export interface Drawing {
   /** Where the new part goes: the surface it was begun on. */
   transform: Transform;
 }
-/** Which drawing: `cookie`, `part:` with the id of the part that is changed, or `new:` with the surface it is on. */
+/** Which drawing: `cookie`, `drawn:` with the id of the stamp or `part:` with that of the part that is changed, or `new:` with the surface it is on. */
 type Slot = string;
+const DRAWN = 'drawn:';
+export const drawnSlot = (stampId: NodeId): Slot => DRAWN + stampId;
+/** The stamp whose drawing is changed there, when it is still in the design and has one. */
+export function drawnStamp(slot: Slot): StampNode | null {
+  const n = slot.startsWith(DRAWN) ? docStore.project.nodes[slot.slice(DRAWN.length)] : undefined;
+  return n?.kind === 'stamp' && n.artwork.drawing ? n : null;
+}
 /** The drawing on screen, or the one that comes back with its tab; `space` is the workspace it was opened in. */
 interface Opened { slot: Slot; space: WorkspaceId }
 
@@ -41,7 +48,7 @@ const here = () => workspaceOf(useUiMode.getState().tab);
 /** Something would be lost without it: a line at least, and not what was there when it was opened. */
 export const isUnfinished = (slot: Slot, d: Drawing): boolean => {
   const now = d.history.now.data;
-  return (slot.startsWith('part:') || now.sketch.entities.length > 0) && !sameData(now, d.base);
+  return (slot.startsWith('part:') || slot.startsWith(DRAWN) || now.sketch.entities.length > 0) && !sameData(now, d.base);
 };
 const unfinished = (tab: number): [Slot, Drawing][] => Object.entries(get().of[tab] ?? {}).filter(([slot, d]) => isUnfinished(slot, d));
 export const hasDrawing = (tab: number): boolean => unfinished(tab).length > 0;
@@ -71,7 +78,12 @@ function asInDesign(slot: Slot): { work: DrawWork; transform: Transform } | null
     const n = docStore.project.nodes[slot.slice(5)];
     return n?.kind === 'sketch' ? { work: { sketch: n.sketch, op: n.operation }, transform: n.transform } : null;
   }
-  return { work: { sketch: emptySketch(), op: { kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false } }, transform: workplaneTransform(docStore.project.settings.workplane) };
+  const op: SketchOperation = { kind: 'extrude', depthMm: featureDefaults.extrudeDepthMm, draftDeg: 0, symmetric: false };
+  if (slot.startsWith(DRAWN)) {
+    const n = drawnStamp(slot);
+    return n && { work: { sketch: n.artwork.drawing!.sketch, op }, transform: n.transform };
+  }
+  return { work: { sketch: emptySketch(), op }, transform: workplaneTransform(docStore.project.settings.workplane) };
 }
 
 /** Have the drawing ready to show: the one that is kept, or a new one. False when its part is gone. */
