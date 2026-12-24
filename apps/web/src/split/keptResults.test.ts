@@ -84,20 +84,20 @@ const flat = (z: number) => ({ normal: [0, 0, 1] as Vec3, point: [0, 0, z] as Ve
 type Step = (api: ModelWorkerApi, before: Record<string, never>) => Promise<unknown>;
 /** Each kind of step, as it is made for the first time, and as `makeStep` asks for it again with what came out. */
 const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorkerApi, r: never) => Promise<unknown>; first?: Step }[] = [
-  { what: 'a straight cut', does: 'cut', made: (api) => api.cut('0', flat(29.4), null, true) },
-  { what: 'a cut through one chosen place', does: 'cut', made: async (api) => { const [p] = api.places('0', flat(29.4)); return api.cut('0', flat(29.4), { at: [{ centre: p!.centre, areaMm2: p!.areaMm2, reachMm: p!.reachMm }], of: 1 }, true); }, again: (api, r: { at: never }) => api.cut('0', flat(29.4), { at: r.at, of: 0 }, true) },
-  { what: 'a part taken off by its edge, filled and connected', does: 'cutOut', made: (api) => api.cutOut('0', top, null, undefined, { fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP }, false, undefined, false) },
-  { what: 'a split by colour', does: 'cutOut', made: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, () => undefined, true); }, again: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, undefined, true); } },
-  { what: 'a divide', does: 'divide', made: (api) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, undefined, true), again: (api, r: { sizes: never }) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, r.sizes, true) },
-  { what: 'a line drawn with dots', does: 'seamCut', made: (api) => api.seamCut('0', ring(8), false, true, undefined, true) },
-  { what: 'a line along an edge', does: 'loopCut', made: (api) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, true) },
+  { what: 'a straight cut', does: 'cut', made: (api) => api.cut('0', flat(29.4), null, CLEANUP) },
+  { what: 'a cut through one chosen place', does: 'cut', made: async (api) => { const [p] = api.places('0', flat(29.4)); return api.cut('0', flat(29.4), { at: [{ centre: p!.centre, areaMm2: p!.areaMm2, reachMm: p!.reachMm }], of: 1 }, CLEANUP); }, again: (api, r: { at: never }) => api.cut('0', flat(29.4), { at: r.at, of: 0 }, CLEANUP) },
+  { what: 'a part taken off by its edge, filled and connected', does: 'cutOut', made: (api) => api.cutOut('0', top, null, undefined, { fill: true, kind: 'auto', gapMm: 0.15, cleanup: CLEANUP }, false, undefined, 0) },
+  { what: 'a split by colour', does: 'cutOut', made: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, () => undefined, CLEANUP); }, again: async (api) => { const { groups = [] } = await api.byColour('0', 6); return api.cutOut('0', groups.slice(1).map((g) => g.object), null, undefined, null, true, undefined, CLEANUP); } },
+  { what: 'a divide', does: 'divide', made: (api) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, undefined, CLEANUP), again: (api, r: { sizes: never }) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, r.sizes, CLEANUP) },
+  { what: 'a line drawn with dots', does: 'seamCut', made: (api) => api.seamCut('0', ring(8), false, true, undefined, CLEANUP) },
+  { what: 'a line along an edge', does: 'loopCut', made: (api) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, CLEANUP) },
   { what: 'Enhance', does: 'enhance', made: (api) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2 }, []), again: (api, r: { levels: number }) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2, levels: r.levels }, []) },
   { what: 'Make lighter', does: 'lighten', made: (api) => api.lighten('0', { moveMm: 0.02, colour: 10 } as never), again: (api, r: { done: never }) => api.lighten('0', { moveMm: 0.02, colour: 10, done: r.done } as never) },
   { what: 'Get your model ready', does: 'makeReady', made: (api) => api.makeReady('0', { jobs: ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), again: (api, r: { done: { through?: unknown } }) => api.makeReady('0', { jobs: ['repair', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 }, done: r.done as never }) },
   { what: 'smooth spots', does: 'smooth', made: (api) => api.smooth('0', [{ triangle: 40, radiusMm: 4 }], true) },
   { what: 'smooth triangles of a model made ready', does: 'smooth', first: (api) => api.makeReady('0', { jobs: ['colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), made: (api) => api.smooth('0.1', [], true, undefined, [3, 4, 5, 6]) },
   { what: 'a flat base', does: 'base', made: (api) => api.base('0', { at: 3, upTo: 6 } as never) },
-  { what: 'a part made whole again, with room in the other', does: 'repair', first: (api) => api.cut('0', flat(29.4), null, true), made: (api) => { const { places } = api.scars('0.1'); return api.repair('0.1', places.map((p) => p.id), 2.5, ['0.2']); } },
+  { what: 'a part made whole again, with room in the other', does: 'repair', first: (api) => api.cut('0', flat(29.4), null, CLEANUP), made: (api) => { const { places } = api.scars('0.1'); return api.repair('0.1', places.map((p) => p.id), 2.5, ['0.2']); } },
 ];
 describe('each kind of step', () => {
   it.each(kinds)('$what: from the store the same as anew, to the last bit', async ({ does, made, again, first }) => {
@@ -136,7 +136,7 @@ const cuts: CutStep[] = [
 const recipe = { version: 2, checked: 1, tallMm: 67, turns: 0, cuts, names: { [head!]: 'Head', [body!]: 'Body' }, pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints: { [`${body}|${left}`]: { mode: 'pin', on: left } } }, hollow: { [head!]: { on: true, wallMm: 2, solidMm: 1 } }, lay: { on: true, stay: [], props: true } };
 /** Without what holds the parts while they print, which takes longest. */
 const bare = { lay: { on: false, stay: [] }, hollow: {} };
-const settled = async (): Promise<void> => { await quiet(); for (let calm = 0; calm < 12;) { await later(50); calm = useModel.getState().holding === null ? calm + 1 : 0; } await quiet(); };
+const settled = async (): Promise<void> => { await quiet(); for (let calm = 0; calm < 12;) { await later(50); calm = useModel.getState().holding.length === 0 ? calm + 1 : 0; } await quiet(); };
 const open = async (more: object = {}): Promise<void> => {
   vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.obj', data: figure.slice(0), recipe: structuredClone({ ...recipe, ...more }) } as never);
   vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, r) => { run.kept = structuredClone(r); return true; });
@@ -184,7 +184,7 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     closeModel();
   }, 240_000);
   it('finds the pegs of parts whatever was chosen for parts that are not there, and not those with another choice', async () => {
-    const library = store(), open = async (): Promise<ModelWorkerApi> => { const api = workWith(library); await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check(); await api.cut('0', flat(29.4), null, true); return api; };
+    const library = store(), open = async (): Promise<ModelWorkerApi> => { const api = workWith(library); await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check(); await api.cut('0', flat(29.4), null, CLEANUP); return api; };
     const hand = (joints: Record<string, unknown>) => ({ layout: PEG_LAYOUT, joints }) as never, none = [null, null], pin = { mode: 'pin' }, keys = ['0.1', '0.2'];
     let api = await open();
     const was = structuredClone(await api.pegs(keys, 0.15, none, [], hand({ '0.1|0.2': pin })));
