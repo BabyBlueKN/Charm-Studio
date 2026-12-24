@@ -222,6 +222,6 @@ export function saveQuality(q: ExportQuality): void {
   }
 }
 
-/** What a saved file with settings is called: the quality, and that it is not sliced or tested. */
-export const qualitySuffix = (q: ExportQuality): string =>
-  q === 'shapes' ? '-GeometryOnly' : `-${EXPORT_QUALITIES.find((x) => x.id === q)!.name.split(/\s+/).map((w) => w[0]!.toUpperCase() + w.slice(1)).join('')}-NotSliced`;
+/** What a saved file with settings is called: the quality, whether settings of the user's own are in it, and that it is not sliced or tested. */
+export const qualitySuffix = (q: ExportQuality, own = false): string =>
+  q === 'shapes' ? '-GeometryOnly' : `-${EXPORT_QUALITIES.find((x) => x.id === q)!.name.split(/\s+/).map((w) => w[0]!.toUpperCase() + w.slice(1)).join('')}${own ? '-OwnSettings' : ''}-NotSliced`;

@@ -9,6 +9,8 @@ import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import type { FilamentSlot } from '@charm-studio/document';
+import type { FigureWay } from '@charm-studio/bambu3mf';
+import type { OwnValues } from '@charm-studio/printopt';
 import { downloadBytes, MODEL_LIMITS, modelFormat, safeFileName } from '@charm-studio/io';
 import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
@@ -2458,19 +2460,19 @@ export async function saveSheet(): Promise<void> {
 }
 
 /** What a project is made from beside the parts: see `saveProject`. */
-export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean }
+export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** The profile, the nozzle and what was changed on the Print page; `parts`: for one part, by its key. */ way?: FigureWay & { parts?: Readonly<Record<string, OwnValues>> } }
 /**
  * The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. `gone`: asked beside everything
  * else, by a page that may be left before it is done; then null too.
  */
-export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; parts: PaintedPart[] } | null> {
+export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; parts: (PaintedPart & { own?: OwnValues })[] } | null> {
   const r = await readyToSave(undefined, gone);
   if (!r) return null;
   const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted));
-  return { ...r, parts: job.noSupport ? parts.map((p) => ({ ...p, support: false as const })) : parts };
+  return { ...r, parts: parts.map((p, i) => { const own = job.way?.parts?.[r.list[i]?.key ?? '']; return { ...p, ...(job.noSupport && { support: false as const }), ...(own && { own }) }; }) };
 }
-/** How a job lays the parts on plates. */
-export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; alone?: true } => ({ ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
+/** How a job lays the parts on plates and prints them. */
+export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; alone?: true } & FigureWay => ({ ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.bedType && { bedType: job.way.bedType }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3 }), ...(job.alone && { alone: true }) });
 
 /**
  * Saves all parts as one Bambu Studio project. `filaments`: what to print with, and `to`: which of them each colour of `inksOfModel(most)` gets,

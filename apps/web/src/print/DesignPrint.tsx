@@ -1,11 +1,12 @@
 /** The Print page for a design of the Cookie Cutter or the 3D Editor. Saves with `exportBambu`, like the older windows. */
-import { useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { commands, joinedSet, sideOf, type PartSupport, type StrategyKind } from '@charm-studio/document';
-import { fileInUse } from '@charm-studio/printopt';
+import { fileInUse, fitting, NO_CHANGES } from '@charm-studio/printopt';
 import { EXPORT_QUALITIES, type ExportQuality } from '../printing/exportQuality';
 import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printOrder';
-import { arrangeAll, exportBambu, runPrinting, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
+import { fixedIds, holdsCookieParts } from '../printing/ownPrint';
+import { arrangeAll, exportBambu, planFor, runPrinting, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { Order } from '../split/plates';
 import { docStore, useApp } from '../state/app';
@@ -15,10 +16,12 @@ import { MineSwitch } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
-import { type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setSupportOfAll, supportOf } from './designChoices';
+import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setDesignChanges, setSupportOfAll, settableNodes, supportOf, withoutExtras } from './designChoices';
 import { printColourWith, useDesignPrint } from './designSource';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
+import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
+import { useBase, type SettingsHost } from './SettingRows';
 
 /** Short enough for a card; the whole meaning is in the standard and in the older window. */
 const COOKIE_TEXT: Record<ExportQuality, string> = { fast: 'Thick layers, you see them', fine: 'Fine where it shows', ultra: 'Takes much longer', shapes: 'Without print settings' };
@@ -28,22 +31,29 @@ export const ORDERS: readonly { id: 'layers' | 'normal' | 'plates'; name: string
 export const PIECES: readonly { id: Exclude<Order, 'layers' | 'plates'>; name: string }[] = [{ id: 'normal', name: 'Normal' }, { id: 'medium', name: 'Medium' }, { id: 'small', name: 'Small, least filament' }];
 
 export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog | null; failed: boolean }) {
-  const { project, quality, order, shapes, rep, placement, plates, colours, parts, printer, handlesOnly, cookie, ask, issues, wait, sliced } = useDesignPrint(catalog, noList), exporting = usePrinting((s) => s.exporting);
-  const [open, setOpen] = useState<string | null>(null), [saved, setSaved] = useState<{ project: object; quality: string; order: string; files: string[] } | null>(null);
+  const { project, results, changes, quality, order, shapes, rep, placement, plates, colours, parts, printer, handlesOnly, cookie, ask, issues, wait, sliced } = useDesignPrint(catalog, noList), exporting = usePrinting((s) => s.exporting);
+  const [open, setOpen] = useState<string | null>(null), [saved, setSaved] = useState<{ project: object; quality: string; order: string; changes: object; files: string[] } | null>(null);
+  const file = fileInUse(project), inFile = !!file, fixed = useMemo(() => fixedIds(project), [project]);
+  // What the profile alone would print, which the settings start from. The quality and the order are read inside.
+  const profile = useMemo(() => (shapes || handlesOnly ? null : planFor(inFile ? project : withoutExtras(project), results, catalog, NO_CHANGES)), [project, results, catalog, quality, order, inFile, shapes, handlesOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  const known = useBase(profile, fixed), wanted = useMemo(() => (inFile ? changes : changesOf(project, changes)), [project, changes, inFile]), own = useMemo(() => (known.plan ? fitting(wanted, known.plan.machinePreset, known.process) : wanted), [wanted, known]);
+  const host: SettingsHost = { ...known, own, wanted, disabled: exporting, change: (part, key, value) => void runPrinting('Print setting', () => changeDesign(part, key, value, inFile)), setAll: (next) => void runPrinting('Print settings', () => setDesignChanges(next, inFile)) };
   if (!parts.length) return <Nothing title="All parts are hidden" go="your design" onGo={() => goToTab(useApp.getState().project.rootIds.length ? 'editor' : 'cookie')}>Show a part first, then come back here.</Nothing>;
 
-  const file = fileInUse(project), strategy = project.printing.optimisation.strategy;
-  const done = saved && saved.project === project && saved.quality === quality && saved.order === order ? saved.files : null;
+  const strategy = project.printing.optimisation.strategy;
+  const done = saved && saved.project === project && saved.quality === quality && saved.order === order && saved.changes === changes ? saved.files : null;
   const save = async (made: Made | null): Promise<void> => {
     const files = made ? await saveMade(made) : await exportBambu();
-    if (files) setSaved({ project: useApp.getState().project, quality, order, files });
+    if (files) setSaved({ project: useApp.getState().project, quality, order, changes, files });
   };
+  const settable = !shapes && !handlesOnly && !!printer, together = plates.shown.plates.some((p) => p.filaments > 1), supported = supportOf(project);
+  const setStrategy = (s: StrategyKind): void => { if (s !== strategy) void runPrinting('Print quality', () => commands.setOptimisation(docStore, { strategy: s, custom: project.printing.optimisation.custom })); };
   /** One row for each filament, with all that is printed with it. */
   const rows = [...colours.reduce((m, c) => { const k = c.now ? `${c.now.productId} ${c.now.name} ${c.now.colour}` : c.key; return m.set(k, [...(m.get(k) ?? []), c]); }, new Map<string, DesignColour[]>())];
   const row = (c: DesignColour, in_: boolean) => <ColourRow key={c.key} line={in_ ? { ...c, have: null } : c} open={open === c.key} disabled={exporting} onOpen={() => setOpen(open === c.key ? null : c.key)} onPick={(s) => pick(c.on, s.productId, s.colour)} />;
   const pick = (on: DesignColour['on'], productId: string, colour: string): void => { if (printColourWith(catalog, on, productId, colour)) setOpen(null); };
   return (
-    <PrintPage name={designName(project)} sliced={sliced} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
+    <PrintPage name={designName(project)} on={printer && `${printer.modelName}, ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm`} sliced={sliced} shown={plates.shown} stage={plates.problem ?? (plates.working ? 'Working on the plates…' : null)}
       saving={{ wait, busy: exporting, save: (made) => void save(made), said: done && `Saved ${done.join(', ')}. Open ${done.length > 1 ? 'them' : 'it'} in Bambu Studio from your Downloads folder.` }}>
       {(issues.length > 0 || !shapes) && (
         <div className="print-problems" data-testid="print-problems">
@@ -57,7 +67,8 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         {handlesOnly ? <p className="print-fact">Fine layers for the part that goes into the stamp, normal ones above. Handles have only this one.</p>
           : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}</>
             : file ? <p className="print-fact">With the settings that came with {file.name}.</p>
-              : <Cards<StrategyKind> label="How should it print?" value={strategy} options={strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES} disabled={exporting} testId="print-quality" onChoose={(s) => s !== strategy && void runPrinting('Print quality', () => commands.setOptimisation(docStore, { strategy: s, custom: project.printing.optimisation.custom }))} />}
+              : <Cards<StrategyKind> label="How should it print?" value={strategy} options={strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
+        {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}
       </Group>
       {!shapes && (
         <Group title="Colours" testId="print-colours">
@@ -75,18 +86,17 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
           </ul>
         </Group>
       )}
-      <Group title="Order and support"><OrderAndSupport /></Group>
-      {!ask && !handlesOnly && printer && (
-        <details className="print-more" data-testid="print-more">
-          <summary><span>More</span><small>{printer.modelName}, {[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm</small></summary>
-          <DesignPrinter catalog={catalog} />
-        </details>
-      )}
+      <Group title="Order and support">
+        <OrderAndSupport changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} />} />
+        {settable && supported !== null && supported !== 'off' && <SupportRows h={host} />}
+      </Group>
+      {settable && <SettingGroups h={host} parts={settableNodes(project, fixed).filter((n) => !known.plan?.fromFile?.partOf.some((pair) => pair.includes(n.id))).map((n) => ({ id: n.id, name: n.name }))} />}
+      {!ask && !handlesOnly && printer && <Group title="Printer" testId="print-machine"><DesignPrinter catalog={catalog} /></Group>}
     </PrintPage>
   );
 }
 /** In which order the parts are printed, and what holds them up. Also in the last step on the phone. */
-export function OrderAndSupport() {
+export function OrderAndSupport({ changes }: { /** What belongs to changes of colour, below the order. */ changes?: ReactNode }) {
   const project = useApp((s) => s.project), current = useApp((s) => s.resultsProject === s.project), exporting = usePrinting((s) => s.exporting), order = usePrintOrder((s) => s.order), parts = printedNodes(project), support = supportOf(project), inTurn = order !== 'layers' && order !== 'plates';
   const sides = new Set(parts.map((n) => sideOf(project, n.id))).size > 1 && !joinedSet(project) && parts.some((n) => n.kind === 'cutter');
   return (
@@ -99,6 +109,7 @@ export function OrderAndSupport() {
       ) : sides ? (
         <Pick label="Print the parts" value={project.printing.apart ? 'apart' : 'together'} options={[{ id: 'together', name: 'All together' }, { id: 'apart', name: 'Stamps and cutters apart' }]} disabled={exporting || !current} testId="print-sides" onChoose={(v) => void setApart(v === 'apart')} />
       ) : parts.length > 1 && <Fact label="Print the parts">All together</Fact>}
+      {changes}
       {support === null ? <Fact label="Support" testId="print-support-fact">None needed</Fact> : (
         <Pick label="Support" value={support} options={[{ id: 'off', name: 'None' }, { id: 'normal', name: 'From Bambu Studio' }, { id: 'tree', name: 'From Bambu Studio, like a tree' }, ...(support === 'mixed' ? [{ id: 'mixed' as const, name: 'Different for each part' }] : [])]} disabled={exporting} testId="print-support" onChoose={(v) => { if (v !== 'mixed') void runPrinting('Support', () => setSupportOfAll(v as PartSupport)); }} />
       )}

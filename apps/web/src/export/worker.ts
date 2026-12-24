@@ -3,7 +3,7 @@
  * use, resolves the printer, process and filament presets, and writes the zipped 3MF.
  */
 import * as Comlink from 'comlink';
-import type { BambuCatalog, PlateGeometry, PresetData, VendorPresetData } from '@charm-studio/catalog';
+import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Ordered, type PartMesh, type PrintOrder } from '@charm-studio/bambu3mf';
@@ -56,6 +56,10 @@ const api = {
   async handles(project: Project, catalog: BambuCatalog, meshes: [string, PartMesh][], plateOf: [string, number][]): Promise<BambuExportResult> {
     const r = buildHandlesProject({ project, catalog, presets: await loadPresets(), meshes: new Map(meshes), plateOf: new Map(plateOf) });
     return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
+  },
+  /** All values of a profile of Bambu Studio, with those it takes from the ones it is made from. */
+  async profile(name: string): Promise<ResolvedPreset> {
+    return resolvePreset(await loadPresets(), 'process', name);
   },
   /** The parts of a figure as a Bambu Studio project with a filament for every colour. */
   async figure(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureResult> {

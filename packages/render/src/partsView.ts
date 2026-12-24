@@ -71,7 +71,7 @@ export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boo
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
 /** Parts as they lie on the plates: turned by the rows of `turn`, then moved to `at`. Plates by their middle. */
-export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, Vec3]; at: Vec3 }>; plates: readonly { x: number; y: number; widthMm: number; depthMm: number }[] }
+export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, Vec3]; at: Vec3 }>; plates: readonly { x: number; y: number; widthMm: number; depthMm: number }[]; /** The first plate as a surface, not only its lines. */ filled?: boolean }
 /** Triangles to show as chosen, and the line around them as pairs of points. */
 export interface ChosenShape { tint?: Float32Array; positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
@@ -108,7 +108,8 @@ export class PartsView {
   private links: readonly PartLink[] = [];
   private ground: THREE.GridHelper | null = null;
   private laid: LaidOut | null = null;
-  private readonly plates = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
+  private readonly plates = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true }));
+  private readonly bed = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ depthWrite: false, transparent: true }));
   private apart = 0;
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
   private lift = 0;
@@ -174,7 +175,9 @@ export class PartsView {
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
     this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay);
-    this.plates.visible = false;
+    this.plates.visible = this.bed.visible = false;
+    this.plates.add(this.bed);
+    this.bed.renderOrder = -1;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', () => this.draw());
@@ -197,6 +200,8 @@ export class PartsView {
   setTheme(theme: 'light' | 'dark'): void {
     this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
     this.lines.material.color.set(theme === 'dark' ? '#c3cbd9' : '#3d4656');
+    this.bed.material.color.set(theme === 'dark' ? '#22272f' : '#f6f8fb');
+    this.plates.material.opacity = theme === 'dark' ? 0.35 : 1;
     this.see.setTheme(theme);
     this.draw();
   }
@@ -243,6 +248,12 @@ export class PartsView {
       }
     }
     this.plates.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)).setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    const bed = laid?.filled ? laid.plates[0] : undefined;
+    this.bed.visible = !!bed;
+    if (bed) {
+      this.bed.position.set(bed.x, bed.y, -0.1);
+      this.bed.scale.set(bed.widthMm, bed.depthMm, 1);
+    }
     this.renderer.domElement.dataset['plates'] = String(laid?.plates.length ?? 0);
     this.restyle();
   }
@@ -545,6 +556,30 @@ export class PartsView {
     this.draw();
   }
 
+  /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. */
+  fitPlate(least = 0.4): void {
+    const on = this.laid?.plates[0];
+    if (!on) return this.fit(true);
+    const box = new THREE.Box3(), half = new THREE.Vector2(on.widthMm, on.depthMm).multiplyScalar(least / 2);
+    for (const s of this.shown.values()) if (s.group.visible) {
+      s.group.updateMatrixWorld();
+      box.union(boxOf(s.skin.geometry).clone().applyMatrix4(s.group.matrixWorld));
+    }
+    if (box.isEmpty()) box.set(new THREE.Vector3(on.x - on.widthMm / 2, on.y - on.depthMm / 2, 0), new THREE.Vector3(on.x + on.widthMm / 2, on.y + on.depthMm / 2, 0));
+    const mid = box.getCenter(new THREE.Vector3());
+    box.expandByPoint(new THREE.Vector3(mid.x - half.x, mid.y - half.y, 0)).expandByPoint(new THREE.Vector3(mid.x + half.x, mid.y + half.y, 0));
+    // As far away as the corner that needs it most.
+    const way = new THREE.Vector3(0.1, -1, 0.75).normalize(), right = new THREE.Vector3(0, 0, 1).cross(way).normalize(), up = way.clone().cross(right), v = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), h = v * this.camera.aspect, at = box.getCenter(new THREE.Vector3());
+    const far = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const c = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(at); return c.dot(way) + Math.max(Math.abs(c.dot(right)) / h, Math.abs(c.dot(up)) / v) * 1.08; }));
+    this.controls.target.copy(at);
+    this.camera.position.copy(at).addScaledVector(way, far);
+    this.camera.near = Math.max(0.05, far / 200);
+    this.camera.far = far * 40;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.draw();
+  }
+
   /** Places the surface the model stands on. */
   /** The plate, at the lowest point of what stands on it. */
   setGround(sizeMm: number, heightMm = 0): void {
@@ -661,6 +696,8 @@ export class PartsView {
     this.lines.material.dispose();
     this.plates.geometry.dispose();
     this.plates.material.dispose();
+    this.bed.geometry.dispose();
+    this.bed.material.dispose();
     this.sheet.geometry.dispose();
     this.sheet.material.dispose();
     this.surface?.dispose();

@@ -23,6 +23,9 @@ export function handlesInWorker(project: ExportJob['project'], catalog: ExportJo
   return exportWorker().handles(project, catalog, meshes, plateOf);
 }
 
+/** All values of a profile of Bambu Studio, by its name. */
+export const profileInWorker = (name: string) => exportWorker().profile(name);
+
 export function figureInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureResult> {
   return exportWorker().figure(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }

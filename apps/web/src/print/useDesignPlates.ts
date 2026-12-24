@@ -6,6 +6,7 @@ import type { MeshData, NodeResult } from '@charm-studio/kernel/browser';
 import type { PartPlace } from '@charm-studio/bambu3mf';
 import { checkProject, orderedPlaces, printedParts, slotOf, slotsOf } from '../printing/printing';
 import { orderFor, usePrintOrder } from '../printing/printOrder';
+import { designSubject, useOwnOf } from '../printing/ownPrint';
 import { useApp } from '../state/app';
 import { worldShape, type PlatePart, type PlatesShown } from './plates';
 
@@ -14,8 +15,8 @@ type Places = Awaited<ReturnType<typeof orderedPlaces>>;
 
 /** `none`: the colour the file is made for where no filament is chosen. */
 export function useDesignPlates(catalog: BambuCatalog | null, none: string | null): { shown: PlatesShown; problem: string | null; working: boolean } {
-  const project = useApp((s) => s.project), results = useApp((s) => s.results), meshes = useApp((s) => s.meshes), current = useApp((s) => s.resultsProject === s.project), order = usePrintOrder((s) => s.order);
-  const own = !!orderFor(project), [laid, setLaid] = useState<{ of: readonly unknown[]; places: Places } | null>(null), of = [project, results, catalog, order], fresh = same(of, laid?.of);
+  const project = useApp((s) => s.project), results = useApp((s) => s.results), meshes = useApp((s) => s.meshes), current = useApp((s) => s.resultsProject === s.project), order = usePrintOrder((s) => s.order), changes = useOwnOf(designSubject(project));
+  const own = !!orderFor(project), [laid, setLaid] = useState<{ of: readonly unknown[]; places: Places } | null>(null), of = [project, results, catalog, order, changes], fresh = same(of, laid?.of);
   useEffect(() => {
     if (!own || !catalog || !current || fresh) return;
     let gone = false;

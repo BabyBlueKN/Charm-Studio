@@ -211,6 +211,13 @@ export function layersOfPart(presets: PresetData, plan: PrintPlan, b: PartFootpr
   return layerTops(number(process.initial_layer_print_height, normal), normal, (q?.ranges ?? []).map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, height: number(r.settings.layer_height, normal) })), b.max[2] - b.min[2]);
 }
 
+/** Solid layers above and below in a part, as its profile has them: thinner layers have more solid ones below a flat face. `least`: never fewer. */
+export function shellsOfPart(presets: PresetData, plan: PrintPlan, id: string, tops: readonly number[], least: PurgeRules['shells']): PurgeRules['shells'] {
+  const own = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.globalSettings, ...plan.objects.find((o) => o.id === id)?.settings }, thin = Math.min(...tops.map((z, k, t) => z - (t[k - 1] ?? 0)));
+  const count = (side: 'top' | 'bottom'): number => Math.max(least[side], number(own[`${side}_shell_layers`], 0), Math.ceil(number(own[`${side}_shell_thickness`], 0) / thin - 1e-6));
+  return { top: count('top'), bottom: count('bottom') };
+}
+
 /**
  * The parts of a design as `buildBambuProject` saves them, but laid on plates anew for this print order. Parts of one colour lie on plates of
  * their own colour. The plan is made without shared layers: no plate has a prime tower for several parts.
@@ -224,15 +231,9 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
   // One filament prints from its own nozzle, or from the one that reaches furthest.
   const reach = (used: readonly number[]): number[] => { const own = slots[used[0]! - 1]?.extruder ?? 'auto'; return used.length > 1 ? all : [own === 'auto' ? [...all].sort((a, b) => sizeOf(b) - sizeOf(a))[0]! : own]; };
   const boxes = parts.map((p, i) => boxOf(ids[i]!, p.positions, reach(usedBy[i]!)));
-  const process = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.globalSettings }, D = splitterDefaults.purge, planOf = new Map(plan.objects.map((o) => [o.id, o]));
+  const D = splitterDefaults.purge;
   const layers = boxes.map((b) => layersOfPart(presets, plan, b));
-  /** Thinner layers have more solid ones below a flat face. */
-  const shells = (i: number): PurgeRules['shells'] => {
-    const own = { ...process, ...planOf.get(ids[i]!)?.settings }, thin = Math.min(...layers[i]!.map((z, k, t) => z - (t[k - 1] ?? 0)));
-    const count = (side: 'top' | 'bottom'): number => Math.max(D.shells[side], number(own[`${side}_shell_layers`], 0), Math.ceil(number(own[`${side}_shell_thickness`], 0) / thin - 1e-6));
-    return { top: count('top'), bottom: count('bottom') };
-  };
-  const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room: headRoom(presets, plan.machinePreset.name), rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shells(i) }), inTurn: !!inTurn, alone: !!alone && !inTurn });
+  const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room: headRoom(presets, plan.machinePreset.name), rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, ids[i]!, layers[i]!, D.shells) }), inTurn: !!inTurn, alone: !!alone && !inTurn });
   if (!laid.ok) {
     const { names } = laid, one = names.length === 1, which = `${names.map((n) => `"${n}"`).join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${name}`;
     if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${name} needs between parts. Choose another print order.`);
