@@ -8,7 +8,7 @@ import type { Manifold } from 'manifold-3d';
 import { writeFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { axisOf, connect, cutAtPlane, furthestMoved, hollowPart, loadEngine, magnetParts, pegMesh, pegParts, volume, type Engine, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
+import { axisOf, checkMesh, connect, cutAtPlane, furthestMoved, hollowPart, loadEngine, magnetParts, pegMesh, pegParts, volume, type Engine, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { boundsOf, mirrored, pointsOn, roomsBetween, turned, turnedWay, type Room } from './measure';
 import { TriTree } from '../src/tree';
@@ -117,6 +117,29 @@ describe('the room round a connector, measured all round', () => {
     // The numbers themselves, for docs/design/SPLIT_SIZES.md: EXACT_SIZES_OUT names the file they are written to.
     if (process.env['EXACT_SIZES_OUT']) writeFileSync(process.env['EXACT_SIZES_OUT'], ['joint | asked side, end | from the connector: side (least usual most) | end | slant || from the hole: side | end | slant', ...told.map((m) => `${m.name} | ${m.gapMm} ${m.endMm} | ${f(m.from['side'])} | ${f(m.from['end'])} | ${f(m.from['slant'])} || ${f(m.back['side'])} | ${f(m.back['end'])} | ${f(m.back['slant'])}`)].join('\n'));
     expect(told.length).toBeGreaterThan(30);
+  });
+});
+
+describe('connectors of several joints in one part', () => {
+  it.each([['square pegs', {}], ['round pins', { mode: 'pin' }], ['tapers', { mode: 'taper' }]] as [string, PegOverride][])('three parts that meet along one edge, %s: no connector meets another, none comes near the skin, every part stays one closed body', (_name, o) => {
+    // A box cut level, and its upper part cut upright: the lower part has two joints side by side, each upper part two at a right angle.
+    const [lower, upper] = box(), halves = cutAtPlane(engine, upper!, { normal: [1, 0, 0], point: [0.5, 0, 0] }).parts.map((p) => { const m = p.mesh as Local; return { ...m, source: m.source.map((s) => (s < 0 ? -1 : upper!.source[s]!)) } as Local; });
+    const parts = [lower!, ...halves], r = pegParts(engine, parts, sizes, [], { down: () => [0, 0, -1], joints: () => o });
+    expect(r.joints.filter((j) => j.why === null).length).toBeGreaterThanOrEqual(2);
+    r.parts.forEach((p, i) => {
+      const h = checkMesh(engine, p);
+      expect(h.ready).toBe(true);
+      expect(h.shells).toBe(1);
+      // What was made in a part (its holes) keeps the wall from the skin the part had; a connector that stands on a part is outside it.
+      const skin = new TriTree(parts[i]!.positions, Uint32Array.from(Array.from(parts[i]!.source).flatMap((s, t) => (s === -1 ? [] : [parts[i]!.indices[3 * t]!, parts[i]!.indices[3 * t + 1]!, parts[i]!.indices[3 * t + 2]!]))));
+      const inside = solidOf(parts[i]!), hole = inside.subtract(solidOf(p)), m = hole.getMesh();
+      let least = Infinity;
+      for (let v = 0; v < m.vertProperties.length; v += 3) least = Math.min(least, skin.nearest(m.vertProperties[v]!, m.vertProperties[v + 1]!, m.vertProperties[v + 2]!, 20));
+      if (hole.volume() > 1) expect(least).toBeGreaterThan(sizes.wallMm - 0.05);
+      inside.delete();
+      hole.delete();
+      for (let k = i + 1; k < r.parts.length; k++) expect(overlap(p, r.parts[k]!)).toBeLessThan(1e-3);
+    });
   });
 });
 

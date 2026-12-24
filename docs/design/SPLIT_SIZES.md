@@ -28,6 +28,7 @@ All in mm unless said. "Largest" is the worst place found, "usual" what half of 
 | Rough place made smooth before a plan, first figure | 0.96 at the mouth; 27 mm2 of skin moved more than 0.35 | 0 elsewhere | meant to change the shape; the app says how many places and how much was filled, not how far the skin moved (**missing message**, fixed) |
 | Straight cut, divide: volume of the parts against the whole | 0.0000 mm3 of 27,124 | - | |
 | Straight cut, divide: skin, anywhere | 0.00000008 | 0 | |
+| Straight cut through a ball, a ring, the same ring tilted and mirrored, a hollow ball with a 1 mm wall | volume 0.000009 mm3; skin 0.0000025 | 0 | a body and its mirror image give parts of the same sizes |
 | Cut along a line (drawn, or worked out for a limb): skin more than 1 mm from the cut | 0.0000003 | 0 | |
 | Cut along a line: room between the two floors | 162.4 to 162.7 mm3 over 452 mm2 | 0.36 | the room that is set (0.4 at the floor, 0.15 at the wall) |
 | Cut along a line, what it takes beside the line (cleanup 13) | 0.13 from the line; 0.33 past where the piece ended | 0.1 | one piece gains exactly what the other loses (within 0.0005 mm3), no overlap, no new gap. Six cuts of the second figure |
@@ -51,6 +52,16 @@ All in mm unless said. "Largest" is the worst place found, "usual" what half of 
 
 Not measured: the cutting tools "Click a part", "Draw around it" and "Straight cut" as tools (another change owns them; the cuts they end in are measured above), the store for quick reopening (another change), ball joints, supports and props, and anything on a print.
 
+## After the changes of 2026-12-24
+
+| Step | Before | After |
+| --- | --- | --- |
+| GLB with whole numbers at their lowest value | 0.24 mm too long on 60 mm (bytes), 0.0009 (shorts), no word | 0.0000013 mm: the lowest value stands for -1, as the standard has it |
+| A first size that is a guess | said only behind "?" | said when the model opens: "The size in this file cannot be right (1.9 m tall), so the model is set to 150 mm tall. Change the height under Size." or "This file says the model is 80 m tall. Its numbers are taken as millimetres: 80 mm tall. ..." |
+| A rough place made smooth (by hand, or before a plan) | "... smooth now: 6.5 mm3 taken away." | "... 6.5 mm3 taken away, and the surface moved by up to 0.78 mm there." The plan says it beside "1 rough place was made smooth first". Measured against the skin all over: 0.78 said, 0.80 found |
+
+Everything else was inside its limit and is unchanged.
+
 ## The limits (error budget)
 
 A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under that is there to catch a mistake in the program, not to promise a print.
@@ -69,6 +80,7 @@ A printer with a 0.4 mm nozzle shows about 0.05 mm at best; a limit far under th
 | Wall of a hollow part | asked - 0.02 to asked + 0.25 mm | never thinner; thicker only by the cell it is worked out in | `exactSizes.test.ts` |
 | Depth of a magnet's pocket | asked, within 0.001 mm | | `exactSizes.test.ts` |
 | Saved file against the part | 0.0001 mm in place; volume within a millionth | | `worker.sizes.test.ts` |
+| What a step that changes the shape says it moved | within 0.05 mm of what is found all over the new skin | the person decides by that number | `worker.sizes.test.ts` |
 
 ## What can go wrong, and what the app does
 
