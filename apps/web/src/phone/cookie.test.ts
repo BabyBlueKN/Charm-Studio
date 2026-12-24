@@ -63,6 +63,16 @@ it('goes back to a design exactly as it was opened', () => {
   expect(onlyCookie(docStore.project)).toEqual(was);
 });
 
+it('takes another size back in one step, also when that was the size it was opened with', () => {
+  const id = makeCookie('Bunny', drawing(30)), was = onlyCookie(docStore.project)!;
+  changeCookie(id, drawing(40));
+  const large = onlyCookie(docStore.project);
+  changeCookie(id, { artwork: was.artwork, settings: was.settings, changed: { backing: was.settings.backing, recess: was.settings.recess }, notes: [], thin: [] });
+  expect(onlyCookie(docStore.project)).toEqual(was);
+  docStore.undo();
+  expect(onlyCookie(docStore.project)).toEqual(large);
+});
+
 it('leaves designs alone that a phone cannot change', () => {
   expect(onlyCookie(createProject())).toBeNull();
   const id = makeCookie('Bunny', drawing(30));
