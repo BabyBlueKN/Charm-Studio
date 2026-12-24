@@ -15,7 +15,7 @@ import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, leavesOut, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, setOut, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind } from './cutTool';
 import { toolCut } from './joinView';
-import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, followGrooves, partNamed, planParts, renamePart, togglePlace, useModel, viewOfModel, WAYS } from './model';
+import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, followGrooves, partNamed, planParts, renamePart, togglePlace, useModel, WAYS } from './model';
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { ToolPicture, type PictureOf } from './ToolPictures';
@@ -82,24 +82,6 @@ export function ToolTop() {
         <button type="button" className="icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!forth} data-testid="tool-redo" onClick={() => void redoTool()}><Redo2 size={18} /></button>
       </div>
     </header>
-  );
-}
-
-const FROM: { name: string; way: Vec3 }[] = [
-  { name: 'Front', way: [0, -1, 0.12] }, { name: 'Back', way: [0, 1, 0.12] }, { name: 'Left', way: [-1, 0, 0.12] }, { name: 'Right', way: [1, 0, 0.12] }, { name: 'Top', way: [0, -0.02, 1] }, { name: 'Under', way: [0, -0.02, -1] },
-];
-/** The model itself from six sides: a click looks from there. */
-function ViewButtons() {
-  const now = useModel((s) => s.now), done = useCutTool((s) => s.step === 'done'), [pictures, setPictures] = useState<string[]>([]);
-  useEffect(() => {
-    // Not while the page is still busy putting the tool there.
-    const wait = setTimeout(() => { const v = viewOfModel.view, { apart } = useModel.getState(); if (v) setPictures(FROM.map(({ way }) => v.look({ way, apart }, 88))); }, 120);
-    return () => clearTimeout(wait);
-  }, [now, done]);
-  return (
-    <div className="tool-views" role="group" aria-label="Look from" data-testid="tool-views">
-      {FROM.map(({ name, way }, i) => <button key={name} type="button" data-testid={`tool-view-${name.toLowerCase()}`} onClick={() => viewOfModel.view?.fit(way)}>{pictures[i] ? <img src={pictures[i]} alt="" /> : <i aria-hidden />}<span>{name}</span></button>)}
-    </div>
   );
 }
 
@@ -318,7 +300,6 @@ export function ToolOver() {
   return (
     <>
       {text && <div className="model-note"><div className="model-busy" role="status" data-testid="tool-working"><span className="spinner" aria-hidden />{text}</div></div>}
-      <ViewButtons />
     </>
   );
 }

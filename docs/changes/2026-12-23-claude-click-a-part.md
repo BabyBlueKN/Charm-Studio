@@ -11,6 +11,11 @@
 - **Then on with the next:** the new part has its name ready to change, and Take off another starts again on the rest.
 - **Splits kept before come out exactly as they were.** A cut made with a taper along a line, or with none, is kept as a new kind of step. Versions from before say that they cannot open it.
 
+### 2026-12-24 - Six sides at the bottom right of the 3D Splitter
+
+- **Six small pictures of the model** at the bottom right show it from the front, the back, the left, the right, the top and the bottom. A click looks from there, and so do the keys 1 to 6. All of the model is in view then. While a cut is checked, the cut stays in the middle.
+- **The bar with Together and Apart folds in two** on a narrow window: its slider had shrunk to a dot.
+
 ## Test results
 
 ### 2026-12-23 - The splitting tools (CX-56 c, d, e)
@@ -19,3 +24,7 @@
 - On both: an arm, a leg, the tail and an eye were clicked, checked, cut and taken back one by one, and a claw on the one that has claws (a toe of the other is no part of its own: the whole leg lights up). The tail of the larger figure is refused along its own line, because it is joined to the body beside it as well, and comes off with the button for a flat cut. Then four and five parts one after the other, kept, and opened again as the same parts.
 - New tests: six of the tools with the real workers (what the check shows lies on the cut parts to 0.02 mm; undo and redo; opened again byte for byte, also when the default sizes have changed since), one of the new kind of step, one of the engine with a line that turns back on itself, and eight in the browser, with axe, the size of what is touched and no scrolling in both themes, at 1440 x 900 and 1024 x 768, with letters at 200 % and in Verdana.
 - Not tested: a print. How well a taper along a line fits is not known until one is printed. A real touch screen and a real screen reader were not used.
+
+### 2026-12-24 - Six sides at the bottom right of the 3D Splitter
+
+- One new test in the browser, also in Verdana: every side by click and by key at the distance that shows all of the model, a number typed in a field stays a number, the cut stays as near while it is checked, axe, and nothing over anything else in the four steps of the side panel and in a tool, at 1440 x 900, 1024 x 768 and 768 x 1024 and at what 125 % leaves of the first two.

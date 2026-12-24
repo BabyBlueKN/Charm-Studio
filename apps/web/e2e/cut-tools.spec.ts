@@ -52,7 +52,7 @@ async function sound(page: Page, scrolls = false) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-  const wrong = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tool-top button, .tool-panel button, .tool-panel select, .tool-panel input, .tool-views button, .tool-rail-3d button')].filter((e) => e.checkVisibility()).flatMap((e) => {
+  const wrong = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tool-top button, .tool-panel button, .tool-panel select, .tool-panel input, .six-views button, .tool-rail-3d button')].filter((e) => e.checkVisibility()).flatMap((e) => {
     const b = e.getBoundingClientRect(), small = Math.min(b.width, b.height) < 24, cut = (e.tagName === 'BUTTON' || (e as HTMLInputElement).type === 'text') && e.scrollWidth > e.clientWidth + 1;
     return small || cut || b.right > innerWidth + 1 ? [`${e.dataset['testid'] ?? e.textContent}: ${Math.round(b.width)} x ${Math.round(b.height)}${cut ? ' cut off' : ''}`] : [];
   }));

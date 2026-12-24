@@ -373,6 +373,11 @@ export class PartsView {
     this.draw();
   }
 
+  /** Where the model is looked at from, for tests: which way the eye is from the middle of the view, and how far, mm. */
+  lookingFrom(): { way: Vec3; mm: number } {
+    const from = this.camera.position.clone().sub(this.controls.target), mm = from.length();
+    return { way: from.normalize().toArray() as Vec3, mm };
+  }
   /** What See inside shows now, for tests: the model's opacity, planned cut faces (places to be cut among them) and connectors drawn. */
   seeing(): { on: boolean; model: number; cuts: number; connectors: number; depthTest: boolean; focus: { near: string[]; shapes: string[]; plug: Px | null; handle: Px | null } | null } {
     const focus = this.see.focusNow, plug = this.see.plugs[0] as THREE.Mesh | undefined, mid = new THREE.Vector3();
@@ -1293,6 +1298,11 @@ export class PartsView {
     this.line = null;
   };
 
+  /** Looks from a side: at all of the model, or, `here`, at what is in the middle now and from as near. */
+  lookFrom(way: Vec3, here = false): void {
+    if (here) this.turnTo(new THREE.Vector3(...way));
+    else this.fit(way);
+  }
   /** Seen along a plane, its places are lines. This moves the eye a little to one side of it, so that they can be seen. */
   private tip(normal: Vec3): void {
     const from = this.camera.position.clone().sub(this.controls.target);

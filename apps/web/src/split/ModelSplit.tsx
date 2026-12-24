@@ -29,6 +29,7 @@ import { DotsPanel } from './DotsPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
+import { SixViews } from './SixViews';
 import { ConnectorPictures } from './Connectors';
 import { JointsSection } from './JointsSection';
 import { usePrinting } from '../printing/printing';
@@ -53,7 +54,7 @@ export function ModelSplit() {
       <div className="model-view">
         <View />
         <Busy />
-        {!opening && !tool && <ViewBar />}
+        {!opening && <div className="model-foot">{!tool && <ViewBar />}<SixViews /></div>}
         {tool ? <ToolOver /> : !opening && <SplitToolRail most={most} />}
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts" hidden={!!tool}>

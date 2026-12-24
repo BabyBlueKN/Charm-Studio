@@ -36,6 +36,6 @@ export async function spot(page: Page, x: number, y: number): Promise<{ x: numbe
   return { x: b.x + b.width / 2 + (x - 0.5) * side, y: b.y + b.height / 2 + (y - 0.5) * side };
 }
 export async function look(page: Page, from: string): Promise<void> {
-  await page.getByTestId(`tool-view-${from}`).click();
+  await page.getByTestId(`view-${from}`).click();
   await page.waitForTimeout(600); // the turn takes 350 ms
 }

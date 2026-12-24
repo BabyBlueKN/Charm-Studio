@@ -102,10 +102,6 @@
 .tool-problem .btn { justify-self: start; min-height: 36px; gap: 6px; }
 .tool-problem .btn svg { width: 16px; height: 16px; }
 
-.tool-views { position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); display: flex; gap: 4px; max-width: calc(100% - 16px); padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-float); }
-.tool-views button { display: grid; justify-items: center; gap: 2px; min-width: 50px; padding: 2px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 12px; cursor: pointer; }
-.tool-views button:hover { border-color: var(--accent); }
-.tool-views img, .tool-views i { width: 44px; height: 44px; border-radius: 4px; background: var(--bg); }
 
 /* The small pictures. One turn is slow enough to follow, and nothing moves for who asked for that. */
 .tool-picture .toy, .tool-picture .limb { fill: var(--text-2); fill-opacity: 0.55; }
