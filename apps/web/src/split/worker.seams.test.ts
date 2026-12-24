@@ -65,7 +65,7 @@ const byHand: [string, (fix: number) => Promise<{ parts: PartData[] | null; seam
   ['a divide', (fix) => api.divide('0', line, [0, 1, 0], 'none', 0.15, undefined, fix)],
 ];
 // As a cut kept from before the number was kept has it, and as a new one.
-it.each(byHand.flatMap(([name, cut]) => [12, CLEANUP].map((number) => [name, number, cut] as const)))('puts the colour right beside %s, and leaves the line where it is (cleanup %i)', async (_, number, cut) => {
+it.each(byHand.flatMap(([name, cut]) => [12, CLEANUP].map((number) => [name, number, cut] as const)))('puts the colour right beside %s, and leaves the line where it is (cleanup %i)', async (name, number, cut) => {
   await fresh();
   const was = two((await cut(0)).parts!), before = skin(was[0], CREAM);
   await fresh();
@@ -76,9 +76,15 @@ it.each(byHand.flatMap(([name, cut]) => [12, CLEANUP].map((number) => [name, num
   expect(r.seams!.even).toBe(false);
   expect(r.seams!.fixedMm2).toBeGreaterThan(0.8 * before);
   // The stripe the cut runs through stays on both, and nothing moved.
-  for (const i of [0, 1]) {
-    expect(skin(now[i]!, BLUE) / skin(was[i]!, BLUE)).toBeCloseTo(1, 1);
-    expect(now[i]!.volumeMm3).toBe(was[i]!.volumeMm3);
+  for (const i of [0, 1]) expect(skin(now[i]!, BLUE) / skin(was[i]!, BLUE)).toBeCloseTo(1, 1);
+  const reach = Math.max(...now.flatMap((p, i) => (['min', 'max'] as const).flatMap((end) => p[end].map((v, k) => Math.abs(v - was[i]![end][k]!)))));
+  const moved = now.map((p, i) => p.volumeMm3 - was[i]!.volumeMm3) as [number, number];
+  if (number < 13 || !name.startsWith('a line')) expect([...moved, reach]).toEqual([0, 0, 0]);
+  else {
+    // From cleanup 13 the piece takes the hairs of skin that the other part had left beside the line: no more than a bead along it.
+    expect(moved[0] * moved[1]).toBeLessThan(0);
+    expect(reach).toBeLessThan(splitterDefaults.seamBeadMm);
+    for (const mm3 of moved) expect(Math.abs(mm3)).toBeLessThan(2 * Math.PI * 12 * splitterDefaults.seamBeadMm ** 2);
   }
 }, 120_000);
 
