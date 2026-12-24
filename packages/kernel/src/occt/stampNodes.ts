@@ -47,6 +47,7 @@ export function stampParams(s: StampSettings, art?: { detailHeights?: number[] }
     detailMm: s.detailMm,
     draftDeg: s.draftDeg,
     filletMm: s.filletMm,
+    ...(s.evenFoot ? { evenFoot: true } : {}),
     backingClearanceMm: s.backingClearanceMm,
     mirror: s.mirror,
     minFaceWallMm: s.minFaceWallMm,

@@ -1,4 +1,4 @@
-import { bounds, cookieShape, cookieShapeBox, crowdedGaps, difference, draftProfile, intersection, mapRegions, offset, ringsToRegions, silhouetteCutter, stampBackingFit, strokePolylines, thicken, thinDough, thinDoughWidth, thinLines, totalArea, union, type CookieShape, type Region, type Vec2 } from '@charm-studio/contours';
+import { bounds, cookieShape, cookieShapeBox, crowdedGaps, difference, draftProfile, intersection, mapRegions, offset, ringsToRegions, silhouetteCutter, simplify, stampBackingFit, strokePolylines, thicken, thinDough, thinDoughWidth, thinLines, totalArea, union, type CookieShape, type Region, type Vec2 } from '@charm-studio/contours';
 import { contourDefaults, drawnOutlineAdvice, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
 import { measureCutter, stampParams } from './stampNodes';
@@ -72,9 +72,12 @@ function trialOf(outline: Region[], handle: boolean | HandleMount, profile?: { h
   const settings = stampSettingsForMount('deboss', handle === true ? 'lock' : handle === false ? 'none' : handle, undefined, handleSizeMm);
   settings.backingClearanceMm = studioDefaults.shapeBackingClearanceMm;
   const flare = draftProfile(settings.detailMm, settings.draftDeg, settings.filletMm, 0.02).at(-1)!.s;
-  const rim = rimOf(outline);
+  // The heart's points crowd at its notch, a few ten-thousandths of a millimetre apart. Moving an edge
+  // like that inwards leaves steps of hundredths beside the notch, seen as a small tangle at the rim's foot.
+  const edge = simplify(outline, 0.005);
+  const rim = rimOf(edge);
   const detail = inside.length ? union(rim, inside) : rim;
-  const artwork = { detail, silhouette: offset(outline, -flare, 0.01) };
+  const artwork = { detail, silhouette: offset(edge, -flare, 0.01) };
   const { size, cutter, backing, grown } = boundaries(artwork, settings, { ...defaultCutterSettings(), ...profile });
   return { artwork, size, lip: cutter.lip, wall: difference(cutter.edge, cutter.inner), bore: cutter.inner, backing, grown, mirror: settings.mirror };
 }
