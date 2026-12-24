@@ -1133,7 +1133,7 @@ export const contourDefaults = {
    * `detailGrains` large, that differ by less than `alikeGrains` are the same detail. Two ends of a line up to `bitsWidths` line widths apart, that
    * face each other within `bitsTurnDeg`, are bits of one line.
    */
-  redraw: { thinGrains: 8, toleranceGrains: 0.35, waveGrains: 50, roundGrains: 0.8, sameThickGrains: 0.8, sameThick: 0.1, offGrains: 0.7, missedGrains: 40, wrong: 0.02, kindGrains: 0.8, alikeGrains: 1.8, detailGrains: 60, bitsWidths: 24, bitsTurnDeg: 25 },
+  redraw: { thinGrains: 6, toleranceGrains: 0.35, waveGrains: 50, roundGrains: 0.8, sameThickGrains: 0.8, sameThick: 0.1, offGrains: 0.7, missedGrains: 40, wrong: 0.02, kindGrains: 0.8, alikeGrains: 1.8, detailGrains: 60, bitsWidths: 24, bitsTurnDeg: 25 },
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**

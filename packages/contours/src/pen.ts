@@ -8,11 +8,11 @@
  * stays. Only where that is not enough all thin lines give way alike (`gaveWay`).
  */
 import { contourDefaults } from '@charm-studio/defaults';
-import { bounds, countHoles, FillRule, offset, ringsToRegions, touching, union } from './clip';
+import { bounds, countHoles, FillRule, offset, ringArea, ringsToRegions, touching, union } from './clip';
 import { narrowGaps } from './analysis';
 import { EdgeIndex, type FairOptions } from './fair';
 import { direction } from './middle';
-import { drawingOf, strokeArea, type Stroke } from './redraw';
+import { strokeArea, type Drawing, type Stroke } from './redraw';
 import { pointInRing } from './stamp';
 import type { Region, Vec2 } from './types';
 
@@ -28,10 +28,18 @@ export interface Penned {
 const EVERY = 0.25, BEND = 3.2;
 /** Lines that meet may be near to each other this many times the room they need along the way from there. */
 const JOINT = 1.1;
+/** Lines that part at a narrow angle stay as they are, and close up, until the picture has them that far apart; at most this many times the room they need. */
+const WEDGE = 7.5;
+/** The arms of a small cross are at least this many times as long as the pen is wide. */
+const ARMS = 2.5;
+/** A run of a line that turns less than this (rad) over at least this length (mm) is straight: it moves or turns as a whole. */
+const STRAIGHT = 0.1, RUN = 6;
 /** Rounds of making room; what is still missing afterwards (mm) and does not count. */
 const ROUNDS = 600, MISS = 0.03;
 /** How readily a long line moves compared with a small part. */
-const LONG = 0.12;
+const LONG = 0.3;
+/** How much a small part keeps of its way per round: it is drawn back to its place, so that it does not wander off along a line. */
+const HOME = 0.985;
 
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const smooth = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
@@ -56,6 +64,8 @@ interface Rail {
   free: number[];
   /** Less than 1 near an end that runs into another line at a narrow angle: it leaves that one gently. */
   slow: number[];
+  /** From where to where it is straight. */
+  runs: [number, number][];
   /** Room each point asked for, to its left and to its right; where it is now. */
   want: [Float64Array, Float64Array];
   now: Vec2[];
@@ -93,29 +103,84 @@ function bend(v: Float64Array, r: Rail): Float64Array {
   return out;
 }
 
+/** The straight runs of a line, the longest first; they do not overlap. */
+function straightRuns(r: Pick<Rail, 'base' | 'arc' | 'closed'>): [number, number][] {
+  const n = r.base.length, turn = [0];
+  for (let i = 1; i < n - 1; i++) { const a = r.base[i - 1]!, q = r.base[i]!, b = r.base[i + 1]!, ux = q[0] - a[0], uy = q[1] - a[1], vx = b[0] - q[0], vy = b[1] - q[1]; turn.push(turn[i - 1]! + Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)); }
+  const all: [number, number][] = [];
+  for (let i = 0; i < n - 1; i++) {
+    // From point i on: the direction of the piece after point k is turn[k].
+    let low = turn[i]!, high = low, j = i + 1;
+    for (; j < n - 1; j++) { const l = Math.min(low, turn[j]!), h = Math.max(high, turn[j]!); if (h - l > STRAIGHT) break; low = l; high = h; }
+    if (r.arc[j]! - r.arc[i]! >= RUN) all.push([i, j]);
+  }
+  const out: [number, number][] = [];
+  for (const x of all.sort((a, b) => r.arc[b[1]]! - r.arc[b[0]]! - (r.arc[a[1]]! - r.arc[a[0]]!))) if (out.every((y) => x[1] <= y[0] || x[0] >= y[1])) out.push(x);
+  return out;
+}
+
+/** A straight run moves by an even amount, or evenly more towards one end; what comes after it follows. */
+function keepStraight(s: number[], r: Rail): number[] {
+  const stays = (i: number) => r.free[i]! < 0.05 * LONG || r.slow[i]! < 0.05, end = r.base.length - 1;
+  for (const [first, stop] of r.runs) {
+    // A short rest up to where the line ends goes along.
+    const a = !r.closed && r.arc[first]! < 2 * BEND && !stays(0) ? 0 : first, b = !r.closed && r.length - r.arc[stop]! < 2 * BEND && !stays(end) ? end : stop;
+    const l = r.arc[b]! - r.arc[a]!, holds = [a, b].map(stays);
+    if (holds[0] && holds[1]) continue;
+    // The straight line that fits best what its points were asked for, through an end that stays.
+    let n0 = 0, x0 = 0, xx = 0, y0 = 0, xy = 0;
+    for (let i = a; i <= b; i++) { const t = (r.arc[i]! - r.arc[a]!) / l, x = holds[1] ? 1 - t : t, y = s[i]!; n0++; x0 += x; xx += x * x; y0 += y; xy += x * y; }
+    const det = n0 * xx - x0 * x0, k = holds[0] || holds[1] ? xy / xx : (n0 * xy - x0 * y0) / det, m = holds[0] || holds[1] ? 0 : (y0 - k * x0) / n0;
+    const u = holds[1] ? k : m, v = holds[1] ? 0 : m + k;
+    const du = u - s[a]!, dv = v - s[b]!, next = [...s], n = s.length;
+    for (let i = 0; i < n; i++) {
+      if (i >= a && i <= b) { next[i] = u + ((v - u) * (r.arc[i]! - r.arc[a]!)) / l; continue; }
+      const to = (k: number, way: number) => { const x = (r.arc[i]! - r.arc[k]!) * way; return x >= 0 ? x : r.closed ? x + r.length : Infinity; };
+      next[i] = s[i]! + (du * (1 - smooth(to(a, -1) / BEND)) + dv * (1 - smooth(to(b, 1) / BEND))) * Math.min(1, (r.free[i]! / LONG) * r.slow[i]!);
+    }
+    s = next;
+  }
+  if (!r.runs.length) return s;
+  // No kink where a straight run goes over into a bend.
+  const n = s.length, k = Math.max(1, Math.round((0.8 * n) / r.length));
+  for (let pass = 0; pass < 2; pass++) s = s.map((_, i) => { const m = r.closed ? k : Math.min(k, i, n - 1 - i); let t = 0; for (let j = i - m; j <= i + m; j++) t += s[(j + n) % n]!; return t / (2 * m + 1); });
+  return s.map((x, i) => x * Math.min(1, (4 * r.free[i]!) / LONG));
+}
+
 /** The nearest place on `r` around its point `j`. */
-function nearestOn(r: Rail, j: number, p: Vec2): { q: Vec2; d: number; i: number; t: number } {
-  const n = r.now.length;
-  let best = { q: r.now[j]!, d: dist(r.now[j]!, p), i: j, t: 0 };
+function nearestOn(r: Rail, j: number, p: Vec2, line: readonly Vec2[] = r.now): { q: Vec2; d: number; i: number; t: number } {
+  const n = line.length;
+  let best = { q: line[j]!, d: dist(line[j]!, p), i: j, t: 0 };
   for (const i of [j - 1, j]) {
     if (!r.closed && (i < 0 || i >= n - 1)) continue;
-    const a = r.now[(i + n) % n]!, b = r.now[(i + 1 + n) % n]!, ux = b[0] - a[0], uy = b[1] - a[1], l = ux * ux + uy * uy;
+    const a = line[(i + n) % n]!, b = line[(i + 1 + n) % n]!, ux = b[0] - a[0], uy = b[1] - a[1], l = ux * ux + uy * uy;
     const t = l > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / l)) : 0, q: Vec2 = [a[0] + ux * t, a[1] + uy * t], d = dist(q, p);
     if (d < best.d) best = { q, d, i: (i + n) % n, t };
   }
   return best;
 }
 
-/** `a`: the picture, drawn anew. Null when it has no thin lines to draw with a pen, or when that did not work out. */
-export function penned(a: Region[], fair: FairOptions, least: number, gap: number): Penned | null {
-  const d = drawingOf(a, fair);
-  if (!d || !d.strokes.length) return null;
+/** Whether a point that is at `p` now, nearest to `q` at `i` on the line, has come from `from` on the other side of it. */
+function across(o: Rail, i: number, p: Vec2, q: Vec2, from: Vec2): boolean {
+  let j = 0;
+  for (let k = 1; k < o.base.length; k++) if (dist(o.base[k]!, from) < dist(o.base[j]!, from)) j = k;
+  const d = direction(o.now, i, o.closed, 2), n = o.normal[j]!, b = nearestOn(o, j, from, o.base).q;
+  return ((p[0] - q[0]) * -d[1] + (p[1] - q[1]) * d[0]) * ((from[0] - b[0]) * n[0] + (from[1] - b[1]) * n[1]) < 0;
+}
+
+/** `a`: the picture, `all`: the lines it was drawn from. Null when it has no thin lines to draw with a pen, or when that did not work out. */
+export function penned(a: Region[], all: Drawing, fair: FairOptions, least: number, gap: number): Penned | null {
+  // Specks have been left out of the picture since, and a hair on another line, shorter than the pen is wide, would be a knob on it.
+  const long = (s: Stroke) => s.p.reduce((l, q, i) => l + (i ? dist(q, s.p[i - 1]!) : 0), 0);
+  const hair = (s: Stroke) => !s.closed && (s.free[0] || s.free[1]) && long(s) < least && all.strokes.some((t) => t !== s && long(t) > 2 * long(s) && t.p.some((q, i) => { const u = t.p[i + 1] ?? (t.closed ? t.p[0]! : q), v = s.p[0]!, x = u[0] - q[0], y = u[1] - q[1], k = Math.max(0, Math.min(1, ((v[0] - q[0]) * x + (v[1] - q[1]) * y) / (x * x + y * y || 1))); return dist(v, [q[0] + x * k, q[1] + y * k]) < 1.5 * fair.grainMm + Math.max(...t.half) || dist(s.p[s.p.length - 1]!, q) < 1.5 * fair.grainMm + Math.max(...t.half); }));
+  const d: Drawing = { strokes: all.strokes.filter((s) => s.p.some((q) => a.some((g) => within(g, q))) && !hair(s)), areas: all.areas.filter((x) => touching([x], a, 1e-6).length > 0) };
+  if (!d.strokes.length) return null;
   const wide = least + contourDefaults.thickenCentreLineMarginMm;
   let best: Penned | null = null;
-  // With too little room what is inside a ring gets a little smaller first. Then every thin line gives way by the
+  // With too little room small crosses grow less, or not at all, and then what is inside a ring gets a little smaller first. Then every thin line gives way by the
   // same: down to the least that prints, then as little below as does it.
-  for (const [w, tight] of [[wide, false], [wide, true], [least, true], [0.94 * least, true], [0.88 * least, true], [0.82 * least, true]] as const) {
-    const r = drawn(a, d, fair, w, gap, tight);
+  for (const [w, arms, tight] of [[wide, ARMS, false], [wide, 0.8 * ARMS, false], [wide, 0, false], [wide, 0, true], [least, 0, true], [0.94 * least, 0, true], [0.88 * least, 0, true], [0.82 * least, 0, true]] as const) {
+    const r = drawn(a, d, fair, w, gap, arms * w, tight);
     if (!r) continue;
     best = { regions: r.regions, moved: r.moved, gaveWay: w < least ? w : null };
     if (!r.crowded) return best;
@@ -123,19 +188,26 @@ export function penned(a: Region[], fair: FairOptions, least: number, gap: numbe
   return best;
 }
 
-function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: FairOptions, pen: number, gap: number, tight: boolean): { regions: Region[]; moved: number[]; crowded: boolean } | null {
+function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: boolean): { regions: Region[]; moved: number[]; crowded: boolean } | null {
   const grain = fair.grainMm, small = 5 * (pen + gap);
   const outline = new EdgeIndex(union(a.map((g) => ({ outer: g.outer, holes: [] })), []).map((g) => g.outer), 0.5);
   // Which shape each line belongs to, and which small shapes move as one: those inside a ring go with it.
   const boxes = a.map((g) => { const b = bounds([g])!; return { c: [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] as Vec2, size: Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]) }; });
   const partOf = a.map((_, i) => (boxes[i]!.size <= small ? i : -1));
   for (let i = 0; i < a.length; i++) if (partOf[i]! >= 0) {
-    const round = a.map((_, j) => j).filter((j) => j !== i && partOf[j]! >= 0 && a[j]!.holes.some((h) => pointInRing(boxes[i]!.c, h))).sort((p, q) => boxes[q]!.size - boxes[p]!.size)[0];
+    const round = a.map((_, j) => j).filter((j) => boxes[j]!.size > boxes[i]!.size && partOf[j]! >= 0 && a[j]!.holes.some((h) => pointInRing(boxes[i]!.c, h))).sort((p, q) => boxes[q]!.size - boxes[p]!.size)[0];
     if (round !== undefined) partOf[i] = round;
   }
   const shapeAt = (p: Vec2) => { const i = a.findIndex((g) => within(g, p)); if (i >= 0) return i; let k = 0, far = Infinity; a.forEach((g, j) => { for (const r of [g.outer, ...g.holes]) for (const q of r) { const x = dist(p, q); if (x < far) { far = x; k = j; } } }); return k; };
   const strokes = d.strokes.map((s) => ({ ...s, half: s.half.map((h) => Math.max(h, pen / 2)) }));
   const shape = d.strokes.map((s) => shapeAt(s.p[s.p.length >> 1]!)), areaShape = d.areas.map((g) => shapeAt(g.outer[0]!));
+  // A cross that is hardly longer than the pen is wide would be a blot: its arms grow until they can be told apart.
+  a.forEach((_, g) => {
+    const arms = strokes.filter((s, i) => shape[i] === g), long = Math.min(...arms.map((s) => dist(s.p[0]!, s.p[s.p.length - 1]!)));
+    if (partOf[g]! < 0 || arms.length < 2 || areaShape.includes(g) || arms.some((s) => s.closed || !s.free[0] || !s.free[1]) || long >= arm || long < 0.5 * pen) return;
+    const k = arm / long, c = boxes[g]!.c;
+    for (const s of arms) s.p = s.p.map((q): Vec2 => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k]);
+  });
   if (tight) strokes.forEach((s, i) => {
     // Short lines keep at least the length that shows what they are.
     const g = shape[i]!, part = partOf[g]!, ring = part >= 0 && s.closed && a[g]!.holes.length === 1, c = boxes[g]!.c;
@@ -165,7 +237,7 @@ function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: 
   const rail = (p: Vec2[], half: readonly number[], closed: boolean, shape: number, more: Partial<Rail>): Rail => {
     const { at: k, ...r } = railOf(p, half, closed), part = partOf[shape]!, n = r.base.length;
     at.push(k);
-    return { ...r, part, shape, slow: new Array<number>(n).fill(1), free: new Array<number>(n).fill(part >= 0 ? 1 : 0), want: [new Float64Array(n), new Float64Array(n)], now: r.base, hold: [], ...more };
+    return { ...r, part, shape, slow: new Array<number>(n).fill(1), runs: part < 0 && more.stroke ? straightRuns(r) : [], free: new Array<number>(n).fill(part >= 0 ? 1 : 0), want: [new Float64Array(n), new Float64Array(n)], now: r.base, hold: [], ...more };
   };
   const rails: Rail[] = [
     ...strokes.map((s, i) => rail(s.p, s.half, s.closed, shape[i]!, { stroke: s })),
@@ -207,7 +279,7 @@ function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: 
         const o = rails[j]!, end = !o.closed && ((x.i === 0 && x.t < 1e-6) || x.i + x.t >= o.base.length - 1 - 1e-6);
         if (!end || j < i) r.hold.push({ first: k === 0, to: j, i: x.i, t: x.t, from: [p[0] - x.q[0], p[1] - x.q[1]], end });
         const u = direction(r.base, k, false, 4), v = direction(o.base, x.i, o.closed, 2), reach = 2 * JOINT * (r.half[k]! + o.half[x.i]! + gap);
-        if (Math.abs(u[0] * v[0] + u[1] * v[1]) > 0.6) {
+        if (Math.abs(u[0] * v[0] + u[1] * v[1]) > 0.8) {
           // It starts on the middle of that line, so that its round end does not stick out.
           const h = r.hold[r.hold.length - 1];
           if (h && h.to === j && !end) h.from = [0, 0];
@@ -218,12 +290,36 @@ function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: 
   }));
   const near = new Map([...meet].map(([key, list]) => { const r = rails[Math.floor(key / N)]!; return [key, r.base.map((_, k) => list.reduce((m, x) => Math.min(m, along(r, k, x)), Infinity))]; }));
 
+  // Two lines that part at a narrow angle: up to where they are far enough apart they close up, and do not push each other.
+  const shutNow = (was?: Map<number, number[]>) => new Map([...meet].map(([key, list]) => {
+    // Lines that run beside each other without parting are no narrow angle.
+    const before = was?.get(key);
+    if (before && !before.some((x) => x < Infinity)) return [key, before];
+    const r = rails[Math.floor(key / N)]!, o = rails[key % N]!, n = r.now.length, on: number[] = [];
+    const apart = (k: number) => { const p = r.now[k]!; let m = 0, d = Infinity; o.now.forEach((q, j) => { const x = dist(q, p); if (x < d) { d = x; m = j; } }); return nearestOn(o, m, p).d - r.half[k]! - o.half[m]! - gap; };
+    const met = new Set(list);
+    for (const k of met) for (const way of [1, -1]) {
+      const run: number[] = [];
+      for (let m = k, s = 0; s < WEDGE * (2 * r.half[k]! + gap); ) {
+        if (!met.has(m) && apart(m) >= -0.005) { on.push(...run); break; }
+        run.push(m);
+        const next = r.closed ? (m + way + n) % n : m + way;
+        // The next place where they meet looks after what comes behind it.
+        if (next < 0 || next >= n || met.has(next)) break;
+        s += dist(r.now[m]!, r.now[next]!); m = next;
+        if (before && s >= WEDGE * (2 * r.half[k]! + gap)) on.push(...run);
+      }
+    }
+    return [key, r.now.map((_, k) => on.reduce((m, x) => Math.min(m, along(r, k, x)), Infinity))];
+  }));
+  let shut = shutNow();
+
   const parts = new Map<number, { t: Vec2; rails: number[] }>();
   rails.forEach((r, i) => { if (r.part >= 0) { const p = parts.get(r.part); if (p) p.rails.push(i); else parts.set(r.part, { t: [0, 0], rails: [i] }); } });
   /** Where everything is now: what was asked for, as smooth bends, and ends that go with what they hold on to. */
   const place = () => {
     for (const { t, rails: list } of parts.values()) for (const i of list) rails[i]!.now = rails[i]!.base.map((q) => [q[0] + t[0], q[1] + t[1]]);
-    for (const r of rails) if (r.part < 0 && r.stroke) { const L = bend(r.want[0], r), R = bend(r.want[1], r); r.now = r.base.map((q, i) => { const s = (L[i]! - R[i]!) * (r.free[i]! / LONG) * r.slow[i]!, n = r.normal[i]!; return [q[0] + n[0] * s, q[1] + n[1] * s]; }); }
+    for (const r of rails) if (r.part < 0 && r.stroke) { const L = bend(r.want[0], r), R = bend(r.want[1], r), by = keepStraight(r.base.map((_, i) => (L[i]! - R[i]!) * (r.free[i]! / LONG) * r.slow[i]!), r); r.now = r.base.map((q, i) => { const n = r.normal[i]!; return [q[0] + n[0] * by[i]!, q[1] + n[1] * by[i]!]; }); }
     for (let pass = 0; pass < 2; pass++) for (const r of rails) for (const h of r.hold) {
       if (r.part >= 0) continue;
       const o = rails[h.to]!, u = o.now[h.i]!, v = o.now[(h.i + 1) % o.now.length] ?? u, e = h.first ? 0 : r.now.length - 1, w = direction(o.now, h.i, o.closed, 1);
@@ -241,6 +337,8 @@ function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: 
   for (let round = 0; round <= ROUNDS; round++) {
     place();
     miss = 0;
+    // A straight line that has to lean over closes more of the narrow angle.
+    if (loose && round >= 60 && round % LOOK === 0) shut = shutNow(shut);
     if (round % LOOK === 0) {
       const m = grid(rails);
       rails.forEach((r, i) => {
@@ -257,9 +355,9 @@ function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: 
         const { k, j } = c, p = r.now[k]!, o = rails[j]!, n = o.now.length;
         for (let d = dist(o.now[c.q]!, p), on = true; on; ) { on = false; for (const e of [c.q - 1, c.q + 1]) { const x = o.closed ? (e + n) % n : e, y = o.now[x]; if (y && dist(y, p) < d) { d = dist(y, p); c.q = x; on = true; break; } } }
         const q = c.q;
-        const x = nearestOn(o, q, p), need = r.half[k]! + o.half[x.i]! + gap + 0.01, from = near.get(i * N + j)?.[k], share = from === undefined ? 1 : smooth(from / (JOINT * need) - 1);
+        const x = nearestOn(o, q, p), need = r.half[k]! + o.half[x.i]! + gap + 0.01, from = near.get(i * N + j)?.[k], share = from === undefined ? 1 : Math.min(smooth(from / (JOINT * need) - 1), smooth(shut.get(i * N + j)![k]! / (0.6 * need)));
         // Once across, it is on the wrong side: it has to come back all the way.
-        const p0 = r.base[k]!, q0 = o.base[x.i]!, over = (p[0] - x.q[0]) * (p0[0] - q0[0]) + (p[1] - x.q[1]) * (p0[1] - q0[1]) < 0 ? -1 : 1;
+        const p0 = r.base[k]!, q0 = o.base[x.i]!, over = (p[0] - x.q[0]) * (p0[0] - q0[0]) + (p[1] - x.q[1]) * (p0[1] - q0[1]) < 0 && across(o, x.i, p, x.q, p0) ? -1 : 1;
         const short = (need - over * x.d) * share, mine = r.free[k]!, other = o.free[x.i]!;
         if (short <= 0 || mine + other === 0) { if (short > 0 && share === 1) miss = Math.max(miss, short); continue; }
         if (share === 1) miss = Math.max(miss, short);
@@ -273,8 +371,8 @@ function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: 
     if (miss < 0.98 * least) { least = miss; since = round; }
     if (last || miss < 0.004) break;
     // What was asked for early on and is no longer needed fades away; towards the end nothing does.
-    if (round - since > 40 || round > 0.6 * ROUNDS) { if (!loose && round - since > 40) break; if (loose) { loose = false; since = round; least = miss; } }
-    for (const [part, b] of push) { const t = parts.get(part)!.t; t[0] += b[0] + b[1]; t[1] += b[2] + b[3]; }
+    if (round - since > 60 || round > 0.6 * ROUNDS) { if (!loose && round - since > 60) break; if (loose) { loose = false; since = round; least = miss; } }
+    for (const [part, b] of push) { const t = parts.get(part)!.t, back = loose ? HOME : 1; t[0] = t[0] * back + b[0] + b[1]; t[1] = t[1] * back + b[2] + b[3]; }
   }
 
   // Drawn from where everything is now. Points put in only for the way there go again where they lie on a straight line.
@@ -300,6 +398,8 @@ function drawn(a: Region[], d: NonNullable<ReturnType<typeof drawingOf>>, fair: 
     if (next.length === ink.length && countHoles(next) === countHoles(ink)) ink = next;
     else for (const x of wedges) { const one = union(ink, offset([x], 0.002, 0.002)); if (one.length === ink.length && countHoles(one) === countHoles(ink)) ink = one; }
   }
-  return ink.length === a.length && countHoles(ink) === countHoles(a) ? { regions: ink, moved, crowded: miss > MISS } : null;
+  // The same shapes with the same holes, but for one that is smaller than the least gap can show.
+  const tiny = a.reduce((n, g) => n + g.holes.filter((h) => Math.abs(ringArea(h)) < 2 * gap * gap).length, 0), holes = countHoles(a) - countHoles(ink);
+  return ink.length === a.length && holes >= 0 && holes <= tiny ? { regions: ink, moved, crowded: miss > MISS } : null;
 }
 

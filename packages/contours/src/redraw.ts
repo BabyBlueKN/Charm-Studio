@@ -58,6 +58,45 @@ function thickness(c: Course, grain: number): { half: number[]; usual: number; e
   return { half: even ? half.map(() => usual) : half, usual, even };
 }
 
+/**
+ * A pointed corner: the middle of a line cuts it short, or goes round it in small steps. Where the two straight ways
+ * to it meet in the ink, up to the point of the corner, that is the corner.
+ */
+function pointCorners(p: Vec2[], closed: boolean, half: number, edges: Edges, grain: number): Vec2[] {
+  const near = 1.8 * half, on = 1.5 * half;
+  for (let tries = 0, skip = new Set<string>(); tries < 40; tries++) {
+    const n = p.length, key = (q: Vec2) => q.join();
+    let k = -1, most = 0.3;
+    for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) { const t = skip.has(key(p[i]!)) ? 0 : turnAt([p[(i + n - 1) % n]!, p[i]!, p[(i + 1) % n]!], 1); if (t > most) { most = t; k = i; } }
+    if (k < 0) return p;
+    skip = new Set([...skip, key(p[k]!)]);
+    // The points a little way off to both sides, and further on.
+    const go = (way: number, far: number): { q: Vec2; i: number } | null => {
+      for (let i = k, l = 0, m = 0; m < n; m++) {
+        const j = closed ? (i + way + n) % n : i + way, a = p[i]!, b = p[j];
+        if (!b) return null;
+        const d = dist(a, b);
+        if (l + d >= far) { const t = (far - l) / (d || 1); return { q: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], i: j }; }
+        l += d; i = j;
+      }
+      return null;
+    };
+    const a = go(-1, near), a2 = go(-1, near + on), b = go(1, near), b2 = go(1, near + on);
+    if (!a || !a2 || !b || !b2) continue;
+    const u: Vec2 = [a.q[0] - a2.q[0], a.q[1] - a2.q[1]], v: Vec2 = [b.q[0] - b2.q[0], b.q[1] - b2.q[1]], x = u[0] * v[1] - u[1] * v[0], w: Vec2 = [b.q[0] - a.q[0], b.q[1] - a.q[1]];
+    const s = (w[0] * v[1] - w[1] * v[0]) / x, t = (w[0] * u[1] - w[1] * u[0]) / x;
+    if (!(s > 0 && t > 0) || s * Math.hypot(...u) > 4 * half || t * Math.hypot(...v) > 4 * half) continue;
+    const c: Vec2 = [a.q[0] + u[0] * s, a.q[1] + u[1] * s], m: Vec2 = [(a.q[0] + b.q[0]) / 2, (a.q[1] + b.q[1]) / 2], from = p[k]!, z = dist(c, m) || 1, out: Vec2 = [(c[0] - m[0]) / z, (c[1] - m[1]) / z], lead = (c[0] - from[0]) * out[0] + (c[1] - from[1]) * out[1];
+    if (Math.abs(lead) > 3 * half || edges.cast(from, out, 8 * half) < lead + half - 0.7 * grain) continue;
+    const next: Vec2[] = [];
+    // Everything from behind the corner once round to before it, then the corner.
+    for (let i = b.i, stop = 0; stop <= n; stop++, i = (i + 1) % n) { if (!closed && i < b.i) break; next.push(p[i]!); if (closed ? i === a.i : i === n - 1) break; }
+    p = closed ? [...next, a.q, c, b.q] : [...p.slice(0, a.i + 1), a.q, c, b.q, ...next];
+    skip.add(key(c));
+  }
+  return p;
+}
+
 /** One line as it was found, as a clean curve with its thickness. */
 function strokeOf(c: Course, edges: Edges, o: FairOptions, areas: readonly Region[]): Stroke {
   const { half, usual, even } = thickness(c, o.grainMm), n = c.at.length;
@@ -84,6 +123,7 @@ function strokeOf(c: Course, edges: Edges, o: FairOptions, areas: readonly Regio
     }
     p = fairOpen(line, o);
   }
+  p = pointCorners(p, c.closed, usual, edges, o.grainMm);
   let from = 0;
   const at = p.map((q) => {
     let best = Infinity, k = 0;
@@ -149,8 +189,7 @@ const ccw = (r: Ring): Ring => (ringArea(r) < 0 ? [...r].reverse() : r);
 function joinBits(list: Stroke[], o: FairOptions): void {
   const r = contourDefaults.redraw, turn = (r.bitsTurnDeg * Math.PI) / 180;
   const tip = (s: Stroke, first: boolean) => { const e = first ? 0 : s.p.length - 1; let k = e; const q = s.p[e]!; while (dist(s.p[k]!, q) < 8 * o.grainMm && s.p[k + (first ? 1 : -1)]) k += first ? 1 : -1; const l = dist(q, s.p[k]!) || 1; return { q, d: [(q[0] - s.p[k]![0]) / l, (q[1] - s.p[k]![1]) / l] as Vec2 }; };
-  for (let again = true; again; ) {
-    again = false;
+  for (;;) {
     let best: { s: Stroke; t: Stroke; a: boolean; b: boolean; l: number } | undefined;
     for (const s of list) for (const t of list) for (const a of [true, false]) for (const b of [true, false]) {
       if (s === t || s.closed || t.closed || !s.free[a ? 0 : 1] || !t.free[b ? 0 : 1] || 2 * Math.abs(s.usual - t.usual) > 1.5 * r.kindGrains * o.grainMm) continue;
@@ -171,7 +210,6 @@ function joinBits(list: Stroke[], o: FairOptions): void {
     const p = fairOpen([...(a ? [...s.p].reverse() : s.p), ...way, ...(b ? t.p : [...t.p].reverse())], o);
     list.splice(list.indexOf(s), 1, { p, half: p.map(() => half), closed: false, sharp: [], free: [s.free[a ? 1 : 0], t.free[b ? 1 : 0]], usual: half, even: true });
     list.splice(list.indexOf(t), 1);
-    again = true;
   }
 }
 
@@ -195,6 +233,106 @@ function joinEnds(list: Stroke[], lines: readonly Region[], grain: number): void
     const to: Vec2 = [q[0] + d[0] * best, q[1] + d[1] * best];
     if (first) { s.p.unshift(to); s.half.unshift(r); s.sharp = s.sharp.map((i) => i + 1); } else { s.p.push(to); s.half.push(r); }
     s.free[first ? 0 : 1] = false;
+  }
+}
+
+/** How much a line turns at one of its points. */
+const turnAt = (p: readonly Vec2[], i: number) => { const a = p[i - 1]!, q = p[i]!, b = p[i + 1]!; return Math.abs(Math.atan2((q[0] - a[0]) * (b[1] - q[1]) - (q[1] - a[1]) * (b[0] - q[0]), (q[0] - a[0]) * (b[0] - q[0]) + (q[1] - a[1]) * (b[1] - q[1]))); };
+
+/**
+ * The middle of a blot is found in one of several ways, by chance of the pixels. Here they become one: no bridge
+ * across a fork, a line that runs through one close to a corner ends there, and one that merely goes on is one line.
+ */
+function tidyForks(list: Stroke[], grain: number): void {
+  const end = (s: Stroke, first: boolean) => s.p[first ? 0 : s.p.length - 1]!, near = grain / 2;
+  const ends = (q: Vec2) => list.flatMap((t) => (t.closed ? [] : [true, false].filter((e) => !t.free[e ? 0 : 1] && dist(end(t, e), q) < near).map((e) => ({ t, e }))));
+  // Nothing, or a tiny loop, in a place where other lines meet.
+  const crumbs = () => { for (const s of [...list]) if (!s.closed && !s.free[0] && !s.free[1] && dist(end(s, true), end(s, false)) < near && lengthOf(s) < 5 * s.usual && ends(end(s, true)).some(({ t }) => t !== s)) list.splice(list.indexOf(s), 1); };
+  crumbs();
+  for (const s of [...list]) {
+    if (s.closed || s.free[0] || s.free[1] || lengthOf(s) > 3 * s.usual) continue;
+    const a = end(s, true), b = end(s, false), m: Vec2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], at = [...ends(a), ...ends(b)].filter(({ t }) => t !== s);
+    if (dist(a, b) < near || at.length < 2 || !ends(a).some(({ t }) => t !== s) || !ends(b).some(({ t }) => t !== s)) continue;
+    for (const { t, e } of at) t.p[e ? 0 : t.p.length - 1] = m;
+    list.splice(list.indexOf(s), 1);
+  }
+  /** The place on a line nearest to a point: after point `i`. */
+  const on = (t: Stroke, q: Vec2, skip = (_i: number) => false) => {
+    let best = { d: Infinity, i: 0 };
+    for (let i = 0; i < t.p.length - (t.closed ? 0 : 1); i++) {
+      if (skip(i)) continue;
+      const a = t.p[i]!, b = t.p[(i + 1) % t.p.length]!, x = b[0] - a[0], y = b[1] - a[1], k = Math.max(0, Math.min(1, ((q[0] - a[0]) * x + (q[1] - a[1]) * y) / (x * x + y * y || 1))), d = dist(q, [a[0] + x * k, a[1] + y * k]);
+      if (d < best.d) best = { d, i };
+    }
+    return best;
+  };
+  // A short bit that lies on other lines with both its ends.
+  for (const s of [...list]) if (!s.closed && !s.free[0] && !s.free[1] && s.p.every((q) => list.some((t) => t !== s && lengthOf(s) < 3.5 * t.usual && on(t, q).d < 1.5 * grain)) && ![true, false].every((e) => ends(end(s, e)).length > 1)) list.splice(list.indexOf(s), 1);
+  for (const s of [...list]) for (const first of [true, false]) {
+    if (s.closed || s.free[first ? 0 : 1]) continue;
+    const q = end(s, first);
+    for (const t of [...list]) {
+      if (t.closed) continue;
+      // On itself it is the place further on that counts.
+      const far = t.p.map((_, k) => t.p.slice(1, k + 1).reduce((l, p, m) => l + dist(p, t.p[m]!), 0)), all = far[far.length - 1]!;
+      const at = on(t, q, (k) => far[k]! < 4 * t.usual || far[k + 1]! > all - 4 * t.usual);
+      if (at.d > 1.5 * grain) continue;
+      const i = dist(t.p[at.i]!, q) < dist(t.p[at.i + 1]!, q) ? at.i : at.i + 1;
+      if (i < 1 || i > t.p.length - 2) continue;
+      const corner = [1, -1].some((way) => { for (let k = i, l = 0; k > 0 && k < t.p.length - 1; k += way) { if (k !== i) l += dist(t.p[k]!, t.p[k - way]!); if (l > 7 * t.usual) return false; if (k !== i && turnAt(t.p, k) > 0.45) return true; } return false; });
+      if (!corner) continue;
+      const rest: Stroke = { ...t, p: t.p.slice(i), half: t.half.slice(i), sharp: t.sharp.filter((k) => k > i).map((k) => k - i), free: [false, t.free[1]] };
+      t.p = t.p.slice(0, i + 1); t.half = t.half.slice(0, i + 1); t.sharp = t.sharp.filter((k) => k < i); t.free = [t.free[0], false];
+      rest.p[0] = q; t.p[t.p.length - 1] = q;
+      list.push(rest);
+    }
+  }
+  crumbs();
+  for (const s of [...list]) {
+    if (!list.includes(s) || s.closed || lengthOf(s) > 7 * s.usual) continue;
+    for (const first of [true, false]) {
+      const at = ends(end(s, first));
+      if (at.length !== 2 || at[0]!.t === at[1]!.t) continue;
+      const { t, e } = at.find((x) => x.t !== s)!, m = s.p.length - 1;
+      // The short piece goes on the end of the other line.
+      const p = first ? s.p.slice(1) : [...s.p].reverse().slice(1), half = p.map(() => t.half[e ? 0 : t.half.length - 1]!), free = s.free[first ? 1 : 0];
+      if (e) { t.p = [...p.reverse(), ...t.p]; t.half = [...half, ...t.half]; t.sharp = t.sharp.map((k) => k + m); t.free = [free, t.free[1]]; } else { t.p = [...t.p, ...p]; t.half = [...t.half, ...half]; t.free = [t.free[0], free]; }
+      list.splice(list.indexOf(s), 1);
+      break;
+    }
+  }
+}
+
+/**
+ * Two lines that leave a corner at a narrow angle are one blot there, and the middle of that blot is no line: it
+ * runs on from the corner and forks. The lines belong straight up to the corner.
+ */
+function toCorners(list: readonly Stroke[], a: readonly Region[], grain: number): void {
+  let ink: Region[] | undefined;
+  for (const s of list) for (const first of [true, false]) {
+    if (s.closed || s.free[first ? 0 : 1] || s.p.length < 4) continue;
+    const way = first ? s.p : [...s.p].reverse(), node = way[0]!;
+    let stub = 0, k = 1;
+    for (; k < way.length - 1; k++) { stub += dist(way[k]!, way[k - 1]!); if (stub > 7 * s.usual || turnAt(way, k) > 0.45) break; }
+    if (stub > 7 * s.usual || k >= way.length - 1) continue;
+    const corner = way[k]!, others = list.flatMap((t) => [true, false].map((e) => ({ t, e }))).filter(({ t, e }) => !t.closed && !(t === s && e === first) && !t.free[e ? 0 : 1] && dist(t.p[e ? 0 : t.p.length - 1]!, node) < grain / 2);
+    if (others.length !== 2) continue;
+    const next = others.map(({ t, e }) => {
+      const p = e ? t.p : [...t.p].reverse(), half = e ? t.half : [...t.half].reverse();
+      let l = 0, m = 1;
+      for (; m < p.length - 1; m++) { l += dist(p[m]!, p[m - 1]!); if (l > stub + 8 * t.usual) break; }
+      const u = p[m]!, v = corner, z = dist(u, v) || 1, off = Math.max(...p.slice(0, m).map((q) => Math.abs((v[0] - u[0]) * (q[1] - u[1]) - (v[1] - u[1]) * (q[0] - u[0])) / z));
+      return { t, e, m, off, p: [corner, ...p.slice(m)], half: [half[m]!, ...half.slice(m)] };
+    });
+    // Only over what is drawn there.
+    ink ??= offset([...a], grain / 4, 0.01);
+    const over = ink, blot = (p: Vec2, q: Vec2) => { const n = Math.ceil((2 * dist(p, q)) / grain); for (let i = 1; i < n; i++) if (!within(over, [p[0] + ((q[0] - p[0]) * i) / n, p[1] + ((q[1] - p[1]) * i) / n])) return false; return true; };
+    if (next.some((x) => x.off > 3 * grain || x.p.length < 2 || !blot(x.p[0]!, x.p[1]!))) continue;
+    const cut = (t: Stroke, e: boolean, p: Vec2[], half: number[], gone: number) => { const n = t.p.length; t.sharp = t.sharp.map((i) => (e ? i : n - 1 - i) - gone).filter((i) => i > 0).map((i) => (e ? i : p.length - 1 - i)); t.p = e ? p : [...p].reverse(); t.half = e ? half : [...half].reverse(); };
+    for (const x of next) cut(x.t, x.e, x.p, x.half, x.m - 1);
+    const rest = first ? s.p : [...s.p].reverse(), half = first ? s.half : [...s.half].reverse(), i = rest.indexOf(corner);
+    // Its other end may have been moved to the corner as well: the corner nearest to this end is meant.
+    if (i > 0) cut(s, first, rest.slice(i), half.slice(i), i);
   }
 }
 
@@ -278,9 +416,12 @@ export function drawingOf(a: Region[], o: FairOptions): Drawing | null {
   // What is thinner than half a pixel is the rim of an area that was cut off, or a hair of the trace.
   const lines = courses.filter((c) => 4 * c.usual > o.grainMm && (c.sure.some(Boolean) || c.at.length * STEP > 2 * c.usual)).map((c) => strokeOf(c, edges, q, found.areas));
   // A pointed tuft on the edge of a line is a short line of its own, down to its tip.
-  const points = tufts.filter((t) => 4 * Math.max(...t.half) > o.grainMm).map((t): Stroke => ({ ...t, closed: false, sharp: [], free: [true, true], usual: Math.max(...t.half), even: false }));
+  const reached = (q: Vec2) => lines.some((s) => s.p.some((v) => dist(v, q) < s.usual + 2 * o.grainMm));
+  const points = tufts.filter((t) => 4 * Math.max(...t.half) > o.grainMm && !(reached(t.p[0]!) && reached(t.p[t.p.length - 1]!))).map((t): Stroke => ({ ...t, closed: false, sharp: [], free: [true, true], usual: Math.max(...t.half), even: false }));
   joinEnds(lines, a, o.grainMm);
   joinBits(lines, q);
+  tidyForks(lines, o.grainMm);
+  toCorners(lines, a, o.grainMm);
   const d: Drawing = { strokes: [...lines, ...points], areas: found.areas };
   const other = alike(d, a, o.grainMm);
   evenKinds(d.strokes, o.grainMm);
@@ -297,9 +438,9 @@ export const drawnFrom = (d: Drawing): Region[] => union(d.strokes.length ? ring
  * The picture with its lines drawn anew. A shape that is another one than in the picture afterwards stays
  * as it was traced (`kept`).
  */
-export function redrawn(a: Region[], o: FairOptions): { regions: Region[]; kept: Region[] } {
+export function redrawn(a: Region[], o: FairOptions): { regions: Region[]; kept: Region[]; drawing: Drawing | null } {
   const d = drawingOf(a, o);
-  if (!d) return { regions: a, kept: [] };
+  if (!d) return { regions: a, kept: [], drawing: null };
   const r = contourDefaults.redraw, g = o.grainMm, off = r.offGrains * g, ink = drawnFrom(d), regions: Region[] = [], kept: Region[] = [];
   for (const was of a) {
     let now = touching(ink, [was], 1e-4);
@@ -311,5 +452,5 @@ export function redrawn(a: Region[], o: FairOptions): { regions: Region[]; kept:
     if (same && totalArea(more) < Math.max(r.wrong * regionArea(was), r.missedGrains * g * g)) regions.push(now[0]!);
     else { regions.push(was); kept.push(was); }
   }
-  return { regions, kept };
+  return { regions, kept, drawing: d };
 }

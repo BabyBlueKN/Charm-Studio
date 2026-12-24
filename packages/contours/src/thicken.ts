@@ -16,6 +16,7 @@ import { analyzeWidths, fmt, narrowGaps, thinLines, thinParts } from './analysis
 import { EdgeIndex, fairBetween, untilClear, wobble, type FairOptions } from './fair';
 import { medialEnvelope } from './medial';
 import { penned } from './pen';
+import type { Drawing } from './redraw';
 import { contourDefaults } from '@charm-studio/defaults';
 import type { Issue, Region, Ring, Vec2 } from './types';
 import { validateRegions } from './validate';
@@ -36,8 +37,8 @@ export interface ThickenOptions {
   centreLine?: boolean;
   /** Fair the edges that grew (W-64), as smooth as the drawing's own; without it they are as before. */
   fair?: FairOptions | null;
-  /** Thin lines are drawn with one pen all along first, and make room for each other (pen.ts); the rest grows as ever. */
-  pen?: boolean;
+  /** The lines the drawing was made from: they are drawn with one pen all along first, and make room for each other (pen.ts); the rest grows as ever. */
+  pen?: Drawing;
   /** Read-only sizing hint, once everything has grown: tidying up afterwards moves the outer edge by a few thousandths of a millimetre at most. */
   onGrown?: (regions: Region[]) => void;
   /** Which part of the work begins, for whoever waits. */
@@ -649,7 +650,7 @@ export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult,
   const issues: Issue[] = [];
   o.onStep?.('widen');
   // What the pen drew is the drawing from here on. Lines that all gave way alike are not made uneven again.
-  const drawn = o.pen && o.fair && o.minFeatureWidthMm > 0 ? penned(drawing, o.fair, o.minFeatureWidthMm, o.minGapMm) : null, a = drawn?.regions ?? drawing;
+  const drawn = o.pen && o.fair && o.minFeatureWidthMm > 0 ? penned(drawing, o.pen, o.fair, o.minFeatureWidthMm, o.minGapMm) : null, a = drawn?.regions ?? drawing;
   const w = drawn?.gaveWay ?? o.minFeatureWidthMm;
   const step = Math.max(0.005, o.stepMm);
   const holesBefore = countHoles(a);

@@ -11,7 +11,8 @@ import { insideBorder } from './border';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
 import { fairRings, type FairOptions } from './fair';
-import { redrawn } from './redraw';
+import { faintLines } from './faint';
+import { redrawn, type Drawing } from './redraw';
 import { settleOutline, trimFringe } from './settle';
 import { cornerAnalysis, simplifyRing } from './smooth';
 import { importSvg } from './svg';
@@ -77,6 +78,8 @@ export interface Artwork {
   threshold?: number;
   /** Raster only: the picture has the border of a sticker, and whether it is in `detail`. */
   stickerBorder?: 'left-out' | 'kept';
+  /** The lines `detail` was drawn from (`redraw`), to draw them thicker; only while a picture is worked on. */
+  drawing?: Drawing;
   stats: { regions: number; holes: number; points: number; silhouetteRegions: number };
   validation: ValidationReport;
   issues: Issue[];
@@ -143,6 +146,10 @@ function finish(source: 'png' | 'svg', detail: Region[], silhouette: Region[], s
   // The centring shift happened in millimetres at the first scale: carry it back to pixels.
   const po = extra.pixelOrigin;
   if (po) extra = { ...extra, pixelOrigin: [po[0] + ex.cx / scale[0], po[1] - ex.cy / scale[1]] };
+  if (extra.drawing) {
+    const at = (p: Vec2): Vec2 => [(p[0] - ex.cx) * ex.kx, (p[1] - ex.cy) * ex.ky], k = Math.sqrt(ex.kx * ex.ky);
+    extra = { ...extra, drawing: { strokes: extra.drawing.strokes.map((x) => ({ ...x, p: x.p.map(at), half: x.half.map((h) => h * k), usual: x.usual * k })), areas: mapRegions(extra.drawing.areas, at) } };
+  }
   scale = [scale[0] * ex.kx, scale[1] * ex.ky];
   const b = bounds(s.regions) ?? bounds(d.regions);
   if (d.regions.length === 0 && !issues.some((i) => i.code === 'empty')) issues.push({ severity: 'error', code: 'empty', message: 'No artwork remained after background and noise removal.' });
@@ -231,7 +238,7 @@ export function tracePixels(img: Raster, o: ContourOptions) {
   if (img.width * img.height > limit) throw new Error(`The image has ${(img.width * img.height / 1e6).toFixed(1)} megapixels; the limit is ${limit / 1e6}. Reduce its resolution first.`);
   const f = computeFields(img, o);
   if (o.edits?.length) applyAreaEdits(f, o.edits);
-  const detail = marchingSquares(f.detail, f.width, f.height, f.detailIso);
+  const detail = marchingSquares(o.redraw ? faintLines(f) : f.detail, f.width, f.height, f.detailIso);
   const silhouette = f.singleColour ? detail : marchingSquares(f.silhouette, f.width, f.height, f.silhouetteIso);
   const inner = o.stickerBorder ? insideBorder(detail) : null, out = !!inner && o.stickerBorder === 'leave-out';
   return { ...(out ? inner : { detail, silhouette }), singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold, stickerBorder: inner ? (out ? 'left-out' as const : 'kept' as const) : undefined };
@@ -264,11 +271,11 @@ export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions)
     const rings = raw.map((r) => r.map(toMm));
     return ringsToRegions(fair ? fairRings(rings, fair, plain) : rings.map(plain));
   };
-  const traced = finalize(rawDet), detail = o.redraw && fair ? redrawn(traced, fair).regions : traced;
+  const traced = finalize(rawDet), anew = o.redraw && fair ? redrawn(traced, fair) : null, detail = anew?.regions ?? traced;
   const silAll = f.singleColour ? detail : finalize(fair ? trimFringe(ringsToRegions(rawSil), 1).map((g) => g.outer) : rawSil);
   let silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
   if (fair && !f.singleColour) silhouette = settleOutline(silhouette, detail, contourDefaults.fair.settleGrains * fair.grainMm, fair);
-  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, stickerBorder: f.stickerBorder, pixelOrigin: [t.cx, t.cy] });
+  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { fair, background: f.background, threshold: f.threshold, stickerBorder: f.stickerBorder, pixelOrigin: [t.cx, t.cy], ...(anew?.drawing ? { drawing: anew.drawing } : {}) });
 }
 
 /** Import SVG text. */
