@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { cutPlan, joinColours, leaveColour, planDrawn, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutPlan, dropPlan, joinColours, leaveColour, planDrawn, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -270,6 +270,19 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
     const found = async (): Promise<number[][]> => [[7, 8], [3]];
     expect(await asks(false, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);
     expect(await asks(true, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);
+  });
+
+  it('takes that smoothing back when it is cancelled, and never what was chosen meanwhile, such as the support on the Print page', async () => {
+    const found = async (): Promise<number[][]> => [[3]], steps = (): number[] => [useModel.getState().now.cuts.length, useModel.getState().past.length];
+    await asks(false, found);
+    dropPlan();
+    expect(steps()).toEqual([0, 0]);
+    await asks(false, found);
+    useModel.setState({ lay: { on: true, stay: [] } });
+    setProps(true);
+    dropPlan();
+    expect(useModel.getState().lay.props).toBe(true);
+    expect(steps()).toEqual([1, 2]); // both can be undone
   });
 
   it('goes on without them when there are none, or when they could not be looked for', async () => {

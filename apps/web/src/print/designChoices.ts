@@ -27,9 +27,10 @@ export function supportOf(p: Project): PartSupport | 'mixed' | null {
   const all = [...new Set(printedNodes(p).filter((n) => !hasFixedPrintPart(p, n.id)).map((n) => n.support ?? 'off'))];
   return all.length ? (all.length > 1 ? 'mixed' : all[0]!) : null;
 }
-export function setSupportOfAll(support: PartSupport): void {
+/** One step to undo. */
+export const setSupportOfAll = (support: PartSupport): void => docStore.oneStep(() => {
   for (const n of printedNodes(docStore.project)) commands.setSupport(docStore, n.id, support);
-}
+});
 
 // ---------------------------------------------------------------- colours
 
@@ -64,8 +65,9 @@ export function designColours(p: Project, catalog: BambuCatalog | null, owned: r
     };
   });
 }
-export function printWith(on: DesignColour['on'], f: FilamentProduct, c: FilamentColour): void {
+/** One step to undo. */
+export const printWith = (on: DesignColour['on'], f: FilamentProduct, c: FilamentColour): void => docStore.oneStep(() => {
   const whole = on.flatMap((o) => (o.ink === undefined ? o.ids : []));
   if (whole.length) commands.printWith(docStore, whole, slotFor(f, c));
   for (const { ids, ink } of on) if (ink !== undefined) commands.printWith(docStore, ids, slotFor(f, c), ink);
-}
+});
