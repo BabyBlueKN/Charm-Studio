@@ -79,7 +79,7 @@ test('one button adds a thin post, says what it takes, and it can be taken off a
   await shot(page, '2-on-the-plate');
   expect(await posts(page)).toBe(1);
   // In every order it goes with its part.
-  for (const order of ['plates', 'plain']) {
+  for (const order of ['normal', 'plates', 'plain']) {
     await id(page, `print-order-${order}`).click();
     await laid(page);
     await expect(view).toBeVisible();
