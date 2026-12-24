@@ -13,6 +13,7 @@ import { downloadBytes, MODEL_LIMITS, modelFormat, safeFileName } from '@charm-s
 import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
 import { figureInWorker } from '../export/client';
+import { saveMade, type Made } from '../printing/madeFiles';
 import { toast } from '../state/app';
 import { cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
@@ -2350,6 +2351,12 @@ export const orderOf = (job: PrintJob): { inTurn?: true; purgeMm3?: number; alon
  * after another, each with a purge piece that takes this much after a change. `alone`: each painted part gets a plate. Returns what to know about the file.
  */
 export async function saveProject(job: PrintJob): Promise<string | null> {
+  const made = await makeProject(job);
+  await saveMade(made);
+  return made?.text ?? null;
+}
+/** The project of `saveProject`, made but not saved: also for looking at its layers. `text`: what to know about it. */
+export async function makeProject(job: PrintJob): Promise<(Made & { text: string }) | null> {
   const s = get(), me = session;
   if (s.busy) return null;
   set({ busy: 'Making the project…', ...(s.rest.length ? {} : { problem: null }) });
@@ -2361,14 +2368,13 @@ export async function saveProject(job: PrintJob): Promise<string | null> {
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
     const name = safeFileName(s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
-    downloadBytes(f.bytes, name);
-    toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : ''}`, 'success');
-    return [
+    const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
+    return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
       mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
       ...(f.turns.pieces ? [`${f.turns.plates === 1 ? 'One plate prints its' : `${f.turns.plates} plates print their`} parts one after another, with ${f.turns.pieces === 1 ? 'a purge piece' : `${f.turns.pieces} purge pieces`} of about ${Math.max(1, Math.round((f.turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g in all to throw away.`] : []),
       ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colours, more than one AMS holds.`] : []),
-    ].join(' ');
+    ].join(' ') };
   } catch (e) {
     if (me === session) fail(e);
     return null;

@@ -1,6 +1,7 @@
 /** The Print page (W-65, slice 1). The proof that counts: its file is the one the older windows give with the same choices, byte for byte. */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
 
 type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { support?: string }>; printing: Record<string, { strategy?: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
@@ -51,37 +52,6 @@ const mine = (page: Page) => page.addInitScript(() => localStorage.setItem('char
 async function whole(page: Page, what: string) {
   await settle(page);
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), what).toEqual([]);
-}
-/** A round body with a red and a green ball in it, 40 mm tall. */
-function balls(): string {
-  const v: { at: string; colour: string }[] = [], out: string[] = [], f: string[] = [], n = 60, bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
-  const far = (d: number[]) => bumps.reduce((r, b) => {
-    const to = d.reduce((s, x, k) => s + x * b.at[k]!, 0), inside = 45 * 45 * (to * to - 1) + 400, l = inside > 0 && to > 0 ? 45 * to + Math.sqrt(inside) : 0;
-    return l > r.l ? { l, colour: b.colour } : r;
-  }, { l: 50, colour: '0.2 0.3 0.8' });
-  for (let i = 0; i <= n; i++) for (let j = 0; j < 2 * n; j++) {
-    const a = (Math.PI * i) / n, b = (Math.PI * j) / n, d = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)], r = far(d);
-    v.push({ at: `v ${d[0]! * r.l} ${d[2]! * r.l} ${-d[1]! * r.l}`, colour: r.colour });
-  }
-  // Every triangle has one colour, so that there are no mixed ones between them.
-  const face = (a: number, b: number, c: number) => { const o = out.length; for (const k of [a, b, c]) out.push(`${v[k - 1]!.at} ${v[a - 1]!.colour}`); f.push(`f ${o + 1} ${o + 2} ${o + 3}`); };
-  for (let i = 0; i < n; i++) for (let j = 0; j < 2 * n; j++) {
-    const at = (a: number, b: number) => (a === 0 ? 1 : a === n ? n * 2 * n + 1 : a * 2 * n + (b % (2 * n)) + 1);
-    if (i > 0) face(at(i, j), at(i + 1, j), at(i, j + 1));
-    if (i < n - 1) face(at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
-  }
-  return [...out, ...f].join('\n');
-}
-async function split(page: Page) {
-  await id(page, 'tab-splitter').click();
-  await id(page, 'model-input').setInputFiles({ name: 'balls.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(balls()) });
-  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
-  await id(page, 'model-height').fill('40');
-  await id(page, 'model-height').press('Enter');
-  await expect(id(page, 'model-busy')).toHaveCount(0);
-  await id(page, 'model-cut-flat').click();
-  await id(page, 'model-cut-go').click();
-  await expect(id(page, 'model-part')).toHaveCount(2);
 }
 const laid = (page: Page) => expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 90_000 });
 
