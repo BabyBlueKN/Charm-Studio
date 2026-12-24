@@ -11,6 +11,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { MeshHealth, TriMesh } from '@charm-studio/mesh';
 // Not all of that package: what else is in it does not decide how a split comes out (`splitCode.ts`).
 import { ResultLibrary, sizeOf, sumOf } from '@charm-studio/persistence/results';
+import { GOALS, type Goal } from './goals';
+import type { Goals } from './holding';
 import type { Held, ModelWorkerApi, PartData, PartWay, PegData } from './worker';
 
 export type Mesh = TriMesh & { source: Int32Array };
@@ -39,6 +41,8 @@ interface KeptStep { answer: unknown; meshes: { name: string; mesh: Mesh; aside:
 /** Null: the part is as it was before the pegs. */
 interface KeptPegs { answer: Omit<PegData, 'parts'>; changed: number[]; parts: (Mesh | null)[]; holed: (Mesh | null)[] }
 interface KeptHold { answer: unknown; mesh: Mesh | null }
+/** For each part that was asked for: what holds it for each purpose. */
+interface KeptGoals { answer: Goals[]; meshes: Partial<Record<Goal, Mesh>>[] }
 
 type Args = unknown[];
 const without = (o: unknown, name: string): Record<string, unknown> => { const { [name]: _, ...rest } = o as Record<string, unknown>; return rest; };
@@ -262,9 +266,9 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   };
   let holding = 0;
   out.noHolding = () => { holding++; return plainApi.noHolding!(); };
-  for (const what of ['tilt', 'brace', 'steady'] as const) out[what] = async (...a) => {
-    const [k, finished, how] = a as [string, boolean, unknown], mesh = shapeOf(k, finished), bare = desk.parts.get(k), held: Held = what === 'steady' ? (how ? 'stays' : 'turned') : what, mine = holding;
-    const key = mesh && bare ? nameOf(what, [names.get(mesh), names.get(bare)], [mesh === bare, how]) : null, was = key && ((recent.get(key) ?? (await library.get(key))) as KeptHold | null);
+  for (const what of ['tilt', 'brace', 'steady', 'lean'] as const) out[what] = async (...a) => {
+    const [k, finished, how, ...more] = a as [string, boolean, unknown], mesh = shapeOf(k, finished), bare = desk.parts.get(k), held: Held = what === 'steady' ? (how ? 'stays' : 'turned') : what === 'lean' ? (how as Goal) : what, mine = holding;
+    const key = mesh && bare ? nameOf(what, [names.get(mesh), names.get(bare)], [mesh === bare, how, ...more]) : null, was = key && ((recent.get(key) ?? (await library.get(key))) as KeptHold | null);
     if (mine !== holding) return null;
     if (was && (!was.mesh || closedMesh(was.mesh))) {
       if (was.mesh) desk.held.set(mesh!, { ...desk.held.get(mesh!), [held]: was.mesh });
@@ -272,9 +276,27 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
     }
     const answer = await plainApi[what]!(...a);
     if (!key || !answer) return answer;
-    const made = desk.held.get(mesh!)?.[held], value: KeptHold = { answer: structuredClone(answer), mesh: made ? plain(made) : null };
+    // Where a support for leaning could not be made, what is held for that purpose is from before.
+    const made = answer === 'none' ? undefined : desk.held.get(mesh!)?.[held], value: KeptHold = { answer: structuredClone(answer), mesh: made ? plain(made) : null };
     recent.set(key, value, sizeOf(value));
     keep(key, 'holds', value, [value.mesh]);
+    return answer;
+  };
+  // How one part lies for each purpose, or two that are each other's mirror image: what is known of them already decides it too.
+  out.goals = async (...a) => {
+    const [list, finished, tableMm] = a as [{ key: string }[], boolean, number], meshes = list.map(({ key: k }) => shapeOf(k, finished)), bare = list.map(({ key: k }) => desk.parts.get(k)), mine = holding;
+    const key = nameOf('goals', [...meshes, ...bare].map((m) => m && names.get(m)), [meshes.map((m, i) => m === bare[i]), list.map((p) => without(p, 'key')), tableMm]), was = key && ((recent.get(key) ?? (await library.get(key))) as KeptGoals | null);
+    if (mine !== holding) return null;
+    if (was && was.meshes.every((made) => Object.values(made).every(closedMesh))) {
+      was.meshes.forEach((made, i) => { desk.held.set(meshes[i]!, { ...desk.held.get(meshes[i]!), ...made }); });
+      return was.answer;
+    }
+    const answer = (await plainApi.goals!(...a)) as Goals[] | null;
+    if (!key || !answer) return answer;
+    // Only what was made here has props. A support for leaning is another step (`lean`).
+    const value: KeptGoals = { answer: structuredClone(answer), meshes: answer.map(({ laid }, i) => Object.fromEntries(GOALS.flatMap((g) => { const made = laid[g]?.props ? desk.held.get(meshes[i]!)?.[g] : undefined; return made ? [[g, plain(made)]] : []; }))) };
+    recent.set(key, value, sizeOf(value));
+    keep(key, 'goals', value, value.meshes.flatMap((made) => Object.values(made)));
     return answer;
   };
   return out as unknown as ModelWorkerApi;

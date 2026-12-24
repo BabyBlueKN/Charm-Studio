@@ -1,7 +1,7 @@
 /**
  * How long a large split figure takes to open again, and Undo and Redo, in Chrome (W-12), and that what comes back is the same, byte for byte.
  * The figure is made here: about 100,000 triangles, or 400,000 with CHARM_REOPEN=large. `CHARM_REOPEN_FILE` measures a file of this computer
- * instead, which is never named in what is printed. Takes many minutes, so it runs only with CHARM_REOPEN set. The load of the computer
+ * instead, which is never named in what is printed. `CHARM_REOPEN_GOAL=1` also lays all parts to look best. Takes many minutes, so it runs only with CHARM_REOPEN set. The load of the computer
  * stands beside every time.
  */
 import { createHash } from 'node:crypto';
@@ -59,7 +59,7 @@ async function helpers(page: Page): Promise<void> {
     };
     w.__quiet = model.quiet;
     // Also until it is known how each part stands and what holds it.
-    w.__still = async () => { for (let since = performance.now(); performance.now() - since < 1500;) { if (model.useModel.getState().holding !== null) since = performance.now(); await new Promise((r) => setTimeout(r, 50)); } };
+    w.__still = async () => { for (let since = performance.now(); performance.now() - since < 1500;) { if (model.useModel.getState().holding.length) since = performance.now(); await new Promise((r) => setTimeout(r, 50)); } };
     w.__sums = async () => {
       const s = model.useModel.getState(), out: Record<string, string> = {};
       for (const [i, q] of [...s.past, s.now].entries()) out[`step ${i}`] = await sha({ parts: q.parts, cuts: q.cuts, health: q.health && { ...q.health } });
@@ -151,6 +151,8 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
       await m.cutModel();
     }
   }), true);
+  // Also for a purpose, with its own supports, when asked for.
+  if (process.env.CHARM_REOPEN_GOAL) await time('all parts laid to look best', () => page.evaluate(async () => { const p = '/src/split/model.ts', m = await import(/* @vite-ignore */ p) as typeof import('../src/split/model'); m.setGoal('looks'); }), true);
   const parts = await page.getByTestId('model-part').count();
   say(`${own ? 'own model' : 'made-up figure'}: ${planned} in the plan, ${parts} parts, ${await memory()}`);
   if (process.env.CHARM_REOPEN_STOP === 'cut') return;

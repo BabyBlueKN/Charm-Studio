@@ -125,6 +125,70 @@ describe('each kind of step', () => {
   }, 240_000);
 });
 
+/** What holds each part, by what it is for: as it goes into the files. */
+const heldNow = (keys: readonly string[]): unknown => keys.map((k) => Object.entries(desk.held.get(desk.parts.get(k)!) ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([how, m]) => [how, m.positions, m.indices, m.source]));
+describe('how parts lie to look best, to be simple and to be strong', () => {
+  /** As an OBJ of one colour. */
+  const file = ({ vertProperties: p, triVerts: x }: { vertProperties: Float32Array; triVerts: Uint32Array }): ArrayBuffer => new TextEncoder().encode([...Array.from({ length: p.length / 3 }, (_, i) => `v ${[...p.subarray(3 * i, 3 * i + 3)].join(' ')} 0.8 0.2 0.1`), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${[...x.subarray(3 * t, 3 * t + 3)].map((v) => v + 1).join(' ')}`)].join('\n')).buffer as ArrayBuffer;
+  /** Two lamps on thin stems that are each other's mirror image, cut from the bar between them. */
+  const lay = async (api: ModelWorkerApi): Promise<string[]> => {
+    const M = (await loadEngine()).Manifold, lamp = M.union([M.cylinder(3, 6, 6, 32), M.cylinder(45, 2.5, 2.5, 24), M.sphere(10, 32).translate([0, 0, 50])]);
+    await api.open('lamps.obj', file(M.union([lamp.translate([20, 0, 0]), lamp.translate([-20, 0, 0]), M.cylinder(32, 1, 1, 12, true).rotate([0, 90, 0]).translate([0, 0, 1.5])]).refineToLength(4).getMesh())); api.settle(1, 0); await api.check();
+    await api.cut('0', { normal: [1, 0, 0], point: [13, 0, 0] }, null, CLEANUP);
+    const [middle, other] = ['0.1', '0.2'].sort((a, b) => desk.parts.get(b)!.indices.length - desk.parts.get(a)!.indices.length) as [string, string];
+    await api.cut(middle, { normal: [1, 0, 0], point: [-13, 0, 0] }, null, CLEANUP);
+    return [other, ...[...desk.parts.keys()].filter((k) => k.startsWith(`${middle}.`)).sort((a, b) => desk.parts.get(b)!.indices.length - desk.parts.get(a)!.indices.length).slice(0, 1)];
+  };
+  const goals = (api: ModelWorkerApi, keys: string[], tableMm = 0) => { api.ways(keys, false); return api.goals(keys.map((key) => ({ key, now: null, dome: null })), false, tableMm); };
+  it('come from the store the same as anew, with their supports, and only for the same question', async () => {
+    let api = workWith(null), keys = await lay(api);
+    const anew = structuredClone(await goals(api, keys)), was = structuredClone(heldNow(keys));
+    expect(anew).toHaveLength(2);
+    // Lying down to be strong they are held by props, which are part of what is kept.
+    expect(anew!.map((g) => g.laid.strong?.what)).toEqual(['prop', 'prop']);
+    expect((was as unknown[][]).map((held) => held.length)).toEqual([1, 1]);
+    const library = store();
+    api = workWith(library);
+    keys = await lay(api);
+    alike(structuredClone(await goals(api, keys)), anew);
+    await written(library);
+    api = workWith(library);
+    keys = await lay(api);
+    run.done.length = 0;
+    alike(structuredClone(await goals(api, keys)), anew);
+    alike(heldNow(keys), was);
+    expect(run.done).not.toContain('pegs goals');
+    // The other one first, one alone, or a figure that stands lower: that is another question.
+    for (const ask of [() => goals(api, [...keys].reverse()), () => goals(api, keys.slice(1)), () => goals(api, keys, -5)]) { run.done.length = 0; await ask(); expect(run.done).toContain('pegs goals'); }
+  }, 240_000);
+  it('with a support for leaning, through the app: opened again without working it out', async () => {
+    // As small as an eye, so that no brace of a shell is worth it.
+    const g = (await loadEngine()).Manifold.sphere(1, 96).scale([13.5, 13.5, 7]).translate([0, 0, 7]).getMesh();
+    const eye = file(g), steps = [{ part: '0', plane: flat(7), at: null }], show = async (): Promise<Record<string, unknown>> => {
+      vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Eye' }, fileName: 'eye.obj', data: eye.slice(0), recipe: { version: 2, tallMm: 14, turns: 0, cuts: steps, names: {}, lay: { on: true, stay: [], props: true, goal: 'looks' } } } as never);
+      vi.spyOn(modelLibrary, 'keep').mockResolvedValue(true);
+      await openKeptModel('kept');
+      await settled();
+      expect([useModel.getState().problem, useModel.getState().rest]).toEqual([null, []]);
+      return { ...(await everything()), held: structuredClone(heldNow(['0.1', '0.2'])) };
+    };
+    workWith(null);
+    run.done.length = 0;
+    const anew = await show();
+    expect(run.done).toEqual(expect.arrayContaining(['pegs goals', 'pegs lean']));
+    expect(Object.values(holdsNow(useModel.getState())).some((h) => h.goals?.laid.looks?.what === 'own')).toBe(true);
+    const library = store();
+    workWith(library);
+    alike(await show(), anew);
+    await written(library);
+    workWith(library);
+    run.done.length = 0;
+    alike(await show(), anew);
+    expect(run.done.filter((d) => WORK.includes(d))).toEqual([]);
+    closeModel();
+  }, 240_000);
+});
+
 /* ---------------------------------------------------------------- a whole split, through the app */
 
 const [head, left, , body] = ['0.2', '0.1.2', '0.1.1.2', '0.1.1.1'];
@@ -150,7 +214,7 @@ const everything = async (): Promise<Record<string, unknown>> => {
   const print = await partsToPrint({ catalog: null, printerId: '', filaments: [], most: 8, to: Array.from({ length: 9 }, (_, i) => i + 1), painted: true } as never);
   return structuredClone({ steps: [...s.past, s.now].map((q) => ({ parts: q.parts, cuts: q.cuts, health: q.health })), joined, ways: s.ways?.parts, holds: holdsNow(s), names: s.names, health: s.health, links: s.links, print, inside: inside() });
 };
-const WORK = ['cut', 'cutOut', 'pegs', 'pegs make', 'pegs tilt', 'pegs steady', 'pegs brace', 'check', 'links'];
+const WORK = ['cut', 'cutOut', 'pegs', 'pegs make', 'pegs tilt', 'pegs steady', 'pegs brace', 'pegs goals', 'pegs lean', 'check', 'links'];
 
 describe('a whole split with pegs, pins, a room inside and supports', () => {
   it('opens again the same without working anything out, and Undo and Redo give what was there', async () => {
