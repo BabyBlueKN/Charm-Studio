@@ -1366,6 +1366,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await start(page, theme);
     await open(page, 'bar.obj', Buffer.from(BAR));
     const go = page.getByTestId('auto-go'), parts = page.getByTestId('model-part');
+    await side(page, 'cut', 'model-auto');
     await go.click();
     await expect(page.getByText(/Made 1 cut\. Now there are 2 parts/)).toBeVisible();
     await expect(parts).toHaveCount(2);
@@ -1383,6 +1384,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await side(page, 'save', 'model-print');
     await page.getByTestId('lay-show').click();
     // Again: nothing is left to do.
+    await side(page, 'cut', 'model-auto');
     await go.click();
     await expect(page.getByText(/Nothing was cut/)).toBeVisible();
     await expect(parts).toHaveCount(2);
@@ -1437,8 +1439,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await open(page, 'Balls.obj', Buffer.from(ballsObj()));
 
     const on = page.getByTestId('link-on');
-    await on.click();
     await side(page, 'cut', 'model-assistant');
+    await on.click();
     await expect(page.getByTestId('link-how')).toContainText('npm run mcp');
     await expect(on).not.toBeChecked();
     companion = true;
@@ -1668,7 +1670,7 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await page.getByRole('button', { name: `Hide ${name}`, exact: true }).click();
   await expect(page.getByTestId('auto-colour')).toBeDisabled();
   await expect(page.getByTestId('auto-joints')).toBeDisabled();
-  await expect(page.getByTestId('auto-why')).toContainText(/is hidden\. Show it again/);
+  await expect(page.getByTestId('auto-why')).toContainText(/is hidden\. Show it in the list to split it\./);
   await shot(page, 'blocked-why');
   await fits(page);
   await page.getByRole('button', { name: `Show ${name}`, exact: true }).click();
@@ -1699,6 +1701,7 @@ test('a model worker the browser stops ends in words, and a page it closes while
   await page.getByTestId('tab-splitter').click();
   await open(page, 'balls.obj', Buffer.from(ballsObj()));
   await slow(page, 'cutOut', 3000);
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(3);
   const note = () => page.evaluate(() => sessionStorage.getItem('charm-studio:splitter-working'));
@@ -1757,15 +1760,23 @@ test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', a
   await open(page, 'facets.obj', Buffer.from([...v, ...f].join('\n')));
   await more(page);
   const section = page.getByRole('group', { name: 'Enhance' }), before = m.indices.length / 3;
-  await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
+  // How many triangles it has stands behind the "?" beside the button.
+  const says = async (now: boolean) => {
+    await section.getByRole('button', { name: 'What is Enhance?' }).click();
+    const text = page.getByTestId('help-text');
+    await (now ? expect(text) : expect(text).not).toContainText(`has ${before.toLocaleString('en')} triangles now`);
+    await expect(text).toContainText('triangles now');
+    await page.keyboard.press('Escape');
+  };
+  await says(true);
   await side(page, 'ready', 'model-ready');
   await page.getByTestId('enhance-go').click();
   await expect(page.getByText(/Enhanced: .* triangles became/)).toBeVisible({ timeout: 30_000 });
-  await expect(section).not.toContainText(`has ${before.toLocaleString('en')} triangles now`);
+  await says(false);
   await expect(page.getByTestId('model-part')).toHaveCount(0);
   await fits(page);
   await page.getByTestId('undo').click();
-  await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
+  await says(true);
 });
 
 test('Simplify: fewer triangles before a cut, its picture kept, the same again when opened again, and gone once cut (CX-45d, CX-62)', async ({ page }) => {
@@ -2064,7 +2075,10 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
     await expect(list).toHaveCount(i + 1);
   }
   const first = await settled(3);
-  await expect(hint).toContainText('Drag a dot to move it');
+  await hint.getByRole('button').click();
+  await expect(page.getByTestId('help-text')).toContainText('Drag a dot to move it');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('help-text')).toHaveCount(0);
 
   // Drag dot 2: it goes to the pointer, on the skin, and the view does not turn: dot 1 is where it was.
   await drag(b, b2);
@@ -2452,12 +2466,12 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   await page.getByTestId('dots-forth').click();
   await expect(dots).toHaveCount(n - 1);
   await page.getByTestId('dots-keep').click();
-  await expect(row).toContainText('along the line you changed');
+  await expect(row).toContainText('Along the line you changed');
   // The dots are there again as they were left.
   await adjust.click();
   await expect(dots).toHaveCount(n - 1);
   await page.getByTestId('dots-cancel').click();
-  await expect(row).toContainText('along the line you changed');
+  await expect(row).toContainText('Along the line you changed');
   // The tail is behind the figure: the view turns, so that some of its dots are seen and can be chosen there.
   const names = await items.locator('.plan-name').evaluateAll((e) => e.map((x) => (x as HTMLInputElement).value ?? x.textContent)), tail = items.nth(names.indexOf('Tail'));
   await tail.getByRole('checkbox').first().check();

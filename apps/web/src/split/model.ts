@@ -2385,7 +2385,8 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
 
 /** The words for why a planned part pays. */
 /** What choosing it saves, or why it is left out, in a few words: the whole of it is in `planWhy`. */
-export function planShort(i: PlanItemData): string {
+export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
+  if (i.drawn) return 'Along the line you changed';
   if (i.why === 'same') return 'Same colour as the body';
   if (i.limited) return 'Over the most parts';
   if (!i.chosen) return 'Saves little';
