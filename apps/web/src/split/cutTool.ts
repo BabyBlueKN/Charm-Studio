@@ -380,7 +380,7 @@ async function jointOr(cut: CutLine, join: ToolJoin, mine: number): Promise<bool
   if (mine !== asked) return false;
   if (fits) return true;
   if (!join.by) { set({ join: { ...join, kind: 'none' } }); await preview(mine); return false; }
-  set({ plug: null, smaller: false, working: null, problem: { text: `A ${join.kind === 'pin' ? 'round pin' : join.kind} has no room on this cut: it is too small here. Choose another connector, or None and glue it on.` } });
+  set({ plug: null, smaller: false, working: null, problem: { text: `A ${join.kind === 'pin' ? 'round pin' : join.kind} has no room here. Choose another connector, or None.` } });
   return false;
 }
 /** Shows the cut face and the connector through the model. Those of a joint are shown by their sliders. */

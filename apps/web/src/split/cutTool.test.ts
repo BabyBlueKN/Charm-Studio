@@ -276,7 +276,7 @@ it('says that a connector of the joint has no room on a small flat cut, in place
   // Chosen by hand: it says so, and nothing can be cut until something else is chosen.
   changeJoin({ kind: 'taper' });
   await until(() => !tool().working && !!tool().problem);
-  expect(tool().problem!.text).toContain('has no room on this cut');
+  expect(tool().problem!.text).toContain('has no room here');
   expect(canGoOn(tool(), model())).toBe(false);
   changeJoin({ kind: 'none' });
   await still();

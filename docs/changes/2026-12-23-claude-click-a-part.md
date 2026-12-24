@@ -27,6 +27,13 @@
 - **A click at the very edge of the model says that it missed.** Before, nothing happened.
 - **A flat cut follows the skin exactly.** It has no small step beside the line any more, and the head of a figure with 394,000 triangles, refused before, is cut.
 
+### 2026-12-24 - The cutting tools with clean seams, and two things that stayed silent
+
+- **Merged with clean seams:** a cut of the splitting tools is kept with the newest way of putting seams right (13), like every other cut. The cut that is tried before Cut is made with the same numbers, so Cut still takes what was tried. A split kept before opens as it was.
+- **Why Cut waits is beside the button.** What is in the way of a cut stood under the sliders, out of sight in a small window. Now it stands right above the button. The line for a connector without room is shorter: "A peg has no room here. Choose another connector, or None."
+- **The best way up is found after all** when it was asked for while connectors were being placed that then found no room. Nothing began the search afterwards, and the line said "Looking for the best way up for it…" for ever.
+- A model closed while a peg chosen by hand is still checked leaves nothing behind in the tool.
+
 ## Test results
 
 ### 2026-12-23 - The splitting tools (CX-56 c, d, e)
@@ -57,4 +64,22 @@
   - A peg chosen by hand on a line that is not flat: shown after 0.24 s on both, exact after 12.8 and 19.5 s (that is the cut itself, which Cut then takes in under a second). The face shown meanwhile lay 0.02 and 0.29 mm beside the exact one at its middle; after that the face shown is the tool's face to 0.0000 mm.
   - The six views: each answered within 0.06 to 0.12 s on both figures, no task longer than 50 ms; after a cut the longest task was 0.19 s.
   - 96 clicks in a grid over the smaller figure from the front and from behind: every click on the model took a part by its name (head, arm, mouth, belly, leg, tail tip) or said that it is the body itself; the 66 beside the model did nothing, as in the rest of the 3D view.
-- Not tested: a print. No fit is proven. Not tried in the browser: the grid of clicks on the larger figure; a click on purpose on the smallest islands (the eyes' highlights); 125 % and wide letters with the new lines of text.
+- Not tested: a print. No fit is proven. The grid of clicks on the larger figure, the smallest islands and the new lines of text with wide letters were tried after the merge: see below.
+
+### 2026-12-24 - After the merge with clean seams (cleanup 13, peg layout 7, the Print page)
+
+Measured again after the merge, on the cut parts, on two private figures of 150 mm (184,000 and 394,000 triangles) unless it says otherwise. Nothing was printed: no fit is proven.
+
+- **Kept before, the same after:** three splits of the made-up figure of the tests, made by the tools before the merge (a taper along a line, a peg behind a line that is not flat, no connector) and opened with the merged code: the saved files are the same, byte for byte. Their seams are put right as they were (12), new cuts with 13.
+- **The parts that are kept are the parts that were measured:** on six cuts (a head, an arm, an eye and a claw of the smaller figure; an arm and an eye of the larger) every corner of the kept parts lies on the measured ones and back, 0.00 mm, with the same number of triangles and the same volume to 0.001 mm3.
+- **Gap of the plug** on those, square to its wall: 0.1500 mm for 0.15 asked (smallest, middle and largest of 216 to 298 faces each). End of the plug to the floor of its hole: 0.4000 mm. Seen from the hole, 2 to 12 slivers at its mouth, 0.001 to 0.008 mm2 together, lie nearer; they are no wall.
+- **The flat face for a peg behind a line that is not flat,** shown against the kept parts: 0.0000 mm at its edge and off its plane, on the part and on the body, on a made-up post and on an arm and a head of the smaller figure and an arm and a leg of the larger. The cut made after it was tried takes 0.5 to 1.3 s, where the trial took 7 to 15 s without a screen.
+- **In Chrome,** one worker, other programs running on the same computer. From the click on Check to the cut shown: 0.4 to 1.5 s on the smaller figure and 0.9 to 1.7 s on the larger (five parts each; the target is 2 s). The cut tried after that: 0.9 to 6.1 s and 2.6 to 7.8 s. Cut after it: 0.6 to 1.7 s and 1.3 to 2.1 s. The tail of the larger figure is refused 2.6 s after it is shown, and cut flat instead. Five parts were taken off each figure by name, one after the other; opened again, the same parts are there (30 and 51 s).
+- **Every named part of the smaller figure** through the tool: 15 of 17 were cut; the belly and the mouth were refused with what helps beside it.
+- **96 clicks in a grid over the larger figure,** from the front and from behind: 40 took a part (head, eye, mouth, arm, belly, leg, tail, or the shell as an area without a name), one at the very edge said that it missed the model, and the 55 beside the model did nothing. An answer came within 0.07 to 0.13 s.
+- **The smallest islands:** a click on the highlight or on the iris of an eye takes the whole eye, on both figures (five clicks).
+- **The new lines of text** in Verdana, at 768, 1024 and 1440 px wide and at what 125 % leaves of 1024, 1280 and 1440 px: "Checking the cut…" is one line over the model. "Too small for a connector: glue it on." is one line. The line for a connector without room took four lines and lay under the sliders: at 819 x 614 it was out of sight, with Cut dimmed and no reason to see. Now it is two lines above the button at every size. What 125 % leaves of 768 px is the phone page, which has no splitting tools.
+- **The search for the best way up:** a new test asks for it while connectors are placed that then find no room. Before the fix nothing was worked out in 120 s; with it the test passes, and the 12 tests there were pass too.
+- New test: a model closed while a peg chosen by hand is still checked, at once and when the peg is shown. It passed before the change beside it as well, in this test without separate workers.
+- Seen and left: from below, the grid of the plate is drawn over the model.
+

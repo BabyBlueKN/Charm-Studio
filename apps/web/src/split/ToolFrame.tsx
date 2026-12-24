@@ -273,6 +273,9 @@ export function ToolPanel() {
     <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
       <div className="tool-body">
         {s.step === 'done' ? <DoneCut key={s.made!.piece} /> : s.step === 'check' ? <CheckCut /> : kind === 'click' ? <ChooseClick /> : kind === 'draw' ? <ChooseDraw /> : <ChooseStraight />}
+      </div>
+      <div className="tool-end">
+        {/* Beside the button it explains: in the list above it could be out of sight in a small window. */}
         {text && (
           <div className="tool-problem" role="alert" data-testid="tool-problem">
             <p>{text}</p>
@@ -280,8 +283,6 @@ export function ToolPanel() {
             {(s.problem?.fix === 'draw' || s.problem?.fix === 'both') && kind === 'click' && <button type="button" className="btn" data-testid="tool-fix-draw" onClick={() => changeTool('draw')}><Spline aria-hidden /> Draw around it</button>}
           </div>
         )}
-      </div>
-      <div className="tool-end">
         {s.asking ? (
           <div role="alertdialog" aria-label="Leave this tool?" className="tool-asks" data-testid="tool-asks">
             <p>Leave? What you put on the model here is lost.</p>
