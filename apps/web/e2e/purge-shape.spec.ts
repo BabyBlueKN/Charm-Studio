@@ -90,6 +90,8 @@ for (const theme of ['light', 'dark'] as const) test(`the shapes are whole with 
   for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024]] as const) {
     await page.setViewportSize({ width, height });
     expect(await faults(), `${width}, Verdana, 125 %`).toEqual([]);
+    // Every word of a card on one line.
+    expect(await id(page, 'print-shape').locator('.print-card > :not(svg)').evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().height > 1.9 * Number.parseFloat(getComputedStyle(e).fontSize)).map((e) => e.textContent))).toEqual([]);
     await id(page, 'print-shape').evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await shot(page, `shape-${width}-${theme}`, `Print tab: shapes, Verdana, letters at 125 % (${width} x ${height}, ${theme})`);
   }

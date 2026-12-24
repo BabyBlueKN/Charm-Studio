@@ -5,7 +5,7 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { box } from '../src/purge';
-import { stripArea } from '../src/pieceShape';
+import { stripArea, type PieceShape } from '../src/pieceShape';
 import { buildFigureProject, meshVolume, pieceForm, purgePiece, type FigurePart, type Mesh } from '../src';
 
 const R = splitterDefaults.purge, S = R.shapes, LAYER = 0.2, SHAPES = ['pot', 'stand'] as const;
@@ -89,6 +89,11 @@ describe('on the plates', () => {
     expect(pots.plates).toHaveLength(1);
     expect(pots.blocks).toHaveLength(2);
     expect(pots.blocks!.some((b) => b.shape === 'block')).toBe(true);
+  });
+  it('is not said to take far more than it does', () => {
+    // Sliced, a pot or a stand beside parts of 45 mm took at most about an hour more than the block for each two parts (tools/bambu/purge-check.ts).
+    const sum = (shape: PieceShape) => make([two('A', 20), two('B', 20)], { shape, estimate: true }).estimate!.reduce((m, e) => m + e.seconds / 60, 0), block = sum('block');
+    for (const shape of ['pot', 'stand'] as const) { expect(sum(shape) - block).toBeGreaterThan(5); expect(sum(shape) - block).toBeLessThan(60); }
   });
   it('is the same file as before with a plain block', () => {
     const file = (shape?: 'block') => { const r = make([two('A', 20), two('B', 20)], { layoutOnly: false, ...(shape && { shape }) }), z = unzipSync(r.bytes); return Object.keys(z).filter((n) => /model/.test(n)).map((n) => strFromU8(z[n]!)); };

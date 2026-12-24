@@ -243,7 +243,7 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
   const parts = [
     ...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))),
     ...floor.map((b): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh: plugMesh(form!.band, form!.strips.at(-1)![0], L.border(b.from), L.border(b.to), [at.x, at.y]) })),
-    ...cells.map((c): PartInput => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: placeMesh(c.c, c.from, c.to) })),
+    ...cells.map((c): PartInput => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: placeMesh(c.c, c.from, c.to), ...(form && { strip: true }) })),
   ], mm3 = { full: 0, carry: 0 };
   for (const e of parts) mm3[e.settings === r.full ? 'full' : 'carry'] += meshVolume(e.mesh);
   return { parts, x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + deep + F, topMm, changes, at: spot, zones, size: [width, deep, topMm], shape: form ? r.shape! : 'block', mm3 };
