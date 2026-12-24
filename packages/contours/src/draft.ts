@@ -147,9 +147,14 @@ class SegmentGrid {
   private seen: Uint32Array;
   private query = 0;
   private static key = (x: number, y: number) => (x + 1048576) * 2097152 + (y + 1048576);
+  /** Start, way and squared length of every segment. */
+  private flat: Float64Array;
   constructor(private segs: [Vec2, Vec2][], private cell: number, private owner: number[]) {
     this.seen = new Uint32Array(segs.length);
+    this.flat = new Float64Array(5 * segs.length);
     segs.forEach(([p, q], i) => {
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      this.flat.set([p[0], p[1], dx, dy, dx * dx + dy * dy], 5 * i);
       const x0 = Math.floor(Math.min(p[0], q[0]) / cell), x1 = Math.floor(Math.max(p[0], q[0]) / cell);
       const y0 = Math.floor(Math.min(p[1], q[1]) / cell), y1 = Math.floor(Math.max(p[1], q[1]) / cell);
       for (let x = x0; x <= x1; x++)
@@ -252,7 +257,7 @@ class SegmentGrid {
       this.seen.fill(0);
       this.query = 1;
     }
-    const query = this.query;
+    const query = this.query, { flat, seen, owner } = this;
     for (let k = 0; ; k++) {
       for (let x = cx - k; x <= cx + k; x++) {
         const step = k === 0 || x === cx - k || x === cx + k ? 1 : 2 * k;
@@ -260,14 +265,12 @@ class SegmentGrid {
           const c = this.cells.get(SegmentGrid.key(x, y));
           if (!c) continue;
           for (const i of c) {
-            if (this.seen[i] === query) continue;
-            this.seen[i] = query;
-            if (this.owner[i] === self) continue;
-            const [p, r] = this.segs[i]!;
-            const ddx = r[0] - p[0], ddy = r[1] - p[1];
-            const l2 = ddx * ddx + ddy * ddy;
-            const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - p[0]) * ddx + (qy - p[1]) * ddy) / l2)) : 0;
-            const dx = qx - (p[0] + ddx * t), dy = qy - (p[1] + ddy * t);
+            if (seen[i] === query) continue;
+            seen[i] = query;
+            if (owner[i] === self) continue;
+            const f = 5 * i, px = flat[f]!, py = flat[f + 1]!, ddx = flat[f + 2]!, ddy = flat[f + 3]!, l2 = flat[f + 4]!;
+            const along = l2 > 0 ? ((qx - px) * ddx + (qy - py) * ddy) / l2 : 0, t = along <= 0 ? 0 : along >= 1 ? 1 : along;
+            const dx = qx - (px + ddx * t), dy = qy - (py + ddy * t);
             if (dx * dx + dy * dy > limit) continue;
             const dist = Math.hypot(dx, dy);
             if (dist < best) {
@@ -451,6 +454,48 @@ function smoothFlare(pts: RingPoint[], slope: number): void {
       if (pts[i]!.sMax > lim) pts[i]!.sMax = lim;
     }
   }
+}
+
+/** The highest places of a loop's flare are rounded over this length to each side (mm), the lowest ones with this bend (1/mm). */
+const PEAK = 0.3, DIP = 4;
+
+/**
+ * Where the flare grows and then shrinks again, or the other way round, the wall would bend in one line from
+ * top to bottom, up to 57° (`FLARE_SLOPE` both ways). Here it becomes a curve. No point gets more flare than it had.
+ */
+function roundFlare(pts: RingPoint[], sMax: number): void {
+  const n = pts.length, run = [0];
+  pts.forEach((p, i) => run.push(run[i]! + len(sub(pts[(i + 1) % n]!.o, p.o))));
+  const all = run[n]!, w = Math.min(PEAK, all / 4), steps = 6, was = pts.map((p) => Math.min(sMax, p.sMax));
+  if (!(w > 0) || was.every((v) => v === was[0])) return;
+  // A dip: under a bow that stands on each point. Farther than this a point cannot matter.
+  const reach = Math.min(all / 2, FLARE_SLOPE / DIP);
+  const f = was.map((v, i) => {
+    let low = v;
+    for (const dir of [1, -1]) for (let k = 1; k < n; k++) {
+      const j = (i + dir * k + n) % n, d = (dir * (run[j]! - run[i]!) + all) % all;
+      if (d > reach) break;
+      low = Math.min(low, was[j]! + (DIP / 2) * d * d);
+    }
+    return low;
+  });
+  // A peak: no point is higher than the average around it.
+  pts.forEach((p, i) => {
+    let sum = f[i]! * steps, weight = steps;
+    for (const dir of [1, -1]) {
+      let j = i;
+      for (let k = 1; k < steps; k++) {
+        // The place this far along the loop, and between which two points it is.
+        const far = (run[i]! + (dir * w * k) / steps + all) % all;
+        while (!(run[j]! <= far && far <= run[j + 1]!)) j = (j + dir + n) % n;
+        const l = run[j + 1]! - run[j]!, a = f[j]!, b = f[(j + 1) % n]!;
+        sum += (steps - k) * (l > 0 ? a + ((b - a) * (far - run[j]!)) / l : a);
+        weight += steps - k;
+      }
+    }
+    const to = Math.min(f[i]!, sum / weight);
+    if (to < was[i]! - 1e-6) p.sMax = to;
+  });
 }
 
 /** Points (`ring:index`) whose outgoing segments cross or touch another segment of the rings. */
@@ -791,7 +836,10 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     const { pts, first } = built[l]!;
     room.forEach((r, i) => { for (let j = first[i]!; j < (first[i + 1] ?? pts.length); j++) pts[j]!.sMax = Math.min(pts[j]!.sMax, CURVE_SHARE * r); });
   });
-  for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
+  for (const { pts } of built) {
+    smoothFlare(pts, FLARE_SLOPE);
+    if (curves) roundFlare(pts, sMax);
+  }
   if (even) {
     const foot = evenFoot(region, levels, built.map(({ pts, first }, l) => loops[l]!.map((at, i) => {
       let flare = Infinity;

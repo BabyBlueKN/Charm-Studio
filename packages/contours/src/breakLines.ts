@@ -23,6 +23,8 @@ const WIDEST_LINE = 3, AREA_TIMES = 2.5;
 const STEP = 0.06, CUT = 0.0015, GLUE = 0.004;
 /** Points this near a corner of the outline are that corner (mm). */
 const SNAP = 0.0045;
+/** A hair shorter than this (mm) does not show. */
+const HAIR = 0.06;
 /** This near an edge of the outline is on it; the side of the squares the edges are looked up in (mm). */
 const ON_EDGE = 6e-4, EDGE_CELL = 0.5;
 /** How full the round of an end is tried: full first, flatter where there is no room. */
@@ -460,11 +462,41 @@ function settled(pieces: Region[][], shape: Region, usual: number): Region[] {
     }
   }
   const plain = onOutline(shape), largest = (rs: Region[]) => rs.sort((p, q) => regionArea(q) - regionArea(p))[0]!, edge = offset(body, ON_EDGE, 0.002);
-  return own.map((rs) => {
-    const g = largest(rs.length > 1 ? union(rs, []) : rs), made = { outer: plain(g.outer), holes: g.holes.map(plain) };
+  const laid = (g: Region): Region => {
+    const made = { outer: plain(g.outer), holes: g.holes.map(plain) };
     // A straight step across a hollow of the outline would stick out of the drawing.
     return difference([made], edge).some((x) => regionArea(x) > 1e-6) ? largest(intersection([made], body)) : made;
+  };
+  return withoutHairs(own.map((rs) => laid(largest(rs.length > 1 ? union(rs, []) : rs))), body, laid);
+}
+
+/**
+ * A hair at the corner of a piece, a hundredth wide, that runs along another piece: it goes to that one, or
+ * it would stand out once the pieces are apart. Together they stay the drawing, or nothing is moved.
+ */
+function withoutHairs(pieces: Region[], body: Region[], laid: (g: Region) => Region): Region[] {
+  const out = [...pieces], boxes = out.map((g) => bounds([g])!);
+  out.forEach((_, i) => {
+    for (const hair of difference([out[i]!], offset(opening([out[i]!], 0.012, 0.001), 0.008, 0.001))) {
+      const b = bounds([hair])!;
+      if (Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]) < HAIR) continue;
+      const wide = offset([hair], GLUE, 0.002);
+      let to = -1, most = 0;
+      out.forEach((x, k) => {
+        const o = boxes[k]!;
+        if (k === i || o.min[0] > b.max[0] || o.max[0] < b.min[0] || o.min[1] > b.max[1] || o.max[1] < b.min[1]) return;
+        const by = totalArea(intersection(wide, [x]));
+        if (by > most) { most = by; to = k; }
+      });
+      if (to < 0) continue;
+      const more = union([out[to]!], intersection(wide, body)), less = difference([out[i]!], wide).filter((x) => regionArea(x) > 1e-4);
+      if (more.length !== 1 || less.length !== 1 || more[0]!.holes.length !== out[to]!.holes.length || less[0]!.holes.length !== out[i]!.holes.length) continue;
+      if (totalArea(difference([out[i]!, out[to]!], [...more, ...less])) > 1e-7) continue;
+      out[to] = laid(more[0]!);
+      out[i] = laid(less[0]!);
+    }
   });
+  return out;
 }
 
 /** A long thin strip along the wall of a neighbour belongs to that wall: moved away with this piece it would leave a dent there and a hair here. */

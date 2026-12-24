@@ -3,7 +3,8 @@
  * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
-import { isSeatRevision, seatDisplay, seatRemoved, withSeat } from './seat';
+import type { Hollow } from './cutFaces';
+import { isSeatRevision, seatDisplay, seatHollow, seatRemoved, withSeat } from './seat';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
@@ -15,6 +16,7 @@ import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, 
 import { registerRelief } from './meshFaces';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
+import { joined } from './joining';
 
 export interface NodeBuild {
   /** Built now (handles), or on first use from `faces` (stamps, cutters: see makeShape). */
@@ -24,6 +26,8 @@ export interface NodeBuild {
   /** Planar blank faces in shell order. A V7 seat contributes separately to volume and display. */
   faces?: PolyFace[];
   removedVolume?: number;
+  /** The V7 seat, which `faces` leaves out. */
+  hollow?: Hollow<Shape3D>;
   /** `key` names the tessellation settings, so results that depend only on them can be cached. */
   display?: (tessellate: (s: Shape3D) => MeshData, key: string) => MeshData;
   issues: Issue[];
@@ -203,6 +207,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
       return {
         makeShape, faces, issues: r.issues, info,
         removedVolume: seatRemoved(seatRev, t.diameter),
+        hollow: { make: () => seatHollow(seatRev, t.diameter, x, y), open: [{ n: [0, 0, -1], d: 0 }] },
         display: (tessellate, key) => seatDisplay(seatRev, t.diameter, faces, x, y, tessellate, key),
       };
     }
@@ -210,7 +215,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     try {
       const blank = solidOf(r.solids);
       try {
-        return { shape: blank.cut(tool), issues: r.issues, info };
+        return { shape: joined(blank, tool, 'cut'), issues: r.issues, info };
       } finally {
         blank.delete();
       }

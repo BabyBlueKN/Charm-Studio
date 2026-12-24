@@ -69,15 +69,15 @@ describe('even foot', () => {
       const low = f.filter((q) => q[2] === 0);
       return low.length === 2 && Math.abs(normal(f as P3[])[2]!) < 0.7 ? s + Math.hypot(low[0]![0] - low[1]![0], low[0]![1] - low[1]![1]) : s;
     }, 0), 0);
-    /** Millimetres of edge below the artwork's where the wall turns by more than 25°: what the view draws as a line. */
-    const drawn = (ds: ReturnType<typeof made>) => ds.reduce((sum, d) => {
+    /** Millimetres of edge below the artwork's where the wall turns by more than 25°: what the view draws as a line. `tall`: only edges that rise this much. */
+    const drawn = (ds: ReturnType<typeof made>, tall = 0) => ds.reduce((sum, d) => {
       const at = new Map<string, { n: number[]; l: number }>();
       let mm = 0;
       for (const f of d.walls) {
         const n = normal(f as P3[]);
         f.forEach((a, k) => {
           const b = f[(k + 1) % f.length]!, name = [a.join(), b.join()].sort().join('/'), other = at.get(name);
-          if (other && Math.min(a[2], b[2]) < H - 0.01 && n.reduce((q, x, j) => q + x * other.n[j]!, 0) < Math.cos((25 * Math.PI) / 180)) mm += other.l;
+          if (other && Math.min(a[2], b[2]) < H - 0.01 && Math.abs(a[2] - b[2]) >= tall && n.reduce((q, x, j) => q + x * other.n[j]!, 0) < Math.cos((25 * Math.PI) / 180)) mm += other.l;
           at.set(name, { n, l: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) });
         });
       }
@@ -97,6 +97,15 @@ describe('even foot', () => {
         expect(cut(now)).toBe(0);
         sound(rs, now);
         expect(totalArea(intersection([now[0]!.base], [now[1]!.base]))).toBe(0);
+      }
+    });
+
+    it('a small button between lines: no fold from top to bottom where the room for its foot grows and shrinks again', () => {
+      for (const [radius, gap] of [[1, 0.02], [0.75, 0.15], [1.1, 0.3]] as const) {
+        const round = (r: number) => cookieShape('circle', 2 * r, 2 * r), x = radius + gap + 0.6;
+        const rs = [...difference(round(radius), round(radius - 0.5)), ...line([[-x, -4], [-x, 4]]), ...line([[x, -4], [x, 4]])], now = made(rs, true);
+        expect(drawn(now, H / 2)).toBe(0);
+        sound(rs, now);
       }
     });
 

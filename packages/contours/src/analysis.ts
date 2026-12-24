@@ -12,7 +12,7 @@
  * the material a disk can reach, which keeps right-angle corners out and keeps genuinely thin
  * spurs, strokes and sharp spikes in.
  */
-import { bounds, closing, countHoles, difference, intersection, offset, opening, rect, regionArea, totalArea, touching } from './clip';
+import { bounds, closing, countHoles, difference, intersection, offset, opening, partIn, rect, regionArea, totalArea, touching } from './clip';
 import type { Issue, Region } from './types';
 
 /** Numerical slack so a stroke exactly w wide is not reported as thinner than w. */
@@ -45,18 +45,13 @@ export function cornerTips(rs: Region[], thin: Region[], w: number, arcTolerance
     open = intersection(open, thin.map((x) => { const b = bounds([x])!, p = 1.5 * w; return rect(b.min[0] - p, b.min[1] - p, b.max[0] + p, b.max[1] + p); }));
     if (!open.length) return [];
   }
-  const beyond = difference(thin, offset(open, w, arcToleranceMm));
   // Only what is near a piece is compared with it: the rest cannot touch it, and there can be a lot of it.
-  const boxes = open.map((r) => bounds([r])!);
-  const oneSided = (piece: Region) => {
-    const wide = offset([piece], 4 * EPS, arcToleranceMm), b = bounds(wide);
-    const near = open.filter((_, i) => b && [0, 1].every((k) => boxes[i]!.min[k]! <= b.max[k]! && boxes[i]!.max[k]! >= b.min[k]!));
-    return intersection(wide, near).filter((c) => totalArea([c]) > 1e-6).length === 1;
-  };
+  const oneSided = (piece: Region, near: Region[]) => intersection(offset([piece], 4 * EPS, arcToleranceMm), near).filter((c) => totalArea([c]) > 1e-6).length === 1;
   return thin.filter((g) => {
-    if (beyond.length && touching([g], beyond, 1e-5).length) return false;
+    const near = partIn(open, bounds([g])!, 2.5 * w), beyond = difference([g], offset(near, w, arcToleranceMm));
+    if (beyond.length && totalArea(beyond) >= 1e-5) return false;
     const pieces = opening([g], 2 * EPS, arcToleranceMm);
-    return pieces.length > 0 && pieces.every(oneSided);
+    return pieces.length > 0 && pieces.every((x) => oneSided(x, near));
   });
 }
 
@@ -69,7 +64,7 @@ export function thinLines(rs: Region[], w: number, arcToleranceMm?: number): Reg
 }
 
 /** Gaps narrower than `g` between lines: `narrowGaps` without the ends of sharp notches, such as the top of a heart. */
-export const crowdedGaps = (rs: Region[], g: number, arcToleranceMm?: number): Region[] => betweenLines(rs, narrowGaps(rs, g, arcToleranceMm), g, arcToleranceMm);
+export const crowdedGaps = (rs: Region[], g: number, arcToleranceMm?: number, narrow: Region[] = narrowGaps(rs, g, arcToleranceMm)): Region[] => betweenLines(rs, narrow, g, arcToleranceMm);
 
 function betweenLines(rs: Region[], gaps: Region[], g: number, arcToleranceMm?: number): Region[] {
   if (!gaps.length) return [];

@@ -254,7 +254,9 @@ describe('assistant design tool wiring', () => {
     await expect(draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'ungroup', pieces: ['p2'] })] })).rejects.toThrow('no lines cross');
     await expect(draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'group', pieces: ['p2'] })] })).rejects.toThrow('at least two');
     (await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'group', pieces: ['p1', 'p2'] })] })).commit();
-    expect(now()).toEqual(was);
+    // Point for point; only the points themselves have new names.
+    const nameless = (x: unknown): unknown => JSON.parse(JSON.stringify(x, (k, v) => (k === 'id' && /^[cs]_/.test(v) ? undefined : v)));
+    expect(nameless(now())).toEqual(nameless(was));
 
     const mark = outlinesMark((s.project.nodes[stampId] as StampNode).artwork);
     // The same after the file was closed in between: the design remembers it.

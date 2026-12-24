@@ -14,15 +14,17 @@ const sub = (a: P3, b: P3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /** Area-weighted normal of a face (Newell), holes included: its length is twice the face area. */
 function newell(f: PolyFace): V3 {
-  const n: V3 = [0, 0, 0];
-  for (const r of [f.outer, ...f.holes])
+  let x = 0, y = 0, z = 0;
+  for (let k = -1; k < f.holes.length; k++) {
+    const r = k < 0 ? f.outer : f.holes[k]!;
     for (let i = 0; i < r.length; i++) {
-      const a = r[i]!, b = r[(i + 1) % r.length]!;
-      n[0] += (a[1] - b[1]) * (a[2] + b[2]);
-      n[1] += (a[2] - b[2]) * (a[0] + b[0]);
-      n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+      const a = r[i]!, b = r[i + 1 < r.length ? i + 1 : 0]!;
+      x += (a[1] - b[1]) * (a[2] + b[2]);
+      y += (a[2] - b[2]) * (a[0] + b[0]);
+      z += (a[0] - b[0]) * (a[1] + b[1]);
     }
-  return n;
+  }
+  return [x, y, z];
 }
 
 /** Exact enclosed volume (divergence theorem over the planar faces), mm³. */
@@ -76,6 +78,9 @@ function restoreDropped(tri: number[], ringSizes: number[], base: number): void 
   }
 }
 
+/** An edge as one number: its first point times this, and its second. */
+const EDGE = 2 ** 26;
+
 /**
  * earcut may join two vertices with an edge that runs straight through a third (collinear outline
  * points): the triangles on either side then meet at a T-junction. Every interior edge must appear
@@ -83,22 +88,22 @@ function restoreDropped(tri: number[], ringSizes: number[], base: number): void 
  * splits its triangle (p, n, x) into (p, v, x) and (v, n, x).
  */
 function splitTJunctions(tri: number[], ringSizes: number[], base: number, at: (i: number) => P3): void {
-  const ring = new Set<string>();
+  const ring = new Set<number>(), key = (a: number, b: number) => (a - base) * EDGE + b - base;
   let start = base;
   for (const size of ringSizes) {
     for (let k = 0; k < size; k++) {
       const a = start + k, b = start + ((k + 1) % size);
-      ring.add(`${a}>${b}`).add(`${b}>${a}`);
+      ring.add(key(a, b)).add(key(b, a));
     }
     start += size;
   }
   for (let pass = 0; pass < 8; pass++) {
-    const edges = new Set<string>();
-    for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) edges.add(`${tri[t + k]}>${tri[t + ((k + 1) % 3)]}`);
+    const edges = new Set<number>();
+    for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) edges.add(key(tri[t + k]!, tri[t + ((k + 1) % 3)]!));
     const open: [number, number][] = [];
     for (const e of edges) {
-      const [p, n] = e.split('>').map(Number) as [number, number];
-      if (!ring.has(e) && !edges.has(`${n}>${p}`)) open.push([p, n]);
+      const p = base + Math.floor(e / EDGE), n = base + (e % EDGE);
+      if (!ring.has(e) && !edges.has(key(n, p))) open.push([p, n]);
     }
     if (!open.length) return;
     const candidates = [...new Set(open.flat())];
@@ -151,8 +156,8 @@ function removeSlivers(tri: number[], at: (i: number) => P3): void {
     const slivers: number[] = [];
     for (let t = 0; t < tri.length; t += 3) if (isSliver(t)) slivers.push(t);
     if (!slivers.length) return;
-    const edgeOf = new Map<string, number>();
-    for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) edgeOf.set(`${tri[t + k]}>${tri[t + ((k + 1) % 3)]}`, t);
+    const edgeOf = new Map<number, number>(), key = (a: number, b: number) => a * EDGE + b;
+    for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) edgeOf.set(key(tri[t + k]!, tri[t + ((k + 1) % 3)]!), t);
     let changed = false;
     for (const t of slivers) {
       if (!isSliver(t)) continue;
@@ -164,14 +169,14 @@ function removeSlivers(tri: number[], at: (i: number) => P3): void {
         if (d > best) [best, k] = [d, j];
       }
       const b = v[k]!, c = v[(k + 1) % 3]!, a = v[(k + 2) % 3]!; // triangle (a, b, c) in order, b in the middle
-      const n = edgeOf.get(`${a}>${c}`); // the neighbour across the long edge runs a -> c
+      const n = edgeOf.get(key(a, c)); // the neighbour across the long edge runs a -> c
       if (n === undefined || n === t) continue;
       const w = [tri[n]!, tri[n + 1]!, tri[n + 2]!];
       const x = w.find((q) => q !== a && q !== c);
       if (x === undefined) continue;
       tri.splice(t, 3, a, b, x);
       tri.splice(n, 3, b, c, x);
-      for (const s of [t, n]) for (let j = 0; j < 3; j++) edgeOf.set(`${tri[s + j]}>${tri[s + ((j + 1) % 3)]}`, s);
+      for (const s of [t, n]) for (let j = 0; j < 3; j++) edgeOf.set(key(tri[s + j]!, tri[s + ((j + 1) % 3)]!), s);
       changed = true;
     }
     if (!changed) return;
@@ -291,12 +296,16 @@ function needleNormals(faces: readonly PolyFace[], normals: V3[], pairs: readonl
   const long = new Map<number, number>();
   faces.forEach((f, i) => {
     if (f.holes.length || f.outer.length !== 3) return;
-    const [a, b, c] = f.outer as [P3, P3, P3], n = newell(f), l = Math.max(...[sub(a, b), sub(b, c), sub(c, a)].map((e) => Math.hypot(...e)));
+    const [a, b, c] = f.outer as [P3, P3, P3], n = newell(f), far = (p: P3, q: P3) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+    // Most are plainly none; the exact lengths are for those that may be one.
+    if (n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > 1.001 * NEEDLE * NEEDLE * Math.max(far(a, b), far(b, c), far(c, a))) return;
+    const l = Math.max(...[sub(a, b), sub(b, c), sub(c, a)].map((e) => Math.hypot(...e)));
     if (Math.hypot(...n) < NEEDLE * l) long.set(i, l);
   });
   if (!long.size) return normals;
   const across = new Map<number, number>();
   for (const { a, b, f, g } of pairs) {
+    if (!long.has(f) && !long.has(g)) continue;
     const l = Math.hypot(...sub(a, b));
     for (const [x, y] of [[f, g], [g, f]] as const) if (long.get(x) === l) across.set(x, y);
   }
@@ -308,20 +317,24 @@ function needleNormals(faces: readonly PolyFace[], normals: V3[], pairs: readonl
 }
 
 function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Border[]): MeshData {
-  const pos: number[] = [], nrm: number[] = [], idx: number[] = [], groups: number[] = [];
+  let points = 0;
+  for (const f of faces) { points += f.outer.length; for (const h of f.holes) points += h.length; }
+  const pos = new Float64Array(3 * points), nrm = new Float32Array(3 * points), idx: number[] = [], groups = new Uint32Array(3 * faces.length);
+  let filled = 0;
   const unitNormals: V3[] = [];
   faces.forEach((f, faceId) => {
     const n = newell(f);
     const l = Math.hypot(n[0], n[1], n[2]) || 1;
     const u: V3 = [n[0] / l, n[1] / l, n[2] / l];
     unitNormals.push(u);
-    const base = pos.length / 3;
+    const base = filled / 3;
     const start = idx.length;
     const rings = [f.outer, ...f.holes];
     for (const r of rings)
       for (const p of r) {
-        pos.push(p[0], p[1], p[2]);
-        nrm.push(u[0], u[1], u[2]);
+        pos[filled] = p[0]; pos[filled + 1] = p[1]; pos[filled + 2] = p[2];
+        nrm[filled] = u[0]; nrm[filled + 1] = u[1]; nrm[filled + 2] = u[2];
+        filled += 3;
       }
     const fk = f.holes.length === 0 && f.outer.length <= 4 ? null : faceKey(rings);
     const known = fk === null ? undefined : faceTriangles.get(fk);
@@ -349,7 +362,7 @@ function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Bord
         tri = [];
         for (let i = 1; i + 1 < f.outer.length; i++) tri.push(base, base + i, base + i + 1);
       }
-      const at = (i: number) => pos.slice(i * 3, i * 3 + 3) as unknown as P3;
+      const at = (i: number): P3 => [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!];
       const area = (a: number, b: number, c: number) => {
         const e1 = sub(at(b), at(a)), e2 = sub(at(c), at(a));
         return (e1[1] * e2[2] - e1[2] * e2[1]) * u[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * u[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * u[2];
@@ -365,22 +378,26 @@ function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Bord
       idx.push(...tri);
       remember(fk, Int32Array.from(tri, (t) => t - base));
     }
-    groups.push(start, idx.length - start, faceId);
+    groups.set([start, idx.length - start, faceId], 3 * faceId);
   });
   // Feature edges: each undirected edge with the faces on both sides. Points are matched exactly
   // (as the old string keys did) through numeric ids, so an edge key is one number.
-  const ids = new Map<number, { x: number; y: number; z: number; id: number }[]>();
+  // All in rows of numbers: a stamp has a hundred thousand points here, at every step of a slider.
+  const most = points, bits = Math.max(4, 32 - Math.clz32(most * 2)), place = new Int32Array(1 << bits).fill(-1), same = new Int32Array(most), xyz = new Float64Array(3 * most);
   let nextId = 0;
   const idOf = (p: P3): number => {
     // Hash of the exact coordinates (−0 and 0 are one point, as in the string keys).
-    const h = Math.imul((p[0] * 1e6) | 0, 73856093) ^ Math.imul((p[1] * 1e6) | 0, 19349663) ^ Math.imul((p[2] * 1e6) | 0, 83492791);
-    let bucket = ids.get(h);
-    if (!bucket) ids.set(h, (bucket = []));
-    for (const e of bucket) if (e.x === p[0] && e.y === p[1] && e.z === p[2]) return e.id;
-    bucket.push({ x: p[0], y: p[1], z: p[2], id: nextId });
+    const h = Math.imul(Math.imul((p[0] * 1e6) | 0, 73856093) ^ Math.imul((p[1] * 1e6) | 0, 19349663) ^ Math.imul((p[2] * 1e6) | 0, 83492791), 0x9e3779b1) >>> (32 - bits);
+    for (let i = place[h]!; i >= 0; i = same[i]!) if (xyz[3 * i] === p[0] && xyz[3 * i + 1] === p[1] && xyz[3 * i + 2] === p[2]) return i;
+    xyz[3 * nextId] = p[0];
+    xyz[3 * nextId + 1] = p[1];
+    xyz[3 * nextId + 2] = p[2];
+    same[nextId] = place[h]!;
+    place[h] = nextId;
     return nextId++;
   };
-  const seen = new Map<number, { a: P3; b: P3; f: number }>();
+  // Edges with one face so far, in the order they came, found by the lower number of their two points.
+  const seen: ({ a: P3; b: P3; f: number } | null)[] = [], first = new Int32Array(most).fill(-1), after: number[] = [], higher: number[] = [];
   const pairs: { a: P3; b: P3; f: number; g: number }[] = [];
   const lines: number[] = [];
   const cosSharp = Math.cos((sharpDeg * Math.PI) / 180);
@@ -390,14 +407,18 @@ function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Bord
       for (let i = 0; i < r.length; i++) {
         const a = r[i]!, b = r[(i + 1) % r.length]!;
         const ia = rid[i]!, ib = rid[(i + 1) % r.length]!;
-        const k = ia < ib ? ia * 4294967296 + ib : ib * 4294967296 + ia;
-        const other = seen.get(k);
-        if (!other) {
-          seen.set(k, { a, b, f: fi });
+        const low = ia < ib ? ia : ib, high = ia < ib ? ib : ia;
+        let k = first[low]!;
+        while (k >= 0 && (higher[k] !== high || !seen[k])) k = after[k]!;
+        if (k < 0) {
+          after.push(first[low]!);
+          first[low] = seen.length;
+          higher.push(high);
+          seen.push({ a, b, f: fi });
           continue;
         }
-        seen.delete(k);
-        pairs.push({ a, b, f: other.f, g: fi });
+        pairs.push({ a, b, f: seen[k]!.f, g: fi });
+        seen[k] = null;
       }
     }
   });
@@ -406,14 +427,16 @@ function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Bord
     const n1 = facing[f]!, n2 = facing[g]!;
     if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] < cosSharp) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]);
   }
-  if (border) {
-    for (const { a, b, f } of seen.values()) border.push({ a, b, normal: facing[f]! });
-  } else for (const { a, b } of seen.values()) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]); // open edges (none in a closed solid)
+  for (const e of seen) {
+    if (!e) continue;
+    if (border) border.push({ a: e.a, b: e.b, normal: facing[e.f]! });
+    else lines.push(e.a[0], e.a[1], e.a[2], e.b[0], e.b[1], e.b[2]); // open edges (none in a closed solid)
+  }
   return {
     positions: new Float32Array(pos),
-    normals: new Float32Array(nrm),
+    normals: nrm,
     indices: new Uint32Array(idx),
-    faceGroups: new Uint32Array(groups),
+    faceGroups: groups,
     edges: new Float32Array(lines),
   };
 }

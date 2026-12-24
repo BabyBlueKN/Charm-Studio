@@ -1,4 +1,4 @@
-/** The 3D Splitter workspace (W-61): the cut being set up. The cut itself is `commands.cutStraight`. */
+/** The 3D Splitter workspace (W-61): the cut being set up. It is made by `cutInTwo` (actions.ts) with `commands.cutStraight`. */
 import { create } from 'zustand';
 import type { Aabb, Vec3 } from '@charm-studio/core';
 import type { Axis } from '@charm-studio/document';
@@ -12,7 +12,11 @@ export const useSplit = create<{
   axis: Axis;
   /** Where the cut is, from 0 (left, front or bottom) to 1. A share, so it stays put when the part changes. */
   at: number;
-}>(() => ({ cutting: true, axis: 0, at: 0.5 }));
+  /** A cut is being tried. */
+  trying: boolean;
+  /** Gives up the cut that is being tried; there once it takes long. */
+  giveUp: (() => void) | null;
+}>(() => ({ cutting: true, axis: 0, at: 0.5, trying: false, giveUp: null }));
 
 /** Move, turn or resize, instead of cutting. */
 export function chooseGizmo(gizmoMode: GizmoMode): void {
