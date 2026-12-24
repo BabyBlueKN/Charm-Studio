@@ -150,6 +150,8 @@ export interface MedialOptions {
   widthMm: number;
   /** Only where the artwork is narrower than this (mm); default `widthMm`: a wider part holds the disk anyway. */
   below?: number;
+  /** Only where it is at least this wide (mm); default everywhere. */
+  from?: number;
   /**
    * How far apart the two nearest edge points must be, as a share of the distance to the edge, to
    * count as the middle of a line; default 1.6. Two sides of a line give 2, a square corner 1.41.
@@ -193,7 +195,7 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   // makes only a small jump, so it adds no spur.
   const seed = new Uint8Array(n);
   const rPx = R / px;
-  const below = (o.below ?? o.widthMm) / 2 / px;
+  const below = (o.below ?? o.widthMm) / 2 / px, from = (o.from ?? 0) / 2 / px;
   let seeds = 0;
   // Lines cover a small part of the raster, and only their pixels need the nearest boundary point:
   // each looks along its own row, as far as a nearer one can be (the same answer as `edt`).
@@ -228,7 +230,7 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
       const at = nearest(k);
       if (at < 0) continue;
       const D = Math.hypot((at % nx) - i, Math.floor(at / nx) - j) - 0.5; // to the boundary, half a pixel nearer than the outside pixel centre
-      if (D >= below) continue; // a disk here would lie inside the artwork anyway
+      if (D >= below || D < from) continue; // a disk here would lie inside the artwork anyway
       const lim = Math.max(3, (o.jump ?? 1.6) * D);
       const lim2 = lim * lim;
       if (jump(k, k + 1) > lim2 || jump(k, k - 1) > lim2 || jump(k, k + nx) > lim2 || jump(k, k - nx) > lim2) {
