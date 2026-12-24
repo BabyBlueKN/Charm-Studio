@@ -1,7 +1,7 @@
 import { cleanNumber, newId } from '@charm-studio/core';
 import { printingDefaults } from '@charm-studio/defaults';
 import { isEffectivelyLocked } from './project';
-import { hasFileCode, isCodeKey, validateFilamentSlot, validateOptimisation, validatePrinterSetup, type FilamentSlot, type OptimisationSettings, type Plate, type PrinterSetup } from './printing';
+import { hasFileCode, isCodeKey, validateFilamentSlot, validateOptimisation, validatePrinterSetup, type CustomFilament, type FilamentSlot, type OptimisationSettings, type Plate, type PrinterSetup } from './printing';
 import type { DocumentStore } from './store';
 import type { NodeId, Project, Transform } from './types';
 
@@ -22,6 +22,8 @@ function checkPlates(plates: readonly Plate[]): void {
   if (plates.length < 1) throw new Error('A project needs at least one plate.');
   if (plates.length > printingDefaults.maxPlates) throw new Error(`At most ${printingDefaults.maxPlates} plates.`);
 }
+
+const sameCustom = (a: CustomFilament, b: CustomFilament): boolean => a.densityGcm3 === b.densityGcm3 && a.nozzleTempC.min === b.nozzleTempC.min && a.nozzleTempC.max === b.nozzleTempC.max && a.bedTempC === b.bedTempC && a.maxVolumetricSpeedMm3S === b.maxVolumetricSpeedMm3S;
 
 function assertUnlocked(p: Project, ids: readonly NodeId[]): void {
   const n = ids.map((id) => p.nodes[id]).find((x) => x && isEffectivelyLocked(p, x.id));
@@ -132,7 +134,8 @@ export const printingCommands = {
     const made: FilamentSlot = { ...slot, id: newId('f') };
     const err = validateFilamentSlot(made);
     if (err) throw new Error(err);
-    const have = slots.find((f) => !f.custom && !slot.custom && f.productId === slot.productId && f.colourName === slot.colourName && f.hex === slot.hex);
+    // One with settings of its own is the same when these are the same too.
+    const have = slots.find((f) => f.productId === slot.productId && f.colourName === slot.colourName && f.hex === slot.hex && (slot.custom ? !!f.custom && f.extruder === 'auto' && f.vendor === slot.vendor && f.name === slot.name && f.type === slot.type && sameCustom(f.custom, slot.custom) : !f.custom));
     const target = have ?? made;
     const chosen = new Set(ids);
     const first = slots[0]?.id ?? target.id;

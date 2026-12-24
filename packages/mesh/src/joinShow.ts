@@ -27,8 +27,11 @@ export type JoinAsk = Placed & (
   | { kind: 'pin'; widthMm: number; lengthMm: number; gapMm: number; count: 1 | 2; betweenMm: number; lineDeg: number }
   | { kind: 'taper'; shape: TaperShape }
 );
-/** `got`: the numbers as shown, `stopped`: its place is as near to the one asked for as the edge of the cut allows. */
-export interface JoinShown { face: TriMesh; plug: TriMesh | null; hole: TriMesh | null; got: JoinAsk; stopped: boolean; reach: Reach | null }
+/**
+ * `got`: the numbers as shown, `stopped`: its place is as near to the one asked for as the edge of the cut allows. `fits`: false where
+ * it has no room on this face however small and wherever it is put; it is shown as asked for all the same, and a joint made so gets none.
+ */
+export interface JoinShown { face: TriMesh; plug: TriMesh | null; hole: TriMesh | null; got: JoinAsk; stopped: boolean; fits: boolean; reach: Reach | null }
 
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const along = (a: Vec3, d: Vec3, f: number): Vec3 => [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]];
@@ -117,8 +120,8 @@ function free(ask: JoinAsk, room: number, all: CrossSection, see: Seen, sizes: P
  * The numbers as near to those asked for as the outline of the cut allows: first narrower, then nearer to the middle. `known`: numbers it
  * was made with already; they fit, also where the cut is a little too small for the full room round it.
  */
-function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): { got: JoinAsk; stopped: boolean } {
-  if (ask.kind === 'none') return { got: ask, stopped: false };
+function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): { got: JoinAsk; stopped: boolean; fits: boolean } {
+  if (ask.kind === 'none') return { got: ask, stopped: false, fits: true };
   const lies = (q: JoinAsk, room: number): boolean => free(q, room, all, see, sizes, engine, keep);
   let less = 0;
   if (known && known.kind === ask.kind) while (less < 1 && !lies(known, (1 - less) * roomOf(known, sizes))) less += 0.25;
@@ -133,22 +136,22 @@ function within(ask: JoinAsk, known: JoinAsk | null, all: CrossSection, see: See
     }
   };
   for (const q of smaller()) {
-    if (fits(q)) return { got: q, stopped: false };
+    if (fits(q)) return { got: q, stopped: false, fits: true };
     const home = homes.find((at) => fits({ ...q, at }));
     if (!home) continue;
     let lo = 0, hi = 1;
     const at = (t: number): [number, number] => [home[0] + t * (q.at[0] - home[0]), home[1] + t * (q.at[1] - home[1])];
     for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (fits({ ...q, at: at(mid) })) lo = mid; else hi = mid; }
-    return { got: { ...q, at: at(lo) }, stopped: true };
+    return { got: { ...q, at: at(lo) }, stopped: true, fits: true };
   }
-  return { got: ask, stopped: false };
+  return { got: ask, stopped: false, fits: false };
 }
 
 /** The connector with these numbers, for the view. `apartMm`: how far the two faces lie apart. */
 export function joinShow(engine: Engine, face: JoinFace, ask: JoinAsk, given: PegSizes, apartMm: number, known: JoinAsk | null = null): JoinShown {
   return withSolids((own) => withSections((keep) => {
-    const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), { got, stopped } = within(ask, known, all, see, given, engine, keep), back = placeOf(face), sizes = { ...given, gapMm: gapOf(got), endGapMm: Math.max(given.endGapMm, gapOf(got)) };
-    const cut = (s: Manifold): TriMesh => meshOf(own(s.trimByPlane(face.way, dot(face.at, face.way) + apartMm))), shown = (plug: TriMesh | null, hole: TriMesh | null): JoinShown => ({ face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug, hole, got, stopped, reach: got.kind === 'none' ? null : reachFrom(see.solid(see.flat(got.kind === 'pin' && got.count === 2 ? offLine(got.at, got.betweenMm, got.lineDeg, -0.5) : got.at)), face.way, got, apartMm) });
+    const see = seenFlat(face), all = keep(new engine.CrossSection(face.outline)), { got, stopped, fits } = within(ask, known, all, see, given, engine, keep), back = placeOf(face), sizes = { ...given, gapMm: gapOf(got), endGapMm: Math.max(given.endGapMm, gapOf(got)) };
+    const cut = (s: Manifold): TriMesh => meshOf(own(s.trimByPlane(face.way, dot(face.at, face.way) + apartMm))), shown = (plug: TriMesh | null, hole: TriMesh | null): JoinShown => ({ face: meshOf(own(own(all.extrude(0.02)).transform(back))), plug, hole, got, stopped, fits, reach: got.kind === 'none' ? null : reachFrom(see.solid(see.flat(got.kind === 'pin' && got.count === 2 ? offLine(got.at, got.betweenMm, got.lineDeg, -0.5) : got.at)), face.way, got, apartMm) });
     const tilt = tiltOf(got), far = apartMm / cosOf(tilt);
     if (got.kind === 'taper') {
       const f = foot(got, all, see, sizes, engine, keep);

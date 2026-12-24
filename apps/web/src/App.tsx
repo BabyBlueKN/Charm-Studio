@@ -13,6 +13,7 @@ import { SplitStart } from './ui/SplitStart';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { PrintTab } from './print/PrintTab';
+import { InventoryTab } from './inventory/InventoryTab';
 import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
@@ -74,7 +75,7 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const opened = usePage(), page = opened !== null;
   const tab = useAppTab();
-  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print';
+  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', beside = print || inventory;
   const flowPref = useWorkspace((s) => s.stepsOpen);
   const flowOpen = opened !== 'draw' && (cookie || (flowPref && editor));
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
@@ -176,9 +177,9 @@ export function App() {
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': tools3d && !toolNames ? '52px' : `max(${railWidth}px, var(--fs-xs) * ${tools3d ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
-      {!print && <DocTabs />}
+      {!beside && <DocTabs />}
       {flowOpen && <FlowBar />}
-      <div className="behind-page" inert={page || start || sketch || handles || print}>
+      <div className="behind-page" inert={page || start || sketch || handles || beside}>
       {tools3d ? <ToolPanel /> : <ToolRail />}
       {addOpen && !splitter && (
         <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
@@ -189,15 +190,16 @@ export function App() {
       <main className="center">
         <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
-      {!model && !print && <CookiePanel />}
+      {!model && !beside && <CookiePanel />}
       </div>
       {welcome && cookie && <Welcome />}
       {splitStart && <SplitStart />}
       {model && <ModelSplit />}
       {print && <PrintTab inert={page} />}
+      {inventory && <InventoryTab inert={page} />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
-      <FloatingChat hidden={page || sketch || handles || print} />
+      <FloatingChat hidden={page || sketch || handles || beside} />
       <StatusBar />
       {layout.small && <ToPhone onPress={() => layout.choose('phone')} />}
       <Toasts />

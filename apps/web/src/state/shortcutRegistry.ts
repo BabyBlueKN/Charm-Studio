@@ -14,7 +14,7 @@
  * that take a key before `app` does: an arrow in the object list moves between rows instead of
  * moving the object. Two actions conflict only inside one context.
  */
-export type ShortcutContext = 'app' | 'art' | 'cut' | 'list' | 'sketch' | 'import' | 'field';
+export type ShortcutContext = 'app' | 'art' | 'cut' | 'list' | 'sketch' | 'model' | 'import' | 'field';
 
 export const CONTEXT_LABELS: Record<ShortcutContext, string> = {
   app: 'Everywhere',
@@ -22,6 +22,7 @@ export const CONTEXT_LABELS: Record<ShortcutContext, string> = {
   cut: 'While cutting a line',
   list: 'Object list',
   sketch: 'Drawing a shape',
+  model: '3D Splitter',
   import: 'Picture page',
   field: 'Number fields',
 };
@@ -126,6 +127,12 @@ export const SHORTCUTS = def([
   { id: 'sketchDown', label: 'Move the cross or what is chosen down (Shift: 10 steps)', group: 'Drawing a shape', context: 'sketch', keys: ['ArrowDown'], fixed: true },
   { id: 'sketchCancel', label: 'End the line being drawn, then let go of what is chosen', group: 'Drawing a shape', context: 'sketch', keys: ['Escape'], fixed: true },
   { id: 'sketchDelete', label: 'Delete what is chosen in the drawing', group: 'Drawing a shape', context: 'sketch', keys: ['Delete', 'Backspace'], fixed: true },
+  { id: 'modelFront', label: 'Look at the model from the front', group: '3D Splitter', context: 'model', keys: ['1'], fixed: true },
+  { id: 'modelBack', label: 'Look at the model from the back', group: '3D Splitter', context: 'model', keys: ['2'], fixed: true },
+  { id: 'modelLeft', label: 'Look at the model from the left', group: '3D Splitter', context: 'model', keys: ['3'], fixed: true },
+  { id: 'modelRight', label: 'Look at the model from the right', group: '3D Splitter', context: 'model', keys: ['4'], fixed: true },
+  { id: 'modelTop', label: 'Look at the model from the top', group: '3D Splitter', context: 'model', keys: ['5'], fixed: true },
+  { id: 'modelBottom', label: 'Look at the model from the bottom', group: '3D Splitter', context: 'model', keys: ['6'], fixed: true },
   { id: 'importUndo', label: 'Undo the last area edit', group: 'Pages and fields', context: 'import', keys: ['Ctrl+Z'], fixed: true },
   { id: 'fieldUp', label: 'Increase the value (Shift: 10 steps)', group: 'Pages and fields', context: 'field', keys: ['ArrowUp'], fixed: true },
   { id: 'fieldDown', label: 'Decrease the value (Shift: 10 steps)', group: 'Pages and fields', context: 'field', keys: ['ArrowDown'], fixed: true },

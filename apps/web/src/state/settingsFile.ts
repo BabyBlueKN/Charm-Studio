@@ -10,7 +10,7 @@
  * instead of going back to a default; a refused file says why; the open design is never touched.
  *
  * Never in the file: designs, shapes and pictures, saved printers and filaments, file names or
- * folders, and the pairing of an assistant. The grid belongs to each design, so it is not here.
+ * folders, what the app learned from use, and the pairing of an assistant. The grid belongs to each design, so it is not here.
  */
 import { DETAIL_ITEMS, type DetailFlags } from '@charm-studio/render';
 import { setDetail } from './actions';

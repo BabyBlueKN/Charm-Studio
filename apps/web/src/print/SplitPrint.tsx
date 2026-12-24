@@ -16,7 +16,7 @@ import { ownWay } from '../split/holdWords';
 import { chooseHold, holdsNow, noSupportNow, orderOf, partNamed, useModel } from '../split/model';
 import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, usePieceShape, useSplitPrinter, useSplitWay } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
-import { MineSwitch, useOwnedData } from '../ui/MyFilaments';
+import { useOwnedData } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { figureCostInWorker } from '../export/client';
@@ -173,7 +173,6 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       </Group>
       {now.cuts.length > 0 && <PartWays disabled={off} />}
       <Group title="Colours" testId="print-colours">
-        <MineSwitch />
         <ul className="print-colour-list">
           {rows.map((all) => {
             if (all.length < 2) return colourRow(all[0]!, false);

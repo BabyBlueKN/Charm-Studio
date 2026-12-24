@@ -1,0 +1,86 @@
+/**
+ * Learning from use, in this browser (W-72a, docs/design/LEARNING.md): where the record of
+ * `packages/learning` is kept, what is learned now, and the words for it. Nothing leaves the
+ * computer. A learned value is a start value that is shown as one; it never changes a design that is
+ * already made, a default of the app or the cookie standard.
+ */
+import { create } from 'zustand';
+import { contourDefaults } from '@charm-studio/defaults';
+import { learn, LearningRecord, type Decision, type Learned, type Setting, type Store } from '@charm-studio/learning';
+import { version } from '../../package.json';
+
+export const LEARNING_KEY = 'charm-studio:learning';
+
+const inThisBrowser: Store = {
+  read: () => globalThis.localStorage?.getItem(LEARNING_KEY) ?? null,
+  write: (text) => {
+    if (text === null) globalThis.localStorage?.removeItem(LEARNING_KEY);
+    else globalThis.localStorage?.setItem(LEARNING_KEY, text);
+  },
+};
+const record = new LearningRecord(inThisBrowser);
+
+/** `rev` counts changes of the record, so that what shows it reads it again. */
+export const useLearning = create<{ on: boolean; rev: number }>(() => ({ on: record.on, rev: 0 }));
+const changed = () => useLearning.setState((s) => ({ on: record.on, rev: s.rev + 1 }));
+// Another window of the app kept or forgot something.
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === LEARNING_KEY || e.key === null) changed(); });
+
+export const LINE_WIDTH: Setting = { about: 'picture-line-width', min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 };
+/** In percent. */
+export const LINE_SMOOTH: Setting = { about: 'picture-line-smooth', min: 0, max: 100, step: 5 };
+
+export const isLearning = (): boolean => record.on;
+export function setLearning(on: boolean): boolean {
+  const ok = record.setOn(on);
+  // Pictures that were being watched are not any more; what was decided before stays.
+  if (ok && !on) for (const f of onForget) f();
+  changed();
+  return ok;
+}
+
+export function keepDecisions(decisions: readonly Omit<Decision, 'when' | 'app'>[]): void {
+  const when = Date.now();
+  if (decisions.length && record.keep(...decisions.map((d) => ({ ...d, when, app: version })))) changed();
+}
+
+/** What to start with, where the app would start with `rule`; that itself while learning is off. */
+export function startValue(setting: Setting, situation: Decision['situation'], rule: number): Learned {
+  return learn(record.on ? record.decisions() : [], setting, situation, rule);
+}
+
+/** Told what was forgotten, so that a design made before does not bring it back. */
+export const onForget = new Set<(about?: string) => void>();
+export function forget(about?: string): boolean {
+  const ok = record.forget(about);
+  if (ok) for (const f of onForget) f(about);
+  changed();
+  return ok;
+}
+
+export interface LearnedLine { about: string; title: string; text: string; from: number }
+const pictures = (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
+
+/**
+ * What was learned, in plain sentences, one for each setting with a decision: what the person chooses, and
+ * what a picture like the last one starts at, which lies between that and the usual value. `size` writes a
+ * length in the unit of the app.
+ */
+export function learnedLines(size: (mm: number) => string): LearnedLine[] {
+  const all = record.decisions();
+  const line = (setting: Setting, title: string, say: (v: number) => string): LearnedLine[] => {
+    const last = all.filter((d) => d.about === setting.about).at(-1);
+    if (!last || typeof last.usual !== 'number') return [];
+    const l = learn(all, setting, last.situation, last.usual);
+    if (l.usually === null) return [];
+    const usually = Math.round(l.usually / setting.step) * setting.step;
+    // Whether it is used is asked of the test, not of this one picture: its own value may happen to be the learned one.
+    const used = l.enough && !!l.test && l.test.learned < l.test.rule;
+    const text = used ? `You usually choose ${say(usually)}. The next one starts at about ${say(l.value)}.` : !l.enough ? 'Not enough to go by yet.' : 'You mostly keep them as they come.';
+    return [{ about: setting.about, title, text: `${text} From ${pictures(l.from)}.`, from: l.from }];
+  };
+  return [
+    ...line(LINE_WIDTH, 'Lines from pictures', (v) => size(Number(v.toFixed(2)))),
+    ...line(LINE_SMOOTH, 'Smooth lines for pictures', (v) => `${Math.round(v)} %`),
+  ];
+}

@@ -1,0 +1,318 @@
+/**
+ * The splitting tools that take the whole window (CX-56): Click a part, Draw around it and Straight cut, by real clicks on a made-up figure.
+ * SHOTS=<folder> saves a picture of every step. FONT=<name> runs it all in that font.
+ */
+import AxeBuilder from './axe';
+import { expect, test, type Page } from '@playwright/test';
+import { look, openToy, spot } from './toy';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+test.setTimeout(240_000);
+const errors: string[] = [];
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  if (process.env.FONT) await page.addInitScript((f) => { const s = document.createElement('style'); s.textContent = `* { font-family: ${f} !important; }`; document.addEventListener('DOMContentLoaded', () => document.head.append(s)); }, process.env.FONT);
+});
+test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
+const id = (page: Page, name: string) => page.getByTestId(name);
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) { await page.waitForTimeout(900); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
+interface Hook { held(): unknown; dots(): { points: number[][]; closed: boolean; back: boolean } | null; dotsShown(): { dots: ([number, number] | null)[]; line: ([number, number] | null)[] } | null; seeing(): { model: number; focus: { shapes: string[] } | null } }
+const hook = <T>(page: Page, what: keyof Hook) => page.evaluate((w) => (window as unknown as { __charmStudio: { splitter: Record<string, () => unknown> } }).__charmStudio.splitter[w]!(), what) as Promise<T>;
+const cursor = (page: Page) => page.evaluate(() => document.querySelector<HTMLElement>('.parts-canvas')!.style.cursor);
+/** The first dot over which the pointer has this look: 'grab' for one in front, 'pointer' for one on the far side. */
+async function dotWith(page: Page, look: string): Promise<{ index: number; at: [number, number] }> {
+  const box = (await page.getByTestId('parts-view').boundingBox())!, { dots } = (await hook<ReturnType<Hook['dotsShown']>>(page, 'dotsShown'))!;
+  for (const [index, at] of dots.entries()) {
+    if (!at) continue;
+    await page.mouse.move(box.x + at[0], box.y + at[1]);
+    await page.waitForTimeout(120);
+    if ((await cursor(page)) === look) return { index, at };
+  }
+  throw new Error(`No dot with the look ${look}`);
+}
+const shapes = async (page: Page): Promise<string[]> => ((await hook<ReturnType<Hook['seeing']>>(page, 'seeing')).focus?.shapes ?? []).map((s) => s.split(' ')[0]!).sort();
+const ARM = [0.7, 0.45] as const;
+async function click(page: Page, [x, y]: readonly [number, number], shift = false) {
+  const at = await spot(page, x, y);
+  if (shift) await page.keyboard.down('Shift');
+  await page.mouse.click(at.x, at.y);
+  if (shift) await page.keyboard.up('Shift');
+}
+/** The parts there are: their list is out of sight while a tool is open. */
+const parts = async (page: Page) => (await hook<{ parts: number } | null>(page, 'held'))?.parts;
+async function checked(page: Page) {
+  await expect(id(page, 'tool-join')).toBeVisible();
+  await expect(id(page, 'tool-working')).toHaveCount(0);
+  await expect(id(page, 'tool-go')).toBeEnabled();
+}
+/** Nothing scrolls sideways, nothing is cut off, and axe finds nothing. */
+async function sound(page: Page, scrolls = false) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const wrong = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tool-top button, .tool-panel button, .tool-panel select, .tool-panel input, .six-views button, .tool-rail-3d button')].filter((e) => e.checkVisibility()).flatMap((e) => {
+    const b = e.getBoundingClientRect(), small = Math.min(b.width, b.height) < 24, cut = (e.tagName === 'BUTTON' || (e as HTMLInputElement).type === 'text') && e.scrollWidth > e.clientWidth + 1;
+    return small || cut || b.right > innerWidth + 1 ? [`${e.dataset['testid'] ?? e.textContent}: ${Math.round(b.width)} x ${Math.round(b.height)}${cut ? ' cut off' : ''}`] : [];
+  }));
+  expect(wrong).toEqual([]);
+  if (!scrolls) expect(await page.evaluate(() => { const b = document.querySelector('.tool-body')!; return b.scrollHeight - b.clientHeight; }), 'the panel scrolls').toBeLessThanOrEqual(1);
+}
+
+test('an arm by clicks: lit up, chosen, checked with its connector, corrected, cut, named and taken back', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-click').hover();
+  await shot(page, 'A-open');
+  await id(page, 'tool-click').click();
+  // The whole window, and nothing behind it can be reached.
+  expect((await page.locator('.model-split').boundingBox())!).toMatchObject({ x: 0, y: 0, width: 1440, height: 900 });
+  await expect(page.locator('.toolbar')).toHaveAttribute('inert', '');
+  await look(page, 'front');
+  const arm = await spot(page, ...ARM);
+  await page.mouse.move(arm.x - 3, arm.y);
+  await page.mouse.move(arm.x, arm.y);
+  // It lights up by itself once the model is looked over, without another move.
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { __charmStudio: { cutTool: { getState(): { hover: unknown } } } }).__charmStudio.cutTool.getState().hover), { timeout: 30_000 }).toBe(true);
+  await shot(page, 'B-under-the-pointer');
+  await click(page, ARM);
+  await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.');
+  await shot(page, 'C-chosen');
+  // Another click adds, one with Shift leaves out, and each can be taken away again.
+  await click(page, [0.3, 0.45]);
+  await expect(id(page, 'tool-chosen')).toContainText('2 places');
+  await page.keyboard.press('Control+z');
+  await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.');
+  await page.keyboard.press('Control+y');
+  await expect(id(page, 'tool-chosen')).toContainText('2 places');
+  await id(page, 'tool-point-1').click();
+  await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.');
+  // The body itself cannot come off: it says so, and the arm stays chosen.
+  await click(page, [0.5, 0.56]);
+  await expect(id(page, 'tool-problem')).toContainText('the body itself');
+  await expect(id(page, 'tool-points').locator('li')).toHaveCount(1);
+  await expect(id(page, 'tool-go')).toBeEnabled();
+  await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.');
+
+  await page.keyboard.press('Enter');
+  await checked(page);
+  expect(await shapes(page)).toEqual(['face', 'hole', 'plug']);
+  await expect(id(page, 'tool-join-taper')).toHaveAttribute('aria-checked', 'true');
+  await shot(page, 'D-check');
+  // Nothing is cut yet.
+  expect(await parts(page)).toBe(1);
+  // A dot is dragged: the line and the cut go along, and Undo puts it back.
+  const before = (await hook<ReturnType<Hook['dots']>>(page, 'dots'))!, box = (await id(page, 'parts-view').boundingBox())!;
+  await dotWith(page, 'grab');
+  // One on the far side is not dragged from here, where it would jump to the skin before it: a click on it turns the model.
+  const far = await dotWith(page, 'pointer');
+  await page.mouse.click(box.x + far.at[0], box.y + far.at[1]);
+  // The model turns for a moment, longer on a slow computer: the dot is where it stays for half a second.
+  let turned: [number, number] = [NaN, NaN];
+  await expect.poll(async () => {
+    const was = turned, now = (await hook<ReturnType<Hook['dotsShown']>>(page, 'dotsShown'))!.dots[far.index];
+    turned = now ?? [NaN, NaN];
+    return Math.hypot(turned[0] - was[0], turned[1] - was[1]) < 0.5;
+  }, { intervals: [500] }).toBe(true);
+  await page.mouse.move(box.x + turned[0], box.y + turned[1]);
+  await expect.poll(() => cursor(page)).toBe('grab');
+  expect((await hook<ReturnType<Hook['dots']>>(page, 'dots'))!.points).toEqual(before.points);
+  await page.mouse.down();
+  await page.mouse.move(box.x + turned[0] + 14, box.y + turned[1] - 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await hook<ReturnType<Hook['dots']>>(page, 'dots'))!.back).toBe(true);
+  await checked(page);
+  await shot(page, 'E-dot-moved');
+  // Another connector, then back through both kinds of steps in their order.
+  await id(page, 'tool-join-none').click();
+  await expect.poll(() => shapes(page)).toEqual(['face']);
+  await id(page, 'tool-undo').click();
+  await expect(id(page, 'tool-join-taper')).toHaveAttribute('aria-checked', 'true');
+  await id(page, 'tool-undo').click();
+  await expect.poll(async () => (await hook<ReturnType<Hook['dots']>>(page, 'dots'))!.points).toEqual(before.points);
+  await checked(page);
+  // A slider.
+  const height = id(page, 'tool-plug-heightMm-slider');
+  await height.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(id(page, 'tool-plug-heightMm')).toHaveValue('4.5');
+  await id(page, 'tool-plug-heightMm-reset').click();
+  await expect(id(page, 'tool-plug-heightMm')).toHaveValue('4');
+  await id(page, 'tool-side-body').click();
+  await checked(page);
+  await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
+  // The cut that is shown is tried by itself: nothing is in its way, and Cut takes what was made.
+  await expect(id(page, 'tool-go')).toHaveAttribute('data-tried', 'yes', { timeout: 30_000 });
+  await expect(id(page, 'tool-problem')).toHaveCount(0);
+
+  // The view keeps the keyboard, so Enter goes on.
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toHaveValue('Left arm');
+  await expect(id(page, 'tool-name')).toBeFocused();
+  expect(await parts(page)).toBe(2);
+  await shot(page, 'F-done');
+  // Undo is back in the check, as it was; Redo makes the cut again.
+  await id(page, 'tool-undo').click();
+  await checked(page);
+  expect(await parts(page)).toBe(1);
+  await expect(id(page, 'tool-side-body')).toHaveAttribute('aria-checked', 'true');
+  await id(page, 'tool-redo').click();
+  await expect(id(page, 'tool-name')).toHaveValue('Left arm');
+  expect(await parts(page)).toBe(2);
+
+  // On with the next one: an eye.
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-chosen')).toContainText('Nothing');
+  await id(page, 'tool-named').selectOption({ label: 'Left eye' });
+  await expect(id(page, 'tool-chosen')).toHaveText('Left eye is chosen.');
+  await id(page, 'tool-go').click();
+  await checked(page);
+  // So small that no connector fits: two faces, and it says so.
+  await expect(id(page, 'tool-join-none')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'tool-too-small')).toBeVisible();
+  await shot(page, 'G-eye');
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toHaveValue('Left eye');
+  await id(page, 'tool-finish').click();
+  await expect(id(page, 'tool-panel')).toHaveCount(0);
+  await expect(page.locator('.toolbar')).not.toHaveAttribute('inert', '');
+  await expect(id(page, 'tool-click')).toBeFocused();
+  await expect(id(page, 'model-part')).toHaveCount(3);
+  await shot(page, 'H-finished');
+  // It is kept: opened again, the same parts with their names.
+  const names = await id(page, 'model-part').allInnerTexts();
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await id(page, 'tab-splitter').click();
+  await page.locator('.kept-model button').first().click();
+  await expect(id(page, 'model-part')).toHaveCount(3, { timeout: 60_000 });
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  expect(await id(page, 'model-part').allInnerTexts()).toEqual(names);
+});
+
+test('around an arm by dots: the first dot closes it, Escape goes back step by step', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-draw').click();
+  await look(page, 'front');
+  await expect(id(page, 'tool-go')).toBeDisabled();
+  await click(page, [0.64, 0.46]);
+  await click(page, [0.64, 0.508]);
+  await expect(id(page, 'tool-dots')).toContainText('2 dots');
+  await look(page, 'back');
+  await click(page, [0.356, 0.485]);
+  await click(page, [0.356, 0.442]);
+  await look(page, 'front');
+  await expect(id(page, 'tool-dots')).toHaveText('4 dots');
+  await expect(id(page, 'tool-says')).toContainText('first dot');
+  await shot(page, 'I-dots');
+  const box = (await id(page, 'parts-view').boundingBox())!, first = (await hook<ReturnType<Hook['dotsShown']>>(page, 'dotsShown'))!.dots[0]!;
+  await page.mouse.move(box.x + first[0] + 1, box.y + first[1]);
+  await page.waitForTimeout(200);
+  await shot(page, 'J-first-dot');
+  await page.mouse.click(box.x + first[0] + 1, box.y + first[1]);
+  await checked(page);
+  await shot(page, 'K-check-drawn');
+  await sound(page);
+  // Back to the dots, then out: it asks, as four dots would be lost.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tool-dots')).toHaveText('4 dots');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tool-asks')).toBeVisible();
+  await shot(page, 'L-asks');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tool-asks')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await checked(page);
+  // A peg on an uneven line gets a flat face behind it.
+  await id(page, 'tool-join-peg').click();
+  await expect(id(page, 'tool-sizes-widthMm')).toBeVisible();
+  await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
+  await shot(page, 'M-peg');
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tool-panel')).toHaveCount(0);
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false');
+  await expect(id(page, 'peg-joint')).toHaveCount(1);
+});
+
+test('straight through: placed, held by round pins, cut in one step to undo', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-straight').click();
+  await expect(id(page, 'tool-way-flat')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'tool-go')).toBeEnabled();
+  // It also goes through the tip of the tail: that one stays on.
+  await id(page, 'tool-places').getByRole('checkbox').nth(1).uncheck();
+  await shot(page, 'N-straight');
+  await sound(page);
+  await page.keyboard.press('Enter');
+  await checked(page);
+  await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
+  await id(page, 'tool-join-pin').click();
+  await expect(id(page, 'tool-sizes-count')).toBeVisible();
+  await id(page, 'tool-place').locator('summary').click();
+  await expect(id(page, 'tool-sizes-right-slider')).toBeVisible();
+  await shot(page, 'O-pins');
+  await id(page, 'tool-place').locator('summary').click();
+  await sound(page);
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  await sound(page);
+  await id(page, 'tool-finish').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => parts(page)).toBe(1);
+});
+
+test('what cannot be is said, with what helps: the body itself, and a line that cannot be cut', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-click').click();
+  await look(page, 'front');
+  await click(page, [0.5, 0.56]);
+  await expect(id(page, 'tool-problem')).toContainText('the body itself');
+  await expect(id(page, 'tool-go')).toBeDisabled();
+  await shot(page, 'P-the-body');
+  await sound(page);
+  await id(page, 'tool-fix-draw').click();
+  await expect(id(page, 'tool-dots')).toHaveText('0 dots');
+  // A click beside the model does nothing, and Escape leaves at once.
+  await click(page, [0.9, 0.2]);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tool-panel')).toHaveCount(0);
+});
+
+for (const [theme, width, height, letters] of [['light', 1024, 768, 1], ['dark', 1024, 768, 1], ['dark', 1440, 900, 1], ['light', 1440, 900, 2]] as const) {
+  test(`every step holds up in ${theme}, ${width} x ${height}, letters x ${letters}, by keyboard`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(([t, l]) => {
+      if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t }));
+      if (l !== 1) document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = ':root { --fs-xs: 24px !important; --fs-sm: 26px !important; --fs-md: 28px !important; }'; document.head.append(s); });
+    }, [theme, letters] as const);
+    await openToy(page, 2.4);
+    const big = letters !== 1, name = `${theme}-${width}${big ? '-large' : ''}`;
+    await sound(page, true);
+    await id(page, 'tool-click').focus();
+    await page.keyboard.press('Enter');
+    await expect(id(page, 'tool-named')).toBeVisible();
+    // Without pointing at it: by its name.
+    await id(page, 'tool-named').selectOption({ label: 'Tail' });
+    await expect(id(page, 'tool-chosen')).toHaveText('Tail is chosen.');
+    await shot(page, `Q-${name}-choose`);
+    await sound(page, big);
+    await id(page, 'tool-go').focus();
+    await page.keyboard.press('Enter');
+    await checked(page);
+    await shot(page, `R-${name}-check`);
+    await sound(page, big);
+    await id(page, 'tool-go').focus();
+    await page.keyboard.press('Enter');
+    await expect(id(page, 'tool-name')).toHaveValue('Tail');
+    await shot(page, `S-${name}-done`);
+    await sound(page, big);
+    // Enter in the name goes on with the next one.
+    await page.keyboard.press('Enter');
+    await expect(id(page, 'tool-chosen')).toContainText('Nothing');
+  });
+}

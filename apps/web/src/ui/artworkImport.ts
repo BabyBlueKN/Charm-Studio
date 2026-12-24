@@ -19,6 +19,8 @@ export interface ArtworkSettings {
   autoThreshold: boolean;
   threshold: number;
   invert: boolean;
+  /** The border of a sticker, when the picture has one, is left out. */
+  withoutBorder: boolean;
   smoothing: number;
   noiseAreaMm2: number;
   keepAspect: boolean;
@@ -52,6 +54,7 @@ export function initialSettings(): ArtworkSettings {
     autoThreshold: d.threshold === null,
     threshold: d.threshold ?? 128,
     invert: false,
+    withoutBorder: true,
     smoothing: d.smoothing,
     noiseAreaMm2: d.noiseAreaMm2,
     keepAspect: true,
@@ -92,6 +95,8 @@ export function toOptions(s: ArtworkSettings): ContourOptions {
     alphaThreshold: d.alphaThreshold,
     threshold: s.autoThreshold ? null : s.threshold,
     invert: s.invert,
+    stickerBorder: s.withoutBorder ? 'leave-out' : 'keep',
+    redraw: true,
     smoothing: s.smoothing,
     cornerAngleDeg: d.cornerAngleDeg,
     simplifyMm: d.simplifyMm,

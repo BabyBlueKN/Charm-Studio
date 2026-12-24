@@ -6,7 +6,7 @@ import { AssistantSettings } from '../ai/AssistantSettings';
  * that already owns it; nothing is kept here. Printing, keys and layouts keep their own windows.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Sparkles, Magnet, Monitor, Mouse, PanelTop, Printer, Save, Search, Settings, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Lightbulb, Sparkles, Magnet, Monitor, Mouse, PanelTop, Printer, Save, Search, Settings, X, type LucideIcon } from 'lucide-react';
 import { commands, createProject } from '@charm-studio/document';
 import { printerById } from '@charm-studio/catalog';
 import { workspaceDefaults } from '@charm-studio/defaults';
@@ -20,6 +20,8 @@ import { applyLayout, deleteLayout, LAYOUT_NAME_MAX, refuseLayoutName, saveLayou
 import { openPage } from '../state/pages';
 import { resetRibbon, RIBBON_GROUPS, setRibbon, useRibbon, type RibbonGroup } from '../state/ribbon';
 import { applySettings, parseSettingsFile, SETTINGS_FILE_MAX_BYTES, settingsFileName, settingsFileText } from '../state/settingsFile';
+import { forget, learnedLines, setLearning, useLearning } from '../state/learning';
+import { useLengths } from '../state/units';
 import { closeSettings, openSettings, SETTINGS_SECTIONS, useSettingsUi, type SettingsSection } from '../state/settingsUi';
 import { plural } from '../state/wording';
 import { CUBE_CORNERS, parsePrefs, setPrefs, useWorkspace, type CubeCorner, type LengthUnit, type SnapPrefs, type ThemeChoice } from '../state/workspace';
@@ -33,10 +35,11 @@ export function SettingsDialog() {
   return section ? <SettingsWindow section={section} /> : null;
 }
 
-const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse, toolbar: PanelTop, snapping: Magnet, printer: Printer, saving: Save, assistant: Sparkles };
+const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse, toolbar: PanelTop, snapping: Magnet, printer: Printer, saving: Save, learned: Lightbulb, assistant: Sparkles };
 const NOTES: Partial<Record<SettingsSection, string>> = {
   toolbar: 'The groups of tools on the left of the 3D Editor.',
   snapping: 'Parts jump to the nearest useful place while you move them.',
+  learned: 'A new picture starts between the usual lines and the ones you choose, nearer to yours each time you set them. A picture whose lines have no room starts at less. The app learns when you save a design or go on to printing. This stays in this browser and is never sent anywhere. Designs you already have, and the sizes a cutter needs, never change.',
 };
 
 const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
@@ -131,6 +134,22 @@ function Layouts({ say }: { say: Say }) {
   );
 }
 
+/** Forgetting all cannot be undone, so it asks first. */
+function ForgetAll({ say }: { say: Say }) {
+  const [sure, setSure] = useState(false), first = useRef<HTMLButtonElement>(null);
+  const back = () => { setSure(false); requestAnimationFrame(() => first.current?.focus()); };
+  if (!sure) return <button ref={first} type="button" className="btn" onClick={() => setSure(true)} data-testid="learned-forget-all" aria-describedby="set-learned-all-text">Forget all</button>;
+  return (
+    <div className="set-ask" role="group" aria-label="Forget all? This cannot be undone.">
+      <span>This cannot be undone.</span>
+      {/* Keep is where the first press was: pressing twice forgets nothing. */}
+      <button type="button" className="btn" onClick={() => { const ok = forget(); say(ok ? 'All is forgotten.' : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid="learned-forget-sure">Forget all</button>
+      <button type="button" className="btn" autoFocus onClick={back} data-testid="learned-keep">Keep</button>
+    </div>
+  );
+}
+const NOT_STORED = 'This browser could not store that. Nothing was changed.';
+
 function useOptions(say: Say): Option[] {
   const theme = useWorkspace((s) => s.theme);
   const snap = useWorkspace((s) => s.snap);
@@ -148,6 +167,8 @@ function useOptions(say: Say): Option[] {
   const cat = usePrinting((s) => s.catalog);
   const model = cat && printer ? printerById(cat, printer.modelId) : undefined;
   const load = useRef<HTMLInputElement>(null);
+  const { on: learning, rev: _again } = useLearning(), lengths = useLengths();
+  const learned = learnedLines((mm) => lengths.len(mm));
 
   const level = detailLevelOf(detail);
   const setSnap = (patch: Partial<SnapPrefs>) => setPrefs({ snap: { ...snap, ...patch } });
@@ -234,6 +255,15 @@ function useOptions(say: Say): Option[] {
       control: <button type="button" className="btn" onClick={() => { closeSettings(); openPage('printing'); }} data-testid="set-printer">{printer ? 'Change printer' : 'Choose printer'}</button>,
     },
     ...(model ? [{ id: 'plate', section: 'printer', title: 'Plate size', text: 'The biggest space this printer can print in: width, depth and height. It comes with the printer.', words: 'bed area', control: <span data-testid="set-plate">{Object.values(plateSize(model)).join(' × ')} mm</span> } satisfies Option] : []),
+
+    { id: 'learn', section: 'learned', title: 'Learn from what I do', text: 'Off keeps nothing new and uses nothing. What is below stays until you forget it.', words: 'machine learning smart private history', control: <Switch id="learn" on={learning} set={(on) => { if (!setLearning(on)) say(NOT_STORED, true); }} /> },
+    ...learned.map((l): Option => ({
+      id: l.about, section: 'learned', title: l.title, text: l.text, says: true, words: 'learned remember forget',
+      control: <button type="button" className="btn" aria-label={`Forget: ${l.title}`} onClick={() => { const ok = forget(l.about); say(ok ? `Forgotten: ${l.title}.` : NOT_STORED, !ok); document.querySelector<HTMLElement>('[data-testid="set-learn"]')?.focus(); }} data-testid={`forget-${l.about}`}>Forget</button>,
+    })),
+    ...(learned.length
+      ? [{ id: 'learned-all', section: 'learned', title: 'Everything', text: 'Forgets all of the above. This cannot be undone.', words: 'forget delete clear reset learned', control: <ForgetAll say={say} /> } satisfies Option]
+      : [{ id: 'learned-none', section: 'learned', title: 'Nothing yet', says: true, text: 'Make a cookie from a picture, and save it.', words: 'learned remember' } satisfies Option]),
 
     { id: 'assistant', section: 'assistant', title: 'Chat on this computer', text: 'The helper connects Charm Studio to Claude Code or Codex using your usual sign-in on this computer.', words: 'AI pairing connection stay connected apply automatically warnings', more: <AssistantSettings /> },
     { id: 'copy', section: 'saving', title: 'Automatic copy', text: 'The app keeps a copy of your design in this browser while you work, and brings it back after a crash. Clearing your browser data deletes it.', words: 'autosave backup recovery last saved', control: <span data-testid="set-copy">{savedAt ? `Last copy at ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'No new copy yet'}</span> },

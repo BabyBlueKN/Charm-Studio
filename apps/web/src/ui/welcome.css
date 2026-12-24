@@ -46,9 +46,13 @@
 .toolbar.fit-4 .view-switch button { padding: 0 4px; }
 .toolbar.fit-4 :is(.tb-main, .tb-cta, .tb-new) { padding: 0 6px; }
 .toolbar.fit-4 :is([data-testid='theme-toggle'], [data-testid='open-printing']) { display: none; }
-/* Four tabs in the narrowest windows: their names on two lines, whole. */
+/* All tabs in the narrowest windows: their names on two lines, whole. */
 .toolbar.fit-5 .app-tabs { gap: 0; }
-.toolbar.fit-5 .app-tab { width: min-content; padding: 0 3px; line-height: 1.15; white-space: normal; }
+.toolbar.fit-5 .app-tab { width: min-content; padding: 0 2px; line-height: 1.15; white-space: normal; }
+/* With large letters there too: signs in place of Create and Export. */
+.toolbar.fit-6 .app-tab { padding: 0 1px; font-size: var(--fs-xs); }
+.toolbar.fit-6 :is(.tb-new, .tb-cta, .tb-main[data-testid='new-menu']) > .lucide { display: block; }
+.toolbar.fit-6 :is(.tb-new, .tb-cta, .tb-main[data-testid='new-menu']) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------------------------------------------------------------- top bar, Cookie Cutter */
 .toolbar.simple .tb-btn { padding: 0 10px; font-weight: 500; }

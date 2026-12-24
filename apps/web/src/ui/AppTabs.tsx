@@ -1,16 +1,16 @@
-/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter, 3D Editor, 3D Splitter, each with its own row of open designs (`DocTabs`), and Print for what is in them (W-65). */
+/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter, 3D Editor, 3D Splitter, each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), and the Inventory (W-71). */
 import { useLayoutEffect, useRef } from 'react';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { enterWorkspace, goToPlace } from '../state/tabs';
-import { APP_TABS, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+import { APP_TABS, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {
   const from = useUiMode.getState().tab;
   if (from === tab) return;
-  // The print page shows what is in this workspace: nothing is opened or put away.
-  if (tab === 'print') {
+  // The print page shows what is in this workspace, and the inventory leads back to it: nothing is opened or put away.
+  if (isBeside(tab)) {
     leaveDrawing();
     closePages();
     return goToPlace(tab);
@@ -25,10 +25,10 @@ export function goToTab(tab: AppTab): void {
 
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */
 let keepFocus = false;
-const TABS = [...APP_TABS, PRINT_TAB];
+const TABS = [...APP_TABS, PRINT_TAB, INVENTORY_TAB];
 
 export function AppTabs() {
-  const place = useAppTab(), workspace = useWorkspaceId(), space = place === 'print' ? place : workspace;
+  const place = useAppTab(), workspace = useWorkspaceId(), space = isBeside(place) ? place : workspace;
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (keepFocus) host.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();

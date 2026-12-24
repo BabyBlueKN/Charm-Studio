@@ -7,6 +7,13 @@
 export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
+/** What is at home (W-71). None of these is stored in a project. */
+export const inventoryDefaults = {
+  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
+  rollGrams: 1000,
+  rollGramsRange: [1, 20_000] as const,
+} as const;
+
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
  * is a manufacturing dimension, and none is stored in a project.
@@ -332,6 +339,13 @@ export const splitterDefaults = {
    * Chosen on made-up shapes and two figures on screen. NOT TESTED in print: nothing is sliced or printed, and no fit is proven.
    */
   loopPlug: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15, endGapMm: 0.4, wallMm: 1.2, roundMm: 1, leastMm: 3, turnMm: 0.6, flatAt: 0.7, flatMm: 1.5, flatShare: 0.06, mostPoints: 400, nodes: 2000, insideMm: 0.6, leaveShare: 0.02, leastMm2: 4, slabMm: 0.6, nearMm: 1.5, clearMm: 1, clearMostMm: 12, clearShare: 0.02, tiltsDeg: [15, 30] as readonly number[], ways: 8 },
+  /**
+   * The splitting tools (Click a part, Draw around it) make the cut once before Cut is pressed, and refuse it where a piece would be
+   * thinner than `leastThickMm` along the way it comes off: two layers of 0.2 mm. Under that it is a film, not a part: a line drawn a
+   * hair under the end of something cut a wafer of 0.005 mm off without a word. An inlay on a flat face is 0.6 mm (`loopPlug.slabMm`)
+   * and stays. Only for a new cut: one that was kept is made again as it was. NOT TESTED in print.
+   */
+  cutTools: { leastThickMm: 0.4 },
   /**
    * Split it for me cuts a limb where it goes into another colour, an arm or a leg into a shell (owner, 2026-12-21): the seam lies on
    * the edge of that colour (`limbEdge`), and behind it the cut runs inward to a flat floor (`curveCut`), which takes one large peg.
@@ -1146,6 +1160,17 @@ export const contourDefaults = {
    * An SVG path of many short straight pieces is treated as traced from a picture `svgGrains` pixels long.
    */
   fair: { toleranceGrains: 0.75, maxToleranceMm: 0.12, leastToleranceGrains: 0.25, waveGrains: 50, maxWaveMm: 8, raggedMm: 0.4, sagMm: 0.008, turnDeg: 7, pieceMm: 1.5, settleGrains: 4, svgGrains: 1300 },
+  /**
+   * Lines of a picture drawn anew (contours/redraw.ts), with the picture `sizeMm` large, in its pixels: those up to `thinGrains` thick. The middle of a line stays
+   * within `toleranceGrains` of the traced one, and waves shorter than `waveGrains` go; then, within `steadyGrains`, straight parts become straight. A closed line within
+   * `roundGrains` of a circle is a circle. Thickness that differs by less than `sameThickGrains`, or by less
+   * than the part `sameThick` of it, is the same thickness. New lines match the traced ones within `offGrains`; a
+   * missed bit larger than `missedGrains` (square pixels) comes back, and with more than the part `wrong` too much a
+   * shape stays as it was traced. Usual thicknesses within `kindGrains` are one kind of line; small details, up to
+   * `detailGrains` large, that differ by less than `alikeGrains` are the same detail. Two ends of a line up to `bitsWidths` line widths apart, that
+   * face each other within `bitsTurnDeg`, are bits of one line.
+   */
+  redraw: { sizeMm: 75, thinGrains: 6, toleranceGrains: 0.35, steadyGrains: 0.65, waveGrains: 50, roundGrains: 0.8, sameThickGrains: 0.8, sameThick: 0.1, offGrains: 0.7, missedGrains: 40, wrong: 0.02, kindGrains: 0.8, alikeGrains: 1.8, detailGrains: 60, bitsWidths: 24, bitsTurnDeg: 25 },
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**

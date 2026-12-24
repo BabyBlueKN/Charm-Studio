@@ -211,6 +211,25 @@ describe('a cut along a loop that is not flat', () => {
     expect(askew.seamOffMm).toBeLessThan(0.3);
   });
 
+  it('hands back the edge of its floor, and how much of the lid the piece still shows', () => {
+    const model = trunkWithPost(), cut = cutAlongLoop(engine, model, edge()), { normal: n, point } = cut.plane, ring = cut.floor;
+    // The edge lies in the plane of the floor and goes round all of it.
+    expect(ring.length).toBeGreaterThan(20);
+    for (const q of ring) expect(Math.abs((q[0] - point[0]) * n[0] + (q[1] - point[1]) * n[1] + (q[2] - point[2]) * n[2])).toBeLessThan(1e-9);
+    let twice = 0;
+    ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!; twice += n[0] * (a[1] * b[2] - a[2] * b[1]) + n[1] * (a[2] * b[0] - a[0] * b[2]) + n[2] * (a[0] * b[1] - a[1] * b[0]); });
+    expect(Math.abs(twice) / 2).toBeCloseTo(cut.floorMm2, 6);
+    // A piece that came off whole shows nothing of the lid.
+    expect(cut.lidMm2).toBeLessThan(0.01 * cut.floorMm2);
+    // A fin of 0.5 mm with a line that misses its two ends by a hair: only the layer between floor and lid is cut out of it, and
+    // what is over the line stays on the block. The lid is nowhere far from the line, so the cut does not refuse it: its lid says so.
+    const M = engine.Manifold, fin = meshOf(M.union([M.cube([40, 30, 10], true), M.cube([30, 0.5, 20], true).translate([0, 0, 15])]).refineToLength(1.5));
+    const line = [...Array.from({ length: 30 }, (_, i): Vec3 => [i - 15, 0.25, 10]), [15, 0, 10] as Vec3, ...Array.from({ length: 30 }, (_, i): Vec3 => [15 - i, -0.25, 10]), [-15, 0, 10] as Vec3];
+    const layer = cutAlongLoop(engine, fin, line, { ...CURVE_CUT_SIZES, madeIsSkin: true }, [0, 0, 1], true);
+    expect(layer.parts[0].volumeMm3).toBeLessThan(0.1 * 30 * 0.5 * 15);
+    expect(layer.lidMm2).toBeGreaterThan(layer.floorMm2);
+  });
+
   it('refuses where the part is too thin behind the loop for a flat face', () => {
     // A post on a plate 0.6 mm thick: a floor 1 mm under the loop would lie under the plate.
     const M = engine.Manifold, model = meshOf(M.union([M.cube([60, 60, 0.6], true), M.cylinder(20, 8, 8, 64)]).refineToLength(1.5));

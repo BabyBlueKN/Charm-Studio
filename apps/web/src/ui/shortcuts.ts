@@ -19,7 +19,7 @@ import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type
 import { chooseGizmo } from '../state/split';
 import { clearFace } from '../state/face';
 import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
-import { useUiMode, workspaceOf } from '../state/uiMode';
+import { isBeside, useUiMode, workspaceOf } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -202,8 +202,10 @@ export function useShortcuts(): void {
       const r = resolve(e);
       if (!r) return;
       // The print page changes no shapes: only the steps can be taken back there, and what is behind it stays as it is.
-      if (useUiMode.getState().tab === 'print') {
+      if (isBeside(useUiMode.getState().tab)) {
         if (isTextEntry(e.target)) return;
+        // The inventory has nothing to do with the design, so no step of that is taken back unseen.
+        if (useUiMode.getState().tab === 'inventory') { if (r.id === 'help') useApp.setState({ helpOpen: true }); if (['help', 'save', 'saveAs', 'export', 'open', 'newProject'].includes(r.id)) e.preventDefault(); return; }
         const split = workspaceOf('print') === 'splitter' && modelInView();
         const there: Partial<Record<string, () => void>> = { undo: split ? undoModel : A.undo, redo: split ? redoModel : A.redo, help: () => useApp.setState({ helpOpen: true }) };
         there[r.id]?.();

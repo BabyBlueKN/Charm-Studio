@@ -66,6 +66,7 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   smooth: { from: ([k]) => [k as string] },
   seamCut: { from: ([k]) => [k as string] },
   loopCut: { from: ([k]) => [k as string] },
+  outlineCut: { from: ([k]) => [k as string] },
   base: { from: ([k]) => [k as string] },
   repair: { from: ([k, , , others]) => [k as string, ...(others as string[])] },
 };

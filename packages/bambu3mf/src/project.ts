@@ -3,7 +3,7 @@
  * and filament presets resolved from Bambu Studio's own preset files, every printed part as an
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
-import { colourByCode, filamentById, genericFilamentFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
+import { colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { printingDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, Project } from '@charm-studio/document';
 import type { FilePlatePlan, PrintPlan } from '@charm-studio/printopt';
@@ -12,14 +12,14 @@ import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type Plat
 
 import { BAMBU_STUDIO_VERSION } from './version';
 import { estimatePlates, type PlateEstimate } from './estimate';
-import { excludedRects, placePrimeTower, sharedBed, type Rect } from './tower';
+import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
 
 /**
  * Prime tower footprint reserved when placing it. Bambu Studio sizes the real tower when slicing
  * (rib walls, purge volume, height); measured in its G-code for 20–26 mm tall cookie sets: 47 × 45
  * and 51 × 49 mm on the A1 (prime_tower_width 35), 44 × 43 mm on the X2D (width 60).
  */
-export const TOWER_RESERVE_MM = 60;
+export { TOWER_RESERVE_MM };
 const TOWER_AUTO_BRIM_MM = 8;
 export const TOWER_CLEARANCE_MM = 3;
 
@@ -146,7 +146,10 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
   overrides.filament_vendor = [slot.vendor];
   overrides.filament_type = [slot.type];
   overrides.filament_density = [String(c.densityGcm3)];
-  overrides[FLOW] = [String(c.maxVolumetricSpeedMm3S)];
+  // A flow that was taken from the general settings (a filament of the Inventory, W-71) is the general one of this nozzle: a fine one passes much less. One that someone wrote down counts as it is.
+  const base = resolvePreset(presets, 'filament', presetName), here = genericPresetFor(cat, slot.type, machinePreset)?.maxVolumetricSpeedMm3S;
+  const general = cat.bases.some((b) => b.family.startsWith('Generic ') && b.type === slot.type && b.presets.some((p) => p.maxVolumetricSpeedMm3S === c.maxVolumetricSpeedMm3S));
+  overrides[FLOW] = [String(general && here ? Math.min(c.maxVolumetricSpeedMm3S, here) : c.maxVolumetricSpeedMm3S)];
   overrides.nozzle_temperature_range_low = [String(c.nozzleTempC.min)];
   overrides.nozzle_temperature_range_high = [String(c.nozzleTempC.max)];
   overrides.nozzle_temperature = [String(mid)];
@@ -157,7 +160,7 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
   }
   issues.push({ severity: 'info', message: `${slot.vendor} ${slot.name} (custom) is exported as "${presetName}" with its own temperatures (${mid} °C nozzle, ${c.bedTempC} °C bed), density and flow.` });
   return {
-    input: { preset: resolvePreset(presets, 'filament', presetName), presetName, filamentId: '', colour, extruder, overrides },
+    input: { preset: base, presetName, filamentId: '', colour, extruder, overrides },
     use: { name: label, preset: presetName, extruder: slot.extruder, custom: true, settings: `Uses Bambu Studio's general ${slot.type} settings with your own temperatures and flow.` },
   };
 }
@@ -404,7 +407,10 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     if (bed && !own) {
       // Bambu sizes the tower from the purge volumes and the tallest part; reserve a conservative square.
       const size = { w: Math.max(towerW, TOWER_RESERVE_MM), d: Math.max(towerW, TOWER_RESERVE_MM) };
-      pos = placePrimeTower({ bed, excluded: excludedRects(list('bed_exclude_area')), parts: pf, size, margin: (brim >= 0 ? brim : TOWER_AUTO_BRIM_MM) + TOWER_CLEARANCE_MM, preferred: def });
+      const on = objects.filter((_, i) => objectPlate[i] === k), usual = Number(projectSettings.layer_height), thin = Math.min(...on.flatMap((o) => [Number(o.settings.layer_height ?? usual), ...o.ranges.map((r) => Number(r.settings.layer_height ?? usual))]).filter((h) => h > 0)), changeMm3 = Math.max(30, ...list('filament_prime_volume').map(Number).filter((v) => v > 0));
+      const needs = multi ? Math.max(size.w, towerSide(mostAtOnce(on), thin, changeMm3)) : size.w, placed = (side: number) => placePrimeTower({ bed, excluded: excludedRects(list('bed_exclude_area')), parts: pf, size: { w: side, d: side }, margin: (brim >= 0 ? brim : TOWER_AUTO_BRIM_MM) + TOWER_CLEARANCE_MM, preferred: def });
+      // Where the room for all of it is not there, the usual one often does: what is printed inside a part needs no tower.
+      pos = placed(needs) ?? placed(size.w);
       if (!pos && multi) issues.push({ severity: 'error', message: `${plates[k]!.name} uses more than one filament, so Bambu Studio needs room for a prime tower (about ${Math.round(size.w)} × ${Math.round(size.d)} mm), and the parts leave none. Move some parts to another plate.` });
       pos ??= def;
     }

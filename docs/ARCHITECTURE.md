@@ -44,6 +44,7 @@ OCCT is LGPL-2.1 with the Open CASCADE exception. We load it as a separate, unmo
     packages/bambu3mf        Bambu Studio 3MF project export: writer, configuration, prime tower (fflate)
     packages/sketch          2D sketches: constraint solver, profiles (closed regions, holes, paths), editing helpers (pure TS)
     packages/mesh            imported models as triangle meshes: health check, straight cut, proof of the result (Manifold). Runs in the model worker, `apps/web/src/split/worker.ts`
+    packages/learning        what the person decided and an estimate from it (W-72); pure TS, the store is passed in
     packages/io              file formats (STL writer/reader now; 3MF, OBJ, DXF, SVG later)
     tools/validate           independent Python validation scripts (not shipped)
 

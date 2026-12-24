@@ -124,6 +124,10 @@ describe('the quick picture of a connector', () => {
     const f = face(40, 30).face!, peg = (o: object): JoinAsk => ({ kind: 'peg', widthMm: 8, lengthMm: 6, turnDeg: 0, gapMm: 0.15, at: [0, 0], ...o });
     const off = joinShow(engine, f, peg({ at: [100, 0] }), sizes, 0);
     expect(off.stopped).toBe(true);
+    expect(off.fits).toBe(true);
+    // On a face of 2.6 mm no peg has room, however narrow: it is shown as asked for, and says that it does not fit.
+    const none = joinShow(engine, face(2.6, 2.6).face!, peg({ widthMm: 3, lengthMm: 3 }), sizes, 0);
+    expect([none.fits, none.stopped, none.got.kind === 'peg' && none.got.widthMm]).toEqual([false, false, 3]);
     expect(off.got.at[0]).toBeGreaterThan(13);
     expect(off.got.at[0]).toBeLessThan(16);
     const wide = joinShow(engine, f, peg({ widthMm: 40 }), sizes, 0).got;

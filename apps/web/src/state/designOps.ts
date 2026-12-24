@@ -703,6 +703,10 @@ export function changeMarks(marks: Readonly<Record<string, LineMark>>, f: LineFa
   }));
 }
 
+/** Share of the lines that can be this much thicker on each side (below 0 thinner): the others would stay behind. */
+export const shareThatFollows = (f: LineFacts, byMm: number): number =>
+  Math.abs(byMm) < 0.01 ? 1 : ((byMm < 0 ? f.thinner : f.thicker)[Math.round(Math.abs(byMm) / PLAN_STEP_MM) - 1] ?? 1);
+
 /** What the sliders show for these marks: values, ends, and what a line cannot do. */
 export interface LineView {
   /** Thickness (mm); null when there is no line to change. */
@@ -726,13 +730,12 @@ export function lineView(marks: Readonly<Record<string, LineMark>>, f: LineFacts
   // The filled areas among them have marks too, but it is the lines that are shown.
   const by = lines[0]?.[1].byMm ?? 0, same = <T>(v: T[]) => new Set(v).size <= 1;
   const widthMm = isLine ? Math.round((start + 2 * by) * 1000) / 1000 : (hollow[0]?.[1].ringMm ?? null);
-  const step = (v: number) => Math.round(Math.abs(v) / PLAN_STEP_MM) - 1;
   let far = 0;
   while (far < f.thicker.length && f.thicker[far]! >= 0.75) far++;
   const most = isLine ? tenth(start + 2 * PLAN_STEP_MM * Math.max(1, far)) : Math.max(min, Math.floor(Math.min(...hollow.map(([id]) => f.rings[id] ?? min)) * 10) / 10);
   const insides = shapes.map(([, m]) => (m.inside === 'filled' || (m.inside === 'drawn' && !('outer' in m.was && m.was.holes.length)) ? 'filled' : m.inside));
   const holes = shapes.some(([, m]) => 'outer' in m.was && m.was.holes.length > 0);
-  const share = !isLine || Math.abs(by) < 0.01 ? 1 : ((by < 0 ? f.thinner : f.thicker)[step(by)] ?? 1);
+  const share = !isLine ? 1 : shareThatFollows(f, by);
   return {
     widthMm, about: isLine && (f.varied || !same(lines.map(([, m]) => m.byMm))),
     ends: [isLine ? Math.min(min, start) : min, Math.max(most, widthMm ?? min)],
