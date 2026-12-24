@@ -223,7 +223,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // Settings that came with an opened file: its objects of several parts are one object again.
   const file = plan.fromFile;
   const inTurn = inp.inTurn ?? (file?.inTurn.length ? new Set(file.inTurn) : undefined);
-  const noTower = file !== undefined && plan.globalSettings.enable_prime_tower === '0';
+  const noTower = plan.globalSettings.enable_prime_tower === '0';
   const partOf = new Map((file?.partOf ?? []).filter(([id, main]) => inp.meshes.has(id) && inp.meshes.has(main) && inp.plateOf.get(id) === inp.plateOf.get(main)));
   const joined = new Set<ObjectInput>(), copyOf = new Map(file?.copyOf), firsts = new Map<string, number>();
   /** Filaments that begin at a height, by plate. */
@@ -310,9 +310,10 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
     if (inTurn?.has(k) || new Set([...filamentsOf(on, joined), ...later(k)]).size < 2) continue;
+    // Without a tower every part may have its own layers.
+    if (noTower) continue;
     if (file) {
       // The file may have been sliced like this, so it is saved, and the user is told what to expect. Only heights count: a range may also just have more walls.
-      if (noTower) continue;
       const heights = (o: (typeof on)[number]) => {
         const base = Number(o.settings.layer_height ?? plan.structuralLayerMm);
         return JSON.stringify([o.layers ?? '', base, o.ranges.filter((r) => r.settings.layer_height !== undefined && Number(r.settings.layer_height) !== base).map((r) => [r.minZ, r.maxZ, Number(r.settings.layer_height)])]);

@@ -1195,6 +1195,22 @@ export const printOptDefaults = {
 } as const;
 
 /**
+ * What can be changed on the Print page (W-65). The start of each is the value of the chosen profile, never one of these: here are only the
+ * ends of the sliders and what is offered. `gapNozzles`: shares of the nozzle. `speed`: all speeds of a profile times this; 1.24 is what
+ * the printer's own "Sport" does, and what a filament can flow stays the limit in the slicer. `firstFill`: the solid lines of the first layer
+ * go this much faster than its walls, the smaller of the two shares in Bambu Studio's profiles for 0.2 and 0.4 mm. `usualBrimMm`: what a
+ * brim gets in every one of those profiles. `solidPatterns`: the only
+ * offered ones that Bambu Studio takes for a filling of 100 %. No value away from a profile was tested in print.
+ */
+export const ownPrintDefaults = {
+  walls: [1, 10], shells: [1, 20], layerStepMm: 0.01, fillStep: 5, brimMm: [1, 15], usualBrimMm: 5, gapNozzles: [0.2, 1], gapStepMm: 0.01, slopeDeg: [10, 80], contactLayers: [0, 5],
+  speed: { slower: 0.7, faster: 1.24 }, firstSpeedMmS: 5, firstFill: 1.75,
+  patterns: ['grid', 'gyroid', 'cubic', 'triangles', 'honeycomb', 'line', 'lightning', 'concentric', 'zig-zag'], solidPatterns: ['zig-zag', 'concentric'],
+  /** The most designs whose changes are remembered, and the most settings of one's own. */
+  remembered: 200, mine: 50,
+} as const;
+
+/**
  * Initial values of new modelling features (Phase 8). Shell walls default to 5 perimeters of a
  * 0.4 mm line, like the tube primitive.
  */
