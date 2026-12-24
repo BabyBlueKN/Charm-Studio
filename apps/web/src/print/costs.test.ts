@@ -15,6 +15,6 @@ describe('what a way to print takes', () => {
   });
   it('says how much longer one choice takes, once both are known', () => {
     const c = (min: number) => ({ seconds: 60 * min, grams: 200, binGrams: 0, changes: 0, plates: 1, about: true });
-    expect([moreTime(c(410), c(363)), moreTime(c(364), c(363)), moreTime(undefined, c(363)), moreTime(c(363), { problem: 'too large' })]).toEqual(['≈ 45 min more', 'hardly any more time', null, null]);
+    expect([moreTime(c(410), c(363)), moreTime(c(364), c(363)), moreTime(c(410), c(363), 1.7), moreTime(undefined, c(363)), moreTime(c(363), { problem: 'too large' })]).toEqual(['≈ 45 min more', 'hardly any more time', '≈ 1 h 20 min more', null, null]);
   });
 });
