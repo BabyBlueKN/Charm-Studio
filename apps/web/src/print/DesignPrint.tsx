@@ -10,7 +10,8 @@ import { putPiece } from '../printing/purgePlaces';
 import { arrangeAll, exportBambu, orderCost, planFor, requiresGeometryOnly, runPrinting, setApart, setExportQuality, setPrinter, usePrinting } from '../printing/printing';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { PrintCost } from '../export/shownPart';
-import type { Order } from '../split/plates';
+import type { PieceShape } from '@charm-studio/bambu3mf';
+import { usePieceShape, type Order } from '../split/plates';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
 import { goToTab } from '../ui/AppTabs';
@@ -21,7 +22,9 @@ import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALI
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
 import { costNote, useCosts } from './costs';
-import { isTurns, PrintOrders, PurgeChoice, type OrderId } from './PrintOrders';
+import { isTurns, PrintOrders, PurgeChoice, turnsFrom, turnsId, type OrderId } from './PrintOrders';
+import { SHAPE_WORDS } from './pieceShapes';
+import type { ShownPiece } from './plates';
 import { printColourWith, useDesignPrint } from './designSource';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick } from './parts';
 import { Nothing, PrintPage } from './PrintTab';
@@ -42,13 +45,13 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   const profile = useMemo(() => (shapes || handlesOnly ? null : planFor(inFile ? project : withoutExtras(project), results, catalog, NO_CHANGES)), [project, results, catalog, quality, order, inFile, shapes, handlesOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const known = useBase(profile, fixed), wanted = useMemo(() => (inFile ? changes : changesOf(project, changes)), [project, changes, inFile]), own = useMemo(() => (known.plan ? fitting(wanted, known.plan.machinePreset, known.process) : wanted), [wanted, known]);
   const host: SettingsHost = { ...known, own, wanted, disabled: exporting, change: (part, key, value) => void runPrinting('Print setting', () => changeDesign(part, key, value, inFile)), setAll: (next) => void runPrinting('Print settings', () => setDesignChanges(next, inFile)) };
-  const costs = useDesignCosts(catalog, wait === null, sliced.none === undefined ? sliced.of : null), strategy = project.printing.optimisation.strategy;
+  const costs = useDesignCosts(catalog, wait === null, sliced.none === undefined ? sliced.of : null), shape = usePieceShape((s) => s.shape), strategy = project.printing.optimisation.strategy;
   if (!parts.length) return <Nothing title="All parts are hidden" go="your design" onGo={() => goToTab(useApp.getState().project.rootIds.length ? 'editor' : 'cookie')}>Show a part first, then come back here.</Nothing>;
 
-  const done = saved && saved.project === project && saved.quality === quality && saved.order === order && saved.changes === changes ? saved.files : null;
+  const done = saved && saved.project === project && saved.quality === quality && saved.order === `${order} ${shape}` && saved.changes === changes ? saved.files : null;
   const save = async (made: Made | null): Promise<void> => {
     const files = made ? await saveMade(made) : await exportBambu();
-    if (files) setSaved({ project: useApp.getState().project, quality, order, changes, files });
+    if (files) setSaved({ project: useApp.getState().project, quality, order: `${order} ${shape}`, changes, files });
   };
   const settable = !shapes && !handlesOnly && !!printer, together = plates.shown.plates.some((p) => p.filaments > 1), supported = supportOf(project);
   const setStrategy = (s: StrategyKind): void => { if (s !== strategy) void runPrinting('Print quality', () => commands.setOptimisation(docStore, { strategy: s, custom: project.printing.optimisation.custom })); };
@@ -72,7 +75,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         {handlesOnly ? <p className="print-fact">Fine layers for the part that goes into the stamp, normal ones above. Handles have only this one.</p>
           : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}</>
             : file ? <p className="print-fact">With the settings that came with {file.name}.</p>
-              : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
+              : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id, shape)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
         {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}
       </Group>
       {!shapes && (
@@ -92,7 +95,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
         </Group>
       )}
       <Group title="Order and support">
-        <OrderAndSupport costs={costs} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} />} />
+        <OrderAndSupport costs={costs} pieces={plates.working ? null : plates.shown.plates.flatMap((p) => p.pieces ?? [])} headMm={plates.shown.headMm} changes={settable && together && <ChangeRows h={host} tower={!offersOrder(project) || order === 'layers' || order === 'plates'} />} />
         {settable && supported !== null && supported !== 'off' && <SupportRows h={host} />}
       </Group>
       {settable && <BeforePrint catalog={catalog} on={on} products={products} />}
@@ -102,17 +105,18 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
   );
 }
 /** "normal balanced": an order of the parts and a profile. */
-const costId = (order: Order, strategy: StrategyKind): string => `${order} ${strategy}`;
+const costId = (order: Order, strategy: StrategyKind, shape: PieceShape): string => `${turnsId(order, shape)} ${strategy}`;
+const shapeId = (order: Order, strategy: StrategyKind, shape: PieceShape): string => `${costId(order, strategy, shape)} shape`;
 /** What each print order and each profile of a design takes. Not for cookie parts and opened files, which have no such choice. */
 function useDesignCosts(catalog: BambuCatalog | null, ready: boolean, of: readonly unknown[] | null): Readonly<Record<string, PrintCost>> {
-  const project = useApp((s) => s.project), results = useApp((s) => s.results), order = usePrintOrder((s) => s.order), changes = useOwnOf(designSubject(project)), { strategy, custom } = project.printing.optimisation;
+  const project = useApp((s) => s.project), results = useApp((s) => s.results), order = usePrintOrder((s) => s.order), shape = usePieceShape((s) => s.shape), changes = useOwnOf(designSubject(project)), { strategy, custom } = project.printing.optimisation;
   const without = requiresGeometryOnly(project) || !!fileInUse(project), now = offersOrder(project) ? order : 'layers';
-  const ways = without ? NO_WAYS : [...new Set([costId(now, strategy), ...(offersOrder(project) ? ORDERS.map((o) => costId(rowOrder(o, order), strategy)) : []), ...DESIGN_QUALITIES.map((q) => costId(now, q.id))])];
+  const ways = without ? NO_WAYS : [...new Set([costId(now, strategy, shape), ...(offersOrder(project) ? ORDERS.map((o) => costId(rowOrder(o, order), strategy, shape)) : []), ...DESIGN_QUALITIES.map((q) => costId(now, q.id, shape)), ...(isTurns(now) && now !== 'bare' ? SHAPE_WORDS.map((w) => shapeId(now, strategy, w.id)) : [])])];
   // The same design with another profile has the same figures for the others.
   const { optimisation: _, ...printing } = project.printing, same = JSON.stringify([project.nodes, project.rootIds, printing, custom]);
-  return useCosts({ basis: [same, results, catalog, changes], ways, now: costId(now, strategy), of, ready: ready && !without, cost: async (id) => {
-    const [o, s] = id.split(' ') as [Order, StrategyKind];
-    return catalog && orderCost(s === strategy ? project : { ...project, printing: { ...project.printing, optimisation: { ...project.printing.optimisation, strategy: s } } }, results, catalog, o);
+  return useCosts({ basis: [same, results, catalog, changes], ways, now: costId(now, strategy, shape), of, ready: ready && !without, cost: async (id) => {
+    const [o, s] = id.split(' ') as [string, StrategyKind], turn = turnsFrom(o);
+    return catalog && orderCost(s === strategy ? project : { ...project, printing: { ...project.printing, optimisation: { ...project.printing.optimisation, strategy: s } } }, results, catalog, turn.order, turn.shape);
   } });
 }
 /** One after another with the purge piece that is chosen. */
@@ -124,15 +128,15 @@ export function OrderAndCosts({ catalog, ready, of }: { catalog: BambuCatalog | 
 }
 
 /** In which order the parts are printed, and what holds them up. */
-function OrderAndSupport({ costs, headMm, changes }: { costs: Readonly<Record<string, PrintCost>>; headMm?: number | undefined; /** What belongs to changes of colour, below the order. */ changes?: ReactNode }) {
-  const project = useApp((s) => s.project), current = useApp((s) => s.resultsProject === s.project), exporting = usePrinting((s) => s.exporting), order = usePrintOrder((s) => s.order), parts = printedNodes(project), support = supportOf(project), strategy = project.printing.optimisation.strategy;
+function OrderAndSupport({ costs, pieces = null, headMm, changes }: { costs: Readonly<Record<string, PrintCost>>; pieces?: readonly ShownPiece[] | null; headMm?: number | undefined; /** What belongs to changes of colour, below the order. */ changes?: ReactNode }) {
+  const project = useApp((s) => s.project), current = useApp((s) => s.resultsProject === s.project), exporting = usePrinting((s) => s.exporting), order = usePrintOrder((s) => s.order), shape = usePieceShape((s) => s.shape), parts = printedNodes(project), support = supportOf(project), strategy = project.printing.optimisation.strategy;
   const sides = new Set(parts.map((n) => sideOf(project, n.id))).size > 1 && !joinedSet(project) && parts.some((n) => n.kind === 'cutter');
   return (
     <>
       {offersOrder(project) ? (
         <>
-          <PrintOrders ids={ORDERS} value={isTurns(order) ? 'normal' : order} costs={Object.fromEntries(ORDERS.map((o) => [o, costs[costId(rowOrder(o, order), strategy)]]))} disabled={exporting} onChoose={(o) => choosePrintOrder(rowOrder(o, order))} />
-          {isTurns(order) && <PurgeChoice value={order} headMm={headMm} disabled={exporting} onChoose={choosePrintOrder} />}
+          <PrintOrders ids={ORDERS} value={isTurns(order) ? 'normal' : order} costs={Object.fromEntries(ORDERS.map((o) => [o, costs[costId(rowOrder(o, order), strategy, shape)]]))} disabled={exporting} onChoose={(o) => choosePrintOrder(rowOrder(o, order))} />
+          {isTurns(order) && <PurgeChoice value={order} shape={shape} pieces={pieces} costs={Object.fromEntries(SHAPE_WORDS.map((w) => [w.id, costs[shapeId(order, strategy, w.id)]]))} headMm={headMm} disabled={exporting} onChoose={choosePrintOrder} />}
         </>
       ) : sides ? (
         <Pick label="Print the parts" value={project.printing.apart ? 'apart' : 'together'} options={[{ id: 'together', name: 'All together' }, { id: 'apart', name: 'Stamps and cutters apart' }]} disabled={exporting || !current} testId="print-sides" onChoose={(v) => void setApart(v === 'apart')} />

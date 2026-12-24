@@ -1,6 +1,6 @@
 /**
  * What the user changed on the Print page (W-65), on top of the chosen profile. A change is kept by the name of the setting in a Bambu
- * Studio project; three are names of this app: `fine_layer_height` (the thin layers of a part printed in zones), `speed` (all speeds of
+ * Studio project; four are names of this app: `thin_post` (a post beside a part, only for one part of a figure), `fine_layer_height` (the thin layers of a part printed in zones), `speed` (all speeds of
  * the profile times this) and `even_gloss` (the outside walls at one speed). Every way of saving takes the changes from here, so the file, its layers and the page never differ.
  */
 import type { MachinePreset } from '@charm-studio/catalog';
@@ -14,7 +14,7 @@ const LIST = {
   sparse_infill_density: { part: true }, sparse_infill_pattern: { part: true },
   brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: {},
   support_on_build_plate_only: {}, support_threshold_angle: {}, support_top_z_distance: {}, support_interface_top_layers: {},
-  enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true }, reduce_crossing_wall: {},
+  enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true }, thin_post: { part: true }, reduce_crossing_wall: {},
 } as const satisfies Record<string, { part?: true }>;
 export type OwnKey = keyof typeof LIST;
 export const OWN_KEYS = Object.keys(LIST) as OwnKey[];
@@ -50,7 +50,7 @@ export function ownLimits(key: OwnKey, mp: Pick<MachinePreset, 'nozzleMm' | 'lay
 }
 const CHOICES: Partial<Record<OwnKey, readonly string[]>> = {
   sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
-  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], reduce_crossing_wall: ['0', '1'],
+  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], thin_post: ['0', '1'], reduce_crossing_wall: ['0', '1'],
 };
 export const ownChoices = (key: OwnKey): readonly string[] | null => CHOICES[key] ?? null;
 const NUMBER = /^\d{1,3}(?:\.\d{1,3})?%?$/;
@@ -95,7 +95,7 @@ export const glossCounts = (process: Settings): boolean => [process.outer_wall_s
 /** What a change writes. A number of solid layers counts only when the least thickness beside it is off. */
 function writes(key: OwnKey, value: string, process: Settings): Settings {
   switch (key) {
-    case 'fine_layer_height': case 'speed': case 'even_gloss': return {};
+    case 'fine_layer_height': case 'speed': case 'even_gloss': case 'thin_post': return {};
     case 'top_shell_layers': case 'bottom_shell_layers': return { [key]: value, [key.replace('_layers', '_thickness')]: '0' };
     // One value for each kind of nozzle, as the profile has it.
     case 'initial_layer_speed': { const each = (v: number): string | string[] => (Array.isArray(process.initial_layer_speed) ? process.initial_layer_speed.map(() => String(v)) : String(v)); return { initial_layer_speed: each(Number(value)), initial_layer_infill_speed: each(Math.round(Number(value) * D.firstFill)) }; }
@@ -143,11 +143,11 @@ export function withOwnChanges(plan: PrintPlan, changes: OwnChanges, fixed: Read
 export interface SettingsNow { all: Readonly<Record<string, string | null>>; parts: Readonly<Record<string, Readonly<Record<string, string>>>> }
 /** `process`: all values of the profile the plan starts from, where they are known; else those of the catalogue. */
 export function settingsNow(plan: PrintPlan, process: Settings, fixed: ReadonlySet<string> = new Set()): SettingsNow {
-  const base: Settings = { ...USUAL, ...plan.process.settings, ...process, ...plan.globalSettings }, keys = OWN_KEYS.filter((k) => k !== 'speed' && k !== 'even_gloss' && k !== 'fine_layer_height');
+  const base: Settings = { ...USUAL, ...plan.process.settings, ...process, ...plan.globalSettings }, keys = OWN_KEYS.filter((k) => k !== 'speed' && k !== 'even_gloss' && k !== 'thin_post' && k !== 'fine_layer_height');
   /** Solid layers as they are printed: as many as the profile says, or more where they would be thinner than it wants. */
   const shells = (s: Settings, k: 'top_shell_layers' | 'bottom_shell_layers', v: string): string => { const thick = Number(first(s[k.replace('_layers', '_thickness')]) ?? 0), layer = Number(first(s.layer_height) ?? 0); return thick > 0 && layer > 0 && Number(v) > 0 ? String(Math.max(Number(v), Math.ceil(thick / layer - 1e-6))) : v; };
   const read = (s: Settings): Record<string, string> => Object.fromEntries(keys.flatMap((k) => { const v = first(s[k]); return v === undefined ? [] : [[k, k === 'top_shell_layers' || k === 'bottom_shell_layers' ? shells(s, k, v) : v]]; }));
   const parts = Object.fromEntries(plan.objects.filter((o) => !fixed.has(o.id)).map((o) => [o.id, read({ ...base, ...o.settings, ...o.partSettings })]));
   const all = Object.fromEntries(Object.entries(read(base)).map(([k, v]) => { const seen = new Set(Object.values(parts).map((p) => p[k] ?? v)); return [k, seen.size > 1 ? null : [...seen][0] ?? v]; }));
-  return { all: { ...all, layer_height: String(plan.structuralLayerMm), fine_layer_height: String(plan.precisionLayerMm), speed: '1', even_gloss: '0' }, parts };
+  return { all: { ...all, layer_height: String(plan.structuralLayerMm), fine_layer_height: String(plan.precisionLayerMm), speed: '1', even_gloss: '0', thin_post: '0' }, parts };
 }

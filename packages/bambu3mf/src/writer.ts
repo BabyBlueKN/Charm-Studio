@@ -64,6 +64,8 @@ export interface PartInput {
   settings: Config;
   /** One of `PART_KINDS`; printed when left out. */
   kind?: string;
+  /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
+  strip?: boolean;
 }
 
 export interface PlateInput {

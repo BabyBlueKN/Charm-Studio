@@ -11,9 +11,10 @@ import type { XY } from '../state/artworkFrame';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
-import { COMPANION_FILE, EDITOR_ACCEPT, SHAPE_FILE } from '../state/fileKinds';
+import { COMPANION_FILE, EDITOR_ACCEPT, MODEL_ACCEPT, SHAPE_FILE } from '../state/fileKinds';
 import { GO_ON, useWaiting } from '../state/drawings';
-import { openImport, openPage, usePage } from '../state/pages';
+import { closePages, openImport, openPage, usePage } from '../state/pages';
+import { openModelFile } from '../split/model';
 import { openCookieDrawing } from '../sketch/SketchDialog';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
@@ -63,16 +64,16 @@ export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'na
   { id: 'name', title: 'Write a name', text: 'A name or a short message on your cookie.', run: () => openPage('text') },
 ];
 
-/** A hidden file field for saved projects, and the function that opens it. */
+/** A hidden file field for saved projects, and for 3D models where they can be used, and the function that opens it. */
 export function useOpenProject(testId: string): [React.ReactNode, () => void] {
   const input = useRef<HTMLInputElement>(null);
-  const editor = useAppTab() === 'editor';
+  const place = useAppTab(), editor = place === 'editor', splitter = place === 'splitter';
   return [
     <input
       key="open-project"
       ref={input}
       type="file"
-      accept={editor ? EDITOR_ACCEPT : '.wcad,application/json'}
+      accept={editor ? EDITOR_ACCEPT : splitter ? `${MODEL_ACCEPT},.wcad,application/json` : '.wcad,application/json'}
       hidden
       multiple={editor}
       data-testid={testId}
@@ -80,7 +81,10 @@ export function useOpenProject(testId: string): [React.ReactNode, () => void] {
         const files = Array.from(e.target.files ?? []);
         const f = files.find(x => SHAPE_FILE.test(x.name) || /\.(wcad|json)$/i.test(x.name)) ?? files[0];
         if (editor && f && (SHAPE_FILE.test(f.name) || COMPANION_FILE.test(f.name))) window.dispatchEvent(new CustomEvent('open-shapes', { detail: files }));
-        else if (f) void A.openProjectFile(f);
+        else if (splitter && f && SHAPE_FILE.test(f.name)) {
+          closePages();
+          void openModelFile(f);
+        } else if (f) void A.openProjectFile(f);
         e.target.value = '';
       }}
     />,

@@ -24,6 +24,9 @@ describe('check before printing, in words', () => {
   it('names a third part that is in the way', () => {
     expect(faultWords({ kind: 'stuck', part: '0.2', other: '0.1', blocker: '0.3', mm: 3 }, name, mm, 0.4).what).toBe('Mouth cannot be pushed straight into Head: Left arm is in the way.');
   });
+  it('says of a flake or a flat edge what happens and what to do, as something to look at', () => {
+    expect(faultWords({ kind: 'thin', flake: true, part: '0.1', mm: 0.04 }, name, mm, 0.4)).toEqual({ tag: 'Thin edge', tone: 'warn', title: 'Head', what: 'The edge here is thinner than 0.1 mm. It may come out a little open, or as a loose fin.', fix: 'Look at it in your printing program. A fin comes off with a fingernail.' });
+  });
   it('never says 0 mm for a wall that is next to nothing, and gives inches to who wants them, but not for the nozzle', () => {
     expect(faultWords({ kind: 'thin', part: '0.1', mm: 0.004 }, name, mm, 0.4).what).toBe('The wall here is thinner than 0.05 mm. A 0.4 mm nozzle may leave it out.');
     expect(faultWords({ kind: 'thin', part: '0.1', mm: 0.254 }, name, inch, 0.4).what).toBe('The wall here is about 0.01 in thick. A 0.4 mm nozzle may leave it out.');

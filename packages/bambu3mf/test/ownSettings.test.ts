@@ -44,7 +44,7 @@ describe('settings changed on the Print page', () => {
     expect(made({ nozzleMm }, undefined, printerId).config.printer_settings_id).toBe(mp.name);
   });
   it('writes every choice of every list', () => {
-    for (const key of OWN_KEYS) for (const v of ownChoices(key) ?? []) if (key !== 'speed' && key !== 'even_gloss') {
+    for (const key of OWN_KEYS) for (const v of ownChoices(key) ?? []) if (key !== 'speed' && key !== 'even_gloss' && key !== 'thin_post') {
       const { config, changed } = made({ own: { [key]: v } });
       expect(config[key], `${key} ${v}`).toBe(v);
       expect(changed).toContain(key);
@@ -87,8 +87,8 @@ describe('settings changed on the Print page', () => {
   });
   it('gives one part its own walls, filling and brim, and room for the brim', () => {
     const own: OwnValues = { wall_loops: '6', top_shell_layers: '7', bottom_shell_layers: '4', sparse_infill_density: '40%', sparse_infill_pattern: 'cubic', brim_type: 'outer_only', brim_width: '8' };
-    // Even gloss writes under another name, see below.
-    expect([...Object.keys(own), 'even_gloss'].sort()).toEqual([...PART_KEYS].sort());
+    // Even gloss writes under another name, see below; a post is a volume (post.test.ts).
+    expect([...Object.keys(own), 'even_gloss', 'thin_post'].sort()).toEqual([...PART_KEYS].sort());
     const { config, objects } = made({ own: { wall_loops: '3' } }, [block('Body', 30), block('Arm', 20, { own })]);
     expect(config).toMatchObject({ wall_loops: '3', sparse_infill_density: '15%' });
     expect(objects.get('Arm')).toMatchObject({ ...own, top_shell_thickness: '0', bottom_shell_thickness: '0' });

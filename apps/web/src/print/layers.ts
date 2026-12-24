@@ -106,6 +106,6 @@ export function timeWords(seconds: number): string {
   return h ? `${h} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`;
 }
 export const gramWords = (g: number): string => `${g >= 9.95 || g < 0.05 ? Math.round(g) : g.toFixed(1)} g`;
-const THROWN: readonly [keyof Thrown, string][] = [['flushed', 'flushed at filament changes'], ['tower', 'tower for the changes'], ['piece', 'purge piece'], ['support', 'support'], ['brim', 'brim']];
+const THROWN: readonly [keyof Thrown, string][] = [['flushed', 'flushed at filament changes'], ['tower', 'tower for the changes'], ['piece', 'purge piece or thin post'], ['support', 'support'], ['brim', 'brim']];
 /** What ends in the bin, the most first. What is less than a twentieth of a gram is not worth a line. */
 export const thrownList = (t: Thrown): { grams: number; what: string }[] => THROWN.map(([k, what]) => ({ grams: t[k], what })).filter((l) => l.grams >= 0.05).sort((a, b) => b.grams - a.grams);
