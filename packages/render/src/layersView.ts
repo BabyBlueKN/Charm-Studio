@@ -74,7 +74,8 @@ export class LayersView {
   private readonly ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringPicture(), depthTest: false, depthWrite: false, transparent: true }));
   private flying = 0;
 
-  constructor(private readonly host: HTMLElement) {
+  /** `twoFingers`: one finger is left to the page, for going through the layers; two turn and zoom. */
+  constructor(private readonly host: HTMLElement, private readonly how: { twoFingers?: boolean } = {}) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const canvas = this.renderer.domElement;
@@ -89,6 +90,10 @@ export class LayersView {
     this.scene.add(this.plate, this.ring);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
+    if (how.twoFingers) {
+      this.controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+      canvas.setAttribute('aria-label', 'The layers in 3D. Two fingers turn and zoom them, one finger goes through the layers.');
+    }
     this.controls.addEventListener('change', this.onTurn);
     // Whoever takes hold of the view has it.
     this.controls.addEventListener('start', this.land);
@@ -154,9 +159,16 @@ export class LayersView {
   fit(): void {
     if (!this.data) return;
     const { min, max } = this.data.box, box = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)), ball = box.getBoundingSphere(new THREE.Sphere()), radius = Math.max(5, ball.radius);
-    const far = (radius * 1.02) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, this.camera.aspect);
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), way = (this.how.twoFingers ? new THREE.Vector3(0.25, -1, 0.95) : new THREE.Vector3(0.35, -1, 0.7)).normalize();
+    // As near as every corner of the lines allows, with a little room: more on a computer, where the colours are explained on the picture.
+    const right = new THREE.Vector3().crossVectors(this.camera.up, way).normalize(), up = new THREE.Vector3().crossVectors(way, right), p = new THREE.Vector3(), room = this.how.twoFingers ? 1.08 : 1.2;
+    let far = 5 / half;
+    for (let k = 0; k < 8; k++) {
+      p.set(k & 1 ? max[0] : min[0], k & 2 ? max[1] : min[1], k & 4 ? max[2] : min[2]).sub(ball.center);
+      far = Math.max(far, p.dot(way) + (room * Math.max(Math.abs(p.dot(up)), Math.abs(p.dot(right)) / this.camera.aspect)) / half);
+    }
     this.controls.target.copy(ball.center);
-    this.camera.position.copy(ball.center).addScaledVector(new THREE.Vector3(0.35, -1, 0.7).normalize(), far);
+    this.camera.position.copy(ball.center).addScaledVector(way, far);
     this.camera.near = Math.max(0.1, radius / 100);
     this.camera.far = radius * 40 + 1000;
     this.camera.updateProjectionMatrix();

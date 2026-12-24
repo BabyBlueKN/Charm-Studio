@@ -68,7 +68,7 @@ const chosen = (page: Page) => page.evaluate(async () => (await import(/* @vite-
 
 for (const mode of ['deboss', 'emboss'] as const) test(`the picture is taken apart and put together again by the buttons, and the ${mode === 'deboss' ? 'raised' : 'engraved'} stamp stays the same`, async ({ page }) => {
   const id = await setup(page, mode), before = await volume(page, id), start = await read(page, id);
-  await page.getByTestId('picture-ungroup').click();
+  await page.getByTestId('tool-ungroup').click();
   await expect.poll(() => count(page, id)).toBe(4);
   const apart = await read(page, id);
   expect(apart.undo).toBe(start.undo + 1);
@@ -80,7 +80,7 @@ for (const mode of ['deboss', 'emboss'] as const) test(`the picture is taken apa
   await expect(page.getByTestId('tree-lines')).toContainText('4 pieces');
   await expect(page.locator('[data-testid^="tree-piece-"]')).toHaveCount(0);
 
-  await page.getByTestId('piece-group').click();
+  await page.getByTestId('tool-group').click();
   await expect.poll(async () => (await read(page, id)).undo).toBe(start.undo + 2);
   expect(await count(page, id)).toBe(3);
   expect(Math.abs((await volume(page, id)) / before - 1)).toBeLessThan(1e-9);
@@ -101,8 +101,8 @@ test('one line is chosen by a click in 3D, moved alone, and has nothing more to 
   await page.mouse.click(...(await at(page, id, -15, 0)));
   await expect.poll(async () => (await chosen(page)).length).toBe(1);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__charmStudio.viewport.tintDrawn('chosen')?.id ?? null)).toBe(id);
-  await expect(page.getByTestId('piece-no-ungroup')).toHaveText('Nothing to ungroup');
-  await expect(page.getByTestId('piece-ungroup')).toHaveCount(0);
+  await expect(page.getByTestId('tool-ungroup')).toBeDisabled();
+  await expect(page.getByTestId('tool-group')).toBeDisabled();
   const [one] = await chosen(page);
   await page.keyboard.press('ArrowUp');
   await expect.poll(async () => JSON.stringify((await read(page, id)).ents.find((e) => e.id === one))).not.toBe(JSON.stringify(all.find((e) => e.id === one)));
@@ -123,7 +123,7 @@ test('one line is chosen by a click in 3D, moved alone, and has nothing more to 
 
 test('the right-click menus of the 3D view and the picture', async ({ page }) => {
   const id = await setup(page);
-  await expect(page.getByTestId('picture-ungroup')).toBeVisible();
+  await expect(page.getByTestId('tool-ungroup')).toBeVisible();
   await page.mouse.click(...(await at(page, id, -15, 0)), { button: 'right' });
   await page.getByTestId('menu-piece-ungroup').click();
   await expect.poll(() => count(page, id)).toBe(4);
@@ -142,7 +142,7 @@ test('the right-click menus of the 3D view and the picture', async ({ page }) =>
 test('the pieces stay after saving and opening', async ({ page }) => {
   await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
   const id = await setup(page);
-  await page.getByTestId('picture-ungroup').click();
+  await page.getByTestId('tool-ungroup').click();
   await expect.poll(() => count(page, id)).toBe(4);
   const v = await volume(page, id), was = (await read(page, id)).ents;
   const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(async () => { (await import(/* @vite-ignore */ String('/src/state/actions.ts'))).saveProject?.(); }).then(() => undefined)]);
@@ -161,11 +161,11 @@ test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, viewport: { width: 1180, height: 820 } });
   test('Ungroup and Group by finger', async ({ page }) => {
     const id = await setup(page);
-    await page.getByTestId('picture-ungroup').tap();
+    await page.getByTestId('tool-ungroup').tap();
     await expect.poll(() => count(page, id)).toBe(4);
-    const box = (await page.getByTestId('piece-group').boundingBox())!;
+    const box = (await page.getByTestId('tool-group').boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(32);
-    await page.getByTestId('piece-group').tap();
+    await page.getByTestId('tool-group').tap();
     await expect.poll(() => count(page, id)).toBe(3);
   });
 });

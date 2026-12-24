@@ -34,6 +34,17 @@ it('leaves one design open: the one before is in My designs, unless nobody chang
   await vi.waitFor(async () => expect((await designs.list()).map((d) => d.name).sort()).toEqual(['Bunny', 'Snowman']));
 });
 
+it('always keeps a picture or a name of one’s own, also when the next cookie is begun at once', async () => {
+  const picture = () => Promise.reject(new Error('not read here')), want = (from: Parameters<typeof source>[0]) => ({ from: source(from), mm: 65, reading: usualReading() });
+  for (const d of await designs.list()) await designs.remove(d.id);
+  commit(want({ name: 'Photo', own: true, picture }), drawing(30), null);
+  commit(want({ name: 'Mia' }), drawing(30), null);
+  // One of the ready-made shapes, which is only looked at.
+  commit(want({ name: 'Bunny', picture }), drawing(30), null);
+  commit(want({ name: 'Pumpkin', picture }), drawing(30), null);
+  await vi.waitFor(async () => expect((await designs.list()).map((d) => d.name).sort()).toEqual(['Mia', 'Photo']));
+});
+
 it('gives the same cookie another size in the same design, with its cutter, its colour and its name', () => {
   const id = makeCookie('Bunny', drawing(30)), epoch = docStore.loadEpoch, [cutter] = parts('cutter') as CutterNode[];
   commands.setColor(docStore, [id], '#123456');

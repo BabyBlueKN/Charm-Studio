@@ -25,7 +25,7 @@ export { bestWayUp, wayChoices, layerAngle, type WayGoal, laid, layDown, support
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
-export { CLEANUP, evenIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { asSaved, CLEANUP, evenIn, tidyIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf } from './limbs';
 export { endOf, offSole, oneBody, scoredAt, shadesOf, type OneBodySizes, type Stand } from './oneBody';
@@ -37,10 +37,10 @@ export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './roug
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { cutLoopPlug, loopPlan, plugPreview, type LoopPlan, type LoopPlugCode, type LoopPlugCut, type LoopPlugFailed, type LoopPlugPart, type LoopPlugSizes, type LoopPlugWhy, type PlugPreview, type PlugShape, type PlugSide } from './loopPlug';
-export { cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
+export { cornersOf, cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
 export { hideSeam, type HiddenSeam, type HideSizes } from './hideSeam';
 export { keepFeet, type FootRoomSizes } from './footRoom';
-export { evenSeam, ownColours, type CutChoice, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type SeamColours, type SeamColourSizes } from './smoothSeam';
+export { evenSeam, oneColour, ownColours, type CutChoice, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type SeamColours, type SeamColourSizes } from './smoothSeam';
 export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 export { cutStanding, type ClawSizes } from './claw';
 export { cutRow, inRows, isRow, rowStand, type ClawRowSizes, type LooseClaw } from './clawRow';
@@ -58,12 +58,13 @@ export { checkParts, type CheckedJoint, type CheckedPart, type PartsCheckSizes, 
 export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, turnTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
+export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
 export { colourLines, unevenColours, type ColourLines, type ColourLineSizes } from './colourLines';
 export { mend, type Mended, type MendSizes } from './mend';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 export { liesOn, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
-export { shellLook, shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
-export { braceFor, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
+export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
+export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';

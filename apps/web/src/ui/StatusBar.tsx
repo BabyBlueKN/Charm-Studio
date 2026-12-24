@@ -59,7 +59,7 @@ function SimpleStatus({ print }: { print: boolean }) {
           {issues.length ? <AlertTriangle aria-hidden /> : <Check aria-hidden />} {problemWords(errors, issues.length - errors)}
         </span>
       )}
-      {size && <span className="sb-item" data-testid="selection-size">Selected: {L.size(size, 1)}</span>}
+      {size && !print && <span className="sb-item" data-testid="selection-size">Selected: {L.size(size, 1)}</span>}
       <span className="sb-spacer" />
       {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Working on your picture…</span>}
       <span className={`sb-item kernel-${status}`} role="status" data-testid="kernel-status" title={kernelError ?? undefined}>

@@ -11,7 +11,8 @@ import './look.css';
 
 const ICON = { 3: CircleAlert, 2: TriangleAlert, 1: Info } as const, HOW = { 3: 'May spoil the print', 2: 'May spoil a place', 1: 'Worth knowing' } as const;
 
-export function LookAtThese({ plate, own, subject, old, note, others, onShow }: {
+export function LookAtThese({ plate, own, subject, old, note, others, onShow, titled = false }: {
+  /** What it is in stands under its name already, as on the phone. */ titled?: boolean;
   plate: ShownPlate; /** Parts have support made here. */ own: boolean; subject: string; /** Something changed since. */ old: boolean;
   /** What fewer filaments would save, and what was put together: it belongs to what is thrown away. */ note?: ReactNode;
   /** The other plates that have something. */ others: readonly { name: string; count: number }[];
@@ -24,9 +25,10 @@ export function LookAtThese({ plate, own, subject, old, note, others, onShow }: 
     setAt({ plate, key, place });
     onShow(places[place]!);
   };
+  const Title = titled ? 'p' : 'h2';
   return (
     <section className="print-group look" aria-labelledby={id} data-testid="look-at-these">
-      <h2 id={id}>Look at these <HelpMark what="this list" testId="look-help">{helpLines('What may go wrong, the worst first: from Bambu Studio, and worked out here from the layers.', 'It is a calculation, not a print. It can miss something, and it can be wrong.', ...(own && plate.words.includes('floating') && plate.sinks ? ['Bambu Studio says that something floats. Support made here looks like that to it, so it is not in the list: look through the layers yourself.'] : []))}</HelpMark></h2>
+      <Title id={id} className={titled ? 'print-hint look-first' : undefined}>{titled ? 'What may go wrong, the worst first' : 'Look at these'} <HelpMark what="this list" testId="look-help">{helpLines('What may go wrong, the worst first: from Bambu Studio, and worked out here from the layers.', 'It is a calculation, not a print. It can miss something, and it can be wrong.', ...(own && plate.words.includes('floating') && plate.sinks ? ['Bambu Studio says that something floats. Support made here looks like that to it, so it is not in the list: look through the layers yourself.'] : []))}</HelpMark></Title>
       {!rows.length && <p className="print-fact" data-testid="look-nothing"><strong>Nothing found.</strong> This is a calculation, not a print.</p>}
       <ul>
         {shown.map((r) => {

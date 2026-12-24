@@ -9,7 +9,7 @@
 import { create } from 'zustand';
 import { union, type Region } from '@charm-studio/contours';
 import { readSavedCookie, savedCookie, type NodeId, type Project } from '@charm-studio/document';
-import { ShapeShelf, SHAPE_NAME_MAX, SHAPES_MAX, type NewShape, type ShapeCard } from '@charm-studio/persistence';
+import { ShapeShelf, SHAPE_NAME_MAX, SHAPES_MAX, UNTIMED, type NewShape, type ShapeCard } from '@charm-studio/persistence';
 import { cleanName, cookieShapeOf, piecesShapeOf, SHAPES_FILE_MAX_BYTES, shapesFileText, stampOf } from './shapesFile';
 import { splitResults } from '../split/splitResults';
 import { withDetails } from './wording';
@@ -99,7 +99,7 @@ async function takeOver(): Promise<void> {
   await shelf.add(good.map((s): NewShape => {
     const at = new Date(s.savedAt);
     // The same id in every window, so two that start together take each shape over once.
-    return { ...piecesShapeOf(s.regions, s.name, Number.isNaN(at.getTime()) ? new Date() : at), id: `old-${s.savedAt}-${s.name}` };
+    return { ...piecesShapeOf(s.regions, s.name, Number.isNaN(at.getTime()) ? new Date() : at), id: `old-${s.savedAt}-${s.name}`, at: UNTIMED };
   }));
   // Changed meanwhile by a window with the earlier version: the next start takes over the rest.
   if (box.getItem(SHAPE_LIBRARY_KEY) !== raw) return;
@@ -150,8 +150,21 @@ function piecesOf(text: string | null): Region[] | null {
   }
 }
 
+/** The same shapes on the phone and the computer (sharedLists.ts), when that is on. */
+export const shapesOutside = { changed: (): void => undefined };
+
 /** After a change here: the list in this window and in the others. */
 async function changed(): Promise<void> {
+  others?.postMessage('changed');
+  await refreshShapes();
+  shapesOutside.changed();
+}
+
+export const shapeMarks = (): ReturnType<ShapeShelf['marks']> => shelf.marks();
+export const shapeText = (id: string): Promise<string | null> => shelf.text(id);
+/** What came from the other device. */
+export async function takeShapes(...given: Parameters<ShapeShelf['take']>): Promise<void> {
+  if (!(await shelf.take(...given))) return;
   others?.postMessage('changed');
   await refreshShapes();
 }
@@ -192,7 +205,10 @@ export async function renameShape(id: string, name: string): Promise<ShapeCard |
 export async function deleteShape(id: string): Promise<(() => Promise<void>) | null> {
   const gone = await shelf.remove(id);
   await changed();
-  return gone && (async () => { await keep([gone]); });
+  if (!gone) return null;
+  // Put back, it is a change of its own, later than the removal.
+  const { at: _, ...shape } = gone;
+  return async () => { await keep([shape]); };
 }
 
 const GONE = 'This shape was deleted in another window.';

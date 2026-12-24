@@ -3,11 +3,26 @@ import type { Vec3 } from '@charm-studio/core';
 import type { PrintSide } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import type { PartShape } from '@charm-studio/render';
+import { pieceSpot, type PieceBlock } from '@charm-studio/bambu3mf';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { shownPart } from '../export/shownPart';
 import type { LookPart } from '../printing/lookFor';
 
 export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3; /** 1 for each triangle that is a hidden face of a cut, where that is known. */ hidden?: Uint8Array }
-export interface PrintPlate { key: string; /** Its number in the file, counted from 1; `side`: which file, where stamps and cutters are apart. */ plate: number; side?: PrintSide; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number }
-export interface PlatesShown { widthMm: number; depthMm: number; plates: PrintPlate[] }
+/** A purge piece beside its part. `shape`: where it stands, with the middle of the plate at 0, 0. */
+export interface ShownPiece extends Omit<PlatePart, 'hidden'>, Pick<PieceBlock, 'zones' | 'from' | 'size' | 'changes'> { /** Its front left corner on the plate. */ corner: [number, number]; grams: number; /** Put there by hand. */ moved: boolean }
+/** `id`, `name`: of its part. `hexes`: the colour of each filament. */
+export function shownPiece(b: PieceBlock, id: string, name: string, hexes: readonly string[], moved: boolean): ShownPiece {
+  const { shape, tint } = shownPart({ positions: b.positions, indices: b.indices, paint: b.paint, filament: b.paint[0] ?? 1 }, hexes);
+  return { id, name, shape, tint, at: [0, 0, 0], zones: b.zones, from: b.from, size: b.size, changes: b.changes, corner: b.at, grams: (b.mm3 / 1000) * splitterDefaults.purge.gramsPerCm3, moved };
+}
+/** Where a piece goes that is dragged to `to`: on the plate, and where it is still printed first after every change. */
+export function pieceTo({ zones, size }: Pick<ShownPiece, 'zones' | 'size'>, [x, y]: readonly [number, number], { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): [number, number] {
+  const on = (v: number, room: number, own: number): number => Math.max(-room / 2, Math.min(v, room / 2 - own));
+  return pieceSpot([on(x, widthMm, size[0]), on(y, depthMm, size[1])], zones);
+}
+export interface PrintPlate { key: string; /** Its number in the file, counted from 1; `side`: which file, where stamps and cutters are apart. */ plate: number; side?: PrintSide; name: string; parts: PlatePart[]; /** How many filaments it is printed with. */ filaments: number; /** The purge pieces beside its parts. */ pieces?: ShownPiece[] }
+export interface PlatesShown { widthMm: number; depthMm: number; plates: PrintPlate[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number }
 /** The parts of a plate for `lookFor`, from its front left corner. */
 export const lookParts = (parts: readonly PlatePart[], { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): LookPart[] =>
   parts.map(({ id, name, shape, at, hidden }) => ({ id, name, positions: shape.positions, indices: shape.indices, by: [at[0] + widthMm / 2, at[1] + depthMm / 2, at[2]], ...(hidden && { hidden }) }));

@@ -170,7 +170,7 @@ export const PRINT_SETTINGS: Readonly<Record<string, PrintSetting>> = {
   support_interface_filament: setting('support', 'object', 'Filament where support touches', filament),
 
   // Holding on to the plate
-  brim_type: setting('brim', 'object', 'Brim', choice({ auto_brim: 'automatic', brim_ears: 'small ears at the corners', outer_only: 'a ring around the outside', inner_only: 'a ring inside holes', outer_and_inner: 'rings outside and inside', no_brim: 'none' })),
+  brim_type: setting('brim', 'object', 'Brim', choice({ auto_brim: 'automatic', brim_ears: 'ears placed by hand', outer_only: 'a ring around the outside', inner_only: 'a ring inside holes', outer_and_inner: 'rings outside and inside', no_brim: 'none' })),
   brim_width: setting('brim', 'object', 'Width of the brim', mm(100)),
   brim_object_gap: setting('brim', 'object', 'Gap between brim and part', mm(2)),
   skirt_loops: setting('brim', 'print', 'Lines around the parts before printing', whole(10)),

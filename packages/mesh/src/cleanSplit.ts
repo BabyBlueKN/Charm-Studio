@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 12;
+export const CLEANUP = 13;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -103,6 +103,13 @@ export const rowsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEA
  * end at a plane where its colour goes on. Nothing in this file changes with it; the app does it.
  */
 export const evenIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 12;
+/**
+ * Cleanup 13 (2026-12-23): the last small faults along a seam. A large tapered seat is cut exactly to the corners of its edge (`corner` in
+ * `LargeSeatSizes`), the claws of one foot have an even edge and one colour, blur beside a seam goes with the slivers (`blur` in
+ * `SeamColourSizes`), and the parts of a cut along a line are closed by where their points are. Nothing in this file changes with it.
+ * A cut without a cleanup keeps this number as its `seams`.
+ */
+export const tidyIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 13;
 /**
  * Why an object has no connector: it is too small, there is no room behind it, it is held from all around or something is in its way,
  * none was asked for, or the connectors did not pass the checks and were left out (`unsafe`).
@@ -1648,6 +1655,17 @@ export function closedParts<P extends { mesh: Local }>(from: TriMesh, parts: rea
     return sealed(mesh) ? { ...p, mesh } : null;
   });
   return strict && made.includes(null) ? null : made.map((p, i) => p ?? parts[i]!);
+}
+
+/**
+ * A part laid as it is saved. Turning it rounds every point anew: two that were a few millionths of a millimetre apart can come to lie at one
+ * place, which leaves triangles without size, and edges that four triangles share. Those go, so that the file holds a closed solid; the
+ * same mesh when it is one as it is, or would be none after this either.
+ */
+export function asSaved(mesh: Local): Local {
+  if (sealed(mesh)) return mesh;
+  const made = stitch(mesh, true);
+  return sealed(made) ? made : mesh;
 }
 
 /** Where a part is not a closed solid by where its points are (see `sealed`), or null when it is one. */

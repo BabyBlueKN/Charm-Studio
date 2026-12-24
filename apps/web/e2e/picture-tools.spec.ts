@@ -213,7 +213,7 @@ test('group, move together, ungroup and merge', async ({ page }) => {
   await click(page, 12, 8);
   await page.keyboard.up('Shift');
   await expect(page.getByTestId('piece-name')).toHaveText('2 pieces');
-  await page.getByTestId('piece-group').click();
+  await page.getByTestId('tool-group').click();
   const g = await state(page);
   expect(g.pieces.filter((p) => p.group)).toHaveLength(2);
   // Another piece, then one of the group: both are chosen and move together.
@@ -226,7 +226,7 @@ test('group, move together, ungroup and merge', async ({ page }) => {
   const dy = moved.pieces.map((p, i) => p.min[1] - g.pieces[i]!.min[1]);
   expect(dy.filter((v) => v > 2)).toHaveLength(2);
   expect(Math.max(...dy)).toBeCloseTo(dy.filter((v) => v > 2)[0]!, 6);
-  await page.getByTestId('piece-ungroup').click();
+  await page.getByTestId('tool-ungroup').click();
   expect((await state(page)).pieces.some((p) => p.group)).toBe(false);
 
   // Merge from the right-click menu: these two do not touch, so they stay one group.

@@ -51,6 +51,8 @@ export interface StandSizes {
   alone: number;
   /** Bending aside by more than this is wobbly, by twice this it falls, mm. */
   bendMm: number;
+  /** Things thinner than this in a layer are not judged by how they bend, such as the first tip of a peg that rests on support, mm2. Missing: all are. */
+  tipMm2?: number;
 }
 
 export type StandVerdict = 'stands' | 'wobbly' | 'falls';
@@ -149,8 +151,8 @@ function addFoot(to: Foot, f: Foot): void {
   for (let i = 0; i < WAYS; i++) if (f.reach[i]! > to.reach[i]!) to.reach[i] = f.reach[i]!;
 }
 
-/** The part layer by layer: what hangs together in each, on what it stands, and what touches the plate. */
-export function growthOf(mesh: TriMesh, { firstLayerMm, cellMm, cells, curlDeg }: Pick<StandSizes, 'firstLayerMm' | 'cellMm' | 'cells' | 'curlDeg'>): Growth {
+/** The part layer by layer: what hangs together in each, on what it stands, and what touches the plate. `foot`: false leaves that last one out, which takes a while. */
+export function growthOf(mesh: TriMesh, { firstLayerMm, cellMm, cells, curlDeg }: Pick<StandSizes, 'firstLayerMm' | 'cellMm' | 'cells' | 'curlDeg'>, foot = true): Growth {
   const { positions: p, indices: x } = mesh, tris = x.length / 3;
   if (!tris) throw new MeshError('bad-file', 'This part is empty.');
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -280,7 +282,7 @@ export function growthOf(mesh: TriMesh, { firstLayerMm, cellMm, cells, curlDeg }
       Object.assign(R, { areaMm2: n! * a, x: cx, y: cy, least: Math.max(own / n!, (Ixx + Iyy) / 2 - Math.hypot((Ixx - Iyy) / 2, Ixy)) });
     });
     runs.push(Int32Array.from(rows));
-    if (!k) feet(mesh, base + firstLayerMm / 2, Math.min(cell, step), regions, (X, Y) => {
+    if (!k && foot) feet(mesh, base + firstLayerMm / 2, Math.min(cell, step), regions, (X, Y) => {
       // The region over a spot of the foot: right there, or beside it.
       const gx = Math.round((X - ox) / cell), gy = Math.round((Y - oy) / cell);
       for (let r = 0; r <= 2; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -490,7 +492,7 @@ export function judge(g: Growth, s: StandSizes, held: readonly Held[] = [], brim
       const force = s.pushN + (s.knockN * curled[r]!) / s.curlMm;
       active.set(body, Math.max(active.get(body) ?? 0, force));
       const gone = force * (z * z * gives[3 * r]! - 2 * z * gives[3 * r + 1]! + gives[3 * r + 2]!);
-      if (Number.isFinite(gone)) {
+      if (Number.isFinite(gone) && R.areaMm2 >= (s.tipMm2 ?? 0)) {
         bend = Math.max(bend, gone);
         if (gone > 2 * s.bendMm) note('falls', z, 'bend');
         if (gone > s.bendMm) note('wobbly', z, 'bend');

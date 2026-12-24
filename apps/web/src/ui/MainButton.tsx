@@ -5,7 +5,9 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
-export function MainButton({ ready, waiting, onPress, testId, children }: {
+export function MainButton({ ready, waiting, plain, onPress, testId, children }: {
+  /** Another button beside it is the main one for now. */
+  plain?: boolean;
   /** It can be done now. */
   ready: boolean;
   /** Not yet, but the page is working on it. */
@@ -22,7 +24,7 @@ export function MainButton({ ready, waiting, onPress, testId, children }: {
     if (ready) onPress();
   }, [kept, ready, waiting, onPress]);
   return (
-    <button type="button" className="btn btn-primary" disabled={!ready && !waiting} aria-disabled={!ready} data-testid={testId}
+    <button type="button" className={`btn${plain ? '' : ' btn-primary'}`} disabled={!ready && !waiting} aria-disabled={!ready} data-testid={testId}
       onClick={() => (ready ? onPress() : setKept(true))}>
       {kept ? 'Getting it ready…' : children}
     </button>

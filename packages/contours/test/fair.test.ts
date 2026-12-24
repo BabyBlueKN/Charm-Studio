@@ -41,6 +41,9 @@ const inside = (p: Vec2[]) => (x: number, y: number) => {
   return c;
 };
 const star = (cx: number, cy: number, R: number): Vec2[] => Array.from({ length: 10 }, (_, i) => { const a = Math.PI / 2 + (i * Math.PI) / 5 + 0.1, r = i % 2 ? 0.45 * R : R; return [cx + r * Math.cos(a), cy - r * Math.sin(a)]; });
+/** Two turns of more than 22° less than 0.35 mm apart: hooks, notches and steps. */
+const jogs = (rs: Region[]) => rings(rs).reduce((sum, r) => { const t = turns(r); return sum + r.filter((p, i) => { const q = r[(i + 1) % r.length]!; return Math.abs(t[i]!) > 22 && Math.abs(t[(i + 1) % r.length]!) > 22 && Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.35; }).length; }, 0);
+const bar = (x0: number, y0: number, x1: number, y1: number, w: number) => { const l = Math.hypot(x1 - x0, y1 - y0), u = (x1 - x0) / l, v = (y1 - y0) / l; return (x: number, y: number) => { const a = Math.max(0, Math.min(l, (x - x0) * u + (y - y0) * v)); return Math.hypot(x - x0 - a * u, y - y0 - a * v) < w / 2; }; };
 const mm = (longestMm: number) => ({ ...o, size: { mode: 'fit' as const, longestMm } });
 
 describe('traced pictures are fair curves', () => {
@@ -112,6 +115,38 @@ describe('traced pictures are fair curves', () => {
     for (let i = 3; i < img.data.length; i += 4) ink += img.data[i]! / 255;
     expect(totalArea(a.detail) / a.scale[0] ** 2 / ink).toBeCloseTo(1, 1);
     expect(validateRegions(a.detail).valid).toBe(true);
+  });
+
+  it('a small cross keeps its four round arms, however it is turned', () => {
+    for (const by of [0, 0.2, 0.4, 0.6, 0.78]) {
+      const [c, s] = [6.5 * Math.cos(by), 6.5 * Math.sin(by)];
+      const one = bar(100 - c, 100 - s, 100 + c, 100 + s, 5), two = bar(100 + s, 100 - c, 100 - s, 100 + c, 5);
+      // 0.067 mm per pixel: a cross 1.2 mm across, as on a button; the box around it sets the size.
+      const img = render(200, 200, CLEAR, [{ color: BLACK, inside: (x, y) => box(10, 10, 190, 190)(x, y) && !box(16, 16, 184, 184)(x, y) }, { color: BLACK, inside: (x, y) => one(x, y) || two(x, y) }], 4);
+      const at = mm(12.06), a = traceRaster(img, at), plain = traceRaster(img, { ...at, smoothing: 0 });
+      const small = (rs: Region[]) => rs.reduce((m, g) => (totalArea([g]) < totalArea([m]) ? g : m));
+      const cross = small(a.detail), drawn = small(plain.detail);
+      expect(jogs([cross])).toBe(0);
+      // Nothing of an arm lost, and no spike in its place.
+      expect(totalArea(difference([drawn], offset([cross], 0.07)))).toBeLessThan(1e-3);
+      expect(totalArea(difference([cross], offset([drawn], 0.07)))).toBeLessThan(1e-3);
+      expect(Math.abs(totalArea([cross]) / totalArea([drawn]) - 1)).toBeLessThan(0.08);
+    }
+  });
+
+  it('a line that meets a wall at a flat angle, with loose pixels in the wedge, is widened without hooks or steps', () => {
+    for (const angle of [15, 25, 40]) for (const high of [3, 4]) {
+      const c = Math.cos((angle * Math.PI) / 180), s = Math.sin((angle * Math.PI) / 180);
+      const wall = bar(-20, 200, 420, 200, 20), stub = bar(60, 200, 60 + 420 * c, 200 - 420 * s, 16);
+      // A spur eight pixels long on the wall, and a bite beside it.
+      const spur = box(120, 190 - high, 128, 191), bite = box(129, 190, 133, 193);
+      const img = render(400, 400, CLEAR, [{ color: BLACK, inside: (x, y) => (wall(x, y) && !bite(x, y)) || stub(x, y) || spur(x, y) }], 4);
+      const a = traceRaster(img, mm(20));
+      expect(jogs(a.detail)).toBe(0);
+      const t = thicken(a.detail, { minFeatureWidthMm: 1.1, minGapMm: 0.6, stepMm: 0.1, fair: a.fair }).regions;
+      expect(jogs(t)).toBe(0);
+      expect(totalArea(difference(a.detail, t))).toBeLessThan(1e-4);
+    }
   });
 
   it('the footprint takes over the outer line instead of crossing it', () => {
@@ -196,5 +231,11 @@ describe('the goat', () => {
     expect(roughness(edge).wobble).toBeLessThan(15);
     expect(roughness(edge).kinks).toBeLessThan(0.5);
     expect(bounds(edge)).not.toBeNull();
+  });
+
+  it('at the size of a 65 mm cookie its lines have no notch where they meet, traced and widened', () => {
+    const a = traceRaster(decodePng(file('goat.png')), mm(59.37));
+    expect(jogs(a.detail)).toBe(0);
+    expect(jogs(thicken(a.detail, { minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, stepMm: contourDefaults.thickenStepMm, fair: a.fair }).regions)).toBe(0);
   });
 });

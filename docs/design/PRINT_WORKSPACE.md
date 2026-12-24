@@ -27,7 +27,7 @@ So most of it exists, in five windows. The tab brings it into one place and adds
 
 ![Set up](w65/1-set-up.png)
 
-Plates on the left, the plate in the middle, choices on the right, one main button. The drawings are ours and not the app; the figures in them are made up, and were sliced and drawn from the G-code by the reader below. The support note in the second is an example.
+Since 2026-12-24 the plates stand above the picture and the settings beside it are always in sight (see "The settings" below); the drawings show the plan from before. Then: plates on the left, the plate in the middle, choices on the right, one main button. The drawings are ours and not the app; the figures in them are made up, and were sliced and drawn from the G-code by the reader below. The support note in the second is an example.
 
 **How should it print?** Fast, Balanced, Fine. The same three for every kind of part; what they mean comes from the list above. For cookie parts Balanced is today's Fine detail, and every choice keeps the settings of [the standard](../../reference/charm-cookie-cutter/CURRENT_STANDARD.md): 100 % filling, three walls, no support.
 
@@ -35,7 +35,7 @@ Plates on the left, the plate in the middle, choices on the right, one main butt
 
 | | What it does | What it costs |
 |---|---|---|
-| **Best looking** | Marks and wide layer steps go where nobody looks; a dome is tilted and gets its own support | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
+| **Best looking** | Marks and wide layer steps go where nobody looks: a rounded part leans on a support of its own, a dome is tilted or gets its brace | Often more support and time. On one shell, 45° with its own support left a third of the marks of today's way (our estimate), for 13 g and 54 min more |
 | **Simple** | Least support, flat and firm on the plate | Layer steps where they fall |
 | **Strong** | Layers run along the pull; more walls and thinner layers where it is narrow | Asks where it is held and pulled. More filament. Never a number of kilograms |
 
@@ -51,7 +51,7 @@ Cookie parts are left out: the standard says how they lie.
 
 **Support.** Ours where we have one, Bambu Studio's, or none.
 
-**More** (closed): printer, nozzle, plate; walls, filling, brim, seam, smooth top; by part; settings of an opened file.
+**The other settings** are below these, reached by scrolling and never behind a fold (owner, 2026-12-24): see "The settings".
 
 **Show the layers** is the main button.
 
@@ -99,7 +99,7 @@ Start-up code and other code for the printer goes on as it is: the slicer copies
 
 **Not covered:** the limit on memory counts the slicer itself, not a program that it would start. The slicer is a large program that reads a file from elsewhere: wrong numbers are kept from it as far as we know them, but a mistake of its own cannot be ruled out. A program on the owner's computer can write the sign-in itself, as with the folder for designs; it could also start Bambu Studio itself.
 
-**On a phone:** the same page through the host, with the layers drawn from outside lines only. Not tried on a phone. **No Bambu Studio, or no host:** the button is not there; the page says "To see the layers, open Charm Studio on the computer that has Bambu Studio", and all else works, with our estimates marked as such.
+**On a phone:** the last step of a cookie (`apps/web/src/phone/SaveStep.tsx`) asks the host for the same things with the same code: `useDesignPrint` says what is printed, `useLayersView` draws it. One finger on the slider or on the picture goes through the layers, two turn and zoom, and a list opens from below without covering the picture. All lines are drawn, up to 3 million; above that the page says that it is too much. The layers are dropped as soon as anything changes and when the step is left. Tried in emulated phones, not on a real one. **No Bambu Studio, or no host:** the button is not there; the page says "To see the layers, open Charm Studio on the computer that has Bambu Studio", and all else works, with our estimates marked as such.
 
 ## Slices
 
@@ -111,13 +111,83 @@ About a day each, each useful alone.
 | **2** | The host runs the slicer: requests, limits, clean-up, tests of every line under Security. **Built 2026-12-23, reviewed, off by default** | nothing |
 | **3** | Show the layers: slider, kinds and filaments, time, grams, thrown away, changes. **Built 2026-12-23** (`apps/web/src/print/layers.ts` and `LayersPanel.tsx`, drawn by `packages/render/src/layersView.ts`; tests `e2e/print-layers.spec.ts`). The host still has to switch slicing on | 1, 2 |
 | **4** | Look at these: one list from our checks, the slicer's words and the layers (starts in the air, support on finished skin, much flushed), with Show me. **Built 2026-12-23**: see "Look at these" below; tests `printing/lookFor.test.ts`, `print/looks.test.ts`, `e2e/print-look.spec.ts` | 3 |
-| **5** | Fast, Balanced, Fine for split figures too, and More with walls and filling | 1 |
-| **6** | Best looking, Simple, Strong for all parts at once, with what each costs | 1 |
-| **7** | The cost of each order before choosing, purge piece on the plate | 1, 3 |
+| **5** | Fast, Balanced, Fine for split figures too, and walls, filling and the rest. **Built 2026-12-24**: see "The settings" below; tests `bambu3mf/test/ownSettings.test.ts`, `printing/ownPrint.test.ts`, `e2e/print-settings.spec.ts`, and sliced with `tools/bambu/print-settings-check.ts` | 1 |
+| **6** | Best looking, Simple, Strong for all parts at once, with what each costs. **Built 2026-12-23** (`packages/mesh/src/goalWay.ts`, `apps/web/src/split/goals.ts`, `apps/web/src/print/PartWays.tsx`; test `e2e/print-ways.spec.ts`), see [How the parts lie](#how-the-parts-lie-slice-6) | 1 |
+| **7** | The cost of each order before choosing, purge piece on the plate. **Built 2026-12-24** (`print/PrintOrders.tsx`, `PurgeCard.tsx`, `costs.ts`, `bambu3mf/src/estimate.ts`; test `e2e/print-orders.spec.ts`), see [What each order takes](#what-each-order-takes-slice-7) | 1, 3 |
 | **8** | Strong: walls and thinner layers at narrow places by height; areas that support must not touch | 5, 6 |
 | **9** | A purge piece of use | a printed block |
 
 **Done means:** a new user gets from parts to layers without help; at most about seven choices in view; the old ways give the same file as before, byte for byte; by keyboard, both themes, 1024 × 768; layers there within 15 s for a cookie set.
+
+## The settings (slice 5, 2026-12-24)
+
+Owner, 2026-12-24: "needs to be more polished with more settings", and "I don't like that I have to click on more settings to see more setting, I should still be able to scroll". One column, in the order one decides: how it should print, how the parts lie, colours, order and support, layers, walls and filling, surface and hold, one part only, printer. Under it stay what the print takes and the two buttons.
+
+**What looked unfinished before** (pictures of a cookie set, a figure and an opened file, both themes, 1440 and 1024 px):
+
+1. A small plate in a large empty field, the parts tiny. 2. A column of its own for one plate, empty below it. 3. Four profiles below each other in place of three beside each other; a figure and an opened file had only a sentence. 4. Every colour that is not at home took three lines. 5. Facts that looked like controls, and almost nothing to set. 6. Printer and nozzle behind "More". 7. Nothing in the middle while the slicer works, and the progress pushed the button up. 8. A paragraph and two buttons below each other in place of time, grams and changes. 9. "Choices" and "Layers" hid each other, and what the colours of the lines mean was far from the lines.
+
+**Each row** starts at the value of the profile, shows that it was changed by heavier letters and an arrow in the margin that takes it back, and has the word of Bambu Studio behind "?". "Back to the profile" takes all back, and has an Undo.
+
+| Setting | Key in the 3MF | Ends | In the G-code of Bambu Studio 02.09.02.65 |
+|---|---|---|---|
+| Layer height (walls and base) | `layer_height` | what the machine profile allows: 0.08 to 0.28 mm for 0.4, 0.04 to 0.14 for 0.2 | 0.2 to 0.12 and 0.28 |
+| Fine layers | `layer_height` of the height ranges | the same | not sliced here; the ranges themselves were before (P1) |
+| First layer | `initial_layer_print_height` | the same | 0.2 to 0.28 |
+| First layer speed | `initial_layer_speed`, `initial_layer_infill_speed` (1.75 times) | 5 mm/s to the profile's | 50 to 20 and 105 to 35 mm/s |
+| Speed | the speeds of walls, filling, solid layers, tops and gaps, times 0.7 or 1.24; never over the machine's | slower, normal, faster | outside wall 200 to 140 and 248 mm/s. Inside wall and filling get no faster: the filament's flow is the limit |
+| Walls | `wall_loops` | 1 to 10 | inside walls 310 to 1155 mm of filament with 5 |
+| Filling, pattern | `sparse_infill_density`, `sparse_infill_pattern` | 0 to 100 %, nine patterns; at 100 % only straight lines or rings, others stop the slicer | 495 to 1185 mm with 40 %, 0 with 0 %; each pattern has other lines |
+| Solid on top, below | `top_shell_layers`, `bottom_shell_layers`, with `…_thickness` 0 so that the number counts | 1 to 20 | 881 to 359 mm with 1, 1725 with 10; below 2082 |
+| Seam, smooth the top | `seam_position`, `ironing_type` | lists | starts at the back 52 to 65 %; 0 to 14 and 19 mm |
+| Brim, its width | `brim_type`, `brim_width` | where needed, none, a ring of 1 to 15 mm | a ring: 0 to 32 mm, with 10 mm 101; "none" only read from the file, the profile made no brim here either |
+| Prime tower | `enable_prime_tower` | on, off | 1062 to 0 mm |
+| Rinse inside the parts | `flush_into_infill` | on, off | flushed 2858 to 2620 mm |
+| Support: stands on, slopes, gap, dense layers | `support_on_build_plate_only`, `support_threshold_angle`, `support_top_z_distance`, `support_interface_top_layers` | list; 10 to 80°; 0.2 to 1 nozzle; 0 to 5 | lines over the foot 193 to 36; 682 to 1609 mm with 80°; gap wider and narrower; 75 to 147 and 0 mm |
+| Profile, nozzle and plate of a figure | the profile's own values, `curr_bed_type` | what the printer has | 0.28 and 0.08 mm; 0.1 mm with 0.2; the plate only read from the file |
+
+Walls, filling, pattern, solid layers and brim also for one part (`model_settings.config`; sliced: one of two parts with 6 walls). The other keys are of the whole print, or of no use for one part.
+
+- **Handles and locks keep the settings of their standard**, whatever is changed for the others. Cookie parts can be changed; the page then says "Not the tested settings", and the name of the file says `OwnSettings`. The profile itself is as before, byte for byte.
+- **Another nozzle:** what it cannot print waits, is not used, and is said.
+- **An opened file** starts from its own settings. Where it has heights by range, layer heights are not offered. Its code stays unsaved and is said, as before.
+- **Left out:** *small ears*, since Bambu Studio makes only ears that somebody placed by hand: `brim_ears` gave no brim at all. Since 2026-12-24 it is offered nowhere; a design that has it opens as before and is saved with no brim, which is what it always printed. The purge piece's size stays a list of three. Acceleration, flow, temperatures and cooling belong to the filament's tested profile. What "Strong" does is said under the next heading.
+
+**Where it is kept.** Brim, seam, smoothing and support of a design have a place in its parts and stay there, with Undo. The others have none: they are kept in this browser for each design and each split model (the last 200), and so are "My settings" (50, by name, with the profile they were made on). So they do not go along with a design that is opened on another computer. That needs one optional field, such as `printing.changes` (`{ all: Record<key, string>, parts: Record<id, Record<key, string>> }`, the shape of `OwnChanges`), and with it the next schema.
+
+Code: `printopt/src/ownChanges.ts` puts the changes on any plan, so the page, the layers and the saved file cannot differ; limits in `ownPrintDefaults`; the rows in `print/SettingRows.tsx` and `SettingGroups.tsx`, the same for designs and figures.
+
+## What each order takes (slice 7)
+
+Owner, 2026-12-23: printed one after another the prime tower goes, and the colours mix; so a sacrificial piece beside each part. The piece and the orders existed; now one sees what each costs before choosing, and the piece itself.
+
+- **Four orders side by side** for a painted figure: all together, one after another, one on each plate, one colour each, with changes, time and filament. One colour each is what "Colour the parts" was. The cards Fast, Balanced and Fine say time and filament too. Cookie parts have no choice of order, and their cards are as before.
+- **≈ is our estimate** (`bambu3mf/src/estimate.ts`): every layer of every part is cut once, and walls, solid layers and filling are laid at the speeds, flows and accelerations of the profile, with every change, flush and tower. What no profile says is in `printEstimateDefaults`, fitted to 12 sliced sets of plates of two figures. Against the slicer: changes 15 % off at most, time 19 %, weight 12 %; on plain shapes that were not fitted, 1 %, 18 % and 24 %. So the page says "up to a quarter off". "Show the layers" puts the slicer's own figures in place for the order that is on.
+- **Fast, Balanced, Fine** are the same three profiles of Bambu Studio for figures and for designs: 0.28, 0.2 and 0.08 mm with a 0.4 nozzle. Cookie parts have their own three by the standard: Fast is 0.28 too but keeps finer layers in the picture, and the finest is 0.08 only there and 0.16 elsewhere. The words mean the same; the cookie's are left as they are.
+- **The purge piece on the plate** is drawn in the filaments it takes, in its true size, and is dragged or moved 5 mm at a time with arrows. It only goes where it is still printed first after every change (`PieceZones` in `purge.ts`: further from the part than the part's own areas are from each other, and not in front). The parts stay where they are as long as the print head keeps its room; else they are laid out anew, and where that does not work either the piece goes back. "Take away" and "None" print one after another without it, and the page says that the colours mix. A place is kept while the app is open, not in the design.
+- **Room for the print head** between parts comes from the printer's profile, and nothing on the page can make it less. The page says it in one line: "The print head has its room: 74 mm between parts."
+- **A part too large together with its piece** gets a plate of its own with Bambu Studio's tower. Before, the whole order was refused.
+
+**Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value.
+
+## How the parts lie (slice 6)
+
+One choice for all parts of a split figure. None is chosen at first, and then the parts lie, and the files are, as before. Cookie parts are not asked: the standard says how they lie.
+
+- **What shows** comes from the cuts, never from colour: a face with `source` -1 was made by a cut and is hidden, and so is what the figure stands on. Skin that faces steeply down is seen only from below and counts a third.
+- **Best looking:** fewest marks and wide layer lines (skin flatter than 25°) on what shows, then least support. A dome takes the better of its brace and 45°, when that gains 3 cm² or more. Any other part leans when a support of our own holds it and it is clearly better: 1.5 cm² (a thumbnail) and two fifths less of what spoils the look, with 5 mm² for each gram of support and half a square millimetre for each millimetre of height against it, and no more marks where people look. Less than that is hard to see beside the rest, and a support has to be broken off for it.
+- **The support for leaning** (`holdLeaning` in `packages/mesh/src/shellWay.ts`) is the one of the tilted shell, made finer for small parts: thin walls on feet with one empty layer below the part, and small necks into hidden faces. Every tip that would start in the air gets something under it. Hidden faces that are too steep for that get the brace of the shell beside them. Hidden faces are tried first; then also the underside that the figure stands on, and the page says so.
+- **Parts that belong together** are found by their shape, as mirror images side by side, and lie mirrored; if the support of one cannot be made, both lie as for Simple.
+- **Nothing that is likely to fall over is chosen:** each way is judged layer by layer with its support, and else the part lies as for Simple.
+- **First about, then exactly:** all three choices are worked out with a rough support, a few parts at once and the largest first; the exact support is made for the chosen one only.
+- **Simple:** flat and firm on the plate, with little support. The usual way where that is firm already.
+- **Strong:** layers along the pull at the narrowest places, found by cutting the part in slices in many directions. A part that sits in a seat has none. The page never gives a load.
+- **For Simple and Strong** a dome gets its brace only when it would fall over without.
+- **By hand:** one part can be laid otherwise, under "For one part only"; the choice for all then leaves it alone until it is given back. What is chosen for a part in 3D Splitter counts as by hand too.
+
+**Computed:** the space below overhangs, marks, wide lines, height, narrow sections and the angle of the layers there. **Rules of thumb:** grams of support (fitted to five slices with tree support), what a mark counts against a wide line, when a place counts as narrow. Nothing has been printed.
+
+**Open:** a large body whose hidden faces are few or look sideways stays as for Simple, because nothing we build holds it leaning. Hours are not given, only the height. How well the support breaks off is not known.
 
 ## Look at these (slice 4, 2026-12-23)
 
