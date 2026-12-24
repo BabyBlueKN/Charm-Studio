@@ -6,7 +6,7 @@
  * basis for cutters and contoured backings.
  */
 import { contourDefaults } from '@charm-studio/defaults';
-import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union, SCALE } from './clip';
+import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, totalArea, union, SCALE } from './clip';
 import { insideBorder } from './border';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
@@ -109,7 +109,9 @@ export function removeNoise(rs: Region[], minArea: number): { regions: Region[];
 function repair(rs: Region[]): { regions: Region[]; report: ValidationReport; repaired: boolean } {
   const report = validateRegions(rs);
   if (report.touchings === 0 && report.valid) return { regions: rs, report, repaired: false };
-  const fixed = opening(normalize(rs), 0.0005);
+  let fixed = opening(normalize(rs), 0.0005);
+  // Many rings that nearly touch: the engine can give a hole to the wrong shape. The rings are right, so they are sorted anew.
+  if (Math.abs(totalArea(fixed) - totalArea(rs)) > 0.01 * totalArea(rs)) fixed = ringsToRegions(fixed.flatMap((g) => [g.outer, ...g.holes]));
   const r2 = validateRegions(fixed);
   if (r2.issues.length <= report.issues.length) return { regions: fixed, report: r2, repaired: true };
   return { regions: rs, report, repaired: false };

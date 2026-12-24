@@ -649,9 +649,9 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
 export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult, 'remainingThin' | 'analysis' | 'alternatives'> {
   const issues: Issue[] = [];
   o.onStep?.('widen');
-  // What the pen drew is the drawing from here on. Lines that all gave way alike are not made uneven again.
+  // What the pen drew is the drawing from here on.
   const drawn = o.pen && o.fair && o.minFeatureWidthMm > 0 ? penned(drawing, o.pen, o.fair, o.minFeatureWidthMm, o.minGapMm) : null, a = drawn?.regions ?? drawing;
-  const w = drawn?.gaveWay ?? o.minFeatureWidthMm;
+  const w = o.minFeatureWidthMm;
   const step = Math.max(0.005, o.stepMm);
   const holesBefore = countHoles(a);
   let r = a;

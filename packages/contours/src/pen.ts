@@ -5,7 +5,7 @@
  * out thick here and thin there. Here every line is drawn with one pen all along, never thinner than what
  * prints, and where two come too near to each other they make room: a ring round something grows, small parts
  * move first and as a whole, long lines bend out of the way in a smooth curve. The outer edge of the drawing
- * stays. Only where that is not enough all thin lines give way alike (`gaveWay`).
+ * stays. A drawing with too little room even for that is left to the steps (null).
  */
 import { contourDefaults } from '@charm-studio/defaults';
 import { bounds, countHoles, FillRule, offset, ringArea, ringsToRegions, touching, union } from './clip';
@@ -18,8 +18,6 @@ import type { Region, Vec2 } from './types';
 
 export interface Penned {
   regions: Region[];
-  /** The thin lines are only this thick, because there was no room for more (mm). */
-  gaveWay: number | null;
   /** How far lines moved to make room (mm): every point that moved. */
   moved: number[];
 }
@@ -172,23 +170,22 @@ function across(o: Rail, i: number, p: Vec2, q: Vec2, from: Vec2): boolean {
 export function penned(a: Region[], all: Drawing, fair: FairOptions, least: number, gap: number): Penned | null {
   // Specks have been left out of the picture since, and a hair on another line, shorter than the pen is wide, would be a knob on it.
   const long = (s: Stroke) => s.p.reduce((l, q, i) => l + (i ? dist(q, s.p[i - 1]!) : 0), 0);
-  const hair = (s: Stroke) => !s.closed && (s.free[0] || s.free[1]) && long(s) < least && all.strokes.some((t) => t !== s && long(t) > 2 * long(s) && t.p.some((q, i) => { const u = t.p[i + 1] ?? (t.closed ? t.p[0]! : q), v = s.p[0]!, x = u[0] - q[0], y = u[1] - q[1], k = Math.max(0, Math.min(1, ((v[0] - q[0]) * x + (v[1] - q[1]) * y) / (x * x + y * y || 1))); return dist(v, [q[0] + x * k, q[1] + y * k]) < 1.5 * fair.grainMm + Math.max(...t.half) || dist(s.p[s.p.length - 1]!, q) < 1.5 * fair.grainMm + Math.max(...t.half); }));
+  const hair = (s: Stroke) => !s.closed && (s.free[0] || s.free[1]) && long(s) < least && all.strokes.some((t) => t !== s && long(t) > 2 * long(s) && t.p.some((q, i) => { const u = t.p[i + 1] ?? (t.closed ? t.p[0]! : q), v = s.p[0]!, x = u[0] - q[0], y = u[1] - q[1], k = Math.max(0, Math.min(1, ((v[0] - q[0]) * x + (v[1] - q[1]) * y) / (x * x + y * y || 1))); return dist(v, [q[0] + x * k, q[1] + y * k]) < 1.5 * fair.grainMm + Math.max(...t.half) + s.usual / 2 || dist(s.p[s.p.length - 1]!, q) < 1.5 * fair.grainMm + Math.max(...t.half) + s.usual / 2; }));
   const d: Drawing = { strokes: all.strokes.filter((s) => s.p.some((q) => a.some((g) => within(g, q))) && !hair(s)), areas: all.areas.filter((x) => touching([x], a, 1e-6).length > 0) };
   if (!d.strokes.length) return null;
   const wide = least + contourDefaults.thickenCentreLineMarginMm;
-  let best: Penned | null = null, short = 0;
+  let short = 0;
   // With too little room small crosses grow less, or not at all, and then what is inside a ring gets a little smaller first. Then every thin line gives way by the
-  // same: down to the least that prints, then as little below as does it.
-  for (const [w, arms, tight] of [[wide, ARMS, false], [wide, 0.8 * ARMS, false], [wide, 0, false], [wide, 0, true], [least, 0, true], [0.94 * least, 0, true], [0.88 * least, 0, true], [0.82 * least, 0, true]] as const) {
+  // same, down to the least that prints.
+  for (const [w, arms, tight] of [[wide, ARMS, false], [wide, 0.8 * ARMS, false], [wide, 0, false], [wide, 0, true], [least, 0, true]] as const) {
     // Far too little room: the steps in between do not make up for that.
     if (short > 0.3 && w === wide && (arms || !tight)) continue;
     const r = drawn(a, d, fair, w, gap, arms * w, tight);
     if (!r) continue;
     short = r.miss;
-    best = { regions: r.regions, moved: r.moved, gaveWay: w < least ? w : null };
-    if (short <= MISS) return best;
+    if (short <= MISS) return { regions: r.regions, moved: r.moved };
   }
-  return best;
+  return null;
 }
 
 /** A line may leave its own course by this much (mm) to part from another one sooner, and does so at this angle. */
@@ -222,7 +219,7 @@ function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i:
         // The other line, from there back towards where the two met.
         const way = (end[0] - c.q[0]) * u[0] + (end[1] - c.q[1]) * u[1] > 0 ? 1 : -1;
         let q = c.q, left = back, j = c.i;
-        for (; ;) { const v = way > 0 ? o.p[j + 1] : o.p[j]; if (!v) break; const z = dist(q, v); if (z >= left) { q = [q[0] + ((v[0] - q[0]) * left) / z, q[1] + ((v[1] - q[1]) * left) / z]; left = 0; break; } left -= z; q = v; j += way; if (dist(q, end) < 1e-6) break; }
+        for (; ;) { const v = way > 0 ? o.p[j + 1] : o.p[j]; if (!v) break; const z = dist(q, v); if (z >= left) { q = [q[0] + ((v[0] - q[0]) * left) / z, q[1] + ((v[1] - q[1]) * left) / z]; break; } left -= z; q = v; j += way; if (dist(q, end) < 1e-6) break; }
         // Its own course, moved aside where it is too near, and back to it little by little.
         const aside = r.base.map((p, n): Vec2 => { const x = at[n]; if (!x || n < m) return p; const by = Math.max(need - x.d, (need - c.d) * (1 - smooth((r.arc[n]! - r.arc[m]!) / (long - r.arc[m]!)))); return by > 0 ? [p[0] + ((p[0] - x.q[0]) * by) / x.d, p[1] + ((p[1] - x.q[1]) * by) / x.d] : p; });
         const on = aside.findIndex((_, n) => n > m && r.arc[n]! - r.arc[m]! >= 0.7 * back);
@@ -452,6 +449,9 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     if (next.length === ink.length && countHoles(next) === countHoles(ink)) ink = next;
     else for (const x of wedges) { const one = union(ink, offset([x], 0.002, 0.002)); if (one.length === ink.length && countHoles(one) === countHoles(ink)) ink = one; }
   }
+  // A slit between two lines that nearly run into each other shows nothing.
+  const crumb = 0.5 * gap * gap;
+  ink = ink.map((g) => ({ outer: g.outer, holes: g.holes.filter((h) => Math.abs(ringArea(h)) > crumb) }));
   // The same shapes with the same holes, but for one that is smaller than the least gap can show.
   const tiny = a.reduce((n, g) => n + g.holes.filter((h) => Math.abs(ringArea(h)) < 2 * gap * gap).length, 0), holes = countHoles(a) - countHoles(ink);
   return ink.length === a.length && holes >= 0 && holes <= tiny ? { regions: ink, moved, miss } : null;
