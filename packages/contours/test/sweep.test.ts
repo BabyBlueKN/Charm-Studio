@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Clipper64, ClipperOffset, ClipType, EndType, FillRule, JoinType, PathType, PolyTree64, type Paths64, type PolyPath64 } from 'clipper2-ts';
 import { expect, it } from 'vitest';
-import { offset, regionsToPaths } from '../src/clip';
+import { bounds, difference, intersection, offset, partIn, rect, regionsToPaths, totalArea } from '../src/clip';
 import { clip, work } from '../src/sweep';
 import type { Region } from '../src/types';
 
@@ -71,6 +71,28 @@ it('grows and shrinks a real picture as the clipper does', () => {
     expect(sorted(offset(drawn, mm, tol).flatMap((g) => [flat(g.outer), ...g.holes.map(flat)]))).toEqual(sorted(old));
   }
   expect(offset(drawn, -100)).toEqual([]);
+});
+
+it('leaves shapes that lie elsewhere out without changing a digit', () => {
+  // Every shape of the picture with its neighbours far and near, turned a little so that nothing lies on the grid.
+  const far = drawn.map((g, i) => ({ g, others: drawn.filter((_, k) => k !== i) }));
+  let left = 0;
+  for (const { g, others } of far) for (const by of [0.4, 1.1]) {
+    const grown = offset([g], by), box = bounds(grown)!, near = others.filter((o) => { const b = bounds([o])!; return b.min[0] <= box.max[0] && b.max[0] >= box.min[0] && b.min[1] <= box.max[1] && b.max[1] >= box.min[1]; }), aside = others.filter((o) => !near.includes(o));
+    left += aside.length;
+    expect(difference(grown, near, aside)).toEqual(difference(grown, others));
+    expect(intersection(grown, near, aside)).toEqual(intersection(grown, others));
+  }
+  expect(left).toBeGreaterThan(10);
+});
+
+it('cuts out what lies in a box as the clipper does', () => {
+  const whole = bounds(drawn)!, w = whole.max[0] - whole.min[0], h = whole.max[1] - whole.min[1];
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+    const x = whole.min[0] + (w * i) / 6, y = whole.min[1] + (h * j) / 6, box = { min: [x, y] as [number, number], max: [x + w / 6, y + h / 6] as [number, number] };
+    const a = partIn(drawn, box, 0.5), b = intersection(drawn, [rect(x - 0.5, y - 0.5, x + w / 6 + 0.5, y + h / 6 + 0.5)]);
+    expect(totalArea(difference(a, offset(b, 0.0005))) + totalArea(difference(b, offset(a, 0.0005)))).toBeLessThan(1e-6);
+  }
 });
 
 it('counts what it did', () => {
