@@ -43,7 +43,7 @@ export function orderFor(p: Project): PrintOrder | undefined {
   return order === 'plates' ? { alone: true } : { inTurn: true, purgeMm3: SIZES[order] };
 }
 /** What to know about a file that was saved in an order. */
-export function orderSaid({ plates, turns }: Ordered): string {
+export function orderSaid({ plates, turns }: Pick<Ordered, 'plates' | 'turns'>): string {
   const grams = Math.max(1, Math.round((turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3));
   return [
     `Saved on ${plates.length} ${plates.length === 1 ? 'plate' : 'plates'}.`,
