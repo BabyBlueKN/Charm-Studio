@@ -354,7 +354,7 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
       const f = p.filament[p.layers[last[k]!]!.from]!, type = p.filaments[f]?.type ?? '', stiff = /PETG|PCTG/i.test(type) ? standDefaults.filaments.PETG : standDefaults.filaments.PLA, sizes = { ...standDefaults.sizes, ...stiff };
       const growth = growthOf(q, sizes), has = brim[k]! > 0 ? propDefaults.sizes.brimCountsMm : 0, now = judge(growth, sizes, [], has);
       // Support that carries it from below holds it as well, from there on: how much is not known, so it is left alone.
-      if (now.verdict !== 'stands' && propped[k]! > (now.atMm ?? 0) + 0.5) {
+      if (now.verdict !== 'stands' && propped[k]! > Math.max(S.carriedMm, (now.atMm ?? 0) + 0.5)) {
         const from = Math.max(now.atMm ?? 0, 0), thin = now.why === 'bend', z = thin ? from : 0;
         let layer = last[k]!;
         if (thin) { layer = p.layers.findIndex((l) => l.z >= from); if (layer < 0) layer = last[k]!; }
@@ -362,7 +362,7 @@ function standsOf(p: SlicedPlate, parts: readonly LookPart[], who: readonly numb
         continue;
       }
     }
-    if (onPlate && high[k]! >= S.bareHighMm && foot[k]! + brim[k]! < Math.min(S.bareMm2, S.bareShare * widest[k]!) && propped[k]! > S.bareHighMm / 2) out.push({ kind: 'bare', part: called(k), much: foot[k]!, places: [touches], brim: !brim[k] });
+    if (onPlate && high[k]! >= S.bareHighMm && foot[k]! + brim[k]! < Math.min(S.bareMm2, S.bareShare * widest[k]!) && propped[k]! > S.carriedMm) out.push({ kind: 'bare', part: called(k), much: foot[k]!, places: [touches], brim: !brim[k] });
   }
   return out;
 }

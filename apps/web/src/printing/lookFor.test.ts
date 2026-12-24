@@ -105,6 +105,10 @@ describe('parts that may come off', () => {
     // Its first layers are wider and lie on the support.
     expect(kinds(look({ ...m, at: (z) => [...m.at(z, 0), ...(z > 1.3 && z < 2 ? [rect(53, 50, 60, 53)] : [])] }, parts))).not.toContain('falls');
   });
+  it('support that carries it only from half way up is not', () => {
+    const [m, parts] = tower(3, (z) => (z < 30 ? [rect(53, 50, 56, 53, { kind: 'support' })] : z > 30.3 ? [rect(52, 50, 54, 53)] : []));
+    expect(kinds(look(m, parts))).toContain('falls');
+  });
   it('one that hardly touches the plate, and one that touches it enough', () => {
     const on = (w: number): Made => ({ layers: 60, at: (z) => [z <= HIGH + 0.01 ? rect(60 - w / 2, 60 - w / 2, 60 + w / 2, 60 + w / 2) : z < 1.5 ? rect(60 - w / 2 - z * 4, 60 - w / 2 - z * 4, 60 + w / 2 + z * 4, 60 + w / 2 + z * 4) : rect(50, 50, 70, 70)] });
     expect(kinds(look(on(2)))).toContain('bare');

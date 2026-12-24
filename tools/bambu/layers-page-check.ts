@@ -28,8 +28,6 @@ async function open(login = LOGIN): Promise<Page> {
   const page = await (await chrome.newContext({ baseURL: site, viewport: { width: 1440, height: 900 }, acceptDownloads: true, extraHTTPHeaders: login ? { 'Tailscale-User-Login': login } : {} })).newPage();
   page.setDefaultTimeout(60_000);
   page.on('pageerror', (e) => console.log('  PAGE ERROR', e.message));
-  // The G-code itself, to look into what was found: tools/bambu/look-check.ts reads it.
-  if (process.argv.includes('--keep')) page.on('response', (r) => { const n = /__charm_slicer\/[0-9a-f]+\/(\d+)$/.exec(r.url())?.[1]; if (n && r.ok()) void r.body().then((b) => writeFileSync(join(out, `plate_${n}.gcode`), b)).catch((e: unknown) => console.log('  not kept:', String(e).slice(0, 80))); });
   await page.goto('/');
   return page;
 }
@@ -218,7 +216,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await shot(page, 'cookie-dark', 'cookie set, middle layer, dark');
-    const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('print-save').click()]);
+    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), page.getByTestId('print-save').click()]);
     console.log(`  saved after looking: ${readFileSync(await d.path()).length} bytes`);
   } else {
     const page = await open(), idle = () => expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 400_000 });
@@ -240,6 +238,13 @@ try {
       if (await page.getByTestId('view-choices').count()) await page.getByTestId('view-choices').click();
       await page.getByTestId('print-order-choice').selectOption(order);
       await page.waitForTimeout(600);
+      // The project itself, to slice it by hand and look into what was found (look-check.ts reads the G-code).
+      if (process.argv.includes('--keep')) {
+        await expect(page.getByTestId('print-save')).toBeEnabled({ timeout: 200_000 });
+        const [d] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), page.getByTestId('print-save').click()]);
+        writeFileSync(join(out, `${order}.3mf`), readFileSync((await d.path())!));
+        continue;
+      }
       await show(page, words);
       await plates(page);
       await drag(page);
@@ -260,7 +265,7 @@ try {
         break;
       }
     }
-    await memory(page);
+    if (!process.argv.includes('--keep')) await memory(page);
     // What the 3D Splitter itself says about standing, to compare with "May be knocked over". Without names.
     if (process.argv.includes('--look')) {
       await page.getByTestId('tab-splitter').click();
