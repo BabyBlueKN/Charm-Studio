@@ -266,8 +266,25 @@ const pieceRegion = (e: DesignEntity): Region | null => (e.kind === 'stroke' ? n
 /** Pieces with parts narrower than the standard's minimum feature width (lines by their width). The tip of a sharp corner does not count. */
 export function thinPieceIds(d: CookieDesign, ids?: readonly string[]): string[] {
   const w = minWidth();
-  return d.entities.filter((e) => (!ids || ids.includes(e.id)) && !e.excluded && !e.locked &&
-    (e.kind === 'stroke' ? e.widthMm < w - 1e-9 : thinLines([pieceRegion(e)!], w).length > 0)).map((e) => e.id);
+  const isThin = (e: DesignEntity): boolean => {
+    if (e.kind === 'stroke') return e.widthMm < w - 1e-9;
+    const own = pieceRegion(e)!, thin = thinLines([own], w);
+    if (!thin.length) return false;
+    // The lines of one drawing lie over each other where they meet: what is thin in one of them there is printed at full width.
+    const beside = besideInDrawing(d, e);
+    return !beside.length || touching(thinLines(union([own], beside), w), thin, 1e-5).length > 0;
+  };
+  return d.entities.filter((e) => (!ids || ids.includes(e.id)) && !e.excluded && !e.locked && isThin(e)).map((e) => e.id);
+}
+/** The other lines of the drawing that Ungroup took this one from (lineGroups.ts), as high as it and near enough to touch it. */
+function besideInDrawing(d: CookieDesign, e: DesignEntity): Region[] {
+  const mark = e.source?.label;
+  if (!mark?.startsWith('lines_')) return [];
+  const b = regionBounds(pieceRegion(e)!);
+  return d.entities.filter((x) => x.id !== e.id && !x.excluded && x.treatmentId === e.treatmentId && x.source?.label === mark).flatMap(asRegions).filter((g) => {
+    const c = regionBounds(g);
+    return c.min[0] <= b.max[0] && c.max[0] >= b.min[0] && c.min[1] <= b.max[1] && c.max[1] >= b.min[1];
+  });
 }
 
 function replaceGeometry(d: CookieDesign, e: DesignEntity, regions: Region[]): string[] {

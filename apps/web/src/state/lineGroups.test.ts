@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { commands, createProject, designFromOutlines, DocumentStore, parseProject, serializeProject, type CookieDesign, type StampNode } from '@charm-studio/document';
 import { breakLines, designArtwork, difference, offset, strokePolylines, totalArea, union, type Region, type Vec2 } from '@charm-studio/contours';
-import { arrangePieces, asRegions, changeLineWidth, combinePieces, deletePieces, groupChoices, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { arrangePieces, asRegions, changeLineWidth, combinePieces, deletePieces, groupChoices, placePieces, resizeDesign, setPieceHeight, thinPieceIds } from './designOps';
 import { linesMark, listRows, mayBreak, putTogether, takeApart, wasTaken } from './lineGroups';
 
 const circle = (x: number, y: number, r: number): Vec2[] => Array.from({ length: 96 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 48), y + r * Math.sin((i * Math.PI) / 48)]);
@@ -93,6 +93,22 @@ describe('Ungroup and Group', () => {
     const e = d.entities.find((x) => x.id === one)!;
     expect(linesMark(e)).toBeNull();
     expect(mayBreak(e)).toBe(true);
+  });
+
+  it('a piece that is thin only where another line of the drawing covers it is not too thin to print', () => {
+    const box = (x0: number, y0: number, x1: number, y1: number): Region => ({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes: [] });
+    // A line that runs out into a hair of 0.2 mm, under a line of 1 mm.
+    const d = designFromOutlines([union([box(0, 0, 10, 1), box(10, 0.4, 14, 0.6)], [])[0]!, box(9.5, 0, 14.5, 1)], { heightMm: 3, draftDeg: 5, crownMm: 0.5, origin: 'trace' });
+    const [hair, over] = d.entities as [CookieDesign['entities'][number], CookieDesign['entities'][number]];
+    expect(thinPieceIds(d)).toEqual([hair.id]);
+    for (const e of d.entities) e.source = { ...e.source!, label: 'lines_a' };
+    expect(thinPieceIds(d)).toEqual([]);
+    // Without the other line there it is thin, and so it is beside one of another height.
+    over.excluded = true;
+    expect(thinPieceIds(d)).toEqual([hair.id]);
+    delete over.excluded;
+    setPieceHeight(d, [over.id], 1.5);
+    expect(thinPieceIds(d)).toEqual([hair.id]);
   });
 
   it('leaves locked pieces as they are', () => {
