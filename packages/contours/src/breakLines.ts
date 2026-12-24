@@ -21,6 +21,10 @@ const FINEST = 0.04, COARSEST = 0.08, CELLS = 700;
 const WIDEST_LINE = 3, AREA_TIMES = 2.5;
 /** Distance between the samples along a middle; half the width of the cut between two parts, and of the strip that closes it again (mm). */
 const STEP = 0.06, CUT = 0.0015, GLUE = 0.004;
+/** Points this near a corner of the outline are that corner (mm). */
+const SNAP = 0.0045;
+/** This near an edge of the outline is on it; the side of the squares the edges are looked up in (mm). */
+const ON_EDGE = 6e-4, EDGE_CELL = 0.5;
 /** A line runs on through a meeting place when it bends less than this there (degrees, with the marks for a kink and for another thickness). */
 const RUNS_ON = 48;
 /** The same for lines that close to a ring. */
@@ -236,12 +240,12 @@ export function breakLines(shape: Region): Region[] {
 
   for (const { m, core } of places) {
     if (core < 0) continue;
-    const together = sets.find(m.arms[0]!.branch), glue = m.arms.map((a) => quad(a.left, a.right, GLUE));
-    if (owner.has(core) || m.arms.every((a) => sets.find(a.branch) === together)) { give(together, [parts[core]!, ...glue]); continue; }
+    const together = sets.find(m.arms[0]!.branch), strips = m.arms.map((a) => quad(a.left, a.right, GLUE));
     // The shape near here only: that is all these ends can reach.
     const spot = bounds([parts[core]!])!, wide = 2 * Math.max(...m.arms.map((a) => a.width));
-    const here = intersection([rect(spot.min[0] - wide, spot.min[1] - wide, spot.max[0] + wide, spot.max[1] + wide)], body);
-    const place = union([parts[core]!], glue), got = m.arms.map((): Region[] => []), through = new Map<number, number>();
+    const here = intersection([rect(spot.min[0] - wide, spot.min[1] - wide, spot.max[0] + wide, spot.max[1] + wide)], body), glue = strips.map((q) => intersection([q], here));
+    if (owner.has(core) || m.arms.every((a) => sets.find(a.branch) === together)) { give(together, [parts[core]!, ...glue.flat()]); continue; }
+    const place = union([parts[core]!], glue.flat()), got = m.arms.map((): Region[] => []), through = new Map<number, number>();
     for (const [i, j] of m.pairs) {
       const a = m.arms[i]!, c = m.arms[j]!, back = (v: Vec2): Vec2 => [-v[0], -v[1]];
       got[i] = intersection([{ outer: [...across(a.right, back(a.alongRight), c.left, c.alongLeft), ...across(a.left, back(a.alongLeft), c.right, c.alongRight).reverse()], holes: [] }], place);
@@ -255,18 +259,18 @@ export function breakLines(shape: Region): Region[] {
     for (const x of taken.length ? difference([parts[core]!], taken) : [parts[core]!]) {
       const q = bounds([x])!, at = angle([(q.min[0] + q.max[0]) / 2, (q.min[1] + q.max[1]) / 2]);
       const after = Math.max(0, order.findIndex((o) => o.at > at)), one = order[after]!.i, two = order[(after + order.length - 1) % order.length]!.i;
-      const near = offset([x], 0.03, 0.01), touch = (i: number) => totalArea(intersection(near, [...got[i]!, ...(through.has(i) ? got[through.get(i)!]! : []), glue[i]!]));
+      const near = offset([x], 0.03, 0.01), touch = (i: number) => totalArea(intersection(near, [...got[i]!, ...(through.has(i) ? got[through.get(i)!]! : []), ...glue[i]!]));
       const a = touch(one), c = touch(two), pick = through.has(one) === through.has(two) ? (a >= c ? one : two) : through.has(one) ? (c > 0.3 * a ? two : one) : a > 0.3 * c ? one : two;
       more[pick]!.push(x);
     }
-    m.arms.forEach((a, i) => give(a.branch, [glue[i]!, ...(through.has(i) ? [...got[i]!, ...(more[i]!.length ? intersection(offset(more[i]!, GLUE, 0.002), here) : [])] : foot(a, got[i]!, more[i]!, here))]));
+    m.arms.forEach((a, i) => give(a.branch, [...glue[i]!, ...(through.has(i) ? [...got[i]!, ...(more[i]!.length ? intersection(offset(more[i]!, GLUE, 0.002), here) : [])] : foot(a, got[i]!, more[i]!, here))]));
   }
 
   const done = [...pieces.values()].map((rs) => union(rs, []));
   // Parts of the lines without a middle of their own (dots on a raster) and areas are pieces themselves.
   parts.forEach((g, k) => { if (!owner.has(k) && !cores.has(k)) done.push([g]); });
   if (areas.length) reachInto(done, areas, body);
-  return settled([...done, ...areas.map((g) => [g])], body, usual);
+  return settled([...done, ...areas.map((g) => [g])], shape, usual);
 }
 
 interface Turn { m: Meeting; i: number; j: number }
@@ -404,7 +408,8 @@ function reachInto(lines: Region[][], areas: Region[], body: Region[]): void {
 const meets = (a: Region, b: Region) => { const p = bounds([a])!, q = bounds([b])!; return p.min[0] <= q.max[0] && q.min[0] <= p.max[0] && p.min[1] <= q.max[1] && q.min[1] <= p.max[1]; };
 
 /** One shape for each piece, nothing of the drawing lost, and no crumbs. */
-function settled(pieces: Region[][], body: Region[], usual: number): Region[] {
+function settled(pieces: Region[][], shape: Region, usual: number): Region[] {
+  const body = [shape];
   const least = 0.15 * usual * usual, whole: Region[] = [];
   for (const rs of pieces) {
     const [first, ...rest] = [...rs].sort((p, q) => regionArea(q) - regionArea(p));
@@ -424,15 +429,60 @@ function settled(pieces: Region[][], body: Region[], usual: number): Region[] {
     kept[kept.indexOf(best)] = one!;
     kept.splice(i, 1);
   }
-  // What none of them covers. Along the edge that is rounding (1e-4 mm); inside it would be a crack.
-  const joined = union(kept, []), cracks = joined.length > 1 || joined[0]!.holes.length !== body[0]!.holes.length;
-  const left = difference(body, joined).filter((g) => cracks || regionArea(g) > 2e-5);
-  for (const x of left) {
-    const grown = offset([x], GLUE, 0.002);
-    let best = 0, most = -1;
-    kept.forEach((g, i) => { if (!meets(g, x)) return; const a = totalArea(intersection([g], grown)); if (a > most) { most = a; best = i; } });
-    const now = union([kept[best]!], intersection(grown, body)).sort((p, q) => regionArea(q) - regionArea(p));
-    kept[best] = now[0]!;
+  if (kept.length < 2) return body;
+  // What none of them covers is put back: next to nothing, but a nick in the edge
+  // makes the walls of a stamp steeper all round (draft.ts), so together they are the shape to the point.
+  const own = kept.map((g) => [g]), boxes = kept.map((g) => bounds([g])!);
+  // A corner of the outline right at a cut can be lost to rounding with nothing to see: it is put back as well.
+  const name = (p: Vec2) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`, points = [shape.outer, ...shape.holes].flat();
+  const there = new Set(kept.flatMap((g) => [g.outer, ...g.holes]).flat().map(name));
+  const lost = points.filter((p) => !there.has(name(p))).map((p) => rect(p[0] - GLUE, p[1] - GLUE, p[0] + GLUE, p[1] + GLUE));
+  for (const x of intersection([...offset(difference(body, kept), GLUE, 0.002), ...lost], body)) {
+    const q = bounds([x])!;
+    let best = -1, most = -1;
+    kept.forEach((g, k) => { const o = boxes[k]!; if (o.min[0] > q.max[0] || o.max[0] < q.min[0] || o.min[1] > q.max[1] || o.max[1] < q.min[1]) return; const n = x.outer.filter((p) => inside(p, g)).length; if (n > most) { most = n; best = k; } });
+    if (best >= 0) own[best]!.push(x);
   }
-  return kept.length > 1 ? kept : body;
+  const plain = onOutline(shape);
+  return own.map((rs) => { const g = (rs.length > 1 ? union(rs, []) : rs).sort((p, q) => regionArea(q) - regionArea(p))[0]!; return { outer: plain(g.outer), holes: g.holes.map(plain) }; });
+}
+
+/**
+ * Puts the ring of a piece onto the outline of the shape it came from: every point of the outline it
+ * runs along, and where it leaves the outline a point on that very edge. Cutting leaves more points on
+ * the edges, rounded to 1e-4 mm, and joined again those would be tiny steps in the wall of a stamp.
+ */
+function onOutline(shape: Region): (r: Ring) => Ring {
+  const name = (p: Vec2) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)}`, edges: [Vec2, Vec2][] = [], grid = new Map<string, number[]>(), corner = new Set<string>();
+  const cell = (v: number) => Math.floor(v / EDGE_CELL), each = (a: Vec2, b: Vec2, by: number, f: (k: string) => void) => {
+    for (let x = cell(Math.min(a[0], b[0]) - by); x <= cell(Math.max(a[0], b[0]) + by); x++) for (let y = cell(Math.min(a[1], b[1]) - by); y <= cell(Math.max(a[1], b[1]) + by); y++) f(`${x},${y}`);
+  };
+  for (const ring of [shape.outer, ...shape.holes]) ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]!, n = edges.push([a, b]) - 1;
+    corner.add(name(a));
+    each(a, b, SNAP, (k) => { const list = grid.get(k); if (list) list.push(n); else grid.set(k, [n]); });
+  });
+  const near = (p: Vec2) => grid.get(`${cell(p[0])},${cell(p[1])}`) ?? [];
+  const foot = (p: Vec2, [a, b]: [Vec2, Vec2]) => between(a, b, Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (dist(a, b) ** 2 || 1))));
+  const round = (p: Vec2): Vec2 => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4];
+  return (r) => {
+    // Right beside a corner of the outline is that corner.
+    const pts = r.map((p) => { if (corner.has(name(p))) return p; const e = near(p).find((k) => dist(edges[k]![0], p) < SNAP); return e === undefined ? p : edges[e]![0]; }).filter((p, i, all) => name(p) !== name(all[(i + 1) % all.length]!));
+    const on = pts.map((p) => near(p).filter((k) => dist(foot(p, edges[k]!), p) < ON_EDGE)), n = pts.length;
+    const out: Vec2[] = [], held: boolean[] = [];
+    pts.forEach((p, i) => {
+      const before = on[(i + n - 1) % n]!, after = on[(i + 1) % n]!;
+      if (corner.has(name(p))) return void (out.push(p), held.push(true));
+      if (on[i]!.some((k) => before.includes(k) && after.includes(k))) return;
+      const along = on[i]!.find((k) => before.includes(k) || after.includes(k));
+      out.push(along === undefined ? p : round(foot(p, edges[along]!)));
+      held.push(along !== undefined);
+    });
+    // Inside the shape only straight steps go.
+    for (let i = 0; i < out.length && out.length > 3; ) {
+      const a = out[(i + out.length - 1) % out.length]!, b = out[(i + 1) % out.length]!, p = out[i]!, u = unit(a, b);
+      if (!held[i] && Math.abs((p[0] - a[0]) * u[1] - (p[1] - a[1]) * u[0]) < 3e-4) { out.splice(i, 1); held.splice(i, 1); } else i++;
+    }
+    return out;
+  };
 }

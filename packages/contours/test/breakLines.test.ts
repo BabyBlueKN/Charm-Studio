@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { contourDefaults as c } from '@charm-studio/defaults';
-import { bounds, breakLines, cookieShape, defaultContourOptions, difference, intersection, offset, opening, regionArea, strokePolylines, thicken, totalArea, traceRaster, union, usualFair, type Region, type Vec2 } from '../src';
+import { boundaryGrid, bounds, breakLines, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, intersection, mergeOverlaps, offset, opening, pocketProfile, regionArea, strokePolylines, thicken, totalArea, traceRaster, union, usualFair, type Region, type Vec2 } from '../src';
 import { decodePng } from '../src/pngNode';
 
 const circle = (x: number, y: number, r: number): Vec2[] => Array.from({ length: 96 }, (_, i) => [x + r * Math.cos((i * Math.PI) / 48), y + r * Math.sin((i * Math.PI) / 48)]);
@@ -13,12 +13,13 @@ const box = (g: Region) => { const b = bounds([g])!; return [b.max[0] - b.min[0]
 /** How far apart two outlines are at most: nothing of either lies outside the other grown by `by`. */
 const within = (a: Region[], b: Region[], by: number) => totalArea(difference(a, offset(b, by))) < 1e-9 && totalArea(difference(b, offset(a, by))) < 1e-9;
 
-function same(shape: Region, pieces: Region[], by = 0.005) {
-  const all = union(pieces, []);
+/** Joined as a stamp joins them, the pieces are the shape to the point: a tiny step in the edge would change the walls all round it. */
+function same(shape: Region, pieces: Region[], by = 5e-4) {
+  const all = mergeOverlaps(pieces);
   expect(all).toHaveLength(1);
   expect(all[0]!.holes).toHaveLength(shape.holes.length);
   expect(within(all, [shape], by)).toBe(true);
-  expect(Math.abs(regionArea(all[0]!) / regionArea(shape) - 1)).toBeLessThan(1e-4);
+  expect(Math.abs(regionArea(all[0]!) / regionArea(shape) - 1)).toBeLessThan(2e-5);
 }
 /** Every piece is one part, and as thick everywhere as the thinnest line of the drawing. */
 function whole(pieces: Region[], thin: number) {
@@ -104,7 +105,13 @@ describe('real drawings', () => {
     const shapes = art(file), pieces = shapes.map(breakLines), all = pieces.flat();
     expect(all.length).toBeGreaterThanOrEqual(least);
     expect(all.length).toBeLessThanOrEqual(most);
-    shapes.forEach((g, k) => { if (pieces[k]!.length > 1) same(g, pieces[k]!, 0.01); });
+    shapes.forEach((g, k) => { if (pieces[k]!.length > 1) same(g, pieces[k]!); });
+    // The walls of a stamp, raised and engraved, as before.
+    const joined = mergeOverlaps(all);
+    for (const [levels, o] of [[draftProfile(3, 5, 0.4, 0.008), { fanTolMm: 0.005, gapMarginMm: 0.05, evenFoot: true }], [pocketProfile(3, 3, 0.4, 0.02), { fanTolMm: 0.005, gapMarginMm: 0.6 }]] as const) {
+      const foot = (rs: Region[]) => { const grid = boundaryGrid(rs); return totalArea(rs.map((g, index) => draftRegion(g, [...levels], { grid, index }, o).base)); };
+      expect(Math.abs(foot(joined) / foot(shapes) - 1)).toBeLessThan(1e-3);
+    }
     // No crumbs and no thin places that the drawing does not have: each is a line somebody could want to choose.
     shapes.forEach((g, k) => { if (pieces[k]!.length > 1 && offset([g], -0.15).length === 1) for (const x of pieces[k]!) expect(offset([x], -0.15)).toHaveLength(1); });
     // Taken apart once more nothing much is left to do.
