@@ -52,6 +52,21 @@ test('not enough is said beside the filament and once over the button; saved wai
   await shot(page, 'counter-short');
   // It never stops saving.
   await expect(id(page, 'print-save')).toBeEnabled();
+  // One gram more than the estimate is not enough by a hair.
+  const need = Number(/Needs ≈ (\d+) g/.exec(await line.innerText())![1]);
+  await id(page, 'tab-inventory').click();
+  await left(page, 'White').fill(String(need + 1));
+  await left(page, 'White').press('Enter');
+  await id(page, 'tab-print').click();
+  await expect(line).toHaveAttribute('data-lasts', 'tight', { timeout: 60_000 });
+  await expect(line).toHaveText(`Tight: ≈ ${need} g of ${need + 1} g left, check it in Bambu Studio.`);
+  await expect(id(page, 'need-warning')).toContainText('PLA Tough+, White. Tight:');
+  await shot(page, 'counter-tight');
+  await id(page, 'tab-inventory').click();
+  await left(page, 'White').fill('15');
+  await left(page, 'White').press('Enter');
+  await id(page, 'tab-print').click();
+  await expect(line).toHaveAttribute('data-lasts', 'short', { timeout: 60_000 });
   // The nearest of the same material with enough.
   await id(page, 'need-use').click();
   await expect(line).toHaveAttribute('data-lasts', 'enough', { timeout: 60_000 });

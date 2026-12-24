@@ -3,6 +3,7 @@
  * first, and joined with the folder on the owner's computer like the filaments themselves (state/sharedLists.ts).
  */
 import { create } from 'zustand';
+import { couldTake } from '@charm-studio/bambu3mf/needs';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { inventoryDefaults } from '@charm-studio/defaults';
 import { later } from '@charm-studio/persistence';
@@ -76,18 +77,22 @@ export function rowsOf(known: Known | null): Row[] {
   return known ? rows.filter((r) => { const o = refs.get(r.key); return o?.productId === known.productId && o.colour === known.colour; }) : [];
 }
 export const keyOfSpool = (k: Known): string => `${k.productId}\n${k.colour}`;
-/** What each filament is planned for, g. `but`: jobs of what is in view, which a new file takes the place of. */
-export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null = null): Map<string, number> {
+/** What each filament is planned for, g. `but`: jobs of what is in view, which a new file takes the place of. `most`: what estimates could really come to. */
+export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null = null, most = false): Map<string, number> {
   const out = new Map<string, number>();
   for (const { item } of jobs) {
     if (but && (item.id === but || item.id.startsWith(`${but} `))) continue;
-    for (const u of item.uses) { const k = spoolOfSlot(cat, u.of); if (k) out.set(keyOfSpool(k), (out.get(keyOfSpool(k)) ?? 0) + u.grams); }
+    for (const u of item.uses) { const k = spoolOfSlot(cat, u.of); if (k) out.set(keyOfSpool(k), (out.get(keyOfSpool(k)) ?? 0) + (most && item.about ? couldTake(u.grams, item.uses.length > 1 ? 'several' : 'one') : u.grams)); }
   }
   return out;
 }
-export const levelFor = (of: UsedSpool, grams: number, cat: BambuCatalog | null, planned: ReadonlyMap<string, number>): Level | null => {
+export interface Planned { sure: ReadonlyMap<string, number>; most: ReadonlyMap<string, number> }
+export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: string | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
+export const levelFor = (of: UsedSpool, grams: number, most: number, cat: BambuCatalog | null, planned: Planned): Level | null => {
   const k = spoolOfSlot(cat, of), rows = rowsOf(k);
-  return k && rows.length ? levelOf(grams, rows.map((r) => r.item), planned.get(keyOfSpool(k)) ?? 0) : null;
+  if (!k || !rows.length) return null;
+  const key = keyOfSpool(k), sure = planned.sure.get(key) ?? 0;
+  return levelOf(grams, rows.map((r) => r.item), sure, most + (planned.most.get(key) ?? 0) - sure);
 };
 
 export interface Printed { /** Filaments that are not on the list, so nothing was taken off. */ missing: Use[]; /** Taken off, g. */ grams: number; undo: () => void }

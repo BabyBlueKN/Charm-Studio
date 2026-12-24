@@ -6,7 +6,7 @@ import { gramsLeft } from './filaments';
 import type { Use, UsedSpool } from './needs';
 import { addRows, setRow, useStock } from './stock';
 import { rowOf } from './known';
-import { dropJob, jobsNow, levelFor, noteJob, plannedFor, printed, takeJobs, useWaiting } from './waiting';
+import { dropJob, jobsNow, levelFor, noteJob, plannedFor, plannedOf, printed, takeJobs, useWaiting } from './waiting';
 
 vi.hoisted(() => {
   const kept = new Map<string, string>();
@@ -63,7 +63,7 @@ describe('saved prints that wait', () => {
   it('says what is not on the list, and takes nothing off for it', () => {
     const other = { ...of(one), productId: null, name: 'PLA Elsewhere' };
     save('design a', [{ of: other, grams: 12 }]);
-    expect(levelFor(other, 12, bambuCatalog, new Map())).toBeNull();
+    expect(levelFor(other, 12, 12, bambuCatalog, plannedOf([], bambuCatalog, null))).toBeNull();
     expect(printed('design a')).toMatchObject({ grams: 0, missing: [{ of: { name: 'PLA Elsewhere' }, grams: 12 }] });
     expect(left(one)).toEqual([1, 1000]);
   });

@@ -31,7 +31,7 @@ export function PrintOrders({ ids, value, costs, disabled, onChoose }: { ids: re
       <div className="print-orders-head">
         <span><span id={id}>Print the parts</span><HelpMark name="How do these differ?" testId="print-orders-help">{helpLines(
           ...ids.map((o) => { const c = costs[o]; return `${ORDER_NAMES[o]}: ${MEANS[o]}${c && 'problem' in c ? ` Not possible now: ${c.problem}` : c && c.binGrams >= 1 ? ` ${Math.round(c.binGrams)} g of it is thrown away.` : ''}`; }),
-          about && '≈ is an estimate made here, up to a quarter off. "Show the layers" puts the figures of Bambu Studio in its place for the order that is chosen.',
+          about && '≈ is an estimate made here, up to a quarter off, and further for a filament of which little is used. "Show the layers" puts the figures of Bambu Studio in its place for the order that is chosen.',
         )}</HelpMark></span>
         <span aria-hidden>Changes</span><span aria-hidden>Time</span><span aria-hidden>Filament</span>
       </div>

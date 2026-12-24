@@ -65,7 +65,8 @@ Before saving, on Print, in the last step of Cookie Cutter and on the phone, eac
 | nothing more | the opened roll lasts |
 | "Take a full roll" | the opened roll does not last, but a full one alone does |
 | "Needs a second roll" | no roll alone lasts, all together do |
-| "May not be enough: ≈ can be too low" | an estimate that could really be more than is left |
+| "Tight: ≈ 23 g of 28 g left, check it in Bambu Studio" | it lasts only if the estimate is right |
+| "Take a full roll to be sure" | the same for the opened roll alone, when there is a full one |
 | "Not enough: ≈ 8 g short" | all rolls together do not last. The nearest colour of the same material that has enough is offered |
 
 What is short is also said once over the save button. Saving is never stopped. Other materials are not offered, since they need other settings.
@@ -75,8 +76,11 @@ What is short is also said once over the save button. Saving is never stopped. O
 **How near the estimate is** (2026-12-24, Bambu Studio 02.09.02.65, `tools/bambu/check-cookie-set.ts` and `estimate-check.ts`; sliced, not printed):
 
 - Cookie sets on the A1: 1 to 7 % too high in ten files. In two colours on the X2D 8 % too low.
-- Painted figures: between 33 % too low and 11 % too high for one filament; small amounts were about 6 g instead of 14 g. So an estimate counts as "may not be enough" from three quarters of what is left, and always when less than 10 g would remain (`printEstimateDefaults.offShare`, `offGrams`).
-- Known to be far too low: figures in three colours or more, one after another, on the X2D (one filament 27 g instead of 224 g). "Show the layers" gives the right figures.
+- In one colour, without a change of filament: at most 6 % too low.
+- Painted figures, for one filament: large amounts up to 24 % too low; small ones 17.9 g for 29.4 and 5.6 g for 13.3.
+- Known to be far too low: figures in three colours or more, one after another, on the X2D (one filament 27 g instead of 224 g, all together 107 g instead of 307 g). The slicer flushes at every change there. The estimate of branch `claude/less-waste` does not cover it either. Until it is solved the app says "over 110 g", with a warning over the save button that "All together" takes far less (138 g).
+
+So "Tight" has a margin for each of the three (`printEstimateDefaults.off`): a tenth and at least 2 g; two fifths and at least 10 g; nine tenths. With them every one of these files is on the safe side. They come from a few files, were not weighed, and support in one colour was not among them. A saved print that waits counts with its margin too.
 
 **Saved, not printed yet.** The app cannot see what the printer does, so saving takes nothing off. The file waits with its grams, on Print and in the Inventory, each design once: saved again it takes the place of the first, and stamps and cutters in two files take the place of the whole set. "Printed" takes the grams off, "Did not finish" a share that can be set, both with "Undo"; the cross removes it and takes nothing off. A filament that is not on the list is named, and nothing is taken off for it. At most 300 wait; with the folder on, they are in `saved-prints.json`, joined like the filaments.
 

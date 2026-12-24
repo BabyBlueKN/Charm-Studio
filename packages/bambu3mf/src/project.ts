@@ -12,6 +12,7 @@ import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type Plat
 
 import { BAMBU_STUDIO_VERSION } from './version';
 import { estimatePlates, type PlateEstimate } from './estimate';
+import { needsOf, type FilamentNeed } from './needs';
 import { excludedRects, placePrimeTower, sharedBed, type Rect } from './tower';
 
 /**
@@ -80,7 +81,6 @@ export interface FilamentUse {
 }
 
 /** What a file takes of one filament on all its plates, g; `of` is the filament as the project has it. */
-export interface FilamentNeed { of: Pick<FilamentSlot, 'productId' | 'vendor' | 'name' | 'colourName' | 'hex'>; grams: number }
 
 export interface BambuExportSummary {
   printer: string;
@@ -436,6 +436,6 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
       triangles,
     },
-    ...(estimate && { estimate, needs: slots.map(({ productId, vendor, name, colourName, hex }, i) => ({ of: { productId, vendor, name, colourName, hex }, grams: estimate.reduce((n, e) => n + (e.each[i] ?? 0), 0) })) }),
+    ...(estimate && { estimate, needs: needsOf(slots, estimate, plates, Array.isArray(projectSettings.nozzle_diameter) ? projectSettings.nozzle_diameter.length : 1) }),
   };
 }

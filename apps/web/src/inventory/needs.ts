@@ -2,14 +2,13 @@
  * Whether what is at home is enough for a print (W-71): the grams each filament has to give against the grams left, less what saved prints
  * that wait still take. Pure. The rule and its words are in docs/design/INVENTORY.md, "The counter".
  */
-import { printEstimateDefaults } from '@charm-studio/defaults';
 import { ROLLS_MAX } from '../printing/ownedLimits';
 import { gramsLeft, withLeft, type Filament } from './filaments';
 
 /** A filament as a file has it: also one that the catalogue does not know. */
 export interface UsedSpool { productId: string | null; vendor: string; name: string; colourName: string; hex: string }
 /** What a print takes of one filament, g, with what is thrown away at changes. */
-export interface Use { of: UsedSpool; grams: number }
+export interface Use { of: UsedSpool; grams: number; /** So much an estimate could really be. */ most?: number }
 
 /** What stands on one row of the list, or on several of the same filament. */
 type Held = Pick<Filament, 'rolls' | 'grams' | 'left'>;
@@ -31,10 +30,8 @@ export function lessGrams(f: Filament, grams: number): Filament {
 /** What was taken off by mistake comes back. */
 export const moreGrams = (f: Filament, grams: number): Filament => withLeft({ ...f, rolls: Math.min(f.rolls, ROLLS_MAX) }, gramsLeft(f) + grams);
 
-/** What an estimate may really come to, g. */
-export const atMost = (grams: number): number => Math.max(grams / (1 - printEstimateDefaults.offShare), grams + printEstimateDefaults.offGrams);
-
-export type Lasts = 'enough' | 'second' | 'short';
+/** `tight`: it is enough only if the estimate is right. */
+export type Lasts = 'enough' | 'tight' | 'second' | 'short';
 export interface Level {
   lasts: Lasts;
   /** On all rolls, before anything that waits, g. */
@@ -44,12 +41,15 @@ export interface Level {
   open: number;
   /** A full roll alone would do. */
   full: boolean;
+  /** All rolls together may not last if the estimate is too low. */
+  hair: boolean;
   /** Missing, g. */
   short: number;
 }
-export function levelOf(need: number, rows: readonly Held[], planned = 0): Level {
+/** `most`: so much it could really be, with what saved prints could take beyond their own estimate. */
+export function levelOf(need: number, rows: readonly Held[], planned = 0, most = need): Level {
   const taken = takeFrom(rows, planned), after = rows.map((r, i) => gramsLeft(r) - taken[i]!), left = rows.reduce((n, r) => n + gramsLeft(r), 0);
   const rest = after.reduce((n, g) => n + g, 0) - Math.max(0, planned - left), used = rows.map((r, i) => after[i]! % r.grams || Math.min(after[i]!, r.grams)), open = Math.max(0, ...used), full = rows.some((r, i) => after[i]! >= r.grams && r.grams >= need);
   const short = need - rest;
-  return { lasts: short > 0 ? 'short' : need > open ? 'second' : 'enough', left, planned, open, full, short: Math.max(0, short) };
+  return { lasts: short > 0 ? 'short' : need > open ? 'second' : most > open ? 'tight' : 'enough', left, planned, open, full, hair: most > rest, short: Math.max(0, short) };
 }

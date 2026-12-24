@@ -10,6 +10,8 @@ describe('what a way to print takes', () => {
     const c = { seconds: 13320, grams: 211.4, binGrams: 0, changes: 0, plates: 1, uses: [] };
     expect(costNote({ ...c, about: true })).toBe('≈ 3 h 40 min, 210 g');
     expect(costNote({ ...c, about: false })).toBe('3 h 42 min, 211 g');
+    // Known to be far too low: only the least is said.
+    expect(costNote({ ...c, about: true, far: true })).toBe('≈ 3 h 40 min, over 210 g');
     expect(costNote(undefined)).toBeUndefined();
     expect(costNote({ problem: 'too large' })).toBeUndefined();
   });

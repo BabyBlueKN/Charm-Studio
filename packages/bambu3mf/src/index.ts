@@ -11,4 +11,5 @@ export * from './purge';
 export { meshVolume, pieceForm, type PieceForm, type PieceShape, type PieceShapeRules } from './pieceShape';
 export { postSize, thinPost, type PostRules, type ThinPost } from './post';
 export { type PlateEstimate } from './estimate';
+export type { FilamentNeed } from './needs';
 export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_FILAMENT, type Filament } from './filaments';
-import { lessGrams, atMost, levelOf, moreGrams, takeFrom } from './needs';
+import { couldTake } from '@charm-studio/bambu3mf/needs';
+import { lessGrams, levelOf, moreGrams, takeFrom } from './needs';
 
 const roll = (rolls: number, left: number | null = null, grams = 1000): Filament => ({ ...NEW_FILAMENT, product: 'PLA Test', colour: 'Blue', rolls, left, grams });
 
@@ -29,8 +30,27 @@ describe('whether it is enough', () => {
   });
   it('has nothing when the list has no such filament', () => {
     expect(levelOf(10, [])).toMatchObject({ lasts: 'short', short: 10, left: 0 });
-    // An estimate can be too low: 75 g may be 100 g, and 6 g were 14 g in a sliced file.
-    expect([atMost(75), atMost(6)]).toEqual([100, 16]);
+  });
+});
+
+describe('an estimate that can be too low', () => {
+  it('has the margin of its kind of print, from what sliced files really took', () => {
+    // Estimated and sliced, g, of docs/design/INVENTORY.md. Every one of them has to be inside.
+    for (const [est, sliced] of [[54.6, 57.8], [56.2, 59.7], [23.5, 22.9]] as const) expect(couldTake(est, 'one')).toBeGreaterThan(sliced);
+    for (const [est, sliced] of [[104.2, 133], [91.5, 118.3], [17.9, 29.4], [6.8, 14.3], [5.6, 13.3], [68.5, 85.9]] as const) expect(couldTake(est, 'several')).toBeGreaterThan(sliced);
+    expect(couldTake(26.7, 'turns')).toBeGreaterThan(223.6);
+    expect(couldTake(0, 'turns')).toBe(0);
+  });
+  it('is never enough by a hair', () => {
+    const need = (g: number, rows: Filament[]) => levelOf(g, rows, 0, couldTake(g, 'several'));
+    expect(need(23, [roll(1, 28)])).toMatchObject({ lasts: 'tight', hair: true });
+    expect(need(23, [roll(1, 310)])).toMatchObject({ lasts: 'enough', hair: false });
+    // The opened roll may not last, but there is a full one.
+    expect(need(23, [roll(2, 1028)])).toMatchObject({ lasts: 'tight', hair: false, full: true, open: 28 });
+    expect(need(1300, [roll(2, 1400)])).toMatchObject({ lasts: 'second', hair: true });
+    expect(need(30, [roll(1, 28)])).toMatchObject({ lasts: 'short', short: 2 });
+    // The slicer's own figures need no margin.
+    expect(levelOf(23, [roll(1, 28)])).toMatchObject({ lasts: 'enough', hair: false });
   });
 });
 

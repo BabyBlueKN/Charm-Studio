@@ -8,17 +8,17 @@ export type FigureLook =
   | { ok: true; issues: ExportIssue[]; /** The filaments of each plate, counted from 1. */ plates: number[][]; parts: (ShownPart & PartPlace & { name: string; /** 1 for each triangle of a hidden face. */ hidden?: Uint8Array })[]; /** The purge pieces that stand beside them. */ blocks: PieceBlock[]; /** The thin posts beside parts. */ posts: PostBlock[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number };
 
 /** What it takes to print something in one way. `about`: worked out here, not by the slicer. `problem`: it cannot be printed like that, and why. */
-export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean; /** The same weight by filament. */ uses: readonly FilamentNeed[] } | { problem: string };
+export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean; /** The same weight by filament. */ uses: readonly FilamentNeed[]; /** Known to be far too low. */ far?: true } | { problem: string };
 export function figuresOf(r: BambuExportResult): PrintCost {
   const list = r.ok ? r.estimate : undefined;
   if (!list) return { problem: (!r.ok && r.issues.find((i) => i.severity === 'error')?.message) || 'This could not be worked out.' };
   const sum = (of: (e: PlateEstimate) => number): number => list.reduce((n, e) => n + of(e), 0);
-  return { seconds: sum((e) => e.seconds), grams: sum((e) => e.grams), binGrams: sum((e) => e.binGrams), changes: sum((e) => e.changes), plates: list.length, about: true, uses: (r.ok && r.needs) || [] };
+  return { seconds: sum((e) => e.seconds), grams: sum((e) => e.grams), binGrams: sum((e) => e.binGrams), changes: sum((e) => e.changes), plates: list.length, about: true, uses: (r.ok && r.needs) || [], ...(r.ok && r.needs?.some((n) => n.far) && { far: true as const }) };
 }
 /** Several files together. One that cannot be printed stands for all. */
 export function allCosts(list: readonly PrintCost[]): PrintCost {
   const wrong = list.find((c) => 'problem' in c), good = list.flatMap((c) => ('problem' in c ? [] : [c])), sum = (of: (c: (typeof good)[number]) => number): number => good.reduce((n, c) => n + of(c), 0);
-  return wrong ?? { seconds: sum((c) => c.seconds), grams: sum((c) => c.grams), binGrams: sum((c) => c.binGrams), changes: sum((c) => c.changes), plates: sum((c) => c.plates), about: good.some((c) => c.about), uses: good.flatMap((c) => c.uses) };
+  return wrong ?? { seconds: sum((c) => c.seconds), grams: sum((c) => c.grams), binGrams: sum((c) => c.binGrams), changes: sum((c) => c.changes), plates: sum((c) => c.plates), about: good.some((c) => c.about), uses: good.flatMap((c) => c.uses), ...(good.some((c) => c.far) && { far: true as const }) };
 }
 
 /** `hexes`: the colour of each filament. Every triangle has corners of its own, for hard edges and one colour. */
