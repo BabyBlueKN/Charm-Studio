@@ -21,7 +21,7 @@ import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
-import { createEntries } from './partMenus';
+import { createEntries, solidEntries } from './partMenus';
 import { ViewTools } from './ToolPanel';
 import { useSystemDark } from './theme';
 import { fitClass, useFit } from './useFit';
@@ -168,7 +168,7 @@ function FullToolbar() {
   const undoLabel = useApp((s) => s.undoLabel);
   const redoLabel = useApp((s) => s.redoLabel);
   const has = useApp((s) => s.selection.length > 0);
-  const [input] = useOpenProject('open-input');
+  const [input, openFile] = useOpenProject('open-input');
   const leftOpen = useWorkspace((s) => s.leftOpen);
   const stamp = useHasStamp();
   const rightOpen = useWorkspace((s) => s.rightOpen);
@@ -204,7 +204,7 @@ function FullToolbar() {
           <Btn title={tip(rightOpen ? 'Hide the properties panel' : 'Show the properties panel', 'toggleRight')} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight /></Btn>
         </div>
       )}
-      <MenuButton className="btn tb-new" title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus size={16} aria-hidden /> Create</>} entries={createEntries} />
+      <MenuButton className="btn tb-new" title="Open a 3D file, or make something new" menu="Create" testId="new-menu" label={<><Plus size={16} aria-hidden /> Create</>} entries={() => solidEntries(openFile)} />
       <MenuButton title="Export" menu="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu" entries={() => {
         const why = !has && 'Click a part first';
         return [

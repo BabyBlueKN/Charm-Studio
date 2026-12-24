@@ -1,6 +1,7 @@
 import AxeBuilder from './axe';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { ribbonTool } from './ribbon';
 import { strFromU8, unzipSync } from 'fflate';
 
 type Studio = {
@@ -32,7 +33,7 @@ for (const shape of ['Cone', 'Bracket', 'Hook']) {
       cs.actions.setSelection([id]);
       await cs.kernel.whenIdle();
     }, shape);
-    await page.getByTestId('rb-way-up').click();
+    await ribbonTool(page, 'arrange', 'rb-way-up');
     const panel = page.getByRole('dialog', { name: 'Get ready to print' });
     const pick = panel.getByTestId('way-pick-0');
     await panel.getByLabel('Supports in the 3MF').selectOption('tree');

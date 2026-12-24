@@ -81,7 +81,8 @@ export function PlacementSections({ n, result, locked, fold, plain = false }: { 
         </div>
       </Section>
 
-      <Section kind="size" title={plain ? 'Measured size' : n.kind === 'mesh' ? 'Measured (mesh)' : 'Measured (exact B-rep)'} id={fold ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!fold}>
+      <Section kind="size" title={plain ? 'Measured size' : 'Measured'}
+        help={plain ? undefined : n.kind === 'mesh' ? 'Measured on the triangles of the opened file, as they are.' : 'Measured on the exact shape that is saved and printed, not on the picture on screen.'} id={fold ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!fold}>
         {size ? (
           <>
             <p className="readout" data-testid="measured-size">{L.size(size)}</p>

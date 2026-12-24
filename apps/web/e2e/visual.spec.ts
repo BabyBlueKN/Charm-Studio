@@ -32,7 +32,8 @@ async function expectFits(page: Page) {
 test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async ({ page }) => {
   test.setTimeout(180_000);
   const bad: string[] = [];
-  await page.getByTestId('flow-start').click();
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('open-studio').click();
   await expect(page.getByTestId('studio-create')).toBeEnabled();
   await expectFits(page);
   bad.push(...(await scan(page, 'shape')));
