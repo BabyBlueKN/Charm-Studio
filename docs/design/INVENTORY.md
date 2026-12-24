@@ -1,6 +1,6 @@
 # The Inventory: what someone has at home
 
-Status 2026-12-24 (W-71, branch `claude/inventory`): the tab, the list as a CSV and the pickers are built. The counter with its warnings, reading a picture and the assistant's tool come in later slices, described at the end.
+Status 2026-12-24 (W-71, branch `claude/inventory`): the tab, the list as a CSV, the pickers and the counter with its warnings are built. Reading a picture and the assistant's tool come in later slices, described at the end.
 
 The owner asked for it on 2026-12-24: a main tab "Inventory", with "Filaments" as its first sub tab; the list as a CSV that can be changed by hand and in the app; PLA on top wherever a filament is chosen; brand, hex code and grams left with every filament; and adding what was bought from a picture. Other things than filaments will follow.
 
@@ -56,8 +56,33 @@ In the code they are products whose id starts with `own:`, placed beside the cat
 
 "My filaments" in every picker is this list. Brand and full name stand above the colours and the hex beside each. When the list is empty there is one line and "Add filaments", which opens the tab. The page the 3D Splitter had for it is gone; its button opens the tab.
 
+## The counter
+
+Before saving, on Print, in the last step of Cookie Cutter and on the phone, each filament that is on the list has a line: "Needs ≈ 23 g, 310 g left."
+
+| It says | When |
+| --- | --- |
+| nothing more | the opened roll lasts |
+| "Take a full roll" | the opened roll does not last, but a full one alone does |
+| "Needs a second roll" | no roll alone lasts, all together do |
+| "May not be enough: ≈ can be too low" | an estimate that could really be more than is left |
+| "Not enough: ≈ 8 g short" | all rolls together do not last. The nearest colour of the same material that has enough is offered |
+
+What is short is also said once over the save button. Saving is never stopped. Other materials are not offered, since they need other settings.
+
+**What it counts.** The grams of each filament with what is flushed, the tower, the purge piece and support. When the layers have been worked out these are the slicer's own figures; before that they are our estimate, marked ≈. What saved prints that wait still take comes off first ("23 g planned"), but not the file of the same design, which the new one replaces. The most used roll of a colour counts as the opened one.
+
+**How near the estimate is** (2026-12-24, Bambu Studio 02.09.02.65, `tools/bambu/check-cookie-set.ts` and `estimate-check.ts`; sliced, not printed):
+
+- Cookie sets on the A1: 1 to 7 % too high in ten files. In two colours on the X2D 8 % too low.
+- Painted figures: between 33 % too low and 11 % too high for one filament; small amounts were about 6 g instead of 14 g. So an estimate counts as "may not be enough" from three quarters of what is left, and always when less than 10 g would remain (`printEstimateDefaults.offShare`, `offGrams`).
+- Known to be far too low: figures in three colours or more, one after another, on the X2D (one filament 27 g instead of 224 g). "Show the layers" gives the right figures.
+
+**Saved, not printed yet.** The app cannot see what the printer does, so saving takes nothing off. The file waits with its grams, on Print and in the Inventory, each design once: saved again it takes the place of the first, and stamps and cutters in two files take the place of the whole set. "Printed" takes the grams off, "Did not finish" a share that can be set, both with "Undo"; the cross removes it and takes nothing off. A filament that is not on the list is named, and nothing is taken off for it. At most 300 wait; with the folder on, they are in `saved-prints.json`, joined like the filaments.
+
+**Running low.** Below 100 g a filament is marked, and named over the list. 100 g is four cookie sets in one colour (the largest of the sliced ones took 24 g): time to order before it stops a print. It is a proposal of Claude's; the number stands beside the line and can be changed there, on each device by itself. Planned grams count as gone. What is used up is not running low.
+
 ## Next slices
 
-1. **Counter.** Before saving: "needs 84 g, 310 g left" for each filament; enough, "Needs a second roll", or "Not enough: 60 g short"; never a reason not to save. A saved job waits as "Saved, not printed yet"; "Printed" takes its grams off. A mark for what is running low.
-2. **From a picture**, read on the owner's own device, into the same table, with the cut-out beside each row.
-3. **The assistant** proposes rows into the same table.
+1. **From a picture**, read on the owner's own device, into the same table, with the cut-out beside each row.
+2. **The assistant** proposes rows into the same table.

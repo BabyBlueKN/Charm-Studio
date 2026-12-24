@@ -82,7 +82,7 @@ Until it is switched on: send each cookie you want to keep to the computer on th
 
 ## The two lists: the filaments and My shapes
 
-Off unless `CHARM_DESIGNS_LISTS` is `on` beside the three settings of the designs. Then the same folder also has `Filaments.csv`, `filaments-times.json` and `my-shapes.json`. No other name is ever used, and nothing that a device sends is part of a path. The CSV is a normal table that Excel opens; how it is read and written is in [INVENTORY.md](INVENTORY.md). (Until 2026-12-24 the filaments were `my-filaments.json`. That file is taken over once and then stays in `deleted` for good.)
+Off unless `CHARM_DESIGNS_LISTS` is `on` beside the three settings of the designs. Then the same folder also has `Filaments.csv`, `filaments-times.json`, `saved-prints.json` and `my-shapes.json`. No other name is ever used, and nothing that a device sends is part of a path. The CSV is a normal table that Excel opens; how it is read and written is in [INVENTORY.md](INVENTORY.md). (Until 2026-12-24 the filaments were `my-filaments.json`. That file is taken over once and then stays in `deleted` for good.)
 
 A design is one thing that is replaced as a whole. A list is many small things, so it is joined instead: a device sends only what it changed, and the server joins that with the file, one request after another. No device ever sends "the list", so none can overwrite it.
 
@@ -95,7 +95,8 @@ One piece of code for the app and the server: `apps/web/src/inventory/table.ts` 
 3. **At the same time:** there wins over removed, more rolls over fewer.
 4. **First joining:** what was on a list before has no time and counts as the earliest. Everything stays; a roll on both lists is there once, with the larger number. A removal made before the first joining is not told to the other device.
 5. **A change by hand in the CSV** has the time at which the file was saved. The server compares the file with what it last saw: a row that differs was changed, a row that is not there any more was removed, a new one was added. The times are not in the CSV but beside it, in `filaments-times.json`; without that file no row is lost.
-6. **Shapes** have an id of their own, and a drawing never changes under its id; only its name does. The same drawing with the same name under two ids is a double, and one goes. Another drawing whose name is taken gets a number on both, "Bunny 2".
+6. **Saved prints that wait** (`saved-prints.json`, W-71) count one by one like the filaments, by the id of their design. "Printed" removes one and changes the rows of its filaments. Tapped on both devices before they saw each other, the grams come off once, since each row counts as a whole.
+7. **Shapes** have an id of their own, and a drawing never changes under its id; only its name does. The same drawing with the same name under two ids is a double, and one goes. Another drawing whose name is taken gets a number on both, "Bunny 2".
 
 So the order in which changes arrive, how often, and lost answers make no difference.
 
@@ -130,7 +131,8 @@ The letters are those of the table above, with two more. The tests are in `tools
 | O | **The app writes over what was just changed by hand** (new) | Right before the file is replaced, its time, size and number are compared with those that were read; if they differ, it is read again and joined | "what was changed, added or taken out by hand"; the moment between comparing and replacing has no test |
 | P | **Excel has the file open** (new) | Windows refuses the replacing; the app says "Open in another program", nothing is lost, and it is tried again | "open in Excel"; tried by hand with a file that another program held |
 | Q | **Lines taken out by hand by mistake take filaments off the phone** (new) | Before the first change after that, the list with those lines is kept in `deleted` as `Filaments.<time>.csv` for 30 days | "a copy of what was taken out is kept" |
+| R | **Saved prints that are made up or far too many** (new, W-71) | Only the fields the app knows, each with its largest size; at most 300, 2 MB. The names of designs in it are shown as text only. Nothing in it can change a filament: that happens when someone taps "Printed" | "saved prints that wait" |
 
 What it does not stop, beside the points above: whoever has the owner's unlocked phone can remove filaments and shapes on both. A filament removed in the app is only remembered as removed, with "Undo" right after; "Save as CSV" makes a copy. Excel changes some values by itself when it saves, such as leading zeros of a code.
 
-What the lead has to check before switching it on (the filaments were rewritten on 2026-12-24 for the CSV, so that part needs a new review): this table and its tests, `tools/designFolder.ts` from `stocked` to `joinShapes`, the routes in `designRequests`, `joinLists.ts`, `inventory/table.ts` and `inventory/csv.ts`, and that a copy of both lists was saved to files first.
+What the lead has to check before switching it on (the filaments were rewritten on 2026-12-24 for the CSV, so that part needs a new review): this table and its tests, `tools/designFolder.ts` from `stocked` to `joinShapes` with `joinPrints`, the routes in `designRequests`, `joinLists.ts`, `inventory/table.ts`, `inventory/csv.ts` and `inventory/jobs.ts`, and that a copy of both lists was saved to files first.

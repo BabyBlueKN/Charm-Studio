@@ -142,10 +142,16 @@ function Filaments({ colours, at, setAt, onPick, onClose }: { colours: readonly 
   if (c) return <Sheet title={c.where} onClose={onClose} onBack={() => setAt(null)} testId="phone-sheet"><FilamentChoice ids={[]} other={{ now: c.now && { productId: c.now.productId, colourName: c.now.colour }, pick: (f, k) => onPick(c.on, f.id, k.name) }} /></Sheet>;
   // The filaments at home come first, whatever was looked at for another part.
   const row = ({ key, where, now }: Pick<DesignColour, 'key' | 'where' | 'now'>, choose: string): ReactNode => <button key={key} type="button" className="phone-spool" data-testid="phone-spool" onClick={() => { useOwned.setState({ mine: null }); setAt(key); }}><i style={{ background: now?.hex ?? 'transparent' }} aria-hidden /><span><b>{where}</b><small>{now ? shortSpool(now.name, now.colour) : choose}</small></span><ChevronRight aria-hidden /></button>;
+  /** Once for each filament, under the last part that has it: the grams are those of all of them, and so is another filament. */
+  const need = (q: Pick<DesignColour, 'key' | 'now'>): ReactNode => {
+    const same = colours.filter((o) => o.now && o.now.productId === q.now?.productId && o.now.colour === q.now?.colour);
+    return (q.key === 'all' || same.at(-1)?.key === q.key) && <NeedLine now={q.now} onPick={(s) => onPick(same.flatMap((o) => o.on), s.productId, s.colour)} />;
+  };
   return <Sheet title="Filament" onClose={onClose} testId="phone-sheet">
     {colours.map((q) => <div key={q.key}>{row(q, 'Choose')}
       {q.have === false && <p className="phone-near">Not at home.{q.near && <button type="button" onClick={() => onPick(q.on, q.near!.spool.productId, q.near!.spool.colour)}>Use {shortSpool(q.near.spool.product, q.near.spool.colour)}</button>}</p>}
-      <NeedLine now={q.now} onPick={(s) => onPick(q.on, s.productId, s.colour)} /></div>)}
+      {!all?.now && need(q)}</div>)}
     {all && row(all, 'One filament for all of them')}
+    {all?.now && need(all)}
   </Sheet>;
 }

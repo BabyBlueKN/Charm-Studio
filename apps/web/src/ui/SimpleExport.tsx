@@ -287,8 +287,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </section>}
           </aside>
         </div>
-        {!done && <NeedWarning needs={needs} />}
         <div className="modal-actions finish-actions">
+          {!done && <NeedWarning needs={needs} />}
           <span className="hint">{!parts.length ? '' : done ? 'You can come back and save again at any time.' : shapesOnly && !handlesOnly ? 'Saves the shapes only. You choose the printer in Bambu Studio.' : 'Saves a 3MF file for Bambu Studio. Your design stays open.'}</span>
           {done ? (
             <>

@@ -38,8 +38,10 @@ function useLevels(needs: Needs | null): Need[] {
     return [...all.values()].map((n) => ({ ...n, level: levelFor(n.of, n.grams, cat, planned) }));
   }, [needs, cat, jobs, rows, refs]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+/** As in the list, which counts whole grams. */
+const onList = (g: number): string => `${Math.round(g)} g`;
 const says = (g: number, about: boolean): string => (about ? aboutGrams(g) : gramWords(g));
-const RollWords = ({ l }: { l: Level }) => <><strong>{l.full ? 'Take a full roll.' : 'Needs a second roll.'}</strong> {l.open >= 0.5 ? `${gramWords(l.open)} on the open one.` : ''}</>;
+const RollWords = ({ l }: { l: Level }) => <><strong>{l.full ? 'Take a full roll.' : 'Needs a second roll.'}</strong> {l.open >= 0.5 ? `${onList(l.open)} on the open one.` : ''}</>;
 
 /** Under one filament. Nothing while it is not known, or when the filament is not on the list. */
 export function NeedLine({ now, disabled, onPick }: { now: { productId: string | null; colour: string; hex: string } | null; disabled?: boolean | undefined; onPick: (s: Known) => void }) {
@@ -58,7 +60,7 @@ export function NeedLine({ now, disabled, onPick }: { now: { productId: string |
   if (!need || !l || !needs) return null;
   return (
     <p className={`need-line ${l.lasts}`} data-testid="need-line" data-lasts={l.lasts}>
-      <span>Needs {says(need.grams, needs.about)}, {gramWords(l.left)} left{l.planned >= 0.5 && ` (${gramWords(l.planned)} planned)`}.</span>{' '}
+      <span>Needs {says(need.grams, needs.about)}, {onList(l.left)} left{l.planned >= 0.5 && ` (${onList(l.planned)} planned)`}.</span>{' '}
       {needs.about && l.lasts !== 'short' && atMost(need.grams) > l.left - l.planned && <strong>May not be enough: ≈ can be too low.</strong>}{' '}
       {l.lasts === 'second' && <RollWords l={l} />}
       {l.lasts === 'short' && <strong>Not enough: {says(l.short, needs.about)} short.</strong>}
