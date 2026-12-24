@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { boundaryGrid, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, intersection, offset, strokePolylines, thicken, totalArea, traceRaster, union, validateRegions, type Region, type Ring, type Vec2 } from '../src/index';
+import { boundaryGrid, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, importSvgArtwork, intersection, offset, strokePolylines, thicken, totalArea, traceRaster, union, validateRegions, type Region, type Ring, type Vec2 } from '../src/index';
 import { decodePng } from './png';
 
 const levels = draftProfile(6, 3, 0.6, 0.008);
@@ -124,6 +124,18 @@ describe('even foot', () => {
       sound(rs, now);
       expect(Math.min(...now[0]!.base.outer.map((q) => q[1]))).toBeCloseTo(-0.6 - s, 2);
     });
+
+    it('a ready-made drawing gets no steps in the walls of its gentle curves', () => {
+      // Their curves are straight pieces of 0.5 to 1.5 mm that go on almost alike.
+      for (const [name, mm] of [['bell', 91.3], ['rainbow', 59.4], ['butterfly', 68.5]] as const) {
+        const svg = readFileSync(fileURLToPath(new URL(`../../../apps/web/public/library/${name}.svg`, import.meta.url)), 'utf8');
+        const a = importSvgArtwork(svg, { ...defaultContourOptions(), size: { mode: 'fit', longestMm: mm } });
+        const rs = thicken(a.detail, { minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: 0.1, longestMm: mm, fair: a.fair }).regions;
+        const before = made(rs, false), now = made(rs, true);
+        expect(drawn(now), name).toBeLessThan(drawn(before) + 2);
+        now.forEach((d, k) => expect(openEdges(rs[k]!, d, H)).toBe(0));
+      }
+    }, 60_000);
 
     it('where there is room nothing changes', () => {
       const rs = line([[0, 0], [10, 0]]), [before] = made(rs, false), [now] = made(rs, true);
