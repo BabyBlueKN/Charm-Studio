@@ -79,3 +79,4 @@
 .shared-line.off { color: var(--warn-text); }
 .shared-line > .help { flex: none; }
 .phone .shared-line { min-height: 1.75rem; font-size: 0.875rem; }
+.add-panel .shared-line { font-size: var(--fs-xs); }
