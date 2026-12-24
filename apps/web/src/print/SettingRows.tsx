@@ -77,6 +77,8 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   initial_layer_speed: { label: 'First layer speed', help: 'Slower helps the first layer to stick. The lines that fill it follow, a little faster.', slicer: 'the page Speed, Initial layer', unit: 'mm/s' },
   even_gloss: { label: 'Even gloss', help: 'The outside walls go at one slow speed, so that they shine the same all over. It shows most on silk and matt filament. Where a wall leans out far, or a layer is very small, the printer still slows down.', slicer: 'the page Speed, Outer wall', names: YES },
   reduce_crossing_wall: { label: 'Go around walls', help: 'When the nozzle moves without printing it goes around the outside walls where it can, not across them. That leaves fewer strings and marks, for hardly any more time.', slicer: 'the page Quality, Avoid crossing walls', names: YES },
+  // No row: its button stands where the tip is named (LookAtThese.tsx).
+  thin_post: { label: 'Thin post', help: 'A post beside this part, as tall as its tip.', slicer: 'the list of objects, inside its part', names: YES },
   speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
 };
 /** A value as it is said beside the way back. */

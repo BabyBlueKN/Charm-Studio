@@ -539,6 +539,11 @@ export const splitterDefaults = {
     full: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } as Record<string, string>,
     carry: { sparse_infill_density: '15%', wall_loops: '2' } as Record<string, string>,
   },
+  /**
+   * The thin post beside a tip that may stay soft (W-70e, packages/bambu3mf/src/post.ts), for figures: a hollow square of up to `walls` walls, as wide as
+   * the time of a layer asks for. Sizes from sliced files (tools/bambu/even-check.ts). NOT TESTED in print. Its foot is that of the purge piece.
+   */
+  post: { tipSeconds: 1.2, leastMm: 6, mostMm: 25, slender: 8, walls: 4, roomMm: 4, showsMm: 2 },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /**
@@ -1239,12 +1244,14 @@ export const printOptDefaults = {
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
+ * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
   readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9,
   flush: { least: 130, lighter: 450, darker: 40, flow: 12 },
   supportShare: 0.12, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30,
   gloss: { plain: 1.35, painted: 1.6 },
+  post: { seconds: 0.55, grams: 0.7 },
 } as const;
 
 /**

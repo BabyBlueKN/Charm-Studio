@@ -10,16 +10,17 @@ import { splitJob, splitSubject, useInks } from '../split/inkChoice';
 import { orderOf, partsToPrint, useModel } from '../split/model';
 import { plateOf, useOrder, useSplitPrinter, useSplitWay } from '../split/plates';
 import { useOwnOf } from '../printing/ownPrint';
-import { shownPiece, type PlatesShown } from './plates';
+import { shownPiece, shownPost, type PlatesShown } from './plates';
 
 interface Look { of: readonly unknown[]; /** The parts by their keys, and the name the worker keeps them under: as long as `basis` is the same. */ basis: readonly unknown[]; key: string; keys: readonly string[]; hexes: readonly string[]; look: FigureLook; /** How many parts bring support of their own, or a brim. */ own: number }
 /** Kept while the page is open, so that coming back shows it at once. */
 const useLook = create<{ last: Look | null; working: boolean }>(() => ({ last: null, working: false }));
 useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') { useLook.setState({ last: null }); dropFigureInWorker(); } });
 let looks = 0;
+const NO_KEYS: readonly string[] = [];
 const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
-export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number; /** What the figures of other ways to print it are worked out from, once it is there. */ basis: readonly unknown[]; key: string | null; places: PiecePlaces } {
+export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number; /** What the figures of other ways to print it are worked out from, once it is there. */ basis: readonly unknown[]; key: string | null; places: PiecePlaces; /** The parts by their keys, in the order of the plates. */ keys: readonly string[]; /** Those with a thin post beside them. */ posts: readonly string[] } {
   const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), way = useSplitWay(), changes = useOwnOf(splitSubject(id)), places = usePiecesOf(splitSubject(id)), { last, working } = useLook();
   const basis = [now, pegs, hollow, lay, names, plan, left, noSupport, most, printer, way.nozzleMm, way.bedType, changes], of = [...basis, painted, order, way, places], fresh = same(of, last?.of);
   useEffect(() => {
@@ -61,10 +62,12 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
     plates: look.plates.map((filaments, k) => ({
       key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length,
       parts: look.parts.flatMap((p, i) => (p.plate === k ? [{ id: String(i), name: p.name, shape: p.shape, tint: p.tint, ...(p.hidden && { hidden: p.hidden }), at: [p.by[0], p.by[1], lowest(p.shape.positions)] as [number, number, number] }] : [])),
+      ...(look.posts.some((b) => b.plate === k) && { posts: look.posts.filter((b) => b.plate === k).map((b) => shownPost(b, last!.keys[b.part] ?? String(b.part), look.parts[b.part]!.name, last!.hexes)) }),
       ...(look.blocks.some((b) => b.plate === k) && { pieces: look.blocks.filter((b) => b.plate === k).map((b) => { const id = last!.keys[b.part] ?? String(b.part); return shownPiece(b, id, look.parts[b.part]!.name, last!.hexes, !!places[id]); }) }),
     })),
   } : null, [look, plate.widthMm, plate.depthMm]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { shown, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: working || !fresh, own: last?.own ?? 0, basis, places, key: fresh && look?.ok ? last!.key : null };
+  const posts = useMemo(() => (look?.ok ? look.posts.map((b) => last!.keys[b.part] ?? String(b.part)) : NO_KEYS), [look]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { shown, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: working || !fresh, own: last?.own ?? 0, basis, places, keys: last?.keys ?? NO_KEYS, posts, key: fresh && look?.ok ? last!.key : null };
 }
 /** Parts lie on the plate, whatever height they were given at. */
 function lowest(p: Float32Array): number {

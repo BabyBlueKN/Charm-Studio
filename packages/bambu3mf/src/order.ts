@@ -8,6 +8,7 @@ import type { FilamentSlot } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExportInput, type BambuExportResult, type PartMesh } from './project';
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
+import type { ThinPost } from './post';
 import type { PlateArea } from './layers';
 import type { PartInput } from './writer';
 
@@ -21,6 +22,8 @@ export interface OrderPart extends PartMesh {
   brimMm?: number;
   /** Where its purge piece should stand: the front left corner, from the lowest corner of the part, mm. Without: where the two take the least room. */
   pieceAt?: readonly [number, number];
+  /** Stands beside it and is printed with it; its box has room for it. */
+  post?: ThinPost;
 }
 /** How parts with several filaments are printed. */
 export interface PrintOrder {
@@ -41,15 +44,19 @@ export interface Ordered {
   plates: number[][];
   /** Plates printed one part after another, and the plastic in their purge pieces. */
   turns: { plates: number; pieces: number; purgeMm3: number };
-  /** Where the purge pieces stand, each on its plate, which is counted from 0. */
+  /** Where the purge pieces and the posts stand, each on its plate, which is counted from 0. */
   pieces: PieceArea[];
   /** Where each part lies, in the order the parts were given. Only with `layoutOnly`. */
   places?: PartPlace[];
   /** The purge pieces to look at. Only with `layoutOnly`. */
   blocks?: PieceBlock[];
+  /** The posts beside parts, with the middle of the plate at 0, 0. Only with `layoutOnly`. */
+  posts?: PostBlock[];
   /** Between two parts of a plate that prints them one after another, for the print head, mm. */
   headMm?: number;
 }
+/** A post beside a part, and its triangles, with the filament of each as the parts were given. `part`: in the order the parts were given. */
+export interface PostBlock extends Pick<PieceBlock, 'part' | 'plate' | 'positions' | 'indices' | 'paint'> { wideMm: number; heightMm: number }
 /** A purge piece on its plate, with the middle of the plate at 0, 0. */
 export interface PieceBlock {
   /** Of which part, in the order the parts were given. */
@@ -135,7 +142,7 @@ export interface LayOutInput {
 }
 export type LaidOut =
   | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
-  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns']; pieces: PieceArea[]; blocks: PieceBlock[] };
+  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns']; pieces: PieceArea[]; blocks: PieceBlock[]; posts: PostBlock[] };
 
 /** Where the parts were laid, told from the points that go into the file. */
 export function placesOf(parts: readonly OrderPart[], boxes: readonly PartFootprint[], laid: Extract<LaidOut, { ok: true }>, geometry: PlateGeometry): PartPlace[] {
@@ -169,7 +176,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   const pieces = new Map<number, PurgePiece>(), /** Where a piece was put elsewhere: the one it would have. */ usual = new Map<number, PurgePiece>();
   if (inTurn && !noPiece) parts.forEach((p, i) => {
     if (usedBy[i]!.length < 2) return;
-    const { min } = boxes[i]!, mesh = { positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }, make = (at?: OrderPart['pieceAt']) => purgePiece(mesh, layersOf(i), { ...rules, ...rulesOf?.(i) }, at), piece = make(p.pieceAt);
+    const { min } = boxes[i]!, mesh = { positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }, post = p.post && joinedMesh(p.post.parts, (v, k) => v - min[k]!), make = (at?: OrderPart['pieceAt']) => purgePiece(mesh, layersOf(i), { ...rules, ...rulesOf?.(i) }, at, post), piece = make(p.pieceAt);
     if (piece) pieces.set(i, piece);
     if (piece && p.pieceAt) usual.set(i, make()!);
   });
@@ -178,17 +185,28 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     const key = usedBy[i]!.length === 1 ? String(usedBy[i]![0]) : alone ? `part ${i}` : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
-  const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], inPiece = (q: PurgePiece): number => q.parts.reduce((m, e) => m + volumeOf(e.mesh.positions) * (e.settings === rules.full ? 1 : rules.carryShare), 0);
+  const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], inPiece = (q: PurgePiece): number => q.parts.reduce((m, e) => m + volumeOf(e.mesh.positions) * (e.settings === rules.full ? 1 : rules.carryShare), 0);
   const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
+  /** The part where it was laid, and its post with it. */
+  const lay = (i: number, plate: number, by: readonly [number, number]): void => {
+    const p = parts[i]!, { id } = boxes[i]!, to = (v: number, k: number): number => v + (by[k] ?? 0);
+    meshes.set(id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => to(v, j % 3)), ...painted(p) });
+    if (!p.post) return;
+    const { x0, y0, x1, y1, wideMm, heightMm } = p.post, [a, b] = toPrinter(geometry, plate, x0 + by[0], y0 + by[1]), [c, d] = toPrinter(geometry, plate, x1 + by[0], y1 + by[1]);
+    extra.set(id, p.post.parts.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => to(v, j % 3)) } })));
+    stand.push({ plate, x0: a, y0: b, x1: c, y1: d });
+    posts.push({ part: i, plate, wideMm, heightMm, ...joinedMesh(p.post.parts, (v, k) => to(v, k) - (k ? 0 : plate * geometry.pitchMm)) });
+  };
   const areaOf = (i: number): Area => clearOf(usableArea(geometry, boxes[i]!.extruders).area, geometry.excluded, printingDefaults.arrangeEdgeMarginMm), tower = TOWER_RESERVE_MM + 2 * TOWER_CLEARANCE_MM + 8;
   const besideTower = (i: number, a: Area): boolean => { const { min, max } = boxes[i]!, w = max[0] - min[0], d = max[1] - min[1]; return (d + tower <= a.y1 - a.y0 && w <= a.x1 - a.x0) || (w + tower <= a.x1 - a.x0 && d <= a.y1 - a.y0); };
+  let purged = 0;
   /** In the corner of a plate of its own, which leaves the most room for a prime tower. */
   const inCorner = (i: number, k: number, a: Area): void => {
-    const { id, min } = boxes[i]!, p = parts[i]!, [x, y] = toWorld(geometry, k, a.x0, a.y0), to = [x - min[0], y - min[1], 0];
+    const { id, min } = boxes[i]!, [x, y] = toWorld(geometry, k, a.x0, a.y0);
     plateOf.set(id, k);
     order.push(id);
     plates[k] = usedBy[i]!;
-    meshes.set(id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => v + to[j % 3]!), ...painted(p) });
+    lay(i, k, [x - min[0], y - min[1]]);
     pieces.delete(i);
   };
   for (const [key, list] of groups) {
@@ -208,23 +226,24 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
       // A part alone on its plate prints by layer anyway: Bambu Studio's own tower wastes less there, when it finds room.
       const lone = (k: number): boolean => placed.filter((m) => m.plate === k).length === 1;
       for (const m of placed) {
-        const s = sizes.find((v) => v.id === m.id)!, p = parts[s.i]!, k = first + m.plate, { min } = boxes[s.i]!;
+        const s = sizes.find((v) => v.id === m.id)!, k = first + m.plate, { min } = boxes[s.i]!;
         if (lone(m.plate) && besideTower(s.i, area)) {
           inCorner(s.i, k, area);
           continue;
         }
-        const [wx, wy] = toWorld(geometry, k, area.x0 + m.x - s.x0, area.y0 + m.y - s.y0), by = [wx - min[0], wy - min[1], 0];
+        const [wx, wy] = toWorld(geometry, k, area.x0 + m.x - s.x0, area.y0 + m.y - s.y0);
         plateOf.set(m.id, k);
         turns.add(k);
         order.push(m.id);
         plates[k] = [...new Set([...(plates[k] ?? []), ...usedBy[s.i]!])].sort((a, b) => a - b);
-        meshes.set(m.id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => v + by[j % 3]!), ...painted(p) });
+        lay(s.i, k, [wx - min[0], wy - min[1]]);
         const piece = pieces.get(s.i);
         if (!piece) continue;
         const [x0, y0] = toPrinter(geometry, k, wx + piece.x0, wy + piece.y0), [x1, y1] = toPrinter(geometry, k, wx + piece.x1, wy + piece.y1);
         stand.push({ plate: k, x0, y0, x1, y1 });
         blocks.push(blockOf(piece, s.i, k, [wx - k * geometry.pitchMm, wy], inPiece(piece), rules.deepMm));
-        extra.set(m.id, piece.parts.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => v + [wx, wy, min[2]][j % 3]!) } })));
+        purged++;
+        extra.set(m.id, [...(extra.get(m.id) ?? []), ...piece.parts.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => v + [wx, wy, min[2]][j % 3]!) } }))]);
       }
       for (const s of large) inCorner(s.i, plates.length, area);
       continue;
@@ -242,26 +261,33 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     if (out.length) return no('plate', out);
     const first = plates.length;
     for (const m of r.moves) {
-      const i = boxes.findIndex((b) => b.id === m.id), p = parts[i]!, k = first + m.plate;
+      const i = boxes.findIndex((b) => b.id === m.id), k = first + m.plate;
       plateOf.set(m.id, k);
       plates[k] = [...new Set([...(plates[k] ?? []), ...usedBy[i]!])].sort((a, b) => a - b);
       // `moves` are for plates side by side, as `buildBambuProject` expects them: later groups start further on.
-      meshes.set(m.id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => (j % 3 === 0 ? v + m.dx + first * geometry.pitchMm : j % 3 === 1 ? v + m.dy : v)), ...painted(p) });
+      lay(i, k, [m.dx + first * geometry.pitchMm, m.dy]);
       order.push(m.id);
     }
   }
   if (plates.length > printingDefaults.maxPlates) return no('plates');
   const purgeMm3 = [...pieces.values()].reduce((n, q) => n + inPiece(q), 0);
-  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: extra.size, purgeMm3 }, pieces: stand, blocks };
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3 }, pieces: stand, blocks, posts };
+}
+/** Several volumes as one, with the filament of each triangle. */
+function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) => number): { positions: Float32Array; indices: Uint32Array; paint: Uint8Array } {
+  const positions = new Float32Array(list.reduce((n, e) => n + e.mesh.positions.length, 0)), indices = new Uint32Array(list.reduce((n, e) => n + e.mesh.indices.length, 0)), paint = new Uint8Array(indices.length / 3);
+  let p = 0, t = 0;
+  for (const { mesh, filament } of list) {
+    paint.fill(filament, t / 3, (t + mesh.indices.length) / 3);
+    for (let i = 0; i < mesh.indices.length; i++) indices[t + i] = p / 3 + mesh.indices[i]!;
+    for (let i = 0; i < mesh.positions.length; i++) positions[p + i] = to(mesh.positions[i]!, i % 3);
+    p += mesh.positions.length;
+    t += mesh.indices.length;
+  }
+  return { positions, indices, paint };
 }
 function blockOf(q: PurgePiece, part: number, plate: number, from: [number, number], mm3: number, deepMm: number): PieceBlock {
-  const [x, y] = from, positions = new Float32Array(q.parts.reduce((n, e) => n + e.mesh.positions.length, 0)), indices = new Uint32Array(q.parts.reduce((n, e) => n + e.mesh.indices.length, 0)), paint = new Uint8Array(indices.length / 3);
-  let p = 0, t = 0;
-  for (const { mesh, filament } of q.parts) {
-    paint.fill(filament, t / 3, (t + mesh.indices.length) / 3);
-    for (let i = 0; i < mesh.indices.length; i++) indices[t++] = p / 3 + mesh.indices[i]!;
-    for (let i = 0; i < mesh.positions.length; i++) positions[p++] = mesh.positions[i]! + [x, y, 0][i % 3]!;
-  }
+  const [x, y] = from, { positions, indices, paint } = joinedMesh(q.parts, (v, k) => v + [x, y, 0][k]!);
   const foot = q.at[0] - q.x0;
   return { part, plate, from, at: [q.at[0] + x, q.at[1] + y], size: [q.x1 - q.x0 - 2 * foot, deepMm, q.topMm], mm3, changes: q.changes, positions, indices, paint,
     zones: { behindY: q.zones.behindY + y, besideY: q.zones.besideY + y, leftX: q.zones.leftX + x, rightX: q.zones.rightX + x } };

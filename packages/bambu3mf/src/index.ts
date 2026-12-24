@@ -8,5 +8,6 @@ export { fineStampProblem, stampsOf } from './fineStampRules';
 export * from './handles';
 export * from './figure';
 export * from './purge';
+export { postSize, thinPost, type PostRules, type ThinPost } from './post';
 export { type PlateEstimate } from './estimate';
-export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PrintOrder } from './order';
+export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
