@@ -106,7 +106,7 @@ function seamAlong({ positions: p, indices: x, source }: Local, line: readonly V
 
 /** A closed solid through rings of as many points each, the first and the last flat across `w` and closed with a lid. */
 function loft(engine: Engine, rings: Vec3[][], u: Vec3, v: Vec3): Manifold {
-  const n = rings[0]!.length, p = new Float32Array(3 * n * rings.length), x: number[] = [];
+  const n = rings[0]!.length, p = new Float64Array(3 * n * rings.length), x: number[] = [];
   rings.forEach((ring, j) => ring.forEach((q, i) => p.set(q, 3 * (j * n + i))));
   for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i < n; i++) {
     const a = j * n + i, b = j * n + ((i + 1) % n), c = a + n, d = b + n;

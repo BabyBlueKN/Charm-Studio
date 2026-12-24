@@ -1702,6 +1702,14 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = step;
     // The piece moves out the way it comes off, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
+  } else if ('band' in step) {
+    const r = await ask((a) => a.bandCut(step.part, step.band.points, step.band.way, fix)), n = r.plane.normal;
+    if (me !== session) return null;
+    seams = r.seams;
+    stored = step;
+    // The middle moves out the way it looks, the ring stays.
+    made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? old.way : (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3), ++next));
+    said = 'Cut the band off as a ring. What it was round goes through it.';
   } else if ('loop' in step) {
     const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix)), n = r.plane.normal;
     if (me !== session) return null;
@@ -2594,6 +2602,7 @@ export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn'>): string {
   if (i.drawn) return 'Along the line you changed';
   if (i.why === 'same') return 'Same colour as the body';
   if (i.limited) return 'Over the most parts';
+  if (i.band) return 'Its own colour';
   if (!i.chosen) return 'Saves little';
   return i.changesSaved >= 1 ? `${Math.round(i.changesSaved)} fewer changes` : i.supportSavedMm3 >= 50 ? `${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support` : '';
 }
@@ -2601,6 +2610,7 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>)
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
+  if (i.why === 'band') return 'A band of another colour round it. As a ring of its own it prints in its one colour, and so does what it goes round, which goes through the ring. Its seam lies in the groove between the two';
   if (i.why === 'same') return `Stays on: it has the colour of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
   if (i.stand && i.stand.way[2] < 0 && i.chosen) return `One piece: the claws of this foot come off together, joined by a thin strip under the foot. It goes in from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.stand && i.chosen) return `A part of its own: only its front comes off, above a thin shelf of the foot that holds it from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
@@ -2646,7 +2656,7 @@ export const ownPins = isShell;
 /** The cut of a part of the plan has a line that can be changed by dots: a limb or a shell that is in the plan. */
 export const lineCan = (i: PlanItem): boolean => i.on && i.kind !== 'plane' && !!i.plane;
 /** A part of the plan can be changed by clicks: an area of colour that is in the plan. A flat cut goes where its plane is. */
-export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && i.on && !!i.object;
+export const changeable = (i: PlanItem): boolean => i.kind === 'colour' && !i.plane && !i.band && i.on && !!i.object;
 
 /**
  * Plans the split of the model: rough places on the model as opened are made smooth first (one step, undone again if the plan is
@@ -2748,7 +2758,9 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   const plan = get().plan, item = plan?.items[index];
   if (!plan || !item || plan.edit) return;
   if (change.shellSeam && !seamOf(item)) throw new Error('The seam of this part has one place only.');
-  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...it, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) } : it)) } });
+  // A band comes off the part it goes round: it is taken with that part, and goes when that part goes.
+  const with_ = change.on === true && item.band ? item.band.round : null, without = change.on === false && !item.band ? item.object : null;
+  set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? { ...it, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) } : with_ !== null && !it.band && it.object === with_ ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
 }
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
@@ -2885,6 +2897,27 @@ export async function cutPlan(most?: number): Promise<void> {
         const among = get().now.parts.map((p) => p.key).filter(ours), at = await ask((a) => a.locate(item.object, among));
         if (me !== session) return;
         if (!at) throw new Error('It is no longer there.');
+        if (item.band) {
+          // Off the part it goes round, once that has come off itself: the cut goes through all that lies behind the line.
+          const round = items.find((i) => !i.band && i.object === item.band!.round), named = get().names[at];
+          if (!made.some((m) => at === m || at.startsWith(`${m}.`))) throw new Error('What it goes round was not cut off.');
+          const was = new Set(get().now.parts.map((p) => p.key));
+          await make({ part: at, band: { points: item.band.loop, way: item.band.way } }, 0);
+          if (me !== session) return;
+          done(at, true);
+          if (tooMany(name)) continue;
+          const fresh = get().now.parts.map((p) => p.key).filter((k) => !was.has(k)), ring = await ask((a) => a.locate(item.object, fresh));
+          if (me !== session) return;
+          const middle = fresh.find((k) => k !== ring);
+          if (ring) {
+            renamePart(ring, item.name || 'Rim');
+            made.push(ring);
+          }
+          // What it went round keeps its name, its pins and its way on the plate.
+          if (middle && named) renamePart(middle, named);
+          if (middle && round) hold(round, middle, was);
+          continue;
+        }
         if (item.plane) {
           const was = new Set(get().now.parts.map((p) => p.key));
           // A limb where it goes into another colour, or a shell along its rim: along that edge, with a flat floor behind it.

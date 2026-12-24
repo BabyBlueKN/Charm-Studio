@@ -107,9 +107,9 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
               {planShort(item) && <small>{planShort(item)}</small>}
             </span>
             <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
-            <button type="button" className="btn plan-join" disabled={blocked || !item.on} aria-expanded={open === i && item.on} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${JOIN_NAMES[planJoin(item, all)]}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{JOIN_NAMES[planJoin(item, all)]} <ChevronDown aria-hidden /></button>
+            <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${JOIN_NAMES[planJoin(item, all)]}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{JOIN_NAMES[planJoin(item, all)]} <ChevronDown aria-hidden /></button>
             <button type="button" className="icon-btn" disabled={blocked || !(changeable(item) || lineCan(item))} title={lineCan(item) ? 'Change its cut line with dots' : item.kind === 'plane' ? 'A straight cut goes where its plane is' : 'Change it'} aria-label={`Change ${item.name || `part ${i + 1}`}`} data-testid="plan-adjust" onClick={() => { if (lineCan(item)) return void editPlanLine(i); try { editPlanItem(i); } catch { /* another part is being changed: its buttons say so */ } }}><Pencil size={16} /></button>
-            {open === i && item.on && (
+            {open === i && item.on && !item.band && (
               <div className="plan-joint" data-testid="plan-joint">
                 <ConnectorPictures value={planJoin(item, all)} disabled={blocked} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
                 {flatCut(item) && planSliders(planJoin(item, all), item, i)}

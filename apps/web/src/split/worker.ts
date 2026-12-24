@@ -483,6 +483,11 @@ export interface PlanItemData {
    * on support, mm2, and how many main colours what is left of the body has, 0 when that is not known.
    */
   widest?: { loop: Vec3[]; way: Vec3; offMm: number; object: string; marksMm2: [number, number]; bodyColours: [number, number] };
+  /**
+   * A band of another colour round the part before it in the plan, the white bead round a shell: it comes off that part as a ring of its
+   * own (`bandCut`). `loop`: the line between the two; `way`: the way the middle looks; `round`: the `object` of the part it goes round.
+   */
+  band?: { loop: Vec3[]; way: Vec3; round: string };
   /** A claw in front of a foot: it comes off level, `way`, above a shelf of the foot at the height `at` (`offSole`). Or all claws of a foot as one piece, straight down, joined by a strip that high (`cutRow`). */
   stand?: Stand;
   /** Of a belly, or the strip that goes on from it: it ends at this plane, where the seam is out of sight (`hideSeam`). Its normal points out of it. */
@@ -504,7 +509,8 @@ export interface PlanItemData {
   /** Of a large area of colour that is not cut flat: what one plane would take of the body with it, mm2. Too much: it is cut along its own edge. */
   notFlat?: { biteMm2: number; unevenMm: number };
   rgb: [number, number, number];
-  why: PartIdea['why'];
+  /** `band`: a band of another colour round the part before it (see `band`). */
+  why: PartIdea['why'] | 'band';
   /** The connector that Automatic is expected to make: the same rule as `cleanSplit`, worked out before the cut. */
   suggested: 'plug' | 'bars' | 'peg' | 'seat';
   supportSavedMm3: number; changesSaved: number; gainMm3: number;
@@ -1356,6 +1362,7 @@ const api = {
     // where the figure has a line anyway, and behind it the cut runs inward to a flat floor for one large peg. The flat cut is kept
     // for when that cut cannot be made.
     const E = D.edgeCut, edges = new Map<Uint8Array, NonNullable<PlanItemData['edge']>>(), rims = new Map<Uint8Array, { on: Uint8Array; widest?: { loop: Vec3[]; way: Vec3; offMm: number; on: Uint8Array; marksMm2: [number, number] } }>();
+    const bands = new Map<Uint8Array, { on: Uint8Array; loop: Vec3[]; way: Vec3 }>();
     const hollow = new Uint8Array(n), flatLimbs: { triangles: Uint8Array; areaMm2: number }[] = [];
     const across = (points: Vec3[], way: Vec3): Plane => ({ normal: way, point: points.reduce((m, q) => m.map((v, k) => v + q[k]! / points.length) as Vec3, [0, 0, 0] as Vec3) });
     for (const l of joints) {
@@ -1403,12 +1410,12 @@ const api = {
       // inside the shell. The rim is the edge of the shell with what goes with it: large areas that lie on its side of the flat cut
       // (its white rim), and what is left of a limb cut flat, in the limb's own colours (the root of a tail under the shell).
       if (E.shell && near && paint) {
-        const rim = c.triangles.slice();
+        const rim = c.triangles.slice(), band = new Uint8Array(n);
         for (const o of candidates) {
           if (o === c || o.kind !== 'colour' || o.flat || small(o)) continue;
           let both = 0;
           o.triangles.forEach((v, t) => { if (v && cut.triangles[t]) both += skin.area[t]!; });
-          if (both > E.rimShare * areaOf(o.triangles)) o.triangles.forEach((v, t) => { if (v) rim[t] = 1; });
+          if (both > E.rimShare * areaOf(o.triangles)) o.triangles.forEach((v, t) => { if (v) rim[t] = band[t] = 1; });
         }
         for (const limb of flatLimbs) {
           const share = new Map<number, number>(), left = new Uint8Array(n), todo: number[] = [];
@@ -1435,6 +1442,12 @@ const api = {
           // What of the rim curls under rests on support: the seam can go to the line where the rim is widest instead, and that strip stays
           // on the body. It is offered beside the groove (lead, 2026-12-22: a seam in a groove is harder to see).
           const clear = clearRim(mesh, rim, off.way, { ...D.wayUp, ...D.layWay }, { ...E.clear, smoothMm: E.smoothMm }, gone, near), widest = clear && edgeLoop(mesh, clear.on, { ...E, outMm: 0 }, gone, hollow, near);
+          // Its band of another colour can come off as a ring of its own (CX-61): large enough, and its line with the rest goes most of the way round.
+          const B = D.bandCut, ringMm2 = areaOf(Uint8Array.from(band, (v, t) => (v && rim[t] ? 1 : 0)));
+          if (ringMm2 >= B.leastArea * areaOf(rim) && ringMm2 <= B.mostArea * areaOf(rim)) {
+            const inner = edgeLoop(mesh, Uint8Array.from(rim, (v, t) => (v && !band[t] ? 1 : 0)), { ...E, outMm: 0 }, gone, hollow, near), long = (q: Vec3[]): number => q.reduce((s, a, i) => s + Math.hypot(...a.map((v, k) => v - q[(i + 1) % q.length]![k]!)), 0);
+            if (inner && long(inner.points) >= B.leastRound * long(loop.points)) bands.set(cut.triangles, { on: Uint8Array.from(band, (v, t) => (v && rim[t] ? 1 : 0)), loop: inner.points, way: off.way.map((v) => -v) as Vec3 });
+          }
           rims.set(cut.triangles, { on: rim, ...(clear && widest && { widest: { loop: widest.points, way: off.way, offMm: widest.offMm, on: clear.on, marksMm2: [clear.beforeMm2, clear.afterMm2] as [number, number] } }) });
         }
       }
@@ -1482,18 +1495,24 @@ const api = {
       const off = list.filter((i) => i.triangles && i.triangles !== on && taken.has(i)).map((i) => i.triangles!), stays = (t: number): boolean => mesh.source[t] !== -1 && !off.some((o) => o[t]);
       return { loop: w.loop, way: w.way, offMm: w.offMm, object: pack(w.on), marksMm2: w.marksMm2, bodyColours: [colourful((t) => stays(t) && !r.on[t]), colourful((t) => stays(t) && !w.on[t])] };
     };
-    const items = list.map((i): PlanItemData => {
+    /** The colour most of an area has. */
+    const mainRgb = (on: Uint8Array | undefined): [number, number, number] => {
       let best = -1, most = 0;
-      if (paint && i.triangles) {
+      if (paint && on) {
         const area = new Map<number, number>();
-        i.triangles.forEach((v, t) => { if (v && paint![t] !== 255) area.set(paint![t]!, (area.get(paint![t]!) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
+        on.forEach((v, t) => { if (v && paint![t] !== 255) area.set(paint![t]!, (area.get(paint![t]!) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
         for (const [c, a] of area) if (a > most) [best, most] = [c, a];
       }
-      const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: best >= 0 ? colours[best]! : [200, 200, 200] as [number, number, number] };
-      if (i.kind === 'plane') return { ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' };
+      return best >= 0 ? colours[best]! : [200, 200, 200];
+    };
+    const items = list.flatMap((i): PlanItemData[] => {
+      const base = { chosen: taken.has(i), ...(i.chosen && !taken.has(i) && { limited: true }), why: i.why, supportSavedMm3: i.supportBeforeMm3 - i.supportAfterMm3, changesSaved: i.changesBefore - i.changesAfter, gainMm3: i.gainMm3, rgb: mainRgb(i.triangles) };
+      if (i.kind === 'plane') return [{ ...base, name: 'The body, cut in two', kind: 'plane', object: '', plane: i.plane!, suggested: 'peg' }];
       const cutFlat = !!i.plane && (i.kind === 'limb' || !!i.flat);
-      const edge = edges.get(i.triangles!), widest = widestOf(i.triangles!);
-      return { ...base, name: i.name, kind: i.kind, object: pack(rims.get(i.triangles!)?.on ?? i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...(widest && { widest }), ...stands.get(i.triangles!), ...(stand.has(i.triangles!) && { stand: stand.get(i.triangles!)! }), ...(ends.has(i.triangles!) && { end: ends.get(i.triangles!)! }), suggested: cutFlat ? 'peg' : i.kind === 'colour' && (ends.has(i.triangles!) || smallOn(mesh, i.triangles!)) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) };
+      const edge = edges.get(i.triangles!), widest = widestOf(i.triangles!), band = bands.get(i.triangles!), round = pack(rims.get(i.triangles!)?.on ?? i.triangles!);
+      // Not in the plan to begin with (owner, 2026-12-24: to try).
+      const ring: PlanItemData[] = band ? [{ chosen: false, why: 'band', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, rgb: mainRgb(band.on), name: `${i.name || 'Shell'} rim`, kind: 'colour', object: pack(band.on), band: { loop: band.loop, way: band.way, round }, suggested: 'seat' }] : [];
+      return [{ ...base, name: i.name, kind: i.kind, object: pack(rims.get(i.triangles!)?.on ?? i.triangles!), ...(cutFlat && { plane: i.plane!, seam: edge ? 'edge' as const : 'flat' as const }), ...(edge && { edge }), ...(widest && { widest }), ...stands.get(i.triangles!), ...(stand.has(i.triangles!) && { stand: stand.get(i.triangles!)! }), ...(ends.has(i.triangles!) && { end: ends.get(i.triangles!)! }), suggested: cutFlat ? 'peg' : i.kind === 'colour' && (ends.has(i.triangles!) || smallOn(mesh, i.triangles!)) ? 'seat' : connectorFor(mesh, i.triangles!, i.plane?.normal) }, ...ring];
     });
     return { ...planShape(shown, items.filter((i) => i.chosen && i.object).map((i) => i.object), PLAN_TINTS), items, fits, straight: !fits };
   },
