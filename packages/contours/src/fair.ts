@@ -154,12 +154,14 @@ function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end
   const pull = smoothed(bends(p, h, o), spread).map(Math.exp);
   const w = new Float64Array(n);
   const lambda = (wave / (2 * Math.PI * h)) ** 6;
+  // Firmer than the stiffness of the curve: else it misses the end it has to reach, and a hook or a step is left there.
+  const fixed = FIXED * Math.max(1, lambda);
   const rx = new Float64Array(n), ry = new Float64Array(n);
   // Where each point was last seen outside the drawing, and how far from it: hardly any move that far again.
   const sx = new Float64Array(n), sy = new Float64Array(n), clear = new Float64Array(n), room = { d: 0 };
   let qx = px, qy = py;
   for (let round = 0; round < ROUNDS; round++) {
-    for (let i = 0; i < n; i++) w[i] = base[i]! * pull[i]!;
+    for (let i = 0; i < n; i++) w[i] = base[i] === FIXED ? fixed : base[i]! * pull[i]!;
     // Once more on what was left over: without it a small round shape shrinks a little.
     const [ax, ay] = spline(px, py, w, lambda);
     for (let i = 0; i < n; i++) { rx[i] = px[i]! - ax[i]!; ry[i] = py[i]! - ay[i]!; }
@@ -182,8 +184,8 @@ function fairLine(p: readonly Vec2[], h: number, o: FairOptions, start: End, end
         sy[i] = qy[i]!;
         clear[i] = to ? 0 : room.d;
         if (to) {
-          px[i]! += (to[0] - qx[i]!) * 1.2;
-          py[i]! += (to[1] - qy[i]!) * 1.2;
+          px[i] = to[0] + (to[0] - qx[i]!) * 0.2;
+          py[i] = to[1] + (to[1] - qy[i]!) * 0.2;
           off = Math.max(off, 1.5);
         }
       }
@@ -346,12 +348,15 @@ function tip(p: readonly Vec2[], i: number, h: number, grain: number, before: Li
 function withoutHairs(p: Vec2[], h: number, hair: number): Vec2[] {
   const n = p.length, k = (mm: number) => Math.max(1, Math.round(mm / h)), near = k(hair / 2), least = k(hair), most = Math.min(k(5 * hair), n >> 2);
   if (n < 8 * least) return p;
-  const at = (i: number) => p[((i % n) + n) % n]!, wide = (i: number, d: number) => Math.hypot(at(i + d)[0] - at(i - d)[0], at(i + d)[1] - at(i - d)[1]);
+  // Always the line as it is by then: what replaces one hair may reach into the next.
   let q = p;
+  const at = (i: number) => q[((i % n) + n) % n]!, wide = (i: number, d: number) => Math.hypot(at(i + d)[0] - at(i - d)[0], at(i + d)[1] - at(i - d)[1]);
   for (let i = 0; i < n; i++) {
     if (wide(i, near) > hair * 0.9) continue;
     let foot = 0;
     for (let d = least; d <= most && wide(i, d) <= hair; d++) if (wide(i, d + near) - wide(i, d) > 1.2 * near * h) foot = d;
+    // A spur shorter than that: longer than wide, and the edge runs on nearly straight on either side.
+    for (let d = near; !foot && d < least; d++) if (wide(i, d) < 0.8 * d * h && wide(i, d + near) - wide(i, d) > 1.2 * near * h) foot = d;
     if (!foot) continue;
     if (q === p) q = p.slice();
     const u = at(i - foot), v = at(i + foot);
@@ -361,8 +366,28 @@ function withoutHairs(p: Vec2[], h: number, hair: number): Vec2[] {
     }
     i += foot;
   }
-  return q;
+  return q === p ? p : resample(q, h, true);
 }
+/**
+ * The corners of a small shape without the round ends of its arms. Such an end may count as two corners
+ * to the same side, hardly a line's width apart, or as one that is wider near its tip than the
+ * directions of its sides allow.
+ */
+function withoutRoundEnds(p: readonly Vec2[], corners: readonly number[], h: number, o: FairOptions): number[] {
+  const n = p.length, m = corners.length, k = Math.max(1, Math.round((3 * o.grainMm) / h));
+  const side = corners.map((i) => { const u = heading(p, i, -k, 0), v = heading(p, i, 0, k); return Math.sign(u[0] * v[1] - u[1] * v[0]); });
+  const pair = (c: number) => m > 1 && side[c] === side[(c + 1) % m] && ((corners[(c + 1) % m]! - corners[c]! + n) % n) * h <= 1.5 * o.raggedMm!;
+  const at = (i: number) => p[((i % n) + n) % n]!;
+  const blunt = (i: number) => {
+    const turn = angle(heading(p, i, -2 * k, -k), heading(p, i, k, 2 * k));
+    return [k, Math.ceil(k / 2)].some((j) => { const a = at(i - j), b = at(i + j); return Math.hypot(b[0] - a[0], b[1] - a[1]) / (2 * j * h) > Math.cos(turn / 2) + 0.2; });
+  };
+  return corners.filter((i, c) => !blunt(i) && !pair(c) && !pair((c + m - 1) % m));
+}
+
+/** A ring shorter than this many `raggedMm` keeps every bend it has. */
+const SMALL_RING = 16;
+
 /** Widest hair, as a part of `raggedMm`; it is one to five times as long. */
 const HAIR = 0.3;
 
@@ -412,10 +437,13 @@ function curves(r: Ring, o: FairOptions, outward?: Outward): Ring {
   if (r.length < 8) return r.slice();
   const h = spacing(o);
   let p = resample(r, h, true);
-  if (o.raggedMm) p = withoutHairs(p, h, HAIR * o.raggedMm);
+  // A shape as small as this (a button's cross) has nothing ragged: what looks so are its own arms.
+  const small = !!o.raggedMm && r.reduce((s, q, i) => s + Math.hypot(q[0] - r[(i + 1) % r.length]![0], q[1] - r[(i + 1) % r.length]![1]), 0) < SMALL_RING * o.raggedMm;
+  if (o.raggedMm && !small) p = withoutHairs(p, h, HAIR * o.raggedMm);
   const n = p.length;
   let corners = realCorners(p, h, o.grainMm, o.cornerAngleDeg);
-  const clean = o.raggedMm ? withoutRagged(p, corners, Math.round(o.raggedMm / h)) : null;
+  if (small) corners = withoutRoundEnds(p, corners, h, o);
+  const clean = o.raggedMm && !small ? withoutRagged(p, corners, Math.round(o.raggedMm / h)) : null;
   if (clean) ({ p, corners } = clean);
   if (!corners.length) return pieces(fairLoop(p, h, o, outward), h, o, true);
   const upTo = (c: number) => corners[c]! + ((corners[(c + 1) % corners.length]! - corners[c]! + n - 1) % n) + 1;
