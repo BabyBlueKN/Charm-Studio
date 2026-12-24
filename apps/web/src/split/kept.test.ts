@@ -23,7 +23,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { keep, modelLibrary, openKeptModel, quiet, saveParts, useModel } = await import('./model');
+const { keep, modelLibrary, openKeptModel, quiet, renamePart, saveParts, useModel } = await import('./model');
 
 let data: ArrayBuffer;
 /** A block with a head on top, an arm on each side and a foot below. */
@@ -71,4 +71,24 @@ describe('a split kept before there were magnets', () => {
     await vi.waitFor(() => expect(run.kept).not.toBeNull());
     expect(run.kept).toEqual(recipe);
   }, 120_000);
+});
+
+describe('changes that come faster than they can be written', () => {
+  it('the last one does not wait for those before it, and the page says when it is there', async () => {
+    await files(kept(1, {}));
+    await vi.waitFor(() => expect(useModel.getState().keeping).toBe(false));
+    const written: (string | undefined)[] = [];
+    let go = (): void => {};
+    const slow = new Promise<void>((ok) => { go = ok; }), store = vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, recipe) => { await slow; written.push((recipe as { names?: Record<string, string> }).names?.[body]); return true; });
+    for (const name of ['One', 'Two', 'Three', 'Four']) {
+      renamePart(body, name);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    expect(useModel.getState().keeping).toBe(true);
+    go();
+    await vi.waitFor(() => expect(useModel.getState().keeping).toBe(false));
+    // The one that was being written, then at once the newest.
+    expect(written).toEqual(['One', 'Four']);
+    expect(store).toHaveBeenCalledTimes(2);
+  }, 60_000);
 });

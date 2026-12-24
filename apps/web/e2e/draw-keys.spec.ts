@@ -52,6 +52,34 @@ async function fits(page: Page, state: string) {
 test.describe('without a mouse', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
+  test('the size of the next line is ready to be typed over, however busy the page is', async ({ page }) => {
+    await start(page);
+    await to(page, 'welcome-draw');
+    await press(page, 'Enter', 'b', 'Enter', 'Shift+ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowDown', 'Enter', 'Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowUp', 'Shift+ArrowUp', 'Enter');
+    await expect(said(page)).toHaveText('Box, 30 by 20 mm.');
+    await press(page, 'v', 'n');
+    await expect(id(page, 'sk-size-field')).toBeFocused();
+    // The pointer moves and the key comes at the same moment: the number stood there, but typing went behind it (20 and 45 made 2045).
+    const seen = await page.evaluate(async () => {
+      const svg = document.querySelector('[data-testid="sketch-canvas"]')!, box = svg.getBoundingClientRect(), behind: string[] = [];
+      let fields = 0;
+      for (let n = 0; n < 120; n++) {
+        svg.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerType: 'mouse', pointerId: 1, isPrimary: true, clientX: box.x + box.width * (0.2 + (n * 0.37) % 0.6), clientY: box.y + box.height * (0.2 + (n * 0.23) % 0.6) }));
+        for (let i = 0; i < n % 5; i++) await new Promise<void>((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => ok(); c.port2.postMessage(0); });
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', bubbles: true, cancelable: true }));
+        await new Promise((ok) => setTimeout(ok, 40));
+        // A corner has no size to type, so there the drawing keeps the keys.
+        const f = document.activeElement;
+        if (!(f instanceof HTMLInputElement)) continue;
+        fields++;
+        if (f.selectionStart !== 0 || f.selectionEnd !== f.value.length) behind.push(`${n}: ${f.selectionStart} to ${f.selectionEnd} of ${f.value}`);
+      }
+      return { fields, behind };
+    });
+    expect(seen.behind).toEqual([]);
+    expect(seen.fields).toBeGreaterThan(30);
+  });
+
   test('a box with a size, a round corner and a bent side, to the finished cutter', async ({ page }) => {
     await start(page);
     await to(page, 'welcome-draw');

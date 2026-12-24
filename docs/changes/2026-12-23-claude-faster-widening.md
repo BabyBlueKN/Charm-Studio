@@ -4,7 +4,6 @@
 
 - **Detailed pictures are ready sooner.** The second size of a picture is made beside the first again. Since the smooth edges came in, its starting size was too far off for a picture like the jumpsuit, so that work was thrown away and done once more.
 - **Widening thin lines takes less work** for the same outline: the raster is only as large as the lines need, and searches stay near the places that can have changed.
-- **A tap on a point of a picture picks it**, also when the tap is a hair beside it. On a point that showed no handle nothing happened then.
 
 ## Test results
 

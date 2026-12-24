@@ -15,7 +15,26 @@ export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number }
 /** Pegs, pins or a taper that are part of `on`, with holes in the other part. `lengthMm`: how far they go in. */
 export interface BuiltIn { kind: 'peg' | 'pin' | 'taper'; on: string; count: number; widthMm: number; lengthMm: number }
 /** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. `magnets`: where there are some. */
-export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: readonly LoosePeg[]; built?: BuiltIn; why?: NoPeg | null; magnets?: JointMagnets }
+export interface Meeting { between: readonly [string, string]; at: Vec3; pegs?: readonly LoosePeg[]; built?: BuiltIn; why?: NoPeg | null; magnets?: JointMagnets; /** Its connector leans: the way the second goes off the first. */ axis?: Vec3 }
+
+/**
+ * The ways the parts move when they are shown apart, where connectors lean: a part goes off along the connector and not square to the cut,
+ * and takes along what hangs on it. As far apart as before. `square`: the way the second part would go off the first without the lean.
+ */
+export function slantedWays(ways: ReadonlyMap<string, Vec3>, joints: readonly { between: readonly [string, string]; square?: Vec3; axis?: Vec3 }[]): Map<string, Vec3> {
+  const out = new Map(ways), dot = (p: Vec3, q: Vec3): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  for (const j of joints) {
+    const [a, b] = j.between, { square, axis } = j, from = out.get(a), to = out.get(b);
+    if (!square || !axis || !from || !to || dot(axis, square) < 0.1) continue;
+    const far = dot(to, square) - dot(from, square), by = axis.map((v, k) => far * (v / dot(axis, square) - square[k]!)) as Vec3;
+    if (Math.abs(far) < 1e-6) continue;
+    const hangsOn = (one: string, other: string): Set<string> => { const all = new Set([one]); for (const k of all) for (const q of joints) if (q !== j && q.between.includes(k)) for (const n of q.between) if (n !== other) all.add(n); return all; };
+    const mine = hangsOn(b, a), less = mine.size <= out.size / 2 ? mine : hangsOn(a, b), sign = less === mine ? 1 : -1;
+    // In a ring what hangs on the one hangs on the other too: then only the part itself.
+    for (const k of less.size <= out.size / 2 ? less : [b]) { const w = out.get(k); if (w) out.set(k, w.map((v, i) => v + (less.size <= out.size / 2 ? sign : 1) * by[i]!) as Vec3); }
+  }
+  return out;
+}
 
 /**
  * What holds two parts. `on`: the part the connector is on; the other one has the hole for it. `recess`: a cut along a line, whose piece
@@ -96,6 +115,8 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
   };
   /** The way `part` came off `onto`: how the two moved apart when they were parted. */
   const outOf = (part: string, onto: string): Vec3 => {
+    const m = meet(part, onto);
+    if (m?.axis) return m.between[1] === part ? m.axis : (m.axis.map((v) => -v) as Vec3);
     const by = partedBy(part, onto, cuts), a = by && then.get(by.a), b = by && then.get(by.b);
     return (a && b && unit(minus(a.way, b.way))) ?? unit(minus(middle(part), middle(onto))) ?? [0, 0, 1];
   };
