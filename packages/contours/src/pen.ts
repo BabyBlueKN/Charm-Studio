@@ -166,11 +166,21 @@ function across(o: Rail, i: number, p: Vec2, q: Vec2, from: Vec2): boolean {
   return ((p[0] - q[0]) * -d[1] + (p[1] - q[1]) * d[0]) * ((from[0] - b[0]) * n[0] + (from[1] - b[1]) * n[1]) < 0;
 }
 
+/** The place on a line nearest to a point: how far, where, after which of its points and how far on to the next. */
+function nearest(o: Stroke, q: Vec2): { d: number; q: Vec2; i: number; t: number } {
+  let best = { d: Infinity, q, i: 0, t: 0 };
+  for (let i = 0; i < o.p.length - (o.closed ? 0 : 1); i++) {
+    const a = o.p[i]!, b = o.p[(i + 1) % o.p.length]!, x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * x + (q[1] - a[1]) * y) / (x * x + y * y || 1))), c: Vec2 = [a[0] + x * t, a[1] + y * t], d = dist(q, c);
+    if (d < best.d) best = { d, q: c, i, t };
+  }
+  return best;
+}
+
 /** `a`: the picture, `all`: the lines it was drawn from. Null when it has no thin lines to draw with a pen, or when that did not work out. */
 export function penned(a: Region[], all: Drawing, fair: FairOptions, least: number, gap: number): Penned | null {
   // Specks have been left out of the picture since, and a hair on another line, shorter than the pen is wide, would be a knob on it.
   const long = (s: Stroke) => s.p.reduce((l, q, i) => l + (i ? dist(q, s.p[i - 1]!) : 0), 0);
-  const hair = (s: Stroke) => !s.closed && (s.free[0] || s.free[1]) && long(s) < least && all.strokes.some((t) => t !== s && long(t) > 2 * long(s) && t.p.some((q, i) => { const u = t.p[i + 1] ?? (t.closed ? t.p[0]! : q), v = s.p[0]!, x = u[0] - q[0], y = u[1] - q[1], k = Math.max(0, Math.min(1, ((v[0] - q[0]) * x + (v[1] - q[1]) * y) / (x * x + y * y || 1))); return dist(v, [q[0] + x * k, q[1] + y * k]) < 1.5 * fair.grainMm + Math.max(...t.half) + s.usual / 2 || dist(s.p[s.p.length - 1]!, q) < 1.5 * fair.grainMm + Math.max(...t.half) + s.usual / 2; }));
+  const hair = (s: Stroke) => !s.closed && (s.free[0] || s.free[1]) && long(s) < least && all.strokes.some((t) => t !== s && long(t) > 2 * long(s) && [s.p[0]!, s.p[s.p.length - 1]!].some((q) => nearest(t, q).d < 1.5 * fair.grainMm + Math.max(...t.half) + s.usual / 2));
   const d: Drawing = { strokes: all.strokes.filter((s) => s.p.some((q) => a.some((g) => within(g, q))) && !hair(s)), areas: all.areas.filter((x) => touching([x], a, 1e-6).length > 0) };
   if (!d.strokes.length) return null;
   const wide = least + contourDefaults.thickenCentreLineMarginMm;
@@ -197,14 +207,6 @@ const ASIDE = 0.4, PART = Math.PI / 3;
  * its own course. The outer edge of the drawing never does that.
  */
 function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i: number) => boolean, gap: number): void {
-  const nearest = (o: Stroke, q: Vec2) => {
-    let best = { d: Infinity, q, i: 0, t: 0 };
-    for (let i = 0; i < o.p.length - (o.closed ? 0 : 1); i++) {
-      const a = o.p[i]!, b = o.p[(i + 1) % o.p.length]!, x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * x + (q[1] - a[1]) * y) / (x * x + y * y || 1))), c: Vec2 = [a[0] + x * t, a[1] + y * t], d = dist(q, c);
-      if (d < best.d) best = { d, q: c, i, t };
-    }
-    return best;
-  };
   strokes.forEach((s, i) => {
     for (const first of [true, false]) {
       if (s.closed || s.free[first ? 0 : 1]) continue;
