@@ -14,6 +14,7 @@ import { problemWords } from './FlowBar';
 import { SnapSettings } from './SnapSettings';
 import { piecesBounds } from '../state/design';
 import { activeStamp, livePieces, setPrefs, useWorkspace } from '../state/workspace';
+import { useShownView } from '../state/shownView';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
 
 /** Everything the status bar says to someone who is not technical. */
@@ -93,7 +94,7 @@ function FullStatus() {
   const errors = [...results.values()].filter((r) => r.error);
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
-  const view = useWorkspace((s) => s.view);
+  const view = useShownView();
   const cursor = useWorkspace((s) => s.cursorMm);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const stamp = useApp((s) => activeStamp(s.project, s.selection));

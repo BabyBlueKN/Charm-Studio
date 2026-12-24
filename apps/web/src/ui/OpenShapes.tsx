@@ -1,7 +1,7 @@
 import { useOwned } from '../printing/ownedFilaments';
 import { useEffect, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
-import { openExactShapes, openShapes } from '../state/actions';
+import { openExactShapes, openProjectFile, openShapes } from '../state/actions';
 import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
 import { openStep, type StepFile } from '@charm-studio/kernel/browser';
@@ -19,6 +19,8 @@ export function OpenShapes() {
   /** A STEP file: exact solids, read by the geometry kernel in a worker of their own. */
   const exactJob = useRef<{ stop: () => void } | null>(null);
   const [exact, showExact] = useState<{ name: string; file: StepFile }>();
+  /** A file is held over the window. */
+  const [over, setOver] = useState(false);
   const stop = () => {
     worker.current?.terminate();
     worker.current = null;
@@ -79,21 +81,40 @@ export function OpenShapes() {
       job.postMessage({file, companions, list: useOwned.getState().list});
     }
     const pick = (e: Event) => start((e as CustomEvent<File[]>).detail);
-    const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
+    const dragOver = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files')) return;
+      e.preventDefault();
+      // Pictures have a place of their own, on the page that takes them.
+      setOver(!Array.from(e.dataTransfer.items).every((i) => i.type.startsWith('image/')));
+    };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setOver(false); };
     const drop = (e: DragEvent) => {
+      setOver(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
-      if (!files.some(f => SHAPE_FILE.test(f.name))) return;
+      const design = files.find((f) => /\.(wcad|json)$/i.test(f.name));
+      if (!design && !files.some(f => SHAPE_FILE.test(f.name))) return;
       e.preventDefault();
       e.stopPropagation();
-      start(files);
+      if (design) void openProjectFile(design);
+      else start(files);
+    };
+    /** A file nothing took: the browser would leave the app to show it. */
+    const stray = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      toast('This file cannot be opened here. The 3D Editor opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.', 'warning');
     };
     window.addEventListener('open-shapes', pick);
-    window.addEventListener('dragover', over, true);
+    window.addEventListener('dragover', dragOver, true);
+    window.addEventListener('dragleave', leave, true);
     window.addEventListener('drop', drop, true);
+    window.addEventListener('drop', stray);
     return () => {
       window.removeEventListener('open-shapes', pick);
-      window.removeEventListener('dragover', over, true);
+      window.removeEventListener('dragover', dragOver, true);
+      window.removeEventListener('dragleave', leave, true);
       window.removeEventListener('drop', drop, true);
+      window.removeEventListener('drop', stray);
       worker.current?.terminate();
       exactJob.current?.stop();
     };
@@ -102,7 +123,7 @@ export function OpenShapes() {
     show(undefined);
     worker.current?.postMessage({ unit, fix, settings: use ? { code: [...code] } : null } satisfies Choice);
   }
-  return <dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className={`shape-open${preview?.settings ? ' has-settings' : ''}`}>
+  return <>{over && <p className="shape-drop" role="status" data-testid="drop-3d">Drop your 3D file here</p>}<dialog ref={dialog} onCancel={stop} aria-labelledby="shape-title" className={`shape-open${preview?.settings ? ' has-settings' : ''}`}>
     <h2 id="shape-title">Open 3D shapes</h2>
     {exact ? <ExactPreview {...exact.file} /> : !preview ? <p role="status">Reading shapes…</p> : <>
       <p>{preview.count} {preview.count === 1 ? 'part' : 'parts'} · Longest side {Number((preview.width*unit).toPrecision(6))} mm</p>
@@ -123,7 +144,7 @@ export function OpenShapes() {
       {exact && <button className="btn btn-primary" data-testid="open-shapes" onClick={() => { stop(); openExactShapes(exact.name, exact.file.parts); }}>Open</button>}
       {preview && <button className="btn btn-primary" data-testid="open-shapes" onClick={() => open(!!preview.repairs)}>{preview.followup ? 'Open repaired copy' : preview.repairs ? 'Open repaired' : 'Open'}</button>}
     </footer>
-  </dialog>;
+  </dialog></>;
 }
 
 /** From about this many faces on, building and drawing the parts takes long enough to say so. */

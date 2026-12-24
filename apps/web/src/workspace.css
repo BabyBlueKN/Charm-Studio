@@ -211,9 +211,6 @@
 }
 /* Pinned, the Add panel has a place of its own; else it lies over the view and nothing moves. */
 .app.add-docked { grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) auto; }
-/* The properties lie over the right edge of the view, so nothing under the pointer moves when they come and go. What is drawn at that edge steps aside. */
-.app:not(.right-closed) :is(.ws-3d, .view-2d > .ws-2d) { --over: var(--rw); }
-.app:not(.right-closed) .workspace:not(.view-split) { --hint-over: var(--rw); }
 .props-window { grid-area: center; justify-self: end; z-index: 12; width: var(--rw); max-width: 100%; box-shadow: var(--shadow-pop); }
 @media (max-width: 1280px) {
   .app { --lw: min(var(--left-w, 244px), max(220px, var(--fs-sm) * 14.6)); --rw: min(var(--right-w, 300px), 300px); }
@@ -463,13 +460,12 @@
 /* With something in hand the panel steps aside, so that what is under it can be reached; after a moment, so a double-click does not put the thing down. */
 .app:not(.add-docked) .sidebar-left.aside { opacity: 0; visibility: hidden; transition: opacity 0.15s 0.2s, visibility 0s 0.35s; }
 /* The parts list: a window of its own, or a button when it is not pinned. */
-.parts-window { width: var(--pw); }
-.parts-window.folded { width: 52px; align-items: center; padding-top: 6px; }
+.parts-window.folded { width: max(52px, var(--fs-xs) * 4.9); align-items: center; padding-top: 6px; }
 .parts-window > .tree { flex: 1 1 0; min-height: 0; }
 .parts-window .parts-hint { flex: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); }
 .parts-pin { flex: none; width: 28px; height: 28px; color: var(--text-2); }
 .parts-pin.on { color: var(--accent); }
-.parts-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 46px; padding: 8px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.parts-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; width: max(46px, var(--fs-xs) * 4.4); padding: 8px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
 .parts-tile:hover { border-color: var(--accent); color: var(--accent); }
 .parts-tile .lucide { width: 18px; height: 18px; }
 .props-window { animation: props-in 0.16s ease-out; }

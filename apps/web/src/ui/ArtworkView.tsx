@@ -27,6 +27,7 @@ import type { CookieShape, CutLine } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
+import { setSelection } from '../state/actions';
 import { groupChosen, editPoints, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
 import { canUngroup, ungroup } from '../state/ungroup';
 import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type WaitingCuts } from '../state/design';
@@ -115,12 +116,13 @@ export function ArtworkView() {
   const project = useApp((s) => s.project);
   const selection = useApp((s) => s.selection);
   const stamp = useMemo(() => activeStamp(project, selection), [project, selection]);
-  if (!stamp) return <EmptyArtwork hasStamps={Object.values(project.nodes).some((n) => n.kind === 'stamp')} />;
+  if (!stamp) return <EmptyArtwork stamps={Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp')} />;
   return <ArtworkCanvas key={stamp.id} stamp={stamp} />;
 }
 
-function EmptyArtwork({ hasStamps }: { hasStamps: boolean }) {
-  const simple = useSimple();
+/** No picture to show: there is none, or several and none is chosen. The 3D Editor has this view only with a stamp (`shownView.ts`). */
+function EmptyArtwork({ stamps }: { stamps: StampNode[] }) {
+  const simple = useSimple(), hasStamps = stamps.length > 0;
   if (simple) {
     return (
       <div className="art-view art-empty" data-testid="artwork-view">
@@ -138,19 +140,10 @@ function EmptyArtwork({ hasStamps }: { hasStamps: boolean }) {
   }
   return (
     <div className="art-view art-empty" data-testid="artwork-view">
-      <p className="art-empty-title">2D artwork</p>
-      {hasStamps ? (
-        <p className="hint">Select a stamp (in the 3D view or the object list) to edit its artwork here.</p>
-      ) : (
-        <>
-          <p className="hint">Make a cookie set first; its stamp artwork is then edited here, piece by piece.</p>
-          <div className="button-row">
-            <button type="button" className="btn" onClick={() => openPage('studio')}>Cookie Studio</button>
-            <button type="button" className="btn" onClick={() => openPage('picture')}>From picture</button>
-            <button type="button" className="btn" onClick={() => openPage('text')}>Text</button>
-          </div>
-        </>
-      )}
+      <p className="art-empty-title">Which picture do you want to edit?</p>
+      <div className="button-row">
+        {stamps.map((s) => <button key={s.id} type="button" className="btn" data-testid="artwork-choose" onClick={() => setSelection([s.id])}>{s.name}</button>)}
+      </div>
     </div>
   );
 }
