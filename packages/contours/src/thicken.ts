@@ -37,7 +37,12 @@ export interface ThickenOptions {
   fair?: FairOptions | null;
   /** Read-only sizing hint, once everything has grown: tidying up afterwards moves the outer edge by a few thousandths of a millimetre at most. */
   onGrown?: (regions: Region[]) => void;
+  /** Which part of the work begins, for whoever waits. */
+  onStep?: (step: WidenStep) => void;
 }
+
+/** Lines made wider; narrow spaces between them put right; the edges that grew made smooth. */
+export type WidenStep = 'widen' | 'gaps' | 'edges';
 
 export interface Alternative {
   code: 'enlarge' | 'reduce-minimum' | 'adjust-spacing' | 'remove-thin';
@@ -619,6 +624,7 @@ export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'rema
   // A picture's sharp corners stay sharp: widening the very tip of a thick line would hang a knob on it.
   const thinOf = o.fair ? thinLines : thinParts;
 
+  o.onStep?.('widen');
   // Manual extra thickness: grow everything, with the same spacing protection.
   const extra = Math.max(0, o.extraOutlineMm ?? 0);
   if (extra > 0) {
@@ -655,6 +661,7 @@ export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'rema
   // of the design, and filling it merges nothing), or a narrowing between two details (the added
   // material around it is removed, and growth left detached from the artwork is dropped).
   let gapsBefore: Region[] = [];
+  o.onStep?.('gaps');
   if (r !== a && o.minGapMm > 0) {
     // Finding gaps uses the coarser search tolerance; the final width check below is exact.
     const before = gapsBefore = offset(narrowGaps(a, o.minGapMm, FIND_TOL), 0.005 + FIND_TOL);
@@ -701,6 +708,7 @@ export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'rema
   }
   if (r !== a) r = separateTouches(r, a);
   if (r !== a && o.fair) {
+    o.onStep?.('edges');
     const rings = a.flatMap((g) => [g.outer, ...g.holes]), edges = new EdgeIndex(rings, 0.3);
     // Before as well: a curve takes its direction from the edge it leaves, and a fold of no width there turns it round.
     const spare = { mm2: 4e-5 }, trimmed = withoutNeedles(trimGrowth(r, a, edges, w, o.minGapMm, gapsBefore), spare);
