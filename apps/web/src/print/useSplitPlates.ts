@@ -45,7 +45,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
   const look = last?.look, plate = plateOf(catalog, printer), shown = useMemo((): PlatesShown | null => look?.ok ? {
     widthMm: plate.widthMm, depthMm: plate.depthMm,
     plates: look.plates.map((filaments, k) => ({
-      key: String(k), name: `Plate ${k + 1}`, filaments: filaments.length,
+      key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length,
       parts: look.parts.flatMap((p, i) => (p.plate === k ? [{ id: String(i), name: p.name, shape: p.shape, tint: p.tint, at: [p.by[0], p.by[1], lowest(p.shape.positions)] as [number, number, number] }] : [])),
     })),
   } : null, [look, plate.widthMm, plate.depthMm]);

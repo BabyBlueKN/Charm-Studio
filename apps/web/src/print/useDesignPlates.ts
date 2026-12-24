@@ -39,7 +39,7 @@ export function designPlates(project: Project, results: Map<string, NodeResult>,
     const n = Math.max(0, ...[...places.values()].map((p) => p.plate + 1));
     return { ...size, plates: Array.from({ length: n }, (_, k) => {
       const on = [...places].filter(([, p]) => p.plate === k);
-      return { key: `order ${k}`, name: `Plate ${k + 1}`, filaments: filaments(on.map(([id]) => id)), parts: on.flatMap(([id, p]) => part(id, p.by)) };
+      return { key: `order ${k}`, plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments(on.map(([id]) => id)), parts: on.flatMap(([id, p]) => part(id, p.by)) };
     }) };
   }
   const sides = sidesOf(project);
@@ -50,7 +50,7 @@ export function designPlates(project: Project, results: Map<string, NodeResult>,
       // Stamps and cutters apart are two files with the same plates: an empty one of them says nothing.
       if (!ids.length && (sides.length > 1 || k)) return [];
       const name = sides.length > 1 ? `${side === 'cutters' ? 'Cutters' : 'Stamps'}${project.printing.plates.length > 1 && k ? `, ${p.name}` : ''}` : p.name;
-      return [{ key: `${side} ${p.id}`, name, filaments: filaments(ids), parts: ids.flatMap((id) => part(id, [-k * g.pitchMm, 0, 0])) }];
+      return [{ key: `${side} ${p.id}`, plate: k + 1, ...(project.printing.apart && { side }), name, filaments: filaments(ids), parts: ids.flatMap((id) => part(id, [-k * g.pitchMm, 0, 0])) }];
     });
   }) };
 }

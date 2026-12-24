@@ -93,7 +93,7 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
       },
       catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }), ...(layoutOnly && { layoutOnly }),
     });
-    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, ...(layoutOnly && { places: placesOf(parts, boxes, laid, geometry) }) } : result;
+    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, boxes, laid, geometry) }) } : result;
   };
   const together = build(!!apart && !inTurn);
   // A plate with several colours also needs room for a prime tower.
