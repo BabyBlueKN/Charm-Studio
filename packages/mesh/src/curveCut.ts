@@ -531,10 +531,10 @@ interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way
  * above); where that is nothing, or more than the piece itself, or would leave too little of the flat floor, or would not come free, or would leave
  * the rest in pieces, the cut is made without it (`footMm3` 0). `footStop`: a plane the foot's pocket ends at, on the side its
  * normal points to. `byHand`: of a loop drawn by hand, which of its points are corners, that the cut keeps, and the way across it, for
- * the floor; without it the cut follows the loop in even steps all round, where a corner may fall between two, and the floor lies across
+ * the floor (missing: across the plane the loop is nearest to); without it the cut follows the loop in even steps all round, where a corner may fall between two, and the floor lies across
  * the plane the loop is nearest to.
  */
-export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, foot: readonly Vec3[] | null = null, footStop: Plane | null = null, byHand: { corners: readonly number[]; across: Vec3 } | null = null): CurveCut {
+export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[], sizes: CurveCutSizes = CURVE_CUT_SIZES, toward?: Vec3, exact = false, groove: GrooveSizes | null = null, foot: readonly Vec3[] | null = null, footStop: Plane | null = null, byHand: { corners: readonly number[]; across?: Vec3 } | null = null): CurveCut {
   const drawn = loop.filter((q, i) => Math.hypot(...sub(q, loop[(i + 1) % loop.length]!)) > 1e-6);
   if (drawn.length < 6 || !drawn.every((q) => q.every(Number.isFinite))) throw new MeshError('bad-pick', 'Draw a closed loop with more dots first.');
   const kept = (byHand?.corners ?? []).map((c) => drawn.indexOf(loop[c]!)).filter((c) => c >= 0), points = kept.length ? betweenCorners(drawn, kept, sizes.stepMm, sizes.mostSteps) : evenly(drawn, sizes.stepMm, sizes.mostSteps);

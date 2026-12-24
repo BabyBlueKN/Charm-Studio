@@ -455,6 +455,12 @@ export const splitterDefaults = {
   ready: { mend: { gapMm: 0.02 }, loose: { crumbMm: 3, crumbShare: 0.001, hollowShare: 0.01 }, facets: { fromDeg: 9, mostTriangles: 60_000 }, simplifyFrom: 60_000, touchMm: 0.3 },
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
+   * Blur beside a seam (cleanup 13): skin that differs from its own side by more than `differs` and lies within `off` of a mix of both sides,
+   * down to `dark` as bright, goes with the slivers. Only along a side with no more than the share `others` of other colours. Chosen on two
+   * figures and on made-up ones, NOT TESTED on prints.
+   */
+  seamBlur: { differs: 20, dark: 0.5, off: 25, others: 0.1 },
+  /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first
    * place where no more than `seenShare` of the seam is seen from the front, level or from up to `belowDeg` below; looked at every `stepMm`,
    * `bandMm` to both sides. When less than `leastLeft` of the strip would be left, it stays where it was.
@@ -466,6 +472,8 @@ export const splitterDefaults = {
    * than `mostAstray` of its area in other skin or left behind. NOT TESTED in print.
    */
   largeSeat: { walls: [{ deg: 20, marginMm: 1 }, { deg: 45, marginMm: 0.5 }, { deg: 45, marginMm: 1.5 }] as readonly { deg: number; marginMm: number }[], facesShare: 0.5, mostAstray: 0.05, mostSteps: 400 },
+  /** Where the edge of a large seat turns by more than `deg` within `mm` to both sides, the cut goes exactly to that corner (cleanup 13): even steps of 1 mm cut up to half a step off it. */
+  seatCorner: { deg: 40, mm: 1 },
   /**
    * What the smallest built-in peg (3 mm, `pegs.post.small`) needs of the part it stands on: half its corners' width with the room, the mouth
    * and the wall round it, and the depth of its root with the wall behind it. A tapered seat that would take it gets a step there

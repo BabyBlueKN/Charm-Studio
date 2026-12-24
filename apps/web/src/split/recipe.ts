@@ -37,13 +37,15 @@ export interface ObjectStep {
   /** Of a split by colour (a list in `object`): the seams follow a smooth line, not the steps of the triangles. Missing in recipes from before: not smooth. */
   smoothSeam?: boolean;
 }
-/** A cut from 2026-12-23 on: its seams are put right by themselves (`evenSeam` and `ownColours` in packages/mesh). Missing: left as they were cut. */
-export interface Seamed { seams?: true }
+/** A cut from 2026-12-23 on: its seams are put right by themselves (`evenSeam` and `ownColours` in packages/mesh). A number: the cleanup whose way it was done; true: that of cleanup 12, before the number was kept. Missing: left as they were cut. */
+export interface Seamed { seams?: true | number }
+/** Whose way the seams of a cut are put right, by the number of the cleanup: 0 for not at all. */
+export const seamsOf = (step: CutStep): number => ('seams' in step ? (step.seams === true ? 12 : (step.seams ?? 0)) : 0);
 /** A new cut, kept so that its seams are put right. A split off with cleanup 12 has that with its number; steps that cut nothing stay as they are. */
-export const withSeams = (step: CutStep): CutStep => (!(['plane', 'object', 'seam', 'loop', 'divide'] as const).some((k) => k in step) || ('object' in step && !Array.isArray(step.object) && (step.cleanup ?? 0) >= END_CLEANUP) ? step : { ...step, seams: true as const });
+export const withSeams = (step: CutStep): CutStep => (!(['plane', 'object', 'seam', 'loop', 'divide'] as const).some((k) => k in step) || ('object' in step && !Array.isArray(step.object) && (step.cleanup ?? 0) >= END_CLEANUP) ? step : { ...step, seams: CLEANUP });
 
 /** The cleanup a new split is made and kept with: `CLEANUP` of packages/mesh, named here so that the page does not load the geometry for a number (a test holds the two together). */
-export const CLEANUP = 12;
+export const CLEANUP = 13;
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
 export const FOOT_CLEANUP = 5;
 /** The cleanup claws that come off together came with (`rowsIn` in packages/mesh). */
@@ -103,7 +105,7 @@ export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice =
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 6;
+export const PEG_LAYOUT = 7;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. Else 1.
@@ -275,7 +277,9 @@ export function recipeProblem(raw: unknown): string | null {
   if (!r || typeof r !== 'object' || !Array.isArray(r.cuts)) return null;
   // A cleanup this version does not know: a newer one kept the model, and its cuts could not be made again the same here. A cut along drawn
   // dots counts by a number of its own (`DRAWN_CLEANUP`), all others by `CLEANUP`.
-  const newer = (r.cuts as { seam?: unknown; cleanup?: unknown }[]).flatMap((c) => {
+  const newer = (r.cuts as { seam?: unknown; cleanup?: unknown; seams?: unknown }[]).flatMap((c) => {
+    // The seams of a cut without a cleanup count by the same numbers.
+    if (c && typeof c === 'object' && typeof c.seams === 'number' && Number.isInteger(c.seams) && c.seams > CLEANUP) return [{ is: c.seams, known: CLEANUP }];
     if (!c || typeof c !== 'object' || typeof c.cleanup !== 'number' || !Number.isInteger(c.cleanup)) return [];
     const known = c.seam !== undefined ? DRAWN_CLEANUP : CLEANUP;
     return c.cleanup > known ? [{ is: c.cleanup, known }] : [];
@@ -375,7 +379,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'divide'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
-    if ('seams' in c && !(c.seams === true && ['plane', 'object', 'seam', 'loop', 'divide'].some((k) => k in c))) return false;
+    if ('seams' in c && !((c.seams === true || (Number.isInteger(c.seams) && (c.seams as number) > 12 && (c.seams as number) <= CLEANUP)) && ['plane', 'object', 'seam', 'loop', 'divide'].some((k) => k in c))) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
     return 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'divide' in c ? divide(c) : straight(c);

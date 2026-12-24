@@ -18,6 +18,8 @@ export interface LargeSeatSizes extends CurveCutSizes {
   facesShare: number;
   /** How much skin that was not chosen may come with it, and how much of what was chosen may stay, each as a share of the area chosen. */
   mostAstray: number;
+  /** Where the edge turns by more than `deg` within `mm` to both sides it has a corner, and the cut goes exactly to it (cleanup 13). Missing: in even steps all round, which cut a corner off. */
+  corner?: { deg: number; mm: number };
 }
 
 /**
@@ -62,6 +64,26 @@ function lineOf(mesh: TriMesh & { source: Int32Array }, chosen: Uint8Array): Vec
   return ring && ring.map((q) => { const w = out.get(String(q)), l = w && Math.hypot(...w); return w && l ? (q.map((v, i) => v + (PAST_MM * w[i]!) / l) as Vec3) : q; });
 }
 
+/** The corners of a closed line, by their places in it: where it turns by more than `deg` between what lies up to `mm` before and behind, each at the sharpest place of its turn. */
+export function cornersOf(line: readonly Vec3[], { deg, mm }: { deg: number; mm: number }): number[] {
+  const n = line.length, far = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  /** The point `mm` on along the line from one of its points. */
+  const on = (i: number, step: 1 | -1): Vec3 => {
+    let left = mm, j = i;
+    for (let k = 0; k < n; k++) {
+      const a = line[j]!, b = line[(j + step + n) % n]!, l = far(a, b);
+      if (l >= left) return a.map((v, c) => v + (left / l) * (b[c]! - v)) as Vec3;
+      left -= l;
+      j = (j + step + n) % n;
+    }
+    return line[j]!;
+  };
+  const turn = line.map((q, i) => { const a = on(i, -1), b = on(i, 1), u = q.map((v, k) => v - a[k]!) as Vec3, w = b.map((v, k) => v - q[k]!) as Vec3; return (Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (Math.hypot(...u) * Math.hypot(...w) || 1)))) * 180) / Math.PI; });
+  const out: number[] = [];
+  for (const i of [...turn.keys()].filter((k) => turn[k]! > deg).sort((a, b) => turn[b]! - turn[a]! || a - b)) if (out.every((o) => far(line[o]!, line[i]!) > mm)) out.push(i);
+  return out.sort((a, b) => a - b);
+}
+
 /** Cuts what is chosen out with a tapered seat, its edge exactly as it is: made even before (`evenSeam`). Throws when it cannot be cut so. */
 export function cutLargeSeat(engine: Engine, mesh: TriMesh & { source: Int32Array }, choice: Uint8Array, sizes: LargeSeatSizes): InlayCut {
   const { positions: p, indices: x } = mesh, sum: Vec3 = [0, 0, 0], chosen = onSkin(mesh, choice);
@@ -78,9 +100,10 @@ export function cutLargeSeat(engine: Engine, mesh: TriMesh & { source: Int32Arra
   // Cut with its own triangles as the names of its skin, so that what came with it can be counted.
   const named = Int32Array.from(mesh.source, (s, t) => (s === -1 ? -1 : t)), tries: MeshError[] = [];
   let cut: CurveCut | null = null;
+  const corners = sizes.corner ? cornersOf(ring, sizes.corner) : [];
   for (const { deg, marginMm } of sizes.walls) {
     try {
-      cut = cutAlongLoop(engine, { ...mesh, source: named } as TriMesh, ring, { ...sizes, wallDeg: deg, marginMm }, sum);
+      cut = cutAlongLoop(engine, { ...mesh, source: named } as TriMesh, ring, { ...sizes, wallDeg: deg, marginMm }, sum, false, null, null, null, corners.length ? { corners } : null);
       break;
     } catch (e) {
       if (!(e instanceof MeshError) || isFatal(e)) throw e;

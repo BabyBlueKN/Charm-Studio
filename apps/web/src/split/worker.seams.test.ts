@@ -9,7 +9,7 @@ import { loadEngine, packChoice, sealed, type TriMesh, type Vec3 } from '@charm-
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
-import { CLEANUP, planTries, readRecipe, withSeams, type CutStep } from './recipe';
+import { CLEANUP, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
 
 let api!: ModelWorkerApi;
@@ -58,17 +58,18 @@ const two = (parts: PartData[]): [PartData, PartData] => { expect(parts).toHaveL
 const ring = (n: number): Vec3[] => Array.from({ length: n }, (_, i): Vec3 => [12 * Math.cos((2 * Math.PI * i) / n), 12 * Math.sin((2 * Math.PI * i) / n), 29.4]);
 const line: Vec3[] = [[-20, 0, 29.4], [20, 0, 29.4]];
 
-const byHand: [string, (fix: boolean) => Promise<{ parts: PartData[] | null; seams?: Seams }>][] = [
+const byHand: [string, (fix: number) => Promise<{ parts: PartData[] | null; seams?: Seams }>][] = [
   ['a straight cut', (fix) => api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, fix)],
   ['a line drawn with dots', (fix) => api.seamCut('0', ring(8), false, true, undefined, fix)],
   ['a line worked out for a limb', (fix) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, fix)],
   ['a divide', (fix) => api.divide('0', line, [0, 1, 0], 'none', 0.15, undefined, fix)],
 ];
-it.each(byHand)('puts the colour right beside %s, and leaves the line where it is', async (_, cut) => {
+// As a cut kept from before the number was kept has it, and as a new one.
+it.each(byHand.flatMap(([name, cut]) => [12, CLEANUP].map((number) => [name, number, cut] as const)))('puts the colour right beside %s, and leaves the line where it is (cleanup %i)', async (_, number, cut) => {
   await fresh();
-  const was = two((await cut(false)).parts!), before = skin(was[0], CREAM);
+  const was = two((await cut(0)).parts!), before = skin(was[0], CREAM);
   await fresh();
-  const r = await cut(true), now = two(r.parts!);
+  const r = await cut(number), now = two(r.parts!);
   expect(before).toBeGreaterThan(20);
   expect(skin(now[0], CREAM)).toBeLessThan(0.02 * before);
   expect(skin(now[1], RED)).toBeLessThan(0.5);
@@ -95,7 +96,7 @@ it('lays the seam of a part taken off with the brush or by clicks along one line
   expect(was).toBeGreaterThan(0.8);
   for (const clean of [null, { fill: true, kind: 'none' as const, gapMm: 0.15, cleanup: CLEANUP }]) {
     await fresh();
-    const r = await api.cutOut('0', top, null, undefined, clean, false, undefined, !clean);
+    const r = await api.cutOut('0', top, null, undefined, clean, false, undefined, clean ? 0 : CLEANUP);
     expect(r.seams).toMatchObject({ even: true });
     expect(teeth(r.parts.find((p) => p.chosen)!)).toBeLessThan(0.55 * was);
   }
@@ -105,7 +106,7 @@ it('does the same for a split by colour, which still loses no colour', async () 
   await fresh();
   const { groups = [] } = await api.byColour('0', 6), masks = groups.slice(1).map((g) => g.object);
   expect(groups).toHaveLength(3);
-  const r = await api.cutOut('0', masks, null, 6, null, true, undefined, true);
+  const r = await api.cutOut('0', masks, null, 6, null, true, undefined, CLEANUP);
   expect(r.parts).toHaveLength(3);
   expect(r.seams).toMatchObject({ even: true });
   for (const p of r.parts) {
@@ -132,7 +133,7 @@ it('leaves every part a closed solid as it is saved, also where a tiny triangle 
   api.settle(1, 0);
   await api.check();
   const { groups = [] } = await api.byColour('0', 6);
-  const { parts } = await api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, null, true, undefined, true);
+  const { parts } = await api.cutOut('0', groups.slice(1).map((g) => g.object), null, 6, null, true, undefined, CLEANUP);
   const files = Object.values(unzipSync((await api.save(parts.map(({ key }) => ({ key, name: key })), 'balls', false)).bytes));
   expect(files).toHaveLength(3);
   for (const file of files) {
@@ -144,16 +145,20 @@ it('leaves every part a closed solid as it is saved, also where a tiny triangle 
 
 it('marks a new cut and no other step, and reads the mark back', () => {
   const plane: CutStep = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 1] }, at: null }, base: CutStep = { part: '0', base: { at: 1, upTo: 2 } };
-  expect(withSeams(plane)).toEqual({ ...plane, seams: true });
+  expect(withSeams(plane)).toEqual({ ...plane, seams: CLEANUP });
+  // One kept before the number was kept is read as it is, and made the way of cleanup 12.
+  expect([plane, { ...plane, seams: true as const }, withSeams(plane)].map(seamsOf)).toEqual([0, 12, CLEANUP]);
   expect(withSeams(base)).toBe(base);
   // One split off with the cleanup of now has it with that number.
   const [filled] = planTries('0', 'BQo=', 'auto', 0.15);
   expect(withSeams(filled!)).toBe(filled);
-  expect(withSeams({ part: '0', object: 'BQo=' })).toMatchObject({ seams: true });
+  expect(withSeams({ part: '0', object: 'BQo=' })).toMatchObject({ seams: CLEANUP });
   const read = (c: unknown) => readRecipe({ version: 1, tallMm: 60, turns: 0, names: {}, cuts: [c] });
-  expect(read(withSeams(plane))!.cuts[0]).toEqual({ ...plane, seams: true });
+  expect(read(withSeams(plane))!.cuts[0]).toEqual({ ...plane, seams: CLEANUP });
+  expect(read({ ...plane, seams: true })!.cuts[0]).toEqual({ ...plane, seams: true });
   expect(read(plane)!.cuts[0]).toEqual(plane);
-  for (const bad of [{ ...plane, seams: false }, { ...base, seams: true }]) expect(read(bad)).toBeNull();
+  for (const bad of [{ ...plane, seams: false }, { ...plane, seams: 12 }, { ...plane, seams: CLEANUP + 1 }, { ...base, seams: true }]) expect(read(bad)).toBeNull();
+  expect(recipeProblem({ cuts: [{ ...plane, seams: CLEANUP + 1 }] })).toMatch(/newer version/);
 });
 
 it('says it in plain words, and says nothing when there is nothing to see', () => {
