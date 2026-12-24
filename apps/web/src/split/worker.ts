@@ -10,7 +10,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
 import { readyDesk } from './readyDesk';
-import { toolDesk } from './toolDesk';
+import { loopTried, toolDesk } from './toolDesk';
 import type { Found } from './readyJob';
 import type { Steady, Tilted } from './holding';
 import type { LightenWorkerApi } from './lighten.worker';
@@ -1055,7 +1055,8 @@ const api = {
    * with the piece. The new parts are named as after any cut.
    */
   async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null, fix = false): Promise<SeamCutData> {
-    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix }, way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
+    // A new cut of the splitting tools was tried just before (`cutTry`): it is not worked out twice.
+    const engine = await ready(), r = (fix && !rim && !foot && !footStop && loopTried(part(key), points, way)) || cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix }, way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
     dropCutter();
     const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;

@@ -24,7 +24,7 @@ vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { modelLibrary, openKeptModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, WAYS } = await import('./model');
+const { modelLibrary, openKeptModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
 const { changeJoin, closeTool, goOn, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
@@ -38,8 +38,8 @@ beforeAll(async () => {
   vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, recipe) => { run.kept = JSON.parse(JSON.stringify(recipe)); return true; });
 }, 60_000);
 const plain = { version: 1, checked: 1, tallMm: 84, turns: 0, cuts: [], names: {}, pegs: { on: false, gapMm: 0.15 } };
-async function open(recipe: object = plain): Promise<void> {
-  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data, recipe: JSON.parse(JSON.stringify(recipe)) as unknown } as never);
+async function open(recipe: object = plain, bytes: ArrayBuffer = data): Promise<void> {
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data: bytes, recipe: JSON.parse(JSON.stringify(recipe)) as unknown } as never);
   await openKeptModel('kept');
   await quiet();
   await vi.waitFor(() => expect([model().phase, model().problem, model().rest, model().now.parts.length > 0, model().health?.ready]).toEqual(['open', null, [], true, true]), { timeout: 30_000 });
@@ -194,17 +194,120 @@ describe('Straight cut', () => {
   }, 180_000);
 });
 
-it('shows a peg behind an uneven line about where the cut then has its flat face', async () => {
-  await checkArm();
-  expect(tool().cut!.flat).toBe(false);
-  changeJoin({ kind: 'peg', on: 'body' });
-  await still();
-  const { cut } = tool(), face = cut!.on.body.face;
-  goOn();
-  await until(() => tool().step === 'done');
-  await quiet();
-  const joint = model().joined!.joints[0]!, off = joint.at.map((v, k) => v - face.middle[k]!) as Vec3;
-  expect(joint.why).toBeNull();
-  expect(Math.hypot(...off)).toBeLessThan(1.5);
-  await askModel((a) => a.noPegs());
-}, 120_000);
+it('shows a peg behind an uneven line on the flat face as the cut makes it, on either side', async () => {
+  for (const on of ['body', 'part'] as const) {
+    await checkArm();
+    expect([tool().cut!.flat, tool().cut!.exact]).toEqual([false, undefined]);
+    const about = tool().cut!.on[on].face;
+    changeJoin({ kind: 'peg', on });
+    await still();
+    // The cut was made to learn where its flat face lies: that face is shown, and Cut takes what was made.
+    const { cut, tried } = tool(), face = cut!.on[on].face, way = cut!.way, high = (q: Vec3): number => q.reduce((s, v, k) => s + (v - face.at[k]!) * way[k]!, 0);
+    expect([tried, cut!.exact]).toEqual([true, true]);
+    // The floor of the recess in the body lies the end gap under the floor of the piece.
+    expect(high(cut!.on.part.face.at) - high(cut!.on.body.face.at)).toBeCloseTo(splitterDefaults.curveCut.endGapMm, 6);
+    // What was shown at first, about, was not that face: on the body it lay over the recess.
+    if (on === 'body') expect(Math.hypot(...about.middle.map((v, k) => v - face.middle[k]!))).toBeGreaterThan(0.3);
+    goOn();
+    await until(() => tool().step === 'done');
+    // The face that was shown is a face of the part that has the peg: each of its corners lies on that part's cut, and not on the other's.
+    const { piece, body } = tool().made!, [mine, other] = (on === 'body' ? [body, piece] : [piece, body]).map((k) => model().now.parts.find((q) => q.key === k)!.shape.cut.positions);
+    const side = face.side, up: Vec3 = [face.way[1] * side[2] - face.way[2] * side[1], face.way[2] * side[0] - face.way[0] * side[2], face.way[0] * side[1] - face.way[1] * side[0]];
+    const ring = face.outline[0]!.map(([x, y]) => face.at.map((v, k) => v + x * side[k]! + y * up[k]!) as Vec3), shown = { positions: Float32Array.from(ring.flat()), indices: new Uint32Array() };
+    expect(ring.length).toBeGreaterThan(20);
+    expect(farthest(shown, mine!)).toBeLessThan(1e-3);
+    expect(farthest(shown, other!)).toBeGreaterThan(0.1);
+    await quiet();
+    // And the peg that is made stands where it was shown: on that face, in its middle.
+    const joint = model().joined!.joints[0]!;
+    expect(joint.why).toBeNull();
+    expect(joint.built).toMatchObject({ kind: 'peg', on: on === 'body' ? body : piece });
+    const base = joint.made!.reach!.base, off = base.map((v, k) => v - face.middle[k]!) as Vec3;
+    expect(Math.abs(high(base))).toBeLessThan(1e-3);
+    expect(Math.hypot(...off)).toBeLessThan(MIDDLE_OFF_MM);
+    await askModel((a) => a.noPegs());
+    closeTool();
+    await open();
+  }
+}, 240_000);
+/** How far the foot of a made peg may lie from the middle of the face it was shown on, along that face, mm: the joint finds its own middle of the face (0.06 measured). */
+const MIDDLE_OFF_MM = 0.1;
+
+describe('The cut is tried before Cut is pressed', () => {
+  it('and Cut takes what was tried: the same parts as when the cut is made anew', async () => {
+    await checkArm();
+    expect(tool().tried).toBe(false);
+    await until(() => tool().tried);
+    expect(tool().problem).toBeNull();
+    goOn();
+    await until(() => tool().step === 'done');
+    closeTool();
+    const made = await files();
+    expect(Object.keys(made)).toHaveLength(2);
+    await vi.waitFor(() => expect((run.kept as { cuts: unknown[] }).cuts).toHaveLength(1));
+    // Opened again, nothing is tried first: the cut is worked out anew.
+    await open(run.kept as object);
+    expect(await files()).toEqual(made);
+  }, 180_000);
+
+  it('says what only the cut itself finds, before anything is cut: a ring cut once is still joined', async () => {
+    // A frame; the line goes round one of its sides, which stays joined to the rest at both ends.
+    const { Manifold: M } = await loadEngine(), g = M.cube([50, 16, 60], true).subtract(M.cube([26, 30, 36], true)).refineToLength(3).getMesh();
+    await open({ ...plain, tallMm: 60 }, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
+    const z = 4.3 + 30 + model().now.parts[0]!.min[2];
+    openTool('draw');
+    putDots('0', ([[25, -4], [25, 4], [21, 8], [17, 8], [13, 4], [13, -4], [17, -8], [21, -8]] as const).map(([x, y]): Vec3 => [x, y, z]));
+    await until(() => tool().step === 'check' && (!!tool().problem || tool().tried));
+    expect(tool().tried).toBe(false);
+    expect(tool().problem!.text).toContain('joined to the rest');
+    expect(tool().problem!.at!.length).toBeGreaterThan(0);
+    expect(canGoOn(tool(), model())).toBe(false);
+    goOn();
+    expect([tool().step, model().now.parts.length, model().past.length]).toEqual(['check', 1, 0]);
+  }, 120_000);
+
+  it('is dropped when the model is opened again in the middle, and the tool works as before afterwards', async () => {
+    await checkArm();
+    // Opened again while the cut waits to be tried, and once more while it is tried.
+    await open();
+    expect(tool().kind).toBeNull();
+    await new Promise((go) => setTimeout(go, 900));
+    expect([tool().kind, tool().problem, tool().tried, model().now.parts.length]).toEqual([null, null, false, 1]);
+    await checkArm();
+    await new Promise((go) => setTimeout(go, 720));
+    await open();
+    await quiet();
+    expect([tool().kind, tool().problem, tool().tried, model().now.parts.length, model().problem]).toEqual([null, null, false, 1, null]);
+    await checkArm();
+    await until(() => tool().tried);
+    goOn();
+    await until(() => tool().step === 'done');
+    expect(model().now.parts).toHaveLength(2);
+    // Undo goes back to the check, where the cut is tried anew; Redo makes it again.
+    undoModel();
+    expect([tool().step, tool().tried, model().now.parts.length]).toEqual(['check', false, 1]);
+    await until(() => tool().tried);
+    redoModel();
+    expect([tool().step, model().now.parts.length]).toEqual(['done', 2]);
+  }, 180_000);
+
+  it('refuses a piece that would be a film, also when Cut is pressed before the cut was tried', async () => {
+    // A post; the line lies 0.3 mm under its end.
+    const { Manifold: M } = await loadEngine(), g = M.cylinder(60, 12, 12, 96, true).refineToLength(2).getMesh();
+    await open({ ...plain, tallMm: 60 }, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
+    const z = 30 - 0.3 + 30 + model().now.parts[0]!.min[2], dots = Array.from({ length: 12 }, (_, i): Vec3 => [12 * Math.cos((Math.PI * i) / 6), 12 * Math.sin((Math.PI * i) / 6), z]);
+    for (const early of [false, true]) {
+      openTool('draw');
+      putDots('0', dots);
+      await until(() => tool().step === 'check' && !!tool().cut && !tool().working);
+      changeJoin({ kind: 'none' });
+      await still();
+      expect(tool().tried).toBe(false);
+      if (early) goOn();
+      await until(() => !!tool().problem);
+      expect(tool().problem!.text).toContain('too thin to print');
+      expect([tool().step, canGoOn(tool(), model()), model().now.parts.length, model().past.length]).toEqual(['check', false, 1, 0]);
+      closeTool();
+    }
+  }, 120_000);
+});

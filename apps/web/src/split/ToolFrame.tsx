@@ -276,8 +276,8 @@ export function ToolPanel() {
         {text && (
           <div className="tool-problem" role="alert" data-testid="tool-problem">
             <p>{text}</p>
-            {s.problem?.fix === 'flat' && <button type="button" className="btn" data-testid="tool-fix-flat" onClick={() => void flatten()}>Cut flat here instead</button>}
-            {s.problem?.fix === 'draw' && kind === 'click' && <button type="button" className="btn" data-testid="tool-fix-draw" onClick={() => changeTool('draw')}><Spline aria-hidden /> Draw around it</button>}
+            {(s.problem?.fix === 'flat' || s.problem?.fix === 'both') && <button type="button" className="btn" data-testid="tool-fix-flat" onClick={() => void flatten()}>Cut flat here instead</button>}
+            {(s.problem?.fix === 'draw' || s.problem?.fix === 'both') && kind === 'click' && <button type="button" className="btn" data-testid="tool-fix-draw" onClick={() => changeTool('draw')}><Spline aria-hidden /> Draw around it</button>}
           </div>
         )}
       </div>
@@ -289,7 +289,7 @@ export function ToolPanel() {
             <button type="button" className="btn" data-testid="tool-leave" onClick={closeTool}>Leave</button>
           </div>
         ) : (
-          <button type="button" className="btn btn-primary btn-main" disabled={!can} data-testid="tool-go" onClick={goOn}><Icon aria-hidden /> {word}</button>
+          <button type="button" className="btn btn-primary btn-main" disabled={!can} data-testid="tool-go" data-tried={s.step === 'check' && s.tried ? 'yes' : undefined} onClick={goOn}><Icon aria-hidden /> {word}</button>
         )}
         {s.step === 'done' && <button type="button" className="btn tool-finish" data-testid="tool-finish" onClick={closeTool}>Finish</button>}
       </div>

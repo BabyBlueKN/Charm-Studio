@@ -208,6 +208,22 @@ describe('why a loop cannot be cut', () => {
     expect(cutOf(plan, null).gates.passed).toBe(true);
   });
 
+  it('refuses a line that does not go all the way round a thin wall: only a layer of it would come off', () => {
+    // A wall 2 mm thin on a block; the line rises and falls by 1.5 mm.
+    const M = engine.Manifold, model = meshOf(M.union([M.cube([40, 30, 10], true), M.cube([30, 2, 20], true).translate([0, 0, 15])]).refineToLength(1.5)), z = (x: number): number => 10 + 1.5 * Math.sin(x / 3);
+    const sides = (): Vec3[][] => [Array.from({ length: 30 }, (_, i): Vec3 => [i - 15, 1, z(i - 15)]), Array.from({ length: 30 }, (_, i): Vec3 => [15 - i, -1, z(15 - i)])];
+    // Across the four upright edges of the wall, a millimetre inside each: there the wall stays joined to what is over the line, and
+    // nowhere is that further from the line than the engine looks for it.
+    const [front, back] = sides(), short = [...front!, [15, 0, z(15)] as Vec3, ...back!, [-15, 0, z(-15)] as Vec3];
+    expect(whyOf(cutLoopPlug(engine, planOf(model, short), null)).code).toBe('still-joined');
+    // All the way round, edges included, the wall comes off whole.
+    const round = [...front!, [15, 1, z(15)] as Vec3, [15, -1, z(15)] as Vec3, ...back!.slice(1), [-15, -1, z(-15)] as Vec3];
+    const plan = planOf(model, round), cut = cutOf(plan, null), high = (15 * 30 * 2) - 2 * (1.5 * 3 * (Math.cos(-5) - Math.cos(5)));
+    sound(model, cut);
+    expect(cut.parts[0].volumeMm3).toBeGreaterThan(0.95 * high);
+    expect(cut.parts[0].volumeMm3).toBeLessThan(1.05 * high);
+  });
+
   it('says that a ring cut once is still joined', () => {
     const M = engine.Manifold, model = meshOf(M.cube([50, 16, 60], true).subtract(M.cube([26, 30, 36], true)).refineToLength(3)), plan = planOf(model, around(model, [19, 0, 4.3], undefined, 120));
     expect(plan.joined).toBe(true);
@@ -247,15 +263,18 @@ function gapsOf(cut: LoopPlugCut): { wall: [number, number]; end: [number, numbe
 }
 
 describe('a cut along a loop is exact in size', () => {
-  it('keeps the gap that was asked for all round the plug and at its end, on a level face and on one that rises and falls', () => {
+  it('keeps the gap that was asked for all round the plug and at its end, on a level face, a slanted one and one that rises and falls', () => {
     const rod = post(12), level = planOf(rod, around(rod, [0, 0, 8])), collar = planOf(rod, around(rod, [0, 0, 6], (a) => 3 * Math.cos(2 * a), 90));
+    // A flat cut that leans by 27 degrees: 12 mm from one side of the rod to the other.
+    const slant = planOf(rod, around(rod, [0, 0, 6], (a) => 6 * Math.cos(a), 90));
+    expect([slant.flat, Math.round((Math.acos(Math.abs(slant.plane.normal[2])) * 180) / Math.PI)]).toEqual([true, 27]);
     expect(level.flat).toBe(true);
     expect(collar.flat).toBe(false);
-    for (const plan of [level, collar]) for (const on of ['part', 'body'] as const) for (const plug of [PLUG, { ...PLUG, taperDeg: 0, gapMm: 0.3 }, { ...PLUG, taperDeg: 15, gapMm: 0.05, heightMm: 6 }]) {
+    for (const plan of [level, slant, collar]) for (const on of ['part', 'body'] as const) for (const plug of [PLUG, { ...PLUG, taperDeg: 0, gapMm: 0.3 }, { ...PLUG, taperDeg: 15, gapMm: 0.05, heightMm: 6 }]) {
       const cut = cutLoopPlug(engine, plan, plug, on);
       // On the body the hole of a high plug would come too near the skin of this rod: that is refused, not made thinner.
       if (!cut.ok) { expect(cut.why.code, `${plan.flat} ${on} ${plug.taperDeg}`).toBe('thin-wall'); continue; }
-      const gaps = gapsOf(cut), about = `flat ${plan.flat}, on the ${on}, ${plug.taperDeg} degrees, gap ${plug.gapMm}`;
+      const gaps = gapsOf(cut), about = `flat ${plan.flat}${plan === slant ? ', slanted' : ''}, on the ${on}, ${plug.taperDeg} degrees, gap ${plug.gapMm}`;
       // Before the wall of the hole was made to stand everywhere as far from the wall of the plug, a face that rises and falls by 3 mm had
       // 0.129 to 0.24 mm here where 0.15 was asked, and 0.022 to 0.075 where 0.05 was.
       expect(gaps.share, about).toBeGreaterThan(0.9);

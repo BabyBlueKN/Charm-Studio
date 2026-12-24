@@ -1237,10 +1237,16 @@ function solidOf(engine: Engine, own: Own, positions: number[], tris: number[], 
   return own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: p, triVerts: x, ...(more && { runIndex: new Uint32Array([0, x.length]), runOriginalID: new Uint32Array([more.id]), faceID: Uint32Array.from({ length: x.length / 3 }, (_, t) => t) }) })));
 }
 
-/** What a tool left on a solid: how much of the face, mm2, and how far from the seam its lid or its side still shows, with the places. */
-function left(solid: Manifold, id: number, kind: Uint8Array, seam: readonly Vec3[]): { faceMm2: number; farMm: number; stepMm2: number; at: Vec3[] } {
+/**
+ * A piece that still shows this much of the lid of its tool, against its face, is only the layer between the two: what lies beyond the
+ * lid did not come off with it, as the loop does not go all the way round it. A piece that came off whole shows the lid only in a
+ * strip of the rim's width along the seam: 0.08 of the face at most on two figures, and under 0.45 on a fin of 0.5 mm.
+ */
+const LID_SHARE = 0.5;
+/** What a tool left on a solid: how much of the face, mm2, how much of the lid, and how far from the seam its lid or its side still shows, with the places. */
+function left(solid: Manifold, id: number, kind: Uint8Array, seam: readonly Vec3[]): { faceMm2: number; lidMm2: number; farMm: number; stepMm2: number; at: Vec3[] } {
   const m = solid.getMesh64(), p = m.vertProperties, x = m.triVerts, s = m.numProp, at: Vec3[] = [];
-  let faceMm2 = 0, farMm = 0, stepMm2 = 0;
+  let faceMm2 = 0, lidMm2 = 0, farMm = 0, stepMm2 = 0;
   for (let r = 0; r < m.runOriginalID.length; r++) {
     if (m.runOriginalID[r] !== id) continue;
     for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) {
@@ -1250,10 +1256,11 @@ function left(solid: Manifold, id: number, kind: Uint8Array, seam: readonly Vec3
       const mid = q[0].map((e, k) => (e + q[1][k]! + q[2][k]!) / 3) as Vec3, far = awayFrom(seam, mid);
       if (far > farMm) farMm = far;
       stepMm2 += size;
+      if (kind[m.faceID[t]!] === LID) lidMm2 += size;
       at.push(mid);
     }
   }
-  return { faceMm2, farMm, stepMm2, at };
+  return { faceMm2, lidMm2, farMm, stepMm2, at };
 }
 /** How much of the face of a tool a solid has, mm2: where `off` says no more than `hairMm`, and where it says more, with those places. */
 function faceOn(solid: Manifold, id: number, kind: Uint8Array, off: (q: Vec3) => number, hairMm: number): { inMm2: number; outMm2: number; at: Vec3[] } {
@@ -1374,6 +1381,8 @@ export function cutLoopPlug(engine: Engine, plan: LoopPlan, plug: PlugShape | nu
       // On both the face is the same, and nothing of the lid or the side of the tool is left but where they cut the skin at the seam.
       const mine = left(taken, id, kind, seam), yours = left(rest, id, kind, seam);
       for (const l of [mine, yours]) if (l.farMm > sizes.nearMm) throw stop('still-joined', 'What is inside this loop does not come free along it: it is joined to the rest beside the loop or somewhere else as well. Cut it there first, or draw the loop in the groove where the two meet.', near(l.at.filter((q) => awayFrom(seam, q) > sizes.nearMm)));
+      // Nor is the piece only the layer under the lid, with what lies beyond the lid left on the rest: on a thin fin that is nowhere far from the seam.
+      if (mine.lidMm2 > LID_SHARE * mine.faceMm2) throw stop('still-joined', 'What is inside this loop does not come free along it: the loop does not go all the way round it. Draw the loop on the skin all round the part.', near(mine.at));
       if (!(Math.abs(mine.faceMm2 - yours.faceMm2) <= 1e-3 * mine.faceMm2 + 1e-3)) throw stop('leaves-part', 'The face across this loop would come out of the part. Draw the loop where the part is solid all the way across.');
       if (!(Math.abs(home.volume - taken.volume() - rest.volume()) <= 1e-6 * home.volume + 1e-3)) throw stop('cut-failed', 'The two parts do not add up to the model. Draw the loop a little differently.');
       // The seam is the loop.

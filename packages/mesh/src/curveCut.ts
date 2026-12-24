@@ -139,6 +139,14 @@ export interface CurveCut {
   down: Vec3;
   /** The flat floor of the piece: with a foot, what is left of it beside the foot. */
   floorMm2: number;
+  /** The edge of that floor as the tool of the cut has it, one point after the other: with a foot, the floor before the foot went from it. */
+  floor: Vec3[];
+  /**
+   * How much of the lid over the loop the piece still shows, mm2. Next to nothing on a piece that came off whole. About as much as the loop
+   * goes round on one that is only the layer between the floor and the lid, with what lies beyond the lid left on the rest: on a thin
+   * fin, where the lid is nowhere far from the loop, the cut does not refuse that by itself.
+   */
+  lidMm2: number;
   /** How far the floor lies below the highest point of the loop, mm. */
   depthMm: number;
   /** The face of the cut between the loop and the floor, mm2. */
@@ -438,10 +446,10 @@ function opensAt(body: Local, loop: readonly Vec3[], mm: number, shown: (triangl
   });
 }
 
-/** What the tool left on a solid: how much floor, mm2, and how far from the loop the lid still shows, mm; 0 when it does not. */
-function left(solid: Manifold, tool: Tool, loop: readonly Vec3[] | null = null): { floorMm2: number; lidFarMm: number } {
+/** What the tool left on a solid: how much floor, mm2, how far from the loop the lid still shows, mm; 0 when it does not; and how much of it shows, mm2. */
+function left(solid: Manifold, tool: Tool, loop: readonly Vec3[] | null = null): { floorMm2: number; lidFarMm: number; lidMm2: number } {
   const m = solid.getMesh64(), p = m.vertProperties, x = m.triVerts, s = m.numProp;
-  let floorMm2 = 0, lidFarMm = 0;
+  let floorMm2 = 0, lidFarMm = 0, lidMm2 = 0;
   for (let r = 0; r < m.runOriginalID.length; r++) {
     if (m.runOriginalID[r] !== tool.id) continue;
     for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) {
@@ -450,10 +458,13 @@ function left(solid: Manifold, tool: Tool, loop: readonly Vec3[] | null = null):
       const q = [0, 1, 2].map((i): Vec3 => { const o = s * x[3 * t + i]!; return [p[o]!, p[o + 1]!, p[o + 2]!]; }) as [Vec3, Vec3, Vec3];
       if (kind === FLOOR) floorMm2 += Math.hypot(...cross(sub(q[1], q[0]), sub(q[2], q[0]))) / 2;
       // Its middle too: a flat lid has corners only at its edge, near the loop, however far it reaches.
-      else for (const c of [...q, along(along(q[0], 1, q[1]), 1, q[2]).map((r) => r / 3) as Vec3]) lidFarMm = Math.max(lidFarMm, awayFrom(loop!, c));
+      else {
+        for (const c of [...q, along(along(q[0], 1, q[1]), 1, q[2]).map((r) => r / 3) as Vec3]) lidFarMm = Math.max(lidFarMm, awayFrom(loop!, c));
+        lidMm2 += Math.hypot(...cross(sub(q[1], q[0]), sub(q[2], q[0]))) / 2;
+      }
     }
   }
-  return { floorMm2, lidFarMm };
+  return { floorMm2, lidFarMm, lidMm2 };
 }
 
 /** How far a point lies from the loop. */
@@ -516,6 +527,21 @@ function evenly(loop: readonly Vec3[], stepMm: number, most: number): Vec3[] {
     points.push(along(loop[i]!, (s - at[i]!) / (at[i + 1]! - at[i]! || 1), sub(loop[(i + 1) % n]!, loop[i]!)));
   }
   return points;
+}
+
+/** The edge of the flat floor of a tool, one point after the other: the sides of its floor triangles that only one of them has. */
+function floorRing(tool: Tool): Vec3[] {
+  const m = tool.solid.getMesh64(), p = m.vertProperties, x = m.triVerts, n = m.numProp, next = new Map<number, number>(), sides = new Set<string>();
+  for (let t = 0; t < x.length / 3; t++) if (tool.kind[m.faceID[t]!] === FLOOR) for (let k = 0; k < 3; k++) sides.add(`${x[3 * t + k]!} ${x[3 * t + ((k + 1) % 3)]!}`);
+  for (const side of sides) { const [from, to] = side.split(' ').map(Number) as [number, number]; if (!sides.has(`${to} ${from}`)) next.set(from, to); }
+  let ring: number[] = [];
+  const seen = new Set<number>();
+  for (const first of next.keys()) {
+    const round: number[] = [];
+    for (let at: number | undefined = first; at !== undefined && !seen.has(at); at = next.get(at)) { seen.add(at); round.push(at); }
+    if (round.length > ring.length) ring = round;
+  }
+  return ring.map((i): Vec3 => [p[n * i]!, p[n * i + 1]!, p[n * i + 2]!]);
 }
 
 interface Tried { piece: Local; taken: Manifold; rest: Manifold; tool: Tool; way: Vec3; seamOffMm: number; seamFarShare: number; even: boolean }
@@ -659,6 +685,6 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     const rest = concat([recess, ...others]);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: footMm3 > 0 ? left(best.taken, tool).floorMm2 : tool.floorMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: footMm3 > 0 ? left(best.taken, tool).floorMm2 : tool.floorMm2, floor: floorRing(tool), lidMm2: left(best.taken, tool, points).lidMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
   });
 }
