@@ -14,7 +14,7 @@ import { onFaceMeasured, planFor, stillThere, surfaceBehind, type Ghost2d, type 
 import { loadLoops } from './cookieLibrary';
 import type { Surface } from './placement';
 import { shownView } from './shownView';
-import { activeStamp, useWorkspace } from './workspace';
+import { activeStamp } from './workspace';
 
 export { artItem, solidItem } from './carryItems';
 export type { PointerAt, Where } from './carryPlan';

@@ -337,14 +337,14 @@ test('menus under buttons and submenus: mouse, keys, reasons, and always inside 
   await create.click();
   await expect(menu).toBeVisible();
   await expect(create).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByTestId('open-studio')).toContainText('Heart, star');
+  await expect(page.getByTestId('create-open')).toContainText('STL, OBJ');
   await create.click();
   await expect(menu).toHaveCount(0);
   await expect(create).toHaveAttribute('aria-expanded', 'false');
   // By key: opens, Escape gives the keyboard back to the button.
   await create.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('open-studio')).toBeFocused();
+  await expect(page.getByTestId('create-open')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(create).toBeFocused();
 
