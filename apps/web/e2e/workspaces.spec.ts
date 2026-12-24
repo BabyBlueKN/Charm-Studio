@@ -218,7 +218,7 @@ test('3D Splitter: choose a design, cut a part in two, and undo it', async ({ pa
   await page.getByTestId('cut-y').click();
   await shot(page, 'splitter-ready');
   await page.getByTestId('cut-go').click();
-  await expect.poll(() => names(page)).toEqual(['Heart stamp part 1', 'Heart stamp part 2', 'Heart cutter']);
+  await expect.poll(() => names(page), { timeout: 60_000 }).toEqual(['Heart stamp part 1', 'Heart stamp part 2', 'Heart cutter']);
   await page.evaluate(`(${cs})().kernel.whenIdle()`);
   await page.waitForTimeout(1500);
   await shot(page, 'splitter-cut');
@@ -243,6 +243,37 @@ test('3D Splitter: choose a design, cut a part in two, and undo it', async ({ pa
   await expect.poll(async () => (await names(page)).length).toBe(3);
   await page.keyboard.press('Control+z');
   await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+});
+
+test('3D Splitter: a heart is cut twice, and a cut that would spoil a part is refused and changes nothing', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  await page.getByTestId('tab-splitter').click();
+  const choose = (name: string) => page.locator('.tree-row').filter({ hasText: name }).first().locator('.tree-label').click(), go = page.getByTestId('cut-go');
+  const volumes = () => page.evaluate(`(() => { const c = (${cs})(), r = c.useApp.getState().results; return c.docStore.project.rootIds.filter((id) => c.docStore.project.nodes[id].name.includes('stamp')).map((id) => r.get(id)?.error ?? r.get(id)?.volume); })()`) as Promise<number[]>;
+  await choose('Heart stamp');
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  const [whole] = await volumes(), before = await page.evaluate(`JSON.stringify((${cs})().docStore.project)`);
+  // The kernel finds that the pieces would not be the part.
+  await page.evaluate(`(() => { const k = (${cs})().kernel; k.canCut = async () => false; })()`);
+  await go.click();
+  await expect(page.getByText('The part cannot be cut here without damage, so nothing was changed. Move the cut a little and try again.')).toBeVisible();
+  await expect(go).toHaveText('Cut into two parts');
+  expect(await page.evaluate(`JSON.stringify((${cs})().docStore.project)`)).toBe(before);
+  await page.evaluate(`(() => { delete (${cs})().kernel.canCut; })()`);
+  await go.click();
+  await expect.poll(async () => (await names(page)).length, { timeout: 60_000 }).toBe(3);
+  await choose('part 1');
+  await page.getByTestId('cut-y').click();
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  await go.click();
+  await expect.poll(async () => (await names(page)).length, { timeout: 60_000 }).toBe(4);
+  await page.evaluate(`(${cs})().kernel.whenIdle()`);
+  await expect.poll(async () => (await volumes()).filter((v) => v > 1).length, { timeout: 30_000 }).toBe(3);
+  expect((await volumes()).reduce((n, v) => n + v, 0)).toBeCloseTo(whole!, 2);
+  await page.waitForTimeout(1000);
+  await shot(page, 'splitter-cut-twice');
+  await fits(page);
 });
 
 test('what was started in one design never ends up in another, and a closed design takes its page along', async ({ page }) => {

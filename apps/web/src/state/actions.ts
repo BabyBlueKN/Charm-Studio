@@ -25,6 +25,7 @@ import {
   type Role,
   type Workplane,
   createProject,
+  DocumentStore,
   defaultFeature,
   FEATURE_LABELS,
   type FeatureKind,
@@ -32,6 +33,7 @@ import {
   type FaceInfo,
 } from '@charm-studio/document';
 import { looseParts } from './flow';
+import { cutPlace, useSplit } from './split';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
@@ -258,6 +260,27 @@ export function ungroupSelection(): void {
 /** Put a cut part back together, from one of its pieces. */
 export function putBackTogether(piece: NodeId): void {
   run('Put back together', () => setSelection(commands.ungroup(docStore, [piece])));
+}
+
+/** Cut a part straight. The pieces are built and checked first: a cut that would spoil the part is not made. */
+export async function cutInTwo(id: NodeId, axis: Axis, at: number): Promise<void> {
+  if (useSplit.getState().trying) return;
+  const before = project(), here = staysHere('Cut'), box = boundsOf(id);
+  if (!box || !resultsAreCurrent()) return;
+  useSplit.setState({ trying: true });
+  try {
+    const place = cutPlace(box, axis, at), trial = new DocumentStore(before), pieces = commands.cutStraight(trial, id, axis, place, box);
+    const made = await kernel.canCut(trial.project, id, pieces);
+    if (!here()) return;
+    if (project() !== before) return toast('The design changed in the meantime. Please try again.', 'warning');
+    if (!made) return toast('The part cannot be cut here without damage, so nothing was changed. Move the cut a little and try again.', 'warning', 7000);
+    setSelection([commands.cutStraight(docStore, id, axis, place, box)[0]]);
+    toast('Cut in two. Both parts are in the list.', 'success');
+  } catch (e) {
+    toast(didNotWork('Cut', e), 'warning');
+  } finally {
+    useSplit.setState({ trying: false });
+  }
 }
 
 export function setRole(role: Role): void {
