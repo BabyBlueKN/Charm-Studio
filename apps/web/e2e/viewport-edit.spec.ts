@@ -10,6 +10,7 @@ interface Hook {
   commands: { addCookieSet(store: unknown, options: unknown): { stampId: string } };
   actions: { fitAll(): void };
   kernel: { whenIdle(): Promise<void> };
+  useApp: { getState(): { resultsProject: unknown; results: Map<string, { error?: string; volume?: number | null }> } };
   viewport: { scene: { getObjectByName(n: string): unknown }; hoverObj: { name: string } | null; screenPoint(point: number[]): number[] };
 }
 
@@ -48,6 +49,17 @@ const shot = (page: Page, id: string): Promise<Shot> => page.evaluate(key => {
   };
 }, id);
 
+/** The volume of the finished stamp (mm³), once it is built from the design as it is now. */
+async function built(page: Page, id: string): Promise<number> {
+  const read = () => page.evaluate((key) => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio, a = cs.useApp.getState(), r = a.results.get(key);
+    return a.resultsProject === cs.docStore.project && r && !r.error ? r.volume ?? null : null;
+  }, id);
+  let v: number | null = null;
+  await expect.poll(async () => (v = await read()), { timeout: 30_000 }).not.toBeNull();
+  return v!;
+}
+
 /** Drag a slider to a place between its ends (0 to 1), looking at the drawing on the way. */
 async function drag(page: Page, slider: Locator, to: number, onTheWay?: () => Promise<void>) {
   const b = (await slider.boundingBox())!;
@@ -65,7 +77,7 @@ async function sliders(page: Page, view: Locator, id: string) {
   const bar = view.getByTestId('piece-sliders');
   await expect(bar).toHaveAttribute('data-ready', 'true', { timeout: 30_000 });
   for (const name of [/Raised height/, /Line thickness/, /Smooth lines/]) {
-    const before = await shot(page, id), slider = bar.getByRole('slider', { name }), was = await slider.inputValue();
+    const before = await shot(page, id), solid = await built(page, id), slider = bar.getByRole('slider', { name }), was = await slider.inputValue();
     await expect(slider).toBeEnabled();
     const height = name.test('Raised height');
     await drag(page, slider, 0.7, async () => {
@@ -80,9 +92,12 @@ async function sliders(page: Page, view: Locator, id: string) {
     if (height) expect(after.heights.filter((h,i) => h !== before.heights[i])).toHaveLength(Number(await bar.getAttribute('data-count')));
     else expect(after.heights).toEqual(before.heights);
     await expect(slider).toHaveValue(put);
+    // The finished stamp follows, not only the outline drawn while dragging.
+    expect(Math.abs((await built(page, id)) - solid)).toBeGreaterThan(0.01);
     await page.getByTestId('undo').click();
     await expect.poll(async () => (await shot(page, id)).design).toBe(before.design);
     await expect(slider).toHaveValue(was);
+    expect(await built(page, id)).toBeCloseTo(solid, 3);
   }
 }
 
@@ -169,8 +184,11 @@ test('back to the old thickness gives the old lines, the arrow keys count as one
   await expect(bar.getByTestId('box-inside-hollow')).toBeEnabled({ timeout: 30_000 });
   await expect(thick).toBeDisabled();
   const holes = async () => (JSON.parse((await shot(page, id)).shapes) as unknown[][])[2]!.length - 1;
+  const full = await built(page, id);
   await bar.getByTestId('box-inside-hollow').click();
   await expect.poll(holes).toBe(1);
+  // Raised lines on the stamp: a hollow dot has less in it.
+  expect(await built(page, id)).toBeLessThan(full - 5);
   await expect(bar.getByTestId('box-inside-hollow')).toHaveAttribute('aria-pressed', 'true');
   await expect(thick).toBeEnabled();
   const ring = (await shot(page, id)).design;
