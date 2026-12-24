@@ -45,7 +45,7 @@ export function Rolls({ rolls, set, label }: { label?: string; rolls: number; se
 export function AddFilaments() {
   const none = useOwned((s) => s.list.length === 0);
   return (
-    <div className="mine-more">
+    <div className="mine-inventory">
       {none && <p className="hint" data-testid="mine-none">No filaments on your list yet.</p>}
       <button type="button" className={`btn${none ? ' btn-primary' : ''}`} onClick={openInventory} data-testid="mine-open">{none ? 'Add filaments' : 'Open my inventory'}</button>
     </div>

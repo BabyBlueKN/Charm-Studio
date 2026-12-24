@@ -13,6 +13,7 @@ import { Problem } from '../ui/Problem';
 import { SharedLine } from '../ui/SharedLine';
 import { CheckTable } from './CheckTable';
 import { Fields, GramsLeft, Rolls } from './Fields';
+import { decodeText } from './csv';
 import { FILAMENTS, gramsLeft, NEW_FILAMENT, type Filament } from './filaments';
 import { readGiven, type Reading } from './given';
 import { canChoose, rowOf, type Ref } from './known';
@@ -43,7 +44,7 @@ export function FilamentsPage() {
   const open = async (f: File | undefined): Promise<void> => {
     if (!f) return;
     if (f.size > 2_000_000) return toast('This file is too big to be a list of filaments.', 'warning');
-    const { decodeText } = await import('./csv'), all = await loadVendorCatalog();
+    const all = await loadVendorCatalog();
     if (!all) return toast('The list of all filaments did not load. Reload the page and try again.', 'warning');
     const r = readGiven(decodeText(new Uint8Array(await f.arrayBuffer())), all);
     if ('problem' in r) return toast(r.problem, 'warning');
