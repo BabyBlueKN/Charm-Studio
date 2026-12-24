@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './axe';
-import { openCard } from './open';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -45,7 +44,6 @@ for (const theme of ['light', 'dark']) {
     await depth.fill('2');
     await depth.press('Enter');
     await idle();
-    await openCard(page, 'simple-more');
     await panel.getByText('Save look').click();
     await panel.getByLabel('Preset name').fill('My look');
     await audit();

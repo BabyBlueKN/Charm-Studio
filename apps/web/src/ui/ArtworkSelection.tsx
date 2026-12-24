@@ -18,7 +18,8 @@ import { ArrangePieces } from './ArrangePieces';
 import { ThinNotice } from './DesignPieces';
 import { PiecePicture } from './PartPicture';
 import { pieceName } from './simpleParts';
-import { GroupButtons } from './GroupButtons';
+import { MergeButton } from './GroupButtons';
+import { Taper } from './Taper';
 import { InsideChoice, lineNote, useLineView } from './lineControls';
 import { NumberField, NumberHint } from './NumberField';
 import { Section } from './Section';
@@ -104,11 +105,12 @@ export function ArtworkSelection() {
           </div>
         )}
         {stamp.locked && <div className="notice issue issue-info"><p>The stamp is locked. Go back to it to unlock it.</p></div>}
-        <Section kind="picture" title="Picture" id="piece-depth">
+        <Section kind="picture" title="Stamp lines" id="piece-depth">
           <NumberField label={depthLabel} description={depthHelp} value={height} min={0.1} step={0.1} slider={[0.5, 6]} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
           {depths.size > 1 && <p className="hint">Different depths now. A new one goes to all.</p>}
           <LineSettings stamp={stamp} d={d} ids={ids} disabled={off || hidden} plain />
-          <div className="group-row"><GroupButtons stampId={stamp.id} design={d} ids={ids} disabled={off} merge /></div>
+          <Taper stamp={stamp} locked={stamp.locked} all />
+          <MergeButton stampId={stamp.id} design={d} ids={ids} disabled={off} />
         </Section>
         <ArrangePieces />
         <ThinNotice n={stamp} picked={ids} locked={off === true} simple />
