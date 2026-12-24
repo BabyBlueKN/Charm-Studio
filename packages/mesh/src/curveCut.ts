@@ -455,7 +455,7 @@ function waysOut(body: TriMesh, loop: readonly Vec3[]): Vec3[] {
  * between two sides the way out between them. Where the loop has no skin near it, across the face of an earlier cut, it opens as at
  * the nearest points that have.
  */
-function opensAt(body: Local, loop: readonly Vec3[], mm: number, shown: (triangle: number) => boolean): Vec3[] {
+export function opensAt(body: Local, loop: readonly Vec3[], mm: number, shown: (triangle: number) => boolean): Vec3[] {
   const { positions: p, indices: x, source } = body, tree = new TriTree(p, x), n = loop.length;
   const out = loop.map((q): Vec3 | null => {
     const sum: Vec3 = [0, 0, 0];
@@ -550,7 +550,7 @@ function betweenCorners(loop: readonly Vec3[], corners: readonly number[], stepM
 }
 
 /** The loop in even steps of about `stepMm`, between `LEAST_STEPS` and `most` of them. */
-function evenly(loop: readonly Vec3[], stepMm: number, most: number): Vec3[] {
+export function evenly(loop: readonly Vec3[], stepMm: number, most: number): Vec3[] {
   const n = loop.length, at = [0];
   for (let i = 0; i < n; i++) at.push(at[i]! + Math.hypot(...sub(loop[(i + 1) % n]!, loop[i]!)));
   const all = at[n]!, count = Math.min(Math.max(LEAST_STEPS, most), Math.max(LEAST_STEPS, Math.round(all / stepMm))), points: Vec3[] = [];
