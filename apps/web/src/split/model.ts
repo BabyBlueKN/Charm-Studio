@@ -17,7 +17,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import { toast } from '../state/app';
 import { cleanAsk, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
-import type { ReadyJob, LightenStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
+import type { ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -1594,7 +1594,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = [partOf(r.part, old.way, old.number)];
     said = lighterWords(r.done);
   } else if ('ready' in step) {
-    const again = remaking === me, stage = Comlink.proxy((job: ReadyJob, pass?: number, what?: LightenStage) => { if (me === session && stopping) set({ busy: readyStage(job, pass, what) }); });
+    const again = remaking === me, stage = Comlink.proxy((job: ReadyJob, pass?: number, what?: LightenStage | ThroughStage) => { if (me === session && stopping) set({ busy: readyStage(job, pass, what) }); });
     const r = await ask((a) => a.makeReady(step.part, step.ready, again ? undefined : stage));
     if (me !== session) return null;
     if (!r || (!again && !stopping)) {
@@ -1605,7 +1605,9 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
       throw new Stopped();
     }
     if (!r.part) throw new Unchanged(r.done.left ? 'This could not be done to this model without harm, so nothing was changed.' : 'There was nothing to change.');
-    stored = { ...step, ready: { ...step.ready, done: r.done } };
+    // Named only where it did something: a version from before refuses a step with it.
+    const jobs = r.done.through || r.done.left?.includes('through') ? step.ready.jobs : step.ready.jobs.filter((j) => j !== 'through');
+    stored = { ...step, ready: { ...step.ready, jobs, done: r.done } };
     made = [partOf(r.part, old.way, old.number)];
     health = r.health;
     said = `${doneLines(r.done, step.ready.from).join('. ')}. Undo takes it back.`;

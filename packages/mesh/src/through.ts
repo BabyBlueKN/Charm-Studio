@@ -25,8 +25,9 @@ import { TriTree } from './tree';
 import type { MeshHealth, Vec3 } from './types';
 
 export interface ThroughSizes {
-  /** Skin turned inside out is a curl up to this long, mm. More of it may be a part that is meant, and stays. */
+  /** Skin turned inside out is a curl up to this long, or up to this thick, mm. More of it may be a part that is meant, and stays. */
   curlMm: number;
+  curlThickMm: number;
   /** Pieces thinner than this beside the new line are given to their neighbours, mm. */
   splinterMm: number;
 }
@@ -35,11 +36,12 @@ export interface Through {
   /** Null when nothing could be repaired. */
   mesh: Local | null;
   health: MeshHealth;
-  /** Places that were repaired, and so many bodies fewer than before. */
+  /** Places where a body went through itself that were repaired, and so many bodies fewer than before. */
   places: number;
   joined: number;
   /** Places that stay as they are, as they could not be repaired without harm. */
   left: number;
+  /** Points along the lines of what was repaired, and of what stays, to be shown. */
   at: Vec3[];
   leftAt: Vec3[];
 }
@@ -82,7 +84,7 @@ export function mendThrough(engine: Engine, mesh: Local, sizes: ThroughSizes, he
 /** What is told of it. A place that only touches is no fault, and is not spoken of. */
 function saidOf({ mesh, shells }: Surface, done: readonly Place[], spared: readonly Place[], now: Local): Pick<Through, 'places' | 'joined' | 'left' | 'at' | 'leftAt'> {
   const count = (m: Local, e: Edges): number => (e.shells > 1 ? findBodies(m, e).bodies.length : 1), joined = shells.shells > 1 && done.length ? Math.max(0, count(mesh, shells) - count(now, edges(now.indices))) : 0, own = done.filter((q) => q.own || !joined), left = spared.filter((q) => !q.touch);
-  return { places: own.length, joined, left: left.length, at: done.map((q) => q.at), leftAt: left.map((q) => q.at) };
+  return { places: own.length, joined, left: left.length, at: done.flatMap((q) => q.at), leftAt: left.flatMap((q) => q.at) };
 }
 /** The places that did not come out right: all of them when it cannot be told which. */
 function stillWrong(now: MeshHealth, made: Local, places: readonly Place[], spared: readonly Place[], least: number): Place[] {
@@ -127,7 +129,8 @@ interface Arranged {
 }
 interface Stretch { u: number; v: number; pair: number; aOut: number; aIn: number; bOut: number; bIn: number }
 interface Place {
-  at: Vec3;
+  /** Points along its lines, `SHOWN_MM` apart. */
+  at: Vec3[];
   lo: Vec3;
   hi: Vec3;
   /** The pairs of triangles that meet there, as `keyOf`, and as numbers of `Arranged.pairs`. */
@@ -336,9 +339,9 @@ function arrange({ mesh, tree, across, shells, met, bodies, least }: Surface, sp
   const all = new Groups(P + pairs.length), byPoint = new Map<number, number>();
   pairs.forEach((q, i) => { for (const v of q.points) { const o = byPoint.get(v); if (o === undefined) byPoint.set(v, i); else all.join(P + o, P + i); } });
   for (const s of stretches) for (const f of [s.aOut, s.aIn, s.bOut, s.bIn]) if (before[patch[f]!]) all.join(P + s.pair, patch[f]!);
-  type Found = Omit<Place, 'at'> & { sum: Vec3; n: number; mm3: number; mm2: number };
-  const found = new Map<number, Found>(), placeAt = (i: number): Found => { const r = all.root(i); let q = found.get(r); if (!q) { q = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], keys: [], pairs: [], gone: [], whole: [], unsure: false, own: false, touch: false, sum: [0, 0, 0], n: 0, mm3: 0, mm2: 0 }; found.set(r, q); } return q; };
-  const see = (o: Found, c: Vec3): void => { c.forEach((w, k) => { o.sum[k]! += w; o.lo[k] = Math.min(o.lo[k]!, w); o.hi[k] = Math.max(o.hi[k]!, w); }); o.n++; };
+  type Found = Place & { mm3: number; mm2: number };
+  const found = new Map<number, Found>(), placeAt = (i: number): Found => { const r = all.root(i); let q = found.get(r); if (!q) { q = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], keys: [], pairs: [], gone: [], whole: [], unsure: false, own: false, touch: false, at: [], mm3: 0, mm2: 0 }; found.set(r, q); } return q; };
+  const see = (o: Found, c: Vec3): void => { c.forEach((w, k) => { o.lo[k] = Math.min(o.lo[k]!, w); o.hi[k] = Math.max(o.hi[k]!, w); }); if (!o.at.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2]) < SHOWN_MM)) o.at.push(c); };
   pairs.forEach((q, i) => { const o = placeAt(P + i); o.keys.push(keyOf(q.a, q.b)); o.pairs.push(i); o.own ||= shells.shell[q.a] === shells.shell[q.b]; for (const v of q.points) see(o, place3(v)); });
   for (let q = 0; q < P; q++) {
     // A shell that lies in another body goes; one that is inside out, or is to be spared, stays.
@@ -352,7 +355,7 @@ function arrange({ mesh, tree, across, shells, met, bodies, least }: Surface, sp
   for (const s of stretches) if (unsure[patch[s.aOut]!]) placeAt(P + s.pair).unsure = true;
   // How much space is there twice: a film as thin as rounding is only a touch.
   for (let f = 0; f < F; f++) if (patch[f]! >= 0 && before[patch[f]!]) { const [a, b, c] = corner3(f) as [Vec3, Vec3, Vec3], o = found.get(all.root(patch[f]!)); if (o) { const [d, e, g] = [a, b, c].map((v) => v.map((w, k) => w - o.lo[k]!)) as [Vec3, Vec3, Vec3]; o.mm3 += (d[0] * (e[1] * g[2] - e[2] * g[1]) - d[1] * (e[0] * g[2] - e[2] * g[0]) + d[2] * (e[0] * g[1] - e[1] * g[0])) / 6; o.mm2 += areaOf([a, b, c]); } }
-  const deep = new Set(met.map(({ a, b }) => keyOf(a, b))), places = [...found.values()].map(({ sum, n: m, mm3, mm2, ...q }): Place => ({ ...q, at: sum.map((w) => w / m) as Vec3, touch: !q.whole.length && Math.abs(mm3) <= least * mm2 && !q.keys.some((k) => deep.has(k)) }));
+  const deep = new Set(met.map(({ a, b }) => keyOf(a, b))), places = [...found.values()].map(({ mm3, mm2, ...q }): Place => ({ ...q, touch: !q.whole.length && Math.abs(mm3) <= least * mm2 && !q.keys.some((k) => deep.has(k)) }));
   return { points, pairs, pieces, of, isCut, patch, before, stretches, places };
 }
 class Spared extends TooClose {}
@@ -375,6 +378,7 @@ function lifted({ positions: p, indices: x }: Local, { shell, shells }: Edges): 
   Array.from(size, (_, s) => s).sort((a, b) => size[a]! - size[b]! || a - b).forEach((s, i, l) => { rank[s] = l.length < 2 ? 0 : (LIFT * i) / (l.length - 1); });
   return (v) => { const l = Math.max(Math.abs(out[3 * v]!), Math.abs(out[3 * v + 1]!), Math.abs(out[3 * v + 2]!)) || 1, r = rank[of[v]!]! / l; return [out[3 * v]! * r, out[3 * v + 1]! * r, out[3 * v + 2]! * r]; };
 }
+const SHOWN_MM = 2;
 /** So many faces are asked how many layers lie before them. */
 const ASKED = 3;
 /** So many hairs the largest shell is lifted, the smallest not at all. */
@@ -402,8 +406,15 @@ function harm(s: Surface, cut: Arranged, place: Place, sizes: ThroughSizes): boo
   const { before, patch, stretches } = cut, inverted = place.gone.filter((q) => before[q]! < 0);
   if (!inverted.length) return false;
   // Skin that is inside out: only a small curl, and only when nothing gets a hole or comes apart by it.
-  const long = [0, 1, 2].map((k) => { let lo = Infinity, hi = -Infinity; for (const c of facesOf(s, cut, new Set(inverted))) for (const v of c) { const w = placeOf(s, cut, v)[k]!; lo = Math.min(lo, w); hi = Math.max(hi, w); } return hi - lo; });
-  if (Math.max(...long) > sizes.curlMm) return true;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  let mm3 = 0, mm2 = 0;
+  for (const c of facesOf(s, cut, new Set(inverted))) {
+    const q = c.map((v) => placeOf(s, cut, v)) as [Vec3, Vec3, Vec3], [a, b, d] = q.map((v) => v.map((w, k) => w - place.lo[k]!)) as [Vec3, Vec3, Vec3];
+    for (const v of q) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, v[k]!); hi[k] = Math.max(hi[k]!, v[k]!); }
+    mm3 += (a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) + a[2] * (b[0] * d[1] - b[1] * d[0])) / 6;
+    mm2 += areaOf(q);
+  }
+  if (Math.max(...hi.map((v, k) => v - lo[k]!)) > sizes.curlMm && (2 * Math.abs(mm3)) / mm2 > sizes.curlThickMm) return true;
   const gone = new Set(place.gone), mine = new Set(place.pairs), count = (after: boolean): number => {
     const g = new Groups(before.length);
     for (const e of stretches) {
