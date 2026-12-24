@@ -601,7 +601,14 @@ function withoutNeedles(r: Region[], spare: { mm2: number }): Region[] {
   });
 }
 
+/** Thin lines made wider, and what is still thin or too close afterwards. */
 export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
+  const { issues, ...grown } = widen(a, o), check = checkWidened(grown.regions, o);
+  return { ...grown, ...check, issues: [...issues, ...check.issues] };
+}
+
+/** `thicken` without the check at its end, for a size that is only tried: `checkWidened` can follow for the one that is kept. */
+export function widen(a: Region[], o: ThickenOptions): Omit<ThickenResult, 'remainingThin' | 'analysis' | 'alternatives'> {
   const issues: Issue[] = [];
   const w = o.minFeatureWidthMm;
   const step = Math.max(0.005, o.stepMm);
@@ -719,6 +726,12 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   }
 
   const added = difference(r, a);
+  return { regions: r, added, addedAreaMm2: totalArea(added), iterations, issues };
+}
+
+/** The widths of a widened drawing at full precision, and what can be done about parts that stay thin. */
+export function checkWidened(r: Region[], o: Pick<ThickenOptions, 'minFeatureWidthMm' | 'minGapMm' | 'longestMm'> & { fair?: unknown }): Pick<ThickenResult, 'remainingThin' | 'analysis' | 'alternatives' | 'issues'> {
+  const issues: Issue[] = [], w = o.minFeatureWidthMm;
   const after = analyzeWidths(r, { minFeatureWidthMm: w, minGapMm: o.minGapMm, sharpCorners: !!o.fair });
   const alternatives: Alternative[] = [];
   if (after.thin.length && after.minWidthMm !== null) {
@@ -736,5 +749,5 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     const thinArea = totalArea(after.thin);
     alternatives.push({ code: 'remove-thin', message: `Leave out the ${after.thin.length} part${after.thin.length === 1 ? '' : 's'} that cannot be printed (about ${fmt(thinArea)} mm² of artwork, thinner than ${fmt(w)} mm); the rest stays exactly as it is.` });
   }
-  return { regions: r, added, remainingThin: after.thin, analysis: after, addedAreaMm2: totalArea(added), iterations, issues, alternatives };
+  return { remainingThin: after.thin, analysis: after, issues, alternatives };
 }

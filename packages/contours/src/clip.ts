@@ -9,13 +9,13 @@ import {
   FillRule,
   JoinType,
   PolyTree64,
-  booleanOpWithPolyTree,
   inflatePaths,
   simplifyPaths,
   type Path64,
   type Paths64,
   type PolyPath64,
 } from 'clipper2-ts';
+import { clip } from './sweep';
 import type { Bounds2, Region, Ring, Vec2 } from './types';
 
 export const SCALE = 1e4;
@@ -71,10 +71,8 @@ function orient(r: Ring, ccw: boolean): Ring {
   return ringArea(r) >= 0 === ccw ? r : r.reverse();
 }
 
-function run(type: ClipType, subject: Paths64, clip: Paths64 | null, fill: FillRule): Region[] {
-  const tree = new PolyTree64();
-  booleanOpWithPolyTree(type, subject, clip, tree, fill);
-  return treeToRegions(tree);
+function run(type: ClipType, subject: Paths64, other: Paths64 | null, fill: FillRule): Region[] {
+  return treeToRegions(clip(type, subject, other, fill));
 }
 
 /** Turn arbitrary closed rings (possibly self-intersecting or overlapping) into valid regions. */
@@ -88,16 +86,28 @@ export const union = (a: Region[], b: Region[]) => run(ClipType.Union, regionsTo
 export const difference = (a: Region[], b: Region[]) => run(ClipType.Difference, regionsToPaths(a), regionsToPaths(b), FillRule.NonZero);
 export const intersection = (a: Region[], b: Region[]) => run(ClipType.Intersection, regionsToPaths(a), regionsToPaths(b), FillRule.NonZero);
 
+/** What the offset engine does before it tidies up: every path moved, still crossing itself and the others. */
+interface Moving { groupList: unknown[]; delta: number; mitLimSqr: number; solution: Paths64; setGroupOrientations(): void; doGroupOffset(group: unknown): void }
+
 /** Round offset by `delta` mm (negative shrinks). */
 export function offset(rs: Region[], delta: number, arcToleranceMm = 0.002): Region[] {
   if (rs.length === 0) return [];
   if (delta === 0) return normalize(rs);
-  // ClipperOffset already unions the result. Request its hierarchy directly.
   const engine = new ClipperOffset(2, Math.max(1, arcToleranceMm * SCALE));
   engine.addPaths(regionsToPaths(rs), JoinType.Round, EndType.Polygon);
-  const tree = new PolyTree64();
-  engine.execute(delta * SCALE, tree);
-  return treeToRegions(tree);
+  if (Math.abs(delta * SCALE) < 0.5) {
+    const tree = new PolyTree64();
+    engine.execute(delta * SCALE, tree);
+    return treeToRegions(tree);
+  }
+  // The same steps as engine.execute(), but tidied up with the quicker sweep: that took most of the time.
+  const own = engine as unknown as Moving;
+  own.solution = [];
+  own.setGroupOrientations();
+  own.delta = delta * SCALE;
+  own.mitLimSqr = 0.5;
+  for (const group of own.groupList) own.doGroupOffset(group);
+  return own.solution.length ? treeToRegions(clip(ClipType.Union, own.solution, null, FillRule.Positive, false)) : [];
 }
 
 /** Thicken open polylines into closed outlines (SVG strokes). */
@@ -177,7 +187,7 @@ function classifyBox(g: Region, x: number, y: number, right: number, top: number
   return winding === 0 ? -1 : 1;
 }
 
-// Only large outlines justify an extra edge scan before clipping.
+// Only large outlines justify an extra edge scan before clipping them away.
 const SCAN_THRESHOLD = 80;
 
 export function mayIntersect(g: Region, b: Bounds2): boolean {
@@ -210,16 +220,16 @@ function inBox(paths: Paths64, b: Bounds2): Paths64 {
   return out;
 }
 
-// Try to certify an overlap with a small interior square before intersecting
-// a thin fragment with a many-thousand-point parent. Leave room for rounding.
+// Try to certify an overlap with a small interior square before clipping: at three heights of the part, in
+// the middle of each stretch of it. Most overlaps are far larger than the square. Leave room for rounding.
 export function overlapsArea(part: Region, mask: Region[], minArea: number): boolean {
   const b = regionBounds(part);
   if (minArea <= 0) return true;
   const near = mask.filter(g => mayIntersect(g, b));
   if (!near.length) return false;
-  if (near.length === 1 && near[0]!.outer.length >= SCAN_THRESHOLD) {
-    const r = Math.sqrt(minArea) + 2 / SCALE;
-    const y = (b.min[1] + b.max[1]) / 2;
+  const r = Math.sqrt(minArea) + 2 / SCALE;
+  for (const share of [0.5, 0.25, 0.75]) {
+    const y = b.min[1] + share * (b.max[1] - b.min[1]);
     const xs: number[] = [];
     for (const ring of [part.outer, ...part.holes]) {
       let a = ring[ring.length - 1]!;
@@ -231,8 +241,8 @@ export function overlapsArea(part: Region, mask: Region[], minArea: number): boo
     xs.sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i += 2) {
       const x = (xs[i - 1]! + xs[i]!) / 2;
-      if (classifyBox(part, x - r, y - r, x + r, y + r) > 0 &&
-          classifyBox(near[0]!, x - r, y - r, x + r, y + r) > 0) return true;
+      if (xs[i]! - xs[i - 1]! > 2 * r && classifyBox(part, x - r, y - r, x + r, y + r) > 0 &&
+          near.some((g) => classifyBox(g, x - r, y - r, x + r, y + r) > 0)) return true;
     }
   }
   // Only what lies in the part's own box counts: most of a large mask is cut away before the clipping.
