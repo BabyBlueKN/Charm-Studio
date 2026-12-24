@@ -456,10 +456,11 @@ export const splitterDefaults = {
   seamColour: { sliverMm: 1.2, crumbMm2: 0.2, lookMm: 3, leastDiffers: 40, share: 0.3, offLine: 60, hangs: 0.2 },
   /**
    * Blur beside a seam (cleanup 13): skin that differs from its own side by more than `differs` and lies within `off` of a mix of both sides,
-   * down to `dark` as bright, goes with the slivers. Only along a side with no more than the share `others` of other colours. Chosen on two
+   * from `dark` to `bright` times as bright, goes with the slivers. Only along a side with no more than the share `others` of other colours. Its own colour is the
+   * mean within `calmMm`, and a triangle that differs from that by `perMm` lends its colour as if it lay a mm further off. Chosen on two
    * figures and on made-up ones, NOT TESTED on prints.
    */
-  seamBlur: { differs: 20, dark: 0.5, off: 25, others: 0.1 },
+  seamBlur: { differs: 14, dark: 0.5, bright: 1.2, off: 25, others: 0.1, calmMm: 2, perMm: 8 },
   /**
    * Where a belly and the strip under the tail part (packages/mesh/src/hideSeam.ts; owner, 2026-12-23): moved on along the strip to the first
    * place where no more than `seenShare` of the seam is seen from the front, level or from up to `belowDeg` below; looked at every `stepMm`,
@@ -474,6 +475,11 @@ export const splitterDefaults = {
   largeSeat: { walls: [{ deg: 20, marginMm: 1 }, { deg: 45, marginMm: 0.5 }, { deg: 45, marginMm: 1.5 }] as readonly { deg: number; marginMm: number }[], facesShare: 0.5, mostAstray: 0.05, mostSteps: 400 },
   /** Where the edge of a large seat turns by more than `deg` within `mm` to both sides, the cut goes exactly to that corner (cleanup 13): even steps of 1 mm cut up to half a step off it. */
   seatCorner: { deg: 40, mm: 1 },
+  /**
+   * How far from the line a cut follows the rest keeps no skin, mm (cleanup 13, `CurveCutSizes.beadMm`). The skin between two points of the line lies up to
+   * 0.03 mm beside it, and hairs of it stood along the seam: 0.03 to 0.08 mm wide. Chosen on two figures, NOT TESTED in print.
+   */
+  seamBeadMm: 0.1,
   /**
    * What the smallest built-in peg (3 mm, `pegs.post.small`) needs of the part it stands on: half its corners' width with the room, the mouth
    * and the wall round it, and the depth of its root with the wall behind it. A tapered seat that would take it gets a step there

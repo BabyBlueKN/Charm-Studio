@@ -64,11 +64,15 @@ describe('blur beside a seam', () => {
   });
 });
 
-it('gives a part of one colour that of the nearest skin which has it, and leaves its cut faces', () => {
+it('gives a part of one colour that colour: its blurred edge from the nearest skin, the strip all in one tint, its cut faces not', () => {
   const m = connect(sphere(10, 24)), mesh: Local = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => (middle(m, t)[2] < -7 ? -1 : t)) }, up = (t: number): boolean => middle(m, t)[2] > 0;
   // Of the skin that was chosen a little has the other colour, blur at its edge: it lends nothing, and goes as well.
   const chosen = (t: number): boolean => middle(m, t)[2] > -1.5, colour = (s: number): Vec3 => (up(s) ? [230, 230, 230] : [200, 90, 40]), made = oneColour(mesh, chosen, colour, D.seamColour.leastDiffers);
-  made.forEach((s, t) => { if (mesh.source[t] === -1 || up(t)) expect(s).toBe(mesh.source[t]); else expect(up(s) && middle(m, s)[2] < 3).toBe(true); });
+  const strip = new Set<number>();
+  made.forEach((s, t) => { if (mesh.source[t] === -1 || up(t)) expect(s).toBe(mesh.source[t]); else if (chosen(t)) expect(up(s) && middle(m, s)[2] < 3).toBe(true); else strip.add(s); });
+  // Lent by the nearest skin, each large triangle of the strip showed another shade of the model.
+  expect(strip.size).toBe(1);
+  expect(up([...strip][0]!)).toBe(true);
   expect(oneColour(mesh, () => false, colour, 40)).toBe(mesh.source);
 });
 

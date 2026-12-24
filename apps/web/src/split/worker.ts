@@ -21,7 +21,7 @@ import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk,
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
-import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop } from '@charm-studio/mesh';
+import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
@@ -191,6 +191,8 @@ let onlyPicture: { bytes: Uint8Array; mime: string } | null = null;
 let triangleColours: Promise<Uint8Array | null> | null = null;
 /** 1 for each triangle of the file that has several colours on it. Known once its colours are. */
 let mixedTriangles: Uint8Array | null = null;
+/** Of each of those the colour on it that is furthest from its own (`triangleColours`): what it shows a line of beside a seam. */
+let strayColours: Uint8Array | null = null;
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
@@ -307,7 +309,16 @@ async function objectsOf(key: string): Promise<Objects> {
 /** Colours on one triangle further apart than this, in red, green or blue, make it one of several colours: as the picture of a part keeps them apart. */
 const MIXED = 24;
 async function coloursByTriangle(): Promise<Uint8Array | null> {
-  const { indices } = file!, n = indices.length / 3, out = new Uint8Array(3 * n), mixed = new Uint8Array(n);
+  const { indices } = file!, n = indices.length / 3, out = new Uint8Array(3 * n), mixed = new Uint8Array(n), stray = new Uint8Array(3 * n), seen: number[] = [];
+  /** Of the colours seen on a triangle the one furthest from what it has as a whole. */
+  const furthest = (t: number): void => {
+    let most = -1;
+    for (let i = 0; i < seen.length; i += 3) {
+      const d = (seen[i]! - out[3 * t]!) ** 2 + (seen[i + 1]! - out[3 * t + 1]!) ** 2 + (seen[i + 2]! - out[3 * t + 2]!) ** 2;
+      if (d > most) { most = d; for (let k = 0; k < 3; k++) stray[3 * t + k] = seen[i + k]!; }
+    }
+    seen.length = 0;
+  };
   if (!look) return null;
   if ('colours' in look) {
     const { colours: c } = look;
@@ -316,7 +327,9 @@ async function coloursByTriangle(): Promise<Uint8Array | null> {
       if (Math.max(...v) - Math.min(...v) > MIXED) mixed[t] = 1;
     }
     mixedTriangles = mixed;
+    strayColours = stray;
     for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) out[3 * t + k] = Math.round((look.colours[3 * indices[3 * t]! + k]! + look.colours[3 * indices[3 * t + 1]! + k]! + look.colours[3 * indices[3 * t + 2]! + k]!) / 3);
+    for (let t = 0; t < n; t++) { for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) seen.push(c[3 * indices[3 * t + j]! + k]!); furthest(t); }
     return out;
   }
   const image = onlyPicture && (await decode(onlyPicture.bytes, onlyPicture.mime)), { uv } = look;
@@ -341,13 +354,16 @@ async function coloursByTriangle(): Promise<Uint8Array | null> {
       const u = e * uv[a]! + f * uv[b]! + g * uv[c]!, v = e * uv[a + 1]! + f * uv[b + 1]! + g * uv[c + 1]!;
       const px = 4 * (Math.min(h - 1, Math.floor((v - Math.floor(v)) * h)) * w + Math.min(w - 1, Math.floor((u - Math.floor(u)) * w)));
       for (let q = 0; q < 3; q++) {
+        seen.push(data[px + q]!);
         lo[q] = Math.min(lo[q]!, data[px + q]!);
         hi[q] = Math.max(hi[q]!, data[px + q]!);
       }
     }
     if (hi.some((v, q) => v - lo[q]! > MIXED)) mixed[t] = 1;
+    furthest(t);
   }
   mixedTriangles = mixed;
+  strayColours = stray;
   return out;
 }
 /** The triangles that some picks stand for. Through the text that is kept, so that what is shown is what is cut, now and later. */
@@ -512,7 +528,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
     // From cleanup 12 a large area that faces one way, a belly, has the tapered seat as well, and so has the strip that goes on from it.
     if (stand || !evenIn(cleanup)) return null;
     try {
-      const cut = cutLargeSeat(engine, mesh, on, { ...D.curveCut, ...D.largeSeat, gapMm, ...(tidyIn(cleanup) && { corner: D.seatCorner }) }), [piece, rest] = keepFeet(engine, mesh, on, [cut.parts[0]!, cut.parts[1]!], cut.way, { ...D.footRoom, gapMm }, end);
+      const cut = cutLargeSeat(engine, mesh, on, { ...D.curveCut, ...D.largeSeat, gapMm, ...(tidyIn(cleanup) && { corner: D.seatCorner, beadMm: D.seamBeadMm }) }), [piece, rest] = keepFeet(engine, mesh, on, [cut.parts[0]!, cut.parts[1]!], cut.way, { ...D.footRoom, gapMm }, end);
       return seated({ ...cut, parts: [piece, rest] });
     } catch (e) {
       if (isFatal(e)) throw e;
@@ -590,9 +606,9 @@ function handOn(key: string, list: readonly { mesh: Mesh; chosen: boolean }[], c
 export interface Seams { even: boolean; fixedMm2: number }
 /** The parts of a cut with the colour beside their seams put right: slivers of the other side's colour take that of their own (`ownColours`). `choice`: what was chosen, for a cut that follows a choice. */
 async function ownSides(list: readonly Mesh[], number: number, choice: CutChoice | null = null): Promise<{ list: Mesh[]; fixedMm2: number }> {
-  const rgb = await (triangleColours ??= coloursByTriangle()), mixed = mixedTriangles;
+  const rgb = await (triangleColours ??= coloursByTriangle()), mixed = mixedTriangles, stray = strayColours;
   if (!rgb) return { list: [...list], fixedMm2: 0 };
-  const { sources, recolouredMm2 } = ownColours(list, (s) => (s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]), mixed && ((s) => mixed[s] === 1), { ...splitterDefaults.seamColour, ...(tidyIn(number) && { blur: splitterDefaults.seamBlur }) }, choice);
+  const { sources, recolouredMm2 } = ownColours(list, (s) => (s < 0 ? null : [rgb[3 * s]!, rgb[3 * s + 1]!, rgb[3 * s + 2]!]), mixed && ((s) => mixed[s] === 1), { ...splitterDefaults.seamColour, ...(tidyIn(number) && { blur: splitterDefaults.seamBlur }) }, choice, stray && ((s) => [stray[3 * s]!, stray[3 * s + 1]!, stray[3 * s + 2]!]));
   return { list: list.map((mesh, i) => ({ ...mesh, source: sources[i]! })), fixedMm2: recolouredMm2 };
 }
 /** The claws of a foot as one piece, in one colour: what of the sole came along in the strip under it shows that of the claws. */
@@ -602,6 +618,8 @@ async function clawColoured(piece: Mesh, { mesh, on }: { mesh: Mesh; on: Uint8Ar
   on.forEach((v, t) => { if (v) claws.add(mesh.source[t]!); });
   return { ...piece, source: oneColour(piece, (t) => claws.has(piece.source[t]!), (s) => { const m = Math.max(s, likeOf(s)); return [rgb[3 * m]!, rgb[3 * m + 1]!, rgb[3 * m + 2]!]; }, splitterDefaults.seamBlur.differs) };
 }
+/** The sizes of a cut along a line, as a step with this cleanup number makes it: from 13 without hairs of skin beside the line. */
+const loopSizes = (fix: number): CurveCutSizes => ({ ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix > 0, ...(tidyIn(fix) && { beadMm: splitterDefaults.seamBeadMm }) });
 /** The parts of a straight cut or a cut along a line, largest first or as they come. `fix`: with the colour beside the seam put right; the line stays where it is. */
 async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number): Promise<{ list: P[]; seams?: Seams }> {
   if (!fix) return { list };
@@ -652,7 +670,7 @@ const api = {
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m, () => { missing = true; });
     const one = picture && m.pictures[m.materials[0]!.picture!]!;
     onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
-    triangleColours = objects = mixedTriangles = null;
+    triangleColours = objects = mixedTriangles = strayColours = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
@@ -1047,7 +1065,7 @@ const api = {
   async seamCut(key: string, dots: Vec3[], groove: boolean, corners: boolean, toward?: Vec3, fix = 0): Promise<SeamCutData> {
     const engine = await ready(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }), ...(corners ? {} : { cornerDeg: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, true, sizes);
     if (!seam.closed) throw new Error('Close the loop first: it needs at least three dots.');
-    const r = cutAlongLoop(engine, part(key), seam.points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix > 0 }, toward, false, null, null, null, corners && seam.plane ? { corners: seam.corners, across: seam.plane.normal } : null);
+    const r = cutAlongLoop(engine, part(key), seam.points, loopSizes(fix), toward, false, null, null, null, corners && seam.plane ? { corners: seam.corners, across: seam.plane.normal } : null);
     dropCutter();
     const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -1063,7 +1081,7 @@ const api = {
    * with the piece. The new parts are named as after any cut.
    */
   async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null, fix = 0): Promise<SeamCutData> {
-    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, { ...CURVE_CUT_SIZES, ...splitterDefaults.curveCut, madeIsSkin: fix > 0 }, way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
+    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, loopSizes(fix), way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
     dropCutter();
     const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;

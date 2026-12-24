@@ -90,6 +90,13 @@ export interface CurveCutSizes {
   ledgeMm: number;
   /** Room all round the foot of a piece in the rest, mm: more than the gaps of the plug and what pegs are looked for across (see `foot`). */
   footGapMm: number;
+  /**
+   * What the rest has within so far of the loop goes with the piece (cleanup 13). The wall starts at the loop, and beside it goes out of the
+   * skin and in again: a hair of skin stayed on the rest along the seam, and a slit in the piece. Missing: they stay.
+   */
+  beadMm?: number;
+  /** With `beadMm`: the side of the tool goes up from the loop itself, not a hair (`OUT_MM`) beside it, and the bead is part of the tool. For a seat whose skin leans as the wall does. */
+  tight?: boolean;
 }
 
 /**
@@ -121,6 +128,8 @@ const FOOT_SLIVERS = 0.02;
 const FOOT_FLOOR = 0.35;
 /** The ways a point of a foot is moved to make its pocket wider: along the axes and between them, 26 ways; between two of them the pocket is wider by this share of the move at least. */
 const FOOT_WAYS: Vec3[] = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].flatMap((k): Vec3[] => (i || j || k ? [[i / Math.hypot(i, j, k), j / Math.hypot(i, j, k), k / Math.hypot(i, j, k)]] : [])))), FOOT_ROUND = 0.88;
+/** The corners of a bead round a point of the loop, its size 1: round seen along the way, and under it a point so low that it hangs over no more than a wall that prints without support. */
+const BEAD: Vec3[] = [[0, 0, 1], [0, 0, -1.3], ...Array.from({ length: 8 }, (_, k): Vec3 => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4), 0])];
 export const CURVE_CUT_SIZES: CurveCutSizes = { marginMm: 1, wallDeg: 45, mostIn: 0.6, collarMm: 0.5, nearMm: 1.5, leastFloorMm2: 4, stepMm: 1, mostSteps: 240, evenIn: 0.3, clearIn: 0.5, evenMm: 3, gapMm: 0.15, endGapMm: 0.4, ledgeMm: 0.2, footGapMm: 0.5 };
 
 export interface CurveCutPart {
@@ -235,6 +244,12 @@ function roomIn(b: readonly [number, number][]): number {
   return most;
 }
 
+/** A bead so many mm thick to all sides along a loop, `up` the way the piece comes off, `u` and `v` across it. */
+function beadAlong(engine: Engine, own: Own, loop: readonly Vec3[], u: Vec3, v: Vec3, up: Vec3, mm: number): Manifold {
+  const round = loop.map((q) => BEAD.map((w) => along(along(along(q, mm * w[0], u), mm * w[1], v), mm * w[2], up)));
+  return own(engine.Manifold.union(round.map((q, i) => own(engine.Manifold.hull([...q, ...round[(i + 1) % round.length]!])))));
+}
+
 /**
  * The cutting tool for a loop, `way` pointing to the side that comes off. Throws when the loop, seen along `way`, crosses itself, or
  * leaves no floor.
@@ -251,7 +266,7 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
   const n = at.length, flat = at.map((q): [number, number] => [q[0], q[1]]), drawnOutline = new engine.CrossSection([flat]), area = turn();
   const simple = drawnOutline.numContour() === 1 && Math.abs(drawnOutline.area() - area) <= 0.02 * area;
   // A hair wider than the loop all round, so that the skin between two of its points never lies outside the tool.
-  const outline = drawnOutline.offset(OUT_MM, 'Miter');
+  const bead = sizes.tight ? (sizes.beadMm ?? 0) : 0, outline = drawnOutline.offset(bead ? 0 : OUT_MM, 'Miter');
   drawnOutline.delete();
   const floor = Math.min(...at.map((q) => q[2])) - sizes.marginMm, high = Math.max(...at.map((q) => q[2])), top = high + 2 * sizes.collarMm, room = roomIn(flat), lean = Math.tan((sizes.wallDeg * Math.PI) / 180);
   // A cone with its point at a point of the loop: downward to under the floor for the wall, upward to over the top for the lid.
@@ -334,6 +349,7 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
     const sheet = own(engine.Manifold.union(at.map((q, i) => { const j = (i + 1) % n; return own(engine.Manifold.hull([q, at[j]!, far[i]!, far[j]!, over(q), over(at[j]!), over(far[i]!), over(far[j]!)])); })));
     local = own(engine.Manifold.union([own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), wall])), sheet]));
   } else local = own(engine.Manifold.difference([own(prism.translate([0, 0, floor])), wall, swept(lift, top + 1, up, false)]));
+  if (bead) local = own(engine.Manifold.union([local, beadAlong(engine, own, at, [1, 0, 0], [0, 1, 0], [0, 0, 1], bead)]));
   const world = [...u, 0, ...v, 0, ...way, 0, ...c, 1] as Parameters<Manifold['transform']>[0];
   // The room between the piece and its recess: all that lies between the wall as it was cut and the same wall moved into the rest by
   // the gap, square to it, and between the floor and a floor that lies the end gap under it. A cone moved square to its side is the
@@ -601,6 +617,14 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     // The steeper wall first: it reaches less far, so it opens less of the floor.
     if (!best && groove) best = attemptAs(first, false, RIM_FLOOR_OFF) ?? attemptAs(first, true, RIM_FLOOR_OFF);
     if (!best) throw why.first ?? new MeshError('cut-failed', 'This loop could not be cut.');
+
+    if (sizes.beadMm && !sizes.tight) {
+      const { taken, rest, way } = best, u = unit(cross(way, Math.abs(way[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0])), v = cross(way, u);
+      const [hairs, beside] = rest.split(beadAlong(engine, own, points, u, v, way, sizes.beadMm)).map(own) as [Manifold, Manifold];
+      // What the bead cuts loose of the rest goes with the piece as well. Where that leaves more than a crumb by itself, the cut stays as it was.
+      const [stays, ...loose] = pieces(beside).sort((a, b) => b.volume() - a.volume()), [all, ...crumbs] = pieces(own(engine.Manifold.union([taken, hairs, ...loose]))).sort((a, b) => b.volume() - a.volume());
+      if (stays && all && !crumbs.some((q) => q.volume() > CRUMB_MM3)) best = { ...best, taken: all, rest: stays, piece: read(all, originalId) };
+    }
 
     // The foot: what the rest has inside the hull of its points that is joined to the piece. Only when the piece is one piece with it
     // and the larger of the two, the foot comes free the way the piece does, and the rest stays whole; else the cut is as without it.
