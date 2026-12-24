@@ -25,8 +25,15 @@ const LEAST_STEP = 0.001;
 /** Where walls close off a corner of a hole, a floor smaller than this (mm²) is filled at the height it is closed. */
 const PIT = 0.5;
 
-/** Outline of two discs and what lies between them. `turn`: the most one piece of their arcs turns. */
-function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number): Ring {
+/** Arcs that no level shows are drawn in pieces that turn this much. */
+const HIDDEN_TURN = Math.PI / 4;
+
+/**
+ * Outline of two discs and what lies between them. `turn`: the most one piece of their arcs turns.
+ * `bends`: how far the edge turns outwards at a and at b. Only that much of the discs, to the right
+ * of a → b, can come to lie on the outline of the band; the rest is drawn in fewer pieces.
+ */
+function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number, bends?: readonly [number, number]): Ring {
   const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy);
   const arc = (c: Vec2, r: number, from: number, to: number): Ring => {
     const n = Math.max(1, Math.ceil((to - from) / Math.min(turn, 2 * Math.acos(Math.max(0, 1 - SAG / r)))));
@@ -35,14 +42,22 @@ function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number): Ring {
       return [c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)];
     });
   };
+  const partly = (c: Vec2, r: number, from: number, to: number, seen: number, first: boolean): Ring => {
+    const w = Math.min(to - from, Math.max(0, seen) + HIDDEN_TURN / 2), m = first ? from + w : to - w;
+    const rest = (f: number, t: number) => { const n = Math.ceil((t - f) / HIDDEN_TURN - 1e-9); return Array.from({ length: Math.max(0, n - 1) }, (_, i): Vec2 => { const u = f + ((t - f) * (i + 1)) / n; return [c[0] + r * Math.cos(u), c[1] + r * Math.sin(u)]; }); };
+    const end: Vec2 = first ? [c[0] + r * Math.cos(to), c[1] + r * Math.sin(to)] : [c[0] + r * Math.cos(from), c[1] + r * Math.sin(from)];
+    if (to - m < 1e-9 || m - from < 1e-9) return arc(c, r, from, to);
+    return first ? [...arc(c, r, from, m), ...rest(m, to), end] : [end, ...rest(from, m), ...arc(c, r, m, to)];
+  };
   if (d <= Math.abs(ra - rb) + 1e-9) return arc(ra > rb ? a : b, Math.max(ra, rb), 0, 2 * Math.PI).slice(1);
   const t = Math.atan2(dy, dx), f = Math.acos((ra - rb) / d);
+  if (bends) return [...partly(a, ra, t + f, t + 2 * Math.PI - f, bends[0], false), ...partly(b, rb, t - f, t + f, bends[1], true)];
   return [...arc(a, ra, t + f, t + 2 * Math.PI - f), ...arc(b, rb, t - f, t + f)];
 }
 
-/** The artwork with a band around its edge, as wide at each point as `r` says. */
-function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, turn: number): Region[] {
-  if (r.every((l) => l.every((x) => x === s))) return offset([region], s, SAG);
+/** The artwork with a band around its edge, as wide at each point as `r` says. `within`: what the outline has to go round as well. */
+function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, turn: number, bends?: number[][], within?: Region[]): Region[] {
+  if (r.every((l) => l.every((x) => x === s))) { const all = offset([region], s, SAG); return within ? union(all, within) : all; }
   const rings: Ring[] = [], lines: Ring[] = [];
   loops.forEach((loop, k) => {
     const n = loop.length, q = r[k]!, full = (i: number) => q[i % n] === s && q[(i + 1) % n] === s;
@@ -59,7 +74,7 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
         continue;
       }
       if (line.length) { lines.push(line); line = []; }
-      const c = capsule(a, q[i % n]!, b, q[(i + 1) % n]!, turn);
+      const c = capsule(a, q[i % n]!, b, q[(i + 1) % n]!, turn, bends && [bends[k]![i % n]!, bends[k]![(i + 1) % n]!]);
       rings.push(ringArea(c) < 0 ? c.reverse() : c);
     }
     if (line.length) lines.push(line);
@@ -72,7 +87,7 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
     for (let i = 0; i < bands.length; i += many) next.push(...union(bands.slice(i, i + many), []));
     bands = next;
   }
-  return union([region, ...bands], lines.length ? strokePolylines(lines, 2 * s, lines.map(() => false), 'round', 'round') : []);
+  return union([...(within ?? [region]), ...bands], lines.length ? strokePolylines(lines, 2 * s, lines.map(() => false), 'round', 'round') : []);
 }
 
 /** Triangles between an outline and the ones inside it. Edges between two points of one height are turned to rise where they can. */
@@ -238,6 +253,11 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
   const whole = levels.at(-1)!.s, tight = round && loops.some((l) => l.some((p) => p.flare < whole));
   const own = tight ? loops.map((l) => l.map((p) => fitted(levels, p.flare, p.curve))) : null;
   const edge = tight ? new EdgeIndex(loops.map((l) => l.map((p) => p.at)), Math.max(1, 2 * whole)) : null;
+  /** How far the outline turns at a point, outwards positive. */
+  const bends = round ? loops.map((l) => l.map(({ at: p }, i) => {
+    const o = l[(i + l.length - 1) % l.length]!.at, q = l[(i + 1) % l.length]!.at, ux = p[0] - o[0], uy = p[1] - o[1], vx = q[0] - p[0], vy = q[1] - p[1];
+    return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  })) : undefined;
   /** Height of a point of level k: that of the wall it belongs to. */
   const height = (k: number) => ([x, y]: Vec2): P3 => {
     const z = levels[k]!.z, h = own && k < levels.length - 1 ? edge!.nearest([x, y]) : null;
@@ -253,8 +273,8 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
       if (own) return flare >= whole ? s : own[i]![j]![k]!.s;
       return flare >= s ? s : Math.max(flare, was + STEP);
     }));
-    const band = grown(region, loops, r, s, round ? ARC_TURN : Math.PI);
-    const all = own ? union(band, offset([last], LEAST_STEP)) : k > 1 ? union(band, [last]) : band;
+    const band = grown(region, loops, r, s, round ? ARC_TURN : Math.PI, bends, own ? offset([last], LEAST_STEP) : undefined);
+    const all = own ? band : k > 1 ? union(band, [last]) : band;
     const level = (eps: number) => {
       const of = (eps ? simplify(all, eps) : all).filter((x) => regionArea(x) > 0);
       const g = of.length === 1 ? of[0] : of.find((x) => inside(region.outer[0]!, x.outer));
