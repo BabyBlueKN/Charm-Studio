@@ -5,8 +5,8 @@
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { JoinAsk, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
-import { hideJoin, toolCut, TOOL_CUT } from './joinView';
+import type { JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
+import { hideJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
 import type { PickName, PickShape, PickShown } from './pickJob';
 import { loopStep, outlineSizes, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
@@ -333,12 +333,38 @@ async function firstJoin(cut: CutLine): Promise<ToolJoin> {
   const area = get().picked?.areas[0], { heightMm, taperDeg, coverShare, gapMm } = D.loopPlug, base = { on: 'body' as const, tune: {}, shape: { heightMm, taperDeg, coverShare, gapMm }, by: false };
   const small = get().kind === 'click' && area && (area.kind === 'eye' || area.kind === 'mouth' || area.kind === 'belly' || area.kind === 'claw' || area.kind === 'area');
   if (!cut.flat || small) return { ...base, kind: 'taper' };
-  const fits = await askModel((a) => a.joinStart(cut.on.body.face, 'peg', model().pegs.gapMm) as Promise<JoinAsk>).catch(() => null);
-  return { ...base, kind: fits && fits.kind === 'peg' ? 'peg' : 'taper' };
+  // A peg that has room on the face, however small; else a taper, and where that has none either, the check says so.
+  return { ...base, kind: (await jointFits(cut.on.body, { ...base, kind: 'peg' })) ? 'peg' : 'taper' };
 }
 /** Whether the plug of the line itself is shown and made, or only its face: any other connector is one of the joint. */
 export const ownPlug = (cut: CutLine, join: ToolJoin): boolean => join.kind === 'none' || (join.kind === 'taper' && !cut.flat);
 const plugOf = (part: string, line: Vec3[], way: Vec3 | null, shape: PlugShape | null, on: 'part' | 'body' | null): Promise<PlugShown | CutLineFailed> => askModel((a) => a.cutPlug(part, line, way, shape, on) as Promise<PlugShown | CutLineFailed>);
+/**
+ * Whether a connector of the joint, a peg, a pin or a taper on a flat face, has room on the face it is shown on. Its sliders show it; where
+ * it has none they showed the bare face without a word (a taper on a small claw of a figure), or a peg wider than the part (3 mm on a
+ * rod of 2.6 mm), and the cut then made a joint without it.
+ */
+async function jointFits(face: CutLine['on']['body'], join: ToolJoin): Promise<boolean> {
+  if (join.kind === 'none') return true;
+  try {
+    const start = await askModel((a) => a.joinStart(face.face, join.kind, model().pegs.gapMm) as Promise<JoinAsk>);
+    if (start.kind !== join.kind) return false;
+    const shown = await askModel((a) => a.joinShown(face.face, withTune(start, join.tune), 0, null) as Promise<JoinShown>);
+    return shown.fits && !!shown.plug;
+  } catch { return false; }
+}
+/**
+ * Goes on (true) where the connector of the joint fits. Where it does not: one that was not chosen by hand gives way to none, which says
+ * that the part is too small for a connector; one that was chosen says so and waits for another choice. False: nothing more to do here.
+ */
+async function jointOr(cut: CutLine, join: ToolJoin, mine: number): Promise<boolean> {
+  const fits = await jointFits(cut.on[join.on], join);
+  if (mine !== asked) return false;
+  if (fits) return true;
+  if (!join.by) { set({ join: { ...join, kind: 'none' } }); await preview(mine); return false; }
+  set({ plug: null, smaller: false, working: null, problem: { text: `A ${join.kind === 'pin' ? 'round pin' : join.kind} has no room on this cut: it is too small here. Choose another connector, or None and glue it on.` } });
+  return false;
+}
 /** Shows the cut face and the connector through the model. Those of a joint are shown by their sliders. */
 async function preview(mine = ++asked): Promise<void> {
   const { part, line, way, join } = get();
@@ -360,12 +386,16 @@ async function preview(mine = ++asked): Promise<void> {
     toolCut.part = part;
     toolCut.face = cut.on[join.on];
     toolCut.keep = keepTune;
+    if (!(await jointOr(cut, join, mine))) return;
     return void set({ plug: null, smaller: false, working: null, problem: null, tried: true });
   }
   toolCut.part = part;
   toolCut.face = cut.on[join.on];
   toolCut.keep = keepTune;
-  if (!ownPlug(cut, join)) return void (set({ plug: null, smaller: false, working: null, problem: null }), tryLater(mine));
+  if (!ownPlug(cut, join)) {
+    if (!(await jointOr(cut, join, mine))) return;
+    return void (set({ plug: null, smaller: false, working: null, problem: null }), tryLater(mine));
+  }
   let { shape, on } = join, smaller = false, r = await plugOf(part, line, way, join.kind === 'none' ? null : shape, join.by || join.kind === 'none' ? on : null);
   if (mine !== asked) return;
   if (!r.ok && r.why.fits) {

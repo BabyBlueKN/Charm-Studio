@@ -136,6 +136,9 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
   await id(page, 'tool-side-body').click();
   await checked(page);
   await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
+  // The cut that is shown is tried by itself: nothing is in its way, and Cut takes what was made.
+  await expect(id(page, 'tool-go')).toHaveAttribute('data-tried', 'yes', { timeout: 30_000 });
+  await expect(id(page, 'tool-problem')).toHaveCount(0);
 
   // The view keeps the keyboard, so Enter goes on.
   await id(page, 'tool-go').click();

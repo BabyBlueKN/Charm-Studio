@@ -233,6 +233,30 @@ it('shows a peg behind an uneven line on the flat face as the cut makes it, on e
 /** How far the foot of a made peg may lie from the middle of the face it was shown on, along that face, mm: the joint finds its own middle of the face (0.06 measured). */
 const MIDDLE_OFF_MM = 0.1;
 
+it('says that a connector of the joint has no room on a small flat cut, in place of showing the bare face', async () => {
+  // A rod 2.6 mm thick, cut level across its middle.
+  const { Manifold: M } = await loadEngine(), g = M.cylinder(30, 1.3, 1.3, 48, true).refineToLength(1).getMesh();
+  await open({ ...plain, tallMm: 30 }, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
+  const z = 15 + model().now.parts[0]!.min[2];
+  openTool('draw');
+  putDots('0', Array.from({ length: 8 }, (_, i): Vec3 => [1.3 * Math.cos((Math.PI * i) / 4), 1.3 * Math.sin((Math.PI * i) / 4), z]));
+  await until(() => tool().step === 'check' && !!tool().cut && !tool().working);
+  await still();
+  // By itself: none, which says that it is too small for a connector, and only the face is shown.
+  expect([tool().cut!.flat, tool().join!.kind, tool().join!.by, tool().problem]).toEqual([true, 'none', false, null]);
+  // Chosen by hand: it says so, and nothing can be cut until something else is chosen.
+  changeJoin({ kind: 'taper' });
+  await until(() => !tool().working && !!tool().problem);
+  expect(tool().problem!.text).toContain('has no room on this cut');
+  expect(canGoOn(tool(), model())).toBe(false);
+  changeJoin({ kind: 'none' });
+  await still();
+  expect(tool().problem).toBeNull();
+  goOn();
+  await until(() => tool().step === 'done');
+  expect(model().now.parts).toHaveLength(2);
+}, 120_000);
+
 describe('The cut is tried before Cut is pressed', () => {
   it('and Cut takes what was tried: the same parts as when the cut is made anew', async () => {
     await checkArm();

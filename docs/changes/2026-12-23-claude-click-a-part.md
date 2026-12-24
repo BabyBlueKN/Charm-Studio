@@ -16,6 +16,14 @@
 - **Six small pictures of the model** at the bottom right show it from the front, the back, the left, the right, the top and the bottom. A click looks from there, and so do the keys 1 to 6. All of the model is in view then. While a cut is checked, the cut stays in the middle.
 - **The bar with Together and Apart folds in two** on a narrow window: its slider had shrunk to a dot.
 
+### 2026-12-24 - The cutting tools are exact in size, and say what is in the way before the cut
+
+- **The gap you set is the gap you get, all round.** Between the wall of a plug and the wall of its hole it is 0.150 mm where 0.15 is asked, also where the cut face rises and falls. There it was 0.13 to 0.24 mm before.
+- **A peg or a pin is shown where it will be.** On a line that is not flat, the flat face behind it is now the one that is cut. Before, it was a guess that lay up to 3.5 mm beside it at its edge.
+- **What is in the way is said before you press Cut.** The cut is tried as soon as the check stands still. A part that is joined to the body beside its line says so there, with the dots in the way marked and "Cut flat here instead" beside it. Cut is then there at once, as the parts are made already.
+- **No film, and no half cut.** A piece thinner than 0.4 mm is refused as too thin to print. A line that does not go all the way round something thin is refused: before, only a layer of 0.6 mm came off and the rest stayed, without a word.
+- **A flat cut follows the skin exactly.** It has no small step beside the line any more, and the head of a figure with 394,000 triangles, refused before, is cut.
+
 ## Test results
 
 ### 2026-12-23 - The splitting tools (CX-56 c, d, e)
@@ -30,3 +38,12 @@
 - One new test in the browser, also in Verdana: every side by click and by key at the distance that shows all of the model, a number typed in a field stays a number, the cut stays as near while it is checked, axe, and nothing over anything else in the four steps of the side panel and in a tool, at 1440 x 900, 1024 x 768 and 768 x 1024 and at what 125 % leaves of the first two.
 - With the shorter side panel merged in: 373 unit tests of the 3D view, the 3D Splitter, its engine parts, shortcuts and lessons passed (3 skipped, they are run by hand). In the browser all 53 tests of the 3D Splitter passed, and those of cutting along a colour, joints, magnets, making a model ready, supports, checking parts, the Print tab, lessons, small windows and workspaces. Four tests failed at first because the new buttons and pictures lie over the view: they looked for a colour in the small pictures, or clicked where the tools now are. They look at the model only and click beside the tools now, and passed.
 - Not looked at: the six pictures on a figure of 400,000 triangles, and how long they take there.
+
+### 2026-12-24 - Exact sizes of the cutting tools
+
+- Measured on made-up bodies with known sizes, square to the wall of the plug: the gap is 0.1500 mm for 0.15 on level, slanted (27 degrees) and rising faces (before: 0.129 to 0.24 where the face rises and falls by 3 mm), 0.0500 for 0.05 at 15 degrees (before: 0.022 to 0.075), 0.3000 for 0.3 without taper. The end of the plug to the floor of its hole: 0.4000. Shown against cut: 0.0000014 mm at most. Model minus the two parts minus the room between them: 0.0001 mm3 at most.
+- The flat face for a peg behind a line that is not flat, shown against cut: 0.000 mm on a made-up post and on an arm of each of two private figures of 150 mm (before: its edge up to 1.7 mm beside it on the post, 0.1 to 3.5 mm on the figures; its middle up to 1 mm). On the body the floor of the recess is shown, 0.4 mm lower. The peg that is made stands on the shown face, 0.06 mm from its middle.
+- Known and left: along a line that is not flat the part takes a lip of 0.1 mm with it where the skin of the rest stands level or rises beside the line, up to 0.6 mm high (0.6 to 32 mm2 on the figures). A flat cut has none.
+- Tried on purpose, on made-up bodies: a line that crosses itself, runs over the mouths of a hole, round a fin of 0.5 mm, over an earlier cut and its plug, a hair under the end of a post, half a line, a line with every point twice, with a point that is no number, off the model, on a level face, round a pimple of 1 mm. Two gave a wrong result without a word and are refused now (the film and the layer of a thin wall). The others are cut with parts that add up, or refused in words.
+- New tests: the gap on three kinds of face, a flat cut along a slit of 0.012 mm, the lip, a thin wall with a line that misses its edges, the edge of the floor and the lid of a cut with a flat floor; in the app with its real workers: the tried cut gives the same bytes as one made anew, a ring cut once and a film are refused before anything is cut, the model opened again in the middle, the made peg on the face it was shown on.
+- Not tested: a print. No fit is proven.
