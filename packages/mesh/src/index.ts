@@ -51,7 +51,7 @@ export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, typ
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';
-export { enhance, type Enhanced, type EnhanceSizes } from './enhance';
+export { enhance, facetDeg, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { checkParts, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
@@ -59,6 +59,10 @@ export { propsFor, propTestPiece, standing, standingWay, standWords, steady, ste
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { alongPull, goalWays, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
+export { colourLines, unevenColours, type ColourLines, type ColourLineSizes } from './colourLines';
+export { mend, type Mended, type MendSizes } from './mend';
+export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
+export { liesOn, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { shellLook, shellWay, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
 export { braceFor, hiddenSide, uprightWay, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';

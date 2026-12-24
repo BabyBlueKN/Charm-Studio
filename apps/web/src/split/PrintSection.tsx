@@ -1,4 +1,5 @@
 /** How the parts are laid on the plate: which way up, for which printer, and whether they fit. */
+import { ReadyFirst } from './ReadySection';
 import { useEffect, useState } from 'react';
 import { ChevronDown, Layers, Minus, Pencil, Plus, Scissors, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
 import { shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
@@ -44,7 +45,7 @@ const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
   const s = useModel(), { busy, health, splitting, plan } = s, { mostRange } = splitterDefaults.autoSplit;
-  if (health && !health.ready) return null;
+  if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto"><ReadyFirst /></Section>;
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
@@ -59,6 +60,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
       ) : (
         <>
           <p className="hint">Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.</p>
+          <ReadyFirst />
           <PrinterField testId="auto-printer" />
           <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy || s.choosing} testId="auto-most" onCommit={(v) => setMost(v)} />
           <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health} data-testid="auto-plan" onClick={async () => planParts(most, await plate())}><WandSparkles aria-hidden /> Plan the parts</button>

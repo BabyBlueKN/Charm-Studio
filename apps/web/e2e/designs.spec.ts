@@ -1,5 +1,5 @@
 /** W-38 "My designs": kept by themselves, opened again, copied, deleted, never overwritten. SHOTS=<folder> saves pictures. */
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });

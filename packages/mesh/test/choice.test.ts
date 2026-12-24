@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { choiceShape, connect, cutObject, inRegion, loadEngine, packChoice, rayHit, regionTree, unpackChoice, wayOut, type Engine, type TriMesh } from '../src/index';
+import { choiceShape, connect, cutObject, inRegion, loadEngine, madeLike, packChoice, rayHit, regionTree, unpackChoice, wayOut, type Engine, type TriMesh } from '../src/index';
 import { sphere } from './shapes';
 
 let engine: Engine;
@@ -29,6 +29,18 @@ describe('a kept choice', () => {
     for (const on of [above(m, 30), above(m, 30).map((v) => 1 - v), new Uint8Array(n).fill(1), new Uint8Array(n), Uint8Array.from({ length: n }, (_, t) => t % 2)]) expect(unpackChoice(m, packChoice(m, on))).toEqual(on);
     expect(() => unpackChoice(m, '!!')).toThrow('cannot be read');
   });
+  it('keeps the triangles that were repainted or simplified, and reads a text kept without them as before', () => {
+    const m = connect(sphere(50, 40)), on = above(m, 30), plain = packChoice(m, on);
+    // All of the cap was made: nothing in the file tells where it is.
+    const made = { ...m, source: Int32Array.from(m.source, (s, t) => (on[t] ? madeLike(s) : s)) }, text = packChoice(made, on);
+    expect(plain).not.toContain('~');
+    expect(text).toContain('~');
+    expect(unpackChoice(made, text)).toEqual(on);
+    expect(unpackChoice(made, text.split('~')[0]!)).toEqual(new Uint8Array(on.length));
+    expect(unpackChoice(m, plain)).toEqual(on);
+    expect(packChoice(made, new Uint8Array(on.length))).toBe('');
+  });
+
   it('means the same on a part that was cut before, and takes a cut face along', () => {
     const m = connect(sphere(50, 60)), cap = cutObject(engine, m, above(m, 30)), part = cap.parts[0]!.mesh;
     // All of the skin is chosen, so the cut face goes with it.

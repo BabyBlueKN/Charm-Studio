@@ -2,6 +2,7 @@ import { filamentById } from '@charm-studio/catalog';
 import { useStampPreview } from './useStampPreview';
 
 import { showStamp } from '../state/artwork';
+import { LineGhost } from './LineGhost';
 import { PictureActions, PieceSliders } from './PieceSliders';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4 } from '@charm-studio/core';
@@ -9,7 +10,7 @@ import { cutPieceOfSet, type StampNode, onSide, rootOf, topLevelSelection, trans
 import { Viewport, dimensionGap, everythingDetail, finishFromFilament, type DetailFlags, type ViewItem } from '@charm-studio/render';
 import { DetailPanel } from './DetailPanel';
 import { useLengths } from '../state/units';
-import { besidePicture } from './besidePicture';
+import { besidePicture, SLIDERS_ABOVE } from './besidePicture';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { ViewCube } from './ViewCube';
@@ -85,7 +86,7 @@ function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
       const own = span(points), line = span(wide), whole = span(picture), x = (own.left + own.right) / 2;
       const beside = room && besidePicture(room, whole, x, (own.top + own.bottom) / 2);
       const top = Math.min(own.top, line.top - 12), bottom = Math.max(own.bottom, line.bottom + 12);
-      setAnchor(beside ?? [x, top > 132 ? top - 88 : bottom + 16]);
+      setAnchor(beside ?? [x, top > SLIDERS_ABOVE + 44 ? top - SLIDERS_ABOVE : bottom + 16]);
     };
     update();
     vp.controls.addEventListener('change', update);
@@ -477,6 +478,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
         </div>
       )}
       {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
+      <LineGhost />
       {preview && view !== '2d' && <span className="viewport-hint" style={{ top: 'auto', bottom: 40 }}>Quick preview &middot; Building exact stamp&hellip;</span>}
       {ready && <ViewCube />}
       <DetailPanel />
