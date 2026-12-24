@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
 import { loadEngine, volume, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { readModel, writeBinaryStl } from '@charm-studio/io';
-import { boundsOf, furthestFrom } from '../../../../packages/mesh/test/measure';
+import { boundsOf, furthestFrom, mirrored, turned } from '../../../../packages/mesh/test/measure';
+import { ring as ringBody, sphere } from '../../../../packages/mesh/test/shapes';
 import { CLEANUP, defaultRecipe, sizeFromFile } from './recipe';
 import type { ModelWorkerApi, PartData } from './worker';
 
@@ -130,6 +131,39 @@ describe('a cut by hand', () => {
     expect(near).toBeLessThan(MOVED_MM);
     expect(outer).toBeLessThan(STILL_MM);
   }, 120_000);
+});
+
+describe('a straight cut through other bodies', () => {
+  const flipped = (m: TriMesh): TriMesh => { const indices = m.indices.slice(); for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2]!, indices[i + 1]!]; return { positions: m.positions, indices }; };
+  const joined = (a: TriMesh, b: TriMesh): TriMesh => ({ positions: Float32Array.from([...a.positions, ...b.positions]), indices: Uint32Array.from([...a.indices, ...Array.from(b.indices, (i) => i + a.positions.length / 3)]) });
+  const leaning = turned(ringBody(20, 5), 0.61, -0.47);
+  const bodies: [string, TriMesh][] = [
+    ['a ball', sphere(30, 48)],
+    ['a ring', ringBody(20, 5)],
+    ['a ring that lies tilted', leaning],
+    ['the same ring in a mirror', mirrored(leaning)],
+    ['a thin shell: a hollow ball with a wall of 1 mm', joined(sphere(30, 48), flipped(sphere(29, 48)))],
+  ];
+  const got = new Map<string, number[]>();
+  it.each(bodies)('%s: the parts fill it, and its skin stays where it is', async (name, m) => {
+    await api.open('body.stl', buffer(writeBinaryStl([m])));
+    const settled = api.settle(1, 0), whole = settled.volumeMm3, lowest = boundsOf(m).min;
+    expect((await api.check()).ready).toBe(true);
+    // The model is put at its place: the body is moved the same way to compare with.
+    const placed: TriMesh = { positions: m.positions.map((v, i) => v + settled.min[i % 3]! - lowest[i % 3]!), indices: m.indices };
+    // The mirrored body is cut by the mirrored plane.
+    const normal: Vec3 = name.includes('mirror') ? [-0.3, 0.2, 1] : [0.3, 0.2, 1], parts = (await api.cut('0', { normal, point: [0, 0, 1.7] }, null, CLEANUP)).parts!, sum = parts.reduce((s, p) => s + p.volumeMm3, 0);
+    const moved = Math.max(...parts.map((p) => furthestFrom(skinOf(p), placed, undefined, 0.8)));
+    got.set(name, parts.map((p) => p.volumeMm3).sort((a, b) => a - b));
+    told.push(`cut ${name}: ${parts.length} parts, ${(whole - sum).toExponential(1)} mm3 missing of ${whole.toFixed(1)}; skin moved ${moved.toExponential(1)} mm`);
+    expect(Math.abs(whole - sum)).toBeLessThan(1e-6 * whole);
+    expect(moved).toBeLessThan(STILL_MM);
+  }, 120_000);
+  it('a body and its mirror image come apart into parts of the same sizes', () => {
+    const a = got.get('a ring that lies tilted')!, b = got.get('the same ring in a mirror')!;
+    expect(b).toHaveLength(a.length);
+    a.forEach((v, i) => expect(Math.abs(b[i]! - v)).toBeLessThan(1e-5 * v));
+  });
 });
 
 describe('a step that is meant to change the shape', () => {
