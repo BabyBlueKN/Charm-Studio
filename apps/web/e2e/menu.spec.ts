@@ -4,6 +4,7 @@
  */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { setTheme } from './theme';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -445,8 +446,7 @@ test('several parts: line up by picture, and keep the last one in place', async 
 for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: menus in both tabs fit 1024 × 640 and have no WCAG A/AA violations`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 640 });
-    const dark = await page.evaluate(() => document.documentElement.dataset.theme === 'dark');
-    if (dark !== (theme === 'dark')) await page.getByTestId('theme-toggle').click();
+    await setTheme(page, theme);
     const bad: string[] = [];
     const look = async (name: string) => {
       for (const m of await page.locator('.ctx-menu').all()) {

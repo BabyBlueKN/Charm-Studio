@@ -9,12 +9,12 @@ import { usePrinting } from '../printing/printing';
 import { useApp, type ImportPreset } from './app';
 import { leaveDrawing, setAsideDrawing } from './drawings';
 
-export type PageId = 'studio' | 'picture' | 'text' | 'sizes' | 'designs' | 'printing' | 'export' | 'spools';
+export type PageId = 'studio' | 'picture' | 'text' | 'sizes' | 'designs' | 'printing' | 'export';
 export type PrintingTab = 'printer' | 'filaments' | 'plates' | 'optimise';
 /** The drawing page is opened by `sketch/SketchDialog`; another page puts it away, and the drawing is kept. */
 type ShownPage = PageId | 'draw';
 type AppPages = Pick<ReturnType<typeof useApp.getState>, 'sketchDialog' | 'studioOpen' | 'importOpen' | 'textEditor' | 'sizesOf' | 'designsOpen'>;
-type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'exportOpen' | 'spoolsOpen'>;
+type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'exportOpen'>;
 
 /**
  * Open one page and close the others. `arg` is the text to edit for 'text' (none: new text), the
@@ -24,7 +24,7 @@ type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'expo
 export function openPage(page: PageId, arg: NodeId | PrintingTab | null = null): void {
   leaveDrawing();
   useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, importPreset: null, textEditor: page === 'text' ? { id: arg } : null, sizesOf: page === 'sizes' ? arg : null, designsOpen: page === 'designs' });
-  usePrinting.setState({ spoolsOpen: page === 'spools', exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
+  usePrinting.setState({ exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
 }
 
 /**
@@ -41,13 +41,13 @@ export function openImport(preset: ImportPreset): void {
 
 export function closePages(): void {
   setAsideDrawing();
-  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false, spoolsOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, importPreset: null, textEditor: null, sizesOf: null, designsOpen: false });
+  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, importPreset: null, textEditor: null, sizesOf: null, designsOpen: false });
   const p = usePrinting.getState();
-  if (p.dialog || p.exportOpen || p.spoolsOpen) usePrinting.setState({ dialog: null, exportOpen: false, spoolsOpen: false });
+  if (p.dialog || p.exportOpen) usePrinting.setState({ dialog: null, exportOpen: false });
 }
 
 function pageOf(a: AppPages, p: PrintPages): ShownPage | null {
-  return a.studioOpen ? 'studio' : a.importOpen ? 'picture' : a.textEditor ? 'text' : a.sizesOf ? 'sizes' : a.designsOpen ? 'designs' : p.dialog ? 'printing' : p.exportOpen ? 'export' : p.spoolsOpen ? 'spools' : a.sketchDialog?.kind === 'sketch' ? 'draw' : null;
+  return a.studioOpen ? 'studio' : a.importOpen ? 'picture' : a.textEditor ? 'text' : a.sizesOf ? 'sizes' : a.designsOpen ? 'designs' : p.dialog ? 'printing' : p.exportOpen ? 'export' : a.sketchDialog?.kind === 'sketch' ? 'draw' : null;
 }
 
 /** The page that is open, if any. */
@@ -57,7 +57,7 @@ export function openedPage(): ShownPage | null {
 
 /** The open page, as a hook. */
 export function usePage(): ShownPage | null {
-  const a = useApp((s) => pageOf(s, { dialog: null, exportOpen: false, spoolsOpen: false }));
-  const p = usePrinting((s) => (s.dialog ? 'printing' : s.exportOpen ? 'export' : s.spoolsOpen ? 'spools' : null));
+  const a = useApp((s) => pageOf(s, { dialog: null, exportOpen: false }));
+  const p = usePrinting((s) => (s.dialog ? 'printing' : s.exportOpen ? 'export' : null));
   return a ?? p;
 }

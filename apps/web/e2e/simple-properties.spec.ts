@@ -362,8 +362,11 @@ test('Cookie Cutter shows every setting of a part by scrolling, without a button
     for (const id of ids) {
       // Each value has one place in the panel.
       await expect(page.getByTestId(id)).toHaveCount(1);
-      await page.getByTestId(id).scrollIntoViewIfNeeded();
-      await expect(page.getByTestId(id)).toBeInViewport();
+      // The panel can still grow while the parts are made: then a person scrolls on.
+      await expect(async () => {
+        await page.getByTestId(id).scrollIntoViewIfNeeded();
+        await expect(page.getByTestId(id)).toBeInViewport({ timeout: 1000 });
+      }).toPass({ timeout: 30_000 });
     }
   }
 });

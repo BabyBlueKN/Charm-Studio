@@ -7,6 +7,13 @@
 export const DEFAULTS_VERSION = 1;
 export * from './stickers';
 
+/** What is at home (W-71). None of these is stored in a project. */
+export const inventoryDefaults = {
+  /** A new roll of filament, g (owner, 2026-12-24: "By default, a new spool comes in will be 1KG"). */
+  rollGrams: 1000,
+  rollGramsRange: [1, 20_000] as const,
+} as const;
+
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
  * is a manufacturing dimension, and none is stored in a project.

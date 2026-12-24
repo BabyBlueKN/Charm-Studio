@@ -39,6 +39,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(id('welcome')).toBeVisible();
     await scan('welcome');
     await activate(id('tab-cookie'), 'End');
+    await expect(id('tab-inventory')).toHaveAttribute('aria-selected', 'true');
+    await scan('Inventory');
+    await activate(id('tab-inventory'), 'ArrowLeft');
     await expect(id('print-nothing')).toBeVisible();
     await scan('Print');
     await activate(id('tab-print'), 'ArrowLeft');
