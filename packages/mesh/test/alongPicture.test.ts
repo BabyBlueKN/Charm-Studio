@@ -12,19 +12,19 @@ type Local = TriMesh & { source: Int32Array };
 type Rgb = [number, number, number];
 const D = splitterDefaults.colourLines, A = splitterDefaults.alongPicture, MOST = splitterDefaults.filaments.most, R = 20, ORANGE: Rgb = [220, 110, 40], BLACK: Rgb = [15, 15, 18], WHITE: Rgb = [245, 245, 245], W = 2048, H = 1024;
 /** Triangles about 2.6 mm long, a dot of the picture 0.06 mm. */
-const ball = connect(sphere(R, 24)), n = ball.source.length, corner = (v: number): Vec3 => [0, 1, 2].map((k) => ball.positions[3 * v + k]!) as Vec3;
+const ball = connect(sphere(R, 24)), n = ball.source.length;
 const SPOT: Vec3 = [Math.cos(0.3) * Math.cos(2), Math.cos(0.3) * Math.sin(2), Math.sin(0.3)], off = (c: Vec3): number => R * Math.acos(Math.min(1, (c[0] * SPOT[0] + c[1] * SPOT[1] + c[2] * SPOT[2]) / Math.hypot(...c)));
 const middle = ({ positions: p, indices: x }: TriMesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
 
 /** The ball with its picture, and what the app reads from that for each triangle: the mean of four places, and whether they differ. */
-function painted(colour: (c: Vec3) => Rgb): { picture: PaintedPicture; rgb: Uint8Array; mixed: Uint8Array } {
-  const data = new Uint8Array(4 * W * H), positions = new Float32Array(9 * n), uv = new Float32Array(6 * n), rgb = new Uint8Array(3 * n), mixed = new Uint8Array(n);
+function painted(colour: (c: Vec3) => Rgb, body = ball): { picture: PaintedPicture; rgb: Uint8Array; mixed: Uint8Array } {
+  const n = body.source.length, data = new Uint8Array(4 * W * H), positions = new Float32Array(9 * n), uv = new Float32Array(6 * n), rgb = new Uint8Array(3 * n), mixed = new Uint8Array(n);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = (2 * Math.PI * (x + 0.5)) / W, b = Math.PI * ((y + 0.5) / H - 0.5); data.set([...colour([Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]), 255], 4 * (y * W + x)); }
   for (let t = 0; t < n; t++) {
     // Each triangle with corners of its own: where the picture ends, a point lies at both of its sides.
-    const mid = middle(ball, t), at = Math.atan2(mid[1], mid[0]);
+    const mid = middle(body, t), at = Math.atan2(mid[1], mid[0]);
     for (let k = 0; k < 3; k++) {
-      const c = corner(ball.indices[3 * t + k]!), turn = Math.hypot(c[0], c[1]) < 1e-6 ? at : Math.atan2(c[1], c[0]), near = turn + 2 * Math.PI * Math.round((at - turn) / (2 * Math.PI));
+      const v = 3 * body.indices[3 * t + k]!, c: Vec3 = [body.positions[v]!, body.positions[v + 1]!, body.positions[v + 2]!], turn = Math.hypot(c[0], c[1]) < 1e-6 ? at : Math.atan2(c[1], c[0]), near = turn + 2 * Math.PI * Math.round((at - turn) / (2 * Math.PI));
       positions.set(c, 9 * t + 3 * k);
       uv.set([near / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, c[2] / R))) / Math.PI], 6 * t + 2 * k);
     }
@@ -84,6 +84,14 @@ describe('a model painted by a picture finer than its triangles', () => {
     const ring = (c: Vec3): Rgb => (off(c) < 5 ? BLACK : off(c) < 6 || off(c) > 50 ? WHITE : ORANGE), q = painted(ring), { mesh } = colourLines(ball, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
     const white = [...mesh.source.keys()].filter((t) => off(middle(mesh, t)) < 20 && shown(mesh, q, ring, t)[2] > 200).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0);
     expect(white / (2 * Math.PI * R * R * (Math.cos(5 / R) - Math.cos(6 / R)))).toBeCloseTo(1, 1);
+  });
+
+  it('does not spread the soft edge of a picture: what is repainted has a colour of its own, not the mean of two', () => {
+    // Over 2.4 mm from the one to the other, on triangles of 0.5 mm: many lie all in between.
+    const body = connect(sphere(R, 120));
+    const soft = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (off(c) - 3.8) / 2.4)); return BLACK.map((v, k) => v + w * (ORANGE[k]! - v)) as Rgb; }, q = painted(soft, body), { mesh } = colourLines(body, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
+    const worst = Math.max(...[...mesh.source.keys()].filter((t) => mesh.source[t]! < 0).map((t) => { const c = shown(mesh, q, soft, t); return Math.min(...[ORANGE, BLACK].map((o) => Math.hypot(...o.map((v, k) => v - c[k]!)))); }));
+    expect(worst).toBeLessThan(30);
   });
 
   it('finds the line with it as without it, and works the same twice', () => {

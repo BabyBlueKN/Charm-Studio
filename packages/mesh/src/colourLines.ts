@@ -96,7 +96,7 @@ export function colourLines(opened: Local, rgb: Uint8Array, mixed: Uint8Array | 
   }
   let now = whole;
   if (lines) ({ mesh: now, paint } = putBack(whole, paint, band, piece, colours));
-  const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, clean, sizes, fine && { piece: fine, rgb });
+  const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, clean, sizes, fine && { piece: fine, rgb, mixed: mixed! });
   if (!lines && !specks && repaintedMm2 < sizes.dotMm2) return null;
   const made: Local = { positions: now.positions, indices: now.indices, source };
   return { mesh: lines ? withoutSplinters(made, opened.positions, sizes.splinterMm) : made, lines, specks, repaintedMm2, places };
@@ -435,7 +435,7 @@ const usualSide = (points: readonly Vec3[]): number => { const sides = points.sl
 const toBeLaid = (points: readonly Vec3[], closed: boolean, sizes: ColourLineSizes, along?: AlongSizes): boolean => toothed(points, closed, sizes) || (!!along && usualSide(points) <= along.stepMm && points.slice(1).reduce((s, q, i) => s + far(q, points[i]!), 0) >= sizes.leastMm);
 
 /** Step 4: what each triangle is shown as. `now.source` names the triangles of `mesh`. */
-function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes, by: { piece: Uint8Array; rgb: Uint8Array } | null): { source: Int32Array; repaintedMm2: number } {
+function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes, by: { piece: Uint8Array; rgb: Uint8Array; mixed: Uint8Array } | null): { source: Int32Array; repaintedMm2: number } {
   const n = paint.length, near = neighboursOf(now.indices, now.positions.length / 3), { positions: p, indices: x } = now, off = new Float64Array(n).fill(Infinity), other = new Uint32Array(n), todo: number[] = [];
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
     const o = near[3 * t + k]!;
@@ -458,6 +458,18 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
       todo.push(o);
     }
   }
+  const several = (s: number): boolean => !!by && mesh.source[s]! >= 0 && !!by.mixed[mesh.source[s]!];
+  /** Whether it is part of the way to a colour near it: in the soft edge that a picture has between two. */
+  const between = (t: number): boolean => {
+    const s = now.source[t]!;
+    return off[t] !== Infinity && colours.some((c, i) => {
+      if (!(other[t]! & (1 << i))) return false;
+      const { s: way, aside } = along(own.subarray(3 * s, 3 * s + 3), colours[paint[t]!]!, c);
+      return way > sizes.clean && aside <= sizes.offLine;
+    });
+  };
+  /** Along the picture, one with light and shade or a soft edge on it stays as the picture shows it, but its one colour is a mean that nothing else should be shown in. */
+  const lendsNot = (t: number): boolean => !!by && (several(now.source[t]!) || between(t));
   const clean = (t: number): boolean => {
     const s = now.source[t]!;
     if (first[s] !== paint[t]) return false;
@@ -466,18 +478,14 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
     // What was given a colour before has a clean one.
     if (off[t] === Infinity || mesh.source[s]! < -1) return true;
     if (blurred[s]) return false;
-    return !colours.some((c, i) => {
-      if (!(other[t]! & (1 << i))) return false;
-      const { s: way, aside } = along(own.subarray(3 * s, 3 * s + 3), colours[paint[t]!]!, c);
-      return way > sizes.clean && aside <= sizes.offLine;
-    });
+    return !between(t);
   };
   // The nearest clean skin of the same patch lends its colour, going outward from all of it at once. First without going over a sharp edge:
   // a claw and the sole under it are one filament, but the sole has its own shade, and the claw's would run down onto it.
   const sharp = sharpIn(now, sizes.foldDeg);
   const lends = new Int32Array(n).fill(-1), dirty: number[] = [];
   const lenders: number[] = [];
-  for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; lenders.push(t); } else dirty.push(t); }
+  for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; if (!lendsNot(t)) lenders.push(t); } else dirty.push(t); }
   for (const over of [false, true]) for (let ring = lenders.slice(); ring.length;) {
     const next: number[] = [];
     for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && lends[o]! < 0 && paint[o] === paint[t] && (over || !sharp(t, o))) { lends[o] = lends[t]!; next.push(o); lenders.push(o); } }
@@ -492,6 +500,7 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
     for (const t of list) for (let k = 0; k < 3; k++) {
       const o = near[3 * t + k]!;
       if (o < 0 || isDirty[o] || paint[o] !== paint[t]) continue;
+      if (lendsNot(o)) continue;
       const q = now.source[o]!, key = (own[3 * q]! >> 4) * 256 + (own[3 * q + 1]! >> 4) * 16 + (own[3 * q + 2]! >> 4);
       if (!shades.has(key)) shades.set(key, q);
     }
@@ -503,7 +512,7 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
   }
   // A patch without any, such as a highlight of a few triangles: what looks most like its colour, on the patch itself or anywhere.
   const best = new Map<number, number>();
-  const unlike = (s: number, c: number): number => { const m = Math.max(mesh.source[s]!, likeOf(mesh.source[s]!)); return by?.piece[s] ? far(by.rgb.subarray(3 * m, 3 * m + 3), colours[c]!) + 1000 : far(own.subarray(3 * s, 3 * s + 3), colours[c]!) + (blurred[s] ? 1000 : 0); };
+  const unlike = (s: number, c: number): number => { const m = Math.max(mesh.source[s]!, likeOf(mesh.source[s]!)); return by?.piece[s] ? far(by.rgb.subarray(3 * m, 3 * m + 3), colours[c]!) + 1000 : far(own.subarray(3 * s, 3 * s + 3), colours[c]!) + (blurred[s] || several(s) ? 1000 : 0); };
   if (dirty.some((t) => lends[t]! < 0)) for (let s = 0; s < first.length; s++) { const c = first[s]!; if (c !== NONE && (!best.has(c) || unlike(s, c) < unlike(best.get(c)!, c))) best.set(c, s); }
   const source = Int32Array.from(now.source, (s) => mesh.source[s]!), model = (s: number): number => Math.max(mesh.source[s]!, likeOf(mesh.source[s]!));
   let repaintedMm2 = 0;
