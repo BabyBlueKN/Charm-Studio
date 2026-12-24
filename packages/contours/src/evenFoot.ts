@@ -10,12 +10,16 @@
 import earcut from 'earcut';
 import type { Region, Ring, Vec2 } from './types';
 import { difference, offset, regionArea, ringArea, simplify, strokePolylines, union } from './clip';
+import { EdgeIndex } from './fair';
 
 type P3 = [number, number, number];
 export interface FootPoint { at: Vec2; flare: number }
 
 /** Sag of the bands' arcs, the least step from level to level, and how far simplifying may move an outline (mm). */
 const SAG = 0.003, STEP = 0.005, EPS = 0.0015;
+
+/** With a foot that fits the room: two details a few hundredths of a millimetre apart must not meet. */
+const LEAST_STEP = 0.001;
 
 /** Where walls close off a corner of a hole, a floor smaller than this (mm²) is filled at the height it is closed. */
 const PIT = 0.5;
@@ -78,6 +82,8 @@ function strip(outer: P3[], inner: P3[][]): P3[][] | null {
   const tri = earcut(pts.flatMap(([x, y]) => [x, y]), holes, 2), stride = 2 ** 26;
   putBack(tri, pts, [0, ...holes, pts.length]);
   if (tri.length !== 3 * (pts.length + 2 * inner.length - 2)) return null;
+  // Two points of one outline: with a foot that fits the room (`fitted`) its points are not all at one height.
+  const one = (a: number, b: number) => a < outer.length === b < outer.length;
   const next = (i: number) => (i % 3 === 2 ? i - 2 : i + 1), key = (i: number) => stride * tri[i]! + tri[next(i)]!;
   const turn = (a: P3, b: P3, c: P3) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const far = (a: P3, b: P3) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
@@ -91,7 +97,7 @@ function strip(outer: P3[], inner: P3[][]): P3[][] | null {
     const i = todo.pop()!, a = tri[i]!, b = tri[next(i)]!, j = edges.get(b * stride + a);
     if (j === undefined) continue;
     const c = tri[next(next(i))]!, d = tri[next(next(j))]!, A = pts[a]!, B = pts[b]!, C = pts[c]!, D = pts[d]!;
-    const flat = A[2] === B[2], level = C[2] === D[2];
+    const flat = one(a, b), level = one(c, d);
     if (level && !flat) continue;
     if (flat === level && far(C, D) >= far(A, B) - 1e-10) continue;
     if (turn(C, D, B) <= 1e-10 || turn(D, C, A) <= 1e-10) continue;
@@ -143,32 +149,78 @@ const inside = (p: Vec2, r: Ring) => {
   return c;
 };
 
+/** Least radius of the rounding at the foot, as a share of the room there. */
+const LEAST_ROUND = 0.25;
+
+/**
+ * The levels of a wall that has only `flare` of room at its foot (the profile has more). The rounding
+ * is made with a smaller radius, so that it still runs out level with the floor; cut off where the
+ * room ends, it left a step there, which showed as a dark stroke. The wall keeps its slope as long
+ * as a rounding of a quarter of the room fits below it, and is steeper where there is less.
+ */
+export function fitted(levels: { z: number; s: number }[], flare: number): { z: number; s: number }[] {
+  const H = levels[0]!.z, n = levels.length - 1, first = levels[1]!, whole = levels[n]!.s;
+  if (n < 2 || flare >= whole) return levels;
+  const slope = Math.atan2(first.s, H - first.z), f = Math.max(flare, 1e-6);
+  let a = slope, r = ((f - H * Math.tan(slope)) * Math.cos(slope)) / (1 - Math.sin(slope));
+  if (r < LEAST_ROUND * f) {
+    r = LEAST_ROUND * f;
+    // The straight wall from the artwork's edge that touches a circle of radius r standing on the floor at the end of the room.
+    a = Math.atan2(f, H - r) - Math.asin(r / Math.hypot(f, H - r));
+  }
+  return levels.map((l, k) => {
+    if (!k) return l;
+    const t = ((Math.PI / 2 - a) * (n - k)) / (n - 1);
+    return { z: k === n ? 0 : r * (1 - Math.cos(t)), s: f - r * Math.sin(t) };
+  });
+}
+
 /**
  * `loops`: the points of the artwork's outer ring and holes with the largest flare at each. Null when
- * the outlines cannot be nested; the caller then takes the older way.
+ * the outlines cannot be nested; the caller then takes the older way. With `round` the rounding of the foot fits the room it has (`fitted`).
  */
-export function evenFoot(region: Region, levels: { z: number; s: number }[], loops: FootPoint[][]): { walls: P3[][]; base: Region } | null {
+export function evenFoot(region: Region, levels: { z: number; s: number }[], loops: FootPoint[][], round = false): { walls: P3[][]; base: Region } | null {
   const walls: P3[][] = [];
   let r = loops.map((l) => l.map(() => 0)), last = region;
+  const whole = levels.at(-1)!.s, tight = round && loops.some((l) => l.some((p) => p.flare < whole));
+  const own = tight ? loops.map((l) => l.map((p) => fitted(levels, p.flare))) : null;
+  const edge = tight ? new EdgeIndex(loops.map((l) => l.map((p) => p.at)), Math.max(1, 2 * whole)) : null;
+  /** Height of a point of level k: that of the wall it belongs to. */
+  const height = (k: number) => ([x, y]: Vec2): P3 => {
+    const z = levels[k]!.z, h = own && k < levels.length - 1 ? edge!.nearest([x, y]) : null;
+    if (!h) return [x, y, z];
+    const { ring, i } = edge!.edges[h.edge]!, a = own![ring]![i]![k]!.z, b = own![ring]![(i + 1) % loops[ring]!.length]![k]!.z;
+    return [x, y, a === b ? a : a + (b - a) * h.t];
+  };
+  let up = [region.outer, ...region.holes].map((ring) => ring.map(([x, y]): P3 => [x, y, levels[0]!.z]));
   for (let k = 1; k < levels.length; k++) {
-    const { s, z } = levels[k]!, high = levels[k - 1]!.z;
-    r = r.map((l, i) => l.map((was, j) => (loops[i]![j]!.flare >= s ? s : Math.max(loops[i]![j]!.flare, was + STEP))));
-    let g: Region | undefined;
-    for (const eps of [EPS, 0]) {
-      const all = k > 1 ? union(grown(region, loops, r, s), [last]) : grown(region, loops, r, s), of = (eps ? simplify(all, eps) : all).filter((x) => regionArea(x) > 0);
-      g = of.length === 1 ? of[0] : of.find((x) => inside(region.outer[0]!, x.outer));
-      if (g && !difference([last], [g]).length) break;
-    }
-    if (!g) return null;
-    // A hole that is filled or parts in two would leave the foot unmatched.
-    const holes = last.holes.map((h) => g.holes.filter((x) => inside(x[0]!, h)).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a))));
-    if (holes.some((h) => !h.length || h.slice(1).some((x) => Math.abs(ringArea(x)) > PIT))) return null;
-    const next: Region = { outer: g.outer, holes: holes.map((h) => h[0]!) };
-    const low = (ring: Ring) => ring.map(([x, y]): P3 => [x, y, z]), up = (ring: Ring) => ring.map(([x, y]): P3 => [x, y, high]);
-    const strips = [strip(low(next.outer), [up(last.outer)]), ...last.holes.map((h, i) => strip(up(h), [low(next.holes[i]!)]))];
-    if (strips.some((x) => !x)) return null;
-    for (const x of strips) for (const f of x!) walls.push(f);
-    last = next;
+    const { s } = levels[k]!;
+    r = r.map((l, i) => l.map((was, j) => {
+      const { flare } = loops[i]![j]!;
+      if (own) return flare >= whole ? s : own[i]![j]![k]!.s;
+      return flare >= s ? s : Math.max(flare, was + STEP);
+    }));
+    const all = k > 1 || own ? union(grown(region, loops, r, s), own ? offset([last], LEAST_STEP) : [last]) : grown(region, loops, r, s);
+    const level = (eps: number) => {
+      const of = (eps ? simplify(all, eps) : all).filter((x) => regionArea(x) > 0);
+      const g = of.length === 1 ? of[0] : of.find((x) => inside(region.outer[0]!, x.outer));
+      if (!g || (eps && difference([last], [g]).length)) return null;
+      // A hole that is filled or parts in two would leave the foot unmatched.
+      const holes = last.holes.map((h) => g.holes.filter((x) => inside(x[0]!, h)).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a))));
+      if (holes.some((h) => !h.length || h.slice(1).some((x) => Math.abs(ringArea(x)) > PIT))) return undefined;
+      const next: Region = { outer: g.outer, holes: holes.map((h) => h[0]!) };
+      const low = [next.outer, ...next.holes].map((ring) => ring.map(height(k)));
+      const strips = low.map((ring, i) => (i ? strip(up[i]!, [ring]) : strip(ring, [up[0]!])));
+      if (!strips.some((x) => !x)) return { next, low, strips: strips as P3[][][] };
+      // Simplified, two outlines a thousandth of a millimetre apart may touch.
+      return round ? null : undefined;
+    };
+    let made: ReturnType<typeof level> = null;
+    for (const eps of round ? [EPS, EPS / 4, 0] : [EPS, 0]) if ((made = level(eps)) !== null) break;
+    if (!made) return null;
+    for (const x of made.strips) for (const f of x) walls.push(f);
+    last = made.next;
+    up = made.low;
   }
   return { walls, base: last };
 }

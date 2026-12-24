@@ -649,7 +649,7 @@ const sameClamp = (a: { sMax: Float64Array; clamped: Uint8Array }, b: { sMax: Fl
  * Tapered, filleted walls for one region. `ctx` gives every detail's boundary (this region is
  * `index`), used to keep flares inside the local free space.
  */
-export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number; evenFoot?: boolean | 'narrow' }, reuse?: DraftReuse): DraftResult {
+export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number; evenFoot?: boolean | 'narrow'; roundFoot?: boolean }, reuse?: DraftReuse): DraftResult {
   const H = levels[0]!.z;
   const sMax = levels[levels.length - 1]!.s;
   const even = !!opts.evenFoot && sMax > 0 && Number.isFinite(opts.gapMarginMm);
@@ -738,7 +738,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       let flare = Infinity;
       for (let j = first[i]!; j < (first[i + 1] ?? pts.length); j++) flare = Math.min(flare, pts[j]!.sMax);
       return { at, flare };
-    })));
+    })), opts.roundFoot);
     // Notches filled at the foot may close off a floor: then they are left open, and failing that each point goes its own way.
     if (!foot) return draftRegion(region, levels, ctx, { ...opts, evenFoot: opts.evenFoot === 'narrow' ? false : 'narrow' });
     const share = built.flatMap(({ pts }) => pts).reduce((t, p) => [t[0] + Math.min(sMax, p.sMax) * len(p.w), t[1] + sMax * len(p.w)] as const, [0, 0] as readonly [number, number]);

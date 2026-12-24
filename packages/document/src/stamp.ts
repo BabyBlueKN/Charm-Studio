@@ -56,6 +56,8 @@ export interface StampSettings {
   filletMm: number;
   /** The feet of the lines run evenly through corners and tight curves. Absent in designs made before W-64, which stay as they were. */
   evenFoot?: boolean;
+  /** Where a line has little room, the rounding at its foot is smaller instead of cut off. Absent in earlier designs, which stay as they were. */
+  roundFoot?: boolean;
   backingClearanceMm: number;
   /** Mirror the artwork so the imprint reads correctly (stamp-facing orientation). */
   mirror: boolean;
@@ -125,6 +127,7 @@ export function defaultStampSettings(mode: StampMode = 'deboss', standard: Manuf
     filletAuto: true,
     filletMm: mode === 'deboss' ? d.rootFillet.maxAutoRadiusMm : e.maxBottomFilletMm,
     evenFoot: true,
+    roundFoot: true,
     backingClearanceMm: stampDefaults.backingEdgeClearanceMm,
     mirror: true,
     minFaceWallMm: e.minFaceWallMm,
@@ -228,7 +231,7 @@ export function validateStampSettings(s: unknown): string | null {
     range('Minimum remaining thickness', v.minRemainingMm, 0.1, 50),
   );
   if (err) return err;
-  if (v.evenFoot !== undefined && typeof v.evenFoot !== 'boolean') return 'Stamp settings are invalid';
+  if ([v.evenFoot, v.roundFoot].some((x) => x !== undefined && typeof x !== 'boolean')) return 'Stamp settings are invalid';
   if (v.duoLock !== undefined && typeof v.duoLock !== 'boolean') return 'The lock setting is invalid';
   if (v.mode === 'emboss' && (v.detailMm as number) >= (v.backingMm as number)) return 'The engraving must be shallower than the backing';
   const r = v.recess as Record<string, unknown> | null;
