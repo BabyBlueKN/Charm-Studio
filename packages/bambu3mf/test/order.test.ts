@@ -68,6 +68,14 @@ describe('the print order of the parts of a design', () => {
     const wish: [number, number] = [b.zones.rightX - from[0] + 7, b.zones.besideY - from[1] + 4], moved = look({ a: wish }).blocks!.find((q) => q.part === 0)!;
     expect(moved.at[0] - moved.from[0]).toBeCloseTo(wish[0], 4);
     expect(moved.at[1] - moved.from[1]).toBeCloseTo(wish[1], 4);
+    // That is too near the other part for the print head, so the two are laid anew: beside each other, with its room between them.
+    const spans = (r: typeof usual) => [0, 1].map((i) => { const q = r.blocks!.find((v) => v.part === i)!; return [Math.min(q.from[0], q.at[0]), Math.max(q.from[0] + 20, q.at[0] + q.size[0])] as const; }).sort((x, y) => x[0] - y[0]);
+    const [left, right] = spans(look({ a: wish }));
+    expect(right![0] - left![1]).toBeGreaterThan(usual.headMm! - 1);
+    // A little further back there is room: no part moves.
+    const near: [number, number] = [b.at[0] - from[0], b.at[1] - from[1] + 4], back = look({ a: near });
+    expect(back.places).toEqual(usual.places);
+    expect(back.blocks!.find((q) => q.part === 0)!.at[1]).toBeCloseTo(b.at[1] + 4, 4);
     // In the middle of the part it cannot stand.
     const pushed = look({ a: [5, 5] }).blocks!.find((q) => q.part === 0)!, z = pushed.zones, [x, y] = pushed.at;
     expect(y >= z.behindY - 1e-6 || (y >= z.besideY - 1e-6 && (x <= z.leftX + 1e-6 || x >= z.rightX - 1e-6))).toBe(true);

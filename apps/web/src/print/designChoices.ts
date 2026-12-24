@@ -39,11 +39,11 @@ export const setSupportOfAll = (support: PartSupport): void => docStore.oneStep(
 type Extras = Parameters<typeof commands.setPrintExtras>[2];
 /** Brim, seam and smoothing live in the part, by names of their own; the other settings in this browser (`ownPrint.ts`). */
 const IN_PART: Partial<Record<OwnKey, { field: keyof Extras; names: Readonly<Record<string, string>> }>> = {
-  brim_type: { field: 'brim', names: { no_brim: 'none', brim_ears: 'ears', outer_only: 'full' } },
+  brim_type: { field: 'brim', names: { no_brim: 'none', outer_only: 'full' } },
   seam_position: { field: 'seam', names: { back: 'back', nearest: 'nearest', random: 'random' } },
   ironing_type: { field: 'ironing', names: { 'no ironing': 'off', topmost: 'topmost', top: 'top' } },
 };
-const inPart = (n: SceneNode, k: OwnKey): string | null => { const p = IN_PART[k]!, v = n[p.field]; return v ? Object.keys(p.names).find((s) => p.names[s] === v) ?? null : null; };
+const inPart = (n: SceneNode, k: OwnKey): string | null => { const p = IN_PART[k]!, v = n[p.field] === 'ears' ? 'none' : n[p.field]; return v ? Object.keys(p.names).find((s) => p.names[s] === v) ?? null : null; };
 /** The parts that these settings are for: not handles and locks, which keep their own. */
 export const settableNodes = (p: Project, fixed = fixedIds(p)): SceneNode[] => printedNodes(p).filter((n) => !fixed.has(n.id));
 /** The design without them: what the profile alone would print. Parts of an opened file keep theirs, as they came with it. */

@@ -145,6 +145,17 @@ export function placesOf(parts: readonly OrderPart[], boxes: readonly PartFootpr
   });
 }
 
+type Sized = { id: string; x0: number; y0: number; w: number; d: number };
+/** Whether parts that stay where they are leave the print head its room when each has the size of `now` in place of `was`, both from the part's own corner. */
+function staysClear(placed: readonly { id: string; plate: number; x: number; y: number }[], was: readonly Sized[], now: readonly Sized[], wide: number, deep: number, gap: number): boolean {
+  const E = 1e-6, on = placed.map(({ id, plate, x, y }) => { const a = was.find((s) => s.id === id)!, b = now.find((s) => s.id === id)!, X = x - a.x0 + b.x0, Y = y - a.y0 + b.y0; return { plate, x0: X, y0: Y, x1: X + b.w, y1: Y + b.d, from: y, to: y + a.d }; });
+  return on.every((p, i) => p.x0 >= -E && p.y0 >= -E && p.x1 <= wide + E && p.y1 <= deep + E && on.slice(i + 1).every((q) => {
+    if (q.plate !== p.plate || p.y1 + gap <= q.y0 + E || q.y1 + gap <= p.y0 + E) return true;
+    // Beside each other: only within a row, whose tall part is printed last (`inTurns`).
+    return p.from < q.to && q.from < p.to && (p.x1 + gap <= q.x0 + E || q.x1 + gap <= p.x0 + E);
+  }));
+}
+
 /** The parts of one colour by colour, then those with several, which share plates or (`alone`) have one each. */
 export function layOut(inp: LayOutInput): LaidOut {
   const laid = layOnce(inp);
@@ -155,11 +166,12 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
   /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
-  const pieces = new Map<number, PurgePiece>();
+  const pieces = new Map<number, PurgePiece>(), /** Where a piece was put elsewhere: the one it would have. */ usual = new Map<number, PurgePiece>();
   if (inTurn && !noPiece) parts.forEach((p, i) => {
     if (usedBy[i]!.length < 2) return;
-    const { min } = boxes[i]!, piece = purgePiece({ positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }, layersOf(i), { ...rules, ...rulesOf?.(i) }, p.pieceAt);
+    const { min } = boxes[i]!, mesh = { positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }, make = (at?: OrderPart['pieceAt']) => purgePiece(mesh, layersOf(i), { ...rules, ...rulesOf?.(i) }, at), piece = make(p.pieceAt);
     if (piece) pieces.set(i, piece);
+    if (piece && p.pieceAt) usual.set(i, make()!);
   });
   const groups = new Map<string, number[]>();
   parts.forEach((_, i) => {
@@ -183,12 +195,15 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     if (inTurn && key === 'several') {
       const area = areaOf(list[0]!), first = plates.length;
       // With its piece, from the part's own lowest corner.
-      const sizes = list.map((i) => {
-        const { min, max } = boxes[i]!, q = pieces.get(i), x0 = Math.min(0, q?.x0 ?? 0), y0 = Math.min(0, q?.y0 ?? 0);
+      const sizesWith = (of: ReadonlyMap<number, PurgePiece>) => list.map((i) => {
+        const { min, max } = boxes[i]!, q = of.get(i), x0 = Math.min(0, q?.x0 ?? 0), y0 = Math.min(0, q?.y0 ?? 0);
         return { id: boxes[i]!.id, i, x0, y0, w: Math.max(max[0] - min[0], q?.x1 ?? 0) - x0, d: Math.max(max[1] - min[1], q?.y1 ?? 0) - y0, h: max[2] - min[2] };
       });
       // One that is too large together with its piece has a plate of its own, where Bambu Studio's tower needs less room.
-      const large = sizes.filter((s) => s.w > area.x1 - area.x0 || s.d > area.y1 - area.y0), none = large.filter((s) => !besideTower(s.i, area)), placed = inTurns(sizes.filter((s) => !large.includes(s)), area.x1 - area.x0, area.y1 - area.y0, room);
+      const wide = area.x1 - area.x0, deep = area.y1 - area.y0, onPlates = (sizes: ReturnType<typeof sizesWith>) => { const large = sizes.filter((s) => s.w > wide || s.d > deep); return { sizes, large, none: large.filter((s) => !besideTower(s.i, area)), placed: inTurns(sizes.filter((s) => !large.includes(s)), wide, deep, room) }; };
+      const wished = sizesWith(pieces), asUsual = usual.size ? onPlates(sizesWith(new Map([...pieces, ...usual]))) : null;
+      // A piece that was put elsewhere leaves every part where it is, as long as the print head has its room; else all are laid anew.
+      const { sizes, large, none, placed } = asUsual?.placed && !asUsual.none.length && staysClear(asUsual.placed, asUsual.sizes, wished, wide, deep, room.aroundMm) ? asUsual : onPlates(wished);
       if (none.length || !placed) return no('piece', none.map((s) => parts[s.i]!.name));
       // A part alone on its plate prints by layer anyway: Bambu Studio's own tower wastes less there, when it finds room.
       const lone = (k: number): boolean => placed.filter((m) => m.plate === k).length === 1;
