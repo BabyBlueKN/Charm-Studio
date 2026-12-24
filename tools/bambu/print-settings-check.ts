@@ -112,6 +112,7 @@ const cases: Case[] = [
   own('support_interface_top_layers', '5', 'filament in smooth support', (r) => mm(r, 'Support interface'), (a, b) => a > 1.3 * b), own('support_interface_top_layers', '0', 'filament in smooth support', (r) => mm(r, 'Support interface'), (a, b) => a < 0.5 * b),
   { ...own('enable_prime_tower', '0', 'filament in the prime tower', (r) => mm(r, 'Prime tower'), (a, b) => a === 0 && b > 0), painted: true },
   { ...own('flush_into_infill', '1', 'filament flushed at changes of colour, mm', (r) => r.flushed, (a, b) => a < 0.95 * b), parts: halves, against: halves },
+  own('even_gloss', '1', 'fastest outer wall, mm/s', (r) => pace(r, 'Outer wall'), (a, b) => a <= ownPrintDefaults.glossMmS + 0.01 && b > 2 * a),
   ...speeds(ownPrintDefaults.speed.slower), ...speeds(ownPrintDefaults.speed.faster),
   { key: 'profile', way: { strategy: 'max-speed' }, what: 'fast: usual layer height', read: usual, ok: (a) => a === 0.28 }, { key: 'profile', way: { strategy: 'max-detail' }, what: 'fine: usual layer height', read: usual, ok: (a) => a === 0.08 },
   { key: 'nozzle', way: { nozzleMm: 0.2 }, what: '0.2 mm: usual layer height', read: usual, ok: (a) => a === 0.1 },

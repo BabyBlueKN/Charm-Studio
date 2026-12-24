@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { planFigure } from '@charm-studio/bambu3mf';
 import type { StrategyKind } from '@charm-studio/document';
-import { fitting } from '@charm-studio/printopt';
+import { fitting, glossCounts } from '@charm-studio/printopt';
 import { useOwned } from '../printing/ownedFilaments';
 import { changeOwn, setOwn, useOwnOf } from '../printing/ownPrint';
 import { nearness, spoolsToPrint, type InkPlan } from '../printing/spools';
@@ -22,7 +22,7 @@ import { figureCostInWorker } from '../export/client';
 import { putPiece } from '../printing/purgePlaces';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
-import { costNote, useCosts } from './costs';
+import { costNote, moreTime, useCosts } from './costs';
 import { DESIGN_QUALITIES } from './designChoices';
 import { isTurns, PrintOrders, PurgeChoice, type OrderId } from './PrintOrders';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
@@ -35,6 +35,8 @@ import { useSplitPlates } from './useSplitPlates';
 import { shortSpool } from './words';
 
 type Support = 'own' | 'studio' | 'none';
+/** With and without even gloss: always both worked out here, never one of them by the slicer. */
+const GLOSS = ['0', '1'];
 /** The colour that a part is printed in when it gets only one: the largest of the filament that covers most of it. */
 export function mainInks(inks: readonly Ink[], plan: readonly InkPlan[], parts: readonly { key: string }[]): Map<string, number> {
   const spool = plan.map((p) => { const s = (p.has ? p.own : p.buy[0])?.spool; return s ? `${s.productId} ${s.colour}` : p.hex; });
@@ -64,10 +66,10 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   // Each order, and each profile in the order that is chosen: what it takes, before one chooses.
   const row: OrderId = !painted ? 'plain' : inTurn ? 'normal' : order as 'layers' | 'plates', orders: readonly OrderId[] = many > 1 && !!plan && plan.length > left.length + 1 ? ['layers', 'normal', 'plates', 'plain'] : [];
   // One after another with the purge piece that was chosen last.
-  const wayId = (o: OrderId, strategy: StrategyKind): string => `${o === 'normal' && inTurn ? order : o} ${strategy}`, ways = [...new Set([wayId(row, way.strategy), ...orders.map((o) => wayId(o, way.strategy)), ...SPLIT_PROFILES.map((p) => wayId(row, p))])];
+  const wayId = (o: OrderId, strategy: StrategyKind): string => `${o === 'normal' && inTurn ? order : o} ${strategy}`, ways = [...new Set([wayId(row, way.strategy), ...orders.map((o) => wayId(o, way.strategy)), ...SPLIT_PROFILES.map((p) => wayId(row, p)), ...(glossCounts(known.process) ? GLOSS.map((g) => `${wayId(row, way.strategy)} ${g}`) : [])])];
   const costs = useCosts({ basis: plates.basis, ways, now: wayId(row, way.strategy), of, ready: !!plates.key && !busy, cost: async (id) => {
-    const [o, strategy] = id.split(' ') as [Order | 'plain', StrategyKind], job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && { order: o }), strategy });
-    return job && figureCostInWorker({ key: plates.key!, plain: !job.painted, catalog: job.catalog, printerId: job.printerId, filaments: job.filaments, ...orderOf(job) });
+    const [o, strategy, gloss] = id.split(' ') as [Order | 'plain', StrategyKind, string?], job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && { order: o }), strategy });
+    return job && figureCostInWorker({ key: plates.key!, plain: !job.painted, catalog: job.catalog, printerId: job.printerId, filaments: job.filaments, ...orderOf(job), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }) });
   } });
   const chooseRow = (o: OrderId): void => { if (o !== 'plain') chooseOrder(o === 'normal' && inTurn ? order : o); setInks({ painted: o !== 'plain' }); };
   const joined = useInks(joinedNow), to = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]);
@@ -182,7 +184,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}
       </Group>
       {printer && <BeforePrint catalog={catalog} on={on} products={products} />}
-      {printer && <SettingGroups h={host} parts={now.parts.map((p) => ({ id: p.key, name: partNamed(s, p), chosen: !!lay.hand?.[p.key] }))} {...(now.cuts.length > 0 && { more: (part: string) => <PartWay part={part} disabled={off} /> })} />}
+      {printer && <SettingGroups h={host} figure={{ gloss: moreTime(costs[`${wayId(row, way.strategy)} 1`], costs[`${wayId(row, way.strategy)} 0`]) }} parts={now.parts.map((p) => ({ id: p.key, name: partNamed(s, p), chosen: !!lay.hand?.[p.key] }))} {...(now.cuts.length > 0 && { more: (part: string) => <PartWay part={part} disabled={off} /> })} />}
       {printer && (
         <Group title="Printer" testId="print-machine">
           {field}

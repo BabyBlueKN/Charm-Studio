@@ -75,6 +75,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   flush_into_infill: { label: 'Rinse inside the parts', help: 'What is flushed at a change of colour goes into the filling where it can, so less is thrown away. It may show through thin walls.', slicer: 'Flush into objects\' infill', names: YES },
   initial_layer_print_height: { label: 'First layer', help: 'How thick it is. A thicker first layer forgives a plate that is not quite level.', slicer: 'Initial layer height', unit: 'mm' },
   initial_layer_speed: { label: 'First layer speed', help: 'Slower helps the first layer to stick. The lines that fill it follow, a little faster.', slicer: 'the page Speed, Initial layer', unit: 'mm/s' },
+  even_gloss: { label: 'Even gloss', help: 'The outside walls go at one slow speed, so that they shine the same all over. It shows most on silk and matt filament. Where a wall leans out far, or a layer is very small, the printer still slows down.', slicer: 'the page Speed, Outer wall', names: YES },
   speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
 };
 /** A value as it is said beside the way back. */
@@ -132,14 +133,15 @@ export function ChoiceRow({ h, k, part = null, only }: RowOf & { only?: readonly
     </Row>
   );
 }
-/** On or off. */
-export function SwitchRow({ h, k }: RowOf) {
-  const id = useId(), w = WORDS[k], start = startOf(h, k), on = valueOf(h, k) === '1';
+/** On or off. `note`: a few words before the switch, such as what it takes. */
+export function SwitchRow({ h, k, part = null, note }: RowOf & { note?: string | null }) {
+  const id = useId(), w = WORDS[k], start = startOf(h, k, part), on = valueOf(h, k, part) === '1';
   return (
-    <Row h={h} k={k} part={null} start={start}>
+    <Row h={h} k={k} part={part} start={start}>
       <div className="print-row">
         <span><label htmlFor={id}>{w.label}</label><HelpMark what={w.label}>{helpOf(k)}</HelpMark></span>
-        <input id={id} type="checkbox" checked={on} disabled={h.disabled} data-testid={`set-${k}-value`} onChange={(e) => { const to = e.target.checked ? '1' : '0'; h.change(null, k, to === start ? null : to); }} />
+        {note && <span className="print-set-note" id={`${id}-note`} data-testid={`${idOf(k, part)}-note`}>{note}</span>}
+        <input id={id} type="checkbox" checked={on} disabled={h.disabled} {...(note && { 'aria-describedby': `${id}-note` })} data-testid={`${idOf(k, part)}-value`} onChange={(e) => { const to = e.target.checked ? '1' : '0'; h.change(part, k, to === start ? null : to); }} />
       </div>
     </Row>
   );

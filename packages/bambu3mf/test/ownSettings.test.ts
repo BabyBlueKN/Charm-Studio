@@ -5,7 +5,7 @@ import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { resolvePreset, slotFor } from '@charm-studio/catalog';
 import { ownPrintDefaults } from '@charm-studio/defaults';
-import { ownChoices, ownLimits, OWN_KEYS, PART_KEYS, settingsNow, type OwnKey, type OwnValues, type Settings } from '@charm-studio/printopt';
+import { glossCounts, ownChoices, ownLimits, OWN_KEYS, PART_KEYS, settingsNow, type OwnKey, type OwnValues, type Settings } from '@charm-studio/printopt';
 import { buildFigureProject, planFigure, type FigurePart, type FigureWay } from '../src';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
@@ -44,7 +44,7 @@ describe('settings changed on the Print page', () => {
     expect(made({ nozzleMm }, undefined, printerId).config.printer_settings_id).toBe(mp.name);
   });
   it('writes every choice of every list', () => {
-    for (const key of OWN_KEYS) for (const v of ownChoices(key) ?? []) if (key !== 'speed') {
+    for (const key of OWN_KEYS) for (const v of ownChoices(key) ?? []) if (key !== 'speed' && key !== 'even_gloss') {
       const { config, changed } = made({ own: { [key]: v } });
       expect(config[key], `${key} ${v}`).toBe(v);
       expect(changed).toContain(key);
@@ -87,7 +87,8 @@ describe('settings changed on the Print page', () => {
   });
   it('gives one part its own walls, filling and brim, and room for the brim', () => {
     const own: OwnValues = { wall_loops: '6', top_shell_layers: '7', bottom_shell_layers: '4', sparse_infill_density: '40%', sparse_infill_pattern: 'cubic', brim_type: 'outer_only', brim_width: '8' };
-    expect(Object.keys(own).sort()).toEqual([...PART_KEYS].sort());
+    // Even gloss writes under another name, see below.
+    expect([...Object.keys(own), 'even_gloss'].sort()).toEqual([...PART_KEYS].sort());
     const { config, objects } = made({ own: { wall_loops: '3' } }, [block('Body', 30), block('Arm', 20, { own })]);
     expect(config).toMatchObject({ wall_loops: '3', sparse_infill_density: '15%' });
     expect(objects.get('Arm')).toMatchObject({ ...own, top_shell_thickness: '0', bottom_shell_thickness: '0' });
@@ -115,5 +116,34 @@ describe('settings changed on the Print page', () => {
       for (const k of OWN_KEYS) expect(all[k], k).toBeTruthy();
       for (const k of ['layer_height', 'wall_loops', 'sparse_infill_density', 'sparse_infill_pattern', 'seam_position', 'ironing_type', 'support_threshold_angle', 'support_top_z_distance', 'support_interface_top_layers', 'support_on_build_plate_only', 'enable_prime_tower', 'brim_width', 'initial_layer_print_height'] as const) expect(all[k], k).toBe([config[k]].flat()[0]);
     }
+  });
+});
+
+describe('even gloss', () => {
+  const wall = (c: Config): string[] => [c.outer_wall_speed ?? []].flat();
+  it.each(PRINTERS)('%s with %s mm: the outside walls at one speed for every kind of nozzle, nothing else', (printerId, nozzleMm) => {
+    const plain = made({ nozzleMm }, undefined, printerId).config, { config, changed } = made({ nozzleMm, own: { even_gloss: '1' } }, undefined, printerId), one = ownPrintDefaults.glossMmS;
+    expect(Math.max(...wall(plain).map(Number))).toBeGreaterThan(one);
+    expect(wall(config)).toEqual(wall(plain).map((v) => String(Math.min(one, Number(v)))));
+    expect(changed).toContain('outer_wall_speed');
+    const { outer_wall_speed: _, different_settings_to_system: _d, ...rest } = config, { outer_wall_speed: _p, different_settings_to_system: _e, ...before } = plain;
+    expect(rest).toEqual(before);
+    expect(glossCounts(profile(printerId, nozzleMm).process.settings)).toBe(true);
+  });
+  it('stays when all else goes faster, and never makes a wall faster than the chosen speed', () => {
+    const { faster, slower } = ownPrintDefaults.speed, plain = made().config;
+    const fast = made({ own: { even_gloss: '1', speed: String(faster) } }).config, slow = made({ own: { even_gloss: '1', speed: String(slower) }, strategy: 'max-detail' }).config;
+    expect(wall(fast)).toEqual(['60']);
+    expect(Number([fast.inner_wall_speed].flat()[0])).toBeGreaterThan(Number([plain.inner_wall_speed].flat()[0]));
+    expect(wall(slow)).toEqual(['42']);
+  });
+  it('is for one part alone, or for all but one', () => {
+    const one = made({}, [block('Body', 30), block('Arm', 20, { own: { even_gloss: '1' } })]), others = made({ own: { even_gloss: '1' } }, [block('Body', 30), block('Arm', 20, { own: { even_gloss: '0' } })]);
+    expect([wall(one.config), one.objects.get('Arm')!.outer_wall_speed, one.objects.get('Body')!.outer_wall_speed]).toEqual([['200'], '60', undefined]);
+    expect([wall(others.config), others.objects.get('Arm')!.outer_wall_speed, others.objects.get('Body')!.outer_wall_speed]).toEqual([['60'], '200', undefined]);
+  });
+  it('changes nothing where the profile is as slow already', () => {
+    const r = planFigure(cat, 'N2S', { strategy: 'max-detail' });
+    expect(r.ok && glossCounts(r.plan.process.settings)).toBe(false);
   });
 });
