@@ -179,7 +179,7 @@
 .print-filament-note.bad > span:first-child { color: var(--warn-text); font-weight: 600; }
 [data-testid='print-first'] .print-row { flex-wrap: nowrap; min-height: 32px; font-size: var(--fs-sm); }
 [data-testid='print-first'] .print-row > span { display: flex; align-items: center; gap: 6px; }
-[data-testid='print-first'] .print-row > strong { display: flex; flex-direction: column; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+[data-testid='print-first'] .print-row > strong { display: flex; flex-direction: column; text-align: right; overflow-wrap: break-word; }
 
 /* The purge pieces of the plate, on the picture. */
 .print-piece { position: absolute; top: var(--sp-3); left: var(--sp-3); z-index: 1; display: grid; gap: 4px; max-width: min(24em, calc(100% - 2 * var(--sp-3))); max-height: calc(100% - 2 * var(--sp-3)); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; overflow: hidden auto; }
