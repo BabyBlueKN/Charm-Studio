@@ -5,7 +5,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
-import { openCard } from './open';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(240_000);
@@ -188,10 +187,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('colour-copy').click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('#336699');
 
-    // More options open.
-    await openCard(page, 'simple-more');
-    await plainWords(page, 'more options');
-    await fitsAndReads(page, 'more options');
+    // The rarer settings, further down.
+    await page.getByTestId('section-simple-again').scrollIntoViewIfNeeded();
+    await fitsAndReads(page, 'rarer settings');
 
     // Into the picture, split it, and add a heart.
     await select(page, 'cutter');
@@ -294,7 +292,6 @@ test('the section cards: one colour each, in both modes, and selecting opens the
 test('a setting changed in all tools is named in simple mode, and its value stays', async ({ page }) => {
   await makeBunny(page, 'light');
   await select(page, 'stamp');
-  await openCard(page, 'simple-more');
   const thickness = page.getByTestId('stamp-backingMm');
   const was = Number(await thickness.inputValue());
   await thickness.fill(String(was + 1));
@@ -302,7 +299,7 @@ test('a setting changed in all tools is named in simple mode, and its value stay
   await idle(page);
   await expect(page.getByTestId('part-changed')).toContainText(`stamp thickness ${was + 1} mm`);
   await plainWords(page, 'changed setting');
-  await expect(page.getByTestId('part-changed')).toContainText('See More settings.');
+  await expect(page.getByTestId('part-changed')).toContainText('Also changed below');
   await page.getByTestId('tab-editor').click();
   await expect(page.getByTestId('part-changed')).toHaveCount(0);
   expect(await page.evaluate(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === 'stamp')!.settings.backingMm)).toBe(was + 1);
@@ -352,20 +349,36 @@ test('common stamp settings fit without scrolling in both workspaces', async ({ 
   }
 });
 
-test('Cookie Cutter shows every setting of a part, the rarer ones folded at the bottom', async ({ page }) => {
+test('Cookie Cutter shows every setting of a part by scrolling, without a button to press', async ({ page }) => {
   await makeBunny(page, 'light');
-  for (const [kind, group] of [['stamp', 'all-stamp'], ['cutter', 'all-cutter']] as const) {
+  const shown: Record<string, string[]> = {
+    stamp: ['stamp-draftDeg', 'stamp-backingMm', 'stamp-mode-emboss', 'stamp-filletMm', 'backing-shape', 'print-seam', 'pos-x', 'rot-z', 'save-my-shape'],
+    cutter: ['cutter-heightMm', 'cutter-cuttingEdgeMm', 'cutter-lipExtensionMm', 'print-brim', 'pos-x'],
+  };
+  for (const [kind, ids] of Object.entries(shown)) {
     await select(page, kind);
-    await openCard(page, 'simple-more');
-    const all = page.getByTestId('part-all-settings');
-    await expect(all).toBeVisible();
-    await expect(page.getByTestId('part-all-tools')).toHaveCount(0);
-    // Folded at first; an opened section stays open, as everywhere else in the panel.
-    const folded = kind === 'stamp' ? [group, 'part-position', 'part-rotation', 'part-measured'] : [group];
-    for (const id of folded) await expect(page.getByTestId(`section-${id}`)).toHaveAttribute('aria-expanded', 'false');
-    await page.getByTestId(`section-${group}`).click();
-    await expect(all.getByTestId(kind === 'stamp' ? 'stamp-mode-emboss' : 'section-cutter-advanced')).toBeVisible();
-    if (kind === 'stamp') await page.getByTestId('section-part-position').click();
-    await expect(all.getByTestId('pos-x')).toBeVisible();
+    await expect(page.getByTestId('section-simple-more')).toHaveCount(0);
+    await plainWords(page, `all settings of the ${kind}`);
+    for (const id of ids) {
+      // Each value has one place in the panel.
+      await expect(page.getByTestId(id)).toHaveCount(1);
+      await page.getByTestId(id).scrollIntoViewIfNeeded();
+      await expect(page.getByTestId(id)).toBeInViewport();
+    }
   }
+});
+
+test('the taper is with the other settings of the stamp lines and goes for the whole stamp', async ({ page }) => {
+  await makeBunny(page, 'light');
+  await select(page, 'stamp');
+  await expect(page.getByTestId('section-simple-picture')).toContainText('Stamp lines');
+  const taper = page.getByTestId('stamp-draftDeg');
+  await expect(taper).toBeInViewport({ ratio: 1 });
+  await taper.fill('8');
+  await taper.press('Enter');
+  await idle(page);
+  const n = await page.evaluate(() => { const cs = (window as unknown as W).__charmStudio; const s = Object.values(cs.docStore.project.nodes).find((x) => x.kind === 'stamp')! as unknown as { id: string; settings: { draftDeg: number } }; return { deg: s.settings.draftDeg, error: (cs as unknown as { useApp: { getState(): { results: Map<string, { error?: string }> } } }).useApp.getState().results.get(s.id)?.error }; });
+  expect(n).toEqual({ deg: 8, error: undefined });
+  await page.keyboard.press('Control+z');
+  await expect(taper).toHaveValue('5');
 });

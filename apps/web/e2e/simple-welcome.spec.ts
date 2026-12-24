@@ -53,7 +53,7 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   expect(await shownWords(page)).not.toMatch(TECHNICAL);
   // The steps say what comes next, and the rail names its tools.
   await expect(page.getByTestId('flow-export')).toContainText('Next step');
-  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveText(['Add', 'Move', 'Turn', 'Resize', 'Copy', 'Delete', 'Handles']);
+  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveText(['Add', 'Move', 'Turn', 'Resize', 'Copy', 'Delete', 'Group', 'Ungroup', 'Handles']);
 
   // 3D Editor: everything is there, and the design is the same.
   const before = await page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
@@ -93,7 +93,7 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   await ready(page);
   await expect(page.getByTestId('flow-check')).toContainText('No problems found', { timeout: 60_000 });
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveCount(7);
+  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveCount(9);
 });
 
 test('every way in from the welcome screen opens its page, and it can be left', async ({ page }) => {

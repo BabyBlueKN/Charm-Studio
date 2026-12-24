@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { openCard } from './open';
 import { strFromU8, unzipSync } from 'fflate';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 860 } });
@@ -323,7 +322,6 @@ test('Save for printing carries the picked filament, with print settings and as 
 test('Printing: small ears and the seam on a cutter are saved with print settings', async ({ page }) => {
   await goat(page);
   await select(page, 'cutter');
-  await openCard(page, 'simple-more', 'all-print');
   await page.getByTestId('print-brim').selectOption('ears');
   await page.getByTestId('print-seam').selectOption('back');
   await page.getByTestId('print-ironing').selectOption('topmost');

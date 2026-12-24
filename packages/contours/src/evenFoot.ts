@@ -9,7 +9,7 @@
  */
 import earcut from 'earcut';
 import type { Region, Ring, Vec2 } from './types';
-import { difference, offset, regionArea, ringArea, simplify, strokePolylines, union } from './clip';
+import { SCALE, difference, offset, regionArea, ringArea, simplify, strokePolylines, union } from './clip';
 import { EdgeIndex } from './fair';
 
 type P3 = [number, number, number];
@@ -55,6 +55,55 @@ function capsule(a: Vec2, ra: number, b: Vec2, rb: number, turn: number, bends?:
   return [...arc(a, ra, t + f, t + 2 * Math.PI - f), ...arc(b, rb, t - f, t + f)];
 }
 
+/** An outline is straight, not a curve in short pieces, from this length on (mm). */
+const LONG = 0.4;
+
+/** Outlines are joined on a grid of 0.0001 mm: a point this near (mm) to where it belongs was moved by that. */
+const ON_GRID = 3e-4;
+
+/**
+ * An outline with each point beside a long straight edge exactly where that edge and the band's width
+ * put it. On the grid two triangles of one straight wall lean apart by a hair, and such a body cannot be cut in the kernel.
+ */
+function exactly(ring: Ring, edges: EdgeIndex, wide: (ring: number, i: number) => readonly [number, number]): Ring {
+  const out: Ring = [];
+  for (const q of ring) {
+    const found: { x: number; y: number; c: number; off: number }[] = [];
+    for (const k of edges.around(q, LONG)) {
+      const { ring: g, i, a, b } = edges.edges[k]!, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), [ra, rb] = wide(g, i);
+      if (Math.abs(ra - rb) >= l) continue;
+      // The line that touches both discs on the outside, right of a → b.
+      const sin = (ra - rb) / l, cos = Math.sqrt(1 - sin * sin), ux = dx / l, uy = dy / l, x = cos * uy + sin * ux, y = sin * uy - cos * ux;
+      const c = x * a[0] + y * a[1] + ra, off = x * q[0] + y * q[1] - c;
+      if (Math.abs(off) > ON_GRID) continue;
+      const along = (q[0] - a[0] - ra * x) * -y + (q[1] - a[1] - ra * y) * x, whole = (b[0] - a[0] + (rb - ra) * x) * -y + (b[1] - a[1] + (rb - ra) * y) * x;
+      if (along < -ON_GRID || along > whole + ON_GRID) continue;
+      found.push({ x, y, c, off });
+    }
+    let to: Vec2 = q;
+    if (found.length) {
+      const line = found.reduce((m, f) => (Math.abs(f.off) < Math.abs(m.off) ? f : m)), lean = (f: typeof line) => Math.abs(line.x * f.y - line.y * f.x);
+      const other = found.reduce((m, f) => (lean(f) > lean(m) ? f : m));
+      to = [q[0] - line.off * line.x, q[1] - line.off * line.y];
+      if (lean(other) > 1e-5) {
+        const d = line.x * other.y - line.y * other.x, meet: Vec2 = [(line.c * other.y - other.c * line.y) / d, (line.x * other.c - other.x * line.c) / d];
+        if (Math.hypot(meet[0] - q[0], meet[1] - q[1]) < 5 * ON_GRID) to = meet;
+      }
+    }
+    // One point where two straight pieces go on almost alike: a second one would make a sliver between them.
+    const was = out[out.length - 1];
+    if (!was || Math.hypot(to[0] - was[0], to[1] - was[1]) > (found.length ? EPS : 1e-6)) out.push(to);
+  }
+  // Two points a hair apart may have changed places on their line: none may run back along it.
+  for (let i = 0, still = 0; out.length > 3 && still < out.length; ) {
+    const n = out.length, k = i % n, a = out[(k + n - 1) % n]!, b = out[k]!, c = out[(k + 1) % n]!, u = [b[0] - a[0], b[1] - a[1]] as const, v = [c[0] - b[0], c[1] - b[1]] as const;
+    const back = u[0] * v[0] + u[1] * v[1] <= 0 && Math.min(Math.hypot(...u), Math.hypot(...v)) < 2 * ON_GRID;
+    if (back) { out.splice(k, 1); i = Math.max(0, k - 1); still = 0; }
+    else { i = k + 1; still++; }
+  }
+  return out;
+}
+
 /** The artwork with a band around its edge, as wide at each point as `r` says. `within`: what the outline has to go round as well. */
 function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, turn: number, bends?: number[][], within?: Region[]): Region[] {
   if (r.every((l) => l.every((x) => x === s))) { const all = offset([region], s, SAG); return within ? union(all, within) : all; }
@@ -90,21 +139,40 @@ function grown(region: Region, loops: FootPoint[][], r: number[][], s: number, t
   return union([...(within ?? [region]), ...bands], lines.length ? strokePolylines(lines, 2 * s, lines.map(() => false), 'round', 'round') : []);
 }
 
+/**
+ * Simplified, but for the ends of long straight pieces: with the next point of the rounding in place of
+ * such an end, the long wall would get a triangle that leans by a hair.
+ */
+function simpler(rs: Region[], eps: number): Region[] {
+  const key = (p: Vec2) => Math.round(p[0] * SCALE) * 2 ** 27 + Math.round(p[1] * SCALE), kept = new Set(simplify(rs, eps).flatMap((g) => [g.outer, ...g.holes]).flatMap((x) => x.map(key)));
+  const near = (p: Vec2, q: Vec2) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const thin = (x: Ring) => {
+    const n = x.length, end = x.map((p, i) => near(p, x[(i + n - 1) % n]!) > LONG || near(p, x[(i + 1) % n]!) > LONG);
+    // A point a hair from such an end would only make a sliver.
+    return x.filter((p, i) => end[i] || (kept.has(key(p)) && ![i + n - 1, i + 1].some((k) => end[k % n] && near(p, x[k % n]!) < eps)));
+  };
+  return rs.map((g) => ({ outer: thin(g.outer), holes: g.holes.map(thin).filter((x) => x.length > 2) })).filter((g) => g.outer.length > 2);
+}
+
+/** Twice the area (mm²) of a triangle that is nothing but a line. */
+const NO_HEIGHT = 1e-8;
+
 /** Triangles between an outline and the ones inside it. Edges between two points of one height are turned to rise where they can. */
-function strip(outer: P3[], inner: P3[][], again = false): P3[][] | null {
+function strip(outer: P3[], inner: P3[][], again = false, least = NO_HEIGHT): P3[][] | null {
   const pts = [outer, ...inner].flat(), holes: number[] = [];
   let at = outer.length;
   for (const h of inner) { holes.push(at); at += h.length; }
+  const turn = (a: P3, b: P3, c: P3) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const stride = 2 ** 26, whole = 3 * (pts.length + 2 * inner.length - 2);
   const cut = (flat: number[]) => { const t = earcut(flat, holes, 2); putBack(t, pts, [0, ...holes, pts.length]); return t; };
   let tri = cut(pts.flatMap(([x, y]) => [x, y]));
-  // Two points of a corner a thousandth of a millimetre apart may cost it a triangle; seen from another side it finds them all.
+  // Where points of both outlines are on one straight line it leaves one out; seen from another side it finds them all.
   for (const t of again ? [0.7, 1.9, 3.3] : []) if (tri.length !== whole) tri = cut(pts.flatMap(([x, y]) => [x * Math.cos(t) - y * Math.sin(t), x * Math.sin(t) + y * Math.cos(t)]));
+  if (again && tri.length === whole - 3) fillGaps(tri, [0, ...holes, pts.length]);
   if (tri.length !== whole) return null;
   // Two points of one outline: with a foot that fits the room (`fitted`) its points are not all at one height.
   const one = (a: number, b: number) => a < outer.length === b < outer.length;
   const next = (i: number) => (i % 3 === 2 ? i - 2 : i + 1), key = (i: number) => stride * tri[i]! + tri[next(i)]!;
-  const turn = (a: P3, b: P3, c: P3) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const far = (a: P3, b: P3) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
   const edges = new Map<number, number>(), todo: number[] = [];
   for (let i = 0; i < tri.length; i++) {
@@ -117,17 +185,37 @@ function strip(outer: P3[], inner: P3[][], again = false): P3[][] | null {
     if (j === undefined) continue;
     const c = tri[next(next(i))]!, d = tri[next(next(j))]!, A = pts[a]!, B = pts[b]!, C = pts[c]!, D = pts[d]!;
     const flat = one(a, b), level = one(c, d);
-    if (level && !flat) continue;
-    if (flat === level && far(C, D) >= far(A, B) - 1e-10) continue;
-    if (turn(C, D, B) <= 1e-10 || turn(D, C, A) <= 1e-10) continue;
+    // Seen so, there may be a triangle of no height on such a line. No body can be cut that has one.
+    if (!again || Math.min(turn(A, B, C), turn(B, A, D)) > least) {
+      if (level && !flat) continue;
+      if (flat === level && far(C, D) >= far(A, B) - 1e-10) continue;
+    }
+    const low = again ? Math.max(least, 1e-10) : 1e-10;
+    if (turn(C, D, B) <= low || turn(D, C, A) <= low) continue;
     const changed = [i, next(i), next(next(i)), j, next(j), next(next(j))];
     for (const k of changed) edges.delete(key(k));
     tri[i] = c; tri[changed[1]!] = d; tri[changed[2]!] = b;
     tri[j] = d; tri[changed[4]!] = c; tri[changed[5]!] = a;
     for (const k of changed) { edges.set(key(k), k); todo.push(k); }
   }
-  const out: P3[][] = [];
+  if (again) for (let i = 0; i < tri.length; i += 3) if (turn(pts[tri[i]!]!, pts[tri[i + 1]!]!, pts[tri[i + 2]!]!) <= least) return null;
+  const out: P3[][] = [], used = new Uint8Array(again ? tri.length : 0);
+  // The two triangles of a straight piece of wall are one face.
+  if (again) for (let i = 0; i < tri.length; i++) {
+    const j = edges.get(tri[next(i)]! * stride + tri[i]!), t = i - (i % 3);
+    if (j === undefined || used[t] || used[j - (j % 3)]) continue;
+    const A = pts[tri[i]!]!, B = pts[tri[next(i)]!]!, C = pts[tri[next(next(i))]!]!, D = pts[tri[next(next(j))]!]!;
+    if (far(B, C) < LONG * LONG && far(C, A) < LONG * LONG) continue;
+    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]] as const, v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]] as const;
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
+    if (Math.abs((D[0] - A[0]) * n[0] + (D[1] - A[1]) * n[1] + (D[2] - A[2]) * n[2]) > 1e-9 * Math.hypot(...n)) continue;
+    // No corner of the face is hollow, or straight.
+    if (turn(C, A, D) < NO_HEIGHT || turn(D, B, C) < NO_HEIGHT) continue;
+    used[t] = used[j - (j % 3)] = 1;
+    out.push([A, D, B, C]);
+  }
   for (let i = 0; i < tri.length; i += 3) {
+    if (used[i]) continue;
     const f = [pts[tri[i]!]!, pts[tri[i + 1]!]!, pts[tri[i + 2]!]!];
     out.push(turn(f[0]!, f[1]!, f[2]!) < 0 ? f.reverse() : f);
   }
@@ -155,6 +243,20 @@ function putBack(tri: number[], pts: P3[], rings: number[]): void {
         used[p] = 1;
         break;
       }
+    }
+  }
+}
+
+/** A thin triangle over a very short edge of an outline is left out now and then: the gap has its three corners. */
+function fillGaps(tri: number[], rings: number[]): void {
+  const edges = new Set<string>(), has = (a: number, b: number) => edges.has(`${a},${b}`);
+  tri.forEach((a, i) => edges.add(`${a},${tri[i % 3 === 2 ? i - 2 : i + 1]}`));
+  for (let r = 0; r + 1 < rings.length; r++) for (let i = rings[r]!; i < rings[r + 1]!; i++) {
+    const n = i + 1 < rings[r + 1]! ? i + 1 : rings[r]!;
+    if (has(i, n) || has(n, i)) continue;
+    for (const [a, b] of [[i, n], [n, i]] as const) {
+      const at = tri.findIndex((c, k) => { const q = tri[k % 3 === 2 ? k - 2 : k + 1]!; return q === a && !has(a, c) && has(b, c) && !has(c, b); });
+      if (at >= 0) { tri.push(b, a, tri[at]!); break; }
     }
   }
 }
@@ -252,7 +354,7 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
   let r = loops.map((l) => l.map(() => 0)), last = region;
   const whole = levels.at(-1)!.s, tight = round && loops.some((l) => l.some((p) => p.flare < whole));
   const own = tight ? loops.map((l) => l.map((p) => fitted(levels, p.flare, p.curve))) : null;
-  const edge = tight ? new EdgeIndex(loops.map((l) => l.map((p) => p.at)), Math.max(1, 2 * whole)) : null;
+  const edge = round ? new EdgeIndex(loops.map((l) => l.map((p) => p.at)), Math.max(1, 2 * whole)) : null;
   /** How far the outline turns at a point, outwards positive. */
   const bends = round ? loops.map((l) => l.map(({ at: p }, i) => {
     const o = l[(i + l.length - 1) % l.length]!.at, q = l[(i + 1) % l.length]!.at, ux = p[0] - o[0], uy = p[1] - o[1], vx = q[0] - p[0], vy = q[1] - p[1];
@@ -275,22 +377,26 @@ export function evenFoot(region: Region, levels: { z: number; s: number }[], loo
     }));
     const band = grown(region, loops, r, s, round ? ARC_TURN : Math.PI, bends, own ? offset([last], LEAST_STEP) : undefined);
     const all = own ? band : k > 1 ? union(band, [last]) : band;
-    const level = (eps: number) => {
-      const of = (eps ? simplify(all, eps) : all).filter((x) => regionArea(x) > 0);
+    const level = (eps: number, exact = round) => {
+      const of = (eps ? (exact ? simpler(all, eps) : simplify(all, eps)) : all).filter((x) => regionArea(x) > 0);
       const g = of.length === 1 ? of[0] : of.find((x) => inside(region.outer[0]!, x.outer));
       if (!g || (eps && difference([last], [g]).length)) return null;
       // A hole that is filled or parts in two would leave the foot unmatched.
       const holes = last.holes.map((h) => g.holes.filter((x) => inside(x[0]!, h)).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a))));
       if (holes.some((h) => !h.length || h.slice(1).some((x) => Math.abs(ringArea(x)) > PIT))) return undefined;
-      const next: Region = { outer: g.outer, holes: holes.map((h) => h[0]!) };
+      const rings = [g.outer, ...holes.map((h) => h[0]!)], wide = (l: number, i: number) => [r[l]![i]!, r[l]![(i + 1) % r[l]!.length]!] as const;
+      const [outer, ...inner] = edge && exact ? rings.map((x) => exactly(x, edge, wide)) : rings, next: Region = { outer: outer!, holes: inner };
       const low = [next.outer, ...next.holes].map((ring) => (own && k < levels.length - 1 ? lifted(ring, height(k)) : ring.map(height(k))));
-      const strips = low.map((ring, i) => (i ? strip(up[i]!, [ring], round) : strip(ring, [up[0]!], round)));
+      const least = exact ? NO_HEIGHT : -Infinity;
+      const strips = low.map((ring, i) => (i ? strip(up[i]!, [ring], round, least) : strip(ring, [up[0]!], round, least)));
       if (!strips.some((x) => !x)) return { next, low, strips: strips as P3[][][] };
       // Simplified, two outlines a thousandth of a millimetre apart may touch.
       return round ? null : undefined;
     };
     let made: ReturnType<typeof level> = null;
     for (const eps of round ? [EPS, EPS / 4, 0] : [EPS, 0]) if ((made = level(eps)) !== null) break;
+    // Then as the grid leaves it: better a hair from flat than a step in the wall.
+    if (round && !made) for (const eps of [EPS, EPS / 4, 0]) if ((made = level(eps, false))) break;
     if (!made) return null;
     for (const x of made.strips) for (const f of x) walls.push(f);
     last = made.next;

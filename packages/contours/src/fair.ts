@@ -617,6 +617,16 @@ export class EdgeIndex {
     return edge < 0 ? null : { edge, t: bt, at: [bx, by], d: Math.sqrt(limit) };
   }
 
+  /** The edges of at least this length that come within one cell length of `q`, some farther ones, and some of them twice. */
+  around(q: Vec2, least: number): number[] {
+    const cx = Math.floor(q[0] / this.cell), cy = Math.floor(q[1] / this.cell), out: number[] = [];
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (const k of this.cells.get(x * 1048576 + y) ?? []) {
+      const { a, b } = this.edges[k]!, dx = b[0] - a[0], dy = b[1] - a[1];
+      if (dx * dx + dy * dy >= least * least) out.push(k);
+    }
+    return out;
+  }
+
   /** The nearest edge point when `q` lies in the material (on the left of the edges), else null; `room.d`: no edge is nearer than this. */
   inside(q: Vec2, room?: { d: number }): Vec2 | null {
     const f = this.nearest(q);
