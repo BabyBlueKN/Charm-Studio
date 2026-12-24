@@ -160,18 +160,36 @@ function staysClear(placed: readonly { id: string; plate: number; x: number; y: 
 
 /** The parts of one colour by colour, then those with several, which share plates or (`alone`) have one each. */
 export function layOut(inp: LayOutInput): LaidOut {
-  const laid = layOnce(inp);
-  // No room for a purge piece where it was put: then all stand where they take the least.
-  return laid.ok || !inp.parts.some((p) => p.pieceAt) ? laid : layOnce({ ...inp, parts: inp.parts.map(({ pieceAt: _, ...p }) => p) });
+  const made = new Map<string, PurgePiece | null>(), { shape = 'block' } = inp.rules, lay = (shaped: ReadonlySet<number>): LaidOut => {
+    const laid = layOnce(inp, shaped, made);
+    // No room for a purge piece where it was put: then all stand where they take the least.
+    return laid.ok || !inp.parts.some((p) => p.pieceAt) ? laid : layOnce({ ...inp, parts: inp.parts.map(({ pieceAt: _, ...p }) => p) }, shaped, made);
+  };
+  let best = lay(new Set());
+  if (shape === 'block' || !best.ok) return best;
+  // Something useful is larger than a block. It never costs a further plate, or a part its piece: there the block stays. The highest are asked first.
+  const shaped = new Set<number>();
+  for (const { part } of [...best.blocks].sort((a, b) => b.size[2] - a.size[2] || a.part - b.part)) {
+    const next = lay(new Set([...shaped, part]));
+    if (!next.ok || next.plates.length > best.plates.length || next.blocks.length < best.blocks.length || next.blocks.find((b) => b.part === part)?.shape !== shape) continue;
+    best = next;
+    shaped.add(part);
+  }
+  return best;
 }
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, noPiece }: LayOutInput): LaidOut {
+/** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, noPiece }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
   /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
   const pieces = new Map<number, PurgePiece>(), /** Where a piece was put elsewhere: the one it would have. */ usual = new Map<number, PurgePiece>();
   if (inTurn && !noPiece) parts.forEach((p, i) => {
     if (usedBy[i]!.length < 2) return;
-    const { min } = boxes[i]!, mesh = { positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }, post = p.post && joinedMesh(p.post.parts, (v, k) => v - min[k]!), make = (at?: OrderPart['pieceAt']) => purgePiece(mesh, layersOf(i), { ...rules, ...rulesOf?.(i) }, at, post), piece = make(p.pieceAt);
+    const { min } = boxes[i]!, shape = shaped.has(i) ? rules.shape! : 'block', meshOf = () => ({ positions: Float64Array.from(p.positions, (v, k) => v - min[k % 3]!), indices: p.indices, filament: p.filament, ...(p.paint && { paint: p.paint }) }), make = (at?: OrderPart['pieceAt']): PurgePiece | null => {
+      const key = `${i} ${shape} ${at ?? ''}`, had = made.get(key), q = had === undefined ? purgePiece(meshOf(), layersOf(i), { ...rules, ...rulesOf?.(i), shape }, at, p.post && joinedMesh(p.post.parts, (v, k) => v - min[k]!)) : had;
+      made.set(key, q);
+      return q;
+    }, piece = make(p.pieceAt);
     if (piece) pieces.set(i, piece);
     if (piece && p.pieceAt) usual.set(i, make()!);
   });
