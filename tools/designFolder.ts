@@ -234,15 +234,17 @@ export class DesignFolder {
     this.lists.set(name, { mark: `${s.mtimeMs}:${s.size}:${s.ino}`, list });
   }
 
-  private async markOf(name: string): Promise<{ mark: string; at: number }> {
+  private async markOf(name: string): Promise<{ mark: string; at: number; file: boolean }> {
     const s = await lstat(join(this.root, name)).catch((e: NodeJS.ErrnoException) => { if (e.code !== 'ENOENT') throw e; return null; });
-    return s ? { mark: `${s.mtimeMs}:${s.size}:${s.ino}`, at: Math.round(s.mtimeMs) } : { mark: 'none', at: 0 };
+    return s ? { mark: `${s.mtimeMs}:${s.size}:${s.ino}`, at: Math.round(s.mtimeMs), file: s.isFile() } : { mark: 'none', at: 0, file: true };
   }
 
   /** The filaments as they are in the file now, with what was changed there by hand since it was last read. */
   private async stocked(): Promise<Stocked> {
     const file = await this.markOf(LISTS.filaments), times = await this.markOf(LISTS.times), old = await this.markOf(LISTS.before), mark = [file, times, old].map((m) => m.mark).join(' ');
     if (this.stock?.mark === mark) return this.stock;
+    // A link or a folder of this name is none of ours.
+    if (![file, times, old].every((m) => m.file)) throw new Refused(409, 'broken');
     let known: Entries<Filament> = new Map();
     if (times.mark !== 'none') {
       const text = await this.read(LISTS.times, this.limits.filaments * 2, true);

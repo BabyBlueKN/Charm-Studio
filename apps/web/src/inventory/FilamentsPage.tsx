@@ -16,7 +16,7 @@ import { Fields, GramsLeft, Rolls } from './Fields';
 import { FILAMENTS, gramsLeft, NEW_FILAMENT, type Filament } from './filaments';
 import { readGiven, type Reading } from './given';
 import { canChoose, rowOf, type Ref } from './known';
-import { useInventory } from './open';
+import { tell, useInventory } from './open';
 import { kilos, spoken, StockName, words } from './parts';
 import { addRows, removeRow, setRow, takeBack, takeList, useStock, type Row } from './stock';
 import { writeTable } from './table';
@@ -24,20 +24,20 @@ import { writeTable } from './table';
 const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** PLA is always on top (owner, 2026-12-24). */
 const ease = (f: Filament): number => { const m = f.material || f.product; return /^PLA\+?$/i.test(m) ? 0 : /^PLA\b/i.test(m) ? 1 : /^PETG$/i.test(m) ? 2 : 3; };
-const byName = (a: Row, b: Row): number => ease(a.item) - ease(b.item) || a.item.brand.localeCompare(b.item.brand) || a.item.product.localeCompare(b.item.product) || a.item.colour.localeCompare(b.item.colour) || (a.key < b.key ? -1 : 1);
+const byName = (a: Row, b: Row): number => ease(a.item) - ease(b.item) || a.item.brand.localeCompare(b.item.brand) || a.item.product.localeCompare(b.item.product) || a.item.colour.localeCompare(b.item.colour, undefined, { numeric: true }) || (a.key < b.key ? -1 : 1);
 const kept = (ok: boolean): void => { if (!ok) toast('This browser does not keep the list. It lasts until you close the page. Save it as a CSV.', 'warning', 8000); };
 const show = (view: 'list' | 'text' | 'catalogue' | 'free'): void => useInventory.setState({ view });
 
 export function FilamentsPage() {
   const view = useInventory((s) => s.view), cat = usePrinting((s) => s.catalog), vendors = usePrinting((s) => s.vendors), failed = usePrinting((s) => s.catalogError);
   const [reading, setReading] = useState<Reading | null>(null);
-  useEffect(() => { void loadCatalog(); return () => show('list'); }, []);
+  useEffect(() => { void loadCatalog(); return () => { show('list'); tell(null); }; }, []);
   const back = (): void => { setReading(null); show('list'); };
   const add = (items: readonly Filament[], stock: boolean): void => {
     const undo = takeBack(), r = stock ? takeList(items) : addRows(items);
     useOwned.setState({ mine: true });
     kept(r.kept);
-    toast(`${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, 'info', 8000, { label: 'Undo', run: () => kept(undo()) });
+    tell({ text: `${[r.added.length && `${words(r.added.length, 'filament')} added`, r.more.length && `${words(r.more.length, 'filament')} ${stock ? 'changed' : 'had more rolls added'}`].filter(Boolean).join(', ')}.`, undo: () => kept(undo()) });
     back();
   };
   const open = async (f: File | undefined): Promise<void> => {
@@ -81,7 +81,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     return all;
   }, [rows, refs, text, open]);
   const set = (key: string, item: Filament): string | null => {
-    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name or a material, and a colour or a code.';
+    if (!FILAMENTS.keyOf(item)) return 'A filament needs a name, a material or a colour.';
     const r = setRow(key, item);
     kept(r.kept);
     if (r.key !== key) { order.current = order.current.map((k) => (k === key ? r.key : k)); setOpen((o) => (o === key ? r.key : o)); }
@@ -91,7 +91,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     const undo = takeBack();
     kept(removeRow(r.key));
     setOpen(null);
-    toast(`Removed ${spoken(r.item)}.`, 'info', 8000, { label: 'Undo', run: () => kept(undo()) });
+    tell({ text: `Removed ${spoken(r.item)}.`, undo: () => kept(undo()) });
   };
   const rolls = rows.reduce((n, r) => n + r.item.rolls, 0), grams = rows.reduce((n, r) => n + gramsLeft(r.item), 0);
   const save = (): void => downloadBytes(new TextEncoder().encode(writeTable(FILAMENTS, new Map(rows.map((r) => [r.key, r])), null)), FILAMENTS.file, 'text/csv');
@@ -114,7 +114,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     <div className="stock-none" data-testid="stock-none">
       <h2>No filaments yet</h2>
       <p>Add what you have at home, and every filament choice in the app can show only those.</p>
-      {add}{input}{faults}
+      <Done />{add}{input}{faults}
       <SharedLine kind="filaments" />
     </div>
   );
@@ -122,7 +122,7 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
     <section className="stock" aria-label="Filaments" data-testid="stock">
       <div className="stock-head">
         <label className="filament-search"><Search aria-hidden /><input type="search" className="text-input" placeholder="Brand, name, colour or hex" aria-label="Search your filaments" value={text} data-testid="stock-search" onChange={(e) => setText(e.target.value)} /></label>
-        <p className="stock-sum" data-testid="stock-sum"><strong>{words(rows.length, 'filament')}</strong>, {words(rolls, 'roll')}, {kilos(grams)} left</p>
+        <p className="stock-sum"><Done /><span data-testid="stock-sum"><strong>{words(rows.length, 'filament')}</strong>, {words(rolls, 'roll')}, {kilos(grams)} left</span></p>
         {offered ? <SharedLine kind="filaments" /> : <p className="stock-where">Kept in this browser <HelpMark name="Where is my list?">The list is in this browser, on this device only. Save it as a CSV to have it in Excel or elsewhere, and open it again here.</HelpMark></p>}
         {add}{input}
       </div>
@@ -134,6 +134,12 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
       {!shown.length && <p className="hint" role="status">Nothing on your list matches. Try fewer words.</p>}
     </section>
   );
+}
+
+/** What was just done, with the way back. */
+function Done() {
+  const done = useInventory((s) => s.done);
+  return <span role="status" className="stock-done" data-testid="stock-done">{done && <>{done.text} <button type="button" className="link-btn" data-testid="stock-undo" onClick={() => { done.undo(); tell(null); }}>Undo</button></>}</span>;
 }
 
 function Line({ r, at, open, onOpen, set, remove }: { r: Row; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament) => string | null; remove: () => void }) {
@@ -189,7 +195,7 @@ function ByHand({ onAdd, onBack }: { onAdd: (f: Filament) => void; onBack: () =>
   return (
     <section className="stock-free" aria-label="Write it yourself" data-testid="stock-free">
       <Fields item={item} set={(f) => { setItem(f); return null; }} />
-      <p className="stock-note"><PenLine aria-hidden /> {ready ? 'With a material Bambu Studio knows, such as PLA or PETG, you can also print with it.' : 'Write a name or a material, and a colour.'}</p>
+      <p className="stock-note"><PenLine aria-hidden /> {ready ? 'With a material Bambu Studio knows, such as PLA or PETG, you can also print with it.' : 'Write at least a name, a material or a colour.'}</p>
       <div className="stock-foot"><button type="button" className="btn" onClick={onBack} data-testid="stock-back">Back</button><button type="button" className="btn btn-primary" disabled={!ready} onClick={() => onAdd(item)} data-testid="stock-free-add">Add it</button></div>
     </section>
   );

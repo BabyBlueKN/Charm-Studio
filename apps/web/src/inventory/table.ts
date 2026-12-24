@@ -212,6 +212,8 @@ export function writeTable<T extends Item>(kind: Kind<T>, all: Entries<T>, t: Ta
       // A new row says everything it knows; a changed one only what changed.
       if (was ? now !== then : now !== '' && (at.has(c.id) || now !== then)) put(place(at, c.id, c.name), now);
     }
+    // Every line of a new file has as many cells as the first one.
+    if (!was) while (cells.length < head.length) cells.push('');
     for (const name of new Set([...Object.keys(item.more), ...Object.keys(was?.more ?? {})])) if ((item.more[name] ?? '') !== (was?.more[name] ?? '')) put(place(more, name, name), item.more[name] ?? '');
     return csvLine(cells, sep);
   };

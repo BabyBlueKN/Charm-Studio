@@ -32,7 +32,6 @@ const readRolls = FILAMENTS.columns.find((c) => c.id === 'rolls')!.read, readLef
 export function Rolls({ item, set, name }: { item: Filament; set: (f: Filament) => void; name: string }) {
   return (
     <span className="stock-count" role="group" aria-label={`Rolls of ${name}`}>
-      <span className="stock-cap" aria-hidden>Rolls</span>
       <button type="button" className="icon-btn" aria-label="One roll fewer" title="One roll fewer" disabled={item.rolls < 1} data-testid="rolls-less" onClick={() => set(withRolls(item, item.rolls - 1))}><Minus aria-hidden /></button>
       <Draft value={String(item.rolls)} inputMode="numeric" aria-label={`Rolls of ${name}`} data-testid="stock-rolls" set={(v) => { const r = readRolls(v.trim()); if ('why' in r) return r.why; set(withRolls(item, r.value as number)); return null; }} />
       <button type="button" className="icon-btn" aria-label="One roll more" title="One roll more" disabled={item.rolls >= ROLLS_MAX} data-testid="rolls-more" onClick={() => set(withRolls(item, item.rolls + 1))}><Plus aria-hidden /></button>
@@ -43,13 +42,13 @@ export function GramsLeft({ item, set, name }: { item: Filament; set: (f: Filame
   return (
     <span className="stock-grams">
       <Draft value={String(gramsLeft(item))} inputMode="numeric" aria-label={`Grams left of ${name}`} data-testid="stock-left" set={(v) => { const r = readLeft(v.trim()); if ('why' in r) return r.why; set(r.value === null ? { ...item, left: null } : withLeft(item, r.value as number)); return null; }} />
-      <span aria-hidden>g<span className="stock-cap"> left</span></span>
+      <span aria-hidden>g</span>
     </span>
   );
 }
 
 const TYPES = ['PLA', 'PLA-CF', 'PETG', 'PETG-CF', 'TPU', 'ABS', 'ASA', 'PC', 'PVA'];
-/** `maker`: the colour as the catalogue has it, which is not changed here. `left`: the numbers are asked here too. */
+/** `maker`: the colour as the catalogue has it, which is not changed here. `numbers`: rolls and grams left are asked here too; else only the rolls, where the row has no room for them. */
 export function Fields({ item, set, maker, numbers = true }: { item: Filament; set: (f: Filament) => string | null; maker?: FilamentColour | undefined; numbers?: boolean }) {
   const list = useId(), name = [item.product, item.colour].filter(Boolean).join(' ') || 'this filament';
   const column = (id: keyof Filament, wide?: boolean, more?: { list?: string; inputMode?: 'numeric' }, help?: ReactNode): ReactNode => {
@@ -74,7 +73,7 @@ export function Fields({ item, set, maker, numbers = true }: { item: Filament; s
           </span>
         </div>
       )}
-      {numbers && <div className="stock-field"><span>Rolls</span><Rolls item={item} set={set} name={name} /></div>}
+      {<div className={`stock-field${numbers ? '' : ' stock-narrow'}`}><span>Rolls</span><Rolls item={item} set={set} name={name} /></div>}
       {numbers && <div className="stock-field"><span>Grams left</span><GramsLeft item={item} set={set} name={name} /></div>}
       {column('grams', false, { inputMode: 'numeric' })}
       {column('code')}{column('price')}{column('bought')}{column('shop')}{column('notes', true)}

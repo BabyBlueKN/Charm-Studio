@@ -10,12 +10,12 @@ export const spoken = (f: Filament): string => [nameWith(f.brand, f.product || f
 
 /** Its colour, its brand and name, and the colour in words and as a hex code. */
 export function StockName({ item, at }: { item: Filament; at: Ref | undefined }) {
-  const hex = at?.guessed ? [] : at?.spool.hex ?? item.hex;
+  const hex = at?.spool.hex ?? item.hex;
   return (
     <>
       {at ? <Swatch p={at.product} c={at.spool} /> : <span className="swatch" aria-hidden style={{ background: item.hex[0] ?? 'transparent' }} />}
-      <span className="stock-name"><strong>{item.product || item.material || item.brand}</strong><small>{[item.product || item.material ? item.brand : '', item.product ? item.material : ''].filter(Boolean).join(' · ')}</small></span>
-      <span className="stock-colour"><span>{item.colour || item.code || 'No colour'}</span>{hex.length > 0 ? <code>{hex.join(' ')}</code> : at?.guessed && item.colour && <small>Colour guessed</small>}</span>
+      <span className="stock-name"><strong>{item.product || item.material || item.brand}</strong><small className="stock-times">{item.rolls !== 1 && words(item.rolls, 'roll')}</small><small>{[item.product || item.material ? item.brand : '', item.product ? item.material : ''].filter(Boolean).join(' · ')}</small></span>
+      <span className="stock-colour"><span>{item.colour || item.code || 'No colour'}</span>{hex.length > 0 && <code>{hex.join(' ')}{at?.guessed && ' guessed'}</code>}</span>
     </>
   );
 }
