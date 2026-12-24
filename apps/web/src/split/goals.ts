@@ -36,6 +36,11 @@ export function costWords(c: GoalCost, len: (mm: number) => string): string {
   const seen = c.marksMm2 - c.underMm2, grams = gramsOf(c.grams);
   return [`${grams[0]!.toUpperCase()}${grams.slice(1)} support`, ...(seen >= HARDLY_MM2 ? [`${cm2(seen)} marks`] : []), ...(c.stepsMm2 >= HARDLY_MM2 ? [`${cm2(c.stepsMm2)} wide lines`] : []), `${len(c.heightMm)} high`].join(', ');
 }
+/** The same for the one line under the choices, which has room for 44 letters: marks and wide lines together. Behind the "?" they are told apart. */
+export const costLine = (c: GoalCost, len: (mm: number) => string): string => {
+  const rough = c.marksMm2 - c.underMm2 + c.stepsMm2;
+  return [`${c.grams < 1 ? '<1' : Math.round(c.grams)} g support`, ...(rough >= HARDLY_MM2 ? [`${cm2(rough)} rough skin`] : []), `${len(c.heightMm)} high`].join(', ');
+};
 export const listed = (names: readonly string[]): string => (names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '');
 /** What a choice does with these parts. `other`: the names of the parts that lie otherwise than with Simple. `thin`: whether any part has a narrow place. */
 export function goalWords(goal: Goal, other: readonly string[], thin: boolean): string {

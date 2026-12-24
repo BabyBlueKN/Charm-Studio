@@ -21,7 +21,7 @@ vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { th
 await import('./worker');
 await import('./pegs.worker');
 const { costNow, goalOf, holdsNow, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel } = await import('./model');
-const { costWords, domeFor, goalWords, together } = await import('./goals');
+const { costLine, costWords, domeFor, goalWords, together } = await import('./goals');
 const { readRecipe } = await import('./recipe');
 
 let data: ArrayBuffer;
@@ -175,6 +175,9 @@ describe('the words', () => {
     expect(costWords(all, mm)).toBe('About 13 g support, 19 cm² wide lines, 150 mm high');
     expect(costWords({ ...all, underMm2: 200 }, mm)).toContain('9.6 cm² marks');
     expect(costWords({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('Less than 1 g support, 20 mm high');
+    // One line of the page has room for 44 letters.
+    expect(costLine({ grams: 22.6, marksMm2: 30, underMm2: 0, stepsMm2: 2100, heightMm: 116 }, mm)).toBe('23 g support, 21 cm² rough skin, 116 mm high');
+    expect(costLine({ grams: 0.2, marksMm2: 5, underMm2: 5, stepsMm2: 0, heightMm: 20 }, mm)).toBe('<1 g support, 20 mm high');
   });
   it('give a dome its brace to be simple or strong only when it would fall over without', () => {
     const cost = { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 900, heightMm: 30 }, goals = { laid: { looks: null, simple: null, strong: null }, usual: cost, stands: cost, thin: false, loose: false, dome: true }, way = (levelMm2: number) => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2: 0 }, usual: { levelMm2: 900, marksMm2: 0 }, grams: 5 });

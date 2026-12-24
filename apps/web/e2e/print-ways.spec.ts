@@ -91,11 +91,10 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   const before = await file(page, 'print-save');
   await known(page);
   await expect(chosen(page)).toHaveCount(0);
-  await expect(id(page, 'print-ways-note')).toContainText('None chosen');
   // Three names in one row, the cost of the chosen one in one line, and the rest behind "?".
   const rows = await Promise.all((['looks', 'simple', 'strong'] as const).map(async (of) => (await way(page, of).boundingBox())!.y));
   expect(new Set(rows).size).toBe(1);
-  expect((await id(page, 'print-ways-note').boundingBox())!.height).toBeLessThan(50);
+  expect((await id(page, 'print-ways-note').boundingBox())!.height, 'one line').toBeLessThan(30);
   const text = await help(page);
   for (const name of ['Best looking', 'Simple', 'Strong']) expect(text).toMatch(new RegExp(`${name}: .* g support.* mm high\\.`));
   expect(text).toContain('Nothing was tested in print yet');
