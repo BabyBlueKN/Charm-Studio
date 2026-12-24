@@ -1,6 +1,7 @@
 /** The Print page (W-65, slice 1). The proof that counts: its file is the one the older windows give with the same choices, byte for byte. */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { side } from './side';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
 
@@ -150,6 +151,7 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   expect(timeless(bare.bytes).equals(timeless(turns.bytes))).toBe(false);
 
   await id(page, 'tab-splitter').click();
+  await side(page, 'save', 'model-filaments');
   await expect(id(page, 'project-colours')).toHaveValue('painted');
   await expect(id(page, 'project-purge')).toHaveValue('normal');
   same(await file(page, 'project-save'), bare);

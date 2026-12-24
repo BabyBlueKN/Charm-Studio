@@ -47,7 +47,7 @@ export function PlacementSections({ n, result, locked, fold, plain = false }: { 
   return (
     <>
       <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={fold ? 'part-position' : 'Position'} defaultOpen={!fold} hint={fold ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
-        <div className="xyz axes">
+        <div className="xyz axes in-row">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
           ))}
@@ -101,7 +101,7 @@ function MoveBy({ disabled }: { disabled: boolean }) {
   return (
     <div className="move-by" data-testid="move-by">
       <span className="hint">Move by</span>
-      <div className="xyz axes">
+      <div className="xyz axes in-row">
         {[0, 1, 2].map((a) => (
           <NumberField key={a} label={'XYZ'[a]!} value={d[a]!} disabled={disabled} testId={`move-by-${'xyz'[a]}`} step={1}
             onCommit={(v) => setD((old) => { const next: Vec3 = [...old]; next[a] = v; return next; })} />

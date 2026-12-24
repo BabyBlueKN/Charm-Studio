@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { commands, createProject, designFromOutlines, DocumentStore, type CookieDesign } from '@charm-studio/document';
-import { designArtwork } from '@charm-studio/contours';
+import { breakLines, designArtwork, strokePolylines } from '@charm-studio/contours';
 import { applyDesignOps, designContext, designSchema, draftDesignEdit, parseDesignOps } from './designCommands';
 import { piecesBounds } from '../state/designOps';
 
@@ -237,5 +237,23 @@ describe('assistant design tool wiring', () => {
     await expect(propose({ provider, model: 'test', prompt: 'x', kind: 'design', summary: '{}' }, 'k', new AbortController().signal, async () => Response.json({ usage: {}, ...(provider === 'OpenAI'
       ? { status: 'completed', output: [{ type: 'function_call', name: 'edit_design', arguments: '{"operations":[]}' }] }
       : { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'edit_design', input: { operations: [] } }] }) }))).rejects.toThrow(/Invalid design edit/);
+  });
+
+  it('takes a drawing apart where its lines meet, and groups it to what it was (W-68)', async () => {
+    const s = new DocumentStore(createProject()), d = designFromOutlines(strokePolylines([[[-6, 0], [6, 0]], [[0, 0], [0, -8]]], 1, [false, false], 'round', 'round'), { heightMm: 3, draftDeg: 5, crownMm: 0.5 }), gen = designArtwork(d);
+    const { stampId } = commands.addCookieSet(s, { name: 'Test', artwork: { detail: gen.detail, silhouette: gen.silhouette, source: null } });
+    commands.setStampDesign(s, stampId, d, { label: 'design', generated: { detail: gen.detail, silhouette: gen.silhouette, detailHeights: gen.detailHeights } });
+    const now = () => (s.project.nodes[stampId] as { artwork: { design: CookieDesign } }).artwork.design;
+    const was = structuredClone(now());
+    let asked = 0;
+    const apart = await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'ungroup', pieces: ['p1'] })] }, [], undefined, async (g) => { asked++; return breakLines(g); });
+    expect(asked).toBe(1);
+    expect(apart.lines).toEqual(['Ungroup p1 into 2 pieces']);
+    apart.commit();
+    expect(designContext(s.project, stampId).pieces.map((p) => p.ref)).toEqual(['p1', 'p2']);
+    await expect(draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'ungroup', pieces: ['p2'] })] })).rejects.toThrow('no lines cross');
+    await expect(draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'group', pieces: ['p2'] })] })).rejects.toThrow('at least two');
+    (await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'group', pieces: ['p1', 'p2'] })] })).commit();
+    expect(now()).toEqual(was);
   });
 });

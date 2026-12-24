@@ -491,11 +491,12 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     });
   };
 
-  const addC = (c: NewConstraint) => {
-    const next = addConstraint(value, c), rule = next.sketch.constraints.at(-1)!, [first, ...others] = refsOf(rule), r = solveDrawing(next.sketch);
+  /** A rule, or the same one for each thing that is chosen: all in one change. */
+  const addC = (...cs: NewConstraint[]) => {
+    const next = cs.reduce((sk, c) => addConstraint(sk, c).sketch, value), refs = next.constraints.slice(value.constraints.length).map(refsOf), r = solveDrawing(next);
     if (r.status === 'invalid' || (r.status === 'ok' && !isSqueezed(value, r.sketch))) {
-      if (commit(next.sketch, RULE_WORDS[c.kind])) setSelected([]);
-    } else give((sk) => addRules(sk, [c], [first!], others), `“${ruleName(next.sketch, rule)}”`);
+      if (commit(next, RULE_WORDS[cs[0]!.kind])) setSelected([]);
+    } else give((sk) => addRules(sk, cs, refs.flatMap((x) => x.slice(0, 1)), refs.flatMap((x) => x.slice(1))), `“${ruleName(next, next.constraints.at(-1)!)}”`);
   };
   const takeOffer = (o: Offer) => {
     if (commit(o.sketch, RULE_NAMES[o.name])) say(`${RULE_NAMES[o.name]}: done.`);
@@ -1345,9 +1346,9 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   };
   const actions: Array<{ kind: ConstraintKind; enabled: boolean; run: () => void }> = [
     { kind: 'coincident', enabled: onlyPoints && selPoints.length === 2, run: () => addC({ kind: 'coincident', a: selPoints[0]!, b: selPoints[1]! }) },
-    { kind: 'horizontal', enabled: lines.length >= 1 && selPoints.length === 0 && rounds.length === 0, run: () => lines.forEach((l) => addC({ kind: 'horizontal', line: l.id })) },
-    { kind: 'vertical', enabled: lines.length >= 1 && selPoints.length === 0 && rounds.length === 0, run: () => lines.forEach((l) => addC({ kind: 'vertical', line: l.id })) },
-    { kind: 'fixed', enabled: onlyPoints && selPoints.length >= 1, run: () => selPoints.forEach((p) => addC({ kind: 'fixed', point: p, x: P.get(p)!.x, y: P.get(p)!.y })) },
+    { kind: 'horizontal', enabled: lines.length >= 1 && selPoints.length === 0 && rounds.length === 0, run: () => addC(...lines.map((l) => ({ kind: 'horizontal' as const, line: l.id }))) },
+    { kind: 'vertical', enabled: lines.length >= 1 && selPoints.length === 0 && rounds.length === 0, run: () => addC(...lines.map((l) => ({ kind: 'vertical' as const, line: l.id }))) },
+    { kind: 'fixed', enabled: onlyPoints && selPoints.length >= 1, run: () => addC(...selPoints.map((p) => ({ kind: 'fixed' as const, point: p, x: P.get(p)!.x, y: P.get(p)!.y }))) },
     { kind: 'distance', enabled: !!pts2, run: () => pts2 && dim({ kind: 'distance', a: pts2[0], b: pts2[1] } as NewConstraint) },
     { kind: 'distanceX', enabled: !!pts2, run: () => pts2 && dim({ kind: 'distanceX', a: pts2[0], b: pts2[1] } as NewConstraint) },
     { kind: 'distanceY', enabled: !!pts2, run: () => pts2 && dim({ kind: 'distanceY', a: pts2[0], b: pts2[1] } as NewConstraint) },

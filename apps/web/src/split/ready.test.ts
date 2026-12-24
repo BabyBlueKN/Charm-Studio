@@ -4,6 +4,8 @@ import type { ReadyDone } from '@charm-studio/mesh';
 import type { PartData } from './worker';
 import type { Found } from './readyJob';
 import type { CutStep } from './recipe';
+import { sphere } from '../../../../packages/mesh/test/shapes';
+import { fingerThroughLeg } from '../../../../packages/mesh/test/throughShapes';
 
 const made = vi.hoisted(() => ({ api: null as unknown, jobs: null as unknown }));
 vi.mock('../state/app', () => ({ toast: () => undefined }));
@@ -16,7 +18,7 @@ const { lookJob, makeJob } = await import('./readyJob');
 made.jobs = { look: lookJob, make: makeJob };
 const { cutPlan, planParts, resizeModel, stopStep, undoModel, useModel, workerForTest } = await import('./model');
 const { readyAll, readyOne, useReady } = await import('./ready');
-const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyToDo } = await import('./readyWords');
+const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyStage, readyToDo } = await import('./readyWords');
 const { readRecipe } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -39,6 +41,25 @@ describe('the words', () => {
   it('say what was not needed, and what could not be done', () => {
     expect(readyReport([])).toBeNull();
     expect(readyReport([step({ simplify, left: ['smooth'] }, { jobs: ['smooth', 'simplify'] })])).toEqual({ done: ['Half as many triangles, nothing moved more than 0.02 mm'], not: 'Not needed: repairs, loose bits and colours.', left: 'Left as it was, as it could not be changed without harm: smoothing.' });
+  });
+  it('tell of a surface that goes through itself: to do, done, and left as it was', () => {
+    expect(doneLines({ through: { places: 3, joined: 0, left: 0 } })).toEqual(['3 places where the surface went through itself: repaired']);
+    expect(doneLines({ through: { places: 1, joined: 1, left: 0 } })).toEqual(['1 place where the surface went through itself: repaired', 'Joined 2 pieces that ran into each other']);
+    const jobs = ['repair', 'through', 'smooth'], did = step({ through: { places: 2, joined: 0, left: 1 } }, { jobs });
+    // Repairs were needed, so they are not among what was not.
+    expect(readyReport([did])).toEqual({ done: ['2 places where the surface went through itself: repaired'], not: 'Not needed: loose bits, colours and simplifying.', left: 'Left as it was, as it could not be changed without harm: 1 place where the surface goes through itself.' });
+    expect(readyReport([step({ left: ['through'] }, { jobs })])!.left).toContain('places where the surface goes through itself');
+    // Not needed is said of repairs as a whole.
+    expect(readyReport([step({ simplify }, { jobs: ['simplify'] })])!.not).toBe('Not needed: repairs, loose bits, smoothing and colours.');
+    const l = look({ through: { places: 3, joined: 0, left: 0 } }), pieces = look({ sound: false, through: { places: 0, joined: 1, left: 0 } });
+    expect(buttonState('smooth', l, [])).toEqual({ text: 'Goes through itself in 3 places', todo: true });
+    expect(buttonState('smooth', pieces, [])).toEqual({ text: 'Pieces run into each other', todo: true });
+    expect(readyToDo(l, [])).toEqual(['through']);
+    expect(readyFirst(l, [])).toBe('This model has places where it goes through itself. It splits better when it is made ready first.');
+    expect(readyFirst(pieces, [])).toBe('This model has faults to repair. It has to be made ready before it can be split.');
+    // What cannot be repaired is nothing to do.
+    expect(buttonState('smooth', look({ stays: 1 }), [])).toEqual({ text: 'Not needed', todo: false });
+    expect(readyStage('through', undefined, 'cutting')).toBe('Repairing where the surface goes through itself: cutting along the line…');
   });
   it('tell each button its state, and offer the step in one sentence', () => {
     const l = look({ smooth: { places: 3, facets: false }, colours: { lines: 0, specks: 5 }, simplify: { triangles: 90000 } });
@@ -70,6 +91,20 @@ describe('the step in a recipe', () => {
   });
 });
 
+describe('the version of the step', () => {
+  const read = (c: unknown) => readRecipe({ version: 1, tallMm: 100, turns: 0, names: {}, cuts: [structuredClone(c)] });
+  const { through: _, ...before } = readySizes(), with3 = { places: 3, joined: 0, left: 0 };
+  it('one saved before is read just as it was', () => {
+    const old = step({ repair: { holes: 0, doubled: 0, turned: 0, joined: 1 } }, { sizes: before });
+    expect(read(old)!.cuts).toEqual([old]);
+  });
+  it('a new one names the job, with its settings and counts', () => {
+    const jobs = ['repair', 'through', 'smooth'], now = step({ through: with3 }, { jobs });
+    expect(read(now)!.cuts).toEqual([now]);
+    for (const bad of [step({ through: with3 }, { jobs, sizes: before }), step({ through: with3 }, { jobs, sizes: { ...readySizes(), through: { curlMm: 8 } } }), step({ through: { places: -1, joined: 0, left: 0 } }, { jobs }), step({ through: { places: 1 } as never }, { jobs })]) expect(read(bad)).toBeNull();
+  });
+});
+
 /** A blue ball of 30 mm with a red spot whose edge is all teeth, rough skin beside it, and a crumb next to it. */
 function ballObj(): string {
   const rows = 60, cols = 120, v: string[] = [], f: string[] = [];
@@ -89,7 +124,7 @@ function ballObj(): string {
   return [...v, ...f].join('\n');
 }
 /** Opens the ball. `slow`: every answer comes late, those that are looked for in the background most of all. */
-async function open(slow: boolean): Promise<Map<string, PartData>> {
+async function open(slow: boolean, obj = ballObj()): Promise<Map<string, PartData>> {
   const real = made.api as Asked, seen = new Map<string, PartData>();
   const keep = (d: unknown): void => { for (const p of [d, (d as { part?: unknown })?.part, ...((d as { parts?: unknown[] })?.parts ?? [])] as (PartData | undefined)[]) if (p?.picture) seen.set(p.key, p); };
   const desk = Object.fromEntries(Object.keys(real).map((name) => [name, async (...a: unknown[]) => {
@@ -98,7 +133,7 @@ async function open(slow: boolean): Promise<Map<string, PartData>> {
     keep(r);
     return r;
   }]));
-  const info = (await real.open!('ball.obj', new TextEncoder().encode(ballObj()).buffer)) as { size: number[] };
+  const info = (await real.open!('ball.obj', new TextEncoder().encode(obj).buffer)) as { size: number[] };
   useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, plan: null, problem: null, health: null, rough: null, tallMm: 60, turns: 0, info: info as never, now: { parts: [], cuts: [] }, past: [], future: [], rest: [], hidden: [], names: {}, selected: null });
   workerForTest(desk as never);
   await resizeModel(info.size[2]!, 0);
@@ -166,4 +201,27 @@ it('is stopped while it still looks, does nothing the second time, and each butt
   expect(useModel.getState().now.cuts).toMatchObject([{ ready: { jobs: ['colours'] } }]);
   undoModel();
   expect(useModel.getState().now.cuts).toEqual([]);
+}, 120_000);
+
+const objOf = ({ positions: p, indices: x }: { positions: Float32Array; indices: Uint32Array }): string => [...Array.from({ length: p.length / 3 }, (_, i) => `v ${[...p.subarray(3 * i, 3 * i + 3)].join(' ')}`), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${[...x.subarray(3 * t, 3 * t + 3)].map((v) => v + 1).join(' ')}`)].join('\n');
+it('repairs a surface that goes through itself as one step, which names the job only when it did something', async () => {
+  await open(false, objOf(fingerThroughLeg()));
+  await found();
+  expect(useReady.getState().look).toMatchObject({ sound: true, through: { places: 1, joined: 0, left: 0 } });
+  await readyOne('smooth');
+  const { now, past } = useModel.getState();
+  expect(past).toHaveLength(1);
+  expect(now.cuts).toMatchObject([{ ready: { done: { through: { places: 1, joined: 0, left: 0 } } } }]);
+  expect((now.cuts[0] as { ready: { jobs: string[] } }).ready.jobs).toContain('through');
+  expect(useModel.getState().health!.issues).toEqual([]);
+  undoModel();
+  expect(useModel.getState().now.cuts).toEqual([]);
+  // A hole alone: a version from before can read the step.
+  const ball = sphere(20, 40);
+  await open(false, objOf({ ...ball, indices: ball.indices.slice(3) }));
+  await vi.waitFor(() => expect(useReady.getState().look?.repair).toMatchObject({ holes: 1 }), { timeout: 30_000 });
+  await readyOne('smooth');
+  const jobs = (useModel.getState().now.cuts[0] as { ready: { jobs: string[]; done: object } }).ready;
+  expect(jobs.done).toMatchObject({ repair: { holes: 1 } });
+  expect(jobs.jobs).not.toContain('through');
 }, 120_000);

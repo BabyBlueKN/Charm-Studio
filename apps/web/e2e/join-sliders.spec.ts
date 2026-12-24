@@ -1,6 +1,7 @@
 /** The sliders of a connector, and the chosen joint seen through its parts (CX-57). A plain block, made here. SHOTS=<folder> saves pictures. */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -23,11 +24,14 @@ async function two(page: Page, theme: 'light' | 'dark') {
   await page.goto('/');
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('model-input').setInputFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(BLOCK) });
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await side(page, 'join', 'model-pegs');
   await page.getByTestId('join-all-peg').click();
   await ready(page);
   await page.getByTestId('peg-joint').click();
@@ -46,12 +50,14 @@ for (const theme of ['light', 'dark'] as const) {
     const dev = baseURL!.startsWith('http://localhost:');
     await two(page, theme);
     // A peg: four numbers and its place, without More options.
+    await side(page, 'join', 'model-pegs');
     for (const k of ['widthMm', 'depthMm', 'gapMm', 'turnDeg', 'right', 'up']) await expect(page.getByTestId(`joint-peg-${k}-slider`)).toHaveCount(1);
     await expect(page.getByTestId('joint-more')).toBeVisible();
     if (dev) {
       await expect.poll(async () => (await seeing(page))?.focus?.shapes.map((s) => s.split(' ')[0]).sort()).toEqual(['face', 'face', 'hole', 'plug']);
       await expect.poll(async () => (await seeing(page))?.model).toBe(0.25);
     }
+    await side(page, 'join', 'model-pegs');
     const width = await value(page, 'joint-peg-widthMm'), slider = page.getByTestId('joint-peg-widthMm-slider'), b = (await slider.scrollIntoViewIfNeeded(), (await slider.boundingBox())!);
     // Dragged: the preview follows before it is let go, and nothing is made.
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
@@ -136,6 +142,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.mouse.move(view.x + at[0] + 25, view.y + at[1], { steps: 5 });
     await expect.poll(async () => { const s = await shown(page); return !!s?.live && Math.hypot(s.ask.at[0] - before[0], s.ask.at[1] - before[1]) > 0.5; }).toBe(true);
     await page.mouse.up();
+    await side(page, 'join', 'model-pegs');
     await expect.poll(async () => Math.abs((await value(page, 'joint-peg-right')) - before[0])).toBeGreaterThan(0.5);
     await ready(page);
     await expect(page.getByTestId('peg-joint')).toContainText('set for this joint');
@@ -144,11 +151,13 @@ for (const theme of ['light', 'dark'] as const) {
     await ready(page);
     // Every kind, magnets and none too, as long as the joint is chosen.
     for (const kind of ['pin', 'taper', 'none', 'peg'] as const) {
+      await side(page, 'join', 'model-pegs');
       await page.getByTestId(`join-one-${kind}`).click();
       await ready(page);
       await expect.poll(async () => (await seeing(page))?.focus?.shapes.some((s) => s.startsWith('plug'))).toBe(kind !== 'none');
       await model().toBe(0.25);
     }
+    await side(page, 'join', 'model-pegs');
     await page.getByTestId('joint-more').click();
     await page.getByTestId('joint-magnet').click();
     await ready(page);
@@ -156,10 +165,12 @@ for (const theme of ['light', 'dark'] as const) {
     await shot(page, `magnets-${theme}`);
     // Another tool, the plate, and leaving the joint bring the solid model back; the first two only for as long as they are used.
     await page.getByTestId('model-part').first().click();
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await model().toBe(1);
     await page.keyboard.press('Escape');
     await model().toBe(0.25);
+    await side(page, 'join', 'model-pegs');
     await page.getByTestId('peg-joint').click();
     await model().toBe(1);
     expect((await seeing(page))!.focus).toBeNull();
@@ -170,6 +181,7 @@ test('the names of the sliders grow with their text', async ({ page }) => {
   await two(page, 'light');
   await page.addStyleTag({ content: '.peg-panel, .peg-panel * { letter-spacing: 0.12em !important; }' });
   for (const kind of ['peg', 'pin', 'taper'] as const) {
+    await side(page, 'join', 'model-pegs');
     await page.getByTestId(`join-one-${kind}`).click();
     await ready(page);
     // Nothing is cut off or runs over what is beside it.
@@ -181,6 +193,7 @@ test('the names of the sliders grow with their text', async ({ page }) => {
 test('a connector is leaned by its sliders and by the handle at its end (1024 x 640)', async ({ page, baseURL }) => {
   const dev = baseURL!.startsWith('http://localhost:');
   await two(page, 'light');
+  await side(page, 'join', 'model-pegs');
   await expect(page.getByTestId('joint-peg-tiltDeg')).toHaveValue('0');
   await expect(page.getByTestId('joint-peg-towardDeg')).toHaveCount(0);
   // Stays at every 15 degrees when it comes near.
@@ -204,6 +217,7 @@ test('a connector is leaned by its sliders and by the handle at its end (1024 x 
     await expect.poll(async () => { const s = await shown(page); return !!s?.live && (s.ask.tiltDeg !== 15 || s.ask.towardDeg !== 90); }).toBe(true);
     await page.mouse.up();
     await ready(page);
+    await side(page, 'join', 'model-pegs');
     const toward = await value(page, 'joint-peg-towardDeg');
     expect(toward).not.toBe(90);
     await page.getByTestId('undo').click();
@@ -211,6 +225,7 @@ test('a connector is leaned by its sliders and by the handle at its end (1024 x 
     await ready(page);
   }
   // Its reset stands it up again, both numbers in one step.
+  await side(page, 'join', 'model-pegs');
   await page.getByTestId('joint-peg-tiltDeg-reset').click();
   await expect(page.getByTestId('joint-peg-tiltDeg')).toHaveValue('0');
   await expect(page.getByTestId('joint-peg-towardDeg')).toHaveCount(0);

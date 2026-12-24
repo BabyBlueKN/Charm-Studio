@@ -264,7 +264,7 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
   const values = new Set(ids.map((id) => project.nodes[id]?.filamentId ?? ''));
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
-    <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
+    <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={false} hint={value === 'mixed' ? 'Several' : slots.find((f) => f.id === value)?.colourName ?? slots[0]?.colourName ?? 'Not chosen'}>
       <FilamentChoice ids={ids} disabled={disabled} />
       {slots.length === 0 ? (
         <p className="hint">

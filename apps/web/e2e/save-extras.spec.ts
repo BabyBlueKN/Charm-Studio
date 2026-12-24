@@ -14,6 +14,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('import-add').click();
     await page.getByTestId('flow-export').click();
     const extras = page.getByTestId('save-extras');
+    // Folded, with the weight beside its name; a click opens it.
+    await expect(extras.locator('summary')).toContainText(/about [\d.]+ g/);
+    await extras.locator('summary').click();
     await expect(extras.getByLabel(/Price per kg/)).toHaveValue('');
     const filament = extras.getByLabel('Filament for this estimate');
     await expect(filament).toBeVisible();

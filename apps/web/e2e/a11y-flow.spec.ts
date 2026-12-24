@@ -21,6 +21,14 @@ for (const theme of ['light', 'dark'] as const) {
       throw new Error(`Cannot tab to ${target}`);
     }
     const enter = (name: string) => activate(id(name));
+    // In a menu the arrows go from line to line.
+    async function pick(name: string) {
+      for (let i = 0; i < 40; i++) {
+        if (await id(name).evaluate(el => el === document.activeElement)) return key('Enter');
+        await key('ArrowDown');
+      }
+      throw new Error(`Cannot reach ${name}`);
+    }
     async function scan(state: string) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -89,7 +97,9 @@ for (const theme of ['light', 'dark'] as const) {
     await scan('Save for printing');
     await key('Escape');
     await key('Escape');
-    await expect(page.locator('.props-window')).toHaveCount(0);
+    await expect(page.locator('.tree-row[aria-selected="true"]')).toHaveCount(0);
+    // The settings of the whole set stay in the panel.
+    await expect(id('cookie-size')).toBeVisible();
     await scan('nothing chosen');
     await enter('parts-pin');
     await expect(id('parts-tile')).toBeFocused();
@@ -102,12 +112,21 @@ for (const theme of ['light', 'dark'] as const) {
     const selected = page.locator('.tree-row[aria-selected="true"]');
     await expect(selected).toBeFocused();
     await enter('row-hide');
-    await expect(id('row-hide')).toHaveText('Show');
+    await expect(id('row-hide')).toHaveAttribute('aria-label', /^Show /);
     await enter('row-hide');
-    await enter('row-lock');
-    await expect(id('row-lock')).toHaveText('Unlock');
-    await enter('row-lock');
-    await enter('row-rename');
+    await expect(id('row-hide')).toHaveAttribute('aria-label', /^Hide /);
+    const menu = selected.locator('[data-testid^="row-menu"]');
+    await activate(menu);
+    await expect(id('menu-lock')).toHaveText(/^Lock/);
+    await scan('part menu');
+    await pick('menu-lock');
+    await expect(menu).toBeFocused();
+    await key('Enter');
+    await expect(id('menu-lock')).toHaveText(/^Unlock/);
+    await pick('menu-lock');
+    await expect(menu).toBeFocused();
+    await key('Enter');
+    await pick('menu-rename');
     await expect(selected.getByRole('textbox', { name: 'Part name' })).toBeFocused();
     await scan('rename');
     await key('Escape');

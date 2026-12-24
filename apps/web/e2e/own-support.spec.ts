@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
 
@@ -46,6 +47,7 @@ async function open(page: Page, theme: 'light' | 'dark', name: string, buffer: B
   await page.goto('/');
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
 }
@@ -70,6 +72,7 @@ const settingOf = (z: Record<string, Uint8Array>, key: string): Record<string, s
 for (const theme of ['light', 'dark'] as const) {
   test(`a shell stands up with a brace, or is printed the usual way (${theme})`, async ({ page }) => {
     await open(page, theme, 'turtle.obj', await turtle());
+    await side(page, 'cut', 'model-auto');
     await page.getByTestId('auto-plan').click();
     await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 200_000 });
     await idle(page);
@@ -81,9 +84,12 @@ for (const theme of ['light', 'dark'] as const) {
     const part = (name: string) => page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText(name, { exact: true }) });
     const dome = part('Shell'), own = dome.getByTestId('tilt-brace'), usual = dome.getByTestId('tilt-usual');
     // The shell of a plan gets the better of its two ways. It is worked out while everything else goes on, and says so.
+    await side(page, 'save', 'model-print');
     await expect(dome.getByTestId('tilt-wait')).toContainText('Looking for the best way up for it…');
     await expect(dome.getByTestId('tilt-wait')).toContainText('you can go on meanwhile');
+    await side(page, 'save', 'model-before-print');
     await expect(page.getByTestId('before-print-go')).toBeEnabled();
+    await side(page, 'save', 'model-print');
     await expect(own).toBeChecked({ timeout: 200_000 });
     await expect(dome).toContainText(/Standing up, with a brace: (about \d+|less than 1) g of filament to break off/);
     await expect(dome.getByRole('radio')).toHaveCount(2);
@@ -95,22 +101,26 @@ for (const theme of ['light', 'dark'] as const) {
     await dome.scrollIntoViewIfNeeded();
     await shot(page, `choice-${theme}`);
     await fits(page);
+    await side(page, 'save', 'model-print');
     await page.getByTestId('lay-show').click();
     await expect(page.getByTestId('own-support-key')).toBeVisible();
     await page.waitForTimeout(600);
     await shot(page, `plate-${theme}`);
     await page.getByTestId('lay-show').click();
     // The check does not take our support for a fault of the part.
+    await side(page, 'save', 'model-before-print');
     await page.getByTestId('before-print-go').click();
     await expect(page.getByTestId('before-print-verdict')).toContainText('Nothing found', { timeout: 120_000 });
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');
     // The other way, and back with Undo.
+    await side(page, 'save', 'model-print');
     await usual.check();
     await expect(dome.getByTestId('tilt-notes')).toHaveCount(0);
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell.stl');
     await page.getByTestId('undo').click();
     await expect(own).toBeChecked();
     // In the project the slicer's supports are off for the part with the brace only.
+    await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
     await page.getByTestId('project-printer').selectOption('N2S');
     const project = await saved(page, 'project-save'), support = settingOf(project, 'enable_support');
@@ -121,6 +131,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.reload();
     await page.getByTestId('tab-splitter').click();
     await page.getByRole('button', { name: /turtle/ }).first().click();
+    await side(page, 'save', 'model-print');
     await expect(dome.getByTestId('tilt-brace')).toBeChecked({ timeout: 300_000 });
   });
 }
@@ -128,11 +139,13 @@ for (const theme of ['light', 'dark'] as const) {
 for (const theme of ['light', 'dark'] as const) {
   test(`a part that would fall over gets props, and can go without (${theme})`, async ({ page }) => {
     await open(page, theme, 'arm.obj', await leaning());
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await idle(page);
     const on = page.getByTestId('lay-on'), props = page.getByTestId('props-on'), stands = page.getByTestId('stands');
+    await side(page, 'save', 'model-print');
     if (!(await on.isChecked())) await on.setChecked(true, { force: true });
     await expect(stands).toHaveCount(2, { timeout: 120_000 });
     // The block stands. The arm is laid on another side, where it stands too; left as it is, it needs props.
@@ -145,6 +158,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(held).toHaveCount(1, { timeout: 120_000 });
     await expect(held).toContainText(/it could (fall over|wobble) from \d+ mm up\. Break (it|them) off by hand/);
     await expect(props).toBeChecked();
+    await side(page, 'save', 'model-print');
     await expect(page.getByTestId('props-hint')).toContainText('of filament');
     await props.scrollIntoViewIfNeeded();
     await shot(page, `props-${theme}`);
@@ -155,13 +169,17 @@ for (const theme of ['light', 'dark'] as const) {
     await shot(page, `props-plate-${theme}`);
     const size = async (): Promise<number> => Object.values(await saved(page, 'save-parts')).reduce((n, f) => n + f.length, 0), withProps = await size();
     // Our own props are no fault of the part, and the sheet says to break them off.
+    await side(page, 'save', 'model-before-print');
     await page.getByTestId('before-print-go').click();
     await expect(page.getByTestId('before-print-verdict')).toContainText('Nothing found', { timeout: 120_000 });
+    await side(page, 'save');
     const [sheet] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.getByTestId('save-sheet').click()]);
     expect(readFileSync((await sheet.path())!, 'utf8')).toMatch(/Break off by hand what was printed to hold a part up: .*small prop/);
     await idle(page);
+    await side(page, 'save', 'model-print');
     await props.uncheck();
     await expect(stands.filter({ hasText: /^Could (fall over|wobble) from/ })).toHaveCount(1);
+    await side(page, 'save', 'model-print');
     await expect(page.getByTestId('own-support-key')).toHaveCount(0);
     expect(await size()).toBeLessThan(withProps);
     await page.getByTestId('undo').click();
@@ -172,9 +190,11 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('a model made ready keeps the brace of its shell, worked out again when its connector changes', async ({ page }) => {
   await open(page, 'light', 'turtle.obj', await turtle());
+  await side(page, 'ready', 'model-ready');
   await page.getByTestId('ready-all').click({ timeout: 90_000 });
   await expect(page.getByTestId('ready-report')).toBeVisible({ timeout: 200_000 });
   await idle(page);
+  await side(page, 'cut', 'model-auto');
   await page.getByTestId('auto-plan').click();
   await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 200_000 });
   await idle(page);
@@ -183,11 +203,14 @@ test('a model made ready keeps the brace of its shell, worked out again when its
   await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 200_000 });
   await idle(page);
   const dome = page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText('Shell', { exact: true }) }), own = dome.getByTestId('tilt-brace'), wait = dome.getByTestId('tilt-wait');
+  await side(page, 'save', 'model-print');
   await expect(own).toBeChecked({ timeout: 200_000 });
+  await side(page, 'join', 'model-pegs');
   await page.getByTestId('peg-joint').first().click();
   const width = page.getByTestId(/^joint-(peg|pin)-widthMm$/), was = Number(await width.inputValue());
   await width.fill(String(was - 1));
   await width.press('Enter');
+  await side(page, 'save', 'model-print');
   await expect(wait).toBeVisible({ timeout: 60_000 });
   await expect(own).toBeChecked({ timeout: 200_000 });
   await expect(wait).toHaveCount(0, { timeout: 200_000 });

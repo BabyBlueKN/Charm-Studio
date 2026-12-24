@@ -3,15 +3,16 @@
  * things people change about it. Everything else stays in "All tools"; a setting that was changed
  * there is named here in one line, so nothing that matters is hidden (docs/design/FRIENDLY_UI.md).
  */
-import { LockChoices } from './LockChoices';
-import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
-import { useState, type ReactNode } from 'react';
+import { handleSizes, isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
+import { useMemo, useState, type ReactNode } from 'react';
 import { StampTypePicker } from './StampTypePicker';
 import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type CutterNode, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
-import { Copy, Image, PenLine, Ruler, Trash2 } from 'lucide-react';
+import { Copy, PenLine, Ruler, Trash2 } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { editDesign, resizeDesign, setPieceHeight } from '../state/design';
+import { designOf } from '../state/designOf';
+import { slotOf } from '../printing/printing';
 import { openPage } from '../state/pages';
 import { useSplit } from '../state/split';
 import { showAllTools } from '../state/tabs';
@@ -19,7 +20,7 @@ import { useAppTab } from '../state/uiMode';
 import { livePieces, useWorkspace } from '../state/workspace';
 import { panelFor } from './panelFor';
 import { TextFields } from './TextFields';
-import { ArtworkSelection } from './ArtworkSelection';
+import { ArtworkSelection, LineSettings } from './ArtworkSelection';
 import { ColourRow } from './ColourRow';
 import { ColourOrFilament } from './FilamentChoice';
 import { CutPanel } from './CutPanel';
@@ -30,16 +31,18 @@ import { PlacementSections } from './Placement';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
-import { NumberField, NumberHint, sliderEnds } from './NumberField';
+import { NUMBER_HELP, NumberField, sliderEnds } from './NumberField';
+import { HelpMark, helpLines } from './HelpMark';
+import { FitTest } from './FitTest';
 import { HelperNote } from './HelperNote';
 import { SaveShapeButton } from './MyShapes';
 import { PartHead } from './PartHead';
-import { partPicture } from './PartPicture';
 import { PictureLooks } from './PictureLooks';
 import { ImportedSize } from './ImportedSize';
 import { Section } from './Section';
-import { HANDLE_OWN, HANDLES_WHERE, handleNote, holeNote } from './handleWords';
-import { HandleChoices } from './HandleChoice';
+import { UngroupPicture } from './GroupButtons';
+import { HANDLE_OWN, HANDLES_WHERE, handleNote, handleShort, holeNote } from './handleWords';
+import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
 import { artworkLongest, changedSettings, pictureDepth } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
@@ -65,7 +68,7 @@ export function SimpleInspector() {
   const n = parts[0];
   const kind = panelFor({ parts, pieces: livePieces(n?.kind === 'stamp' ? n : null, pieceSel).length, splitter, cutting });
   if (kind === 'several') return <Several ids={selection} />;
-  if (!n) return null;
+  if (!n) return <NothingChosen />;
   // Pieces of the picture are the selection: their panel takes over until the user goes back.
   if (kind === 'pieces') return <ArtworkSelection />;
   if (kind === 'cut') return <Cut key={n.id} n={n} />;
@@ -88,9 +91,9 @@ function Cut({ n }: { n: SceneNode }) {
 /** Undo a cut later on, from one of its pieces. */
 function PutBack({ piece, disabled }: { piece: NodeId; disabled: boolean }) {
   return (
-    <div className="simple-setting">
+    <div className="simple-line">
       <button type="button" className="btn" disabled={disabled} data-testid="part-uncut" onClick={() => A.putBackTogether(piece)}>Put it back together</button>
-      <p className="hint">The whole part comes back, and its other pieces go.</p>
+      <HelpMark name="What does putting it back do?">The whole part comes back, and its other pieces go.</HelpMark>
     </div>
   );
 }
@@ -106,8 +109,7 @@ function Several({ ids }: { ids: readonly NodeId[] }) {
   const locked = ids.some((id) => isEffectivelyLocked(project, id));
   return (
     <Panel label="Properties">
-      <h2 className="simple-title">{ids.length} parts selected</h2>
-      <p className="simple-lead">Move or turn them together, or click one part to change it.</p>
+      <h2 className="simple-title">{ids.length} parts selected <HelpMark name="What can be done with several parts?">Move or turn them together, or click one part to change it.</HelpMark></h2>
       <div className="simple-pair">
         <button type="button" className="btn" disabled={locked} onClick={() => A.duplicateSelection()}><Copy aria-hidden /> Copy</button>
         <button type="button" className="btn" disabled={locked} onClick={() => A.deleteSelection()}><Trash2 aria-hidden /> Delete</button>
@@ -120,12 +122,12 @@ function Several({ ids }: { ids: readonly NodeId[] }) {
 
 /* ---------------------------------------------------------------- the top of every part */
 
-const Head = ({ n, locked }: { n: SceneNode; locked: boolean }) => <><PartHead n={n} locked={locked} /><HelperNote node={n} /></>;
+const Head = ({ n, locked }: { n: SceneNode; locked: boolean }) => <><PartHead n={n} locked={locked} small /><HelperNote node={n} /></>;
 
 function Locked({ n }: { n: SceneNode }) {
   return (
     <div className="notice issue issue-info">
-      <p>{n.locked ? 'This part is locked, so it cannot change by accident.' : 'This part is in a locked group.'}</p>
+      <p>{n.locked ? 'This part is locked.' : 'This part is in a locked group.'}</p>
       {n.locked && <button type="button" className="btn btn-small" data-testid="part-unlock" onClick={() => commands.setLocked(docStore, [n.id], false)}>Unlock</button>}
     </div>
   );
@@ -138,9 +140,15 @@ function Changed({ n }: { n: SceneNode }) {
   if (!list.length) return null;
   return (
     <p className="simple-changed" data-testid="part-changed">
-      Also changed: {list.join(', ')}. {n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? 'They are under All settings below.' : <button type="button" className="link-btn" onClick={showAllTools}>See in all tools</button>}
+      Also changed: {list.join(', ')}. {n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? 'See More settings.' : <button type="button" className="link-btn" onClick={showAllTools}>See in all tools</button>}
     </p>
   );
+}
+
+/** What it has now: the colour, and the name of its filament. */
+function ColourNow({ ids }: { ids: readonly NodeId[] }) {
+  const colours = useApp((s) => [...new Set(ids.map((id) => s.project.nodes[id]?.color ?? ''))].join(' ')), names = useApp((s) => [...new Set(ids.map((id) => slotOf(s.project, id)?.colourName ?? ''))].join(', '));
+  return <span className="colour-now">{names}{colours.split(' ').map((c) => <i key={c} style={{ background: c }} />)}</span>;
 }
 
 /** The colour on screen; folded, because it changes nothing about the cookie. */
@@ -148,18 +156,11 @@ function Colour({ ids }: { ids: readonly NodeId[] }) {
   const locked = useApp((s) => ids.some((id) => isEffectivelyLocked(s.project, id)));
   // A part inside a group is printed with the group's filament.
   const whole = useApp((s) => ids.every((id) => s.project.nodes[id]?.parentId === null));
-  return <Section kind="colour" title="Colour" id="simple-colour" defaultOpen={false}>{whole ? <ColourOrFilament ids={ids} disabled={locked} /> : <ColourRow ids={ids} disabled={locked} />}</Section>;
+  return <Section kind="colour" title="Colour" id="simple-colour" defaultOpen={false} hint={<ColourNow ids={ids} />}>{whole ? <ColourOrFilament ids={ids} disabled={locked} /> : <ColourRow ids={ids} disabled={locked} />}</Section>;
 }
 
-/** The end of the panel: how numbers can be typed, and, for parts without All settings here, where everything else is. */
-function Foot({ numbers = false, cookie = false }: { numbers?: boolean; cookie?: boolean }) {
-  return (
-    <div className="simple-foot">
-      {numbers && <NumberHint />}
-      {!cookie && <p className="hint">Every other setting is in all tools. <button type="button" className="link-btn" data-testid="part-all-tools" onClick={showAllTools}>Show all tools</button></p>}
-    </div>
-  );
-}
+/** The end of the panel for parts without More settings: where everything else is. */
+const Foot = () => <button type="button" className="link-btn simple-foot" data-testid="part-all-tools" onClick={showAllTools}>Show all tools</button>;
 
 /**
  * Every other setting of a stamp, cutter or handle, so nothing needs "Show all tools" (owner,
@@ -168,7 +169,6 @@ function Foot({ numbers = false, cookie = false }: { numbers?: boolean; cookie?:
 function AllSettings({ n, result, locked }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 'handle' }>; result: NodeResult | undefined; locked: boolean }) {
   return (
     <div className="simple-all" data-testid="part-all-settings">
-      <h3 className="simple-all-title">All settings</h3>
       {n.kind === 'stamp' && <Section kind="size" title="Stamp settings" id="all-stamp" defaultOpen={false}><StampSection n={n} result={result} locked={locked} /></Section>}
       {n.kind === 'cutter' && <Section kind="size" title="Cutter settings" id="all-cutter" defaultOpen={false}><CutterSection n={n} result={result} locked={locked} /></Section>}
       {n.kind === 'handle' && <Section kind="parts" title="Handle settings" id="all-handle" defaultOpen={false}><HandleSection n={n} locked={locked} /></Section>}
@@ -195,50 +195,103 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
     return (
       <Panel label="Properties">
         <Head n={n} locked={locked} />
-        <p className="simple-lead" data-testid="part-cut">A part of this cookie has been cut in two. Its picture, size and parts can change again when the pieces are back together.</p>
+        <p className="simple-lead" data-testid="part-cut">This cookie has been cut in two. Put it back together to change it.</p>
         <PutBack piece={piece} disabled={false} />
         <Colour ids={[n.id]} />
         <Foot />
       </Panel>
     );
   }
+  const picture = n.kind === 'stamp' && (
+    <Section kind="picture" title={words ? 'Text' : 'Picture'} id="simple-picture">
+      {words && <TextFields n={n} locked={locked} />}
+      <Depth stamp={n} locked={locked} />
+      {(!words || n.artwork.design) && <StampLines stamp={n} locked={locked} />}
+      <div className="group-row"><UngroupPicture stamp={n} disabled={locked} /></div>
+    </Section>
+  );
   return (
     <Panel label="Properties">
       <Head n={n} locked={locked} />
       {locked && <Locked n={n} />}
-      {stamp && (
-        <Section kind="picture" title={words ? 'Text' : 'Picture'} id="simple-picture">
-          {words && <TextFields n={n} locked={locked} />}
-          <div className="simple-stack">
-            {n.kind !== 'stamp' && <button type="button" className="btn btn-main" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>{n.kind === 'handle' ? <Image aria-hidden /> : <PenLine aria-hidden />} Edit the picture</button>}
-            <SaveShapeButton stampId={stamp.id} />
-          </div>
-          {n.kind === 'stamp' && <Depth stamp={n} locked={locked} />}
-          {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
-        </Section>
-      )}
+      {words && picture}
+      {n.kind === 'handle' && <HandleNote standard={n.settings.standard} />}
       {n.kind !== 'handle' && (stamp || n.kind === 'cutter') && (
         <Section kind="size" title="Size" id="simple-size">
           {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
-          {stamp && n.kind !== 'stamp' && <button type="button" className="btn" data-testid="set-more-sizes" title="Make this cookie small, medium or large as well. This one stays as it is." onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> Make more sizes</button>}
-          {n.kind === 'cutter' && <CutterHeight n={n} locked={locked} />}
+          {n.kind === 'cutter' ? <CutterSizes n={n} locked={locked} /> : stamp && <StampGap stamp={stamp} />}
+          {stamp && n.kind === 'cutter' && <SetButtons stamp={stamp} />}
         </Section>
       )}
       {/* Under the sliders that cause them: these come and go after a change and must not push a slider away from the pointer. */}
       <Issues result={result} stamp={stamp} only="problems" />
       {n.kind === 'stamp' && <ThinNotice n={n} locked={locked} simple />}
+      {!words && picture}
       {n.kind === 'cutter' && !stamp && <p className="hint">Its stamp was deleted, so this cutter keeps the shape it had.</p>}
-      {stamp && <SetRows stamp={stamp} selected={n.id} locked={stampLocked} />}
-      {n.kind === 'handle' && <HandleNote standard={n.settings.standard} />}
-      <Issues result={result} stamp={stamp} only="notes" />
+      <Colour ids={[n.id]} />
+      {stamp && <SetRows stamp={stamp} locked={stampLocked} />}
       <Changed n={n} />
       <HistorySection n={n} locked={locked} />
-      <Colour ids={[n.id]} />
-      {n.kind === 'stamp' && <Section title="More options" id="simple-more" defaultOpen={false}><StampMore n={n} locked={locked} /></Section>}
-      <AllSettings n={n} result={result} locked={locked} />
-      <Foot numbers={n.kind !== 'handle'} cookie />
+      <Section title="More settings" id="simple-more" defaultOpen={false} help={NUMBER_HELP}>
+        {n.kind === 'stamp' && <StampMore n={n} locked={locked} />}
+        {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
+        {stamp && <SaveShapeButton stampId={stamp.id} />}
+        <FitTest make />
+        <AllSettings n={n} result={result} locked={locked} />
+      </Section>
+      <Issues result={result} stamp={stamp} only="notes" short />
     </Panel>
   );
+}
+
+/** Nothing chosen: the settings of the whole set, when there is one set. */
+function NothingChosen() {
+  const stamps = useApp((s) => Object.values(s.project.nodes).filter((x) => x.kind === 'stamp').map((x) => x.id).join(' '));
+  const project = useApp((s) => s.project), splitter = useAppTab() === 'splitter';
+  const stamp = stamps && !stamps.includes(' ') ? project.nodes[stamps] : undefined;
+  if (stamp?.kind !== 'stamp' || splitter || cutPieceOfSet(project, stamp.id)) return <p className="hint pick-hint">Click a part to change it.</p>;
+  const locked = isEffectivelyLocked(project, stamp.id), cutter = project.nodes[setPartsOf(project, stamp.id).cutterIds[0] ?? ''];
+  return (
+    <Panel label="Settings of the set">
+      <Section kind="size" title="Size" id="simple-size">
+        <CookieSize key={stamp.id} stamp={stamp} locked={locked} />
+        {cutter?.kind === 'cutter' && <CutterSizes n={cutter} locked={isEffectivelyLocked(project, cutter.id)} />}
+        <SetButtons stamp={stamp} />
+      </Section>
+      <SetRows stamp={stamp} locked={locked} />
+    </Panel>
+  );
+}
+
+/** What to do with the whole cookie. */
+const SetButtons = ({ stamp }: { stamp: StampNode }) => (
+  <div className="simple-pair">
+    <button type="button" className="btn" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}><PenLine aria-hidden /> Edit picture</button>
+    <button type="button" className="btn" data-testid="set-more-sizes" onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> More sizes</button>
+  </div>
+);
+
+const setCutter = (n: CutterNode, patch: Parameters<typeof commands.setCutterSettings>[2]) => tryCommit(() => commands.setCutterSettings(docStore, n.id, patch));
+const CutterGap = ({ n, label, locked }: { n: CutterNode; label: string; locked: boolean }) => <NumberField label={label} description="The room between the stamp and the cutter, on every side." value={n.settings.clearanceMm} min={0} step={0.1} disabled={locked} testId="cutter-clearanceMm" onCommit={(v) => setCutter(n, { clearanceMm: v })} />;
+const CutterSizes = ({ n, locked }: { n: CutterNode; locked: boolean }) => (
+  <>
+    <CutterHeight n={n} locked={locked} />
+    <div className="field-pair">
+      <NumberField label="Wall" value={n.settings.baseWallMm} min={0} step={0.1} disabled={locked} testId="cutter-baseWallMm" onCommit={(v) => setCutter(n, { baseWallMm: v })} />
+      <CutterGap n={n} label="Gap" locked={locked} />
+    </div>
+  </>
+);
+/** The gap belongs to the cutter; it is how loose the stamp sits in it. */
+function StampGap({ stamp }: { stamp: StampNode }) {
+  const project = useApp((s) => s.project), cutter = project.nodes[setPartsOf(project, stamp.id).cutterIds[0] ?? ''];
+  return cutter?.kind === 'cutter' ? <CutterGap n={cutter} label="Gap to cutter" locked={isEffectivelyLocked(project, cutter.id)} /> : null;
+}
+
+/** Line thickness, smooth lines and the inside, for the whole picture. */
+function StampLines({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
+  const d = useMemo(() => designOf(stamp), [stamp]), ids = useMemo(() => d.entities.filter((e) => !e.excluded && !e.locked).map((e) => e.id), [d]);
+  return ids.length ? <LineSettings stamp={stamp} d={d} ids={ids} disabled={locked} plain /> : null;
 }
 
 /**
@@ -273,11 +326,8 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
       {measuring
         ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-measuring">Measuring…</b></p>
         : fixed
-        ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-fixed">{L.len(size, 1)}</b></p>
+        ? <p className="simple-fact"><span>Cookie size <HelpMark what="Cookie size">{fixed === 'words' ? 'The size follows your letters. Change the letter size to change it.' : 'This stamp has a shape of its own, set in all tools.'}</HelpMark></span><b data-testid="cookie-size-fixed">{L.len(size, 1)}</b></p>
         : <NumberField label="Cookie size" description={hasCutter ? "This is the longer way across. The cutter changes with it." : "This is the longer way across."} value={size} min={5} slider={[30, 150]} disabled={locked} testId="cookie-size" onCommit={resize} />}
-      {fixed && <p className="hint">
-        {fixed === 'words' ? 'The size follows your letters. Change the letter size to change it.' : 'This stamp has a shape of its own, set in all tools.'}
-      </p>}
     </div>
   );
 }
@@ -291,8 +341,7 @@ export function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) 
   if (max - min > 1e-9) {
     return (
       <div className="simple-setting">
-        <p className="simple-fact"><span>{label}</span><b>{L.num(min)} to {L.len(max)}</b></p>
-        <p className="hint">Some pieces are deeper than others. Click a piece in the picture to change its depth.</p>
+        <p className="simple-fact"><span>{label} <HelpMark what={label}>{description} Some pieces are deeper than others. Click a piece in the picture to change its depth.</HelpMark></span><b>{L.num(min)} to {L.len(max)}</b></p>
       </div>
     );
   }
@@ -313,8 +362,9 @@ const setStamp = (n: StampNode, patch: Parameters<typeof commands.setStampSettin
 export const StampType = ({ n, locked }: OfStamp) => <StampTypePicker value={n.settings.mode} disabled={locked} testId="stamp-mode" onChange={(mode) => warn(setStamp(n, { mode }))} />;
 export const StampThickness = ({ n, locked }: OfStamp) => <NumberField label="Stamp thickness" value={n.settings.backingMm} min={0} step={0.5} slider={[2, 12]} disabled={locked} testId="stamp-backingMm" onCommit={(v) => setStamp(n, { backingMm: v })} />;
 export const FlipPicture = ({ n, locked }: OfStamp) => (
-  <label className="check" title="Flip the picture on the stamp, so the cookie reads the right way round">
+  <label className="check">
     <input type="checkbox" aria-description="Flip the picture on the stamp, so the cookie reads the right way round" checked={n.settings.mirror} disabled={locked} data-testid="stamp-mirror" onChange={(e) => warn(setStamp(n, { mirror: e.target.checked }))} /> Flip picture
+    <HelpMark what="Flip picture">Flips the picture on the stamp, so the cookie reads the right way round.</HelpMark>
   </label>
 );
 export const CutterHeight = ({ n, locked }: { n: CutterNode; locked: boolean }) => <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />;
@@ -322,43 +372,42 @@ export const CutterHeight = ({ n, locked }: { n: CutterNode; locked: boolean }) 
 const StampMore = (p: OfStamp) => <><StampType {...p} /><StampThickness {...p} /><FlipPicture {...p} /></>;
 
 function HandleNote({ standard }: { standard: string }) {
-  return <p className="hint" data-testid="handle-note">{handleNote(standard)}</p>;
+  return <p className="handle-short" data-testid="handle-note">{handleShort(standard)} <HelpMark name="How does this handle go on?">{handleNote(standard)}</HelpMark></p>;
 }
 
-/** The parts of the set: pick one to change it, or switch the cutter and the handle on and off. */
-function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: NodeId; locked: boolean }) {
+/** The parts of the set: the cutter, the handle, the hole and the lock on and off, and which handle. */
+function SetRows({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const project = useApp((s) => s.project);
-  const value = partsValue(project, stamp);
-  const { cutterIds, handleIds } = setPartsOf(project, stamp.id);
+  const value = partsValue(project, stamp), change = (v: Parameters<typeof changeSetParts>[1]) => warn(changeSetParts(stamp, v));
   const sharedCutter = sharedCutterOf(project, stamp.id), sharedHandle = sharedHandleOf(project, stamp.id);
   const shared = [sharedCutter && 'cutter', sharedHandle && 'handle'].filter(Boolean).join(' and ');
-  const row = (kind: 'cutter' | 'handle' | 'stamp', label: string, id: NodeId | undefined, on: boolean) => {
-    const node = id ? project.nodes[id] : undefined;
-    const inner = <><span className="part-thumb small">{node ? partPicture(node, project.nodes, 28) : null}</span><span className="part-words">{label}</span></>;
-    return (
-      <li key={kind} className={node && node.id === selected ? 'on' : ''}>
-        {node
-          ? <button type="button" className="part-pick" aria-current={node.id === selected ? 'true' : undefined} data-testid={`set-pick-${kind}`} onClick={() => A.setSelection([node.id])}>{inner}</button>
-          : <span className="part-pick off">{inner}</span>}
-        {kind !== 'stamp' && (
-          <input type="checkbox" role="switch" className="switch" checked={on} disabled={locked} aria-label={`${label} in this set`} data-testid={`set-with-${kind}`}
-            onChange={(e) => warn(changeSetParts(stamp, { [kind]: e.target.checked }))} />
-        )}
-      </li>
-    );
-  };
+  const type = !value.hole ? 'flat' : value.lock ? 'twist' : 'pin', untried = type !== 'pin' && sizeNote(value.sizeMm);
+  const row = (label: string, id: string, on: boolean, set: (on: boolean) => void) => (
+    <label className="check" key={id}>
+      <input type="checkbox" checked={on} disabled={locked} data-testid={`set-${id}`} onChange={(e) => set(e.target.checked)} /> <span>{label}</span>
+    </label>
+  );
   return (
-    <Section kind="parts" title="Parts in this set" id="set-parts">
+    <Section kind="parts" title="Parts in this set" id="set-parts" help={helpLines(
+      `Hole for the handle: ${holeNote(value.hole, isGluedMount(stamp.settings.standard))}`,
+      'Lock: two small locks hold the stamp in its cutter. Make their parts on the Handles page, under Locks. Not yet tested in print. Off, the stamp sits loose in the cutter.',
+      'Keep lock holes: for this same cookie, if you give its stamp the lock later. Another picture needs its lock holes in other places.',
+      !value.handle && !sharedHandle && (!value.hole || takesPlateHandle(stamp.settings.standard) ? HANDLES_WHERE : HANDLE_OWN))}>
       <div className="simple-set" data-testid="set-card">
-      <ul className="part-list rows">
-        {row('stamp', 'Stamp', stamp.id, true)}
-        {row('cutter', 'Cookie cutter', cutterIds[0], value.cutter)}
-        {row('handle', value.hole ? 'Handle' : 'Flat handle', handleIds[0] ?? sharedHandle ?? undefined, value.handle)}
-      </ul>
-      {shared && <p className="hint" data-testid="set-shared">This stamp uses the same {shared} as your other cookies.</p>}
-      <HandleChoices value={value} prefix="set" disabled={locked} holeNote={holeNote(value.hole, isGluedMount(stamp.settings.standard))} onChange={(v) => warn(changeSetParts(stamp, v))} />
-      <LockChoices value={value} prefix="set" disabled={locked} onChange={(v) => warn(changeSetParts(stamp, v))} />
-      {!value.handle && !sharedHandle && <p className="hint" data-testid="set-handles-where">{!value.hole || takesPlateHandle(stamp.settings.standard) ? HANDLES_WHERE : HANDLE_OWN}</p>}
+        <div className="set-switch-grid">
+          {row('Cutter', 'with-cutter', value.cutter, (cutter) => change({ cutter }))}
+          {row(value.hole ? 'Handle' : 'Flat handle', 'with-handle', value.handle, (handle) => change({ handle }))}
+          {row('Hole for the handle', 'with-hole', value.hole, (hole) => change({ hole }))}
+          {row('Lock', 'with-duolock', value.duoLock, (duoLock) => change({ duoLock }))}
+          {!value.duoLock && value.cutter && row('Keep lock holes', 'keep-lock-holes', value.keepLockHoles, (keepLockHoles) => change({ keepLockHoles }))}
+        </div>
+        <div className="handle-line">
+          <HandleTypeSelect short value={type} disabled={locked} testId="set-handle-type" onChange={(id) => change(id === 'flat' ? { hole: false } : { hole: true, lock: id === 'twist' })} />
+          {type !== 'pin' && <HandleSize value={value.sizeMm} disabled={locked} testId="set-handle-size" onChange={(sizeMm) => change({ sizeMm })} />}
+        </div>
+        {untried && <p className="hint" data-testid="set-size-note">Only {handleSizes.standard} mm is print-tested. <HelpMark name="What does print-tested mean?">{untried}</HelpMark></p>}
+        {value.duoLock && <p className="hint">Lock not print-tested yet.</p>}
+        {shared && <p className="hint" data-testid="set-shared">Same {shared} as your other cookies.</p>}
       </div>
     </Section>
   );
@@ -408,7 +457,7 @@ function OtherPart({ n }: { n: SceneNode }) {
       <Changed n={n} />
       <HistorySection n={n} locked={locked} />
       <Colour ids={[n.id]} />
-      <Foot numbers={n.kind === 'primitive' || n.kind === 'imported' || n.kind === 'profile' || n.kind === 'text'} />
+      <Foot />
     </Panel>
   );
 }

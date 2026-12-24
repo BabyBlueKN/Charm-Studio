@@ -13,10 +13,10 @@ export const printedNodes = (p: Project): SceneNode[] => p.rootIds.map((id) => p
 
 /** The print strategies of the 3D Editor ("Optimise") in the words of this page. */
 export const DESIGN_QUALITIES: readonly { id: StrategyKind; name: string; text: string; wide?: boolean }[] = [
-  { id: 'max-speed', name: 'Fast', text: 'Thick layers, you see them more' },
+  { id: 'max-speed', name: 'Fast', text: 'Thick layers, you see them' },
   { id: 'balanced', name: 'Balanced', text: 'Good for most things' },
-  { id: 'max-detail', name: 'Fine', text: 'Thin layers, takes much longer' },
-  { id: 'intelligent', name: 'Fine only where it matters', text: 'Fine layers for raised detail, fast ones for the rest', wide: true },
+  { id: 'max-detail', name: 'Fine', text: 'Takes much longer' },
+  { id: 'intelligent', name: 'Fine only where it matters', text: 'Fine for raised detail', wide: true },
 ];
 export const OWN_QUALITY = { id: 'custom' as const, name: 'Your own layer heights', text: 'As set in the 3D Editor', wide: true };
 
@@ -27,9 +27,10 @@ export function supportOf(p: Project): PartSupport | 'mixed' | null {
   const all = [...new Set(printedNodes(p).filter((n) => !hasFixedPrintPart(p, n.id)).map((n) => n.support ?? 'off'))];
   return all.length ? (all.length > 1 ? 'mixed' : all[0]!) : null;
 }
-export function setSupportOfAll(support: PartSupport): void {
+/** One step to undo. */
+export const setSupportOfAll = (support: PartSupport): void => docStore.oneStep(() => {
   for (const n of printedNodes(docStore.project)) commands.setSupport(docStore, n.id, support);
-}
+});
 
 // ---------------------------------------------------------------- colours
 
@@ -64,8 +65,9 @@ export function designColours(p: Project, catalog: BambuCatalog | null, owned: r
     };
   });
 }
-export function printWith(on: DesignColour['on'], f: FilamentProduct, c: FilamentColour): void {
+/** One step to undo. */
+export const printWith = (on: DesignColour['on'], f: FilamentProduct, c: FilamentColour): void => docStore.oneStep(() => {
   const whole = on.flatMap((o) => (o.ink === undefined ? o.ids : []));
   if (whole.length) commands.printWith(docStore, whole, slotFor(f, c));
   for (const { ids, ink } of on) if (ink !== undefined) commands.printWith(docStore, ids, slotFor(f, c), ink);
-}
+});

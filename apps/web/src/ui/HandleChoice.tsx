@@ -27,11 +27,11 @@ export function HandleThumb({ type }: { type: HandleTypeId }) {
 const ICONS = { twist: () => <HandleThumb type="twist" />, flat: () => <HandleThumb type="flat" />, pin: () => <HandleThumb type="pin" /> } as const;
 
 /** `plateOnly`: only the designs the Handles page makes. */
-export function HandleTypeSelect({ value, onChange, testId, disabled, plateOnly }: { value: HandleTypeId; onChange: (id: HandleTypeId) => void; testId: string; disabled?: boolean; plateOnly?: boolean }) {
+export function HandleTypeSelect({ value, onChange, testId, disabled, plateOnly, short }: { /** Without the word "handle", where the card already says it. */ short?: boolean; value: HandleTypeId; onChange: (id: HandleTypeId) => void; testId: string; disabled?: boolean; plateOnly?: boolean }) {
   const t = handleType(value);
   return (
     <MenuButton className="handle-select" menu="Handle design" title="Choose the handle design" testId={testId} disabled={disabled}
-      label={<><HandleThumb type={value} /><span className="handle-words" title={t.text} aria-description={t.text}><span className="sr-only">Handle design: </span><b>{t.name}</b><small>{t.text}</small></span><ChevronDown size={18} aria-hidden /></>}
+      label={<><HandleThumb type={value} /><span className="handle-words" aria-description={t.text}><span className="sr-only">Handle design: </span><b>{short ? t.name.replace(/ handle$/, '') : t.name}</b><small>{t.text}</small></span><ChevronDown size={18} aria-hidden /></>}
       entries={() => handleTypes.filter((h) => h.plate || !plateOnly).map((h) => ({ label: h.name, hint: h.text, icon: ICONS[h.id], checked: h.id === value, testId: `handle-type-${h.id}`, run: () => { if (h.id !== value) onChange(h.id); } }))} />
   );
 }

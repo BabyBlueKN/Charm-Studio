@@ -14,9 +14,11 @@ import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, kernel, staysHere, toast, useApp } from './app';
 import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
-import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, pushPieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, mirrorPieces, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
+import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, pushPieces, fillPieceHoles, groupChoices, slicePieces, type HandEdit, type WaitingCuts, mirrorPieces, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
+import { putTogether } from './lineGroups';
+import { ungroup } from './ungroup';
 import { didNotWork } from './wording';
 
 const report = (r: DesignResult): boolean => {
@@ -308,7 +310,7 @@ export function pieceTarget(): { stamp: StampNode; ids: string[] } | null {
 }
 
 /**
- * Keys for the selected pieces (Delete, arrows, Ctrl+D, Escape). Used by the 2D view and by the
+ * Keys for the selected pieces (Delete, arrows, Ctrl+D, Ctrl+G, Escape). Used by the 2D view and by the
  * application shortcuts, so Delete never removes the whole stamp while pieces are selected,
  * wherever the keyboard focus is. Returns true when the key was used.
  */
@@ -321,7 +323,11 @@ export function pieceKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; s
   // The 3D view shows the stamp itself, the picture mirrored: right is right there too.
   const right = useWorkspace.getState().view === '3d' && t.stamp.settings.mirror ? -step : step;
   if (ctrl && k === 'd') copyPieces(t.stamp.id, t.ids);
-  else if (ctrl) return false;
+  else if (ctrl && k === 'g') {
+    if (e.shiftKey) void ungroup(t.stamp.id, t.ids);
+    // One piece, or one group already: nothing to do, and nothing to say.
+    else if (groupChoices(t.stamp.artwork.design!, t.ids).group) groupChosen(t.stamp.id, t.ids);
+  } else if (ctrl) return false;
   else if (k === 'delete' || k === 'backspace') removePieces(t.stamp.id, t.ids);
   else if (k === 'escape') clearPieces();
   else if (k === 'arrowleft') movePieces(t.stamp.id, t.ids, -right, 0);
@@ -359,10 +365,11 @@ export function addLinePoint(stampId: NodeId, id: string, at: XY): boolean {
 export function removeLinePoint(stampId: NodeId, id: string, k: number): boolean {
   return edit(stampId, 'Remove a line point', (d) => deletePathPoint(d, id, k));
 }
-/** Make the pieces one group, or take their groups apart: one undo step, and the pieces stay selected. */
-export function setPiecesGrouped(stampId: NodeId, ids: readonly string[], together: boolean): boolean {
-  const ok = edit(stampId, together ? `Group ${count(ids, 'piece')}` : 'Ungroup pieces', (d) => (together ? groupPieces(d, ids) : ungroupPieces(d, ids)));
-  if (ok) useWorkspace.setState({ pieceSel: { stampId, ids: [...ids] } });
+/** Make one of the pieces: what they were before Ungroup, or a group. One undo step, and it is chosen. Ungroup is in state/ungroup.ts. */
+export function groupChosen(stampId: NodeId, ids: readonly string[]): boolean {
+  let now: string[] = [];
+  const ok = edit(stampId, `Group ${count(ids, 'piece')}`, (d) => { now = putTogether(d, ids); });
+  if (ok) useWorkspace.setState({ pieceSel: { stampId, ids: now } });
   return ok;
 }
 

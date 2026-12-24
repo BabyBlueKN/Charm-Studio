@@ -1,6 +1,7 @@
 /** W-14: the properties show what fits the thing that is chosen: words, a piece or a line of the picture, a side of a part, or several parts. */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
+import { openCard } from './open';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the page's own test handle */
 const cs = <T = any>(page: Page, f: (cs: any, a: any) => unknown, a?: unknown) => page.evaluate(`(${f.toString()})(window.__charmStudio, ${JSON.stringify(a ?? null)})`) as Promise<T>;
@@ -143,6 +144,7 @@ test('a line and a shape of the picture: place, size, line width, mirror, and no
   const dot = page.locator('[data-testid^="artwork-piece-"]').nth(1);
   await dot.click();
   await expect(page.getByTestId('piece-panel')).toBeVisible();
+  await openCard(page, 'piece-place', 'piece-turn');
   await type(page, 'piece-y', '3');
   await expect(page.getByTestId('piece-y')).toHaveValue('3');
   const steps = await undoSteps(page), at = JSON.stringify((await design()).entities);

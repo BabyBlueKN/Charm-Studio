@@ -44,7 +44,7 @@ const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const unit = (x: number, y: number): Vec2 => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
 
 /** Where a ray meets the edges of the shapes. */
-class Edges {
+export class Edges {
   private readonly cells = new Map<number, number[]>();
   private readonly e: number[] = [];
   constructor(rs: readonly Region[], private readonly cell = 0.6) {
@@ -106,7 +106,7 @@ function evenOut(ys: readonly (readonly number[])[], w: readonly number[], reach
   return out;
 }
 
-const resampled = (p: readonly Vec2[], closed: boolean): Vec2[] => {
+export const resampled = (p: readonly Vec2[], closed: boolean): Vec2[] => {
   const q = closed ? [...p, p[0]!] : p;
   let total = 0;
   for (let i = 1; i < q.length; i++) total += dist(q[i]!, q[i - 1]!);
@@ -120,7 +120,7 @@ const resampled = (p: readonly Vec2[], closed: boolean): Vec2[] => {
   }
   return out;
 };
-const direction = (p: readonly Vec2[], i: number, closed: boolean, k = 2): Vec2 => {
+export const direction = (p: readonly Vec2[], i: number, closed: boolean, k = 2): Vec2 => {
   const n = p.length, a = p[closed ? (i - k + n * k) % n : Math.max(0, i - k)]!, b = p[closed ? (i + k) % n : Math.min(n - 1, i + k)]!;
   return unit(b[0] - a[0], b[1] - a[1]);
 };

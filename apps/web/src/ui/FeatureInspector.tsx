@@ -201,7 +201,7 @@ export function MeasureSection({ count }: { count: number }) {
     setBusy(false);
   };
   return (
-    <Section title="Exact measurement" kind="size">
+    <Section title="Exact measurement" kind="size" defaultOpen={false}>
       <button type="button" className="btn" disabled={busy || count < 1 || count > 2} onClick={() => void run()} data-testid="measure-objects">
         {count === 2 ? 'Measure both and the gap' : 'Volume, area and centre of mass'}
       </button>
