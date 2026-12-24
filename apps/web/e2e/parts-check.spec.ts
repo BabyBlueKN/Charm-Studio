@@ -4,6 +4,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -39,10 +40,12 @@ async function start(page: Page, theme: 'light' | 'dark') {
 }
 async function open(page: Page, name: string, text: string) {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
 }
 async function cutFlat(page: Page) {
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
@@ -77,6 +80,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await start(page, theme);
     await open(page, 'sails.obj', sails());
     // Nothing to check before there are parts.
+    await side(page, 'save', 'model-before-print');
     await expect(page.getByTestId('before-print-go')).toHaveCount(0);
     await cutFlat(page);
     expect(await red(page)).toBeLessThan(0.0002);
@@ -92,6 +96,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await expect(faults.nth(i)).toContainText('about 0.3 mm thick. A 0.4 mm nozzle may leave it out.');
     }
     // Said once, whatever was found, and never that it is ready.
+    await side(page, 'save', 'model-before-print');
     await expect(page.getByTestId('before-print-estimate')).toHaveCount(1);
     await expect(page.getByTestId('before-print-estimate')).toContainText('These are estimates from the shape, not a test print.');
     await expect(page.getByTestId('model-split')).not.toContainText(/print-ready|ready to print/i);
@@ -102,6 +107,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const part = async (i: number): Promise<string> => (await faults.nth(i).locator('strong').textContent())!;
     expect(new Set([await part(0), await part(1)]).size).toBe(2);
     for (const i of [0, 1]) {
+      await side(page, 'save', 'model-before-print');
       await faults.nth(i).getByTestId('before-print-show').click();
       await expect(faults.nth(i).getByTestId('before-print-show')).toHaveAttribute('aria-pressed', 'true');
       await expect(faults.nth(1 - i).getByTestId('before-print-show')).toHaveAttribute('aria-pressed', 'false');
@@ -112,11 +118,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     }
     await fits(page);
     // Off again; the list stays.
+    await side(page, 'save', 'model-before-print');
     await faults.nth(1).getByTestId('before-print-show').click();
     await expect.poll(() => red(page)).toBeLessThan(0.0002);
     // The parts stand apart, and each mark goes with its own part, also when no part is chosen: it is where the part is, in the middle of
     // the view that went there. A click on it is as good as the button.
     for (const i of [0, 1]) {
+      await side(page, 'save', 'model-before-print');
       const show = faults.nth(i).getByTestId('before-print-show'), b = (await page.getByTestId('parts-view').boundingBox())!, middle = [b.x + b.width / 2, b.y + b.height / 2] as const, chosen = page.locator('[data-testid="model-part"][aria-pressed="true"]');
       await show.click();
       await page.waitForTimeout(700);
@@ -136,6 +144,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Other parts: what was found is not about them.
     await page.getByTestId('undo').click();
     await expect(page.getByTestId('model-part')).toHaveCount(0); // one piece again
+    await side(page, 'save', 'model-before-print');
     await expect(page.getByTestId('before-print-verdict')).toHaveCount(0);
     // The very same parts again: it still holds.
     await page.getByTestId('redo').click();
@@ -148,12 +157,15 @@ test('says what was looked for when nothing was found, and looks again with pegs
   await start(page, 'light');
   await open(page, 'ball.obj', objOf(engine.Manifold.sphere(20, 96)));
   await cutFlat(page);
+  await side(page, 'save', 'model-before-print');
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts');
   await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, and parts that cannot be pushed into place.');
   await expect(page.getByTestId('before-print-estimate')).toBeVisible();
   // With holes for pegs they are other parts: checked again, and the peg goes in.
+  await side(page, 'join', 'model-pegs');
   await page.getByTestId('join-all-peg').click();
+  await side(page, 'save', 'model-before-print');
   await expect(page.getByTestId('before-print-verdict')).toHaveCount(0);
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts', { timeout: 60_000 });

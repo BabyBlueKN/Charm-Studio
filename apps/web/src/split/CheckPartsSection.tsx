@@ -16,9 +16,8 @@ export function BeforePrintSection() {
   const name = (key: string): string => { const p = now.parts.find((o) => o.key === key); return p ? partNamed(s, p) : 'another part'; };
   const verdict = tried && verdictWords(tried.faults, now.parts.length), marked = marking === 'parts';
   return (
-    <Section kind="shape" icon={ClipboardCheck} title="Check before printing" id="model-before-print">
+    <Section kind="shape" icon={ClipboardCheck} title="Check before printing" id="model-before-print" one="save" force={marking === 'parts'} help="Looks at all parts for thin walls, and whether they go together. It takes a few seconds and changes nothing.">
       <div className="parts-check">
-        <p className="hint">Looks at all parts for thin walls, and whether they go together. It takes a few seconds and changes nothing.</p>
         <button type="button" className={tried ? 'btn' : 'btn btn-primary btn-main'} disabled={!!busy} data-testid="before-print-go" onClick={() => void tryParts()}><ClipboardCheck aria-hidden /> {tried ? 'Check again' : 'Check the parts'}</button>
         {verdict && <p role="status" className={`check-verdict ${verdict.tone}`} data-testid="before-print-verdict">{verdict.text}</p>}
         {tried && (tried.faults.length > 0 ? (

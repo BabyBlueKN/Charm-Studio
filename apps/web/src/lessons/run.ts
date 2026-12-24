@@ -14,7 +14,9 @@ import { designs, keepDesign, openDesignId } from '../state/designs';
 import { closePages, openedPage } from '../state/pages';
 import { showTab, useTabs } from '../state/tabs';
 import { useUiMode, type AppTab } from '../state/uiMode';
+import { goToStep } from '../split/side';
 import { goToTab } from '../ui/AppTabs';
+import { unfold } from '../ui/Section';
 import { lessonAfter, lessonOf, LESSONS, stepNow, type Lesson, type World } from './lessons';
 import { addPracticeCookie, neckDots, practiceModel } from './practice';
 import { readWorld } from './world';
@@ -167,6 +169,8 @@ async function prepare(lesson: Lesson): Promise<Place | null> {
   }
   goToTab('splitter');
   if (!(await openModel())) return null;
+  goToStep('cut');
+  unfold('model-cut');
   if (lesson.start === 'line') putLine();
   return { model: useModel.getState().info! };
 }

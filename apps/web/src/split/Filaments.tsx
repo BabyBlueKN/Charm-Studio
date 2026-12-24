@@ -12,6 +12,7 @@ import { dialogFocus } from '../ui/dialogFocus';
 import { FilamentPicker } from '../ui/FilamentPicker';
 import { MyFilamentTools, Rolls } from '../ui/MyFilaments';
 import { NumberField } from '../ui/NumberField';
+import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid } from './inkChoice';
 import { partNamed, useModel } from './model';
@@ -32,8 +33,8 @@ function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: Bambu
   useEffect(() => noteFilaments({ of: inksOf, inks, spools, to, painted }), [inksOf, inks, spools, to, painted]); // the assembly sheet tells them too
   return (
     <>
-      <h3 className="buy-head">Save for Bambu Studio</h3>
-      <p className="hint">One file with all parts on plates, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle, with supports turned {noSupport ? <>off. <button type="button" className="link-btn" data-testid="project-support-on" onClick={() => setInks({ noSupport: false })}>Turn them on</button></> : 'on.'}</p>
+      <h3 className="buy-head">Save for Bambu Studio <HelpMark name="What is in this file?">One file with all parts on plates, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle. {now.parts.length > 1 ? 'With one colour for each part, a part gets the colour it has most of, and parts of one colour lie on the same plate, so nothing is wasted on changing filament.' : 'With one colour, it gets the colour it has most of.'}</HelpMark></h3>
+      <p className="hint">Supports are {noSupport ? <>off. <button type="button" className="link-btn" data-testid="project-support-on" onClick={() => setInks({ noSupport: false })}>Turn them on</button></> : 'on.'}</p>
       <PrinterField testId="project-printer" />
       <label className="field long-choice">
         <span>Colours</span>
@@ -42,7 +43,7 @@ function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: Bambu
           <option value="painted">Painted like the model</option>
         </select>
       </label>
-      <p className="hint">{painted ? 'Changing filament within a part takes much longer and wastes filament.' : `${now.parts.length > 1 ? 'Each part gets' : 'It gets'} the colour it has most of. ${now.parts.length > 1 ? 'Parts of one colour lie on the same plate, so nothing is wasted on changing filament.' : ''}`}</p>
+      {painted && <p className="hint">Takes much longer and wastes filament.</p>}
       {several && (
         <>
           <label className="field long-choice">
@@ -83,10 +84,9 @@ export function FilamentSection() {
   const plan = all?.filter((p) => !left.includes(p.hex)), missing = plan?.filter((p) => !p.has).length ?? 0, buy = plan ? toBuy(plan) : [];
   const copy = (): void => void navigator.clipboard.writeText(buy.map(spoolName).join('\n')).then(() => toast('Copied the buying list.', 'info'), () => toast('Copying did not work. Select the list and press Ctrl+C.', 'warning'));
   return (
-    <Section kind="colour" icon={Palette} title="Colours and filaments" id="model-filaments">
+    <Section kind="colour" icon={Palette} title="Colours and filaments" id="model-filaments" one="save" defaultOpen={false} help={helpLines('Finds the colours of the model, and tells which of your filaments fit and which ones to buy.', `Compared with the colours ${D.brand} gives for its ${D.type}. A printed piece looks a little different from the screen, and a colour may be sold out.`)}>
       {!on ? (
         <>
-          <p className="hint">Finds the colours of the model, and tells which of your filaments fit and which ones to buy.</p>
           <button type="button" className="btn btn-main" disabled={!!busy || !health} data-testid="inks-start" onClick={() => setInks({ on: true })}><Palette aria-hidden /> Check the colours</button>
         </>
       ) : found?.inks === null ? <p className="hint" data-testid="inks-none">This file has no colours. GLB files usually bring them along.</p> : (
@@ -123,13 +123,11 @@ export function FilamentSection() {
           <NumberField label="Colours at most" unit="" integer value={most} min={D.mostRange[0]} max={D.mostRange[1]} step={1} testId="inks-most" onCommit={(most) => setInks({ most })} />
           {buy.length > 0 && (
             <>
-              <h3 className="buy-head">To buy</h3>
+              <div className="place-line"><h3 className="buy-head">To buy</h3><button type="button" className="btn" data-testid="buy-copy" onClick={copy}><Copy aria-hidden /> Copy the list</button></div>
               <ul className="buy-list" data-testid="buy-list">{buy.map((b) => <li key={spoolName(b)}>{spoolName(b)}</li>)}</ul>
-              <button type="button" className="btn" data-testid="buy-copy" onClick={copy}><Copy aria-hidden /> Copy the list</button>
             </>
           )}
           {catalog && all && all.length > left.length && <ProjectSave catalog={catalog} plan={all} left={left} inks={inks!} of={found!.of} />}
-          <p className="hint">Compared with the colours {D.brand} gives for its {D.type}. A printed piece looks a little different from the screen, and a colour may be sold out.</p>
         </>
       )}
     </Section>

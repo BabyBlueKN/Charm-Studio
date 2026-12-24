@@ -4,6 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, Smaller } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
+import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { hideJoin, joinStartOf, keepTune, round2, showJoin, snap, withTune } from './joinView';
 import { useModel } from './model';
@@ -32,7 +33,7 @@ export function ConnectorPictures({ value, disabled, label, testId, onChoose }: 
       {KINDS.map((k) => {
         const p = PICTURES[k];
         return (
-          <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} title={ABOUT[k]} disabled={disabled} data-testid={`${testId}-${k}`} onClick={() => { if (value !== k) onChoose(k); }}>
+          <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} aria-description={ABOUT[k]} disabled={disabled} data-testid={`${testId}-${k}`} onClick={() => { if (value !== k) onChoose(k); }}>
             <svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><path className="above" d={p.above} /><path className="below" d={p.below} />{p.peg && <path className="peg" d={p.peg} />}</svg>
             <span>{JOIN_NAMES[k]}</span>
           </button>
@@ -126,11 +127,18 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId }:
         </div>
       )}
       {[...rowsOf(ask, hand), ...slant].map(row)}
-      {!!tilt && <p className="hint">The parts go together along the connector, not straight onto the cut.</p>}
-      {!several && <><span className="field-label">Place</span><p className="hint">Drag it on the model, or use the sliders.</p>{place.map(row)}</>}
+      {!!tilt && <p className="hint">The parts go together along the connector.</p>}
+      {!several && (
+        <>
+          <div className="place-line">
+            <span className="field-label">Place <HelpMark what="Place">Where it sits in the cut. Drag it on the model, or use the sliders.</HelpMark></span>
+            <button type="button" className="btn" disabled={disabled || place.every((r) => !r.back)} data-testid={`${testId}-middle`} onClick={() => keep({ at: [0, 0] })}>Back to the middle</button>
+          </div>
+          {place.map(row)}
+        </>
+      )}
       {(view?.stopped || (!view && smaller?.at)) && <p className="hint" role="status" data-testid={`${testId}-edge`}>It stops here, so that a wall stays around it.</p>}
-      {!several && <button type="button" className="btn" disabled={disabled || place.every((r) => !r.back)} data-testid={`${testId}-middle`} onClick={() => keep({ at: [0, 0] })}>Back to the middle</button>}
-      <p className="hint">The fit has not been print-tested yet: {D.gapMm} mm is a start.</p>
+      <p className="hint">This fit has not been print-tested yet. <HelpMark name="Which gap should I choose?">{D.gapMm} mm is a start. Print the test piece under More options to find yours.</HelpMark></p>
     </div>
   );
 }

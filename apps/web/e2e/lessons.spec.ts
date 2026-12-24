@@ -5,6 +5,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { side } from './side';
 import { DOT, LESSONS, lessonOf, PRACTICE_COOKIE } from '../src/lessons/lessons';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -245,6 +246,7 @@ test('an open 3D model makes way for a lesson as it is, and comes back', async (
   await page.getByTestId('model-input').setInputFiles({ name: 'My block.obj', mimeType: 'model/obj', buffer: Buffer.from([...v, ...quads.map((q) => `f ${q.join(' ')}`)].join('\n')) });
   await expect(page.getByTestId('model-split')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('status-model').or(page.locator('.statusbar'))).toContainText('Kept on this computer', { timeout: 60_000 });
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 60_000 });

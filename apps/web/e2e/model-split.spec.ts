@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
@@ -67,6 +68,7 @@ async function start(page: Page, theme: 'light' | 'dark' = 'light') {
 }
 async function open(page: Page, name: string, buffer: Buffer) {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
 }
@@ -108,12 +110,16 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await fits(page);
     await open(page, 'My ring.glb', ringGlb());
     // 50 units: metres by the book, which nothing is, so it is read as millimetres.
+    await side(page, 'ready', 'model-size');
     await expect(page.getByTestId('model-height')).toHaveValue(/^49\.98/);
-    await expect(page.getByTestId('model-size-note')).toContainText('This is the size in the file');
+    await page.getByRole('button', { name: 'What is this size?' }).click();
+    await expect(page.getByText('This is the size in the file.')).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.getByTestId('model-height').fill('100');
     await page.getByTestId('model-height').press('Enter');
     await expect(page.getByTestId('model-size-note')).toContainText('100 × 20 × 100 mm');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await expect(page.getByTestId('cut-place')).toHaveCount(2);
     await shot(page, `places-${theme}`);
@@ -127,6 +133,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('cut-place').first().check();
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await side(page, 'ready', 'model-size');
     await expect(page.getByTestId('model-height')).toHaveCount(0); // its size belongs to the cuts now
 
     // The slider.
@@ -187,6 +194,7 @@ test('the colours of the file, a drawn line, and a click in the picture', async 
   expect(red[0]).toBeGreaterThan(red[2]! + 60);
   expect(blue[2]).toBeGreaterThan(blue[0]! + 60);
   const box = (await page.getByTestId('parts-view').boundingBox())!, at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-draw').click();
   await page.mouse.move(...at(0.2, 0.52));
   await page.mouse.down();
@@ -229,8 +237,10 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await expect(page.getByTestId('split-start')).toBeVisible();
   await page.getByTestId('model-input').setInputFiles({ name: 'open box.obj', mimeType: 'model/obj', buffer: Buffer.from(boxObj(true)) });
   await expect(page.getByTestId('model-faults')).toContainText('holes');
+  await side(page, 'cut', 'model-cut');
   await expect(page.getByTestId('model-cut-flat')).toHaveCount(0);
   // Checked as it opened: the hole is listed and shown on the model, and hidden again.
+  await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-smooth')).toContainText('1 hole');
   await more(page);
   await expect(page.getByTestId('check-issue').first()).toContainText('Holes or gaps in the surface');
@@ -244,6 +254,7 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await page.getByTestId('model-close').click();
   await open(page, 'box.obj', Buffer.from(boxObj()));
   await expect(page.getByTestId('check-fine')).toHaveText('This model needs nothing. You can split it.');
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
   // Turned on its side it keeps its size.
   await page.getByTestId('model-turn').click();
@@ -282,6 +293,7 @@ const slow = (page: Page, what: 'places' | 'cut' | 'cutOut' | 'store', ms: numbe
   Worker.prototype.postMessage = function (this: Worker, m: { path?: string[] }, t: never) { if (m?.path?.[0] === what) setTimeout(() => post.call(this, m, t), ms as number); else post.call(this, m, t); } as never;
 }, [what, ms] as const);
 const cutFlat = async (page: Page, parts: number) => {
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(parts);
@@ -290,6 +302,7 @@ const cutFlat = async (page: Page, parts: number) => {
 test('cuts the place that was chosen when two have the same middle', async ({ page }) => {
   await start(page);
   await open(page, 'cup.obj', Buffer.from(cupObj()));
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await expect(page.getByTestId('cut-place')).toHaveCount(2);
   await page.getByTestId('cut-place').first().uncheck(); // the wall stays whole
@@ -303,6 +316,7 @@ test('closing a model while its cut is looked at does not stop the next one, and
   await start(page);
   await open(page, 'box.obj', Buffer.from(boxObj()));
   await slow(page, 'places', 1500);
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.waitForTimeout(200);
   await page.getByTestId('model-close').click();
@@ -346,6 +360,7 @@ test('a name given while the cuts are made again does not lose the others, and t
     await expect(page.getByTestId('model-part')).toHaveCount(n);
   }
   await page.getByTestId('undo').click();
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
 });
 
@@ -376,6 +391,7 @@ test('a file that cannot be opened leaves the open model as it is', async ({ pag
   await cutFlat(page, 3); // its worker is still there
   await page.getByTestId('undo').click();
   await page.getByTestId('undo').click();
+  await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toHaveValue('40');
   // The keys turn the picture.
   const view = page.getByTestId('parts-view').locator('canvas'), was = await view.screenshot();
@@ -409,6 +425,7 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-problem')).toContainText('Cut 1 of 1 could not be made again');
   expect(await height(null)).toBe(1);
+  await side(page, 'ready', 'model-size');
   await page.getByTestId('model-height').fill('80');
   await page.getByTestId('model-height').press('Enter');
   await expect(page.getByTestId('model-size-note')).toContainText('80 mm');
@@ -579,6 +596,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const red = ([r, g, b]: [number, number, number]) => r > 1.6 * g && r > 1.6 * b && r > 90, green = ([r, g, b]: [number, number, number]) => g > 1.35 * r && g > 1.35 * b && g > 70;
     const violet = ([r, g, b]: [number, number, number]) => r > 1.3 * g && b > 1.3 * g && r > 80;
 
+    await side(page, 'cut', 'model-object');
     await page.getByTestId('model-choose').click();
     await expect(page.getByTestId('split-off')).toHaveCount(0);
     await clickOn(red);
@@ -645,6 +663,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // A straight cut of what is left.
     await page.getByTestId('choose-stop').click();
     await part.filter({ hasText: /× 100 × 9\d|× 100 × 100/ }).first().click();
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-side').click();
     await page.getByTestId('model-cut-go').click();
     await expect(part).toHaveCount(4);
@@ -685,6 +704,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'dress.obj', Buffer.from(dressObj()));
+    await side(page, 'ready', 'model-ready');
     await expect(page.getByTestId('ready-looking')).toHaveCount(0);
     if (!(await page.getByTestId('base-start').isVisible())) await more(page);
     await page.getByTestId('base-start').click();
@@ -726,7 +746,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'dress.obj', Buffer.from(dressObj()));
+    await side(page, 'cut', 'model-repair');
     await expect(page.getByTestId('repair-start')).toHaveCount(0); // nothing was cut yet
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await page.getByTestId('model-cut-go').click();
     const part = page.getByTestId('model-part');
@@ -740,6 +762,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByRole('button', { name: /^Change the name of/ }).first().click();
     await page.getByLabel('Name of the part').fill('Skirt');
     await page.getByLabel('Name of the part').press('Enter');
+    await side(page, 'cut', 'model-repair');
     await page.getByTestId('repair-start').click();
     const place = page.getByTestId('repair-place');
     await expect(place).toHaveCount(1);
@@ -786,10 +809,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'My ring.glb', ringGlb());
+    await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
     await page.getByTestId('model-height').press('Enter');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await side(page, 'join', 'model-pegs');
     await expect(page.getByTestId('join-all')).toHaveCount(0); // nothing to join yet
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await expect(page.getByTestId('cut-place')).toHaveCount(2);
     await page.getByTestId('model-cut-go').click();
@@ -803,6 +829,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(Object.keys(plain)).toHaveLength(2);
 
     // Saved right away: it waits for the pegs.
+    await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-peg').click();
     const joined = await save();
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
@@ -855,9 +882,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'My ring.glb', ringGlb());
+    await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
     await page.getByTestId('model-height').press('Enter');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
@@ -866,6 +895,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       return unzipSync(readFileSync(await file.path()));
     };
     const pegVolume = (files: Record<string, Uint8Array>) => Object.entries(files).reduce((s, [, f]) => s + stlVolume(f), 0);
+    await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-peg').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
     const square = pegVolume(await save()), first = page.getByTestId('peg-joint').first(), on = (id: string) => expect(page.getByTestId(id)).toHaveAttribute('aria-checked', 'true');
@@ -926,6 +956,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'My ring.glb', ringGlb());
+    await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
     await page.getByTestId('model-height').press('Enter');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
@@ -933,6 +964,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]), data = readFileSync(await file.path());
       return file.suggestedFilename().endsWith('.zip') ? Object.values(unzipSync(data)).reduce((s, f) => s + stlVolume(f), 0) : stlVolume(data);
     };
+    await side(page, 'cut', 'model-hollow');
     await page.getByTestId('hollow-on').check();
     const room = await save(); // right away: it waits for the room
     await expect(page.getByTestId('hollow-found')).toContainText(/^\d+ % is hollow/);
@@ -953,10 +985,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('hollow-wall').press('Enter');
 
     // Cut in two, both parts are hollow, also another day.
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await expect(page.getByTestId('cut-place')).toHaveCount(2);
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await side(page, 'cut', 'model-hollow');
     await expect(page.getByTestId('hollow-on')).toBeChecked();
     expect(await save()).toBeLessThan(0.98 * full);
     await expect(page.getByTestId('model-kept')).toBeVisible();
@@ -966,6 +1000,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     for (const part of await page.getByTestId('model-part').all()) {
       await part.click();
+      await side(page, 'cut', 'model-hollow');
       await expect(page.getByTestId('hollow-on')).toBeChecked();
       await page.getByTestId('hollow-on').uncheck();
     }
@@ -979,6 +1014,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
     // Between the balls the colours of the points run into each other: those few are left out.
     await page.getByTestId('inks-most').fill('3');
@@ -1019,6 +1055,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('project-printer').selectOption('N2S');
     await expect(page.getByTestId('project-colours')).toHaveValue('painted');
     const project = async (): Promise<{ filaments: string[]; marks: Set<string | undefined> }> => {
+      await side(page, 'save', 'model-filaments');
       const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-save').click()]);
       expect(d.suggestedFilename()).toBe('balls.3mf');
       const z = unzipSync(new Uint8Array(readFileSync((await d.path())!))), cfg = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { filament_colour: string[]; printer_settings_id: string };
@@ -1028,6 +1065,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const paintedFile = await project();
     expect(paintedFile.filaments).toHaveLength(3);
     expect(paintedFile.marks.size).toBe(2);
+    await side(page, 'save', 'model-filaments');
     await expect(page.getByTestId('project-said')).toContainText('1 plate for the Bambu Lab A1. It changes filament while printing');
     await page.getByTestId('project-save').scrollIntoViewIfNeeded();
     await shot(page, `project-${theme}`);
@@ -1076,6 +1114,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       return { tall: high - low, volume: stlVolume(stl) };
     };
     await more(page);
+    await side(page, 'ready', 'model-ready');
     await page.getByTestId('spot-start').click();
     await expect(count).toHaveText('Nothing chosen');
     await expect(page.getByTestId('spot-go')).toBeDisabled();
@@ -1100,6 +1139,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     }, `data:image/png;base64,${png.toString('base64')}`));
     await page.mouse.click(box.x + red[0]!, box.y + red[1]!);
     await expect(count).toHaveText('1 spot chosen');
+    await side(page, 'ready', 'model-ready');
     await page.getByTestId('spot-size').fill('42');
     await page.getByTestId('spot-size').press('Enter');
     await page.waitForTimeout(400);
@@ -1137,6 +1177,7 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   await open(page, 'balls.obj', Buffer.from(ballsObj()));
   const count = page.getByTestId('spot-count'), view = page.getByTestId('parts-view');
   await more(page);
+  await side(page, 'ready', 'model-ready');
   await page.getByTestId('spot-start').click();
   await page.getByTestId('spot-draw').click();
   await expect(page.getByTestId('spot-draw')).toHaveAttribute('aria-pressed', 'true');
@@ -1170,6 +1211,7 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   // A loop drawn again around nothing takes the last one away: nothing is left to be made smooth.
   await loop(25, empty);
   await expect(count).toHaveText('Nothing chosen');
+  await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('spot-go')).toBeDisabled();
   await loop(25);
   await expect(count).toHaveText(/A place about .* wide chosen/);
@@ -1224,6 +1266,7 @@ test('rough surface is found as the model opens, shown, and made smooth in one g
   await open(page, 'rough ball.obj', Buffer.from(roughBallObj()));
   const rough = page.getByTestId('ready-smooth');
   await expect(rough).toContainText('rough place');
+  await side(page, 'ready', 'model-ready');
   await page.getByTestId('ready-smooth-show').click();
   await expect(page.getByTestId('check-shown')).toHaveText(/Shown in red on the model: \d+ places?/);
   await shot(page, 'check-rough');
@@ -1257,6 +1300,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
         return { low: Math.round(low * 100) / 100, high: Math.round(Math.max(...at.map((q) => q[2]!)) - low), wide: Math.round(Math.max(...on) - Math.min(...on)), volume: stlVolume(f) };
       });
     };
+    await side(page, 'save', 'model-print');
     await page.getByTestId('lay-on').check();
     await expect(verdict).toHaveText(/Now hardly any support instead of 19 cm³/);
     await expect(part).toHaveCount(1);
@@ -1269,9 +1313,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect((await save())[0]).toMatchObject({ low: 0, high: 10, wide: 20 });
     await page.getByTestId('lay-turn').click();
     // Cut in two: the halves are looked at again, and both lie on the plate.
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-side').click();
     await page.getByTestId('model-cut-go').click();
     await expect(part).toHaveCount(2);
+    await side(page, 'save', 'model-print');
     await page.getByTestId('lay-show').click();
     await expect(canvas).toHaveAttribute('data-plates', '1');
     await page.waitForTimeout(400);
@@ -1280,11 +1326,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // A part is still chosen with a click, and setting up a cut puts them together again.
     await page.getByTestId('model-part').first().click();
     await expect(canvas).toHaveAttribute('data-plates', '1');
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await expect(canvas).toHaveAttribute('data-plates', '0');
     await page.keyboard.press('Escape');
     for (const f of await save()) expect(f.low).toBe(0);
     // Too big for the printer.
+    await side(page, 'save', 'model-print');
     await page.getByTestId('lay-printer').selectOption({ label: 'Bambu Lab A1 mini' });
     await expect(page.getByTestId('lay-big')).toHaveCount(0);
     await expect(page.getByTestId('model-kept')).toBeVisible();
@@ -1295,8 +1343,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(part).toHaveCount(2);
     for (let i = 0; i < 2; i++) await page.getByTestId('undo').click({ timeout: 2000 }).catch(() => undefined);
     await expect(page.getByTestId('model-part')).toHaveCount(0);
+    await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
     await page.getByTestId('model-height').press('Enter');
+    await side(page, 'save', 'model-print');
     await expect(page.getByTestId('lay-big')).toContainText('too big for this printer');
     await page.getByTestId('lay-on').uncheck();
     await expect(page.getByTestId('lay-show')).toHaveCount(0);
@@ -1316,13 +1366,16 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(parts).toHaveCount(2);
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
     // The parts are then turned for printing, and fit.
+    await side(page, 'save', 'model-print');
     await expect(page.getByTestId('lay-on')).toBeChecked();
     await expect(page.getByTestId('lay-part')).toHaveCount(2);
     await expect(page.getByTestId('lay-big')).toHaveCount(0);
     await page.getByTestId('lay-show').click();
     await page.waitForTimeout(400);
+    await side(page, 'cut', 'model-auto');
     await shot(page, `auto-${theme}`);
     await fits(page);
+    await side(page, 'save', 'model-print');
     await page.getByTestId('lay-show').click();
     // Again: nothing is left to do.
     await go.click();
@@ -1331,6 +1384,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('undo').click();
     await expect(parts).toHaveCount(0);
     // A small printer needs more parts than two, which is said.
+    await side(page, 'cut', 'model-auto');
     await page.getByTestId('auto-printer').selectOption({ label: 'Bambu Lab A1 mini' });
     await page.getByTestId('auto-most').fill('2');
     await page.getByTestId('auto-most').press('Enter');
@@ -1343,6 +1397,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('auto-most').press('Enter');
     await go.click();
     await expect(parts).toHaveCount(3);
+    await side(page, 'save', 'model-print');
     await expect(page.getByTestId('lay-part')).toHaveCount(3);
     await expect(page.getByTestId('lay-big')).toHaveCount(0);
   });
@@ -1378,6 +1433,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
 
     const on = page.getByTestId('link-on');
     await on.click();
+    await side(page, 'cut', 'model-assistant');
     await expect(page.getByTestId('link-how')).toContainText('npm run mcp');
     await expect(on).not.toBeChecked();
     companion = true;
@@ -1386,6 +1442,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ model: 'Balls', canBeCut: true, hasColours: true, stepsToUndo: 0 });
     // CX-35e review 2, finding 1: while the user looks at a split by colour, nothing is split off from here: that kept a step with
     // a depth that could not be read back, and named the rest.
+    await side(page, 'cut', 'model-object');
     await page.getByTestId('auto-colour').click();
     await expect(page.getByTestId('colour-part')).toHaveCount(3);
     expect(await step('split_off', { deeperMm: 5, name: 'Top' })).toMatchObject({ ok: false, text: expect.stringContaining('split by colour') });
@@ -1397,6 +1454,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // No picture before the user says so.
     expect(await ask('splitter_views')).toMatchObject({ ok: false, text: expect.stringContaining('has not allowed pictures') });
     expect(await ask('splitter_save')).toMatchObject({ ok: false });
+    await side(page, 'cut', 'model-assistant');
     await page.getByTestId('link-pictures').check();
     const seen = await ask('splitter_views', { sides: ['front', 'left'] }), [front] = (seen.json() as unknown as { pictures: { picture: number }[] }).pictures;
     expect(seen.pictures).toHaveLength(2);
@@ -1422,6 +1480,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const closer = (near.json() as unknown as { pictures: { picture: number }[] }).pictures[0]!.picture, choice = await step('choose', { at: [{ picture: closer, x: there.x, y: there.y }] });
     expect(choice).toMatchObject({ ok: true, text: expect.stringMatching(/"widthsMm":\[.*\b(39|4[01])/) });
     expect(choice.pictures).toHaveLength(3); // front, back, and where it was pointed at
+    await side(page, 'cut', 'model-object');
     await expect(page.getByTestId('choice')).toHaveCount(1);
     await expect(page.getByTestId('choice')).toContainText(/(39|4[01])(\.\d)? mm/);
     // A speck is no object, and the choice stays as it was.
@@ -1436,6 +1495,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect((await step('let_go', { at: [at] })).text).toContain('Nothing is chosen');
     await step('choose', { at: [at] });
     expect(((await step('split_off', { name: 'Nose' })).json() as unknown as State).parts.map((p) => p.name)).toEqual(['Nose', 'Part 2']);
+    await side(page, 'cut', 'model-assistant');
     await expect(page.getByTestId('link-done')).toContainText('Split off “Nose”.');
     // Pictures of the model as it was no longer count.
     expect(await step('choose', { at: [at] })).toMatchObject({ ok: false, text: expect.stringContaining('out of date') });
@@ -1472,6 +1532,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   // The small balls stand out more than half of each (out 50): a piece wider than it is long is no joint (CX-35g).
   await open(page, 'balls.obj', Buffer.from(ballsObj(50)));
   const parts = page.getByTestId('model-part');
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-joints').click();
   await expect(page.getByTestId('choice')).toHaveCount(2);
   await expect(parts).toHaveCount(0);
@@ -1479,11 +1540,13 @@ test('review joints and colours before splitting the balls, undo each batch once
   // The rim can shrink before the widest point of the ball does.
   let steps = 0;
   while (await first.innerText() === size && steps < 6) {
+    await side(page, 'cut', 'model-object');
     await page.getByTestId('choice-smaller').first().click();
     await expect(page.getByTestId('model-finding')).toHaveCount(0);
     steps++;
   }
   expect(await first.innerText()).not.toBe(size);
+  await side(page, 'cut', 'model-object');
   for (let i = 0; i < steps; i++) await page.getByTestId('choice-larger').first().click();
   await expect.poll(() => first.innerText()).toBe(size);
   await page.getByTestId('split-off').click();
@@ -1526,8 +1589,10 @@ test('review joints and colours before splitting the balls, undo each batch once
   }
   await page.getByTestId('undo').click();
   await expect(parts).toHaveCount(0);
+  await side(page, 'cut', 'model-auto');
   await page.getByTestId('auto-most').fill('2');
   await page.getByTestId('auto-most').press('Enter');
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-joints').click();
   await expect(page.getByTestId('choice')).toHaveCount(1);
   await page.getByTestId('choose-stop').click();
@@ -1566,9 +1631,11 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await open(page, 'limbs.obj', Buffer.from(limbsObj()));
   const parts = page.getByTestId('model-part');
   // Six at most, whatever the default is: the five joints make the model as many parts as that.
+  await side(page, 'cut', 'model-auto');
   await page.getByTestId('auto-most').fill('6');
   await page.getByTestId('auto-most').press('Enter');
   await expect(page.getByTestId('auto-most')).toHaveValue('6');
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-joints').click();
   await expect(page.getByTestId('choice')).toHaveCount(5);
   // Without filling and connecting, which this is not about, the five cuts take seconds, not a minute.
@@ -1616,6 +1683,7 @@ test('a model worker the browser stops ends in words, and a page it closes while
       this.dispatchEvent(new Event('error'));
     } as never;
   });
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(3);
   await page.getByTestId('make-colours').click();
@@ -1650,6 +1718,7 @@ test('a kept split that is now too large for the browser is refused in words, an
   await open(page, 'balls.obj', Buffer.from(ballsObj()));
   const parts = page.getByTestId('model-part');
   await cutFlat(page, 2);
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part').first()).toBeVisible();
   await page.getByTestId('make-colours').click();
@@ -1684,6 +1753,7 @@ test('Enhance makes a faceted ball finer, and it is one step to undo (CX-36)', a
   await more(page);
   const section = page.getByRole('group', { name: 'Enhance' }), before = m.indices.length / 3;
   await expect(section).toContainText(`has ${before.toLocaleString('en')} triangles now`);
+  await side(page, 'ready', 'model-ready');
   await page.getByTestId('enhance-go').click();
   await expect(page.getByText(/Enhanced: .* triangles became/)).toBeVisible({ timeout: 30_000 });
   await expect(section).not.toContainText(`has ${before.toLocaleString('en')} triangles now`);
@@ -1727,6 +1797,7 @@ test('Simplify: fewer triangles before a cut, its picture kept, the same again w
   await expect(done).toHaveText(said, { timeout: 60_000 });
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   // Only once, as the surface would move further each time.
+  await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-looking')).toHaveCount(0);
   if (!(await go.isVisible())) await more(page);
   await expect(go).toBeDisabled();
@@ -1735,10 +1806,12 @@ test('Simplify: fewer triangles before a cut, its picture kept, the same again w
   await expect(done).toHaveCount(0);
   await expect(go).toBeEnabled();
   // Cut, it is gone, with the reason; undone, it is there again.
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-side').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
   await expect(go).toHaveCount(0);
+  await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('ready-late')).toContainText('cut already');
   await page.getByTestId('undo').click();
   await expect(go).toBeEnabled();
@@ -1748,6 +1821,7 @@ test('Divide in two: a line drawn across a part cuts it there, and it is one ste
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
   await open(page, 'box.obj', Buffer.from(boxObj()));
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-divide').click();
   await expect(page.getByTestId('divide-hint')).toBeVisible();
   await page.getByTestId('divide-connector-none').click();
@@ -1783,6 +1857,7 @@ test('a split by colour is reviewed before it is made: a colour left on the body
   await start(page, 'light');
   await open(page, 'balls.obj', Buffer.from(ballsObj()));
   const parts = page.getByTestId('model-part'), rows = page.getByTestId('colour-part');
+  await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-colour').click();
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('the body');
@@ -1848,6 +1923,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'My ring.glb', ringGlb());
+    await side(page, 'ready', 'model-size');
     await page.getByTestId('model-height').fill('100');
     await page.getByTestId('model-height').press('Enter');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
@@ -1862,6 +1938,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     if (dev) expect(await seeing()).toMatchObject({ on: false, model: 1, cuts: 0, connectors: 0 });
 
     // A planned straight cut: its two places are drawn over the faded model.
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await expect(page.getByTestId('cut-place')).toHaveCount(2);
     await button.click();
@@ -1872,10 +1949,12 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Cut, with round pins: they are part of one half and drawn in cyan, and the next planned cut in orange, both on top.
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-pin').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
     if (dev) await expect.poll(async () => (await seeing())?.connectors ?? 0).toBeGreaterThanOrEqual(2);
     await page.getByTestId('model-part').first().click();
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
     if (dev) {
@@ -1938,6 +2017,7 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
   /** A click on dot `i` where it should be on the screen chooses it: it is there, and the view has not turned. */
   const isAt = async (i: number, at: At) => {
     await page.mouse.click(...at);
+    await side(page, 'cut');
     await expect(page.getByTestId(`dots-dot-${i}`)).toHaveAttribute('aria-pressed', 'true');
   };
   const drag = async (from: At, to: At) => {
@@ -1969,6 +2049,7 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
     return [x + at![0], y + at![1]];
   };
 
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-dots').click();
   await expect(hint).toContainText('Click on the model');
   // Three dots around the front of the ball.
@@ -1991,6 +2072,7 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
     expect(dragged[1]).not.toEqual(first[1]);
     expect([dragged[0], dragged[2]]).toEqual([first[0], first[2]]);
   }
+  await side(page, 'cut');
   await shot(page, 'dots-dragged');
 
   // A click on the line between dots 1 and 2 puts a dot there, in between; it is dot 2 now.
@@ -2065,6 +2147,7 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
   await isAt(3, moved);
   const wide = await settled(4, true);
   if (dev) expect(wide.slice(0, 3)).toEqual(loop);
+  await side(page, 'cut');
   await shot(page, 'dots-closed-edit');
   // By keyboard: dot 4 chosen in the list, Delete takes it away; the loop of three stays closed. Then back and forth.
   await page.getByTestId('dots-dot-3').focus();
@@ -2083,9 +2166,11 @@ test('Draw dots: drag a dot, add one on the line, take one away, undo and redo e
 
   // Cut along the loop: one that lies flat is set up as a straight cut, made with Cut here; one that bends is cut along itself at once.
   await page.getByTestId('dots-use').click();
+  await side(page, 'cut', 'model-cut');
   await expect(page.getByTestId('model-cut-go').or(page.getByTestId('model-part').nth(1))).toBeVisible({ timeout: 60_000 });
   if (await page.getByTestId('model-cut-go').isVisible()) await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 60_000 });
+  await side(page, 'cut');
   await expect(page.getByTestId('dots-panel')).toHaveCount(0);
   await shot(page, 'dots-cut');
   await fits(page);
@@ -2111,6 +2196,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   };
   const a: At = [cx - 90, cy - 60], b: At = [cx + 90, cy - 60], c: At = [cx, cy + 90], b2: At = [cx + 110, cy - 110], c2: At = [cx + 40, cy + 110];
   const three = async () => {
+    await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-dots').click();
     for (const [i, at] of [a, b, c].entries()) {
       await page.mouse.click(...at);
@@ -2172,6 +2258,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await page.keyboard.press('Backspace');
   await expect(list).toHaveCount(1);
   await expect(dot(0)).toBeFocused();
+  await side(page, 'cut');
   await page.getByTestId('dots-remove').click();
   await expect(list).toHaveCount(0);
   await expect(canvas).toBeFocused();
@@ -2193,6 +2280,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await page.getByTestId('see-inside').click();
   await expect(page.getByTestId('see-inside')).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(400);
+  await side(page, 'cut');
   await shot(page, 'dots-see-inside');
   const png = (await page.screenshot({ clip: { x: cx - 180, y: cy - 180, width: 360, height: 360 } })).toString('base64');
   const blue = await page.evaluate(async (src) => {
@@ -2225,9 +2313,11 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
 
   // Escape with none chosen stops drawing.
   await page.keyboard.press('Escape');
+  await side(page, 'cut');
   await expect(page.getByTestId('dots-panel')).toHaveCount(0);
 
   // The dots of a hidden part cannot be clicked.
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
@@ -2283,6 +2373,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   test.setTimeout(400_000);
   await start(page);
   await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
+  await side(page, 'cut', 'model-auto');
   await page.getByTestId('auto-plan').click();
   await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 120_000 });
   // Only the eyes, to keep it short.
@@ -2295,6 +2386,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   expect(eyes).toBe(2);
   // The plugs behind them, by hand: kept with the model, so that it opens again the same.
   const width = page.getByTestId('plan-plug-width'), depth = page.getByTestId('plan-plug-depth');
+  await side(page, 'cut', 'model-auto');
   await page.getByTestId('plan-plug-more').click();
   await expect(width).toHaveValue('70');
   await width.fill('60');
@@ -2322,6 +2414,7 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   test.setTimeout(400_000);
   await start(page);
   await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
+  await side(page, 'cut', 'model-auto');
   await page.getByTestId('auto-plan').click();
   const list = page.getByTestId('plan-list'), items = page.getByTestId('plan-item'), dots = page.getByTestId('dots-list').getByRole('button');
   await expect(list).toBeVisible({ timeout: 120_000 });
@@ -2336,6 +2429,7 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   const row = items.nth(arm), adjust = row.getByTestId('plan-adjust');
   // Opened and left as it is: nothing changes.
   await adjust.click();
+  await side(page, 'cut');
   await expect(page.getByTestId('dots-keep')).toBeEnabled({ timeout: 30_000 });
   const n = await dots.count();
   expect(n).toBeGreaterThanOrEqual(3);
@@ -2362,7 +2456,9 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   // The tail is behind the figure: the view turns, so that some of its dots are seen and can be chosen there.
   const names = await items.locator('.plan-name').evaluateAll((e) => e.map((x) => (x as HTMLInputElement).value ?? x.textContent)), tail = items.nth(names.indexOf('Tail'));
   await tail.getByRole('checkbox').first().check();
+  await side(page, 'cut', 'model-auto');
   await tail.getByTestId('plan-adjust').click();
+  await side(page, 'cut');
   await expect(page.getByTestId('dots-keep')).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTestId('dots-keep')).toBeInViewport();
   await page.waitForTimeout(600);
@@ -2377,8 +2473,10 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
     }
     expect(seen).toBeGreaterThan(1);
   }
+  await side(page, 'cut');
   await page.getByTestId('dots-cancel').click();
   await tail.getByRole('checkbox').first().uncheck();
+  await side(page, 'cut', 'model-auto');
   await page.getByTestId('plan-cut').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 200_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 120_000 });
@@ -2390,12 +2488,15 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await start(page);
   await open(page, 'balls.obj', Buffer.from(ballsObj()));
   // Small enough for both halves on one plate with room for the print head.
+  await side(page, 'ready', 'model-size');
   await page.getByTestId('model-height').fill('40');
   await page.getByTestId('model-height').press('Enter');
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-cut');
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await side(page, 'save', 'model-filaments');
   await page.getByTestId('inks-start').click();
   await page.getByTestId('project-printer').selectOption('N2S');
   // One colour for each part needs no choice.
@@ -2403,12 +2504,14 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.getByTestId('project-colours').selectOption('painted');
   await expect(page.getByTestId('project-order')).toHaveValue('layers');
   const saved = async (): Promise<{ orders: (string | undefined)[]; pieces: number }> => {
+    await side(page, 'save', 'model-filaments');
     const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-save').click()]);
     const cfg = strFromU8(unzipSync(new Uint8Array(readFileSync((await d.path())!)))['Metadata/model_settings.config']!), plates = [...cfg.matchAll(/<plate>[\s\S]*?<\/plate>/g)].map((m) => m[0]);
     return { orders: plates.map((p) => /key="print_sequence" value="([^"]+)"/.exec(p)?.[1]), pieces: [...cfg.matchAll(/<object id[\s\S]*?<\/object>/g)].filter((m) => m[0].includes('"Purge piece"')).length };
   };
   const together = await saved();
   expect(together).toEqual({ orders: [undefined], pieces: 0 });
+  await side(page, 'save', 'model-filaments');
   await page.getByTestId('project-order').selectOption({ label: 'One part on each plate' });
   expect(await saved()).toEqual({ orders: [undefined, undefined], pieces: 0 });
   await page.getByTestId('project-order').selectOption({ label: 'One part after another' });
@@ -2435,12 +2538,15 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await start(page, theme);
     await open(page, 'balls.obj', Buffer.from(ballsObj()));
     // One part has nothing to be put together.
+    await side(page, 'save');
     await expect(page.getByTestId('save-sheet')).toHaveCount(0);
     for (const [way, parts] of [['flat', 2], ['side', 3]] as const) {
+      await side(page, 'cut', 'model-cut');
       await page.getByTestId(`model-cut-${way}`).click();
       await page.getByTestId('model-cut-go').click();
       await expect(page.getByTestId('model-part')).toHaveCount(parts);
     }
+    await side(page, 'join', 'model-pegs');
     await page.getByTestId('join-all-peg').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^\d loose pegs?, saved .* Pegs, pins or a taper in \d joints?/, { timeout: 60_000 });
     const evil = 'Top <b onclick="x()">& "half"</b>';
@@ -2454,6 +2560,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
 
     // Nothing of the view, the choice or the undo steps changes with it.
     const canvas = page.locator('.parts-canvas'), look = async () => ({ picked: await page.getByTestId('model-part').evaluateAll((e) => e.map((x) => x.getAttribute('aria-pressed'))), undo: await page.getByTestId('undo').getAttribute('title'), redo: await page.getByTestId('redo').isDisabled() });
+    await side(page, 'save');
     await page.getByTestId('save-sheet').scrollIntoViewIfNeeded();
     await shot(page, `sheet-button-${theme}`);
     await fits(page);

@@ -2384,6 +2384,13 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
 /* ------------------------------------------------------------------ Split it for me: plan, look, change, then cut */
 
 /** The words for why a planned part pays. */
+/** What choosing it saves, or why it is left out, in a few words: the whole of it is in `planWhy`. */
+export function planShort(i: PlanItemData): string {
+  if (i.why === 'same') return 'Same colour as the body';
+  if (i.limited) return 'Over the most parts';
+  if (!i.chosen) return 'Saves little';
+  return i.changesSaved >= 1 ? `${Math.round(i.changesSaved)} fewer changes` : i.supportSavedMm3 >= 50 ? `${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support` : '';
+}
 export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>): string {
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
