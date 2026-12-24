@@ -2081,8 +2081,8 @@ useModel.subscribe((s, was) => {
   clearTimeout(holdSoon);
   if (nextHold(s) !== null) holdSoon = window.setTimeout(() => void workOutHolds(), 300);
 });
-/** Waits for what was chosen to hold these parts. False when the model was closed meanwhile. */
-async function holdsReady(keys: readonly string[]): Promise<boolean> {
+/** Waits for what was chosen to hold these parts. False when the model was closed meanwhile, or nobody waits for it any more (`gone`). */
+async function holdsReady(keys: readonly string[], gone = (): boolean => false): Promise<boolean> {
   const me = session, { busy } = get();
   for (let job = nextHold(get(), keys); job !== null; job = nextHold(get(), keys)) {
     const p = get().now.parts.find((q) => q.key === job!.key)!, name = partNamed(get(), p);
@@ -2090,6 +2090,10 @@ async function holdsReady(keys: readonly string[]): Promise<boolean> {
     void workOutHolds();
     await new Promise((r) => setTimeout(r, 100));
     if (me !== session) return false;
+    if (gone()) {
+      set({ busy });
+      return false;
+    }
   }
   set({ busy });
   const s = get(), bad = s.now.parts.find((p) => keys.includes(p.key) && s.lay.on && holdsNow(s)[p.key]?.[domeOf(s, p.key) ?? 'tilt']?.problem && s.lay.tilt?.[p.key]);
@@ -2246,7 +2250,7 @@ const placingNow = async (): Promise<void> => {
 };
 
 /** What there is to save, once the pegs, rooms and turns are worked out. Null when the model was closed meanwhile. */
-async function readyToSave(only?: string): Promise<{ list: ToSave[]; pegs: boolean } | null> {
+async function readyToSave(only?: string, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean } | null> {
   const s = get(), me = session;
   const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
   const pegs = wanted(s);
@@ -2262,7 +2266,10 @@ async function readyToSave(only?: string): Promise<{ list: ToSave[]; pegs: boole
     if (me !== session) return null;
     if (!waysNow(get())) throw new Error('The best way up could not be found. Turn it off to save the parts as they stand.');
   }
-  if (s.lay.on && !(await holdsReady(list.map((l) => l.key)))) return null;
+  // Beside everything else, a job that was started meanwhile goes first: what it says it is doing is its own to end.
+  while (gone && !gone() && me === session && get().busy) await new Promise((r) => setTimeout(r, 200));
+  if (gone && (gone() || me !== session || get().now !== s.now)) return null;
+  if (s.lay.on && !(await holdsReady(list.map((l) => l.key), gone))) return null;
   return { list: list.map((l): ToSave => {
     if (!s.lay.on) return l;
     const tilt = tiltNow(get(), l.key), steady = steadyNow(get(), l.key);
@@ -2335,9 +2342,12 @@ export async function saveSheet(): Promise<void> {
 
 /** What a project is made from beside the parts: see `saveProject`. */
 export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean; purgeMm3?: number | undefined; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean }
-/** The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. */
-export async function partsToPrint(job: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; parts: PaintedPart[] } | null> {
-  const r = await readyToSave();
+/**
+ * The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. `gone`: asked beside everything
+ * else, by a page that may be left before it is done; then null too.
+ */
+export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; parts: PaintedPart[] } | null> {
+  const r = await readyToSave(undefined, gone);
   if (!r) return null;
   const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted));
   return { ...r, parts: job.noSupport ? parts.map((p) => ({ ...p, support: false as const })) : parts };
