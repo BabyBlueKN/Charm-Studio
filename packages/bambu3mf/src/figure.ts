@@ -28,8 +28,11 @@ export interface FigureInput extends FigureWay {
   alone?: boolean;
   /** Plastic of each filament that goes into the purge piece after a change, mm³. */
   purgeMm3?: number;
+  /** One after another, but without purge pieces. */
+  noPiece?: boolean;
   /** As in `BambuExportInput`. */
   layoutOnly?: boolean;
+  estimate?: boolean;
 }
 export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered);
 
@@ -49,7 +52,7 @@ export function planFigure(catalog: BambuCatalog, printerId: string, { strategy,
   return { ok: true, plan: withOwnChanges(plan, changes) };
 }
 
-export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3, layoutOnly, ...way }: FigureInput): FigureResult {
+export function buildFigureProject({ title, catalog, presets, vendorPresets, printerId, filaments, parts, inTurn, alone: apart, purgeMm3, noPiece, layoutOnly, estimate, ...way }: FigureInput): FigureResult {
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
   if (!parts.length) return fail('There is no part to save.');
@@ -90,8 +93,8 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
     const tops = layersOfPart(presets, plan, boxes[i]!), first = tops[0]!;
     return tops.every((z, k) => Math.abs(z - (k + 1) * first) < 1e-6) ? first : tops;
   };
-  const build = (alone: boolean): FigureResult => {
-    const laid = layOut({ parts, boxes, usedBy, geometry, numberOf, room: headRoom(presets, plan.machinePreset.name), rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone });
+  const room = headRoom(presets, plan.machinePreset.name), build = (alone: boolean): FigureResult => {
+    const laid = layOut({ parts, boxes, usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(noPiece && { noPiece }) });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${model.name} needs between parts. Save it layer by layer instead.`);
@@ -106,9 +109,9 @@ export function buildFigureProject({ title, catalog, presets, vendorPresets, pri
         name: title, rootIds: ids, nodes: Object.fromEntries(ids.map((id) => [id, { name: nameOf.get(id)!.name, filamentId: slots[numberOf(nameOf.get(id)!.filament) - 1]?.id ?? slots[0]!.id }])),
         printing: { ...defaultPrintingSettings(), printer: setup, filaments: slots, plates: platesNamed(plates.map((l) => l.map(numberOf)), slots) },
       },
-      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }), ...(layoutOnly && { layoutOnly }),
+      catalog, presets, vendorPresets: vendorPresets ?? null, plan, geometry, plateOf, meshes, ...(turns.size && { inTurn: turns, extra }), ...(layoutOnly && { layoutOnly }), ...(estimate && { estimate }),
     });
-    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, boxes, laid, geometry) }) } : result;
+    return result.ok ? { ...result, plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, ...(layoutOnly && { places: placesOf(parts, boxes, laid, geometry), blocks: laid.blocks, ...(turns.size && { headMm: room.aroundMm }) }) } : result;
   };
   const together = build(!!apart && !inTurn);
   // A plate with several colours also needs room for a prime tower.

@@ -30,12 +30,14 @@ import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modeling
 import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, withOwnChanges, type OwnChanges, type PlanResult, type PrintPlan } from '@charm-studio/printopt';
-import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PrintOrder } from '@charm-studio/bambu3mf';
+import type { BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { PrintLayers } from '@charm-studio/render';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import type { ExportJob } from '../export/worker';
+import { figuresOf, type PrintCost } from '../export/shownPart';
+import type { Order } from '../split/plates';
 import { buildInWorker, fineStampsInWorker, geometryInWorker, handlesInWorker, sideInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
@@ -257,11 +259,11 @@ function checkPlates(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
 }
 
 /** The print plan for the project's strategy (spec §15): recomputed from the document, so it follows every geometry, printer and strategy change. `own`: what was changed on the Print page. */
-export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, own: OwnChanges = ownOf(designSubject(p))): PlanResult | null {
-  const r = profilePlan(p, results, cat, own);
+export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, own: OwnChanges = ownOf(designSubject(p)), order?: Order): PlanResult | null {
+  const r = profilePlan(p, results, cat, own, order);
   return r?.ok ? { ok: true, plan: withOwnChanges(r.plan, own, fixedIds(p)) } : r;
 }
-function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, own: OwnChanges): PlanResult | null {
+function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, own: OwnChanges, order?: Order): PlanResult | null {
   if (!cat || !p.printing.printer) return null;
   const parts = printedParts(p, results);
   const bounds = new Map(parts.map((q) => [q.id, q.bounds]));
@@ -270,7 +272,7 @@ function profilePlan(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCat
   if (file) return withFileParts(planFromFile(cat, p, file, features, checkPlates(p, results, cat).plateOf), p);
   const o = p.printing.optimisation;
   // In a print order of their own, parts with several filaments never share a prime tower.
-  const shared = orderFor(p) || own.all.enable_prime_tower === '0' ? [] : sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
+  const shared = orderFor(p, order) || own.all.enable_prime_tower === '0' ? [] : sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf));
   const mp = checkSetup(cat, p.printing.printer).preset, heights = ownLayers(own, mp);
   const q = usePrinting.getState().exportQuality;
   if (!requiresGeometryOnly(p) || q === 'shapes') return withPartSupports(planPrint(cat, p.printing.printer, features, o.strategy, o.custom, shared, heights), p);
@@ -487,13 +489,19 @@ async function exportJob(p: Project, results: Map<NodeId, NodeResult>, cat: Bamb
   return { project: p, catalog: catalogFor(cat, p.printing.filaments.map((f) => f.productId)), plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes, ...(order && { order }) };
 }
 
+/** About what a design takes in a print order. Null when that cannot be told now. */
+export async function orderCost(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog, order: Order): Promise<PrintCost | null> {
+  const plan = planFor(p, results, cat, undefined, order);
+  return plan?.ok ? figuresOf(await buildInWorker({ ...(await exportJob(p, results, cat, plan.plan, orderFor(p, order))), layoutOnly: true, estimate: true })) : null;
+}
+
 /** Where the parts of a design are laid when it is saved in its print order: the place of each on a plate, or why it cannot be saved like that. */
-export async function orderedPlaces(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog): Promise<{ places: Map<NodeId, PartPlace> } | { problem: string }> {
+export async function orderedPlaces(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog): Promise<{ places: Map<NodeId, PartPlace>; blocks: (PieceBlock & { id: NodeId })[]; headMm?: number } | { problem: string }> {
   const rep = exportReport(p, results, true, cat), order = orderFor(p);
   if (!order || !rep.ready || !rep.plan?.ok) return { problem: rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.' };
   const job = await exportJob(p, results, cat, rep.plan.plan, order), ids = p.rootIds.filter((id) => job.meshes.some(([k]) => k === id)), r = await buildInWorker({ ...job, layoutOnly: true });
   if (!r.ok || !r.places) return { problem: (!r.ok && r.issues.find((i) => i.severity === 'error')?.message) || 'Please try again.' };
-  return { places: new Map(ids.map((id, i) => [id, r.places![i]!])) };
+  return { places: new Map(ids.map((id, i) => [id, r.places![i]!])), blocks: (r.blocks ?? []).map((b) => ({ ...b, id: ids[b.part]! })), ...(r.headMm && { headMm: r.headMm }) };
 }
 
 /** `makeBambu`, then downloaded. Returns the names of the saved files, or null when nothing was saved. */

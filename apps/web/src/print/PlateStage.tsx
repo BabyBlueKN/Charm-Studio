@@ -3,18 +3,32 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PartsView, type PartItem } from '@charm-studio/render';
 import type { Vec3 } from '@charm-studio/core';
 import { useShownTheme } from '../ui/theme';
-import { plateFromAbove, type PlatesShown, type PrintPlate } from './plates';
+import { PurgeCard, type PurgeHost } from './PurgeCard';
+import { pieceTo, plateFromAbove, type PlatesShown, type PrintPlate, type ShownPiece } from './plates';
 
 const AS_IT_IS: [Vec3, Vec3, Vec3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const nothing = (): void => {};
+const PIECE = 'purge ', NO_PIECES: ShownPiece[] = [];
 
-export function PlateStage({ shown, plate }: { shown: PlatesShown; plate: PrintPlate }) {
+/** `purge`: what can be done with the purge pieces, where there can be some. */
+export function PlateStage({ shown, plate, purge }: { shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false);
-  const { widthMm, depthMm } = shown, { key, parts } = plate;
+  const { widthMm, depthMm } = shown, { key, parts, pieces = NO_PIECES } = plate;
+  /** A piece that is dragged, or was and waits for the plates to be laid out with it. */
+  const [held, setHeld] = useState<{ piece: ShownPiece; to: [number, number] } | null>(null), now = useRef({ pieces, purge, widthMm, depthMm });
+  now.current = { pieces, purge, widthMm, depthMm };
   useLayoutEffect(() => {
     let v: PartsView;
     try {
-      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: nothing });
+      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: nothing, onPartDrag: (id, by, done) => {
+        const { pieces: list, purge: host, ...room } = now.current, piece = list.find((p) => id.endsWith(`${PIECE}${p.id}`));
+        if (!piece || !host || host.disabled) return;
+        const to = pieceTo(piece, [piece.corner[0] + by[0], piece.corner[1] + by[1]], room);
+        setHeld({ piece, to });
+        // Only touched: it stays.
+        if (done && Math.hypot(by[0], by[1]) < 0.5) setHeld(null);
+        else if (done) host.move(piece.id, [to[0] - piece.from[0], to[1] - piece.from[1]]);
+      } });
     } catch {
       setLost(true); // no graphics in this browser
       return;
@@ -28,16 +42,21 @@ export function PlateStage({ shown, plate }: { shown: PlatesShown; plate: PrintP
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => {
     const id = (p: { id: string }): string => `${key} ${p.id}`;
-    view.current?.setParts(parts.map((p): PartItem => ({ id: id(p), shape: p.shape, way: [0, 0, 0], visible: true, tint: p.tint })));
-    view.current?.setLaid({ parts: Object.fromEntries(parts.map((p) => [id(p), { turn: AS_IT_IS, at: p.at }])), plates: [{ x: 0, y: 0, widthMm, depthMm }], filled: true });
-  }, [key, parts, widthMm, depthMm]);
+    const blocks = pieces.map((p) => ({ ...p, id: `${PIECE}${p.id}` })), move = (p: ShownPiece): Vec3 => (held?.piece === p ? [held.to[0] - p.corner[0], held.to[1] - p.corner[1], 0] : p.at);
+    view.current?.setParts([...parts, ...blocks].map((p): PartItem => ({ id: id(p), shape: p.shape, way: [0, 0, 0], visible: true, tint: p.tint, ...('zones' in p && { movable: true }) })));
+    view.current?.setLaid({ parts: Object.fromEntries([...parts.map((p) => [id(p), { turn: AS_IT_IS, at: p.at }] as const), ...pieces.map((p) => [id({ id: `${PIECE}${p.id}` }), { turn: AS_IT_IS, at: move(p) }] as const)]), plates: [{ x: 0, y: 0, widthMm, depthMm }], filled: true });
+  }, [key, parts, pieces, held, widthMm, depthMm]);
+  useEffect(() => setHeld(null), [pieces]);
   // Another plate or printer, or one more part on it: from the front again. A new colour or place leaves the view as it was turned.
-  const on = parts.map((p) => p.id).join();
+  const on = `${parts.map((p) => p.id).join()} ${pieces.length}`;
   useEffect(() => view.current?.fitPlate(), [key, on, widthMm, depthMm]);
   return (
-    <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${parts.map((p) => p.name).join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length}>
-      {lost && <p className="print-note">This browser shows no 3D here. Saving works all the same.</p>}
-    </div>
+    <>
+      <div className="print-view" ref={host} role="img" aria-label={`${plate.name}: ${[...parts.map((p) => p.name), ...pieces.map((p) => `purge piece for ${p.name}`)].join(', ') || 'empty'}`} data-testid="print-view" data-parts={parts.length} data-pieces={pieces.length}>
+        {lost && <p className="print-note">This browser shows no 3D here. Saving works all the same.</p>}
+      </div>
+      {purge && pieces.length > 0 && <PurgeCard pieces={pieces} room={shown} host={purge} />}
+    </>
   );
 }
 
@@ -58,17 +77,17 @@ function around(parts: PrintPlate['parts'], widthMm: number, depthMm: number): {
 }
 /** The parts of a plate from above, small. */
 export function PlatePicture({ shown, plate }: { shown: PlatesShown; plate: PrintPlate }) {
-  const canvas = useRef<HTMLCanvasElement>(null), { widthMm, depthMm } = shown, { parts } = plate;
+  const canvas = useRef<HTMLCanvasElement>(null), { widthMm, depthMm } = shown, { parts, pieces = NO_PIECES } = plate;
   useEffect(() => {
     // After the page is on screen: the picture is only nice to have.
     const soon = setTimeout(() => {
-      const c = canvas.current, near = around(parts, widthMm, depthMm), { w, h, pixels } = plateFromAbove(near.parts, near.mm, near.mm, 112);
+      const c = canvas.current, near = around([...parts, ...pieces], widthMm, depthMm), { w, h, pixels } = plateFromAbove(near.parts, near.mm, near.mm, 112);
       if (!c) return;
       c.width = w;
       c.height = h;
       c.getContext('2d')?.putImageData(new ImageData(pixels, w, h), 0, 0);
     }, 30);
     return () => clearTimeout(soon);
-  }, [parts, widthMm, depthMm]);
+  }, [parts, pieces, widthMm, depthMm]);
   return <canvas ref={canvas} className="plate-picture" aria-hidden />;
 }

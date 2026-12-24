@@ -5,6 +5,7 @@ import type { BambuCatalog } from '@charm-studio/catalog';
 import { useOwned } from '../printing/ownedFilaments';
 import { designSubject, useOwnOf } from '../printing/ownPrint';
 import { usePrintOrder } from '../printing/printOrder';
+import { usePiecesOf } from '../printing/purgePlaces';
 import { checkProject, exportReport, makeBambu, requiresGeometryOnly, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
 import { toast, useApp } from '../state/app';
 import { useOwnedData } from '../ui/MyFilaments';
@@ -14,7 +15,7 @@ import { useDesignPlates } from './useDesignPlates';
 import { shortSpool } from './words';
 
 export function useDesignPrint(catalog: BambuCatalog | null, noList: boolean) {
-  const project = useApp((s) => s.project), results = useApp((s) => s.results), current = useApp((s) => s.resultsProject === s.project), quality = usePrinting((s) => s.exportQuality), order = usePrintOrder((s) => s.order), owned = useOwned((s) => s.list), changes = useOwnOf(designSubject(project));
+  const project = useApp((s) => s.project), results = useApp((s) => s.results), current = useApp((s) => s.resultsProject === s.project), quality = usePrinting((s) => s.exportQuality), order = usePrintOrder((s) => s.order), owned = useOwned((s) => s.list), changes = useOwnOf(designSubject(project)), put = usePiecesOf(designSubject(project));
   useOwnedData();
   const shapes = savesShapesOnly(project, quality);
   // The quality, the print order and the changed settings are read inside.
@@ -30,7 +31,7 @@ export function useDesignPrint(catalog: BambuCatalog | null, noList: boolean) {
   const wait = noList ? 'The list of printers did not load. Reload the page to try again.' : !catalog || !current ? 'Getting your parts ready…' : ask ? 'Choose your printer first.' : !ready ? issues.some((i) => i.severity === 'error') ? 'Something needs fixing first, see above.' : 'Getting your parts ready…' : plates.problem ? 'Choose another print order first.' : null;
   const slotNames = new Map(project.printing.filaments.map((f) => [f.hex.toUpperCase(), shortSpool(f.name, f.colourName)]));
   if (none) slotNames.set(none.hex.toUpperCase(), shortSpool(none.name, none.colourName));
-  const sliced: Sliced = shapes ? { none: 'Only the shapes are saved, without print settings. So there are no layers to show.' } : { subject: `design ${project.id}`, of: [project, quality, order, changes], make: () => makeBambu(), printer: printer?.modelName ?? null, names: slotNames };
+  const sliced: Sliced = shapes ? { none: 'Only the shapes are saved, without print settings. So there are no layers to show.' } : { subject: `design ${project.id}`, of: [project, quality, order, changes, put], make: () => makeBambu(), printer: printer?.modelName ?? null, names: slotNames };
   return { project, results, /** Settings of one's own that have no place in the design. */ changes, quality, order, shapes, rep, placement, plates, colours, parts, printer, handlesOnly, cookie, ask, issues, /** Why it cannot be saved now, in words. */ wait, sliced };
 }
 

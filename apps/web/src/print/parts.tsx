@@ -12,12 +12,12 @@ export function Group({ title, help, children, testId }: { title: string; /** Wh
 }
 
 /** One of a few, each with what it means. `wide`: below the others, over the whole width. */
-export function Cards<T extends string>({ label, value, options, disabled, testId, onChoose }: { label: string; value: T; options: readonly { id: T; name: string; text: string; wide?: boolean }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
+export function Cards<T extends string>({ label, value, options, disabled, testId, onChoose }: { label: string; value: T; options: readonly { id: T; name: string; text: string; wide?: boolean; /** What it takes, as far as that is known. */ note?: string | undefined }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
   return (
     <div className="print-cards" role="radiogroup" aria-label={label} data-testid={testId}>
       {options.map((o) => (
         <button key={o.id} type="button" role="radio" aria-checked={o.id === value} tabIndex={o.id === value ? 0 : -1} disabled={disabled} className={`print-card${o.id === value ? ' on' : ''}${o.wide ? ' wide' : ''}`} data-testid={`${testId}-${o.id}`} onClick={() => onChoose(o.id)}>
-          <strong>{o.name}</strong><span>{o.text}</span>
+          <strong>{o.name}</strong><span>{o.text}</span>{o.note && <span className="print-card-note" data-testid={`${testId}-${o.id}-note`}>{o.note.split(', ').map((t, i) => <span key={i}>{i > 0 && ', '}<span>{t}</span></span>)}</span>}
         </button>
       ))}
     </div>

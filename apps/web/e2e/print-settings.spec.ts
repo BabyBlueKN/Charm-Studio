@@ -162,7 +162,7 @@ test('a split figure: profile, nozzle, plate and settings, for all parts and for
   await split(page);
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
-  await id(page, 'print-painted').selectOption('painted');
+  await id(page, 'print-order-layers').click();
   await expect(value(page, 'layer_height')).toHaveValue('0.2', { timeout: 90_000 });
   await expect(value(page, 'enable_prime_tower')).toBeChecked();
   await value(page, 'enable_prime_tower').uncheck();

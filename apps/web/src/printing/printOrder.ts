@@ -7,10 +7,11 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import type { Project } from '@charm-studio/document';
 import { fileInUse } from '@charm-studio/printopt';
 import type { Ordered, PrintOrder } from '@charm-studio/bambu3mf';
-import type { Order } from '../split/plates';
+import { designSubject } from './ownPrint';
+import { piecesOf } from './purgePlaces';
+import { isOrder, turnsOf, type Order } from '../split/plates';
 
-const KEY = 'charm-studio:editor-order', SIZES = splitterDefaults.purge.sizes;
-const isOrder = (v: string | null): v is Order => v === 'layers' || v === 'plates' || (!!v && v in SIZES);
+const KEY = 'charm-studio:editor-order';
 function kept(): Order {
   try {
     const v = localStorage.getItem(KEY);
@@ -36,11 +37,10 @@ export function offersOrder(p: Project): boolean {
   const parts = p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible && n.role === 'solid');
   return parts.length > 1 && parts.some((n) => n.kind === 'mesh' && !!n.paint && new Set(n.paint.colours.map((c) => c.filamentId)).size > 1);
 }
-/** What the file is made with, or undefined when the parts are printed all together as they lie. */
-export function orderFor(p: Project): PrintOrder | undefined {
-  const { order } = usePrintOrder.getState();
+/** What the file is made with, or undefined when the parts are printed all together as they lie. `order`: another one than is chosen. */
+export function orderFor(p: Project, order: Order = usePrintOrder.getState().order): PrintOrder | undefined {
   if (order === 'layers' || !offersOrder(p)) return undefined;
-  return order === 'plates' ? { alone: true } : { inTurn: true, purgeMm3: SIZES[order] };
+  return order === 'plates' ? { alone: true } : { ...turnsOf(order), ...(Object.keys(piecesOf(designSubject(p))).length > 0 && { pieceAt: piecesOf(designSubject(p)) }) };
 }
 /** What to know about a file that was saved in an order. */
 export function orderSaid({ plates, turns }: Pick<Ordered, 'plates' | 'turns'>): string {

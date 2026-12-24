@@ -64,9 +64,11 @@ const kept = (key: string): string | null => {
 };
 /** The printer the parts are for, by its name in the catalogue. A choice of this browser, not of a model. */
 export const useSplitPrinter = create<{ id: string | null }>(() => ({ id: kept(KEY) }));
-/** Painted parts are printed all together, layer by layer, each on a plate of its own, or one after another with a purge piece of this size. A choice of this browser. */
-export type Order = 'layers' | 'plates' | keyof typeof splitterDefaults.purge.sizes;
-const isOrder = (v: string | null): v is Order => v === 'layers' || v === 'plates' || (!!v && v in splitterDefaults.purge.sizes);
+/** Painted parts are printed all together, layer by layer, each on a plate of its own, or one after another with a purge piece of this size (`bare`: with none). A choice of this browser. */
+export type Order = 'layers' | 'plates' | 'bare' | keyof typeof splitterDefaults.purge.sizes;
+export const isOrder = (v: string | null): v is Order => v === 'layers' || v === 'plates' || v === 'bare' || (!!v && v in splitterDefaults.purge.sizes);
+/** One after another: with a purge piece of this size, or (`bare`) with none. */
+export const turnsOf = (order: Exclude<Order, 'layers' | 'plates'>): { inTurn: true; purgeMm3?: number; noPiece?: true } => ({ inTurn: true, ...(order === 'bare' ? { noPiece: true } : { purgeMm3: splitterDefaults.purge.sizes[order] }) });
 export const useOrder = create<{ order: Order }>(() => { const v = kept(ORDER); return { order: isOrder(v) ? v : 'layers' }; });
 export function chooseOrder(order: Order): void {
   useOrder.setState({ order });
