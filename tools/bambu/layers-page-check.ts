@@ -129,6 +129,15 @@ async function joins(page: Page, words: string): Promise<void> {
     await all.nth(at).click();
     await to(page, (await most(page)) * 0.45);
     await shot(page, `colours-${step}-after`, `a figure, ${words}, after putting together ${step === 1 ? 'once' : `${step} times`}`);
+    if (step === 1) {
+      await page.getByTestId('view-choices').click();
+      const shades = page.getByTestId('print-shades').first();
+      await shades.click();
+      await shades.scrollIntoViewIfNeeded();
+      await shot(page, 'colours-rows-after', 'colours that share a filament, opened');
+      await shades.click();
+      await page.getByTestId('view-layers').click();
+    }
   }
 }
 /** Dragging the slider with the mouse, as a person does: the time between the pictures the browser shows. */
