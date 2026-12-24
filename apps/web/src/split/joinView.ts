@@ -13,6 +13,11 @@ import type { FaceShown } from './worker';
 /** A joint as it was made, by the names of its parts. */
 export interface MadeJoin extends Omit<JoinMade, 'on' | 'into'> { on: string; into: string; props?: true }
 /** `of`: the joint by its key, or the number in the plan. `ask`: the numbers shown. `live`: as the sliders stand, nothing is made yet. `stopped`: at the edge of the cut. */
+/** The cut of a splitting tool (CX-56, `cutTool.ts`), shown like a joint: `of` begins with this. */
+export const TOOL_CUT = 'tool ';
+const isTool = (of: string | number): of is string => typeof of === 'string' && of.startsWith(TOOL_CUT);
+/** Set by the tool: the face of the cut that is checked, and what keeps the numbers chosen for its connector. */
+export const toolCut: { of: string | null; part: string; face: FaceShown | null; keep: ((change: { [K in keyof Tune]: Tune[K] | undefined }) => void) | null } = { of: null, part: '', face: null, keep: null };
 export interface JoinView extends Focus { of: string | number; ask: JoinAsk; live: boolean; stopped: boolean; on: FaceShown | null }
 
 const get = useModel.getState, set = useModel.setState, D = splitterDefaults.pegs;
@@ -31,6 +36,7 @@ const cuts = new Map<string, Promise<Cut>>();
 let cutsOf: object | null = null;
 function cutOf(of: string | number): Promise<Cut | null> {
   const s = get(), about = typeof of === 'number' ? s.plan?.shown ?? null : s.now;
+  if (isTool(of)) return Promise.resolve(of === toolCut.of && toolCut.face ? { faces: null, shown: toolCut.face, on: toolCut.part, into: null, apartMm: 0 } : null);
   if (cutsOf !== about) { cuts.clear(); cutsOf = about; }
   if (typeof of === 'number') {
     const item = s.plan?.items[of], part = s.plan?.part, plane = item?.plane;
@@ -118,7 +124,7 @@ async function run(): Promise<void> {
           ...(cut.faces ? facesOf(cut) : [shapeOf('face', [cut.on], r.face)]), ...(r.hole ? [shapeOf('hole', [loose ? cut.on : (cut.into ?? cut.on)], r.hole)] : []), ...(r.plug ? [shapeOf('plug', loose ? both : [cut.on], r.plug)] : []),
         ] };
         // Not once something else was asked for, or the joint was left.
-        if (mine === asked && (typeof of === 'number' ? !!get().plan : get().pegPick === of)) set({ joinShown: view });
+        if (mine === asked && (typeof of === 'number' ? !!get().plan : isTool(of) ? toolCut.of === of : get().pegPick === of)) set({ joinShown: view });
       }
     } catch (e) {
       console.warn('The connector could not be shown:', e);
@@ -135,7 +141,7 @@ export function hideJoin(of?: string | number): void {
 }
 
 /** Something else is being done with the model, which needs it solid. */
-export const otherTool = (s: ModelState, of: string | number): boolean => s.onPlate || !!(s.plane || s.places || s.drawing || s.dots || s.choosing || s.choice || s.base || s.mend || s.spots || s.around || s.dividing || s.marking) || (typeof of === 'number' ? !s.plan || !!s.plan.edit : !!s.plan);
+export const otherTool = (s: ModelState, of: string | number): boolean => !isTool(of) && (s.onPlate || !!(s.plane || s.places || s.drawing || s.dots || s.choosing || s.choice || s.base || s.mend || s.spots || s.around || s.dividing || s.marking) || (typeof of === 'number' ? !s.plan || !!s.plan.edit : !!s.plan));
 // A joint is shown as long as it is chosen, again when its parts were worked out anew, and again after another tool.
 useModel.subscribe((s, was) => {
   const of = s.pegPick;
@@ -158,6 +164,7 @@ export function keepTune(of: string | number, kind: JoinKind, change: { [K in ke
     const tune = clean({ ...(planJoin(item, get().pegs.all) === kind ? item.tune : {}), ...change });
     return setPlanItem(of, { ...(kind !== 'none' && { connector: kind }), tune });
   }
+  if (isTool(of)) return void toolCut.keep?.(change);
   // A peg that nothing was chosen for stays the automatic one, with this number.
   setPegJoint(of, { ...(kind !== 'peg' && { mode: kind === 'none' ? 'off' as const : kind }), ...change } as HandChoice);
 }

@@ -6,6 +6,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
+import { bare } from './bare';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(150_000);
@@ -58,7 +59,7 @@ async function fits(page: Page) {
 }
 /** How much of the 3D view is the red of a finding, as a share of it. */
 async function red(page: Page): Promise<number> {
-  const png = await page.getByTestId('parts-view').screenshot();
+  const png = await page.getByTestId('parts-view').screenshot(bare);
   return page.evaluate(async (src) => {
     const i = new Image();
     i.src = src;
@@ -131,7 +132,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await page.waitForTimeout(700);
       await show.click();
       await page.getByTestId('model-part').filter({ hasNotText: await part(i) }).click(); // the other part, then none
-      await page.mouse.click(b.x + 20, b.y + 20);
+      await page.mouse.click(b.x + 150, b.y + 20); // beside the tools
       await expect(chosen).toHaveCount(0);
       await page.getByTestId('before-print-go').click();
       await expect(show).toHaveAttribute('aria-pressed', 'false');

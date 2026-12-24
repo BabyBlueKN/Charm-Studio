@@ -9,7 +9,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, packChoice, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { ResultLibrary, sumOf } from '@charm-studio/persistence';
 import type { Desk, Mesh } from './keptResults';
-import { CLEANUP, PEG_LAYOUT, type CutStep } from './recipe';
+import { CLEANUP, outlineSizes, PEG_LAYOUT, type CutStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
@@ -81,6 +81,7 @@ const alike = (now: unknown, was: unknown): void => { if (sumOf(now) !== sumOf(w
 const inside = (): unknown => [...desk.parts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, m]) => { const u = desk.planned.get(m), all = (q: Mesh) => ({ positions: q.positions, indices: q.indices, source: q.source, fixed: desk.fixed.has(q) }); return [k, all(m), u && all(u), desk.checked.get(m)]; });
 const ring = (count: number, z = 29.4): Vec3[] => Array.from({ length: count }, (_, i): Vec3 => [12 * Math.cos((2 * Math.PI * i) / count), 12 * Math.sin((2 * Math.PI * i) / count), z]);
 const flat = (z: number) => ({ normal: [0, 0, 1] as Vec3, point: [0, 0, z] as Vec3 });
+const taper = () => ({ line: ring(48), shape: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15 }, on: 'part' as const, sizes: outlineSizes() });
 type Step = (api: ModelWorkerApi, before: Record<string, never>) => Promise<unknown>;
 /** Each kind of step, as it is made for the first time, and as `makeStep` asks for it again with what came out. */
 const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorkerApi, r: never) => Promise<unknown>; first?: Step }[] = [
@@ -91,6 +92,7 @@ const kinds: { what: string; does: string; made: Step; again?: (api: ModelWorker
   { what: 'a divide', does: 'divide', made: (api) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, undefined, CLEANUP), again: (api, r: { sizes: never }) => api.divide('0', [[-20, 0, 29.4], [20, 0, 29.4]], [0, 1, 0], 'none', 0.15, r.sizes, CLEANUP) },
   { what: 'a line drawn with dots', does: 'seamCut', made: (api) => api.seamCut('0', ring(8), false, true, undefined, CLEANUP) },
   { what: 'a line along an edge', does: 'loopCut', made: (api) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, CLEANUP) },
+  { what: 'a cut along a line with a taper, by the splitting tools', does: 'outlineCut', made: (api) => api.outlineCut('0', taper(), CLEANUP) },
   { what: 'Enhance', does: 'enhance', made: (api) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2 }, []), again: (api, r: { levels: number }) => api.enhance('0', { creaseDeg: 40, smoothDeg: 1, maxLevels: 1, fits: 2, levels: r.levels }, []) },
   { what: 'Make lighter', does: 'lighten', made: (api) => api.lighten('0', { moveMm: 0.02, colour: 10 } as never), again: (api, r: { done: never }) => api.lighten('0', { moveMm: 0.02, colour: 10, done: r.done } as never) },
   { what: 'Get your model ready', does: 'makeReady', made: (api) => api.makeReady('0', { jobs: ['repair', 'through', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 } }), again: (api, r: { done: { through?: unknown } }) => api.makeReady('0', { jobs: ['repair', 'loose', 'smooth', 'colours', 'simplify'], sizes: { ...readySizes(), simplifyFrom: 100 }, done: r.done as never }) },

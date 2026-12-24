@@ -13,6 +13,7 @@ import { codeVersion } from './codeVersion';
 import { keptResults, type Finished } from './keptResults';
 import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
+import { loopTried, toolDesk } from './toolDesk';
 import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
@@ -26,7 +27,7 @@ import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, wi
 import { furthestMoved, placeDots, type PlacedDots } from '@charm-studio/mesh';
 import { hitOn, SEAM_SIZES, seamSkin, seamThrough, type SeamSkin } from '@charm-studio/mesh';
 import { CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
-import { closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import { CLEANUP, closedParts, cutLargeSeat, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes } from '@charm-studio/mesh';
 import { checkParts, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
@@ -1101,7 +1102,8 @@ const api = {
    * with the piece. The new parts are named as after any cut.
    */
   async loopCut(key: string, points: Vec3[], way: Vec3, rim = false, foot: Vec3[] | null = null, footStop: Plane | null = null, fix = 0): Promise<SeamCutData> {
-    const engine = await ready(), r = cutAlongLoop(engine, part(key), points, loopSizes(fix), way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
+    // A new cut of the splitting tools was tried just before (`cutTry`): it is not worked out twice.
+    const engine = await ready(), r = (fix === CLEANUP && !rim && !foot && !footStop && loopTried(part(key), points, way)) || cutAlongLoop(engine, part(key), points, loopSizes(fix), way, true, rim ? splitterDefaults.edgeCut.groove : null, foot, footStop);
     dropCutter();
     const { list, seams } = await sidesOf([...r.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3) as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -1165,6 +1167,21 @@ const api = {
   forget(keys: string[]): void {
     for (const k of keys) parts.delete(k);
   },
+
+  /** The splitting tools (CX-56). */
+  ...toolDesk({
+    part, engine: ready, loopSizes, skin: (key) => void seamSkinOf(key, false), around: (key, plane) => lineOf(key, { plane }),
+    colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); },
+    keep: async (key, list, fix) => {
+      dropCutter();
+      const own = await sidesOf(list, fix), made = own.list.map((p, i) => {
+        const name = `${key}.${i + 1}`;
+        parts.set(name, p.mesh);
+        return { ...dataOf(name), side: p.side };
+      });
+      return { parts: made, ...(own.seams && { seams: own.seams }) };
+    },
+  }),
 
   /** Finds and makes the pegs between parts (with a gap) and the rooms inside, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
   async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[], seated: string[] = [], hand: ChosenJoints = {}): Promise<PegData | null> {
